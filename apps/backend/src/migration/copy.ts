@@ -3,8 +3,7 @@
  * Owns `buildStagedCopy`, shared by both `migrate copy` (live read-only backup) and
  * `migrate switch` (final rebuild from the stopped 0.1.15 DB while keeping existing blobs by digest).
  */
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -15,13 +14,15 @@ import { holdReleases } from '../release/layout.js';
 import { runMigratePlan } from './plan.js';
 import { currentCliVersion, resolveMigrationTarget } from './resolve.js';
 import {
+  assertNoMovedEntriesIn,
   copyManifestPath,
   nextWorkspacePath,
   priorValuesStagingDir,
   readMigrationJournal,
+  sha256FileStream,
 } from './state.js';
 import { v020DataTransform } from './transform-v020.js';
-import type { CopyManifest, MigrateDataTransform } from './types.js';
+import { ROLLBACKABLE_SWITCH_PHASES, type CopyManifest, type MigrateDataTransform } from './types.js';
 
 export const CORE_COUNT_TABLES = [
   'tasks',
@@ -41,10 +42,6 @@ export const CORE_COUNT_TABLES = [
   'version_parts',
   'blobs',
 ] as const;
-
-export function sha256File(path: string): string {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
-}
 
 export function readTableCounts(dbPath: string): Record<string, number> {
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 2_000 });
@@ -129,6 +126,7 @@ export async function buildStagedCopy(options: BuildStagedCopyOptions): Promise<
   const stagingDir = priorValuesStagingDir(nextWorkspace);
 
   if (!options.preserveBlobs) {
+    assertNoMovedEntriesIn(nextWorkspace, 'migrate copy');
     rmSync(nextWorkspace, { recursive: true, force: true });
   } else {
     // Rebuild DB and migration staging while preserving existing content-addressed blobs.
@@ -142,8 +140,10 @@ export async function buildStagedCopy(options: BuildStagedCopyOptions): Promise<
   say(`Backing up ${sourceDbPath} -> ${targetDbPath}`);
   await backupSqliteReadOnly(sourceDbPath, targetDbPath);
 
-  const sourceCounts = readTableCounts(sourceDbPath);
-  const sourceDbSha256 = sha256File(sourceDbPath);
+  // Measure source row counts and SHA-256 from the point-in-time backup snapshot before transform,
+  // never from the live source DB (which may have WAL frames or concurrent writes).
+  const sourceCounts = readTableCounts(targetDbPath);
+  const sourceDbSha256 = sha256FileStream(targetDbPath).digest;
 
   say(`Running migration transform (${options.transform.id})`);
   const transformSummary = await options.transform.transform({
@@ -154,7 +154,7 @@ export async function buildStagedCopy(options: BuildStagedCopyOptions): Promise<
   });
 
   const targetCounts = readTableCounts(targetDbPath);
-  const targetDbSha256 = sha256File(targetDbPath);
+  const targetDbSha256 = sha256FileStream(targetDbPath).digest;
 
   const manifest: CopyManifest = {
     version: 1,
@@ -170,7 +170,6 @@ export async function buildStagedCopy(options: BuildStagedCopyOptions): Promise<
     sourceCounts,
     targetCounts,
     transformId: options.transform.id,
-    transformImplemented: options.transform.implemented,
     transformSummary,
   };
 
@@ -202,7 +201,7 @@ export async function runMigrateCopy(options: {
   const workspace = resolve(resolved.workspace);
 
   const journal = readMigrationJournal(workspace);
-  if (journal && ['paused', 'stopped', 'delta_copied', 'swapped', 'verifying'].includes(journal.phase)) {
+  if (journal && ROLLBACKABLE_SWITCH_PHASES.includes(journal.phase)) {
     throw new Problem(
       PROBLEM_CODE.conflict,
       `A migration switch is already in phase "${journal.phase}". Resume or roll back the switch before running migrate copy again.`,
@@ -210,7 +209,7 @@ export async function runMigrateCopy(options: {
     );
   }
 
-  const plan = runMigratePlan({ workspace, cwd: options.cwd, env: options.env });
+  const plan = runMigratePlan({ workspace, cwd: options.cwd, env: options.env, includeWorkspaceSize: false });
   if (plan.db.kind !== '0.1.15') {
     throw new Problem(PROBLEM_CODE.conflict, plan.db.message, { db: plan.db });
   }
@@ -218,6 +217,16 @@ export async function runMigrateCopy(options: {
     throw new Problem(
       PROBLEM_CODE.conflict,
       `Insufficient free disk space: ${plan.sizes.freeBytes} bytes free, ${plan.sizes.requiredFreeBytes} bytes required`,
+    );
+  }
+  if (plan.danglingRunReferences.length > 0) {
+    const details = plan.danglingRunReferences
+      .map(r => `${r.table}.${r.column} (${r.count}: ${r.samples.slice(0, 5).map(s => `${s.rowId}=${s.rawValue}`).join(', ')})`)
+      .join('; ');
+    throw new Problem(
+      PROBLEM_CODE.conflict,
+      `Refusing to copy: found Run ID reference(s) missing from runs table: ${details}`,
+      { danglingRunReferences: plan.danglingRunReferences },
     );
   }
 

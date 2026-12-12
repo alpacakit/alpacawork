@@ -2,7 +2,8 @@
  * Single authoritative Owner of migration state, verification-mode marker, 0.1.15 schema fingerprint,
  * and the moved-vs-recreated workspace entry classification.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -136,6 +137,130 @@ export function classifyWorkspaceEntries(workspace: string): EntryClassification
   };
 }
 
+/**
+ * Safety guard before any recursive deletion of a staging directory (`.next-0.2.0`).
+ * Refuses if any moved-by-rename entry (such as `tasks/`, `.alpacawork/runs/`, `config.yaml`, `host.sqlite`)
+ * is currently located inside `dir`, preventing permanent loss after an interrupted swap.
+ */
+export function assertNoMovedEntriesIn(dir: string, operation: string): void {
+  if (!existsSync(dir)) return;
+  const entries = classifyWorkspaceEntries(dir);
+  const found = [
+    ...entries.root.moved,
+    ...entries.data.moved.map(name => `.alpacawork/${name}`),
+  ];
+  if (found.length > 0) {
+    throw new Problem(
+      PROBLEM_CODE.conflict,
+      `Refusing to delete ${dir} during ${operation}: it still contains moved workspace entries (${found.join(', ')}). Recover them before retrying.`,
+      { dir, operation, entries: found },
+    );
+  }
+}
+
+/** Single Owner for recursive file/directory size calculation (ignores symlinks). */
+export function directorySizeBytes(path: string): number {
+  if (!existsSync(path)) return 0;
+  let total = 0;
+  const stack = [path];
+  while (stack.length) {
+    const current = stack.pop()!;
+    let stat;
+    try { stat = lstatSync(current); } catch { continue; }
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isFile()) { total += stat.size; continue; }
+    if (!stat.isDirectory()) continue;
+    let entries;
+    try { entries = readdirSync(current, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) stack.push(join(current, entry.name));
+  }
+  return total;
+}
+
+const STREAM_CHUNK_BYTES = 256 * 1024;
+
+/** Compute SHA-256 and byte length by reading in fixed-size chunks without loading whole files into memory. */
+export function sha256FileStream(filePath: string): { digest: string; bytes: number } {
+  const hash = createHash('sha256');
+  const buf = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+  const fd = openSync(filePath, 'r');
+  let bytes = 0;
+  try {
+    for (;;) {
+      const read = readSync(fd, buf, 0, buf.length, null);
+      if (read === 0) break;
+      hash.update(read === buf.length ? buf : buf.subarray(0, read));
+      bytes += read;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return { digest: hash.digest('hex'), bytes };
+}
+
+/** Copy a file in fixed-size chunks while computing its SHA-256 digest and byte length in a single read pass. */
+export function copyFileStreamingWithSha256(sourcePath: string, destinationPath: string): { digest: string; bytes: number } {
+  const hash = createHash('sha256');
+  const buf = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+  const srcFd = openSync(sourcePath, 'r');
+  let dstFd: number | null = null;
+  let bytes = 0;
+  try {
+    dstFd = openSync(destinationPath, 'w', 0o600);
+    for (;;) {
+      const read = readSync(srcFd, buf, 0, buf.length, null);
+      if (read === 0) break;
+      const chunk = read === buf.length ? buf : buf.subarray(0, read);
+      hash.update(chunk);
+      let written = 0;
+      while (written < read) {
+        written += writeSync(dstFd, chunk, written, read - written);
+      }
+      bytes += read;
+    }
+  } finally {
+    if (dstFd !== null) closeSync(dstFd);
+    closeSync(srcFd);
+  }
+  return { digest: hash.digest('hex'), bytes };
+}
+
+/** List external IDs (tasks and projects) whose staged `0.1-deliverables.md` files exist in `root`. */
+export function listStagedPriorDocTaskIds(root: string): string[] {
+  const stagingDir = priorValuesStagingDir(root);
+  if (!existsSync(stagingDir)) return [];
+  return readdirSync(stagingDir, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .map(entry => entry.name.slice(0, -3))
+    .sort();
+}
+
+/**
+ * Single Owner for checking collisions with `tasks/<id>/migration/0.1-deliverables.md`.
+ * When `taskIds` is provided, checks only those IDs; otherwise scans every folder under `tasks/`.
+ */
+export function scanPriorDocCollisions(workspace: string, taskIds?: readonly string[]): string[] {
+  const full = resolve(workspace);
+  const collisions: string[] = [];
+  if (taskIds !== undefined) {
+    for (const id of taskIds) {
+      const rel = `tasks/${id}/migration/0.1-deliverables.md`;
+      if (existsSync(join(full, rel))) collisions.push(rel);
+    }
+    return collisions.sort();
+  }
+  const tasksDir = join(full, 'tasks');
+  if (!existsSync(tasksDir)) return [];
+  let entries;
+  try { entries = readdirSync(tasksDir, { withFileTypes: true }); } catch { return []; }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const rel = `tasks/${entry.name}/migration/0.1-deliverables.md`;
+    if (existsSync(join(full, rel))) collisions.push(rel);
+  }
+  return collisions.sort();
+}
+
 /** Read-only inspection of the control SQLite database against the frozen 0.1.15 migration history. */
 export function inspectControlDatabaseVersion(workspaceOrDbPath: string): ControlDbVersionInfo {
   const dbPath = workspaceOrDbPath.endsWith('.sqlite')
@@ -195,11 +320,6 @@ function parseMajorMinor(version: string): { major: number; minor: number } | nu
 export function isVersionV02OrNewer(version: string): boolean {
   const parsed = parseMajorMinor(version);
   return parsed !== null && (parsed.major > 0 || parsed.minor >= 2);
-}
-
-export function isVersionV01(version: string): boolean {
-  const parsed = parseMajorMinor(version);
-  return parsed !== null && parsed.major === 0 && parsed.minor === 1;
 }
 
 /** Fail closed: a corrupt verify marker throws rather than silently enabling writes. */
@@ -262,13 +382,59 @@ export function removeMigrationJournal(workspaceOrPath: string): void {
   rmSync(path, { force: true });
 }
 
+export type MigrationOpenRecord = {
+  migrationId: string;
+  fromVersion: string;
+  toVersion: string;
+  openedAt: string;
+  placedPriorDocs: string[];
+};
+
+function recordMigrationOpenedInDb(workspace: string, record: MigrationOpenRecord): void {
+  const dbPath = join(resolve(workspace), '.alpacawork', 'alpacawork.sqlite');
+  if (!existsSync(dbPath)) return;
+  const db = new DatabaseSync(dbPath, { timeout: 5_000 });
+  try {
+    const hasTable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='cli_operations'").get();
+    if (!hasTable) return;
+    db.prepare(`
+      INSERT OR REPLACE INTO cli_operations (op_id, operation, fingerprint, status, response_json, committed_at)
+      VALUES (?, 'migration/open', ?, 200, ?, ?)
+    `).run(`migration-open:${record.migrationId}`, record.migrationId, JSON.stringify(record), record.openedAt);
+  } finally {
+    db.close();
+  }
+}
+
+/** Read the latest durable migration-open record stored inside the workspace's control SQLite database. */
+export function readMigrationOpenRecord(workspace: string): MigrationOpenRecord | null {
+  const dbPath = join(resolve(workspace), '.alpacawork', 'alpacawork.sqlite');
+  if (!existsSync(dbPath)) return null;
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 2_000 });
+  try {
+    const hasTable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='cli_operations'").get();
+    if (!hasTable) return null;
+    const row = db.prepare(`
+      SELECT response_json FROM cli_operations
+      WHERE operation = 'migration/open'
+      ORDER BY committed_at DESC
+      LIMIT 1
+    `).get() as { response_json?: string } | undefined;
+    if (!row?.response_json) return null;
+    return JSON.parse(row.response_json) as MigrationOpenRecord;
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Single authoritative transition out of verification mode into normal writable operation.
  * Called by BOTH POST /api/migration/open (UI "Start using" button and CLI migrate open against a live server)
  * and offline `alpacawork migrate open`.
  *
  * Places staged prior-value docs (`tasks/<id>/migration/0.1-deliverables.md`) only at open time so
- * `migrate back` never leaves migration artifacts behind in 0.1.x task folders.
+ * `migrate back` never leaves migration artifacts behind in 0.1.x task folders, and records the
+ * durable completion receipt in the new control DB so `migrate remove-old` does not erase it.
  */
 export function commitMigrationOpen(workspace: string): { opened: true; openedAt: string; placedPriorDocs: string[] } {
   const full = resolve(workspace);
@@ -280,34 +446,34 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
   }
 
   const stagingDir = priorValuesStagingDir(full);
-  const toPlace: Array<{ src: string; dest: string; relPath: string }> = [];
-  if (existsSync(stagingDir)) {
-    const collisions: string[] = [];
-    for (const entry of readdirSync(stagingDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-      const taskId = entry.name.slice(0, -3);
-      const relPath = join('tasks', taskId, 'migration', '0.1-deliverables.md');
-      const dest = join(full, relPath);
-      if (existsSync(dest)) collisions.push(relPath);
-      else toPlace.push({ src: join(stagingDir, entry.name), dest, relPath });
-    }
-    if (collisions.length > 0) {
-      throw new Problem(
-        PROBLEM_CODE.conflict,
-        `Cannot open workspace: ${collisions.length} task(s) already contain migration/0.1-deliverables.md (${collisions.join(', ')})`,
-        { collisions },
-      );
-    }
+  const stagedTaskIds = listStagedPriorDocTaskIds(full);
+  const collisions = scanPriorDocCollisions(full, stagedTaskIds);
+  if (collisions.length > 0) {
+    throw new Problem(
+      PROBLEM_CODE.conflict,
+      `Cannot open workspace: ${collisions.length} task(s) already contain migration/0.1-deliverables.md (${collisions.join(', ')})`,
+      { collisions },
+    );
   }
 
   const placedPriorDocs: string[] = [];
-  for (const item of toPlace) {
-    mkdirSync(dirname(item.dest), { recursive: true });
-    copyFileSync(item.src, item.dest);
-    placedPriorDocs.push(item.relPath);
+  for (const taskId of stagedTaskIds) {
+    const relPath = `tasks/${taskId}/migration/0.1-deliverables.md`;
+    const dest = join(full, relPath);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(stagingDir, `${taskId}.md`), dest);
+    placedPriorDocs.push(relPath);
   }
 
   const openedAt = new Date().toISOString();
+  recordMigrationOpenedInDb(full, {
+    migrationId: journal?.migrationId ?? marker?.migrationId ?? 'unknown',
+    fromVersion: journal?.fromVersion ?? marker?.fromVersion ?? '0.1.15',
+    toVersion: journal?.toVersion ?? marker?.toVersion ?? '0.2.0',
+    openedAt,
+    placedPriorDocs,
+  });
+
   if (journal) {
     writeMigrationJournal(journalPath, {
       ...journal,

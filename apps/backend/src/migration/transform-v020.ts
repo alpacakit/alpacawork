@@ -5,25 +5,25 @@
  *
  * Operates strictly inside the migration tool: never used by the v0.2.0 runtime server.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { copyFileStreamingWithSha256, sha256FileStream } from './state.js';
 import {
   emptyTransformSummary,
   RUN_ID_INTEGER_COLUMNS,
+  type DanglingRunReference,
   type DeliverableMapping,
   type MigrateDataTransform,
   type RunIdIntegerColumn,
@@ -37,6 +37,11 @@ const REMOVED_LEGACY_FIELDS = new Set(['artifact', 'pr']);
 const SKIPPED_DERIVED_TABLES = new Set(['__drizzle_migrations', 'analysis_run_skills']);
 /** Legacy 0.1.x-only migration evidence tables retired in v0.2.0 (progress lives in the tool's own journal). */
 const SKIPPED_RETIRED_TABLES = new Set(['control_migration_sources', 'control_migration_evidence']);
+/**
+ * Explicit allowlist of source 0.1.15 columns intentionally dropped when copying shared tables into v0.2.0.
+ * Any source column missing from the v0.2.0 target table and NOT listed here fails migration loudly.
+ */
+export const INTENTIONALLY_DROPPED_COLUMNS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map();
 
 const DELIVERABLE_TABLES = [
   'deliverables',
@@ -96,10 +101,6 @@ type StoredPartSpec =
   | { kind: 'commit'; ref: string; repo: string; label: string }
   | { kind: 'url'; ref: string; label: string };
 
-function sha256Buffer(data: Buffer): string {
-  return createHash('sha256').update(data).digest('hex');
-}
-
 function tableColumns(db: DatabaseSync, table: string): string[] {
   // PRAGMA table_xinfo reports `hidden = 0` for ordinary writable columns (excludes generated virtual/stored columns).
   return db
@@ -114,6 +115,98 @@ function listUserTables(db: DatabaseSync): string[] {
     .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all()
     .map(row => String(row.name));
+}
+
+function tryParseRunIdNumber(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) return raw;
+  if (typeof raw === 'string') {
+    const match = /^R([1-9]\d*)$/.exec(raw.trim());
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
+const RUN_REF_ROW_ID_EXPR: Record<string, string> = {
+  requests: 'id',
+  returns: 'id',
+  result_decisions: 'id',
+  check_catalog_events: 'seq',
+  checklist_events: 'seq',
+};
+
+/**
+ * Single Owner for detecting Run ID references in 0.1.15 that do not exist in `runs(id)` (or are malformed).
+ * Used by both `migrate plan` (to report blockers) and `migrate copy` (to refuse before writing).
+ */
+export function scanDanglingRunReferences(db: DatabaseSync): DanglingRunReference[] {
+  const hasTable = (name: string) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
+  if (!hasTable('runs')) return [];
+  const validRunIds = new Set<number>(
+    db.prepare('SELECT id FROM runs').all().map(r => Number(r.id)),
+  );
+  const findings: DanglingRunReference[] = [];
+  for (const columnSpec of RUN_ID_INTEGER_COLUMNS) {
+    const [table, column] = columnSpec.split('.') as [string, string];
+    if (!hasTable(table)) continue;
+    const cols = tableColumns(db, table);
+    if (!cols.includes(column)) continue;
+    const rowIdExpr = RUN_REF_ROW_ID_EXPR[table] ?? 'CAST(rowid AS TEXT)';
+    const rows = db.prepare(`SELECT ${rowIdExpr} AS row_id, "${column}" AS val FROM "${table}" WHERE "${column}" IS NOT NULL`).all();
+    let count = 0;
+    const samples: Array<{ rowId: string; rawValue: string }> = [];
+    for (const row of rows) {
+      const parsed = tryParseRunIdNumber(row.val);
+      if (parsed === null || !validRunIds.has(parsed)) {
+        count++;
+        if (samples.length < 20) {
+          samples.push({ rowId: String(row.row_id), rawValue: String(row.val) });
+        }
+      }
+    }
+    if (count > 0) {
+      findings.push({ table, column, columnSpec, count, samples });
+    }
+  }
+  return findings;
+}
+
+/**
+ * Estimate total bytes of task-folder files referenced by 0.1.15 `artifact` rows that will be
+ * copied into `.alpacawork/blobs/`. Reuses the exact same ref extraction and path resolution rules.
+ */
+export function estimateMigratedBlobBytes(db: DatabaseSync, sourceWorkspace: string): number {
+  const hasTable = (name: string) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
+  if (!hasTable('task_values') || !hasTable('tasks')) return 0;
+  const rows = db.prepare(`
+    SELECT t.external_id, v.value
+    FROM task_values v
+    JOIN tasks t ON t.id = v.task_id
+    WHERE t.kind = 'task' AND v.field_id = 'artifact'
+  `).all();
+  const seenFiles = new Set<string>();
+  let totalBytes = 0;
+  for (const row of rows) {
+    const externalId = String(row.external_id);
+    for (const rawLine of parseFieldLines(String(row.value))) {
+      for (const rawRef of extractLineRefs(rawLine)) {
+        const classified = classifyRef(rawRef);
+        if (classified.kind !== 'file') continue;
+        const resolvedFile = resolveTaskFolderFile(sourceWorkspace, externalId, classified.rawTarget);
+        if (!resolvedFile.ok) continue;
+        try {
+          const realTaskDir = realpathSync(resolve(sourceWorkspace, 'tasks', externalId));
+          const realTarget = realpathSync(resolvedFile.absPath);
+          if (!platform.paths.contains(realTaskDir, realTarget) || platform.paths.same(realTaskDir, realTarget)) continue;
+          if (seenFiles.has(realTarget)) continue;
+          const st = statSync(realTarget);
+          if (!st.isFile()) continue;
+          seenFiles.add(realTarget);
+          totalBytes += st.size;
+        } catch { /* missing or unreadable source files are handled during transform */ }
+      }
+    }
+  }
+  return totalBytes;
 }
 
 function parseRunIdValue(
@@ -345,30 +438,69 @@ function resolveTaskFolderFile(
   return { ok: true, absPath, relPosixPath: posix.normalize(relPosixPath) };
 }
 
-function storeBlobContent(targetWorkspace: string, data: Buffer): { digest: string; bytes: number } {
-  const digest = sha256Buffer(data);
+function storeBlobFromFile(targetWorkspace: string, sourceFilePath: string): { digest: string; bytes: number } {
+  const { digest, bytes } = sha256FileStream(sourceFilePath);
   const prefix = digest.slice(0, 2);
   const dir = join(targetWorkspace, '.alpacawork', 'blobs', prefix);
   const dest = join(dir, digest);
 
   // Reuse existing content-addressed blob by digest without rewriting (fast rebuild on `migrate switch`).
   if (existsSync(dest)) {
-    const existing = readFileSync(dest);
-    if (existing.length === data.length && sha256Buffer(existing) === digest) {
-      return { digest, bytes: data.length };
-    }
+    try {
+      const existingStat = statSync(dest);
+      if (existingStat.isFile() && existingStat.size === bytes) {
+        return { digest, bytes };
+      }
+    } catch { /* fall through and rewrite */ }
   }
 
   mkdirSync(dir, { recursive: true });
   const temp = join(dir, `.tmp-${digest}-${randomUUID()}`);
   try {
-    writeFileSync(temp, data);
+    const copied = copyFileStreamingWithSha256(sourceFilePath, temp);
+    if (copied.digest !== digest || copied.bytes !== bytes) {
+      throw new Problem(PROBLEM_CODE.conflict, `Source file changed while copying blob: ${sourceFilePath}`);
+    }
     renameSync(temp, dest);
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
   }
-  return { digest, bytes: data.length };
+  return { digest, bytes };
+}
+
+function stripNestedLegacyKeys(value: unknown): { value: unknown; stripped: boolean } {
+  if (!value || typeof value !== 'object') return { value, stripped: false };
+  if (Array.isArray(value)) {
+    let stripped = false;
+    const next = value.map(item => {
+      const res = stripNestedLegacyKeys(item);
+      if (res.stripped) stripped = true;
+      return res.value;
+    });
+    return { value: stripped ? next : value, stripped };
+  }
+  let stripped = false;
+  const result: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (REMOVED_LEGACY_FIELDS.has(key)) {
+      stripped = true;
+      continue;
+    }
+    const res = stripNestedLegacyKeys(nested);
+    if (res.stripped) stripped = true;
+    result[key] = res.value;
+  }
+  return { value: stripped ? result : value, stripped };
+}
+
+function hasNestedLegacyKey(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some(hasNestedLegacyKey);
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (REMOVED_LEGACY_FIELDS.has(key) || hasNestedLegacyKey(nested)) return true;
+  }
+  return false;
 }
 
 function parseFieldLines(rawJson: string): string[] {
@@ -400,7 +532,12 @@ function formatDateOnly(iso: string): string {
 
 function buildPriorValueMarkdown(
   externalId: string,
-  rows: ReadonlyArray<{
+  currentRows: ReadonlyArray<{
+    fieldId: string;
+    updatedAt: string;
+    value: string;
+  }>,
+  priorRows: ReadonlyArray<{
     id: number;
     fieldId: string;
     replacedAt: string;
@@ -411,11 +548,27 @@ function buildPriorValueMarkdown(
   const lines: string[] = [
     `# Prior 0.1 deliverable field values for ${externalId}`,
     '',
-    'Exported during the v0.1.15 -> v0.2.0 migration from `task_value_versions` (`artifact` and `pr` fields).',
-    'These historical snapshots are preserved as reference notes rather than fabricated deliverable versions.',
+    'Exported during the v0.1.15 -> v0.2.0 migration from legacy `artifact` and `pr` fields.',
+    'These values are preserved as reference notes rather than fabricated deliverable versions.',
     '',
   ];
-  rows.forEach((row, index) => {
+  if (currentRows.length > 0) {
+    lines.push('## Current values at migration (project-level fields)', '');
+    for (const row of currentRows) {
+      lines.push(
+        `### \`${row.fieldId}\``,
+        '',
+        `- Field: \`${row.fieldId}\``,
+        `- Updated at: ${row.updatedAt}`,
+        '',
+        '```json',
+        row.value,
+        '```',
+        '',
+      );
+    }
+  }
+  priorRows.forEach((row, index) => {
     lines.push(
       `## ${index + 1}. \`${row.fieldId}\` (version #${row.id})`,
       '',
@@ -433,10 +586,46 @@ function buildPriorValueMarkdown(
   return lines.join('\n');
 }
 
-function copyTableRowsVerbatim(source: DatabaseSync, target: DatabaseSync, table: string): number {
+function resolveCopyColumns(
+  source: DatabaseSync,
+  target: DatabaseSync,
+  table: string,
+  summary: TransformSummary,
+): string[] {
   const srcCols = tableColumns(source, table);
   const dstCols = new Set(tableColumns(target, table));
-  const common = srcCols.filter(col => dstCols.has(col));
+  const allowlisted = INTENTIONALLY_DROPPED_COLUMNS.get(table);
+  const copied: string[] = [];
+  const unexpectedDropped: string[] = [];
+  for (const col of srcCols) {
+    if (dstCols.has(col)) {
+      copied.push(col);
+      continue;
+    }
+    const reason = allowlisted?.get(col);
+    if (reason !== undefined) {
+      summary.droppedColumns.push({ table, column: col, reason });
+    } else {
+      unexpectedDropped.push(col);
+    }
+  }
+  if (unexpectedDropped.length > 0) {
+    throw new Problem(
+      PROBLEM_CODE.conflict,
+      `Source table "${table}" has column(s) missing from v0.2.0 schema and not listed as intentionally dropped: ${unexpectedDropped.join(', ')}`,
+      { table, columns: unexpectedDropped },
+    );
+  }
+  return copied;
+}
+
+function copyTableRowsVerbatim(
+  source: DatabaseSync,
+  target: DatabaseSync,
+  table: string,
+  summary: TransformSummary,
+): number {
+  const common = resolveCopyColumns(source, target, table, summary);
   if (common.length === 0) return 0;
 
   const colSql = common.map(c => `"${c}"`).join(', ');
@@ -455,11 +644,10 @@ function copyTableWithTransform(
   source: DatabaseSync,
   target: DatabaseSync,
   table: string,
+  summary: TransformSummary,
   transformRow: (row: Record<string, SQLInputValue>) => Record<string, SQLInputValue> | null,
 ): number {
-  const srcCols = tableColumns(source, table);
-  const dstCols = new Set(tableColumns(target, table));
-  const common = srcCols.filter(col => dstCols.has(col));
+  const common = resolveCopyColumns(source, target, table, summary);
   if (common.length === 0) return 0;
 
   const colSql = common.map(c => `"${c}"`).join(', ');
@@ -487,14 +675,14 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
 
   const schema = loadV020BaselineSchema();
   const migratedAt = new Date().toISOString();
-  const sourceDbPath = context.targetDbPath;
+  const stagedBackupDbPath = context.targetDbPath;
   const tempTargetDbPath = `${context.targetDbPath}.v020.tmp`;
 
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
     rmSync(`${tempTargetDbPath}${suffix}`, { force: true });
   }
 
-  const source = new DatabaseSync(sourceDbPath, { readOnly: true, timeout: 5_000 });
+  const source = new DatabaseSync(stagedBackupDbPath, { readOnly: true, timeout: 5_000 });
   const target = new DatabaseSync(tempTargetDbPath, { timeout: 5_000 });
   let succeeded = false;
 
@@ -535,7 +723,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
             `Source 0.1.15 database contains table "${table}" which has no target in v0.2.0`,
           );
         }
-        copyTableRowsVerbatim(source, target, table);
+        copyTableRowsVerbatim(source, target, table, summary);
       }
 
       // Ensure singleton seed tables are populated if somehow empty in source (preserving source rows when present).
@@ -548,7 +736,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       }
 
       // Phase B2: copy tables requiring Run ID integer conversion and/or enum updates.
-      copyTableWithTransform(source, target, 'requests', row => {
+      copyTableWithTransform(source, target, 'requests', summary, row => {
         if (row.head_run_id !== null && row.head_run_id !== undefined) {
           row.head_run_id = parseRunIdValue(row.head_run_id, 'requests.head_run_id', validRunIds);
           incrementRunIdCount(summary, 'requests.head_run_id');
@@ -560,7 +748,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         return row;
       });
 
-      copyTableWithTransform(source, target, 'returns', row => {
+      copyTableWithTransform(source, target, 'returns', summary, row => {
         if (row.boundary_run_id !== null && row.boundary_run_id !== undefined) {
           row.boundary_run_id = parseRunIdValue(row.boundary_run_id, 'returns.boundary_run_id', validRunIds);
           incrementRunIdCount(summary, 'returns.boundary_run_id');
@@ -568,7 +756,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         return row;
       });
 
-      copyTableWithTransform(source, target, 'result_decisions', row => {
+      copyTableWithTransform(source, target, 'result_decisions', summary, row => {
         if (row.actor_run_id !== null && row.actor_run_id !== undefined) {
           row.actor_run_id = parseRunIdValue(row.actor_run_id, 'result_decisions.actor_run_id', validRunIds);
           incrementRunIdCount(summary, 'result_decisions.actor_run_id');
@@ -580,7 +768,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         return row;
       });
 
-      copyTableWithTransform(source, target, 'check_catalog_events', row => {
+      copyTableWithTransform(source, target, 'check_catalog_events', summary, row => {
         if (row.run_id !== null && row.run_id !== undefined) {
           row.run_id = parseRunIdValue(row.run_id, 'check_catalog_events.run_id', validRunIds);
           incrementRunIdCount(summary, 'check_catalog_events.run_id');
@@ -588,7 +776,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         return row;
       });
 
-      copyTableWithTransform(source, target, 'checklist_events', row => {
+      copyTableWithTransform(source, target, 'checklist_events', summary, row => {
         if (row.run_id !== null && row.run_id !== undefined) {
           row.run_id = parseRunIdValue(row.run_id, 'checklist_events.run_id', validRunIds);
           incrementRunIdCount(summary, 'checklist_events.run_id');
@@ -602,7 +790,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
 
       // Phase B3: remove `artifact` and `pr` from field_defs, project_fields, task_values, task_value_versions.
       const droppedCompositeFields = new Set<string>();
-      copyTableWithTransform(source, target, 'field_defs', row => {
+      copyTableWithTransform(source, target, 'field_defs', summary, row => {
         const id = String(row.id);
         if (REMOVED_LEGACY_FIELDS.has(id)) {
           summary.schemaChanges.push({
@@ -676,15 +864,30 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         });
       }
 
-      // Copy non-legacy task_values verbatim (skip artifact/pr).
-      copyTableWithTransform(source, target, 'task_values', row => {
-        if (REMOVED_LEGACY_FIELDS.has(String(row.field_id))) return null;
+      // Copy non-legacy task_values (skip artifact/pr and dropped composite fields; strip nested artifact/pr keys).
+      const sanitizeValueJson = (raw: SQLInputValue): SQLInputValue => {
+        if (typeof raw !== 'string') return raw;
+        try {
+          const parsed = JSON.parse(raw);
+          const stripped = stripNestedLegacyKeys(parsed);
+          return stripped.stripped ? JSON.stringify(stripped.value) : raw;
+        } catch {
+          return raw;
+        }
+      };
+
+      copyTableWithTransform(source, target, 'task_values', summary, row => {
+        const fieldId = String(row.field_id);
+        if (REMOVED_LEGACY_FIELDS.has(fieldId) || droppedCompositeFields.has(fieldId)) return null;
+        row.value = sanitizeValueJson(row.value ?? null);
         return row;
       });
 
-      // Copy non-legacy task_value_versions verbatim; export artifact/pr prior values to staged markdown docs.
-      copyTableWithTransform(source, target, 'task_value_versions', row => {
-        if (REMOVED_LEGACY_FIELDS.has(String(row.field_id))) return null;
+      // Copy non-legacy task_value_versions; export artifact/pr prior values and project-level current values to staged docs.
+      copyTableWithTransform(source, target, 'task_value_versions', summary, row => {
+        const fieldId = String(row.field_id);
+        if (REMOVED_LEGACY_FIELDS.has(fieldId) || droppedCompositeFields.has(fieldId)) return null;
+        row.value = sanitizeValueJson(row.value ?? null);
         return row;
       });
 
@@ -696,29 +899,54 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         ORDER BY t.number, v.field_id, v.id
       `).all();
 
-      const priorByTask = new Map<string, Array<{
-        id: number;
-        fieldId: string;
-        replacedAt: string;
-        value: string | null;
-        changeLogId: string | null;
-      }>>();
+      const projectCurrentRows = source.prepare(`
+        SELECT t.external_id, v.field_id, t.updated_at, v.value
+        FROM task_values v
+        JOIN tasks t ON t.id = v.task_id
+        WHERE t.kind <> 'task' AND v.field_id IN ('artifact', 'pr')
+        ORDER BY t.number, v.field_id
+      `).all();
+
+      const docsByExternalId = new Map<string, {
+        current: Array<{ fieldId: string; updatedAt: string; value: string }>;
+        prior: Array<{
+          id: number;
+          fieldId: string;
+          replacedAt: string;
+          value: string | null;
+          changeLogId: string | null;
+        }>;
+      }>();
+
+      const ensureDocBucket = (externalId: string) => {
+        let bucket = docsByExternalId.get(externalId);
+        if (!bucket) {
+          bucket = { current: [], prior: [] };
+          docsByExternalId.set(externalId, bucket);
+        }
+        return bucket;
+      };
+
+      for (const row of projectCurrentRows) {
+        ensureDocBucket(String(row.external_id)).current.push({
+          fieldId: String(row.field_id),
+          updatedAt: String(row.updated_at),
+          value: String(row.value),
+        });
+      }
       for (const row of priorRows) {
-        const externalId = String(row.external_id);
-        const list = priorByTask.get(externalId) ?? [];
-        list.push({
+        ensureDocBucket(String(row.external_id)).prior.push({
           id: Number(row.id),
           fieldId: String(row.field_id),
           replacedAt: String(row.replaced_at),
           value: row.value === null ? null : String(row.value),
           changeLogId: row.change_log_id === null ? null : String(row.change_log_id),
         });
-        priorByTask.set(externalId, list);
       }
 
       mkdirSync(context.stagingPriorValuesDir, { recursive: true });
-      for (const [externalId, rows] of priorByTask) {
-        const md = buildPriorValueMarkdown(externalId, rows);
+      for (const [externalId, bucket] of [...docsByExternalId.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+        const md = buildPriorValueMarkdown(externalId, bucket.current, bucket.prior);
         platform.files.writePrivate(join(context.stagingPriorValuesDir, `${externalId}.md`), md);
         summary.priorValueFiles.push(externalId);
       }
@@ -779,7 +1007,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
             const fieldRow = getTaskFieldValue.get(taskId, field) as { value?: string } | undefined;
             if (!fieldRow?.value) continue;
             for (const rawLine of parseFieldLines(fieldRow.value)) {
-              const reason = 'Deliverables belong only to tasks, not projects; value left unconverted';
+              const reason = `Deliverables belong only to tasks, not projects; current value preserved in tasks/${externalId}/migration/0.1-deliverables.md (placed on open)`;
               summary.unconvertedRows.push({ taskId: externalId, field, raw: rawLine, reason });
               summary.deliverableMappings.push({
                 taskId: externalId,
@@ -948,8 +1176,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
                   }
 
                   try {
-                    const data = readFileSync(effectivePath);
-                    const stored = storeBlobContent(context.targetWorkspace, data);
+                    const stored = storeBlobFromFile(context.targetWorkspace, effectivePath);
                     insertBlob.run(stored.digest, stored.bytes, migratedAt);
                     usedFilePaths.add(resolvedFile.relPosixPath);
                     const fileFallback = basename(resolvedFile.relPosixPath) || 'file';
@@ -1117,10 +1344,10 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
 
   // Atomically replace targetDbPath with the freshly built v0.2.0 SQLite database.
   for (const suffix of ['-wal', '-shm', '-journal']) {
-    rmSync(`${sourceDbPath}${suffix}`, { force: true });
+    rmSync(`${stagedBackupDbPath}${suffix}`, { force: true });
     rmSync(`${tempTargetDbPath}${suffix}`, { force: true });
   }
-  renameSync(tempTargetDbPath, sourceDbPath);
+  renameSync(tempTargetDbPath, stagedBackupDbPath);
 
   return summary;
 }
@@ -1159,7 +1386,7 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
       failures.push(`checklist_events still contains ${droppedCount} legacy 'dropped' row(s)`);
     }
 
-    // 4. Zero legacy artifact/pr entries remain in field_defs, project_fields, task_values, task_value_versions.
+    // 4. Zero legacy artifact/pr entries remain (top-level or nested JSON inside composite fields).
     for (const [table, col] of [
       ['field_defs', 'id'],
       ['project_fields', 'field_id'],
@@ -1169,6 +1396,17 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
       const n = Number(db.prepare(`SELECT count(*) AS n FROM "${table}" WHERE "${col}" IN ('artifact', 'pr')`).get()!.n);
       if (n > 0) {
         failures.push(`${table} still contains ${n} legacy artifact/pr row(s)`);
+      }
+    }
+    for (const table of ['task_values', 'task_value_versions'] as const) {
+      let nestedCount = 0;
+      for (const row of db.prepare(`SELECT value FROM "${table}" WHERE value IS NOT NULL`).iterate()) {
+        try {
+          if (hasNestedLegacyKey(JSON.parse(String(row.value)))) nestedCount++;
+        } catch { /* non-JSON value */ }
+      }
+      if (nestedCount > 0) {
+        failures.push(`${table} still contains ${nestedCount} row(s) with nested legacy artifact/pr keys`);
       }
     }
 
@@ -1213,24 +1451,8 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
       }
     }
 
-    // 8. Every blobs table row matches an actual content-addressed file on disk.
-    if (existingTables.has('blobs')) {
-      for (const row of db.prepare('SELECT digest, bytes FROM blobs').all()) {
-        const digest = String(row.digest);
-        const bytes = Number(row.bytes);
-        const blobPath = join(context.targetWorkspace, '.alpacawork', 'blobs', digest.slice(0, 2), digest);
-        if (!existsSync(blobPath)) {
-          failures.push(`Blob file missing on disk for digest ${digest}: ${blobPath}`);
-          continue;
-        }
-        const data = readFileSync(blobPath);
-        if (data.length !== bytes || sha256Buffer(data) !== digest) {
-          failures.push(`Blob content/size mismatch for digest ${digest} at ${blobPath}`);
-        }
-      }
-    }
-
-    // 9. Rebuildable derived tables are not migrated.
+    // 8. Rebuildable derived tables are not migrated.
+    // (Blob file digest and size parity against the `blobs` table is verified once in verify.ts.)
     if (existingTables.has('analysis_run_skills')) {
       const derivedRows = Number(db.prepare('SELECT count(*) AS n FROM analysis_run_skills').get()!.n);
       if (derivedRows > 0) {
@@ -1246,7 +1468,6 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
 
 export const v020DataTransform: MigrateDataTransform = {
   id: 'v0.1.15-to-v0.2.0',
-  implemented: true,
   transform: transformDatabaseV015ToV020,
   verify: verifyTransformedV020Database,
 };

@@ -603,7 +603,7 @@ const indexFields = {
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,
   errors: controlTreeSchema.shape.errors, writable: z.boolean(),
   /** True while the server is in post-migration verification mode (reads only, until opened). */
-  migrationVerify: z.boolean().optional(),
+  migrationVerify: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
   /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */

@@ -22,7 +22,7 @@ import type { WatchedRunUpdate } from './workspace-file-thread.js';
 import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
 
-export type ProjectionMeta = Required<Omit<IndexPatchDTO['meta'], 'migrationVerify'>> & { migrationVerify: boolean };
+export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
 export interface ProjectionOptions {
   root: string; generation: string; log: ChangeLog; observations?: WorkspaceObservations;

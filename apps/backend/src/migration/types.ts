@@ -12,6 +12,31 @@ export type MigrationPhase =
   | 'opened'
   | 'rolled_back';
 
+/** Switch phases that represent an in-progress cutover eligible for `--resume`. */
+export const IN_PROGRESS_SWITCH_PHASES: readonly MigrationPhase[] = [
+  'paused',
+  'stopped',
+  'delta_copied',
+  'swapped',
+];
+
+/** Phases eligible for rollback (`--rollback` or `migrate back`). */
+export const ROLLBACKABLE_SWITCH_PHASES: readonly MigrationPhase[] = [
+  ...IN_PROGRESS_SWITCH_PHASES,
+  'verifying',
+];
+
+/** Core tables verified for exact row-count parity between backed-up 0.1.15 source and transformed 0.2.0 target. */
+export const PARITY_TABLES = [
+  'tasks',
+  'task_log',
+  'requests',
+  'runs',
+  'placements',
+  'checklist_events',
+  'automations',
+] as const;
+
 export type MigrationVerifyMarker = {
   version: 1;
   migrationId: string;
@@ -47,6 +72,8 @@ export type MigrationJournal = {
   rolledBackAt?: string;
   targetRelease: string | null;
   previousRelease: string | null;
+  /** Target of the `previous` release pointer before `switch` overwrote it (restored on rollback). */
+  previousBeforeSwitch?: string | null;
   releasesDir: string | null;
   installationRecordPath?: string;
   previousInstallation?: Installation | null;
@@ -128,6 +155,20 @@ export const RUN_ID_INTEGER_COLUMNS = [
 
 export type RunIdIntegerColumn = (typeof RUN_ID_INTEGER_COLUMNS)[number];
 
+export type DanglingRunReference = {
+  table: string;
+  column: string;
+  columnSpec: RunIdIntegerColumn;
+  count: number;
+  samples: Array<{ rowId: string; rawValue: string }>;
+};
+
+export type DroppedColumnEntry = {
+  table: string;
+  column: string;
+  reason: string;
+};
+
 export type TransformSummary = {
   deliverablesCreated: number;
   versionsCreated: number;
@@ -139,6 +180,7 @@ export type TransformSummary = {
   checklistEventsUpdated: number;
   runIdColumnsConverted: Partial<Record<RunIdIntegerColumn, number>>;
   schemaChanges: SchemaFieldChange[];
+  droppedColumns: DroppedColumnEntry[];
   deliverableMappings: DeliverableMapping[];
 };
 
@@ -172,7 +214,6 @@ export type TransformVerifyContext = {
  */
 export type MigrateDataTransform = {
   readonly id: string;
-  readonly implemented: boolean;
   transform(context: TransformContext): Promise<TransformSummary> | TransformSummary;
   verify?(context: TransformVerifyContext): Promise<{ ok: boolean; failures: string[] }> | { ok: boolean; failures: string[] };
 };
@@ -188,15 +229,9 @@ export const emptyTransformSummary = (): TransformSummary => ({
   checklistEventsUpdated: 0,
   runIdColumnsConverted: {},
   schemaChanges: [],
+  droppedColumns: [],
   deliverableMappings: [],
 });
-
-export const passthroughDataTransform: MigrateDataTransform = {
-  id: 'passthrough',
-  implemented: false,
-  transform: () => emptyTransformSummary(),
-  verify: () => ({ ok: true, failures: [] }),
-};
 
 export type CopyManifest = {
   version: 1;
@@ -212,6 +247,5 @@ export type CopyManifest = {
   sourceCounts: Record<string, number>;
   targetCounts: Record<string, number>;
   transformId: string;
-  transformImplemented: boolean;
   transformSummary: TransformSummary;
 };

@@ -3,7 +3,7 @@
  * Persists every phase in the sibling migration journal so interruptions can resume or roll back cleanly.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,36 +14,40 @@ import { confirmPrompt, type InstallationTerminal } from '../installation/confir
 import { assertDeployConfirmation, deployConfirmation } from '../installation/deploy.js';
 import { serviceDefinition } from '../installation/setup.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
-import { holdReleases, point } from '../release/layout.js';
-import { buildStagedCopy, readTableCounts } from './copy.js';
-import { runMigratePlan } from './plan.js';
+import { holdReleases, linkTarget, point } from '../release/layout.js';
+import { buildStagedCopy } from './copy.js';
+import { runMigratePlan, type LegacyFieldFinding } from './plan.js';
 import { assertNotInsideRun, planInstallationTransition, probeLocalServer, readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
 import {
+  assertNoMovedEntriesIn,
   classifyWorkspaceEntries,
   copyManifestPath,
+  listStagedPriorDocTaskIds,
   migrationJournalPath,
   nextWorkspacePath,
   oldWorkspacePath,
-  priorValuesStagingDir,
   readMigrationJournal,
   removeVerifyMarker,
+  scanPriorDocCollisions,
   writeMigrationJournal,
   writeVerifyMarker,
 } from './state.js';
 import { v020DataTransform } from './transform-v020.js';
-import type {
-  CopyManifest,
-  MigrateDataTransform,
-  MigrationJournal,
-  MigrationPhase,
+import {
+  IN_PROGRESS_SWITCH_PHASES,
+  ROLLBACKABLE_SWITCH_PHASES,
+  type CopyManifest,
+  type MigrateDataTransform,
+  type MigrationJournal,
+  type MigrationPhase,
 } from './types.js';
-import { verifyBlobs, verifyWorkspaceIdentityRows } from './verify.js';
-
-const PARITY_TABLES = ['tasks', 'task_log', 'requests', 'runs', 'placements', 'checklist_events', 'automations'] as const;
+import { verifyStagedCopyAndWriteReport } from './verify.js';
 
 export type SwitchRuntime = {
   probeServer: (workspace: string) => Promise<{ url: string; generation: string } | null>;
   quiesceServer: (url: string) => Promise<void>;
+  /** Resume admission on a quiesced server when rolling back before stopping or swapping. */
+  resumeServer?: (url: string) => Promise<void>;
   stopOldServer: (journal: MigrationJournal) => Promise<void>;
   startOldServer: (journal: MigrationJournal) => Promise<void>;
   startNewServer: (journal: MigrationJournal) => Promise<void>;
@@ -139,7 +143,7 @@ function replaceOsServiceDefinition(next: ServiceDefinition, previous: ServiceDe
 }
 
 export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): SwitchRuntime {
-  const stopService = async (journal: MigrationJournal) => {
+  const stopService = (retryHint: string) => async (journal: MigrationJournal) => {
     const def = installationServiceFor(journal.workspace, env);
     if (def) {
       const observed = platform.service.observe(def);
@@ -157,7 +161,7 @@ export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): Swit
     if (await probeLocalServer(journal.workspace)) {
       throw new Problem(
         PROBLEM_CODE.conflict,
-        `Server for ${journal.workspace} is still running and not managed by a registered service. Stop it manually, then run \`alpacawork migrate switch --resume\`.`,
+        `Server for ${journal.workspace} is still running and not managed by a registered service. Stop it manually, then run \`${retryHint}\`.`,
       );
     }
     if (existsSync(join(journal.workspace, '.alpacawork', 'alpacawork.sqlite'))) {
@@ -185,8 +189,16 @@ export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): Swit
         throw new Problem(PROBLEM_CODE.unavailable, `Failed to quiesce running server (${response.status})`);
       }
     },
-    stopOldServer: stopService,
-    stopNewServer: stopService,
+    resumeServer: async (url: string) => {
+      try {
+        await fetch(new URL('/api/runtime/resume', url), {
+          method: 'POST',
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch { /* older 0.1.x servers have no resume endpoint; best-effort */ }
+    },
+    stopOldServer: stopService('alpacawork migrate switch --resume'),
+    stopNewServer: stopService('alpacawork migrate back'),
     startOldServer: startService,
     startNewServer: startService,
     updateServiceDefinition: async (next, previous) => {
@@ -222,66 +234,6 @@ function isManagedReleasePath(releasesDir: string | null, releasePath: string | 
   return dirname(resolve(releasePath)) === resolve(releasesDir) && existsSync(releasePath);
 }
 
-function verifyFinalTargetDatabase(
-  sourceDbPath: string,
-  targetDbPath: string,
-  nextWorkspace: string,
-  sourceCounts: Record<string, number>,
-  manifest: CopyManifest,
-): void {
-  if (!existsSync(sourceDbPath)) {
-    throw new Problem(PROBLEM_CODE.notFound, `Source DB missing during final verification: ${sourceDbPath}`);
-  }
-  const db = new DatabaseSync(targetDbPath, { readOnly: true, timeout: 2_000 });
-  try {
-    const integrity = db.prepare('PRAGMA integrity_check').all().map(r => String(r.integrity_check));
-    if (integrity.length !== 1 || integrity[0] !== 'ok') {
-      throw new Problem(PROBLEM_CODE.conflict, `Final PRAGMA integrity_check failed: ${integrity.join('; ')}`);
-    }
-    const fk = db.prepare('PRAGMA foreign_key_check').all();
-    if (fk.length > 0) {
-      throw new Problem(PROBLEM_CODE.conflict, `Final PRAGMA foreign_key_check found ${fk.length} violation(s)`);
-    }
-  } finally {
-    db.close();
-  }
-  const identityCheck = verifyWorkspaceIdentityRows(sourceDbPath, targetDbPath);
-  if (!identityCheck.ok) {
-    throw new Problem(PROBLEM_CODE.conflict, `Final workspace_identity check failed: ${identityCheck.detail}`);
-  }
-  const targetCounts = readTableCounts(targetDbPath);
-  for (const table of PARITY_TABLES) {
-    const expected = sourceCounts[table] ?? 0;
-    const actual = targetCounts[table] ?? 0;
-    if (actual !== expected) {
-      throw new Problem(PROBLEM_CODE.conflict, `Final row count mismatch on ${table}: expected ${expected}, got ${actual}`);
-    }
-  }
-  const blobCheck = verifyBlobs(nextWorkspace);
-  if (blobCheck.failures.length > 0) {
-    throw new Problem(PROBLEM_CODE.conflict, `Final blob hash verification failed: ${blobCheck.failures.join('; ')}`);
-  }
-  if (manifest.transformSummary.failedCopies.length > 0) {
-    throw new Problem(
-      PROBLEM_CODE.conflict,
-      `Final transform reported ${manifest.transformSummary.failedCopies.length} failed file copy(ies)`,
-    );
-  }
-}
-
-function checkStagedPriorDocCollisions(workspace: string, nextWorkspace: string): string[] {
-  const stagingDir = priorValuesStagingDir(nextWorkspace);
-  if (!existsSync(stagingDir)) return [];
-  const collisions: string[] = [];
-  for (const entry of readdirSync(stagingDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-    const taskId = entry.name.slice(0, -3);
-    const dest = join(workspace, 'tasks', taskId, 'migration', '0.1-deliverables.md');
-    if (existsSync(dest)) collisions.push(dest);
-  }
-  return collisions;
-}
-
 /**
  * Single authoritative rollback Owner shared by:
  * - automatic rollback on mid-switch failure
@@ -299,48 +251,79 @@ export async function rollbackSwitch(
   const oldWorkspace = resolve(journal.oldWorkspace);
   const journalFile = migrationJournalPath(workspace);
 
-  await runtime.stopNewServer(journal);
+  // If nothing was stopped or moved yet (`copied` / `paused` and no `oldWorkspace`), never stop
+  // an unmanaged server — simply resume admission if possible and clear the journal phase.
+  const nothingMovedOrStopped = (journal.phase === 'copied' || journal.phase === 'paused') && !existsSync(oldWorkspace);
+  if (nothingMovedOrStopped) {
+    const live = await runtime.probeServer(workspace);
+    if (live && runtime.resumeServer) {
+      say(`Resuming admission on running server at ${live.url}...`);
+      await runtime.resumeServer(live.url);
+    }
+    removeVerifyMarker(workspace);
+    const rolledBack: MigrationJournal = {
+      ...journal,
+      phase: 'rolled_back',
+      rolledBackAt: new Date().toISOString(),
+      movedRootEntries: [],
+      movedDataEntries: [],
+      placedPriorDocs: [],
+      lastError: undefined,
+    };
+    writeMigrationJournal(journalFile, rolledBack);
+    say('Rollback complete. Original 0.1.x workspace was untouched.');
+    return rolledBack;
+  }
 
-  // Restore managed release pointer if we switched it.
+  // Only stop the new server when we may have swapped or started it.
+  if (journal.phase === 'swapped' || journal.phase === 'verifying' || existsSync(oldWorkspace)) {
+    await runtime.stopNewServer(journal);
+  }
+
+  // Restore managed release pointers (`current` and `previous`) if we switched them.
   if (isManagedReleasePath(journal.releasesDir, journal.previousRelease)) {
     const unlock = holdReleases(journal.releasesDir!);
     try {
       point(journal.releasesDir!, 'current', journal.previousRelease);
+      if (journal.previousBeforeSwitch !== undefined) {
+        point(journal.releasesDir!, 'previous', journal.previousBeforeSwitch);
+      }
     } finally {
       unlock();
     }
   }
 
   // Reverse the directory swap if oldWorkspace exists.
+  // Always select entries to move back using the single `classifyWorkspaceEntries` rule rather
+  // than trusting `journal.moved*Entries`, so a crash right after renameSync never loses moved data.
   if (existsSync(oldWorkspace)) {
-    // 1. Move back .alpacawork/* entries from workspace -> oldWorkspace.
     const oldDataDir = join(oldWorkspace, '.alpacawork');
     mkdirSync(oldDataDir, { recursive: true });
-    for (const name of [...journal.movedDataEntries].reverse()) {
-      const from = join(workspace, '.alpacawork', name);
-      const to = join(oldDataDir, name);
-      if (existsSync(from) && !existsSync(to)) {
-        renameSync(from, to);
-      }
-    }
-    journal.movedDataEntries = [];
-    writeMigrationJournal(journalFile, journal);
-
-    // 2. Move back root entries from workspace -> oldWorkspace.
-    for (const name of [...journal.movedRootEntries].reverse()) {
-      const from = join(workspace, name);
-      const to = join(oldWorkspace, name);
-      if (existsSync(from) && !existsSync(to)) {
-        renameSync(from, to);
-      }
-    }
-    journal.movedRootEntries = [];
-    writeMigrationJournal(journalFile, journal);
-
-    // 3. Remove verification marker and swap directories back.
     if (existsSync(workspace)) {
+      const currentEntries = classifyWorkspaceEntries(workspace);
+      for (const name of [...currentEntries.data.moved].reverse()) {
+        const from = join(workspace, '.alpacawork', name);
+        const to = join(oldDataDir, name);
+        if (existsSync(from) && !existsSync(to)) {
+          renameSync(from, to);
+        }
+      }
+      journal.movedDataEntries = [];
+      writeMigrationJournal(journalFile, journal);
+
+      for (const name of [...currentEntries.root.moved].reverse()) {
+        const from = join(workspace, name);
+        const to = join(oldWorkspace, name);
+        if (existsSync(from) && !existsSync(to)) {
+          renameSync(from, to);
+        }
+      }
+      journal.movedRootEntries = [];
+      writeMigrationJournal(journalFile, journal);
+
       removeVerifyMarker(workspace);
       if (existsSync(nextWorkspace)) {
+        assertNoMovedEntriesIn(nextWorkspace, 'migrate rollback');
         rmSync(nextWorkspace, { recursive: true, force: true });
       }
       renameSync(workspace, nextWorkspace);
@@ -431,7 +414,7 @@ export async function runMigrateSwitch(options: {
   const existing = readMigrationJournal(journalFile);
 
   if (options.rollback) {
-    if (!existing || !['paused', 'stopped', 'delta_copied', 'swapped', 'verifying'].includes(existing.phase)) {
+    if (!existing || !ROLLBACKABLE_SWITCH_PHASES.includes(existing.phase)) {
       throw new Problem(
         PROBLEM_CODE.conflict,
         existing
@@ -444,9 +427,9 @@ export async function runMigrateSwitch(options: {
   }
 
   let journal: MigrationJournal;
-  const inProgressPhases: MigrationPhase[] = ['paused', 'stopped', 'delta_copied', 'swapped'];
+  let legacyFieldUsageForReport: readonly LegacyFieldFinding[] = [];
 
-  if (existing && inProgressPhases.includes(existing.phase)) {
+  if (existing && IN_PROGRESS_SWITCH_PHASES.includes(existing.phase)) {
     if (!options.resume) {
       throw new Problem(
         PROBLEM_CODE.conflict,
@@ -474,7 +457,8 @@ export async function runMigrateSwitch(options: {
         `No staged 0.2.0 copy found at ${nextWorkspace}. Run \`alpacawork migrate copy\` and \`alpacawork migrate verify\` first.`,
       );
     }
-    const plan = runMigratePlan({ workspace, cwd: options.cwd, env });
+    const plan = runMigratePlan({ workspace, cwd: options.cwd, env, includeWorkspaceSize: false });
+    legacyFieldUsageForReport = plan.legacyFieldUsage;
     if (plan.db.kind !== '0.1.15') {
       throw new Problem(PROBLEM_CODE.conflict, plan.db.message, { db: plan.db });
     }
@@ -482,6 +466,13 @@ export async function runMigrateSwitch(options: {
       throw new Problem(
         PROBLEM_CODE.conflict,
         `Cannot switch: ${plan.priorDocCollisions.length} task(s) already contain migration/0.1-deliverables.md (${plan.priorDocCollisions.join(', ')})`,
+      );
+    }
+    if (plan.danglingRunReferences.length > 0) {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot switch: ${plan.danglingRunReferences.length} column(s) contain Run IDs missing from runs table`,
+        { danglingRunReferences: plan.danglingRunReferences },
       );
     }
     if (!plan.sameFilesystemRename) {
@@ -505,10 +496,11 @@ export async function runMigrateSwitch(options: {
       service: resolved.installation?.service?.name ?? null,
     };
     const confirmation = deployConfirmation(preview);
+    const isTTY = Boolean((options.terminal?.input ?? process.stdin).isTTY && (options.terminal?.output ?? process.stdout).isTTY);
 
     if (options.confirm !== undefined) {
       assertDeployConfirmation(preview, options.confirm);
-    } else if (!options.yes && (!(options.terminal?.input ?? process.stdin).isTTY || !(options.terminal?.output ?? process.stdout).isTTY)) {
+    } else if (!isTTY) {
       return { switched: false, reason: 'confirmation_required', confirm: confirmation, plan: preview };
     } else {
       const approved = await confirmPrompt(
@@ -533,6 +525,7 @@ export async function runMigrateSwitch(options: {
     const liveBefore = await runtime.probeServer(workspace);
     const serviceDef = transition.serviceBefore;
     const serviceRunning = serviceDef ? platform.service.observe(serviceDef).running : liveBefore !== null;
+    const previousBeforeSwitch = resolved.releasesDir ? linkTarget(resolved.releasesDir, 'previous') : null;
 
     journal = {
       version: 1,
@@ -547,6 +540,7 @@ export async function runMigrateSwitch(options: {
       updatedAt: new Date().toISOString(),
       targetRelease: manifest.targetRelease,
       previousRelease: resolved.currentRelease,
+      previousBeforeSwitch,
       releasesDir: resolved.releasesDir,
       installationRecordPath: transition.recordPath,
       previousInstallation: transition.before,
@@ -572,11 +566,11 @@ export async function runMigrateSwitch(options: {
     opened: 6,
     rolled_back: 0,
   };
-  const atOrBefore = (p: MigrationPhase) => phaseOrder[journal.phase] < phaseOrder[p];
+  const needsPhase = (p: MigrationPhase) => phaseOrder[journal.phase] < phaseOrder[p];
 
   try {
     // Phase 1: paused — quiesce running server and wait for unfinished Runs
-    if (atOrBefore('paused')) {
+    if (needsPhase('paused')) {
       const live = await runtime.probeServer(workspace);
       if (live) {
         say(`Quiescing running server at ${live.url}...`);
@@ -589,7 +583,7 @@ export async function runMigrateSwitch(options: {
     }
 
     // Phase 2: stopped — stop old server and checkpoint SQLite WAL files
-    if (atOrBefore('stopped')) {
+    if (needsPhase('stopped')) {
       say('Stopping old server and checkpointing SQLite databases...');
       await runtime.stopOldServer(journal);
       checkpointSqlite(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
@@ -599,12 +593,10 @@ export async function runMigrateSwitch(options: {
       await runtime.afterPhase?.('stopped', journal);
     }
 
-    // Phase 3: delta_copied — re-run `copy` rebuild once from the stopped DB (keeping existing blobs by digest) and verify
-    if (atOrBefore('delta_copied')) {
+    // Phase 3: delta_copied — re-run `copy` rebuild once from the stopped DB (keeping existing blobs by digest),
+    // verify via the single verify Owner, and write the final `migration-report.md` so it survives cutover.
+    if (needsPhase('delta_copied')) {
       say('Rebuilding staged copy from stopped database and verifying...');
-      const sourceDbPath = join(workspace, '.alpacawork', 'alpacawork.sqlite');
-      const targetDbPath = join(nextWorkspace, '.alpacawork', 'alpacawork.sqlite');
-
       const { manifest: updatedManifest } = await buildStagedCopy({
         workspace,
         nextWorkspace,
@@ -615,27 +607,22 @@ export async function runMigrateSwitch(options: {
         say,
       });
 
-      verifyFinalTargetDatabase(
-        sourceDbPath,
-        targetDbPath,
+      const finalVerification = await verifyStagedCopyAndWriteReport({
+        workspace,
         nextWorkspace,
-        updatedManifest.sourceCounts,
-        updatedManifest,
-      );
-      if (transform.verify) {
-        const hookCheck = await transform.verify({
-          sourceDbPath,
-          targetDbPath,
-          sourceWorkspace: workspace,
-          targetWorkspace: nextWorkspace,
-          summary: updatedManifest.transformSummary,
-        });
-        if (!hookCheck.ok) {
-          throw new Problem(PROBLEM_CODE.conflict, `Final transform verification failed: ${hookCheck.failures.join('; ')}`);
-        }
+        manifest: updatedManifest,
+        transform,
+        legacyFieldUsage: legacyFieldUsageForReport,
+      });
+      if (!finalVerification.ok) {
+        throw new Problem(
+          PROBLEM_CODE.conflict,
+          `Final migration verification failed: ${finalVerification.failures.join('; ')}`,
+          { failures: finalVerification.failures, reportPath: finalVerification.reportPath },
+        );
       }
 
-      const collisions = checkStagedPriorDocCollisions(workspace, nextWorkspace);
+      const collisions = scanPriorDocCollisions(workspace, listStagedPriorDocTaskIds(nextWorkspace));
       if (collisions.length > 0) {
         throw new Problem(PROBLEM_CODE.conflict, `Prior-value document collision(s): ${collisions.join(', ')}`);
       }
@@ -646,7 +633,7 @@ export async function runMigrateSwitch(options: {
     }
 
     // Phase 4: swapped — atomic directory swap + move non-recreated entries + release links + installation record & service definition
-    if (atOrBefore('swapped')) {
+    if (needsPhase('swapped')) {
       say('Swapping workspace directories into verification mode...');
       if (existsSync(nextWorkspace) && !existsSync(oldWorkspace)) {
         writeVerifyMarker(nextWorkspace, {
@@ -719,7 +706,7 @@ export async function runMigrateSwitch(options: {
     }
 
     // Phase 5: verifying — start new server in read-only verification mode
-    if (atOrBefore('verifying')) {
+    if (needsPhase('verifying')) {
       if (journal.serviceWasRunning) {
         say('Starting new server in read-only verification mode...');
         await runtime.startNewServer(journal);

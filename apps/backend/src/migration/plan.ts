@@ -1,19 +1,22 @@
 /** Read-only preflight planner for v0.1.15 -> v0.2.0 migration (`alpacawork migrate plan`). */
-import { existsSync, lstatSync, readdirSync, statfsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statfsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fieldCatalog, fieldDefSchema, RUN_ENDED_STATES, type FieldDef } from '@alpacawork/contract';
 import {
   classifyWorkspaceEntries,
+  directorySizeBytes,
   inspectControlDatabaseVersion,
   nextWorkspacePath,
   oldWorkspacePath,
   readMigrationJournal,
   isMigrationVerifying,
+  scanPriorDocCollisions,
   type EntryClassification,
 } from './state.js';
 import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
-import type { ControlDbVersionInfo, InstallationTransition, MigrationPhase } from './types.js';
+import { estimateMigratedBlobBytes, scanDanglingRunReferences } from './transform-v020.js';
+import type { ControlDbVersionInfo, DanglingRunReference, InstallationTransition, MigrationPhase } from './types.js';
 
 export type UnfinishedRunInfo = {
   id: string;
@@ -49,6 +52,7 @@ export type MigratePlan = {
   verifying: boolean;
   sizes: {
     dbBytes: number;
+    blobBytes: number;
     workspaceBytes: number;
     freeBytes: number;
     requiredFreeBytes: number;
@@ -56,6 +60,7 @@ export type MigratePlan = {
   };
   sameFilesystemRename: boolean;
   unfinishedRuns: UnfinishedRunInfo[];
+  danglingRunReferences: DanglingRunReference[];
   entries: EntryClassification;
   priorDocCollisions: string[];
   windowsNameIssues: WindowsNameIssue[];
@@ -76,27 +81,6 @@ export type MigratePlan = {
 
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const REMOVED_LEGACY_FIELDS = new Set(['artifact', 'pr']);
-
-function directorySizeBytes(root: string): number {
-  if (!existsSync(root)) return 0;
-  let total = 0;
-  const stack = [root];
-  while (stack.length) {
-    const current = stack.pop()!;
-    let entries;
-    try { entries = readdirSync(current, { withFileTypes: true }); } catch { continue; }
-    for (const entry of entries) {
-      const full = join(current, entry.name);
-      try {
-        const st = lstatSync(full);
-        if (st.isSymbolicLink()) continue;
-        if (st.isDirectory()) stack.push(full);
-        else total += st.size;
-      } catch { /* ignore unreadable entries during size estimate */ }
-    }
-  }
-  return total;
-}
 
 function scanWindowsNameIssues(workspace: string): WindowsNameIssue[] {
   const issues: WindowsNameIssue[] = [];
@@ -135,20 +119,6 @@ function scanWindowsNameIssues(workspace: string): WindowsNameIssue[] {
     }
   }
   return issues;
-}
-
-function scanPriorDocCollisions(workspace: string): string[] {
-  const tasksDir = join(workspace, 'tasks');
-  if (!existsSync(tasksDir)) return [];
-  const collisions: string[] = [];
-  let entries;
-  try { entries = readdirSync(tasksDir, { withFileTypes: true }); } catch { return []; }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const candidate = join(tasksDir, entry.name, 'migration', '0.1-deliverables.md');
-    if (existsSync(candidate)) collisions.push(`tasks/${entry.name}/migration/0.1-deliverables.md`);
-  }
-  return collisions.sort();
 }
 
 function containsNestedLegacyKey(value: unknown, found: Set<string>): void {
@@ -324,12 +294,19 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
   return findings;
 }
 
-export function runMigratePlan(options: { workspace?: string; cwd?: string; env?: NodeJS.ProcessEnv } = {}): MigratePlan {
+export function runMigratePlan(options: {
+  workspace?: string;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  /** Walk the entire workspace to sum `workspaceBytes` (true for `migrate plan`; false for internal preflight calls). */
+  includeWorkspaceSize?: boolean;
+} = {}): MigratePlan {
   const target = resolveMigrationTarget(options);
   const workspace = resolve(target.workspace);
   const nextWorkspace = nextWorkspacePath(workspace);
   const oldWorkspace = oldWorkspacePath(workspace);
   const targetVersion = currentCliVersion();
+  const includeWorkspaceSize = options.includeWorkspaceSize !== false;
   const blockers: string[] = [];
   const warnings: string[] = [];
 
@@ -356,19 +333,13 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
     const file = dbFile + suffix;
     if (existsSync(file)) dbBytes += statSync(file).size;
   }
-  const workspaceBytes = existsSync(workspace) ? directorySizeBytes(workspace) : 0;
+  const workspaceBytes = includeWorkspaceSize && existsSync(workspace) ? directorySizeBytes(workspace) : 0;
 
   let freeBytes = 0;
   const parentDir = dirname(workspace);
   if (existsSync(parentDir)) {
     const fsStats = statfsSync(parentDir);
     freeBytes = Number(fsStats.bavail) * Number(fsStats.bsize);
-  }
-  // Enough space for copied DB, transformed DB, staging docs, and SQLite temporary space.
-  const requiredFreeBytes = Math.max(64 * 1024 * 1024, Math.ceil(dbBytes * 2.5));
-  const enoughSpace = freeBytes >= requiredFreeBytes;
-  if (!enoughSpace) {
-    blockers.push(`Insufficient free disk space in ${parentDir}: ${formatBytes(freeBytes)} free, at least ${formatBytes(requiredFreeBytes)} required.`);
   }
 
   let sameFilesystemRename = false;
@@ -391,13 +362,15 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
     blockers.push(`Existing file(s) collide with migration/0.1-deliverables.md: ${priorDocCollisions.join(', ')}`);
   }
 
-  const windowsNameIssues = scanWindowsNameIssues(workspace);
+  const windowsNameIssues = includeWorkspaceSize ? scanWindowsNameIssues(workspace) : [];
   if (windowsNameIssues.length) {
     warnings.push(`${windowsNameIssues.length} Windows filename compatibility issue(s) found.`);
   }
 
   let unfinishedRuns: UnfinishedRunInfo[] = [];
+  let danglingRunReferences: DanglingRunReference[] = [];
   let legacyFieldUsage: LegacyFieldFinding[] = [];
+  let blobBytes = 0;
   const counts = { tasks: 0, runs: 0, checklistEvents: 0 };
 
   if (existsSync(dbFile) && (dbInfo.kind === '0.1.15' || dbInfo.kind === '0.1.older')) {
@@ -423,9 +396,25 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
       if (hasTable('tasks')) counts.tasks = Number(db.prepare('SELECT count(*) AS n FROM tasks').get()!.n);
       if (hasTable('checklist_events')) counts.checklistEvents = Number(db.prepare('SELECT count(*) AS n FROM checklist_events').get()!.n);
       legacyFieldUsage = inspectLegacyFieldUsage(db);
+      danglingRunReferences = scanDanglingRunReferences(db);
+      blobBytes = estimateMigratedBlobBytes(db, workspace);
     } finally {
       db.close();
     }
+  }
+
+  // Enough space for copied DB, transformed DB, copied blob files, staging docs, and SQLite temporary space.
+  const requiredFreeBytes = Math.max(64 * 1024 * 1024, Math.ceil(dbBytes * 2.5 + blobBytes * 1.1));
+  const enoughSpace = freeBytes >= requiredFreeBytes;
+  if (!enoughSpace) {
+    blockers.push(`Insufficient free disk space in ${parentDir}: ${formatBytes(freeBytes)} free, at least ${formatBytes(requiredFreeBytes)} required.`);
+  }
+
+  for (const ref of danglingRunReferences) {
+    const sampleText = ref.samples.slice(0, 5).map(s => `${s.rowId}=${s.rawValue}`).join(', ');
+    blockers.push(
+      `Dangling Run ID reference in ${ref.table}.${ref.column}: ${ref.count} row(s) reference missing or invalid Run IDs (${sampleText}${ref.count > 5 ? ', ...' : ''}). Fix or remove these rows before running migrate copy.`,
+    );
   }
 
   if (unfinishedRuns.length) {
@@ -438,11 +427,11 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
     ].join(', ')}`);
   }
 
-  // Rough conservative estimate based on DB size (10 MiB/s copy + transform + verify).
-  const dbMiB = dbBytes / (1024 * 1024);
-  const copySec = Math.max(5, Math.ceil(dbMiB / 10 + counts.tasks * 0.02));
-  const verifySec = Math.max(3, Math.ceil(dbMiB / 20 + Math.min(50, counts.tasks) * 0.05));
-  const switchDowntimeSec = Math.max(5, Math.ceil(copySec * 0.6 + 5));
+  // Rough conservative estimate based on DB + blob copy size (10 MiB/s copy + transform + verify).
+  const copyMiB = (dbBytes + blobBytes) / (1024 * 1024);
+  const copySec = Math.max(5, Math.ceil(copyMiB / 10 + counts.tasks * 0.02));
+  const verifySec = Math.max(3, Math.ceil(copyMiB / 20 + Math.min(50, counts.tasks) * 0.05));
+  const switchDowntimeSec = Math.max(5, Math.ceil((dbBytes / (1024 * 1024)) / 10 * 0.6 + 5));
 
   return {
     ok: blockers.length === 0,
@@ -456,6 +445,7 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
     verifying,
     sizes: {
       dbBytes,
+      blobBytes,
       workspaceBytes,
       freeBytes,
       requiredFreeBytes,
@@ -463,6 +453,7 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
     },
     sameFilesystemRename,
     unfinishedRuns,
+    danglingRunReferences,
     entries,
     priorDocCollisions,
     windowsNameIssues,
@@ -485,7 +476,7 @@ export function formatMigratePlan(plan: MigratePlan): string {
     `  Staging folder:  ${plan.nextWorkspace}`,
     `  Backup folder:   ${plan.oldWorkspace}`,
     `  Database schema: ${plan.db.kind} (${plan.db.message})`,
-    `  Database size:   ${formatBytes(plan.sizes.dbBytes)} (workspace total: ${formatBytes(plan.sizes.workspaceBytes)})`,
+    `  Database size:   ${formatBytes(plan.sizes.dbBytes)} (blobs to copy: ${formatBytes(plan.sizes.blobBytes)}, workspace total: ${formatBytes(plan.sizes.workspaceBytes)})`,
     `  Disk free:       ${formatBytes(plan.sizes.freeBytes)} (required: >= ${formatBytes(plan.sizes.requiredFreeBytes)}, ${plan.sizes.enoughSpace ? 'OK' : 'INSUFFICIENT'})`,
     `  Rename feasible: ${plan.sameFilesystemRename ? 'yes (same filesystem)' : 'NO'}`,
     `  Unfinished Runs: ${plan.unfinishedRuns.length}${plan.unfinishedRuns.length ? ` (${plan.unfinishedRuns.map(r => `${r.id}:${r.state}`).join(', ')})` : ''}`,
@@ -533,6 +524,14 @@ export function formatMigratePlan(plan: MigratePlan): string {
     }
   } else {
     lines.push('', 'Legacy artifact/pr field usage: none');
+  }
+
+  if (plan.danglingRunReferences.length) {
+    lines.push('', 'Dangling Run ID references (missing from runs table — must resolve before copy):');
+    for (const ref of plan.danglingRunReferences) {
+      const sampleText = ref.samples.slice(0, 10).map(s => `${s.rowId}=${s.rawValue}`).join(', ');
+      lines.push(`  - ${ref.table}.${ref.column}: ${ref.count} row(s) (${sampleText}${ref.count > 10 ? ', ...' : ''})`);
+    }
   }
 
   if (plan.priorDocCollisions.length) {

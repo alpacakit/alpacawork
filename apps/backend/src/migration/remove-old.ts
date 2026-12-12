@@ -2,38 +2,21 @@
  * Remove old 0.1.x workspace backup and obsolete release (`alpacawork migrate remove-old`).
  * Strictly refused until `migrate open` has completed normal operation.
  */
-import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, rmSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { confirmPrompt, type InstallationTerminal } from '../installation/confirmation.js';
 import { assertDeployConfirmation, deployConfirmation } from '../installation/deploy.js';
 import { holdReleases, linkTarget, point } from '../release/layout.js';
 import { formatBytes, resolveMigrationTarget } from './resolve.js';
 import {
+  directorySizeBytes,
   isMigrationVerifying,
   migrationJournalPath,
   oldWorkspacePath,
   readMigrationJournal,
   removeMigrationJournal,
 } from './state.js';
-
-function directorySize(path: string): number {
-  if (!existsSync(path)) return 0;
-  let total = 0;
-  const stack = [path];
-  while (stack.length) {
-    const current = stack.pop()!;
-    let stat;
-    try { stat = lstatSync(current); } catch { continue; }
-    if (stat.isSymbolicLink()) continue;
-    if (stat.isFile()) { total += stat.size; continue; }
-    if (!stat.isDirectory()) continue;
-    let entries;
-    try { entries = readdirSync(current, { withFileTypes: true }); } catch { continue; }
-    for (const entry of entries) stack.push(join(current, entry.name));
-  }
-  return total;
-}
 
 export type RemovalItem = {
   kind: 'old_workspace' | 'previous_release' | 'journal';
@@ -81,7 +64,7 @@ export async function runMigrateRemoveOld(options: {
   const items: RemovalItem[] = [];
   const oldWorkspace = resolve(journal.oldWorkspace || oldWorkspacePath(workspace));
   if (existsSync(oldWorkspace)) {
-    items.push({ kind: 'old_workspace', path: oldWorkspace, bytes: directorySize(oldWorkspace) });
+    items.push({ kind: 'old_workspace', path: oldWorkspace, bytes: directorySizeBytes(oldWorkspace) });
   }
 
   let removePreviousRelease: { releasesDir: string; path: string } | null = null;
@@ -91,21 +74,22 @@ export async function runMigrateRemoveOld(options: {
     const current = linkTarget(journal.releasesDir, 'current');
     if (current && resolve(current) !== resolve(journal.previousRelease)) {
       removePreviousRelease = { releasesDir: journal.releasesDir, path: resolve(journal.previousRelease) };
-      items.push({ kind: 'previous_release', path: removePreviousRelease.path, bytes: directorySize(removePreviousRelease.path) });
+      items.push({ kind: 'previous_release', path: removePreviousRelease.path, bytes: directorySizeBytes(removePreviousRelease.path) });
     }
   }
 
   if (existsSync(journalFile)) {
-    items.push({ kind: 'journal', path: journalFile, bytes: directorySize(journalFile) });
+    items.push({ kind: 'journal', path: journalFile, bytes: directorySizeBytes(journalFile) });
   }
 
   const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
   const preview = { action: 'migrate_remove_old', workspace, items, totalBytes };
   const confirmation = deployConfirmation(preview);
+  const isTTY = Boolean((options.terminal?.input ?? process.stdin).isTTY && (options.terminal?.output ?? process.stdout).isTTY);
 
   if (options.confirm !== undefined) {
     assertDeployConfirmation(preview, options.confirm);
-  } else if (!options.yes && (!(options.terminal?.input ?? process.stdin).isTTY || !(options.terminal?.output ?? process.stdout).isTTY)) {
+  } else if (!isTTY) {
     return { removed: false, reason: 'confirmation_required', confirm: confirmation, plan: { workspace, items, totalBytes } };
   } else {
     const approved = await confirmPrompt(

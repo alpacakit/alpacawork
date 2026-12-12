@@ -1,6 +1,7 @@
 /** The local distribution facts and CLI routing list shared by every CLI entry. No host adapter or server access. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 
 export function readPackageVersion(root: string) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -34,25 +35,17 @@ export const NON_REDIRECTED_CLI_COMMANDS: readonly string[] = [
   ...LOCAL_MANAGEMENT_COMMANDS,
 ];
 
-const OPTIONS_WITH_VALUE = new Set(['--workspace', '--server']);
-
-function firstPositionalCommand(args: readonly string[]): string | null {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === '--') return args[i + 1] ?? null;
-    if (arg.startsWith('-')) {
-      if (OPTIONS_WITH_VALUE.has(arg)) i++;
-      continue;
-    }
-    return arg;
-  }
-  return null;
-}
-
 /** True when `args` invokes a local/management command that must run in this package rather than ALPACAWORK_RUN_CLI. */
 export function skipsRunCliRedirect(args: readonly string[]): boolean {
   const first = args[0];
   if (first !== undefined && NON_REDIRECTED_CLI_COMMANDS.includes(first)) return true;
-  const positional = firstPositionalCommand(args);
-  return positional !== null && NON_REDIRECTED_CLI_COMMANDS.includes(positional);
+  const { tokens } = parseArgs({
+    args: [...args],
+    options: { workspace: { type: 'string' }, server: { type: 'string' } },
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  const command = tokens.find(token => token.kind === 'positional');
+  return command !== undefined && NON_REDIRECTED_CLI_COMMANDS.includes(command.value);
 }

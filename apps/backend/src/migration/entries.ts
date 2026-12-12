@@ -38,7 +38,7 @@ const copyEndpoint = withCliOutput(defineEntryEndpoint(copyEntry, {
   return [
     `Copied workspace to: ${r.nextWorkspace}`,
     `Manifest:            ${r.manifestPath}`,
-    `Transform hook:      ${r.manifest.transformId} (implemented: ${r.manifest.transformImplemented})`,
+    `Transform:           ${r.manifest.transformId}`,
     `Target release:      ${r.targetRelease ?? 'none'}`,
     'Next step: run `alpacawork migrate verify`.',
   ].join('\n');

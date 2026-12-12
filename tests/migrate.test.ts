@@ -1,28 +1,34 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpacawork/core';
+import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { restoreId } from '@alpacawork/backend/test-dist/release/journal.js';
+import { linkTarget, point } from '@alpacawork/backend/test-dist/release/layout.js';
 import { applyDeployArtifact } from '@alpacawork/backend/test-dist/installation/deploy.js';
 import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
 import { formatMigratePlan, runMigratePlan } from '@alpacawork/backend/test-dist/migration/plan.js';
 import { runMigrateCopy } from '@alpacawork/backend/test-dist/migration/copy.js';
 import { runMigrateVerify } from '@alpacawork/backend/test-dist/migration/verify.js';
-import { runMigrateSwitch, type SwitchRuntime } from '@alpacawork/backend/test-dist/migration/switch.js';
+import { runMigrateSwitch, type MigrateSwitchResult, type SwitchRuntime } from '@alpacawork/backend/test-dist/migration/switch.js';
 import { runMigrateOpen } from '@alpacawork/backend/test-dist/migration/open.js';
 import { runMigrateBack } from '@alpacawork/backend/test-dist/migration/back.js';
-import { runMigrateRemoveOld } from '@alpacawork/backend/test-dist/migration/remove-old.js';
+import { runMigrateRemoveOld, type MigrateRemoveOldResult } from '@alpacawork/backend/test-dist/migration/remove-old.js';
 import {
   isMigrationVerifying,
   migrationJournalPath,
   nextWorkspacePath,
   oldWorkspacePath,
   readMigrationJournal,
+  readMigrationOpenRecord,
+  writeMigrationJournal,
 } from '@alpacawork/backend/test-dist/migration/state.js';
 import {
   RUN_ID_INTEGER_COLUMNS,
@@ -71,6 +77,39 @@ async function createSyntheticWorkspace(root: string, name = 'ws'): Promise<stri
   mkdirSync(join(workspace, '.alpacawork', 'runs', 'R1'), { recursive: true });
   writeFileSync(join(workspace, '.alpacawork', 'runs', 'R1', 'output.txt'), 'run-output-v1\n');
   return workspace;
+}
+
+function nonTtyTerminal(env: NodeJS.ProcessEnv) {
+  return {
+    input: { isTTY: false } as NodeJS.ReadStream,
+    output: { isTTY: false } as NodeJS.WriteStream,
+    discardPendingInput: () => {},
+    env,
+  };
+}
+
+async function switchWithConfirm(
+  options: Parameters<typeof runMigrateSwitch>[0],
+): Promise<MigrateSwitchResult> {
+  const env = options?.env ?? process.env;
+  const terminal = options?.terminal ?? nonTtyTerminal(env);
+  const preview = await runMigrateSwitch({ ...options, confirm: undefined, terminal });
+  if (preview.switched || !('reason' in preview) || preview.reason !== 'confirmation_required' || !preview.confirm) {
+    return preview;
+  }
+  return runMigrateSwitch({ ...options, confirm: preview.confirm, terminal });
+}
+
+async function removeOldWithConfirm(
+  options: Parameters<typeof runMigrateRemoveOld>[0],
+): Promise<MigrateRemoveOldResult> {
+  const env = options?.env ?? process.env;
+  const terminal = options?.terminal ?? nonTtyTerminal(env);
+  const preview = await runMigrateRemoveOld({ ...options, confirm: undefined, terminal });
+  if (preview.removed || preview.reason !== 'confirmation_required' || !preview.confirm) {
+    return preview;
+  }
+  return runMigrateRemoveOld({ ...options, confirm: preview.confirm, terminal });
 }
 
 function offlineRuntime(overrides: Partial<SwitchRuntime> = {}): SwitchRuntime {
@@ -195,10 +234,9 @@ test('migrate switch interruption supports both --resume and --rollback cleanly'
   const wsResume = await createSyntheticWorkspace(root, 'ws-resume');
   await runMigrateCopy({ workspace: wsResume, env });
   await assert.rejects(
-    runMigrateSwitch({
+    switchWithConfirm({
       workspace: wsResume,
       env,
-      yes: true,
       skipAutoRollback: true,
       runtime: offlineRuntime({
         afterPhase: phase => {
@@ -212,7 +250,7 @@ test('migrate switch interruption supports both --resume and --rollback cleanly'
 
   // Re-running switch without --resume or --rollback is refused.
   await assert.rejects(
-    runMigrateSwitch({ workspace: wsResume, env, yes: true, runtime: offlineRuntime() }),
+    switchWithConfirm({ workspace: wsResume, env, runtime: offlineRuntime() }),
     (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
   );
 
@@ -228,10 +266,9 @@ test('migrate switch interruption supports both --resume and --rollback cleanly'
   const wsRollback = await createSyntheticWorkspace(root, 'ws-rollback');
   await runMigrateCopy({ workspace: wsRollback, env });
   await assert.rejects(
-    runMigrateSwitch({
+    switchWithConfirm({
       workspace: wsRollback,
       env,
-      yes: true,
       skipAutoRollback: true,
       runtime: offlineRuntime({
         afterPhase: phase => {
@@ -253,6 +290,84 @@ test('migrate switch interruption supports both --resume and --rollback cleanly'
   assert.equal(readFileSync(join(wsRollback, '.alpacawork', 'runs', 'R1', 'output.txt'), 'utf8'), 'run-output-v1\n');
 });
 
+test('rollback after mid-swap crash before journal write preserves moved entries and copy refuses deleting them', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aw-migrate-crash-restore-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = createTempEnv(root);
+  const workspace = await createSyntheticWorkspace(root);
+
+  await runMigrateCopy({ workspace, env });
+
+  // Simulate crashing right after tasks/ was renamed into nextWorkspace, before journal.movedRootEntries was persisted.
+  const nextWs = nextWorkspacePath(workspace);
+  renameSync(join(workspace, 'tasks'), join(nextWs, 'tasks'));
+
+  // Re-running copy must refuse deleting nextWorkspace because moved entries (`tasks`) are inside it.
+  await assert.rejects(
+    runMigrateCopy({ workspace, env }),
+    (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict && /tasks/.test(err.message),
+  );
+  assert.equal(readFileSync(join(nextWs, 'tasks', 'T1', 'note.txt'), 'utf8'), 'task-note-v1\n');
+
+  // Move tasks/ back to simulate a fresh switch that crashes mid-swap after renaming tasks/ but before recording it.
+  renameSync(join(nextWs, 'tasks'), join(workspace, 'tasks'));
+  await assert.rejects(
+    switchWithConfirm({
+      workspace,
+      env,
+      skipAutoRollback: true,
+      runtime: offlineRuntime({
+        afterPhase: phase => {
+          if (phase === 'stopped') throw new Error('simulated crash before swap');
+        },
+      }),
+    }),
+    /simulated crash before swap/,
+  );
+  const journal = readMigrationJournal(workspace);
+  assert.ok(journal);
+  assert.deepEqual(journal.movedRootEntries, []);
+
+  // Simulate mid-swap crash: old workspace renamed aside, next moved into place, tasks/ moved into new workspace,
+  // but journal.movedRootEntries was NOT written yet.
+  const oldWs = oldWorkspacePath(workspace);
+  renameSync(workspace, oldWs);
+  renameSync(nextWs, workspace);
+  renameSync(join(oldWs, 'tasks'), join(workspace, 'tasks'));
+  writeMigrationJournal(migrationJournalPath(workspace), {
+    ...journal,
+    phase: 'swapped',
+    movedRootEntries: [],
+    movedDataEntries: [],
+  });
+
+  const rolled = await runMigrateSwitch({ workspace, env, rollback: true, runtime: offlineRuntime() });
+  assert.equal('rolledBack' in rolled && rolled.rolledBack, true);
+  assert.equal(readFileSync(join(workspace, 'tasks', 'T1', 'note.txt'), 'utf8'), 'task-note-v1\n');
+  assert.equal(existsSync(join(nextWs, 'tasks')), false);
+
+  // Rolling back from `paused` with an unmanaged running server resumes admission without failing on stop.
+  let resumedUrl: string | null = null;
+  let stopCalled = false;
+  writeMigrationJournal(migrationJournalPath(workspace), {
+    ...journal,
+    phase: 'paused',
+  });
+  const pausedRollback = await runMigrateSwitch({
+    workspace,
+    env,
+    rollback: true,
+    runtime: offlineRuntime({
+      probeServer: async () => ({ url: 'http://127.0.0.1:19999', generation: 'g1' }),
+      resumeServer: async url => { resumedUrl = url; },
+      stopNewServer: async () => { stopCalled = true; throw new Error('must not stop unmanaged server during paused rollback'); },
+    }),
+  });
+  assert.equal('rolledBack' in pausedRollback && pausedRollback.rolledBack, true);
+  assert.equal(resumedUrl, 'http://127.0.0.1:19999');
+  assert.equal(stopCalled, false);
+});
+
 test('migrate back is allowed only during verification mode, and remove-old is allowed only after open', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aw-migrate-lifecycle-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -263,24 +378,25 @@ test('migrate back is allowed only during verification mode, and remove-old is a
   const verify = await runMigrateVerify({ workspace, env });
   assert.equal(verify.ok, true);
 
-  // Non-TTY switch without --confirm returns confirmation_required + digest.
+  // Non-TTY switch without --confirm returns confirmation_required + digest even when --yes is set.
   const preview = await runMigrateSwitch({
     workspace,
     env,
+    yes: true,
     runtime: offlineRuntime(),
-    terminal: { input: { isTTY: false } as NodeJS.ReadStream, output: { isTTY: false } as NodeJS.WriteStream, discardPendingInput: () => {}, env },
+    terminal: nonTtyTerminal(env),
   });
   assert.equal(preview.switched, false);
   assert.ok('reason' in preview && preview.reason === 'confirmation_required' && preview.confirm);
 
   // Confirm with digest switches into verification mode.
-  const firstSwitch = await runMigrateSwitch({ workspace, env, confirm: preview.confirm, runtime: offlineRuntime() });
+  const firstSwitch = await runMigrateSwitch({ workspace, env, confirm: preview.confirm, runtime: offlineRuntime(), terminal: nonTtyTerminal(env) });
   assert.equal(firstSwitch.switched, true);
   assert.equal(isMigrationVerifying(workspace), true);
 
   // remove-old is refused before open.
   await assert.rejects(
-    runMigrateRemoveOld({ workspace, env, yes: true }),
+    runMigrateRemoveOld({ workspace, env, yes: true, terminal: nonTtyTerminal(env) }),
     (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
   );
 
@@ -291,7 +407,7 @@ test('migrate back is allowed only during verification mode, and remove-old is a
   assert.equal(existsSync(oldWorkspacePath(workspace)), false);
 
   // Switch again -> open -> back is now refused -> remove-old succeeds with --confirm.
-  const secondSwitch = await runMigrateSwitch({ workspace, env, yes: true, runtime: offlineRuntime() });
+  const secondSwitch = await switchWithConfirm({ workspace, env, runtime: offlineRuntime() });
   assert.equal(secondSwitch.switched, true);
   const opened = await runMigrateOpen({ workspace, env });
   assert.equal(opened.opened, true);
@@ -302,33 +418,48 @@ test('migrate back is allowed only during verification mode, and remove-old is a
     (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
   );
 
+  // Non-TTY remove-old requires --confirm even when --yes is set.
   const rmPreview = await runMigrateRemoveOld({
     workspace,
     env,
-    terminal: { input: { isTTY: false } as NodeJS.ReadStream, output: { isTTY: false } as NodeJS.WriteStream, discardPendingInput: () => {}, env },
+    yes: true,
+    terminal: nonTtyTerminal(env),
   });
   assert.equal(rmPreview.removed, false);
   assert.ok('reason' in rmPreview && rmPreview.reason === 'confirmation_required' && rmPreview.confirm);
 
-  const removed = await runMigrateRemoveOld({ workspace, env, confirm: rmPreview.confirm });
+  const removed = await runMigrateRemoveOld({ workspace, env, confirm: rmPreview.confirm, terminal: nonTtyTerminal(env) });
   assert.equal(removed.removed, true);
   assert.equal(existsSync(oldWorkspacePath(workspace)), false);
   assert.equal(existsSync(migrationJournalPath(workspace)), false);
+  // Durable open receipt remains in the new DB even after remove-old deletes the journal.
+  assert.ok(readMigrationOpenRecord(workspace));
 });
 
-test('server in verification mode blocks writes and opens cleanly via POST /api/migration/open', async t => {
+test('server in verification mode on migrated 0.2.0 data serves reads, refuses writes, enforces open auth, and records open receipt', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aw-migrate-server-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = createTempEnv(root);
   const workspace = await createSyntheticWorkspace(root);
 
+  // Seed 0.1.15 project + task + file deliverable so we verify real migrated 0.2.0 tables through the live server.
+  const now = '2026-12-10T09:00:00.000Z';
+  mkdirSync(join(workspace, 'tasks', 'T101', 'work'), { recursive: true });
+  writeFileSync(join(workspace, 'tasks', 'T101', 'work', 'spec.md'), '# Migrated Spec\n');
+  const db = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
+  try {
+    db.prepare('INSERT INTO tasks (id, number, kind, title, lifecycle, base_state, hold, revision, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('proj-1', 100, 'project', 'Migrated Project', 'active', 'todo', 0, 1, JSON.stringify({ color: '#39659b' }), now, now);
+    db.prepare('INSERT INTO tasks (id, number, kind, parent_id, project_task_id, title, lifecycle, base_state, hold, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('task-1', 101, 'task', 'proj-1', 'proj-1', 'Migrated Task', 'active', 'doing', 0, 1, now, now);
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('task-1', 'artifact', JSON.stringify(['[Migrated Spec](work/spec.md)']));
+  } finally {
+    db.close();
+  }
+
   await runMigrateCopy({ workspace, env });
-  const switched = await runMigrateSwitch({
-    workspace,
-    env,
-    yes: true,
-    runtime: offlineRuntime(),
-  });
+  const switched = await switchWithConfirm({ workspace, env, runtime: offlineRuntime() });
   assert.equal(switched.switched, true);
 
   const server = await startServer(workspace, 0);
@@ -342,9 +473,18 @@ test('server in verification mode blocks writes and opens cleanly via POST /api/
 
     const indexRes = await fetch(new URL('/api/workspace/live', server.url));
     assert.equal(indexRes.status, 200);
-    const index = await indexRes.json() as { writable?: boolean; migrationVerify?: boolean };
+    const index = await indexRes.json() as { writable?: boolean; migrationVerify?: boolean; tasks?: Array<{ id: string; title: string }> };
     assert.equal(index.writable, false);
     assert.equal(index.migrationVerify, true);
+    assert.ok(index.tasks?.some(task => task.id === 'T101' && task.title === 'Migrated Task'));
+
+    // Migrated 0.2.0 task and deliverables are readable over HTTP in verification mode.
+    const taskRes = await fetch(new URL('/api/commands/task/get?task=T101', server.url));
+    assert.equal(taskRes.status, 200, await taskRes.clone().text());
+    const delivRes = await fetch(new URL('/api/commands/deliverable/get?task=T101', server.url));
+    assert.equal(delivRes.status, 200, await delivRes.clone().text());
+    const delivBody = await delivRes.json() as Array<{ name: string }>;
+    assert.ok(Array.isArray(delivBody) && delivBody.some(d => d.name === 'Migrated Spec'));
 
     // Writes and hooks are refused with conflict reason migration_verifying.
     const writeBlocked = await fetch(new URL('/api/commands/task/new', server.url), {
@@ -363,10 +503,24 @@ test('server in verification mode blocks writes and opens cleanly via POST /api/
     });
     assert.equal(hookBlocked.status, 409);
 
-    // `migrate open` hits POST /api/migration/open on the live server and switches to writable mode.
+    // POST /api/migration/open enforces screen write authorization (rejects non-human callers).
+    const openByCoordinator = await fetch(new URL('/api/migration/open', server.url), {
+      method: 'POST',
+      headers: {
+        [RESTORE_HEADER]: restoreId(workspace),
+        'x-alpacawork-op-id': randomUUID(),
+        'x-alpacawork-provider': 'claude',
+        'x-alpacawork-conversation': 'outside-conv',
+      },
+    });
+    assert.equal(openByCoordinator.status, 403);
+    assert.equal(isMigrationVerifying(workspace), true);
+
+    // `migrate open` hits POST /api/migration/open as human and switches to writable mode.
     const opened = await runMigrateOpen({ workspace, env });
     assert.equal(opened.mode, 'live_server');
     assert.equal(isMigrationVerifying(workspace), false);
+    assert.ok(readMigrationOpenRecord(workspace));
 
     const readyAfter = await (await fetch(new URL('/api/runtime/readiness', server.url))).json() as { migrationVerify?: boolean };
     assert.equal(readyAfter.migrationVerify, false);
@@ -384,6 +538,141 @@ test('server in verification mode blocks writes and opens cleanly via POST /api/
     assert.equal(writeAllowed.status, 200, await writeAllowed.text());
   } finally {
     await server.close();
+  }
+});
+
+test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1.15 server (739e95d12) when configured', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aw-migrate-back-0115-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = createTempEnv(root);
+  const workspace = await createSyntheticWorkspace(root);
+
+  const now = '2026-12-10T09:00:00.000Z';
+  const db = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
+  try {
+    db.prepare('INSERT INTO tasks (id, number, kind, title, lifecycle, base_state, hold, revision, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('proj-1', 100, 'project', 'Original 0.1.15 Project', 'active', 'todo', 0, 1, JSON.stringify({ color: '#39659b' }), now, now);
+    db.prepare('INSERT INTO tasks (id, number, kind, parent_id, project_task_id, title, lifecycle, base_state, hold, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('task-1', 101, 'task', 'proj-1', 'proj-1', 'Original 0.1.15 Task', 'active', 'doing', 0, 1, now, now);
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('task-1', 'artifact', JSON.stringify(['[Original Note](note.txt)']));
+  } finally {
+    db.close();
+  }
+
+  // Seed releases with `current` (0.1.15), `previous` (0.1.14), and a managed sibling `0.2.0-next`.
+  const releases = join(env.HOME!, '.local/share/alpacawork/releases');
+  const rel0114 = join(releases, '0.1.14-old');
+  const rel0115 = join(releases, '0.1.15-cur');
+  const rel020 = join(releases, '0.2.0-next');
+  mkdirSync(rel0114, { recursive: true });
+  mkdirSync(rel0115, { recursive: true });
+  mkdirSync(rel020, { recursive: true });
+  point(releases, 'current', rel0115);
+  point(releases, 'previous', rel0114);
+  const recordFile = installationPath(env);
+  mkdirSync(dirname(recordFile), { recursive: true, mode: 0o700 });
+  writeFileSync(recordFile, JSON.stringify({
+    version: installationVersion,
+    home: env.HOME!,
+    owner: platform.user.owner(),
+    nodeExecutable: process.execPath,
+    releases,
+    workspace,
+    workspaceIdentity: readRawWorkspaceIdentity(workspace),
+    service: {
+      name: 'alpacawork.service',
+      port: 14568,
+      publicHost: null,
+      environmentPath: '/usr/bin:/bin',
+    },
+  }) + '\n', { mode: 0o600 });
+
+  const copied = await runMigrateCopy({ workspace, env });
+  // Point copy-manifest's targetRelease at the sibling managed release (as packaged 0.2.0 does) to test pointer swap & restore.
+  const manifestRaw = JSON.parse(readFileSync(copied.manifestPath, 'utf8')) as Record<string, unknown>;
+  manifestRaw.targetRelease = rel020;
+  writeFileSync(copied.manifestPath, JSON.stringify(manifestRaw, null, 2) + '\n');
+
+  const switched = await switchWithConfirm({ workspace, env, runtime: offlineRuntime() });
+  assert.equal(switched.switched, true);
+  assert.equal(linkTarget(releases, 'current'), resolve(rel020));
+  assert.equal(linkTarget(releases, 'previous'), resolve(rel0115));
+
+  const reverted = await runMigrateBack({ workspace, env, runtime: offlineRuntime() });
+  assert.equal(reverted.reverted, true);
+  assert.equal(isMigrationVerifying(workspace), false);
+  assert.equal(existsSync(oldWorkspacePath(workspace)), false);
+  assert.equal(linkTarget(releases, 'current'), resolve(rel0115));
+  assert.equal(linkTarget(releases, 'previous'), resolve(rel0114));
+
+  // Verify restored 0.1.15 SQLite schema and original rows directly.
+  const restoredDb = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'), { readOnly: true });
+  try {
+    assert.equal(Number(restoredDb.prepare('PRAGMA user_version').get()!.user_version), 16);
+    assert.equal(Number(restoredDb.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n), 23);
+    assert.equal(String(restoredDb.prepare('PRAGMA integrity_check').get()!.integrity_check), 'ok');
+    assert.equal(restoredDb.prepare('PRAGMA foreign_key_check').all().length, 0);
+    assert.equal(
+      String(restoredDb.prepare("SELECT value FROM task_values WHERE task_id='task-1' AND field_id='artifact'").get()!.value),
+      JSON.stringify(['[Original Note](note.txt)']),
+    );
+  } finally {
+    restoredDb.close();
+  }
+
+  // When a built 0.1.15 (739e95d12) backend is provided, boot it against the reverted workspace and read original data.
+  const backend0115 = process.env.ALPACAWORK_MIGRATE_TEST_0115_BACKEND;
+  if (backend0115) {
+    assert.equal(existsSync(backend0115), true, `missing 0.1.15 backend at ${backend0115}`);
+    const child = spawn(process.execPath, [backend0115, '--workspace', workspace, 'workspace', 'serve', '--port', '0'], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    try {
+      const connectionFile = join(workspace, '.alpacawork', 'connection.json');
+      const deadline = performance.now() + 20_000;
+      let serverUrl: string | null = null;
+      while (performance.now() < deadline) {
+        if (child.exitCode !== null) {
+          throw new Error(`0.1.15 server exited early (${child.exitCode}): ${stderr}`);
+        }
+        if (existsSync(connectionFile)) {
+          try {
+            const parsed = JSON.parse(readFileSync(connectionFile, 'utf8')) as { url?: string };
+            if (parsed.url) {
+              const res = await fetch(new URL('/api/runtime/readiness', parsed.url), { signal: AbortSignal.timeout(2_000) });
+              if (res.ok) {
+                serverUrl = parsed.url;
+                break;
+              }
+            }
+          } catch { /* wait until listening */ }
+        }
+        await new Promise(r => setTimeout(r, 150));
+      }
+      assert.ok(serverUrl, `0.1.15 server did not become ready within 20s: ${stderr}`);
+
+      const liveRes = await fetch(new URL('/api/workspace/live', serverUrl));
+      assert.equal(liveRes.status, 200);
+      const liveBody = await liveRes.json() as { writable?: boolean; tasks?: Array<{ id: string; title: string }> };
+      assert.equal(liveBody.writable, true);
+      assert.ok(liveBody.tasks?.some(task => task.id === 'T101' && task.title === 'Original 0.1.15 Task'));
+
+      const taskRes = await fetch(new URL('/api/commands/task/get?task=T101', serverUrl));
+      assert.equal(taskRes.status, 200);
+      const taskBody = await taskRes.json() as { task?: { values?: { artifact?: string[] } } };
+      assert.deepEqual(taskBody.task?.values?.artifact, ['[Original Note](note.txt)']);
+    } finally {
+      child.kill('SIGTERM');
+      await new Promise<void>(resolveExit => {
+        if (child.exitCode !== null) return resolveExit();
+        const timer = setTimeout(() => { child.kill('SIGKILL'); resolveExit(); }, 5_000);
+        child.once('exit', () => { clearTimeout(timer); resolveExit(); });
+      });
+    }
   }
 });
 
@@ -459,7 +748,6 @@ test('plan/switch/back/open handle installation record, service definition, work
   let copyTransformCalls = 0;
   const stagedTransform: MigrateDataTransform = {
     id: 'test-staged-transform',
-    implemented: true,
     transform: ctx => {
       copyTransformCalls++;
       const summary = v020DataTransform.transform(ctx);
@@ -494,7 +782,7 @@ test('plan/switch/back/open handle installation record, service definition, work
     restoreServiceDefinition: async (prev, cur) => { serviceEvents.push({ kind: 'restore', next: prev, prev: cur }); },
   });
 
-  const switched = await runMigrateSwitch({ workspace, env, yes: true, transform: stagedTransform, runtime });
+  const switched = await switchWithConfirm({ workspace, env, transform: stagedTransform, runtime });
   assert.equal(switched.switched, true);
   assert.equal(copyTransformCalls, 2, 'switch must re-run copy rebuild once from stopped DB');
   assert.equal(readWorkspaceIdentity(workspace), wsIdentity);
@@ -515,7 +803,7 @@ test('plan/switch/back/open handle installation record, service definition, work
   assert.equal(existsSync(join(workspace, 'tasks', 'T1', 'migration', '0.1-deliverables.md')), false);
 
   // 5. Switch again -> open places tasks/T1/migration/0.1-deliverables.md and reports it.
-  const switched2 = await runMigrateSwitch({ workspace, env, yes: true, transform: stagedTransform, runtime });
+  const switched2 = await switchWithConfirm({ workspace, env, transform: stagedTransform, runtime });
   assert.equal(switched2.switched, true);
   assert.equal(existsSync(join(workspace, 'tasks', 'T1', 'migration', '0.1-deliverables.md')), false);
 
@@ -643,9 +931,17 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     db.prepare('INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)').run('proj-1', 3, 'bundle_only_legacy');
     db.prepare('INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)').run('proj-1', 4, 'conclusion');
 
-    // Current task_values including artifact, pr, and normal field.
+    // Current task_values including project-level artifact/pr, dropped composite, nested artifact, and task artifact/pr.
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('proj-1', 'artifact', JSON.stringify(['[Project Overview](overview.md)']));
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('proj-1', 'pr', JSON.stringify(['https://github.com/acme/app/pull/1']));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'goal', JSON.stringify('Ship v0.2.0'));
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('task-1', 'bundle_only_legacy', JSON.stringify({ artifact: 'only-legacy.md' }));
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('task-1', 'bundle_mixed', JSON.stringify({ goal: 'Keep nested goal', artifact: 'strip-me.md' }));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'artifact', JSON.stringify([
         '[Report](work/report.md) — final spec',
@@ -679,7 +975,6 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   // 1. Copy & Verify using the default v020DataTransform.
   const copy = await runMigrateCopy({ workspace, env });
   assert.equal(copy.manifest.transformId, v020DataTransform.id);
-  assert.equal(copy.manifest.transformImplemented, true);
 
   const summary = copy.manifest.transformSummary;
   // 9 artifact lines + 1 non-duplicate PR line (#99) = 10 deliverables (PR #42 deduplicated).
@@ -690,9 +985,10 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   assert.equal(summary.checklistEventsUpdated, 1);
   assert.equal(summary.missingSourceFiles.length, 1);
   assert.equal(summary.missingSourceFiles[0]!.path, 'work/missing.png');
-  assert.equal(summary.unconvertedRows.length, 4);
+  // 4 task-level unconverted rows + 2 project-level artifact/pr rows preserved in P100/migration/0.1-deliverables.md.
+  assert.equal(summary.unconvertedRows.length, 6);
   assert.equal(summary.failedCopies.length, 0);
-  assert.deepEqual(summary.priorValueFiles, [taskExt]);
+  assert.deepEqual([...summary.priorValueFiles].sort(), ['P100', taskExt]);
   for (const col of RUN_ID_INTEGER_COLUMNS) {
     assert.ok((summary.runIdColumnsConverted[col] ?? 0) >= 1, `expected conversion count >= 1 for ${col}`);
   }
@@ -756,8 +1052,10 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.deepEqual(mixedDef.members, ['goal']);
     const projFields = nextDb.prepare("SELECT position, field_id FROM project_fields WHERE project_task_id='proj-1' ORDER BY position").all();
     assert.deepEqual(projFields.map(r => [Number(r.position), String(r.field_id)]), [[0, 'goal'], [1, 'conclusion']]);
-    assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_values WHERE field_id IN ('artifact', 'pr')").get()!.n), 0);
-    assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id IN ('artifact', 'pr')").get()!.n), 0);
+    assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_values WHERE field_id IN ('artifact', 'pr', 'bundle_only_legacy')").get()!.n), 0);
+    const mixedVal = JSON.parse(String(nextDb.prepare("SELECT value FROM task_values WHERE task_id='task-1' AND field_id='bundle_mixed'").get()!.value)) as Record<string, unknown>;
+    assert.deepEqual(mixedVal, { goal: 'Keep nested goal' });
+    assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id IN ('artifact', 'pr', 'bundle_only_legacy')").get()!.n), 0);
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id = 'goal'").get()!.n), 1);
 
     // Derived table omitted, retired 0.1.x migration evidence tables dropped, user_version=17, and workspace_identity preserved.
@@ -776,36 +1074,47 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   const stagedBlobPath = join(nextWorkspacePath(workspace), '.alpacawork', 'blobs', reportDigest.slice(0, 2), reportDigest);
   const mtimeBefore = statSync(stagedBlobPath).mtimeMs;
 
-  // 2. Full lifecycle: switch -> verify no prior doc yet -> back -> switch -> open -> prior doc placed -> remove-old.
-  const sw1 = await runMigrateSwitch({ workspace, env, yes: true, runtime: offlineRuntime() });
+  // 2. Full lifecycle: switch -> verify report survives & no prior doc yet -> back -> switch -> open -> prior docs placed -> remove-old.
+  const sw1 = await switchWithConfirm({ workspace, env, runtime: offlineRuntime() });
   assert.equal(sw1.switched, true);
   assert.equal(statSync(join(workspace, '.alpacawork', 'blobs', reportDigest.slice(0, 2), reportDigest)).mtimeMs, mtimeBefore);
+  assert.equal(existsSync(join(workspace, '.alpacawork', 'migration', 'migration-report.md')), true,
+    'migration-report.md must remain after switch');
+  assert.match(readFileSync(join(workspace, '.alpacawork', 'migration', 'migration-report.md'), 'utf8'), /### Deliverable Mappings/);
   assert.equal(existsSync(join(workspace, 'tasks', taskExt, 'migration', '0.1-deliverables.md')), false);
+  assert.equal(existsSync(join(workspace, 'tasks', 'P100', 'migration', '0.1-deliverables.md')), false);
 
   const back = await runMigrateBack({ workspace, env, runtime: offlineRuntime() });
   assert.equal(back.reverted, true);
   assert.equal(existsSync(join(workspace, 'tasks', taskExt, 'migration', '0.1-deliverables.md')), false);
 
-  const sw2 = await runMigrateSwitch({ workspace, env, yes: true, runtime: offlineRuntime() });
+  const sw2 = await switchWithConfirm({ workspace, env, runtime: offlineRuntime() });
   assert.equal(sw2.switched, true);
 
   const opened = await runMigrateOpen({ workspace, env });
   assert.equal(opened.opened, true);
-  assert.deepEqual(opened.placedPriorDocs, [join('tasks', taskExt, 'migration', '0.1-deliverables.md')]);
+  assert.deepEqual([...opened.placedPriorDocs].sort(), [
+    join('tasks', 'P100', 'migration', '0.1-deliverables.md'),
+    join('tasks', taskExt, 'migration', '0.1-deliverables.md'),
+  ]);
   const priorDoc = readFileSync(join(workspace, 'tasks', taskExt, 'migration', '0.1-deliverables.md'), 'utf8');
   assert.match(priorDoc, /Prior 0\.1 deliverable field values for T101/);
   assert.match(priorDoc, /Old Draft/);
   assert.match(priorDoc, /github\.com\/acme\/app\/pull\/10/);
+  const projectDoc = readFileSync(join(workspace, 'tasks', 'P100', 'migration', '0.1-deliverables.md'), 'utf8');
+  assert.match(projectDoc, /Project Overview/);
+  assert.match(projectDoc, /github\.com\/acme\/app\/pull\/1/);
 
-  const removed = await runMigrateRemoveOld({ workspace, env, yes: true });
+  const removed = await removeOldWithConfirm({ workspace, env });
   assert.equal(removed.removed, true);
+  assert.ok(readMigrationOpenRecord(workspace));
   assert.equal(readWorkspaceIdentity(workspace), wsIdentity);
   const finalIdentityRows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
   assert.equal(finalIdentityRows.length, 1);
   assert.equal(finalIdentityRows[0]!.id, wsIdentity);
 });
 
-test('v020DataTransform fails verify on unreadable existing file and rejects dangling Run IDs', async t => {
+test('v020DataTransform fails verify on unreadable existing file and plan/copy reject dangling Run IDs before writing', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aw-migrate-errors-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = createTempEnv(root);
@@ -840,12 +1149,12 @@ test('v020DataTransform fails verify on unreadable existing file and rejects dan
     assert.ok(verified.failures.some(f => f.includes('Failed copy')));
 
     await assert.rejects(
-      runMigrateSwitch({ workspace: ws, env, yes: true, runtime: offlineRuntime() }),
+      switchWithConfirm({ workspace: ws, env, runtime: offlineRuntime() }),
       (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
     );
   }
 
-  // Case B: Dangling Run ID ('R999') in checklist_events is rejected explicitly.
+  // Case B: Dangling Run ID ('R999') in checklist_events is reported by plan and refused by copy BEFORE creating nextWorkspace.
   const wsBadRun = await createSyntheticWorkspace(root, 'ws-bad-run');
   const now = '2026-12-10T09:00:00.000Z';
   const db = new DatabaseSync(join(wsBadRun, '.alpacawork', 'alpacawork.sqlite'));
@@ -860,8 +1169,23 @@ test('v020DataTransform fails verify on unreadable existing file and rejects dan
     db.close();
   }
 
+  const badPlan = runMigratePlan({ workspace: wsBadRun, env });
+  assert.equal(badPlan.ok, false);
+  assert.equal(badPlan.danglingRunReferences.length, 1);
+  assert.deepEqual(badPlan.danglingRunReferences[0], {
+    table: 'checklist_events',
+    column: 'run_id',
+    columnSpec: 'checklist_events.run_id',
+    count: 1,
+    samples: [{ rowId: '1', rawValue: 'R999' }],
+  });
+  assert.ok(badPlan.blockers.some(b => b.includes('checklist_events.run_id') && b.includes('R999')));
+  assert.match(formatMigratePlan(badPlan), /Dangling Run ID references/);
+
   await assert.rejects(
     runMigrateCopy({ workspace: wsBadRun, env }),
     (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict && /R999/.test(err.message),
   );
+  assert.equal(existsSync(nextWorkspacePath(wsBadRun)), false,
+    'copy must refuse dangling Run references before creating nextWorkspace');
 });

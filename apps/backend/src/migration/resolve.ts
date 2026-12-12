@@ -65,12 +65,17 @@ export function currentCliVersion(): string {
   const root = appRoot(import.meta.url);
   try {
     return readPackageVersion(root).version;
-  } catch {
+  } catch (packageError) {
     try {
       const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: unknown };
       if (typeof pkg.version === 'string' && pkg.version.trim()) return pkg.version.trim();
-    } catch { /* fall through */ }
-    return '0.2.0';
+    } catch { /* throw below */ }
+    throw new Problem(
+      PROBLEM_CODE.unavailable,
+      `Unable to determine current alpacawork package version from ${root}`,
+      { root },
+      { cause: packageError },
+    );
   }
 }
 

@@ -71,7 +71,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     return { ...mapped,
       people, drawing: { root: index.root, restoredAt },
       finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-      info: { root: index.root, rev: index.rev, writable: index.writable, migrationVerify: index.migrationVerify === true, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
+      info: { root: index.root, rev: index.rev, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
         projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
         counts: index.counts, home: index.home, checkpointAt: checkpoint.at, automationsVersion: index.automationsVersion } };
   }, [index, restoredAt, mapped, checkpoint, people]);

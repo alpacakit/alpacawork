@@ -9,12 +9,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { ControlStore } from '@alpacawork/db';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { readTableCounts, sha256File } from './copy.js';
-import { runMigratePlan } from './plan.js';
+import { readTableCounts } from './copy.js';
+import { runMigratePlan, type LegacyFieldFinding } from './plan.js';
 import { readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
-import { copyManifestPath, migrationReportPath, nextWorkspacePath, priorValuesStagingDir } from './state.js';
+import { copyManifestPath, migrationReportPath, nextWorkspacePath, priorValuesStagingDir, sha256FileStream } from './state.js';
 import { v020DataTransform } from './transform-v020.js';
-import { RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
+import { PARITY_TABLES, RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
 
 export type VerifyCheckResult = {
   name: string;
@@ -33,8 +33,6 @@ export type MigrateVerifyResult = {
   manifest: CopyManifest;
 };
 
-const PARITY_TABLES = ['tasks', 'task_log', 'requests', 'runs', 'placements', 'checklist_events', 'automations'] as const;
-
 export function verifyWorkspaceIdentityRows(sourceDbPath: string, targetDbPath: string): { ok: boolean; detail: string } {
   const sourceRows = readWorkspaceIdentityRows(sourceDbPath);
   const targetRows = readWorkspaceIdentityRows(targetDbPath);
@@ -47,22 +45,57 @@ export function verifyWorkspaceIdentityRows(sourceDbPath: string, targetDbPath: 
   return { ok: true, detail: `preserved unchanged (${targetRows.length} row)` };
 }
 
-export function verifyBlobs(nextWorkspace: string): { checked: number; failures: string[] } {
-  const blobsDir = join(nextWorkspace, '.alpacawork', 'blobs');
-  if (!existsSync(blobsDir)) return { checked: 0, failures: [] };
-  let checked = 0;
+/**
+ * Single-pass streaming blob verification: hashes each blob file on disk once and verifies both
+ * DB `blobs` table completeness (every recorded digest exists with matching bytes & SHA-256)
+ * and disk integrity (no corrupted content-addressed blob files).
+ */
+export function verifyBlobs(nextWorkspace: string, targetDbPath?: string): { checked: number; failures: string[] } {
   const failures: string[] = [];
-  const stack = [blobsDir];
-  while (stack.length) {
-    const dir = stack.pop()!;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) { stack.push(full); continue; }
-      if (!entry.isFile()) continue;
-      checked++;
-      if (/^[a-f0-9]{64}$/.test(entry.name)) {
-        const digest = sha256File(full);
-        if (digest !== entry.name) failures.push(`Blob hash mismatch: ${full} (actual ${digest})`);
+  const checkedPaths = new Set<string>();
+  let checked = 0;
+
+  if (targetDbPath && existsSync(targetDbPath)) {
+    const db = new DatabaseSync(targetDbPath, { readOnly: true, timeout: 2_000 });
+    try {
+      const hasBlobs = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='blobs'").get();
+      if (hasBlobs) {
+        for (const row of db.prepare('SELECT digest, bytes FROM blobs').all()) {
+          const digest = String(row.digest);
+          const expectedBytes = Number(row.bytes);
+          const blobPath = join(nextWorkspace, '.alpacawork', 'blobs', digest.slice(0, 2), digest);
+          if (!existsSync(blobPath)) {
+            failures.push(`Blob file missing on disk for digest ${digest}: ${blobPath}`);
+            continue;
+          }
+          checkedPaths.add(resolve(blobPath));
+          checked++;
+          const actual = sha256FileStream(blobPath);
+          if (actual.bytes !== expectedBytes || actual.digest !== digest) {
+            failures.push(`Blob content/size mismatch for digest ${digest} at ${blobPath} (expected ${expectedBytes}B, got ${actual.bytes}B / ${actual.digest})`);
+          }
+        }
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  const blobsDir = join(nextWorkspace, '.alpacawork', 'blobs');
+  if (existsSync(blobsDir)) {
+    const stack = [blobsDir];
+    while (stack.length) {
+      const dir = stack.pop()!;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) { stack.push(full); continue; }
+        if (!entry.isFile()) continue;
+        if (checkedPaths.has(resolve(full))) continue;
+        checked++;
+        if (/^[a-f0-9]{64}$/.test(entry.name)) {
+          const actual = sha256FileStream(full);
+          if (actual.digest !== entry.name) failures.push(`Blob hash mismatch: ${full} (actual ${actual.digest})`);
+        }
       }
     }
   }
@@ -100,60 +133,38 @@ function readSampleTasksFromDb(db: DatabaseSync, limit: number): number {
 
 function readSampleTasksThroughStore(
   nextWorkspace: string,
-  targetDbPath: string,
-  transformImplemented: boolean,
   limit = 50,
-): { sampled: number; failures: string[]; via: 'ControlStore' | 'sqlite_v020_readonly' } {
+): { sampled: number; failures: string[] } {
   const failures: string[] = [];
   let sampled = 0;
-
-  // Use ControlStore for real v0.2.0 migrations so verification exercises the production read path.
-  // Test-only passthrough transforms leave a 0.1.15 schema that v0.2.0 ControlStore intentionally refuses.
-  if (transformImplemented) {
-    const store = new ControlStore(nextWorkspace, { busyTimeoutMs: 1_000 }, true);
-    try {
-      store.read(db => {
-        sampled = readSampleTasksFromDb(db, limit);
-      });
-    } catch (error) {
-      failures.push(`ControlStore read path failed: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      store.close();
-    }
-    return { sampled, failures, via: 'ControlStore' };
-  }
-
-  const db = new DatabaseSync(targetDbPath, { readOnly: true, timeout: 2_000 });
+  const store = new ControlStore(nextWorkspace, { busyTimeoutMs: 1_000 }, true);
   try {
-    sampled = readSampleTasksFromDb(db, limit);
+    store.read(db => {
+      sampled = readSampleTasksFromDb(db, limit);
+    });
   } catch (error) {
-    failures.push(`v0.2.0 sample read failed: ${error instanceof Error ? error.message : String(error)}`);
+    failures.push(`ControlStore read path failed: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
-    db.close();
+    store.close();
   }
-  return { sampled, failures, via: 'sqlite_v020_readonly' };
+  return { sampled, failures };
 }
 
-export async function runMigrateVerify(options: {
-  workspace?: string;
-  cwd?: string;
-  env?: NodeJS.ProcessEnv;
-  transform?: MigrateDataTransform;
-} = {}): Promise<MigrateVerifyResult> {
-  const transform = options.transform ?? v020DataTransform;
-  const resolved = resolveMigrationTarget(options);
-  const workspace = resolve(resolved.workspace);
-  const nextWorkspace = nextWorkspacePath(workspace);
-  const manifestFile = copyManifestPath(nextWorkspace);
-
-  if (!existsSync(nextWorkspace) || !existsSync(manifestFile)) {
-    throw new Problem(
-      PROBLEM_CODE.notFound,
-      `No staged migration copy found at ${nextWorkspace}. Run \`alpacawork migrate copy\` first.`,
-    );
-  }
-
-  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as CopyManifest;
+/**
+ * Single authoritative Owner for verifying a staged v0.2.0 copy and writing `migration-report.md`.
+ * Called by BOTH `alpacawork migrate verify` AND the final stopped-DB verification in `alpacawork migrate switch`
+ * so the traceability report always survives the final rebuild and cutover.
+ */
+export async function verifyStagedCopyAndWriteReport(options: {
+  workspace: string;
+  nextWorkspace: string;
+  manifest: CopyManifest;
+  transform: MigrateDataTransform;
+  legacyFieldUsage?: readonly LegacyFieldFinding[];
+}): Promise<MigrateVerifyResult> {
+  const workspace = resolve(options.workspace);
+  const nextWorkspace = resolve(options.nextWorkspace);
+  const { manifest, transform } = options;
   const sourceDbPath = join(workspace, '.alpacawork', 'alpacawork.sqlite');
   const targetDbPath = join(nextWorkspace, '.alpacawork', 'alpacawork.sqlite');
 
@@ -188,7 +199,7 @@ export async function runMigrateVerify(options: {
     db.close();
   }
 
-  // 2. workspace_identity row preservation & row counts parity against copy-time source counts
+  // 2. workspace_identity row preservation & row counts parity against backup-time source counts
   const identityCheck = verifyWorkspaceIdentityRows(sourceDbPath, targetDbPath);
   checks.push({
     name: 'workspace_identity',
@@ -214,7 +225,7 @@ export async function runMigrateVerify(options: {
   });
   if (!countsOk) failures.push(`Row count mismatch: ${countMismatches.join('; ')}`);
 
-  // 3. Transform completeness (no failed file copies + pluggable transform.verify)
+  // 3. Transform completeness (no failed file copies + transform.verify)
   const failedCopies = manifest.transformSummary.failedCopies;
   const copyFailuresOk = failedCopies.length === 0;
   checks.push({
@@ -244,7 +255,7 @@ export async function runMigrateVerify(options: {
     if (!hookResult.ok) failures.push(...hookResult.failures);
   }
 
-  // 4. Staged prior-value files & blob hashes
+  // 4. Staged prior-value files & single-pass streaming blob hashes
   const stagingDir = priorValuesStagingDir(nextWorkspace);
   const stagedFailures: string[] = [];
   for (const taskId of manifest.transformSummary.priorValueFiles) {
@@ -253,7 +264,7 @@ export async function runMigrateVerify(options: {
       stagedFailures.push(`Missing or empty staged prior-value doc for ${taskId}: ${file}`);
     }
   }
-  const blobResult = verifyBlobs(nextWorkspace);
+  const blobResult = verifyBlobs(nextWorkspace, targetDbPath);
   const filesOk = stagedFailures.length === 0 && blobResult.failures.length === 0;
   checks.push({
     name: 'blobs_and_staged_files',
@@ -264,18 +275,18 @@ export async function runMigrateVerify(options: {
   });
   failures.push(...stagedFailures, ...blobResult.failures);
 
-  // 5. Sample up to 50 tasks (and their migrated deliverables) via read path
-  const sample = readSampleTasksThroughStore(nextWorkspace, targetDbPath, manifest.transformImplemented, 50);
+  // 5. Sample up to 50 tasks (and their migrated deliverables) through the real v0.2.0 ControlStore
+  const sample = readSampleTasksThroughStore(nextWorkspace, 50);
   const sampleOk = sample.failures.length === 0;
   checks.push({
     name: 'control_store_sample_read',
     ok: sampleOk,
-    detail: sampleOk ? `Read ${sample.sampled} task(s) via ${sample.via}` : sample.failures.join('; '),
+    detail: sampleOk ? `Read ${sample.sampled} task(s) via ControlStore` : sample.failures.join('; '),
   });
   failures.push(...sample.failures);
 
   // 6. Write migration-report.md
-  const plan = runMigratePlan({ workspace, cwd: options.cwd, env: options.env });
+  const legacyFieldUsage = options.legacyFieldUsage ?? [];
   const ok = failures.length === 0;
   const reportFile = migrationReportPath(nextWorkspace);
   const reportLines: string[] = [
@@ -285,8 +296,8 @@ export async function runMigrateVerify(options: {
     `- Result: **${ok ? 'PASS' : 'FAIL'}**`,
     `- Source workspace: \`${workspace}\``,
     `- Staged workspace: \`${nextWorkspace}\``,
-    `- Transform hook: \`${manifest.transformId}\` (implemented: ${manifest.transformImplemented})`,
-    `- Source DB SHA-256 (at copy): \`${manifest.sourceDbSha256}\``,
+    `- Transform: \`${manifest.transformId}\``,
+    `- Source DB SHA-256 (backup snapshot): \`${manifest.sourceDbSha256}\``,
     `- Target DB SHA-256: \`${manifest.targetDbSha256}\``,
     '',
     '## Checks',
@@ -297,14 +308,14 @@ export async function runMigrateVerify(options: {
     '',
     '## Table Counts',
     '',
-    '| Table | Source (at copy) | Target |',
+    '| Table | Source (backup snapshot) | Target |',
     '|---|---|---|',
     ...PARITY_TABLES.map(t => `| ${t} | ${manifest.sourceCounts[t] ?? 0} | ${currentTargetCounts[t] ?? 0} |`),
     '',
     '## Legacy Field Usage (`artifact` / `pr`)',
     '',
-    ...(plan.legacyFieldUsage.length
-      ? plan.legacyFieldUsage.map(f => `- **${f.location}**: ${f.detail} — ${f.impact}`)
+    ...(legacyFieldUsage.length
+      ? legacyFieldUsage.map(f => `- **${f.location}**: ${f.detail} — ${f.impact}`)
       : ['- None found.']),
     '',
     '## Transform Summary',
@@ -315,12 +326,24 @@ export async function runMigrateVerify(options: {
     `- Prior-value documents staged: ${manifest.transformSummary.priorValueFiles.length}`,
     `- Checklist events updated: ${manifest.transformSummary.checklistEventsUpdated}`,
     `- Run ID integer columns converted: ${RUN_ID_INTEGER_COLUMNS.map(col => `${col}=${manifest.transformSummary.runIdColumnsConverted?.[col] ?? 0}`).join(', ')}`,
+    `- Intentionally dropped columns: ${(manifest.transformSummary.droppedColumns ?? []).length}`,
     `- Unconverted rows: ${manifest.transformSummary.unconvertedRows.length}`,
     `- Already-missing source links: ${manifest.transformSummary.missingSourceFiles.length}`,
     `- Failed copies: ${manifest.transformSummary.failedCopies.length}`,
   ];
 
   const escCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const droppedColumns = manifest.transformSummary.droppedColumns ?? [];
+  if (droppedColumns.length) {
+    reportLines.push(
+      '',
+      '### Intentionally Dropped Columns',
+      '',
+      '| Table | Column | Reason |',
+      '|---|---|---|',
+      ...droppedColumns.map(c => `| ${escCell(c.table)} | ${escCell(c.column)} | ${escCell(c.reason)} |`),
+    );
+  }
   const mappings = manifest.transformSummary.deliverableMappings ?? [];
   if (mappings.length) {
     reportLines.push(
@@ -387,4 +410,34 @@ export async function runMigrateVerify(options: {
     tasksSampled: sample.sampled,
     manifest,
   };
+}
+
+export async function runMigrateVerify(options: {
+  workspace?: string;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  transform?: MigrateDataTransform;
+} = {}): Promise<MigrateVerifyResult> {
+  const transform = options.transform ?? v020DataTransform;
+  const resolved = resolveMigrationTarget(options);
+  const workspace = resolve(resolved.workspace);
+  const nextWorkspace = nextWorkspacePath(workspace);
+  const manifestFile = copyManifestPath(nextWorkspace);
+
+  if (!existsSync(nextWorkspace) || !existsSync(manifestFile)) {
+    throw new Problem(
+      PROBLEM_CODE.notFound,
+      `No staged migration copy found at ${nextWorkspace}. Run \`alpacawork migrate copy\` first.`,
+    );
+  }
+
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as CopyManifest;
+  const plan = runMigratePlan({ workspace, cwd: options.cwd, env: options.env, includeWorkspaceSize: false });
+  return verifyStagedCopyAndWriteReport({
+    workspace,
+    nextWorkspace,
+    manifest,
+    transform,
+    legacyFieldUsage: plan.legacyFieldUsage,
+  });
 }

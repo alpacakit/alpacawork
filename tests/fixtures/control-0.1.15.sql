@@ -1,7 +1,13 @@
 -- Test fixture: frozen v0.1.15 control database schema, seed rows, and Drizzle migration history.
 -- Used exclusively by tests/migrate.test.ts to construct synthetic v0.1.15 workspaces.
 PRAGMA foreign_keys = OFF;
-CREATE TABLE "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric, name text, applied_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE "__drizzle_migrations" (
+				id INTEGER PRIMARY KEY,
+				hash text NOT NULL,
+				created_at numeric,
+				name text,
+				applied_at TEXT
+			);
 CREATE TABLE task_sequence (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), next_number INTEGER NOT NULL CHECK(next_number > 0)) STRICT;
 CREATE TABLE run_sequence (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), next_number INTEGER NOT NULL CHECK(next_number > 0)) STRICT;
 CREATE TABLE tasks (

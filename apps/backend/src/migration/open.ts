@@ -3,8 +3,11 @@
  * Uses the exact same transition as the Web UI "Start using" button (`POST /api/migration/open`).
  * Allowed inside a Run so an AI assistant can open after user approval.
  */
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { restoreId } from '../release/journal.js';
 import { probeLocalServer, resolveMigrationTarget } from './resolve.js';
 import { commitMigrationOpen } from './state.js';
 
@@ -28,6 +31,10 @@ export async function runMigrateOpen(options: {
   if (live) {
     const response = await fetch(new URL('/api/migration/open', live.url), {
       method: 'POST',
+      headers: {
+        [RESTORE_HEADER]: restoreId(workspace),
+        'X-Alpacawork-Op-Id': randomUUID(),
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {

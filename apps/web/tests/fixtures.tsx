@@ -369,7 +369,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     projectShelfVersion: "a".repeat(64), automationsVersion: "0",
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
-    errors: value.errors, writable: value.writable, staleIds: [],
+    errors: value.errors, writable: value.writable, migrationVerify: false, staleIds: [],
     person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
@@ -481,7 +481,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
     people, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: value.writable,
+    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: value.writable, migrationVerify: index.migrationVerify,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
 }
