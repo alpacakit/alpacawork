@@ -47,10 +47,11 @@ test('lists whole labels on active and dropped deliverables and compares immutab
     file('binary', 'b\0'), file('long', 'x'.repeat(DIFF_LIMITS.lineUnits + 2))] });
   await write({ kind: 'drop', id, reason: 'Archived' });
   const other = (await write({ kind: 'declare', task, name: 'Draft' })).body.id;
-  const list = listDeliverables(store, human, task);
+  const list = listDeliverables(store, human, task, { active: true });
   assert.deepEqual(list.map(item => item.id), [other]);
-  const archived = listDeliverables(store, human, task, true).find(d => d.id === id)!;
+  const archived = listDeliverables(store, human, task).find(d => d.id === id)!;
   assert.ok(archived.dropped_at);
+  assert.equal(archived.drop_reason, 'Archived');
   assert.equal(archived.latest, 2);
   assert.deepEqual(archived.labels, ['body', 'same', 'binary', 'long', 'new']);
   assert.equal(list.find(d => d.id === other)?.latest, null);

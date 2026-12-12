@@ -35,9 +35,9 @@ function ReferenceLink({ part }: { part: Part }) {
     href = /^https?:\/\//i.test(repo) && /^[a-f0-9]+$/i.test(part.ref ?? "")
       ? repo + "/commit/" + part.ref : null;
   }
-  return <div className="flex min-h-11 min-w-0 items-baseline gap-2 py-2 text-sm">
+  return <div className="flex min-h-11 min-w-0 items-center gap-2 text-sm">
     <span className="shrink-0 text-muted">{part.label}</span>
-    {href && /^https?:\/\//i.test(href) ? <a href={href} className="inline-link min-w-0 break-all" target="_blank" rel="noreferrer" title={part.ref ?? undefined}>{part.kind === "commit" ? part.ref?.slice(0, 7) : part.ref}</a> : <code className="break-all">{part.ref}</code>}
+    {href && /^https?:\/\//i.test(href) ? <a href={href} className="inline-link flex min-h-11 min-w-0 items-center break-all" target="_blank" rel="noreferrer" title={part.ref ?? undefined}>{part.kind === "commit" ? part.ref?.slice(0, 7) : part.ref}</a> : <code className="break-all">{part.ref}</code>}
   </div>;
 }
 

@@ -17,8 +17,6 @@ export function reportEmbed(href: string): { path: string; kind: ReportFileKind 
   return path && kind && reportEmbeds(kind) ? { path, kind } : null;
 }
 
-/** The inline link syntax shared by the report writer and reader (activity's clipping reads its source). */
-export const INLINE_MARKDOWN_LINK = /(!?\[[^\]]*\]\([^)]*?\))/g;
 const INLINE_MARKDOWN_CODE = /`[^`]+`/g;
 const ESCAPABLE = /\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/g;
 

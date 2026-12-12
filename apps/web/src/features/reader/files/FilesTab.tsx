@@ -46,7 +46,8 @@ const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "file
 function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
   const [filesPreference, setFilesPreference] = useState<boolean>();
-  const filesOpen = filesPreference ?? (!!folder || task.deliverableCount === 0);
+  const hasDeliverables = task.deliverableCount > 0;
+  const filesOpen = !hasDeliverables || (filesPreference ?? !!folder);
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const deliverables = useTaskDeliverables(task.id);
@@ -67,26 +68,26 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
       <h4 className="m-0 flex items-baseline gap-2 border-b border-ink pb-2 text-lg font-semibold">{t("deliverable.list")}
         <span className="text-sm font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
       <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
-        <button type="button" aria-haspopup="dialog" className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left [@media(hover:hover)]:hover:bg-hover"
+        <button type="button" aria-haspopup="dialog" className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-hover"
           onClick={() => setExpanded(item.id)}>
           {item.latest && item.thumbnail ? <img className="aspect-[4/3] w-[4.5rem] rounded-sm object-cover" alt="" loading="lazy"
             src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5 text-muted" />}
           <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-muted">
-            <WrittenAt at={item.updated_at} />{item.latest && t("deliverable.version", { n: item.latest })}</span>
+            <WrittenAt at={item.updated_at} />{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
             <strong className="block truncate text-base font-semibold">{item.name}</strong>
             {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
-          <Icon name="right" className="size-4 text-muted [@media(hover:hover)]:group-hover:text-ink" />
+          <Icon name="right" className="size-4 text-muted group-hover:text-ink" />
         </button>
       </li>)}</ul>
       {expanded && <FrameDialog deliverable={expanded} onClose={() => setExpanded(null)} />}
     </div>}
     {deliverables.error && <p>{deliverables.error.message}</p>}
     <UrlImageSlider images={slides} />
-    <Button type="button" variant="ghost" size="touch" data-files-disclosure aria-expanded={filesOpen} onClick={() => setFilesPreference(!filesOpen)}
+    {hasDeliverables && <Button type="button" variant="ghost" size="touch" data-files-disclosure aria-expanded={filesOpen} onClick={() => setFilesPreference(!filesOpen)}
       className="w-full justify-start gap-2 rounded-none border-b border-rule px-0 font-medium">
       <Icon name="folder" />{t("files.otherFiles")} <span className="tabular-nums text-muted">{task.files.length}</span>
       <Icon name={filesOpen ? "down" : "right"} className="ml-auto size-4" />
-    </Button>
+    </Button>}
     {filesOpen && <div className="flex min-w-0 flex-col gap-4">
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">

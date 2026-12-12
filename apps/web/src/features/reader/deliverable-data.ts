@@ -15,6 +15,6 @@ export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<strin
     queryFn: ({ signal }) => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal) });
 }
 export function useTaskDeliverables(task?: string) {
-  return useDeliverableRead(listSchema, { task: task ?? "" }, !!task);
+  return useDeliverableRead(listSchema, { task: task ?? "", active: "true" }, !!task);
 }
 

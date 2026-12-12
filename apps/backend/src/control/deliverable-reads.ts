@@ -15,7 +15,7 @@ import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
-import { isThumbnailPart, taskDeliverableSummaries } from './deliverable-summaries.js';
+import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf } from './deliverable-versions.js';
 
 export function owner(db: DatabaseSync, id: number) {
@@ -28,10 +28,10 @@ function checkRead(db: DatabaseSync, caller: Caller, id: number) {
   authorize(db, caller, { name: 'task.read' }, { task: owner(db, id), quote: null });
 }
 
-export function listDeliverables(store: ControlStore, caller: Caller, task: string, includeChecks = false) {
+export function listDeliverables(store: ControlStore, caller: Caller, task: string, filter: DeliverableFilter = {}) {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task, quote: null });
-    return taskDeliverableSummaries(db, task, includeChecks);
+    return taskDeliverableSummaries(db, task, filter);
   });
 }
 
