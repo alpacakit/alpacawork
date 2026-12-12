@@ -255,8 +255,8 @@ function TaskReader({ mode, chrome }: {
         {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={retryRead} /> : null}
         {pane === "files" ? <FilesTab task={ready}
           path={filePath?.taskId === task.id ? filePath.path : ""} />
-          : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
-          : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
+          : pane === "about" ? <div data-widget-page="context"><ContextPage task={ready} onFollow={follow} /></div>
+          : pane === "stats" ? <div data-widget-page="stats"><TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope></div>
             : <LiveReaderPeople id={task.id}>{!sheet && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={tabs && !sheet} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>

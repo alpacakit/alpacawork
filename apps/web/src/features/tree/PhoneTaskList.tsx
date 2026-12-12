@@ -121,8 +121,8 @@ const PhoneRow = memo(function PhoneRow({ listed, index }: { listed: Listed; ind
   const { task, selected, unread, progress, rowProps, titleProps } = useListedRow(listed, index);
   const look = useTaskLook(task);
   const parent = !listed.dated && task.parent ? pathTo(task.id, index).at(-2)?.id : null;
-  return <li {...rowProps} className="border-b border-rule">
-    <div data-row-label className={cn("relative flex overflow-hidden", selected && "ring-1 ring-muted ring-inset")}>
+  return <li {...rowProps} data-picked={selected || undefined} className="border-b border-rule">
+    <div data-row-label className="relative flex overflow-hidden">
       <TaskRowLines task={task} look={look} lifted={parent ?? null}
         unread={unread && <i aria-hidden data-unread className="block size-1.5 -translate-x-1/2 rounded-full bg-changed" />}
         counts={progress && <span data-row-progress className="flex-none">{t("line.children", { done: progress.done, total: progress.total })}</span>}

@@ -2,11 +2,10 @@ import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TAB, TAB_ROW } from "@/components/ui/tabs";
+import { TAB } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
 import { useScrollMore } from "@/lib/scroll-more";
-import { cn } from "@/lib/utils";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import { TurnWordsScope } from "../reader/turns/task-facts";
@@ -18,11 +17,6 @@ import "./phone-details.css";
 
 type Page = Exclude<ReaderPane, "task">;
 
-/** Edge fade width of `scroll-more-x` (--spacing(6)) so the active tab stays completely clear of faded edges. */
-const FADE_ROOM = 24;
-/** Trailing horizontal padding inside `[data-phone-tabbar]` (--inbox-sp-3). */
-const BAR_PAD = 12;
-
 export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   task: Task; pane: ReaderPane; open: boolean; activeTab: InboxTab | null; onChange: (open: boolean) => void;
 }) {
@@ -33,8 +27,8 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   const { widgets, checklist, loading } = useWidgets(data);
   const tabs = useTaskTabs(task.id);
   const [sourceByKey, setSourceByKey] = useState<Record<string, boolean>>({});
-  const [tabBar, setTabBar] = useState<HTMLDivElement | null>(null);
-  const more = useScrollMore(tabBar);
+  const [itemStrip, setItemStrip] = useState<HTMLDivElement | null>(null);
+  const more = useScrollMore(itemStrip);
   // Keep expanded lists in place when the user returns from a tab within the same task.
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
@@ -47,42 +41,38 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
 
   const files = widgets.find(card => card.key === "artifacts");
   const history = !open && !activeTab && pane === "task";
-  const hasItemTabs = tabs.length > 0 || !!activeTab || pane === "files";
+  const openItemCount = (activeTab && !tabs.some(tab => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length) + (pane === "files" ? 1 : 0);
+  const hasItemTabs = openItemCount > 0;
 
-  // Keep open item tabs readable without clipping the rightmost tab name to a few characters.
+  // Keep History and Task details anchored on the left; scroll only the opened-item strip so the active tab is never clipped.
   const activeKey = `${task.id}:${open ? "details" : pane === "files" ? "files" : activeTab ? activeTab.id : "history"}`;
   useLayoutEffect(() => {
-    if (!tabBar) return;
+    if (!itemStrip) return;
     if (history || open) {
-      if (tabBar.scrollLeft !== 0) tabBar.scrollTo({ left: 0, behavior: "auto" });
+      if (itemStrip.scrollLeft !== 0) itemStrip.scrollTo({ left: 0, behavior: "auto" });
       return;
     }
-    const activeEl = tabBar.querySelector<HTMLElement>("[data-inbox-tab][data-active]");
+    const activeEl = itemStrip.querySelector<HTMLElement>("[data-inbox-tab][data-active]");
     if (!activeEl) return;
-    const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+    const maxScroll = Math.max(0, itemStrip.scrollWidth - itemStrip.clientWidth);
     if (maxScroll <= 0) return;
 
-    const barRect = tabBar.getBoundingClientRect();
-    const leftInBar = (el: HTMLElement) => el.getBoundingClientRect().left - barRect.left + tabBar.scrollLeft;
-    const itemsEl = tabBar.querySelector<HTMLElement>("[data-phone-item-tabs]");
-    const activeLeft = leftInBar(activeEl);
+    const stripRect = itemStrip.getBoundingClientRect();
+    const activeLeft = activeEl.getBoundingClientRect().left - stripRect.left + itemStrip.scrollLeft;
     const activeWidth = activeEl.getBoundingClientRect().width;
-
     let target: number;
-    if (itemsEl && itemsEl.getBoundingClientRect().width + FADE_ROOM <= tabBar.clientWidth) {
-      // All open item tabs fit together: align them cleanly to the right so none is clipped mid-word.
-      const itemsRight = leftInBar(itemsEl) + itemsEl.getBoundingClientRect().width + BAR_PAD;
-      target = Math.max(0, itemsRight - tabBar.clientWidth);
-      target = Math.min(target, Math.max(0, activeLeft - FADE_ROOM));
+    if (!activeEl.previousElementSibling) {
+      target = 0;
+    } else if (!activeEl.nextElementSibling) {
+      target = maxScroll;
     } else {
-      // Three or more tabs: center the active tab so it stays clear of both edge fades.
-      target = activeLeft + activeWidth / 2 - tabBar.clientWidth / 2;
+      target = activeLeft + activeWidth / 2 - itemStrip.clientWidth / 2;
     }
     const clamped = Math.min(maxScroll, Math.max(0, Math.round(target)));
-    if (Math.abs(tabBar.scrollLeft - clamped) > 1) {
-      tabBar.scrollTo({ left: clamped, behavior: "auto" });
+    if (Math.abs(itemStrip.scrollLeft - clamped) > 1) {
+      itemStrip.scrollTo({ left: clamped, behavior: "auto" });
     }
-  }, [tabBar, activeKey, history, open, tabs.length]);
+  }, [itemStrip, activeKey, history, open, openItemCount]);
 
   // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
   const summaryItems = widgets
@@ -112,7 +102,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       case "running":
         return (
           <span data-figure="running" data-tone="working">
-            <span data-phone-live-dot aria-hidden="true" className="motion-safe:animate-pulse" />
+            <span data-phone-running-mark aria-hidden="true" className="motion-safe:animate-pulse" />
             <span>{t("inbox.widgets.card.running")} {brief.value}</span>
           </span>
         );
@@ -147,20 +137,20 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
 
   return <div data-phone-details data-phone-reading={history ? undefined : pane === "task" ? "inline" : "page"}>
     <div data-phone-nav>
-      <div ref={setTabBar} data-reader-entries data-phone-tabbar data-more={more} className={cn(TAB_ROW, "scroll-more-x")}>
-        <div data-phone-tabbar-inner data-has-items={hasItemTabs || undefined}>
-          <button type="button" data-reader-entry="task" data-phone-tab className={TAB} aria-current={history ? "page" : undefined}
-            onClick={() => onChange(false)}>
-            <EntryFace icon="history" label={t("inbox.history")} />
-          </button>
-          <button type="button" data-phone-switch data-phone-tab className={TAB} aria-current={open ? "page" : undefined}
-            onClick={() => { if (!open) onChange(true); }}>
-            <EntryFace icon="sidebar" label={t("inbox.side")} />
-          </button>
-          {hasItemTabs ? (
-            <>
-              <span data-phone-tab-sep aria-hidden="true" />
-              <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")}>
+      <div data-reader-entries data-phone-tabbar>
+        <button type="button" data-reader-entry="task" data-phone-tab className={TAB} aria-current={history ? "page" : undefined}
+          onClick={() => onChange(false)}>
+          <EntryFace icon="history" label={t("inbox.history")} />
+        </button>
+        <button type="button" data-phone-switch data-phone-tab className={TAB} aria-current={open ? "page" : undefined}
+          onClick={() => { if (!open) onChange(true); }}>
+          <EntryFace icon="sidebar" label={t("inbox.side")} />
+        </button>
+        {hasItemTabs ? (
+          <>
+            <span data-phone-tab-sep aria-hidden="true" />
+            <div ref={setItemStrip} data-phone-item-strip data-more={more} className="scroll-more-x">
+              <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
                 <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
                 {pane === "files" && (
                   <div data-inbox-tab="files" data-active="" className="relative flex min-w-0 items-center">
@@ -185,25 +175,25 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
                   </div>
                 )}
               </div>
-            </>
-          ) : history && summaryItems.length > 0 ? (
-            <button
-              type="button"
-              data-phone-summary
-              aria-label={`${t("inbox.side")} · ${summaryText}`}
-              onClick={() => onChange(true)}
-            >
-              <span data-phone-figures aria-hidden="true">
-                {summaryItems.map((entry, idx) => (
-                  <Fragment key={entry.card.key}>
-                    {idx > 0 && <span data-phone-figure-sep>·</span>}
-                    {renderSummaryItem(entry)}
-                  </Fragment>
-                ))}
-              </span>
-            </button>
-          ) : null}
-        </div>
+            </div>
+          </>
+        ) : history && summaryItems.length > 0 ? (
+          <button
+            type="button"
+            data-phone-summary
+            aria-label={`${t("inbox.side")} · ${summaryText}`}
+            onClick={() => onChange(true)}
+          >
+            <span data-phone-figures aria-hidden="true">
+              {summaryItems.map((entry, idx) => (
+                <Fragment key={entry.card.key}>
+                  {idx > 0 && <span data-phone-figure-sep>·</span>}
+                  {renderSummaryItem(entry)}
+                </Fragment>
+              ))}
+            </span>
+          </button>
+        ) : null}
       </div>
     </div>
     {activeTab && activeTab.kind !== "page" && <div data-phone-item data-inbox-center-pane>

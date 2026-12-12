@@ -43,37 +43,18 @@
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
 }
 
-/* Unified single-row tab strip: History, Task details, and opened item tabs share the desktop tab pill language. */
+/* Unified single-row tab strip: History and Task details stay anchored at 12px; only opened item tabs scroll. */
 [data-phone-details] [data-phone-tabbar] {
-  min-height: var(--inbox-bar-h);
-  gap: 0;
-  margin-inline: calc(-1 * var(--inbox-sp-3));
-  padding-inline: 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-padding-inline: var(--inbox-sp-6);
-}
-
-[data-phone-details] [data-phone-tabbar-inner] {
-  box-sizing: border-box;
   display: flex;
-  flex: none;
   align-items: center;
   gap: var(--inbox-gap-seg);
   min-height: var(--inbox-bar-h);
-  padding-inline: var(--inbox-sp-3);
-  width: 100%;
-  min-width: 0;
-}
-
-[data-phone-details] [data-phone-tabbar-inner][data-has-items] {
-  width: max-content;
-  min-width: 100%;
 }
 
 [data-phone-details] [data-phone-tab] {
+  position: relative;
   flex: none;
-  height: var(--inbox-ctrl-h);
+  height: var(--inbox-sp-8);
   padding-inline: var(--inbox-sp-2);
   border-radius: var(--inbox-r-row);
   background: transparent;
@@ -81,6 +62,16 @@
   line-height: var(--inbox-lh-ui);
   color: var(--inbox-ink-2);
   white-space: nowrap;
+}
+
+/* Keep a 44px touch target inside the 44px bar while drawing a 32px pill matching header controls. */
+[data-phone-details] [data-phone-tab]::after,
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"]::after,
+[data-phone-item-tabs] [data-inbox-tab-close]::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);
+  inset-inline: 0;
 }
 
 [data-phone-details] [data-phone-tab][aria-current="page"] {
@@ -98,17 +89,40 @@
   background: var(--inbox-line);
 }
 
+[data-phone-item-strip] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--inbox-bar-h);
+  margin-inline-end: calc(-1 * var(--inbox-sp-3));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
 [data-phone-item-tabs] {
+  box-sizing: border-box;
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--inbox-gap-seg);
+  min-height: var(--inbox-bar-h);
+  padding-inline-end: var(--inbox-sp-3);
+}
+
+[data-phone-item-tabs][data-count="one"] {
+  width: 100%;
+  min-width: 0;
+}
+
+[data-phone-item-tabs][data-count="many"] {
+  width: max-content;
+  min-width: 100%;
 }
 
 [data-phone-item-tabs] [data-inbox-tab] {
-  flex: none;
-  height: var(--inbox-ctrl-h);
-  max-inline-size: 8.5rem;
+  height: var(--inbox-sp-8);
   border-radius: var(--inbox-r-row);
   background: transparent;
   color: var(--inbox-ink-2);
@@ -118,9 +132,19 @@
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 
+[data-phone-item-tabs][data-count="one"] [data-inbox-tab] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-inline-size: 100%;
+}
+
+[data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
+  flex: none;
+  max-inline-size: 9.25rem;
+}
+
 [data-phone-item-tabs] [data-inbox-tab][data-active] {
   --soft: var(--inbox-ink-2);
-  max-inline-size: 12.5rem;
   background: var(--inbox-tint);
   color: var(--inbox-ink);
   font-weight: var(--inbox-fw-medium);
@@ -134,15 +158,6 @@
   color: inherit;
   font: inherit;
   white-space: nowrap;
-}
-
-/* Extend touch targets to at least 40px height inside the 44px bar without fattening the visual pill. */
-[data-phone-item-tabs] [data-inbox-tab] [role="tab"]::after,
-[data-phone-item-tabs] [data-inbox-tab-close]::after {
-  content: "";
-  position: absolute;
-  inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-  inset-inline: 0;
 }
 
 [data-phone-item-tabs] [data-inbox-tab] [role="tab"] > svg {
@@ -203,11 +218,11 @@
   flex: none;
 }
 
-[data-phone-live-dot] {
-  width: var(--inbox-dot);
-  height: var(--inbox-dot);
+[data-phone-running-mark] {
+  width: var(--inbox-mark);
+  height: var(--inbox-mark);
   flex: none;
-  border-radius: var(--inbox-r-full);
+  border-radius: var(--inbox-r-mark);
   background: var(--working);
 }
 
@@ -242,6 +257,11 @@
 
 [data-phone-details] [data-inbox-widget] {
   padding-block: var(--inbox-sp-3);
+}
+
+/* Row-ending sections already carry 11px of touch-row breathing room below their last line; tighten bottom padding so dividers look 12px above and below. */
+[data-phone-details] section[data-inbox-widget] {
+  padding-block-end: var(--inbox-sp-1);
 }
 
 [data-phone-details] [data-inbox-widget="context"] {
@@ -331,7 +351,11 @@
   font-weight: var(--inbox-fw-regular);
 }
 
-/* Inline task tree: no nested scroll container, generous title width, full 44px touch rows. */
+/* Inline task tree: no nested scroll container, generous title width, full 44px touch rows, flush with the 12px column edge. */
+[data-phone-details] [data-widget-right] [data-widget-tree] {
+  margin-inline: 0;
+}
+
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-panel] > div:last-child {
   max-height: none;
   overflow: visible;
@@ -348,7 +372,7 @@
 
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-go] {
   gap: var(--inbox-sp-2);
-  padding-inline-end: var(--inbox-row-inset);
+  padding-inline-end: var(--inbox-sp-3);
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row][data-family-here] [data-family-id] {
@@ -466,29 +490,48 @@ html:not([data-input="keyboard"]) [data-phone-details] :is(button, a, [role="tab
   border-block-end: var(--inbox-hair) solid var(--inbox-line);
 }
 
-[data-phone-item] [data-inbox-icon-button] {
+/* Align all four file-bar controls (preview, source, copy, download) to one 32px face, 8px spacing, and --inbox-ink-2 colour. */
+[data-phone-item] [data-inbox-subbar] > div:last-child,
+[data-phone-item] [data-inbox-subbar] [role="group"] {
+  gap: var(--inbox-sp-2);
+}
+
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
   position: relative;
-  width: var(--inbox-ctrl-h);
-  height: var(--inbox-ctrl-h);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--inbox-sp-8);
+  height: var(--inbox-sp-8);
+  min-height: var(--inbox-sp-8);
+  padding: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
   color: var(--inbox-ink-2);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 
-[data-phone-item] [data-inbox-icon-button]::after {
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+}
+
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
   content: "";
   position: absolute;
-  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+  inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);
+  inset-inline: calc(-1 * var(--inbox-sp-1));
 }
 
 @media (hover: hover) {
-  [data-phone-item] [data-inbox-icon-button]:not([aria-pressed="true"]):not(:disabled):hover {
+  [data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]):not([aria-pressed="true"]):not(:disabled):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
 
-[data-phone-item] [data-inbox-icon-button]:not([aria-pressed="true"]):not(:disabled):active {
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]):not([aria-pressed="true"]):not(:disabled):active {
   background: var(--inbox-press);
 }
 
@@ -501,7 +544,7 @@ html:not([data-input="keyboard"]) [data-phone-details] :is(button, a, [role="tab
   background: var(--inbox-tint-strong);
 }
 
-[data-phone-item] [data-inbox-icon-button]:disabled {
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]):disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -525,67 +568,18 @@ html:not([data-input="keyboard"]) [data-phone-details] :is(button, a, [role="tab
   gap: var(--inbox-sp-3);
 }
 
-/* Stats page opened inside the phone sheet: match desktop center.css segmented switch and muted hierarchy. */
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button {
-  height: var(--inbox-ctrl-sm-h);
-  padding-inline: var(--inbox-sp-2);
-  border: 0;
-  border-radius: var(--inbox-r-sm);
-  background: transparent;
-  color: var(--inbox-ink-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+/* Stats and context pages inside the phone sheet inherit center.css's shared [data-widget-page] rules. */
+[data-phone] [data-reader-mode="sheet"] [data-widget-page] {
+  padding-top: var(--inbox-sp-1);
 }
 
-@media (hover: hover) {
-  [data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button:not([aria-current="true"]):hover {
-    background: var(--inbox-hover);
-    color: var(--inbox-ink);
-  }
-}
-
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button:not([aria-current="true"]):active {
-  background: var(--inbox-press);
-}
-
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button[aria-current="true"] {
-  background: var(--inbox-selected);
-  color: var(--inbox-ink);
-  font-weight: var(--inbox-fw-medium);
-}
-
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button[aria-current="true"]:active {
-  background: var(--inbox-tint-strong);
-}
-
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] [data-tab-marker] {
-  display: none;
-}
-
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] h3 {
-  color: var(--inbox-ink);
-  font-size: var(--inbox-fs-lead);
-  line-height: var(--inbox-lh-lead);
-  font-weight: var(--inbox-fw-strong);
-}
-
-[data-phone] [data-reader-mode="sheet"] [data-run-stats] :is([data-stats-total] dt, [data-stats-total] p, [data-stats-model-meta]) {
-  color: var(--inbox-ink-3);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-
-/* Compact phones (360px and below): keep both open item tabs readable side by side. */
+/* Compact phones (360px and below): keep both fixed tabs and active item tab readable without clipping. */
 @media (width < 375px) {
   [data-phone-details] [data-phone-tab] {
     padding-inline: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
   }
-  [data-phone-item-tabs] [data-inbox-tab] {
-    max-inline-size: 7.5rem;
-  }
-  [data-phone-item-tabs] [data-inbox-tab][data-active] {
-    max-inline-size: 11rem;
+  [data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
+    max-inline-size: 7.75rem;
   }
 }
 

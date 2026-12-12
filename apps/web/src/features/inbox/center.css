@@ -55,7 +55,7 @@
 }
 
 /* File and checklist reading surfaces */
-:is([data-inbox], [data-phone-item]) :is([data-inbox-file-scroll], [data-widget-page]) [data-markdown-body] {
+:is([data-inbox], [data-phone-item], [data-phone]) :is([data-inbox-file-scroll], [data-widget-page]) [data-markdown-body] {
   font-size: var(--inbox-fs-read);
   line-height: var(--inbox-lh-read);
 }
@@ -152,13 +152,13 @@
   background: var(--inbox-fill);
 }
 
-/* Stats and context */
-[data-inbox] [data-widget-page] {
+/* Stats and context — shared across desktop tabs and the phone sheet. */
+:is([data-inbox], [data-phone]) [data-widget-page] {
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
 }
 /* TaskStats uses the shared Seg control for the task and subtree views. */
-[data-inbox] [data-widget-page] [data-run-stats] [role="group"] button {
+:is([data-inbox], [data-phone]) [data-widget-page] [data-run-stats] [role="group"] button {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   border: 0;
@@ -169,31 +169,34 @@
   line-height: var(--inbox-lh-ui);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 
-  &:not([aria-current="true"]):hover {
-    background: var(--inbox-hover);
-    color: var(--inbox-ink);
+  @media (hover: hover) {
+    &:not([aria-current="true"]):hover {
+      background: var(--inbox-hover);
+      color: var(--inbox-ink);
+    }
+  }
+  &:not([aria-current="true"]):active {
+    background: var(--inbox-press);
   }
   &[aria-current="true"] {
     background: var(--inbox-selected);
     color: var(--inbox-ink);
     font-weight: var(--inbox-fw-medium);
   }
+  &[aria-current="true"]:active {
+    background: var(--inbox-tint-strong);
+  }
 }
-[data-inbox] [data-widget-page] [data-run-stats] [data-tab-marker] {
+:is([data-inbox], [data-phone]) [data-widget-page] [data-run-stats] [data-tab-marker] {
   display: none;
 }
-[data-inbox] [data-widget-page] [data-run-stats] h3 {
+:is([data-inbox], [data-phone]) [data-widget-page] [data-run-stats] h3 {
   color: var(--inbox-ink);
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
   font-weight: var(--inbox-fw-strong);
 }
-[data-inbox] [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates]) {
-  color: var(--inbox-ink-3);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] [data-inbox-center-pane] [data-run-stats] [data-stats-model-meta] {
+:is([data-inbox], [data-phone]) [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates], [data-stats-model-meta]) {
   color: var(--inbox-ink-3);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);

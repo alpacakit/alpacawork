@@ -484,6 +484,24 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):active {
   background: var(--inbox-tint-strong);
 }
+/* Phone task list selected row: share the desktop selected tint and strong title without breaking full-width row dividers. */
+[data-phone] [data-inbox-task-list="phone"] li[data-row] {
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-phone] [data-inbox-task-list="phone"] li[data-row][data-picked] {
+  --soft: var(--inbox-ink-2);
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+[data-phone] [data-inbox-task-list="phone"] li[data-row][data-picked] [data-row-title] {
+  font-weight: var(--inbox-fw-strong);
+}
+[data-phone] [data-inbox-task-list="phone"] li[data-row]:not([data-picked]):active {
+  background: var(--inbox-press);
+}
+[data-phone] [data-inbox-task-list="phone"] li[data-row][data-picked]:active {
+  background: var(--inbox-tint-strong);
+}
 
 /* Role: section (a group of the right column). No card: a hairline starts every section but the first. */
 [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
