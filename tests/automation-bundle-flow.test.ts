@@ -544,6 +544,11 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.deepEqual([ask?.name, ask?.input, ask?.result], ['ai.ask', { ai: 'checker' }, null]);
     assert.equal(taskCount(), before);
 
+    const globalPreview = automationProgramPreviewResultSchema.parse(await f.request('preview', { files, run: true })).preview;
+    assert.equal(globalPreview?.outcome.state, 'failed');
+    const globalCreate = globalPreview?.operations.find(operation => operation.name === 'tasks.create');
+    assert.deepEqual([globalCreate?.outcome, globalCreate?.code], ['failed', 'invalid']);
+
     const saved = await f.create('Previewed follow-up', files);
     const intent = { name: 'tasks.create', code: null, outcome: 'done', target: null,
       input: { title: 'Preview-only task', instruction: 'Check the report.', ai: null }, httpStatus: null };
@@ -595,4 +600,18 @@ test('preview and trial reject versions saved with an older SDK contract', async
     assert.equal(response.status, 409, `${command} should reject an older SDK version`);
     assert.match(await response.text(), /Save with the current SDK/);
   }
+
+  const direct = await f.create('Outdated SDK with direct fetch', bundle(schedule, `
+    /** Call fetch directly. */
+    export async function run() {
+      await fetch('https://example.invalid');
+      return { summary: 'Ran' };
+    }
+  `));
+  bundleNowWrite(f.root, db => {
+    db.prepare('UPDATE automation_bundles SET contract_version=1 WHERE digest=?').run(direct.latest.digest);
+  });
+  const directTrial = await f.send('preview', { automation: direct.id, trial: true, version: direct.latest.digest });
+  assert.equal(directTrial.status, 409);
+  assert.match(await directTrial.text(), /Save with the current SDK/);
 });

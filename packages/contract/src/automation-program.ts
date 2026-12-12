@@ -66,7 +66,7 @@ const taskHead = namedSchema('TaskListItem', z.strictObject({
 const eventBase = z.strictObject({
   ref: text(256).describe('Unique event reference ID.'),
   at: date.describe('ISO 8601 UTC timestamp of the event.'),
-  manual: z.boolean().describe('True for manual test runs and previews; false for live triggers.'),
+  manual: z.boolean().describe('True when the event was chosen or written manually (previews, trials, or automation run now); false for automatic live triggers.'),
 });
 const words = {
   task: task.describe('Task metadata for the event.'),
@@ -289,7 +289,7 @@ export const automationEvents = {
         .describe('Request body when running, or the final reply text when ended (empty if unavailable), truncated to 65,536 UTF-8 bytes.'),
       to: runState.describe('New run state that triggered this event.'),
       run: run.describe('Details of the run attempt.'),
-    }).describe('Occurs when an AI run on a task starts running or ends (succeeded, failed, or stopped).'),
+    }).describe('Occurs when an AI run on a task initially starts running (not fallback retries) or ends in succeeded, unsuperseded failed, or stopped (needs_review does not fire this event).'),
     {
       textKey: 'trigger.run', textFormat: 'run', source: 'task_event', candidates: 'task',
       taskRecord: { event: 'run_state_changed', fields: ['to', 'run'] },
@@ -429,7 +429,7 @@ const sdkTask = z.strictObject({
 const destination = {
   to: name.describe('Name of an HTTP destination declared in config.uses.destinations.'),
   path: z.string().max(8192).optional()
-    .describe('Optional relative path appended to the destination URL (up to 8,192 characters; defaults to the base URL).'),
+    .describe('Optional relative path appended to the destination URL (up to 8,192 characters; no scheme, "#", "..", control characters, escape outside the base path, or conflicting query keys; defaults to the base URL).'),
 };
 const httpStatus = z.number().int().min(100).max(599);
 const destinationGetResponse = z.strictObject({
@@ -462,7 +462,7 @@ const taskCreateCommon = {
 const taskCreateInput = z.union([
   z.strictObject({
     ...taskCreateCommon,
-    instruction: instruction.describe('Work instruction for the AI (must not be blank when requesting work).'),
+    instruction: instruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank when requesting work).'),
     ai: name.describe('Name of an AI declared in config.uses.ai.'),
     request: z.boolean().optional().describe('Whether to assign the AI and request work immediately (defaults to true).'),
   }).refine(input => input.request === false || !!input.instruction.trim(),
@@ -470,7 +470,7 @@ const taskCreateInput = z.union([
   z.strictObject({
     ...taskCreateCommon,
     request: z.literal(false).describe('Create the task without assigning an AI or requesting work.'),
-    instruction: instruction.optional().describe('Optional work instruction (unused when request is false).'),
+    instruction: instruction.optional().describe('Optional work instruction (up to 160 KiB UTF-8; unused when request is false).'),
     ai: name.optional().describe('Optional declared AI name (unused when request is false).'),
   }),
 ], { error: 'Provide a declared AI and an instruction when making a request' }).describe('Input for tasks.create.');
@@ -487,7 +487,7 @@ export const automationOperations = {
     }).describe('Input for tasks.get.'),
     output: sdkTask, phase: 'both', write: false, grant: 'project',
     record: recordTaskInput,
-    description: 'Read one task and its recent records within scope.',
+    description: 'Read one task and its recent records within scope. Throws AlpacaworkError with code "forbidden" if the task does not exist or is outside scope.',
   },
   'tasks.list': {
     input: z.strictObject({
@@ -512,17 +512,20 @@ export const automationOperations = {
       data: jsonBytes(16_384).optional()
         .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 16 KiB; defaults to none).'),
       schema: automationJson.optional()
-        .describe('Optional context.z Zod schema for a validated JSON reply (defaults to a plain text string).'),
+        .describe('Optional context.z Zod schema representable as JSON Schema for a validated JSON reply (defaults to a plain text string).'),
     }).describe('Input for ai.ask.'),
     output: automationJson.describe('Validated JSON value or string returned by ai.ask.'), phase: 'both', write: false, grant: 'ai',
     record: ({ ai }: RecordedInput) => recordNamedInput(ai, { ai }),
-    description: 'Ask the declared AI once without tools. Supply a Zod schema for a validated JSON reply.',
+    description: 'Ask the declared AI once without tools. Supply a Zod schema for a validated JSON reply. ' +
+      'Throws "invalid" if the schema cannot be converted to JSON Schema, prompt and data exceed 16 KiB, or the reply fails validation; ' +
+      '"limit" at the daily cap; and "temporary" if the AI is unavailable or times out (30s).',
   },
   'destinations.get': {
     input: z.strictObject(destination).describe('Input for destinations.get.'),
     output: destinationGetResponse, phase: 'both', write: false, grant: 'destinations',
     record: ({ to }: RecordedInput) => recordNamedInput(to, { to }),
-    description: 'Read from a declared destination with an optional relative path.',
+    description: 'Read from a declared destination with an optional relative path. ' +
+      'Throws "invalid" if path violates relative path rules, and "temporary" if the destination is unconfigured, being updated, or fails after retries (60s total).',
   },
   'tasks.create': {
     input: taskCreateInput,
@@ -532,7 +535,9 @@ export const automationOperations = {
     }).describe('Created task reference returned by tasks.create.'),
     phase: 'run', write: true, grant: 'create',
     record: ({ data: _data, ...input }: RecordedInput) => recordInput(input),
-    description: 'Create a task in the scoped project (rejected in global automations without a task event). Set request: false to make a task without starting an AI.',
+    description: 'Create a task in the scoped project. Set request: false to make a task without starting an AI. ' +
+      'Throws "invalid" in global automations without a task event or when instruction exceeds 160 KiB (including the reference-data note), ' +
+      '"limit" when tasksPerRun is reached, and "temporary" if the declared AI is unavailable.',
   },
   'tasks.comment': {
     input: z.strictObject({
@@ -546,7 +551,7 @@ export const automationOperations = {
     }).describe('Recorded comment metadata returned by tasks.comment.'),
     phase: 'run', write: true, grant: 'comment',
     record: recordTaskInput,
-    description: 'Record a comment on the trigger task or a task created by this automation.',
+    description: 'Record a comment on the trigger task or a task created by this automation. Throws "forbidden" for missing, out-of-scope, or unrelated tasks.',
   },
   'destinations.send': {
     input: z.strictObject({
@@ -556,8 +561,9 @@ export const automationOperations = {
     }).describe('Input for destinations.send.'),
     output: destinationSendResponse, phase: 'run', write: true, grant: 'destinations',
     record: ({ to, method, body }: RecordedInput) => recordNamedInput(to, { to, method: method ?? 'POST', body: body ?? null }),
-    description: 'Send JSON to a declared destination. Check the returned status for HTTP success. Responses below 500 except 429 return their status. ' +
-      'Exhausted retries for 429 or 5xx and unconfirmed delivery throw AlpacaworkError. Preview records the request and returns preview: true with null status and body.',
+    description: 'Send JSON to a declared destination. Responses below 500 except 429 return their status; check status for HTTP success. ' +
+      'Throws "invalid" for invalid path rules, "temporary" if unconfigured, being updated, or retries for 429/5xx exhaust (60s total), and "unknown_result" on unconfirmed delivery. ' +
+      'Preview records the request without sending and returns preview: true with null status and body.',
   },
   'automation.disable': {
     input: z.strictObject({}),

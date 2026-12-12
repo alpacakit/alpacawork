@@ -266,9 +266,9 @@ function checkCreate(root: string, db: DatabaseSync, ctx: BundleOperationContext
 function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext,
   input: Input<'tasks.create'>, at: Date): OperationResult {
   const ai = checkCreate(root, db, ctx, input);
+  if (!ctx.project) throw new AlpacaworkError('invalid', 'tasks.create', 'A global automation without a task event cannot create a task');
   if (hasPreview(ctx)) return { value: { id: `preview-${createdTasks(db, ctx) + 1}`, preview: true } };
   const { automation } = ctx, actor = operationActor(ctx);
-  if (!ctx.project) throw new AlpacaworkError('invalid', 'tasks.create', 'A global automation without a task event cannot create a task');
   const { kind: _kind, ...reference } = actor;
   const { trial, digest } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
   const options = { title: input.title, awaitReview: input.awaitReview ?? false };

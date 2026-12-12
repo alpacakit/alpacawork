@@ -77,7 +77,7 @@ function checkBuiltinAi(root: string, config: AutomationConfig): void {
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = orderedBundle(input);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
-  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, declaredUses, aiUsesComplete) => {
+  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, declaredUses) => {
     const decoded = automationConfigSchema.safeParse(config);
     const issues: Issue[] = [];
     const issue = (keys: readonly PropertyKey[], message: string) => issues.push({
@@ -101,11 +101,8 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
     for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
       const uses = declaredUses.get(name);
       const asks = uses?.has('trigger.ai.ask') || uses?.has('run.ai.ask');
-      const taskOnly = aiUsesComplete && Boolean(uses?.has('tasks.create')) && !asks;
-      if (!taskOnly && !automationJudgeAiSchema.safeParse(selection).success) {
-        issue(['uses', 'ai', name], aiUsesComplete
-          ? 'Specify the model and effort for an AI unless it is used only to request a task'
-          : 'Specify the model and effort for this AI, or call context.ai and context.tasks methods directly so its use can be verified');
+      if ((!uses?.has('tasks.create') || asks) && !automationJudgeAiSchema.safeParse(selection).success) {
+        issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
       } else if (checkAvailability) {
         try { frozenBundleAi(root, selection); }
         catch (error) { issue(['uses', 'ai', name], (error as Error).message); }

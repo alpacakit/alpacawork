@@ -157,7 +157,8 @@ function contextMembers(phase, extraFields) {
       const base = 'Named<Omit<' + input + ', "schema">, C>';
       signature =
         indent + method + '(input: ' + base + ' & { schema?: undefined }): Promise<string>;\n' +
-        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }): Promise<z.output<S>>;';
+        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }): Promise<z.output<S>>;\n' +
+        doc + indent + method + '(input: Named<' + input + ', C>): Promise<unknown>;';
     } else if (hasNoInput(operation.input)) {
       signature = indent + method + '(): Promise<' + output + '>;';
     } else {

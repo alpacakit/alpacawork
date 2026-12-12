@@ -305,13 +305,14 @@ export const bundleCommands = {
       if (input.trial) {
         const { automation, project, choice, trial } = bundleNowRead(root, db => {
           const { automation, project, canReadCount } = trialAutomation(db, context, input.automation!, input.version!);
+          const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
           const { config, directEffects } = bundleTrialSettings(db, automation.uuid, automation.latest);
           const now = new Date(), scheduled = automationEvents[config.on.event].candidates === 'next';
           const trial = { directEffects, ...(scheduled && canReadCount && { dailyLimit: bundleDailyLimitReached(db, automation.uuid, config, now) }) };
           if (directEffects) return { automation, project, trial, choice: null };
           const event = bundleEventChoice(db, root, config, project, automation, input, now);
           if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file');
-          return { automation, project, trial, choice: { event, version: bundleRunnableVersion(db, automation.uuid, automation.latest) } };
+          return { automation, project, trial, choice: { event, version } };
         });
         if (!choice) return { trial, preview: null };
         const preview = await runtime(context).preview(project, automation, choice.version, choice.event, actor(context), 'trial');

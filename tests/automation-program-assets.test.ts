@@ -110,41 +110,43 @@ test('values received by automation programs have no optional fields', () => {
   assert.deepEqual(optional, []);
 });
 
-test('null model and effort require direct context calls with no unreadable ai.ask path', () => {
-  const withHelper = [{ path: 'main.ts', source: `
+test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', () => {
+  const taskOnly = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
       limits: { perDay: 5, tasksPerRun: 1 },
       uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
     };
-    const askThroughHelper = (ctx: unknown) => (ctx as { ai: { ask: (x: unknown) => Promise<string> } }).ai.ask({ ai: 'worker', prompt: 'Check' });
-    /** Hide an ai.ask call behind a helper while also creating a task. */
-    export const run = async (_event: unknown, context: { ai: { ask: (x: unknown) => Promise<string> }; tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
-      await askThroughHelper(context);
-      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
-      return { summary: 'done' };
-    };
-  ` }];
-  assert.throws(
-    () => prepareAutomationVersion('/unused', withHelper, new Date('2026-12-13T00:00:00Z'), false),
-    (error: unknown) => {
-      const issues = (error as { issues?: { message: string }[] }).issues ?? [];
-      return issues.some(issue => /call context\.ai and context\.tasks methods directly/.test(issue.message));
-    },
-  );
-
-  const directOnly = [{ path: 'main.ts', source: `
-    export const config = {
-      on: { event: 'signal' },
-      limits: { perDay: 5, tasksPerRun: 1 },
-      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
-    };
-    /** Request a task directly with no hidden context use. */
+    /** Request a task using a task-only AI with default model and effort. */
     export const run = async (_event: unknown, context: { tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
       await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
     };
   ` }];
-  const saved = prepareAutomationVersion('/unused', directOnly, new Date('2026-12-13T00:00:00Z'), false);
+  const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
   assert.deepEqual(saved.aiUses, { worker: ['tasks.create'] });
+
+  const alsoAsks = [{ path: 'main.ts', source: `
+    export const config = {
+      on: { event: 'signal' },
+      limits: { perDay: 5, tasksPerRun: 1 },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
+    };
+    /** Ask and request a task with the same AI. */
+    export const run = async (_event: unknown, { ai, tasks }: {
+      ai: { ask: (x: unknown) => Promise<string> };
+      tasks: { create: (x: unknown) => Promise<{ id: string }> };
+    }) => {
+      await ai.ask({ ai: 'worker', prompt: 'Check' });
+      await tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+      return { summary: 'done' };
+    };
+  ` }];
+  assert.throws(
+    () => prepareAutomationVersion('/unused', alsoAsks, new Date('2026-12-13T00:00:00Z'), false),
+    (error: unknown) => {
+      const issues = (error as { issues?: { message: string }[] }).issues ?? [];
+      return issues.some(issue => issue.message === 'Specify the model and effort for an AI unless it is used only to request a task');
+    },
+  );
 });
