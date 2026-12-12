@@ -53,7 +53,8 @@ function sameTab(a: InboxTab, b: InboxTab): boolean {
 
 /** Derive the active center tab from the URL-backed view store (`view` and `reader.pane`), or null for History. */
 export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: string | null): InboxTab | null {
-  if (!taskId) return null;
+  // A Files URL owns its folder and the viewer over it, including image slides.
+  if (!taskId || pane === "files") return null;
   const target = view ? viewerTarget(view) : null;
   if (target) {
     if (target.kind === "file") {

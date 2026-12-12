@@ -112,7 +112,7 @@ function TaskReader({ mode, overlapping, canDock, chrome }: {
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const headingFirst = useViewStore(readerStartsWithHeading) && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
-  const pane = tabs ? reader.pane : "task";
+  const pane = showUrlViewer ? reader.pane : "task";
   useAnswerCueLifetime(open ? task!.id : null, pane);
   // The folder or file the files pane shows: with the task and the pane, the reader's place.
   const shownPath = pane === "files" && filePath && filePath.taskId === task?.id ? filePath.path || null : null;

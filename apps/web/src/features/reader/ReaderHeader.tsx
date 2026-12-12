@@ -178,7 +178,7 @@ export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none bord
 // phone with its two 12px insets, where full Back (~60), the parent's ID and its › (44), the ID (26), Copy (32 and its
 // 6px reach), the project's square (26) and four 32px faces with their 12px gaps (HEAD_MARK, HEAD_MARK_GAP) fit. Rem keeps this budget with enlarged text. Without its word, Back on a
 // phone stands 36px wide, so a 360px phone holds a parent with its 4-digit child.
-function ReaderBack() {
+export function ReaderBack() {
   const { t } = useTranslation("reader");
   return <span className={`flex flex-none items-center ${HEAD_ROW}`}><BackButton data-reader-back label={t("readerHeader.back")}
     className="@max-[24rem]/reader:w-8 @max-[24rem]/reader:p-0 narrow:@max-[24rem]/reader:-ml-1 narrow:@max-[24rem]/reader:w-9 narrow:@max-[24rem]/reader:pl-0"

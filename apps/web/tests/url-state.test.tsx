@@ -85,11 +85,11 @@ test("a direct link survives a temporary address lookup failure", async () => {
   expect(new URL(location.href).searchParams.get("task")).toBe("T999");
 });
 
-test("the URL alone chooses mode while device storage supplies the partial width", async () => {
+test("the embedded reader ignores URL width and preserves the device split width", async () => {
   localStorage.setItem("alpacawork.screen.width", "976");
   history.replaceState(null, "", "/?task=T1&width=1234&agent=1&event=log:test");
   mount();
-  expect(document.querySelector("[data-reader-mode='docked']")).toBeTruthy();
+  expect(document.querySelector("[data-reader-mode='embedded']")).toBeTruthy();
   expect(new URL(location.href).searchParams.get("width")).toBeNull();
   expect(new URL(location.href).searchParams.get("agent")).toBe("1");
   expect(new URL(location.href).searchParams.get("event")).toBe("log:test");
