@@ -3,21 +3,21 @@
  * Persists every phase in the sibling migration journal so interruptions can resume or roll back cleanly.
  */
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RUN_ENDED_STATES } from '@alpacawork/contract';
-import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE, type ServiceDefinition } from '@alpacawork/core';
 import { assertControlWriterAvailable } from '@alpacawork/db';
 import { confirmPrompt, type InstallationTerminal } from '../installation/confirmation.js';
 import { assertDeployConfirmation, deployConfirmation } from '../installation/deploy.js';
 import { serviceDefinition } from '../installation/setup.js';
-import { InstallationStore, installationPath } from '../installation/store.js';
+import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
 import { holdReleases, point } from '../release/layout.js';
-import { backupSqliteReadOnly, readTableCounts, sha256File } from './copy.js';
+import { buildStagedCopy, readTableCounts } from './copy.js';
 import { runMigratePlan } from './plan.js';
-import { assertNotInsideRun, probeLocalServer, resolveMigrationTarget } from './resolve.js';
+import { assertNotInsideRun, planInstallationTransition, probeLocalServer, resolveMigrationTarget } from './resolve.js';
 import {
   classifyWorkspaceEntries,
   copyManifestPath,
@@ -37,6 +37,7 @@ import {
   type MigrationJournal,
   type MigrationPhase,
 } from './types.js';
+import { verifyBlobs, verifyWorkspaceIdentityRows } from './verify.js';
 
 const PARITY_TABLES = ['tasks', 'task_log', 'requests', 'runs', 'placements', 'checklist_events', 'automations'] as const;
 
@@ -47,6 +48,8 @@ export type SwitchRuntime = {
   startOldServer: (journal: MigrationJournal) => Promise<void>;
   startNewServer: (journal: MigrationJournal) => Promise<void>;
   stopNewServer: (journal: MigrationJournal) => Promise<void>;
+  updateServiceDefinition: (next: ServiceDefinition, previous: ServiceDefinition | null) => Promise<void>;
+  restoreServiceDefinition: (previous: ServiceDefinition, current: ServiceDefinition | null) => Promise<void>;
   verifyNewServerReadiness: (workspace: string) => Promise<void>;
   /** Optional hook invoked immediately after persisting each phase (used by tests for fault injection). */
   afterPhase?: (phase: MigrationPhase, journal: MigrationJournal) => Promise<void> | void;
@@ -101,6 +104,27 @@ function installationServiceFor(workspace: string, env: NodeJS.ProcessEnv) {
   return serviceDefinition(record, store.path);
 }
 
+async function saveInstallationRecord(recordPath: string, next: Installation): Promise<void> {
+  const store = new InstallationStore(recordPath);
+  await store.locked(async (_before, publish) => {
+    publish(next);
+  });
+}
+
+function replaceOsServiceDefinition(next: ServiceDefinition, previous: ServiceDefinition | null): void {
+  if (previous) {
+    const observed = platform.service.observe(previous);
+    if (observed.state === 'matching') {
+      if (!platform.service.unregister(previous)) {
+        throw new Problem(PROBLEM_CODE.unavailable, `Failed to unregister previous service definition ${previous.name}`);
+      }
+    }
+  }
+  if (!platform.service.register(next)) {
+    throw new Problem(PROBLEM_CODE.unavailable, `Failed to register service definition ${next.name}`);
+  }
+}
+
 export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): SwitchRuntime {
   const stopService = async (journal: MigrationJournal) => {
     const def = installationServiceFor(journal.workspace, env);
@@ -152,6 +176,12 @@ export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): Swit
     stopNewServer: stopService,
     startOldServer: startService,
     startNewServer: startService,
+    updateServiceDefinition: async (next, previous) => {
+      replaceOsServiceDefinition(next, previous);
+    },
+    restoreServiceDefinition: async (previous, current) => {
+      replaceOsServiceDefinition(previous, current);
+    },
     verifyNewServerReadiness: async (workspace: string) => {
       const def = installationServiceFor(workspace, env);
       if (!def) return;
@@ -182,9 +212,13 @@ function isManagedReleasePath(releasesDir: string | null, releasePath: string | 
 function verifyFinalTargetDatabase(
   sourceDbPath: string,
   targetDbPath: string,
+  nextWorkspace: string,
   sourceCounts: Record<string, number>,
   manifest: CopyManifest,
 ): void {
+  if (!existsSync(sourceDbPath)) {
+    throw new Problem(PROBLEM_CODE.notFound, `Source DB missing during final verification: ${sourceDbPath}`);
+  }
   const db = new DatabaseSync(targetDbPath, { readOnly: true, timeout: 2_000 });
   try {
     const integrity = db.prepare('PRAGMA integrity_check').all().map(r => String(r.integrity_check));
@@ -198,6 +232,10 @@ function verifyFinalTargetDatabase(
   } finally {
     db.close();
   }
+  const identityCheck = verifyWorkspaceIdentityRows(sourceDbPath, targetDbPath);
+  if (!identityCheck.ok) {
+    throw new Problem(PROBLEM_CODE.conflict, `Final workspace_identity check failed: ${identityCheck.detail}`);
+  }
   const targetCounts = readTableCounts(targetDbPath);
   for (const table of PARITY_TABLES) {
     const expected = sourceCounts[table] ?? 0;
@@ -206,14 +244,15 @@ function verifyFinalTargetDatabase(
       throw new Problem(PROBLEM_CODE.conflict, `Final row count mismatch on ${table}: expected ${expected}, got ${actual}`);
     }
   }
+  const blobCheck = verifyBlobs(nextWorkspace);
+  if (blobCheck.failures.length > 0) {
+    throw new Problem(PROBLEM_CODE.conflict, `Final blob hash verification failed: ${blobCheck.failures.join('; ')}`);
+  }
   if (manifest.transformSummary.failedCopies.length > 0) {
     throw new Problem(
       PROBLEM_CODE.conflict,
       `Final transform reported ${manifest.transformSummary.failedCopies.length} failed file copy(ies)`,
     );
-  }
-  if (!existsSync(sourceDbPath)) {
-    throw new Problem(PROBLEM_CODE.notFound, `Source DB missing during final verification: ${sourceDbPath}`);
   }
 }
 
@@ -261,14 +300,7 @@ export async function rollbackSwitch(
 
   // Reverse the directory swap if oldWorkspace exists.
   if (existsSync(oldWorkspace)) {
-    // 1. Remove any placed prior-value docs written into workspace/tasks/<id>/migration/0.1-deliverables.md.
-    for (const relPath of [...journal.placedPriorDocs].reverse()) {
-      rmSync(join(workspace, relPath), { force: true });
-    }
-    journal.placedPriorDocs = [];
-    writeMigrationJournal(journalFile, journal);
-
-    // 2. Move back .alpacawork/* entries from workspace -> oldWorkspace.
+    // 1. Move back .alpacawork/* entries from workspace -> oldWorkspace.
     const oldDataDir = join(oldWorkspace, '.alpacawork');
     mkdirSync(oldDataDir, { recursive: true });
     for (const name of [...journal.movedDataEntries].reverse()) {
@@ -281,7 +313,7 @@ export async function rollbackSwitch(
     journal.movedDataEntries = [];
     writeMigrationJournal(journalFile, journal);
 
-    // 3. Move back root entries from workspace -> oldWorkspace.
+    // 2. Move back root entries from workspace -> oldWorkspace.
     for (const name of [...journal.movedRootEntries].reverse()) {
       const from = join(workspace, name);
       const to = join(oldWorkspace, name);
@@ -292,7 +324,7 @@ export async function rollbackSwitch(
     journal.movedRootEntries = [];
     writeMigrationJournal(journalFile, journal);
 
-    // 4. Remove verification marker and swap directories back.
+    // 3. Remove verification marker and swap directories back.
     if (existsSync(workspace)) {
       removeVerifyMarker(workspace);
       if (existsSync(nextWorkspace)) {
@@ -303,6 +335,16 @@ export async function rollbackSwitch(
     renameSync(oldWorkspace, workspace);
   } else {
     removeVerifyMarker(workspace);
+  }
+
+  // Restore installation record and OS service definition back to the prior 0.1.x values.
+  if (journal.previousInstallation && journal.installationRecordPath) {
+    say('Restoring installation record to prior 0.1.x values...');
+    await saveInstallationRecord(journal.installationRecordPath, journal.previousInstallation);
+  }
+  if (journal.previousServiceDefinition) {
+    say('Restoring OS service definition to prior 0.1.x values...');
+    await runtime.restoreServiceDefinition(journal.previousServiceDefinition, journal.targetServiceDefinition ?? null);
   }
 
   if (journal.serviceWasRunning) {
@@ -435,6 +477,7 @@ export async function runMigrateSwitch(options: {
     }
 
     const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as CopyManifest;
+    const transition = planInstallationTransition(resolved, manifest.targetRelease);
     const preview = {
       action: 'migrate_switch',
       workspace,
@@ -473,7 +516,7 @@ export async function runMigrateSwitch(options: {
     }
 
     const liveBefore = await runtime.probeServer(workspace);
-    const serviceDef = installationServiceFor(workspace, env);
+    const serviceDef = transition.serviceBefore;
     const serviceRunning = serviceDef ? platform.service.observe(serviceDef).running : liveBefore !== null;
 
     journal = {
@@ -490,6 +533,11 @@ export async function runMigrateSwitch(options: {
       targetRelease: manifest.targetRelease,
       previousRelease: resolved.currentRelease,
       releasesDir: resolved.releasesDir,
+      installationRecordPath: transition.recordPath,
+      previousInstallation: transition.before,
+      targetInstallation: transition.after,
+      previousServiceDefinition: transition.serviceBefore,
+      targetServiceDefinition: transition.serviceAfter,
       serviceName: resolved.installation?.service?.name ?? null,
       serviceWasRunning: serviceRunning,
       movedRootEntries: [],
@@ -536,52 +584,36 @@ export async function runMigrateSwitch(options: {
       await runtime.afterPhase?.('stopped', journal);
     }
 
-    // Phase 3: delta_copied — re-backup stopped DB, re-run transform, final verification
+    // Phase 3: delta_copied — re-run `copy` rebuild once from the stopped DB (keeping existing blobs by digest) and verify
     if (atOrBefore('delta_copied')) {
-      say('Capturing final database delta and verifying...');
+      say('Rebuilding staged copy from stopped database and verifying...');
       const sourceDbPath = join(workspace, '.alpacawork', 'alpacawork.sqlite');
       const targetDbPath = join(nextWorkspace, '.alpacawork', 'alpacawork.sqlite');
-      const manifestFile = copyManifestPath(nextWorkspace);
-      const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as CopyManifest;
 
-      // Remove stale WAL/SHM on target before re-backup
-      rmSync(`${targetDbPath}-wal`, { force: true });
-      rmSync(`${targetDbPath}-shm`, { force: true });
-      await backupSqliteReadOnly(sourceDbPath, targetDbPath);
-
-      const sourceCounts = readTableCounts(sourceDbPath);
-      const stagingDir = priorValuesStagingDir(nextWorkspace);
-      rmSync(stagingDir, { recursive: true, force: true });
-      mkdirSync(stagingDir, { recursive: true });
-
-      const transformSummary = await transform.transform({
-        sourceWorkspace: workspace,
-        targetWorkspace: nextWorkspace,
-        targetDbPath,
-        stagingPriorValuesDir: stagingDir,
+      const { manifest: updatedManifest } = await buildStagedCopy({
+        workspace,
+        nextWorkspace,
+        targetRelease: journal.targetRelease,
+        releasesDir: journal.releasesDir,
+        transform,
+        preserveBlobs: true,
+        say,
       });
 
-      const updatedManifest: CopyManifest = {
-        ...manifest,
-        createdAt: new Date().toISOString(),
-        sourceDbSha256: sha256File(sourceDbPath),
-        targetDbSha256: sha256File(targetDbPath),
-        sourceCounts,
-        targetCounts: readTableCounts(targetDbPath),
-        transformId: transform.id,
-        transformImplemented: transform.implemented,
-        transformSummary,
-      };
-      platform.files.writePrivate(manifestFile, JSON.stringify(updatedManifest, null, 2) + '\n');
-
-      verifyFinalTargetDatabase(sourceDbPath, targetDbPath, sourceCounts, updatedManifest);
+      verifyFinalTargetDatabase(
+        sourceDbPath,
+        targetDbPath,
+        nextWorkspace,
+        updatedManifest.sourceCounts,
+        updatedManifest,
+      );
       if (transform.verify) {
         const hookCheck = await transform.verify({
           sourceDbPath,
           targetDbPath,
           sourceWorkspace: workspace,
           targetWorkspace: nextWorkspace,
-          summary: transformSummary,
+          summary: updatedManifest.transformSummary,
         });
         if (!hookCheck.ok) {
           throw new Problem(PROBLEM_CODE.conflict, `Final transform verification failed: ${hookCheck.failures.join('; ')}`);
@@ -598,7 +630,7 @@ export async function runMigrateSwitch(options: {
       await runtime.afterPhase?.('delta_copied', journal);
     }
 
-    // Phase 4: swapped — atomic directory swap + move non-recreated entries + release pointer switch
+    // Phase 4: swapped — atomic directory swap + move non-recreated entries + release links + installation record & service definition
     if (atOrBefore('swapped')) {
       say('Swapping workspace directories into verification mode...');
       if (existsSync(nextWorkspace) && !existsSync(oldWorkspace)) {
@@ -643,25 +675,6 @@ export async function runMigrateSwitch(options: {
         }
       }
 
-      // Copy staged prior-value docs into tasks/<id>/migration/0.1-deliverables.md.
-      const stagingDir = priorValuesStagingDir(workspace);
-      if (existsSync(stagingDir)) {
-        for (const entry of readdirSync(stagingDir, { withFileTypes: true })) {
-          if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-          const taskId = entry.name.slice(0, -3);
-          const relPath = join('tasks', taskId, 'migration', '0.1-deliverables.md');
-          const dest = join(workspace, relPath);
-          if (!existsSync(dest)) {
-            mkdirSync(dirname(dest), { recursive: true });
-            copyFileSync(join(stagingDir, entry.name), dest);
-            if (!journal.placedPriorDocs.includes(relPath)) {
-              journal.placedPriorDocs.push(relPath);
-              writeMigrationJournal(journalFile, journal);
-            }
-          }
-        }
-      }
-
       // Switch managed release links if targetRelease lives inside releasesDir.
       if (isManagedReleasePath(journal.releasesDir, journal.targetRelease)) {
         const unlock = holdReleases(journal.releasesDir!);
@@ -673,6 +686,16 @@ export async function runMigrateSwitch(options: {
         } finally {
           unlock();
         }
+      }
+
+      // Update installation record and OS service definition to the 0.2.0 values.
+      if (journal.targetInstallation && journal.installationRecordPath) {
+        say('Updating installation record for 0.2.0...');
+        await saveInstallationRecord(journal.installationRecordPath, journal.targetInstallation);
+      }
+      if (journal.targetServiceDefinition) {
+        say('Updating OS service definition for 0.2.0...');
+        await runtime.updateServiceDefinition(journal.targetServiceDefinition, journal.previousServiceDefinition ?? null);
       }
 
       journal.phase = 'swapped';

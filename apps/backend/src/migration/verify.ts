@@ -6,13 +6,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { ControlStore } from '@alpacawork/db';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { readTableCounts, sha256File } from './copy.js';
 import { runMigratePlan } from './plan.js';
-import { resolveMigrationTarget } from './resolve.js';
+import { readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
 import { copyManifestPath, migrationReportPath, nextWorkspacePath, priorValuesStagingDir } from './state.js';
-import { passthroughDataTransform, type CopyManifest, type MigrateDataTransform } from './types.js';
+import { passthroughDataTransform, RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
 
 export type VerifyCheckResult = {
   name: string;
@@ -33,7 +34,19 @@ export type MigrateVerifyResult = {
 
 const PARITY_TABLES = ['tasks', 'task_log', 'requests', 'runs', 'placements', 'checklist_events', 'automations'] as const;
 
-function verifyBlobs(nextWorkspace: string): { checked: number; failures: string[] } {
+export function verifyWorkspaceIdentityRows(sourceDbPath: string, targetDbPath: string): { ok: boolean; detail: string } {
+  const sourceRows = readWorkspaceIdentityRows(sourceDbPath);
+  const targetRows = readWorkspaceIdentityRows(targetDbPath);
+  if (sourceRows.length === 0) {
+    return { ok: false, detail: 'Source database has no workspace_identity row' };
+  }
+  if (!isDeepStrictEqual(sourceRows, targetRows)) {
+    return { ok: false, detail: `workspace_identity row mismatch (source=${JSON.stringify(sourceRows)}, target=${JSON.stringify(targetRows)})` };
+  }
+  return { ok: true, detail: `preserved unchanged (${targetRows.length} row)` };
+}
+
+export function verifyBlobs(nextWorkspace: string): { checked: number; failures: string[] } {
   const blobsDir = join(nextWorkspace, '.alpacawork', 'blobs');
   if (!existsSync(blobsDir)) return { checked: 0, failures: [] };
   let checked = 0;
@@ -132,7 +145,15 @@ export async function runMigrateVerify(options: {
     db.close();
   }
 
-  // 2. Row counts parity against copy-time source counts
+  // 2. workspace_identity row preservation & row counts parity against copy-time source counts
+  const identityCheck = verifyWorkspaceIdentityRows(sourceDbPath, targetDbPath);
+  checks.push({
+    name: 'workspace_identity',
+    ok: identityCheck.ok,
+    detail: identityCheck.detail,
+  });
+  if (!identityCheck.ok) failures.push(identityCheck.detail);
+
   const currentTargetCounts = readTableCounts(targetDbPath);
   const countMismatches: string[] = [];
   for (const table of PARITY_TABLES) {
@@ -250,6 +271,7 @@ export async function runMigrateVerify(options: {
     `- Parts created: ${manifest.transformSummary.partsCreated}`,
     `- Prior-value documents staged: ${manifest.transformSummary.priorValueFiles.length}`,
     `- Checklist events updated: ${manifest.transformSummary.checklistEventsUpdated}`,
+    `- Run ID integer columns converted: ${RUN_ID_INTEGER_COLUMNS.map(col => `${col}=${manifest.transformSummary.runIdColumnsConverted?.[col] ?? 0}`).join(', ')}`,
     `- Unconverted rows: ${manifest.transformSummary.unconvertedRows.length}`,
     `- Already-missing source links: ${manifest.transformSummary.missingSourceFiles.length}`,
     `- Failed copies: ${manifest.transformSummary.failedCopies.length}`,

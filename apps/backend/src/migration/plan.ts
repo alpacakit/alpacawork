@@ -12,8 +12,8 @@ import {
   isMigrationVerifying,
   type EntryClassification,
 } from './state.js';
-import { currentCliVersion, formatBytes, resolveMigrationTarget } from './resolve.js';
-import type { ControlDbVersionInfo, MigrationPhase } from './types.js';
+import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
+import type { ControlDbVersionInfo, InstallationTransition, MigrationPhase } from './types.js';
 
 export type UnfinishedRunInfo = {
   id: string;
@@ -44,6 +44,7 @@ export type MigratePlan = {
   oldWorkspace: string;
   targetVersion: string;
   db: ControlDbVersionInfo;
+  installation: InstallationTransition;
   journalPhase: MigrationPhase | null;
   verifying: boolean;
   sizes: {
@@ -315,7 +316,7 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
         kind: 'task_value_version',
         fields: ['artifact', 'pr'],
         detail: `${prior.rows} historical value version(s) across ${prior.tasks} task(s)`,
-        impact: 'Exported to tasks/<id>/migration/0.1-deliverables.md on switch; artifact/pr keys are omitted from 0.2.0 task_value_versions.',
+        impact: 'Exported to tasks/<id>/migration/0.1-deliverables.md on open; artifact/pr keys are omitted from 0.2.0 task_value_versions.',
       });
     }
   }
@@ -347,6 +348,7 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
 
   const journal = readMigrationJournal(workspace);
   const verifying = existsSync(workspace) ? isMigrationVerifying(workspace) : false;
+  const installation = planInstallationTransition(target);
 
   const dbFile = join(workspace, '.alpacawork', 'alpacawork.sqlite');
   let dbBytes = 0;
@@ -449,6 +451,7 @@ export function runMigratePlan(options: { workspace?: string; cwd?: string; env?
     oldWorkspace,
     targetVersion,
     db: dbInfo,
+    installation,
     journalPhase: journal?.phase ?? null,
     verifying,
     sizes: {
@@ -500,6 +503,26 @@ export function formatMigratePlan(plan: MigratePlan): string {
     'Entries recreated (not moved from old workspace):',
     `  Root:        ${plan.entries.root.recreated.join(', ') || '(none)'}`,
     `  .alpacawork: ${plan.entries.data.recreated.join(', ') || '(none)'}`,
+    '',
+    'Installation record and service transition:',
+    `  Record path:       ${plan.installation.recordPath}`,
+    `  workspaceIdentity: ${plan.installation.workspaceIdentity ?? '(none)'} (preserved unchanged)`,
+    `  Release pointer:   ${plan.installation.beforeRelease ?? '(unmanaged)'} -> ${plan.installation.afterRelease ?? '(unmanaged)'}`,
+    ...(plan.installation.before && plan.installation.after
+      ? [
+          `  releases:          ${plan.installation.before.releases ?? '(none)'} -> ${plan.installation.after.releases ?? '(none)'}`,
+          `  workspace:         ${plan.installation.before.workspace} -> ${plan.installation.after.workspace}`,
+          `  nodeExecutable:    ${plan.installation.before.nodeExecutable} -> ${plan.installation.after.nodeExecutable}`,
+          `  service (before):  ${plan.installation.before.service ? `${plan.installation.before.service.name} (port ${plan.installation.before.service.port}${plan.installation.before.service.publicHost ? `, publicHost ${plan.installation.before.service.publicHost}` : ''}${plan.installation.before.service.mcp ? ', mcp' : ''})` : '(none)'}`,
+          `  service (after):   ${plan.installation.after.service ? `${plan.installation.after.service.name} (port ${plan.installation.after.service.port}${plan.installation.after.service.publicHost ? `, publicHost ${plan.installation.after.service.publicHost}` : ''}${plan.installation.after.service.mcp ? ', mcp' : ''})` : '(none)'}`,
+          ...(plan.installation.serviceBefore || plan.installation.serviceAfter
+            ? [
+                `  service exec:      ${plan.installation.serviceBefore?.executable ?? '(none)'} -> ${plan.installation.serviceAfter?.executable ?? '(none)'}`,
+                `  service args:      ${plan.installation.serviceAfter ? plan.installation.serviceAfter.args.join(' ') : '(none)'}`,
+              ]
+            : []),
+        ]
+      : ['  Installation record: not registered for this workspace (will not be modified)']),
   ];
 
   if (plan.legacyFieldUsage.length) {

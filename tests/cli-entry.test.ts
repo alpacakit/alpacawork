@@ -37,7 +37,8 @@ test('the packaged agent management command reaches the CLI inside and outside a
     `export const hostTarget = () => 'linux-x64-glibc';`);
   writeFileSync(join(root, 'apps/backend/dist/package-version.js'),
     `export const readPackageVersion = () => ({version: 'synthetic', targets: ['linux-x64-glibc', 'darwin-arm64']});
-export const sameCliVersion = () => true;`);
+export const LOCAL_MANAGEMENT_COMMANDS = ['setup', 'uninstall', 'telemetry', 'deploy', 'migrate', 'start', 'stop', 'restart', 'status'];
+export const skipsRunCliRedirect = args => ['backend', 'skills', ...LOCAL_MANAGEMENT_COMMANDS].includes(args[0]);`);
   writeFileSync(join(root, 'apps/backend/dist/installation/local-cli.js'),
     `export const localCli = () => ({release: ${JSON.stringify(root)}});`);
   const cli = join(root, 'apps/cli/dist/cli.js');
@@ -65,45 +66,69 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await
   assert.deepEqual(JSON.parse(bridge.stdout), { entry: 'bridge', args: ['synthetic-adapter'] });
 });
 
-test('ALPACAWORK_RUN_CLI redirects only when its package version matches the invoked CLI', t => {
-  const root = mkdtempSync(join(tmpdir(), 'cli-entry-version-'));
+test('launcher and cli-entry share the non-redirected command list; migrate runs in its own package without redirecting', t => {
+  const root = mkdtempSync(join(tmpdir(), 'cli-entry-routing-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
-  const makeFakeRunCli = (dirName: string, version: string) => {
-    const dir = join(root, dirName);
-    mkdirSync(join(dir, 'apps/cli/dist'), { recursive: true });
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'alpacawork', version, type: 'module' }));
-    const script = join(dir, 'apps/cli/dist/cli.js');
-    writeFileSync(script, `#!${process.execPath}
+  // 1. Packaged launcher: `migrate` bypasses ALPACAWORK_RUN_CLI AND runs from its own package (not localCli's older release).
+  const pkgRoot = join(root, 'pkg-0.2.0');
+  const oldRelease = join(root, 'old-0.1.15');
+  for (const folder of ['bin', 'apps/backend/dist/installation', 'apps/cli/dist'])
+    mkdirSync(join(pkgRoot, folder), { recursive: true });
+  for (const folder of ['apps/backend/dist', 'apps/cli/dist'])
+    mkdirSync(join(oldRelease, folder), { recursive: true });
+
+  writeFileSync(join(pkgRoot, 'package.json'), JSON.stringify({ name: 'alpacawork', version: '0.2.0', type: 'module' }));
+  for (const file of ['alpacawork.mjs', 'launcher.mjs'])
+    copyFileSync(resolve('apps/launcher', file), join(pkgRoot, 'bin', file));
+  writeFileSync(join(pkgRoot, 'apps/backend/dist/host-target.js'),
+    `export const hostTarget = () => 'linux-x64-glibc';`);
+  const corePkgVersionUrl = pathToFileURL(resolve('packages/core/dist/package-version.js')).href;
+  writeFileSync(join(pkgRoot, 'apps/backend/dist/package-version.js'),
+    `export { LOCAL_MANAGEMENT_COMMANDS, NON_REDIRECTED_CLI_COMMANDS, skipsRunCliRedirect } from ${JSON.stringify(corePkgVersionUrl)};
+export const readPackageVersion = () => ({ version: '0.2.0', targets: ['linux-x64-glibc', 'darwin-arm64'] });`);
+  // Point localCli at oldRelease to prove `migrate` does NOT load the installed 0.1.15 release.
+  writeFileSync(join(pkgRoot, 'apps/backend/dist/installation/local-cli.js'),
+    `export const localCli = () => ({ release: ${JSON.stringify(oldRelease)} });`);
+  writeFileSync(join(pkgRoot, 'apps/backend/dist/backend.js'),
+    `export async function main(args) { console.log(JSON.stringify({ ranFrom: 'own-0.2.0-backend', args })); }`);
+  writeFileSync(join(oldRelease, 'apps/backend/dist/backend.js'),
+    `export async function main(args) { console.log(JSON.stringify({ ranFrom: 'old-0.1.15-backend', args })); }`);
+
+  const runCliDir = join(root, 'run-cli-0.1.15');
+  mkdirSync(join(runCliDir, 'apps/cli/dist'), { recursive: true });
+  writeFileSync(join(runCliDir, 'package.json'), JSON.stringify({ name: 'alpacawork', version: '0.1.15', type: 'module' }));
+  const fakeRunCli = join(runCliDir, 'apps/cli/dist/cli.js');
+  writeFileSync(fakeRunCli, `#!${process.execPath}
 export async function main(args = process.argv.slice(2)) {
-  console.log(JSON.stringify({ redirectedTo: ${JSON.stringify(version)}, args }));
+  console.log(JSON.stringify({ redirectedTo: '0.1.15-run-cli', args }));
   return 0;
 }
 `);
-    chmodSync(script, 0o700);
-    return script;
-  };
+  chmodSync(fakeRunCli, 0o700);
 
-  const ownPkg = JSON.parse(spawnSync(process.execPath, ['-e', "console.log(require('fs').readFileSync('package.json','utf8'))"], { encoding: 'utf8' }).stdout) as { version: string };
-  const sameVersionCli = makeFakeRunCli('same-ver', ownPkg.version);
-  const otherVersionCli = makeFakeRunCli('other-ver', '0.2.0-different');
-  const entry = resolve('apps/cli/dist/cli.js');
-  const baseEnv = { ...process.env, HOME: root, XDG_CONFIG_HOME: root, ALPACAWORK_SERVER: 'http://127.0.0.1:1' };
+  const baseEnv = { ...process.env, HOME: root, XDG_CONFIG_HOME: root, ALPACAWORK_SERVER: 'http://127.0.0.1:1', ALPACAWORK_RUN_CLI: fakeRunCli };
 
-  const same = spawnSync(process.execPath, [entry, '--help'], {
-    encoding: 'utf8',
-    env: { ...baseEnv, ALPACAWORK_RUN_CLI: sameVersionCli },
-    timeout: 10_000,
-  });
-  assert.equal(same.status, 0, same.stderr);
-  assert.deepEqual(JSON.parse(same.stdout), { redirectedTo: ownPkg.version, args: ['--help'] });
+  // `migrate` via launcher runs inside own 0.2.0 backend even when ALPACAWORK_RUN_CLI and localCli point at 0.1.15.
+  const launcherMigrate = spawnSync(process.execPath, [join(pkgRoot, 'bin/alpacawork.mjs'), 'migrate', 'plan', '--workspace', '/tmp/ws'],
+    { encoding: 'utf8', env: baseEnv, timeout: 10_000 });
+  assert.equal(launcherMigrate.status, 0, launcherMigrate.stderr);
+  assert.deepEqual(JSON.parse(launcherMigrate.stdout), { ranFrom: 'own-0.2.0-backend', args: ['--workspace', '/tmp/ws', 'migrate', 'plan'] });
 
-  const different = spawnSync(process.execPath, [entry, '--help'], {
-    encoding: 'utf8',
-    env: { ...baseEnv, ALPACAWORK_RUN_CLI: otherVersionCli },
-    timeout: 10_000,
-  });
-  assert.equal(different.status, 0, different.stderr);
-  assert.ok(!different.stdout.includes('redirectedTo'), 'Different-version ALPACAWORK_RUN_CLI must not intercept');
-  assert.ok(different.stdout.includes('alpacawork migrate <verb>'), 'Own CLI help should run instead');
+  // Ordinary CLI command via launcher redirects to ALPACAWORK_RUN_CLI regardless of version difference.
+  const launcherTask = spawnSync(process.execPath, [join(pkgRoot, 'bin/alpacawork.mjs'), 'task', 'list'],
+    { encoding: 'utf8', env: baseEnv, timeout: 10_000 });
+  assert.equal(launcherTask.status, 0, launcherTask.stderr);
+  assert.deepEqual(JSON.parse(launcherTask.stdout), { redirectedTo: '0.1.15-run-cli', args: ['task', 'list'] });
+
+  // 2. Built cli-entry follows the exact same non-redirected list.
+  const cliEntry = resolve('apps/cli/dist/cli.js');
+  const cliTask = spawnSync(process.execPath, [cliEntry, '--help'],
+    { encoding: 'utf8', env: baseEnv, timeout: 10_000 });
+  assert.equal(cliTask.status, 0, cliTask.stderr);
+  assert.deepEqual(JSON.parse(cliTask.stdout), { redirectedTo: '0.1.15-run-cli', args: ['--help'] });
+
+  const cliMigrate = spawnSync(process.execPath, [cliEntry, 'migrate', '--help'],
+    { encoding: 'utf8', env: baseEnv, timeout: 10_000 });
+  assert.ok(!cliMigrate.stdout.includes('redirectedTo'), 'cli-entry must not redirect listed commands like migrate');
 });

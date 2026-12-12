@@ -1,6 +1,6 @@
-/** The local distribution facts shown by every CLI entry. No host adapter or server access. */
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+/** The local distribution facts and CLI routing list shared by every CLI entry. No host adapter or server access. */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export function readPackageVersion(root: string) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -11,42 +11,48 @@ export function readPackageVersion(root: string) {
   return { name: pkg.name, version: pkg.version, node: process.versions.node, ...pkg.alpacawork };
 }
 
-function realOrResolved(path: string): string {
-  try { return realpathSync(path); } catch { return resolve(path); }
-}
-
-/** Nearest package.json version above an entry file or package root; null when absent or unreadable. */
-export function cliPackageVersion(entryOrRoot: string): string | null {
-  let dir = realOrResolved(entryOrRoot);
-  try {
-    // If entryOrRoot is a file (e.g. dist/cli.js), start at its directory; if it's a directory, check it directly first.
-    if (!existsSync(join(dir, 'package.json'))) dir = dirname(dir);
-  } catch {
-    dir = dirname(dir);
-  }
-  for (;;) {
-    const file = join(dir, 'package.json');
-    if (existsSync(file)) {
-      try {
-        const parsed = JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown };
-        if (typeof parsed.version === 'string' && parsed.version.trim()) return parsed.version.trim();
-      } catch {
-        return null;
-      }
-    }
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
+/** Local installation management commands dispatched directly by the launcher without a server. */
+export const LOCAL_MANAGEMENT_COMMANDS: readonly string[] = [
+  'setup',
+  'uninstall',
+  'telemetry',
+  'deploy',
+  'migrate',
+  'start',
+  'stop',
+  'restart',
+  'status',
+];
 
 /**
- * Single rule for ALPACAWORK_RUN_CLI redirection: redirect only when the Run's CLI belongs to the same package version
- * as this entry. A newer CLI invoked inside an older Run (e.g. npx alpacawork@0.2.0 inside a 0.1.x Run) runs itself.
+ * Single authoritative list of commands that never redirect to ALPACAWORK_RUN_CLI inside a Run.
+ * Shared by both the packaged launcher (`apps/launcher/launcher.mjs`) and the CLI entry (`apps/cli/src/cli-entry.ts`).
  */
-export function sameCliVersion(runCliPath: string, ownEntryOrRoot: string, ownVersion?: string): boolean {
-  const own = ownVersion ?? cliPackageVersion(ownEntryOrRoot);
-  const run = cliPackageVersion(runCliPath);
-  if (own !== null && run !== null) return own === run;
-  return false;
+export const NON_REDIRECTED_CLI_COMMANDS: readonly string[] = [
+  'backend',
+  'skills',
+  ...LOCAL_MANAGEMENT_COMMANDS,
+];
+
+const OPTIONS_WITH_VALUE = new Set(['--workspace', '--server']);
+
+function firstPositionalCommand(args: readonly string[]): string | null {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === '--') return args[i + 1] ?? null;
+    if (arg.startsWith('-')) {
+      if (OPTIONS_WITH_VALUE.has(arg)) i++;
+      continue;
+    }
+    return arg;
+  }
+  return null;
+}
+
+/** True when `args` invokes a local/management command that must run in this package rather than ALPACAWORK_RUN_CLI. */
+export function skipsRunCliRedirect(args: readonly string[]): boolean {
+  const first = args[0];
+  if (first !== undefined && NON_REDIRECTED_CLI_COMMANDS.includes(first)) return true;
+  const positional = firstPositionalCommand(args);
+  return positional !== null && NON_REDIRECTED_CLI_COMMANDS.includes(positional);
 }

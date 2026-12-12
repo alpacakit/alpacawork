@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { PROBLEM_CODE, Problem } from '@alpacawork/core';
+import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpacawork/core';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { applyDeployArtifact } from '@alpacawork/backend/test-dist/installation/deploy.js';
-import { runMigratePlan } from '@alpacawork/backend/test-dist/migration/plan.js';
+import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
+import { formatMigratePlan, runMigratePlan } from '@alpacawork/backend/test-dist/migration/plan.js';
 import { runMigrateCopy } from '@alpacawork/backend/test-dist/migration/copy.js';
 import { runMigrateVerify } from '@alpacawork/backend/test-dist/migration/verify.js';
 import { runMigrateSwitch, type SwitchRuntime } from '@alpacawork/backend/test-dist/migration/switch.js';
@@ -23,6 +24,11 @@ import {
   oldWorkspacePath,
   readMigrationJournal,
 } from '@alpacawork/backend/test-dist/migration/state.js';
+import {
+  emptyTransformSummary,
+  RUN_ID_INTEGER_COLUMNS,
+  type MigrateDataTransform,
+} from '@alpacawork/backend/test-dist/migration/types.js';
 
 function createTempEnv(root: string): NodeJS.ProcessEnv {
   const home = join(root, 'home');
@@ -56,6 +62,8 @@ function offlineRuntime(overrides: Partial<SwitchRuntime> = {}): SwitchRuntime {
     startOldServer: async () => {},
     startNewServer: async () => {},
     stopNewServer: async () => {},
+    updateServiceDefinition: async () => {},
+    restoreServiceDefinition: async () => {},
     verifyNewServerReadiness: async () => {},
     ...overrides,
   };
@@ -377,4 +385,116 @@ test('backend deploy refuses 0.1.x -> 0.2.0 without modifying the workspace and 
   // Workspace remained untouched.
   assert.equal(existsSync(nextWorkspacePath(workspace)), false);
   assert.equal(isMigrationVerifying(workspace), false);
+});
+
+test('plan/switch/back/open handle installation record, service definition, workspace_identity, blob reuse, and open-time prior docs', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aw-migrate-install-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = createTempEnv(root);
+  const workspace = await createSyntheticWorkspace(root);
+  const releases = join(env.HOME!, '.local/share/alpacawork/releases');
+  mkdirSync(releases, { recursive: true });
+  const wsIdentity = readWorkspaceIdentity(workspace);
+
+  // Seed an existing 0.1.x installation record with a distinct prior nodeExecutable and service settings.
+  const store = new InstallationStore(installationPath(env));
+  const priorInstallation: Installation = {
+    version: installationVersion,
+    home: env.HOME!,
+    owner: platform.user.owner(),
+    nodeExecutable: '/prior/bin/node',
+    releases,
+    workspace,
+    workspaceIdentity: wsIdentity,
+    service: {
+      name: 'alpacawork.service',
+      port: 14567,
+      publicHost: null,
+      environmentPath: '/usr/bin:/bin',
+    },
+  };
+  await store.locked(async (_before, publish) => {
+    publish(priorInstallation);
+  });
+
+  // 1. plan displays before/after installation record & service transition.
+  const plan = runMigratePlan({ workspace, env });
+  assert.equal(plan.installation.workspaceIdentity, wsIdentity);
+  assert.equal(plan.installation.before?.nodeExecutable, '/prior/bin/node');
+  assert.equal(plan.installation.after?.nodeExecutable, platform.paths.normalize(process.execPath));
+  assert.equal(plan.installation.serviceBefore?.executable, '/prior/bin/node');
+  assert.equal(plan.installation.serviceAfter?.executable, platform.paths.normalize(process.execPath));
+  const formattedPlan = formatMigratePlan(plan);
+  assert.match(formattedPlan, /Installation record and service transition:/);
+  assert.match(formattedPlan, /\/prior\/bin\/node/);
+
+  // 2. Transform hook stages a prior-value doc and writes a content-addressed blob on first copy only.
+  const blobContent = Buffer.from('staged-deliverable-blob-v1\n');
+  const blobDigest = createHash('sha256').update(blobContent).digest('hex');
+  let copyTransformCalls = 0;
+  const stagedTransform: MigrateDataTransform = {
+    id: 'test-staged-transform',
+    implemented: true,
+    transform: ctx => {
+      copyTransformCalls++;
+      const blobsDir = join(ctx.targetWorkspace, '.alpacawork', 'blobs');
+      mkdirSync(blobsDir, { recursive: true });
+      const blobFile = join(blobsDir, blobDigest);
+      if (copyTransformCalls === 1) {
+        writeFileSync(blobFile, blobContent);
+      } else {
+        // On switch's rebuild (preserveBlobs: true), the existing blob must still be present by digest.
+        assert.equal(existsSync(blobFile), true, 'switch rebuild must preserve existing blobs by digest');
+      }
+      writeFileSync(join(ctx.stagingPriorValuesDir, 'T1.md'), '# Prior 0.1 deliverables for T1\n');
+      return {
+        ...emptyTransformSummary(),
+        priorValueFiles: ['T1'],
+        runIdColumnsConverted: Object.fromEntries(RUN_ID_INTEGER_COLUMNS.map(c => [c, 0])),
+      };
+    },
+  };
+
+  await runMigrateCopy({ workspace, env, transform: stagedTransform });
+  const verify = await runMigrateVerify({ workspace, env, transform: stagedTransform });
+  assert.equal(verify.ok, true, verify.failures.join('; '));
+  assert.ok(verify.checks.some(c => c.name === 'workspace_identity' && c.ok));
+
+  // 3. switch updates installation record & service definition, preserves blobs & workspace_identity,
+  //    and does NOT place tasks/T1/migration/0.1-deliverables.md yet.
+  const serviceEvents: Array<{ kind: 'update' | 'restore'; next: ServiceDefinition; prev: ServiceDefinition | null }> = [];
+  const runtime = offlineRuntime({
+    updateServiceDefinition: async (next, prev) => { serviceEvents.push({ kind: 'update', next, prev }); },
+    restoreServiceDefinition: async (prev, cur) => { serviceEvents.push({ kind: 'restore', next: prev, prev: cur }); },
+  });
+
+  const switched = await runMigrateSwitch({ workspace, env, yes: true, transform: stagedTransform, runtime });
+  assert.equal(switched.switched, true);
+  assert.equal(copyTransformCalls, 2, 'switch must re-run copy rebuild once from stopped DB');
+  assert.equal(readWorkspaceIdentity(workspace), wsIdentity);
+  assert.equal(store.read()?.nodeExecutable, platform.paths.normalize(process.execPath));
+  assert.equal(serviceEvents.length, 1);
+  assert.equal(serviceEvents[0]!.kind, 'update');
+  assert.equal(serviceEvents[0]!.next.executable, platform.paths.normalize(process.execPath));
+  assert.equal(existsSync(join(workspace, 'tasks', 'T1', 'migration', '0.1-deliverables.md')), false,
+    'prior-value doc must NOT be placed during switch');
+
+  // 4. back restores installation record & service definition to 0.1.x values and leaves tasks/ clean.
+  const back = await runMigrateBack({ workspace, env, runtime });
+  assert.equal(back.reverted, true);
+  assert.equal(store.read()?.nodeExecutable, '/prior/bin/node');
+  assert.equal(serviceEvents.length, 2);
+  assert.equal(serviceEvents[1]!.kind, 'restore');
+  assert.equal(serviceEvents[1]!.next.executable, '/prior/bin/node');
+  assert.equal(existsSync(join(workspace, 'tasks', 'T1', 'migration', '0.1-deliverables.md')), false);
+
+  // 5. Switch again -> open places tasks/T1/migration/0.1-deliverables.md and reports it.
+  const switched2 = await runMigrateSwitch({ workspace, env, yes: true, transform: stagedTransform, runtime });
+  assert.equal(switched2.switched, true);
+  assert.equal(existsSync(join(workspace, 'tasks', 'T1', 'migration', '0.1-deliverables.md')), false);
+
+  const opened = await runMigrateOpen({ workspace, env });
+  assert.equal(opened.opened, true);
+  assert.deepEqual(opened.placedPriorDocs, [join('tasks', 'T1', 'migration', '0.1-deliverables.md')]);
+  assert.equal(readFileSync(join(workspace, 'tasks', 'T1', 'migration', '0.1-deliverables.md'), 'utf8'), '# Prior 0.1 deliverables for T1\n');
 });

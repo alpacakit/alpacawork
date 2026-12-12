@@ -2,7 +2,7 @@
  * Single authoritative Owner of migration state, verification-mode marker, 0.1.15 schema fingerprint,
  * and the moved-vs-recreated workspace entry classification.
  */
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -266,8 +266,11 @@ export function removeMigrationJournal(workspaceOrPath: string): void {
  * Single authoritative transition out of verification mode into normal writable operation.
  * Called by BOTH POST /api/migration/open (UI "Start using" button and CLI migrate open against a live server)
  * and offline `alpacawork migrate open`.
+ *
+ * Places staged prior-value docs (`tasks/<id>/migration/0.1-deliverables.md`) only at open time so
+ * `migrate back` never leaves migration artifacts behind in 0.1.x task folders.
  */
-export function commitMigrationOpen(workspace: string): { opened: true; openedAt: string } {
+export function commitMigrationOpen(workspace: string): { opened: true; openedAt: string; placedPriorDocs: string[] } {
   const full = resolve(workspace);
   const marker = readVerifyMarker(full);
   const journalPath = marker?.journalPath ?? migrationJournalPath(full);
@@ -275,10 +278,46 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
   if (!marker && journal?.phase !== 'verifying') {
     throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode');
   }
+
+  const stagingDir = priorValuesStagingDir(full);
+  const toPlace: Array<{ src: string; dest: string; relPath: string }> = [];
+  if (existsSync(stagingDir)) {
+    const collisions: string[] = [];
+    for (const entry of readdirSync(stagingDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+      const taskId = entry.name.slice(0, -3);
+      const relPath = join('tasks', taskId, 'migration', '0.1-deliverables.md');
+      const dest = join(full, relPath);
+      if (existsSync(dest)) collisions.push(relPath);
+      else toPlace.push({ src: join(stagingDir, entry.name), dest, relPath });
+    }
+    if (collisions.length > 0) {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot open workspace: ${collisions.length} task(s) already contain migration/0.1-deliverables.md (${collisions.join(', ')})`,
+        { collisions },
+      );
+    }
+  }
+
+  const placedPriorDocs: string[] = [];
+  for (const item of toPlace) {
+    mkdirSync(dirname(item.dest), { recursive: true });
+    copyFileSync(item.src, item.dest);
+    placedPriorDocs.push(item.relPath);
+  }
+
   const openedAt = new Date().toISOString();
   if (journal) {
-    writeMigrationJournal(journalPath, { ...journal, phase: 'opened', openedAt, updatedAt: openedAt, lastError: undefined });
+    writeMigrationJournal(journalPath, {
+      ...journal,
+      phase: 'opened',
+      openedAt,
+      updatedAt: openedAt,
+      placedPriorDocs,
+      lastError: undefined,
+    });
   }
   removeVerifyMarker(full);
-  return { opened: true, openedAt };
+  return { opened: true, openedAt, placedPriorDocs };
 }

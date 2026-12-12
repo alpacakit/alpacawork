@@ -1,7 +1,7 @@
 /**
  * Side-by-side 0.2.0 copy (`alpacawork migrate copy`).
- * Installs 0.2.0 alongside the existing release (when managed), copies the 0.1.15 SQLite DB via node:sqlite backup()
- * into <workspace>.next-0.2.0 without modifying the live workspace, and invokes the pluggable data transform hook.
+ * Owns `buildStagedCopy`, shared by both `migrate copy` (live read-only backup) and
+ * `migrate switch` (final rebuild from the stopped 0.1.15 DB while keeping existing blobs by digest).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -94,6 +94,86 @@ async function installTargetReleaseAlongside(
   }
 }
 
+export type BuildStagedCopyOptions = {
+  workspace: string;
+  nextWorkspace: string;
+  targetRelease: string | null;
+  releasesDir: string | null;
+  transform: MigrateDataTransform;
+  /** When true (used by `migrate switch`), preserve existing content-addressed blobs under `.alpacawork/blobs`. */
+  preserveBlobs: boolean;
+  say?: (line: string) => void;
+};
+
+/**
+ * Single Owner for building `<workspace>.next-0.2.0` from `<workspace>`:
+ * backs up SQLite read-only, runs the pluggable transform hook, and writes `copy-manifest.json`.
+ * Used by both `migrate copy` and the final rebuild step of `migrate switch`.
+ */
+export async function buildStagedCopy(options: BuildStagedCopyOptions): Promise<{
+  manifestPath: string;
+  manifest: CopyManifest;
+}> {
+  const say = options.say ?? (() => {});
+  const workspace = resolve(options.workspace);
+  const nextWorkspace = resolve(options.nextWorkspace);
+  const nextDataDir = join(nextWorkspace, '.alpacawork');
+  const sourceDbPath = join(workspace, '.alpacawork', 'alpacawork.sqlite');
+  const targetDbPath = join(nextDataDir, 'alpacawork.sqlite');
+  const stagingDir = priorValuesStagingDir(nextWorkspace);
+
+  if (!options.preserveBlobs) {
+    rmSync(nextWorkspace, { recursive: true, force: true });
+  } else {
+    // Rebuild DB and migration staging while preserving existing content-addressed blobs.
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      rmSync(`${targetDbPath}${suffix}`, { force: true });
+    }
+    rmSync(join(nextDataDir, 'migration'), { recursive: true, force: true });
+  }
+  mkdirSync(stagingDir, { recursive: true });
+
+  say(`Backing up ${sourceDbPath} -> ${targetDbPath}`);
+  await backupSqliteReadOnly(sourceDbPath, targetDbPath);
+
+  const sourceCounts = readTableCounts(sourceDbPath);
+  const sourceDbSha256 = sha256File(sourceDbPath);
+
+  say(`Running migration transform (${options.transform.id})`);
+  const transformSummary = await options.transform.transform({
+    sourceWorkspace: workspace,
+    targetWorkspace: nextWorkspace,
+    targetDbPath,
+    stagingPriorValuesDir: stagingDir,
+  });
+
+  const targetCounts = readTableCounts(targetDbPath);
+  const targetDbSha256 = sha256File(targetDbPath);
+
+  const manifest: CopyManifest = {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    sourceWorkspace: workspace,
+    nextWorkspace,
+    fromVersion: '0.1.15',
+    toVersion: currentCliVersion(),
+    targetRelease: options.targetRelease,
+    releasesDir: options.releasesDir,
+    sourceDbSha256,
+    targetDbSha256,
+    sourceCounts,
+    targetCounts,
+    transformId: options.transform.id,
+    transformImplemented: options.transform.implemented,
+    transformSummary,
+  };
+
+  const manifestFile = copyManifestPath(nextWorkspace);
+  platform.files.writePrivate(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
+
+  return { manifestPath: manifestFile, manifest };
+}
+
 export type MigrateCopyResult = {
   ok: true;
   workspace: string;
@@ -137,59 +217,22 @@ export async function runMigrateCopy(options: {
 
   const targetRelease = await installTargetReleaseAlongside(resolved.releasesDir, say);
   const nextWorkspace = nextWorkspacePath(workspace);
-  // Idempotent: always rebuild <workspace>.next-0.2.0 from scratch without touching <workspace>.
-  rmSync(nextWorkspace, { recursive: true, force: true });
-  const nextDataDir = join(nextWorkspace, '.alpacawork');
-  const stagingDir = priorValuesStagingDir(nextWorkspace);
-  mkdirSync(stagingDir, { recursive: true });
-
-  const sourceDbPath = join(workspace, '.alpacawork', 'alpacawork.sqlite');
-  const targetDbPath = join(nextDataDir, 'alpacawork.sqlite');
-
-  say(`Backing up ${sourceDbPath} -> ${targetDbPath}`);
-  await backupSqliteReadOnly(sourceDbPath, targetDbPath);
-
-  const sourceCounts = readTableCounts(sourceDbPath);
-  const sourceDbSha256 = sha256File(sourceDbPath);
-
-  say(`Running migration transform (${transform.id})`);
-  const transformSummary = await transform.transform({
-    sourceWorkspace: workspace,
-    targetWorkspace: nextWorkspace,
-    targetDbPath,
-    stagingPriorValuesDir: stagingDir,
-  });
-
-  const targetCounts = readTableCounts(targetDbPath);
-  const targetDbSha256 = sha256File(targetDbPath);
-
-  const manifest: CopyManifest = {
-    version: 1,
-    createdAt: new Date().toISOString(),
-    sourceWorkspace: workspace,
+  const { manifestPath, manifest } = await buildStagedCopy({
+    workspace,
     nextWorkspace,
-    fromVersion: '0.1.15',
-    toVersion: currentCliVersion(),
     targetRelease,
     releasesDir: resolved.releasesDir,
-    sourceDbSha256,
-    targetDbSha256,
-    sourceCounts,
-    targetCounts,
-    transformId: transform.id,
-    transformImplemented: transform.implemented,
-    transformSummary,
-  };
-
-  const manifestFile = copyManifestPath(nextWorkspace);
-  platform.files.writePrivate(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
+    transform,
+    preserveBlobs: false,
+    say,
+  });
 
   return {
     ok: true,
     workspace,
     nextWorkspace,
     targetRelease,
-    manifestPath: manifestFile,
+    manifestPath,
     manifest,
   };
 }

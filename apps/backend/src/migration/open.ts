@@ -12,6 +12,7 @@ export type MigrateOpenResult = {
   opened: true;
   workspace: string;
   openedAt: string;
+  placedPriorDocs: string[];
   mode: 'live_server' | 'offline';
 };
 
@@ -40,11 +41,12 @@ export async function runMigrateOpen(options: {
         `Failed to open workspace from verification mode: ${detail}`,
       );
     }
-    const payload = await response.json() as { openedAt?: string };
+    const payload = await response.json() as { openedAt?: string; placedPriorDocs?: string[] };
     return {
       opened: true,
       workspace,
       openedAt: payload.openedAt ?? new Date().toISOString(),
+      placedPriorDocs: Array.isArray(payload.placedPriorDocs) ? payload.placedPriorDocs : [],
       mode: 'live_server',
     };
   }
@@ -54,6 +56,7 @@ export async function runMigrateOpen(options: {
     opened: true,
     workspace,
     openedAt: result.openedAt,
+    placedPriorDocs: result.placedPriorDocs,
     mode: 'offline',
   };
 }

@@ -1,15 +1,18 @@
-/** Shared resolution, Run-guard, and local server lookup for migrate commands. */
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+/** Shared resolution, installation transition planning, Run-guard, and local server lookup for migrate commands. */
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
-import { cliPackageVersion } from '@alpacawork/core/package-version';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { readPackageVersion } from '@alpacawork/core/package-version';
+import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { appRoot } from '../app-paths.js';
-import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
-import { linkTarget } from '../release/layout.js';
+import { absolutePath } from '../installation/files.js';
+import { serviceDefinition } from '../installation/setup.js';
+import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '../installation/store.js';
+import { linkTarget, releasePath } from '../release/layout.js';
 import { selectWorkspace } from '../workspace.js';
+import type { InstallationTransition } from './types.js';
 
 export type ResolvedMigrationTarget = {
   workspace: string;
@@ -59,11 +62,105 @@ export function assertNotInsideRun(env: NodeJS.ProcessEnv, verb: string): void {
 }
 
 export function currentCliVersion(): string {
+  const root = appRoot(import.meta.url);
   try {
-    return cliPackageVersion(appRoot(import.meta.url)) ?? '0.2.0';
+    return readPackageVersion(root).version;
   } catch {
-    return cliPackageVersion(fileURLToPath(import.meta.url)) ?? '0.2.0';
+    try {
+      const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: unknown };
+      if (typeof pkg.version === 'string' && pkg.version.trim()) return pkg.version.trim();
+    } catch { /* fall through */ }
+    return '0.2.0';
   }
+}
+
+/** Predict the managed release path that `migrate copy` will install or link to. */
+export function plannedTargetRelease(releasesDir: string | null): string {
+  const selfRoot = appRoot(import.meta.url);
+  if (!releasesDir) return selfRoot;
+  if (!existsSync(join(selfRoot, 'SOURCE')) || !existsSync(join(selfRoot, 'FORMAT'))) return selfRoot;
+  try {
+    const facts = readPackageVersion(selfRoot);
+    return releasePath(releasesDir, facts);
+  } catch {
+    return selfRoot;
+  }
+}
+
+/** Read the workspace_identity table rows verbatim for equality checks across migration. */
+export function readWorkspaceIdentityRows(dbPath: string): Record<string, unknown>[] {
+  if (!existsSync(dbPath)) return [];
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 2_000 });
+  try {
+    const exists = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workspace_identity'").get();
+    if (!exists) return [];
+    return db.prepare('SELECT * FROM workspace_identity').all() as Record<string, unknown>[];
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Single Owner for computing before/after installation record (`installation.json`) and OS service definition
+ * values for 0.1.x -> 0.2.0 migration. Used by both `migrate plan` and `migrate switch`.
+ */
+export function planInstallationTransition(
+  resolved: ResolvedMigrationTarget,
+  targetReleaseOverride?: string | null,
+): InstallationTransition {
+  const workspace = resolve(resolved.workspace);
+  let workspaceIdentity: string | null = null;
+  try {
+    workspaceIdentity = readWorkspaceIdentity(workspace);
+  } catch {
+    workspaceIdentity = resolved.installation?.workspaceIdentity ?? null;
+  }
+
+  const before = resolved.installation;
+  const beforeRelease = resolved.currentRelease;
+  const afterRelease = targetReleaseOverride ?? plannedTargetRelease(resolved.releasesDir);
+
+  if (!before) {
+    return {
+      recordPath: resolved.installationRecordPath,
+      workspaceIdentity,
+      beforeRelease,
+      afterRelease,
+      before: null,
+      after: null,
+      serviceBefore: null,
+      serviceAfter: null,
+    };
+  }
+
+  const serviceBefore = before.service && before.releases
+    ? serviceDefinition(before, resolved.installationRecordPath)
+    : null;
+
+  const after: Installation = {
+    ...before,
+    version: installationVersion,
+    nodeExecutable: absolutePath(platform.paths.normalize(process.execPath)),
+    releases: before.releases,
+    workspace,
+    workspaceIdentity: workspaceIdentity ?? before.workspaceIdentity,
+    service: before.service ? { ...before.service } : null,
+  };
+
+  const serviceAfter = after.service && after.releases
+    ? serviceDefinition(after, resolved.installationRecordPath)
+    : null;
+
+  return {
+    recordPath: resolved.installationRecordPath,
+    workspaceIdentity,
+    beforeRelease,
+    afterRelease,
+    before,
+    after,
+    serviceBefore,
+    serviceAfter,
+  };
 }
 
 /** Verify whether the local server described by connection.json is currently reachable and owns this workspace. */

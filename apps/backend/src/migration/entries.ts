@@ -143,7 +143,12 @@ const openEndpoint = withCliOutput(defineEntryEndpoint(openEntry, {
     runMigrateOpen({ workspace: context.root, cwd: context.cli?.cwd, env: context.cli?.env }),
 }), value => {
   const r = value as MigrateOpenResult;
-  return `Verification mode ended (${r.mode}). Workspace ${r.workspace} is now open for normal 0.2.0 operation.`;
+  const lines = [`Verification mode ended (${r.mode}). Workspace ${r.workspace} is now open for normal 0.2.0 operation.`];
+  if (r.placedPriorDocs.length > 0) {
+    lines.push(`Placed ${r.placedPriorDocs.length} prior-value document(s):`);
+    for (const rel of r.placedPriorDocs) lines.push(`  - ${rel}`);
+  }
+  return lines.join('\n');
 });
 
 const backEntry = defineEntry({

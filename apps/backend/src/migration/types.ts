@@ -1,4 +1,6 @@
 /** Types and pluggable data-transform boundary for v0.1.15 -> v0.2.0 migration. */
+import type { ServiceDefinition } from '@alpacawork/core';
+import type { Installation } from '../installation/store.js';
 
 export type MigrationPhase =
   | 'copied'
@@ -19,6 +21,17 @@ export type MigrationVerifyMarker = {
   journalPath: string;
 };
 
+export type InstallationTransition = {
+  recordPath: string;
+  workspaceIdentity: string | null;
+  beforeRelease: string | null;
+  afterRelease: string | null;
+  before: Installation | null;
+  after: Installation | null;
+  serviceBefore: ServiceDefinition | null;
+  serviceAfter: ServiceDefinition | null;
+};
+
 export type MigrationJournal = {
   version: 1;
   migrationId: string;
@@ -35,6 +48,11 @@ export type MigrationJournal = {
   targetRelease: string | null;
   previousRelease: string | null;
   releasesDir: string | null;
+  installationRecordPath?: string;
+  previousInstallation?: Installation | null;
+  targetInstallation?: Installation | null;
+  previousServiceDefinition?: ServiceDefinition | null;
+  targetServiceDefinition?: ServiceDefinition | null;
   serviceName: string | null;
   serviceWasRunning: boolean;
   movedRootEntries: string[];
@@ -84,6 +102,22 @@ export type SchemaFieldChange = {
   note: string;
 };
 
+/**
+ * Canonical list of columns whose 0.1.x TEXT Run IDs ('R123') are converted to
+ * `INTEGER REFERENCES runs(id)` in the 0.2.0 schema.
+ */
+export const RUN_ID_INTEGER_COLUMNS = [
+  'checklist_events.run_id',
+  'check_catalog_events.run_id',
+  'requests.head_run_id',
+  'requests.about_run_id',
+  'requests.boundary_run_id',
+  'result_decisions.actor_run_id',
+  'result_decisions.subject_run_id',
+] as const;
+
+export type RunIdIntegerColumn = (typeof RUN_ID_INTEGER_COLUMNS)[number];
+
 export type TransformSummary = {
   deliverablesCreated: number;
   versionsCreated: number;
@@ -93,6 +127,7 @@ export type TransformSummary = {
   failedCopies: FailedFileCopy[];
   priorValueFiles: string[];
   checklistEventsUpdated: number;
+  runIdColumnsConverted: Partial<Record<RunIdIntegerColumn, number>>;
   schemaChanges: SchemaFieldChange[];
 };
 
@@ -112,8 +147,16 @@ export type TransformVerifyContext = {
 };
 
 /**
- * Pluggable hook for transforming the copied 0.1.15 SQLite database into the 0.2.0 schema
- * (deliverables entities, checklist events, field removals, and staged prior-value docs).
+ * Pluggable hook for transforming the copied 0.1.15 SQLite database into the 0.2.0 schema.
+ *
+ * Contract for 0.2.0 transform implementations:
+ * - Imported deliverable versions MUST set `change = NULL`; provenance (imported from 0.1 field +
+ *   last-updated timestamp) belongs in `deliverables.note`.
+ * - The `workspace_identity` table row MUST be preserved unchanged.
+ * - All columns in `RUN_ID_INTEGER_COLUMNS` convert `'R123'` text values to `INTEGER REFERENCES runs(id)`.
+ * - Prior values of `artifact`/`pr` are written as `<taskId>.md` under `stagingPriorValuesDir`
+ *   (and placed into `tasks/<taskId>/migration/0.1-deliverables.md` only on `migrate open`).
+ *
  * Stage 1 wires a pass-through default until the 0.2.0 store tables land.
  */
 export type MigrateDataTransform = {
@@ -132,6 +175,7 @@ export const emptyTransformSummary = (): TransformSummary => ({
   failedCopies: [],
   priorValueFiles: [],
   checklistEventsUpdated: 0,
+  runIdColumnsConverted: {},
   schemaChanges: [],
 });
 
