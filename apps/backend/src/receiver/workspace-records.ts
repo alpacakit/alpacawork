@@ -25,6 +25,7 @@ import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest } from
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
+import { taskChecklistVerdictVersions } from '../control/deliverable-checks-read.js';
 import { readProjectionTask } from '../control/task-store.js';
 import { readRunActivityView } from '../agents/context-limits.js';
 import { failureAvailability, readRunFailure } from '../runs/error-cause.js';
@@ -364,7 +365,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     yield;
     if (read.has('dialogues')) put('dialogues', dialoguesOf(db, [value.task]));
-    if (read.has('checklist')) put('checklist', deepFreeze(taskChecklistEvents(db, id)));
+    if (read.has('checklist')) {
+      put('checklist', deepFreeze(taskChecklistEvents(db, id)));
+      put('checklistVerdictVersions', deepFreeze(taskChecklistVerdictVersions(db, id)));
+    }
     if (read.has('answerTexts')) put('answerTexts', Object.fromEntries(db.prepare('SELECT log_id,text FROM log_texts WHERE log_id IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(value.task.meta.log.filter(entry => entry.kind === 'answered').map(entry => entry.id))).map(row => [String(row.log_id), String(row.text)])));
     if (read.has('requestedByUser')) {

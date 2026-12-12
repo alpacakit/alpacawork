@@ -2,7 +2,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
+import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary, type ChecklistVerdictVersionRef } from '@alpacawork/contract';
 import type { z } from 'zod';
 import { runIdOf, runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
 
@@ -76,7 +76,8 @@ export function checklistGroups<Item extends ChecklistItem>(items: readonly Item
  * What the screen shows of a checklist: each item with every event sent to it, marked why one did not count, and how
  * many counted NGs it has; `senders` names, by Run, who sent them, as the Run was launched.
  */
-export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[]) {
+export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[],
+  verdictVersions?: readonly (ChecklistVerdictVersionRef & { seq: number })[]) {
   const { items, uncounted } = foldChecklist(events);
   const groups = checklistGroups(items.map(item => {
     const own = events.filter(event => checklistId(event.item) === item.id).map(event => ({ ...event, uncounted: uncounted.get(event.seq) ?? null }));
@@ -84,7 +85,13 @@ export function checklistView(events: readonly ChecklistEvent[], runs: readonly 
   }));
   const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
     ...launchModelAndEffort(run.launch) }]));
-  return { summary: checklistSummary(items), groups, senders };
+  if (!verdictVersions?.length) return { summary: checklistSummary(items), groups, senders };
+  const bySeq: Record<string, ChecklistVerdictVersionRef[]> = {};
+  for (const { seq, ...ref } of verdictVersions) {
+    const key = String(seq);
+    (bySeq[key] ??= []).push(ref);
+  }
+  return { summary: checklistSummary(items), groups, senders, verdictVersions: bySeq };
 }
 
 type SenderRun = Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch'>;

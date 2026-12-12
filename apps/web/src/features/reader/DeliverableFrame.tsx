@@ -6,6 +6,8 @@ import { deliverableComparison, deliverableFrame, deliverablePartPath, deliverab
 import { useDeliverableRead } from "./deliverable-data";
 export { useTaskDeliverables } from "./deliverable-data";
 import { VersionJournal } from "./VersionJournal";
+import { DeliverableChecks } from "./DeliverableChecks";
+import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
@@ -20,10 +22,10 @@ import { DiffBlock } from "./diff/DiffBlock";
 import { HtmlFrame, isHtml } from "./files/HtmlFrame";
 
 type Part = z.infer<typeof deliverableStoredPart>;
-type Mode = "whole" | "change" | "compare";
+type Mode = "whole" | "change" | "compare" | "checks";
 type Props = {
   deliverable: string; version?: number; part?: string; against?: number; show?: Mode;
-  size: "inline" | "card" | "full";
+  size: "inline" | "card" | "full"; onRestart?: () => void;
 };
 
 function PartPreview({ id, version, part, full, openImage }: {
@@ -57,11 +59,11 @@ export function DeliverableLink({ children, ...props }: Omit<Props, "size"> & { 
   return <><Button variant="ref" onClick={() => setOpen(true)}>{children}</Button>
     {open && <FrameDialog {...props} onClose={() => setOpen(false)} />}</>;
 }
-export function FrameDialog({ onClose, ...props }: Omit<Props, "size"> & { onClose: () => void }) {
+export function FrameDialog({ onClose, ...props }: Omit<Props, "size" | "onRestart"> & { onClose: () => void }) {
   const title = useDeliverableRead(deliverableFrame, props.version ? { id: props.deliverable, version: String(props.version) } : { id: props.deliverable });
   return <Dialog open onOpenChange={next => { if (!next) onClose(); }}>
     <DialogContent size="large" className="data-[size=large]:w-[min(68rem,96vw)] [&_button]:min-h-11 [&_button]:min-w-11" aria-describedby={undefined}><DialogHeading title={title.data?.deliverable.name ?? props.deliverable} />
-      <DialogBody><DeliverableFrame {...props} size="full" /></DialogBody>
+      <DialogBody><DeliverableFrame {...props} size="full" onRestart={onClose} /></DialogBody>
     </DialogContent></Dialog>;
 }
 
@@ -102,6 +104,8 @@ export function DeliverableFrame(props: Props) {
   const preview = (p: Part, n: number) => <PartPreview id={id} version={n} part={p} full={size === "full"}
     openImage={(from, url) => images.open(from, slides, slides.findIndex(slide => slide.src === url))} />;
   const canChange = !!current?.change || data.parts.some(p => p.role === "change");
+  const canChecks = data.checkCount === undefined || data.checkCount > 0;
+  const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
   const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
   const tokens = input?.run != null && cacheRead?.run != null && cacheWrite?.run != null && output?.run != null
     ? totalTokenCounters({ input: input.run, cacheRead: cacheRead.run, cacheWrite: cacheWrite.run, output: output.run }) : null;
@@ -113,6 +117,7 @@ export function DeliverableFrame(props: Props) {
           <b>{t("deliverable.version", { n: current.number })}</b>
           <time className="text-sm tabular-nums text-muted" dateTime={current.created_at}>{formatLogTime(current.created_at, i18n.language)}</time>
           {current.number !== data.latest && <Button variant="ref" className="min-h-11 min-w-11 narrow:min-h-11" onClick={() => setVersion(undefined)}>{t("deliverable.latest", { n: data.latest })}</Button>}
+          {taskId && <DeliverableRestartAction taskId={taskId} deliverableId={id} deliverableName={data.deliverable.name} version={current.number} latest={data.latest} parts={data.parts} onRestart={props.onRestart} />}
         </div>}
       </div>
       {size !== "full" ? <Button variant="quiet" className="min-h-11 min-w-11 narrow:min-h-11" onClick={() => setOpened(true)}>{t("deliverable.open")} <Icon name="right" /></Button>
@@ -124,10 +129,10 @@ export function DeliverableFrame(props: Props) {
     {journal && current && <VersionJournal id={id} selected={current.number} onSelect={n => { setVersion(n); setLabel(undefined); setShow("whole"); }} />}
     <div className="min-w-0 narrow:row-start-1">
     {current && <nav className="flex flex-wrap items-center gap-x-3 border-b border-rule">
-      {(["whole","change","compare"] as const).map(mode => <button type="button" key={mode} aria-pressed={show === mode}
+      {(["whole","change","compare","checks"] as const).map(mode => <button type="button" key={mode} aria-pressed={show === mode}
         className={cn("min-h-11 min-w-11 whitespace-nowrap border-b-2 px-1 text-sm hover:text-ink disabled:opacity-50",
           show === mode ? "border-ink font-semibold text-ink" : "border-transparent text-muted")}
-        disabled={mode === "change" && !canChange || mode === "compare" && !base} onClick={() => setShow(mode)}>{t("deliverable." + mode)}</button>)}
+        disabled={mode === "change" && !canChange || mode === "compare" && !base || mode === "checks" && !canChecks} onClick={() => setShow(mode)}>{t("deliverable." + mode)}</button>)}
       <Button variant="ref" className="ml-auto min-h-11 narrow:min-h-11" aria-expanded={metadata} onClick={() => setMetadata(!metadata)}>{t("deliverable.production")}</Button>
     </nav>}
     {metadata && current && <div className="text-sm text-muted">{run ? <dl className="grid grid-cols-[auto_1fr] gap-x-3">
@@ -137,6 +142,7 @@ export function DeliverableFrame(props: Props) {
         {duration(Date.parse(run.ended_at) - Date.parse(run.started_at))} ({formatLogTime(run.started_at, i18n.language)} – {formatLogTime(run.ended_at, i18n.language)})</> : "—"}</dd>
       <dt>{t("deliverable.tokens")}</dt><dd>{tokens?.toLocaleString(i18n.language) ?? "—"}</dd>
     </dl> : t("deliverable." + current.source)}</div>}
+    {show === "checks" ? <DeliverableChecks id={id} onSelectVersion={n => { setVersion(n); setLabel(undefined); setShow("whole"); }} /> : <>
     {show === "compare" && base && current && <strong className="text-sm font-medium">{t("deliverable.range", { from: base, to: current.number })}</strong>}
     {current?.change && <div className="my-3 text-base font-medium">{current.change}</div>}
     {options.length > 1 && <div className="mb-3 flex flex-wrap gap-x-2">{options.map(option =>
@@ -148,6 +154,7 @@ export function DeliverableFrame(props: Props) {
           {side === "to" && !pair.from && <div className="text-sm">{t("deliverable.added", { n })}</div>}
           {pair[side] ? preview(pair[side], n) : side === "to" ? t("deliverable.removed", { n }) : "—"}</div>)}</div>
       : show === "compare" ? comparison.error?.message : current && part ? preview(part, current.number) : null}
+    </>}
     {!current && <div className="text-sm text-muted">{data.deliverable.note || t("deliverable.noVersion")}</div>}
     </div></div>
     {images.viewer}

@@ -2,6 +2,7 @@ import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import { ControlStore } from '@alpacawork/db';
 import { prepareVersion } from './control/deliverable-versions.js';
+import { readDeliverableChecks } from './control/deliverable-checks-read.js';
 import { owner } from './control/deliverable-reads.js';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from './control/deliverables.js';
 import { reportedTask } from './control/report.js';
@@ -62,6 +63,7 @@ export const deliverableCommands = {
       if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input.checks)
         .map(item => ({ ...item, id: 'D' + item.id }));
       const id = numberOf(input.id);
+      if (input.checks) return readDeliverableChecks(store, caller, id);
       if (input.versions) return listDeliverableVersions(store, caller, id, input).map(version => ({
         ...version, run_id: runIdOf(version.run_id), verdicts: version.verdicts.map(publicEvent),
       }));

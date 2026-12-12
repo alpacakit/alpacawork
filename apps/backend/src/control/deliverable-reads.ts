@@ -15,6 +15,7 @@ import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
+import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
 import { taskDeliverableSummaries } from './deliverable-summaries.js';
 import { partsOf } from './deliverable-versions.js';
 
@@ -89,8 +90,9 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       d.created_at,d.created_run,d.dropped_at,d.drop_reason FROM deliverables d JOIN tasks t ON t.id=d.task_id
       LEFT JOIN checklist_events e ON e.seq=d.for_item WHERE d.id=?`).get(id)!;
     const version = versionOf(db, id, number);
+    const checkCount = deliverableCheckCount(db, id);
     if (!version) return { deliverable, latest: null, version, parts: [], preceding: null, following: null,
-      verdicts: [], addresses: [], run: null };
+      verdicts: [], addresses: [], checkCount, run: null };
     const key = Number(version.id), n = Number(version.number);
     const neighbor = (direction: 'preceding' | 'following') => {
       const order = direction === 'preceding' ? '<? ORDER BY number DESC' : '>? ORDER BY number ASC';
@@ -101,10 +103,14 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       'SELECT max(number) AS n FROM deliverable_versions WHERE deliverable_id=?').get(id)!.n);
     const base = version.based_on === null ? null : db.prepare(
       'SELECT number FROM deliverable_versions WHERE id=?').get(version.based_on!)!.number;
+    const rawParts = partsOf(db, key);
+    const bound = partBoundVersions(db, id, rawParts);
+    const parts: Record<string, SQLOutputValue>[] = rawParts.map(part => ({ ...part, bound_version: bound.get(String(part.label)) ?? n }));
     return { deliverable, latest, version: { number: n, based_on: base, created_at: version.created_at,
-      source: version.source, change: version.change, run_id: version.run_id }, parts: partsOf(db, key), preceding: neighbor('preceding'), following: neighbor('following'),
+      source: version.source, change: version.change, run_id: version.run_id }, parts, preceding: neighbor('preceding'), following: neighbor('following'),
       verdicts: verdicts(db, [key]).get(key) ?? [], addresses: db.prepare(`SELECT ${eventFields} FROM version_addresses a
         JOIN checklist_events e ON e.seq=a.event_seq JOIN tasks t ON t.id=e.task_id WHERE a.version_id=? ORDER BY a.event_seq`).all(key),
+      checkCount,
       run: version.run_id === null ? null : deliverableRunMetadata(store.root, db, Number(version.run_id)) };
   });
 }

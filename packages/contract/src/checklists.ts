@@ -171,12 +171,21 @@ export const checklistReadResultSchema = z.union([checklistDetailSchema, checkli
  * was set aside, or for an earlier round of it; it stays only as history), and how many counted NGs it has; and who
  * sent each, by its Run.
  */
+export const checklistVerdictVersionRefSchema = z.strictObject({
+  role: z.enum(['subject', 'evidence']),
+  deliverable: deliverableId,
+  number: version,
+  version: versionRef,
+  name: z.string(),
+});
+export type ChecklistVerdictVersionRef = z.output<typeof checklistVerdictVersionRefSchema>;
 export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
     events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
 })), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
-  modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
+  modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })),
+  verdictVersions: z.record(z.string(), z.array(checklistVerdictVersionRefSchema)).optional() });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 

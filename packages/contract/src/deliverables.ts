@@ -36,7 +36,8 @@ export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().op
   const history = v.before || v.limit || v.only || v.selected;
   const compare = v.from || v.to;
   if (!v.id) return !v.versions && !history && !compare && !v.version;
-  if (v.task || v.checks || (v.id.includes('@') && (v.version || v.versions || compare))) return false;
+  if (v.task || (v.id.includes('@') && (v.version || v.versions || v.checks || compare))) return false;
+  if (v.checks) return !v.versions && !history && !compare && !v.version;
   if (v.versions) return !compare && !v.version;
   return !history && (!compare || !!v.from && !!v.to && !v.version);
 }, 'Choose a task list, one version, --versions, or --from and --to');
@@ -55,10 +56,11 @@ const event = z.looseObject({ seq: positive });
 const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
   run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(event) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
-  path: z.string().nullable(), ref: z.string().nullable() });
+  path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
   version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(event), addresses: z.array(event),
+  checkCount: z.number().int().nonnegative().optional(),
   run: z.looseObject({ id: z.string(), launch: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),
     started_at: z.string().nullable(), ended_at: z.string().nullable(), observedModel: z.string().nullable(),
     skills: z.array(z.string()).nullable(), versionCount: z.number(), usage: z.record(z.string(), z.looseObject({
@@ -67,4 +69,29 @@ export const deliverableFrame = z.object({ latest: positive.nullable(), delivera
 export const deliverableComparison = z.object({ id: deliverableId, from: positive, to: positive, parts: z.array(z.object({
   label, from: deliverableStoredPart.nullable(), to: deliverableStoredPart.nullable(), diff: z.string().nullable(),
 })) });
-export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison]);
+export const deliverableCheckPartPreview = z.object({
+  label, kind: z.enum(['file', 'url', 'pr', 'commit']), path: z.string().nullable(), ref: z.string().nullable(),
+});
+export const deliverableCheckEvidence = z.object({
+  deliverable: deliverableId, version: positive, name: z.string(),
+  parts: z.array(z.object({
+    label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
+    path: z.string().nullable(), ref: z.string().nullable(),
+    source_version: versionRef.nullable(), source_label: z.string().nullable(),
+    area_x: z.number().int().nullable(), area_y: z.number().int().nullable(),
+    area_w: z.number().int().nullable(), area_h: z.number().int().nullable(),
+  })),
+});
+export const deliverableCheckVerdict = z.object({
+  seq: positive, kind: z.enum(['ok', 'ng']), at: z.string(), run_id: z.string().nullable(),
+  note: z.string().nullable(), version: positive, preview: deliverableCheckPartPreview.nullable(),
+  evidence: z.array(deliverableCheckEvidence), addressedBy: z.array(positive),
+});
+export const deliverableChecks = z.object({
+  id: deliverableId,
+  items: z.array(z.object({
+    task: taskIdSchema, item: z.string(), text: z.string(),
+    verdicts: z.array(deliverableCheckVerdict),
+  })),
+});
+export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks]);

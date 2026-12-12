@@ -17,6 +17,7 @@ import { keepPressedRow } from "../reading-position";
 import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
 import { scrollReport } from "../scroll-report";
 import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
+import { ChecklistEventDeliverables, ChecklistVerdictVersions } from "./ChecklistDeliverableRefs";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
@@ -164,7 +165,9 @@ export function Folders({ list, shown, counts = false, inWell = false, headingAc
 }) {
   const tagged = madeMarked(list);
   const folders = checkFolders(list, shown);
-  return folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading} />);
+  return <ChecklistVerdictVersions.Provider value={list.verdictVersions}>
+    {folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading} />)}
+  </ChecklistVerdictVersions.Provider>;
 }
 
 /** Keep results and outstanding states together when the tally takes two lines. */
@@ -269,6 +272,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
         {current && <ResultTrail results={all} status={status} />}
       </span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
+    {state.standing && (state.standing.kind === "ok" || state.standing.kind === "ng") && <ChecklistEventDeliverables seq={state.standing.seq} compact />}
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. A record first says the result that set its mark, whole; the current
         list says it in its timeline row. Then every result as a row to read any of them in its place, then what it asks
@@ -379,6 +383,7 @@ export function ResultBody({ event, via = true }: { event: Sent; via?: boolean }
       <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
     {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
     {detail.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{detail.note}</p>}
+    <ChecklistEventDeliverables seq={event.seq} />
   </>;
 }
 
