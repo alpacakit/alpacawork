@@ -28,6 +28,7 @@
    - `--under` を省くとワークスペース全体の自動化になり、送信先は使えません。戻り値の `automation.id` と `automation.hash` を次の手順で使います。
 4. プレビューを実行し、`run` 関数の予定とテスト実行用の `preview.hash` を確認します。
    - `alpacawork automation preview --automation <自動化 ID> --run`
+   - `--run` を付けると、`trigger` 関数に続けて `run` 関数もプレビューします。付けないと、`trigger` 関数だけをプレビューします。
    - 定期実行以外でイベントを指定しない場合は直近の候補 `events` だけが返り、`preview` は `null` になります。候補の `ref` を `--event <ref>` に渡してもう一度実行してください。
    - 候補が無いときは、`--event-file <パス>` にそのトリガーの「`event` の中身」の全フィールド（`kind`・`ref`・`at` を含む）を書いた JSON ファイルを渡します。`manual` は省略でき、書いても常に `true` として扱われます。タスク系のトリガー（`task.state_changed`・`task.message`・`run.state_changed`）では、`task.id` に実在するタスク ID を書きます。架空の ID や、プロジェクトを指定した自動化での別プロジェクトのタスクは断られます。
 5. 成功したプレビューの `preview.hash` を使い、テスト実行します。
@@ -133,7 +134,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 動作確認には、予定だけを確かめる「プレビュー」と、選んだイベントで実際に動かす「テスト実行」の2段階があります。画面の「テスト実行」でイベントを選ぶと最初にプレビューが走り、「実行予定の処理」を確認したあと「実行する」を押すとテスト実行が始まります。CLI での手順は[書いてから有効にするまで](#書いてから有効にするまで)を参照してください。有効な自動化を人が選んだイベントで通常実行として1回動かす `alpacawork automation run now` もあります。
 
-`event.manual` は、自動で起きた通常実行だけ `false` で、それ以外（プレビュー・テスト実行・手動実行）はすべて `true` になります。定期実行のプレビューでイベントを指定しなかったときも `true` です。プレビューで予定記録に置き換わるのは `context` の書き込み・送信操作だけです。`context` を通さない副作用（直接の `fetch` やファイル書き出しなど）があるプログラムは、画面ではプレビューを出せずテスト実行へ進めません。一方、CLI のプレビューではプログラムがそのまま動くため、`context` を通さない副作用は実際に起きます。
+`event.manual` は、自動で起きた通常実行だけ `false` で、それ以外（プレビュー・テスト実行・手動実行）はすべて `true` になります。定期実行のプレビューでイベントを指定しなかったときも `true` です。プレビューで予定記録に置き換わるのは `context` の書き込み・送信操作だけです。保存時のコードの読み取りか AI レビューが `context` を通さない副作用（直接の `fetch` やファイル書き出しなど）を見つけた版は、画面ではプレビューを出せずテスト実行へ進めません。見つからなかった副作用は、画面のプレビューでもプログラムがそのまま動くため実際に起きます。CLI のプレビューでは、見つかったかどうかに関係なくプログラムがそのまま動き、副作用が実際に起きます。
 
 | 段階 | `context.preview` | `event.manual` | 読み取りと `ai.ask` | 書き込みと外部送信 | 上限・その他の扱い |
 | --- | --- | --- | --- | --- | --- |
@@ -217,7 +218,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `from` | `TaskState \| TaskState[]` | 省略可 | すべての状態 | 変更前の状態（単一または重複なしの配列） |
 | `to` | `TaskState \| TaskState[]` | 必須 | — | 変更後の状態。`from` から起こり得る遷移が1つも無い指定（例: `to: "todo"`、同じ状態どうし、`from: "stopped", to: "done"`）は保存時に断られる |
 | `userRequestedOnly` | `boolean` | 省略可 | `false` | `true` のとき、あなたが直接依頼したタスクだけを対象にする |
-| `skills` | `string[]` | 省略可 | 絞り込まない | タスクで使われたスキル名の配列（重複なし）。スキルは AI に手順やツールの使い方を渡す設定。いずれか1つ以上を使ったタスクに一致し、タスクの AI 実行後に集計が終わるまで最大60秒待つ |
+| `skills` | `string[]` | 省略可 | 絞り込まない | タスクで使われたスキル名の配列（重複なし）。スキルは AI に手順やツールの使い方を渡す設定。いずれか1つ以上を使ったタスクに一致する。スキルの集計が終わるまで、状態変更の時刻（`event.at`）から最大60秒待つ。60秒たっても使われたスキルを確かめられないときはスキップになる |
 | `includeAutomated` | `boolean` | 省略可 | `false` | `true` のとき、自動化が作成したタスクや自動化による状態変更も含める |
 
 `event` の中身（`TaskStateChangedEvent`）:
@@ -252,7 +253,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `type` | `HumanMessageType` / `AiMessageType`（単一または配列） | 省略可 | 送信元の全種類 | `by` に対応するメッセージ種別 |
 | `role` | `HumanMessageRole` / `AiRole`（単一または配列） | 省略可 | 送信元の全役割 | `by` に対応する送信者の役割 |
 | `contains` | `string` | 省略可 | 絞り込まない | `title` または切り詰め前の `description` に含まれる文字列（大文字小文字を区別、500文字まで） |
-| `includeAutomated` | `boolean` | 省略可 | `false` | `true` のとき、自動化が作成したタスクや自動化による操作も含める |
+| `includeAutomated` | `boolean` | 省略可 | `false` | `true` のとき、自動化が作成したタスクに人・コーディネーター・AI が送ったメッセージも対象にする。自動化自身が送った指示やコメントは、`true` でも `false` でも `task.message` のイベントにならない |
 
 `event` の中身（`TaskMessageEvent`）:
 
@@ -382,7 +383,7 @@ await context.ai.ask({ ai: 'judge', prompt: 'Should we run?' });
 | 仕組み | 内容 |
 | --- | --- |
 | 同時実行数 | ワークスペース全体で実行とプレビューを合わせて最大4件、同じ自動化は同時に1件まで。開始待ちの上限は60秒 |
-| 連続失敗による無効化 | 通常実行が、成功や再有効化を挟まず3回続けて失敗すると自動で無効になる（何が失敗になるかは[trigger と run の戻り値](#trigger-と-run-の戻り値)を参照） |
+| 連続失敗による無効化 | 通常実行の直近3回の結果（成功か失敗で、スキップは数えない）がすべて未解消の失敗のとき自動で無効になり、再有効化すると数え直しになる。`run` 関数の失敗はその後の通常実行が成功すると解消され、`trigger` 関数の失敗はその後の通常実行で `trigger` 関数が正常に終わると解消される（`run: false` のスキップを含む）。何が失敗になるかは[trigger と run の戻り値](#trigger-と-run-の戻り値)を参照 |
 | HTTP 送信先の制限 | パブリック IP に解決される HTTPS URL のみ許可し、リダイレクトは追わない。名前解決とリクエストはそれぞれ10秒上限、リトライを含め合計60秒・最大3回実行（`429`・5xx・到達不能時にリトライ）。レスポンス本文は最大 64 KiB（空・超過・通信中断時は `null`）で、認証情報やシークレットは伏せる |
 
 ## 操作の詳細とエラー
@@ -513,7 +514,7 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 | フィールド | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
 | `title` | `string` | 必須 | — | 作成するタスクのタイトル |
-| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（160 KiB まで）。依頼するときは空白のみ不可。`data` を付けて依頼するときは、追記される参照先の文を含めて 160 KiB まで。`request: false` では省略可で使わない |
+| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（160 KiB まで、プレビューでも検査される）。依頼するときは空白のみ不可。`data` を付けて実際に依頼するとき（テスト実行・通常実行）は、追記される参照先の文を含めて 160 KiB までで、この上限はプレビューでは検査されない。`request: false` では省略可で使わない |
 | `ai` | `string` | `request: false` 以外は必須 | — | `config.uses.ai` に宣言した AI 名（`request: false` では省略可・使わない） |
 | `request` | `boolean` | 省略可 | `true` | `true` なら AI を配置して依頼、`false` ならタスクだけ作成 |
 | `awaitReview` | `boolean` | 省略可 | `false` | `true` のとき、完了後にあなたの確認待ち（レビュー待ち）にする |
@@ -522,7 +523,7 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 
 戻り値（`TasksCreateOutput`）は `{ id: string, preview: boolean }` です。この操作に固有のエラー条件は次のとおりです。
 
-- `invalid`: ワークスペース全体の自動化でタスク系のイベントが無い、または `data` を付けた依頼で参照先の文を足した指示文が 160 KiB 超
+- `invalid`: ワークスペース全体の自動化でタスク系のイベントが無い、または `data` を付けて実際に依頼するときに参照先の文を足した指示文が 160 KiB 超（参照先の文を含めた上限の検査はプレビューでは行われない）
 - `limit`: 1回の実行の上限（`limits.tasksPerRun`）に達した
 - `temporary`: 宣言した AI が使えない
 
