@@ -10,8 +10,7 @@ import { duration, easing, reducedMotion, rise } from "@/lib/motion";
 import { untilLeaving } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
-import { listNeighbours, useListNavigation } from "@/features/tree/list-navigation";
-import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure } from "./next-question";
+import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, useSitting, type Answer, type Departure } from "./next-question";
 
 /**
  * Kept once, by the reader: when an operation is admitted here, its copy leaves and the reader moves to the next
@@ -32,12 +31,8 @@ export function useMoveOn(waiting: readonly Task[]) {
   }, [selected]);
 }
 
-/**
- * Kept once, by the reader: what it reads ahead, told to the one read scheduler (read-scheduler). A task opened in it,
- * whichever way (a row, a link, Back), is read as it is opened, before the screen draws the opening; the next displayed
- * row and the next two cards an answer can bring forward are read after the opening settles. The reader's own Queries join these reads.
- */
-export function useReaderReads(waiting: readonly Task[]) {
+/** Start the selected Task's reads before the Reader draws it. */
+export function useReaderReads() {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
   useEffect(() => {
@@ -56,20 +51,6 @@ export function useReaderReads(waiting: readonly Task[]) {
     });
     return () => { stop(); readScheduler(client)?.closed(); };
   }, [client, workspace]);
-  const selected = useViewStore(state => state.selected);
-  const open = useViewStore(state => state.reader.open);
-  const { order } = useSitting();
-  const list = useListNavigation();
-  const inTurn = open && !!selected && waiting.some(task => task.id === selected);
-  const targets = open && selected ? [listNeighbours(list.ids, selected).next,
-    ...(inTurn ? upNext(order, waiting.map(task => task.id), selected).slice(0, 2) : [])] : [];
-  const key = [...new Set(targets.filter((id): id is string => !!id))].join(" ");
-  useEffect(() => {
-    const scheduler = readScheduler(client);
-    if (!scheduler || !key) return;
-    scheduler.next(key.split(" "));
-    return () => scheduler.next([]);
-  }, [key, selected, client]);
 }
 
 /**

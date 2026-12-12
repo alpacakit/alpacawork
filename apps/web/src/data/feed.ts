@@ -2,7 +2,7 @@ import { serverReadFacts, readScope } from './read-model';
 import { useEffect, useRef, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, streamedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
@@ -116,12 +116,11 @@ export function useWorkspace() {
       if (controller.signal.aborted || retired || !onlineManager.isOnline()) return false;
       let index: ProjectedIndexDTO | null;
       if (event === "index") {
-        const parsed = streamedIndexSchema.safeParse(value);
+        const parsed = projectedIndexSchema.safeParse(value);
         if (!parsed.success) throw invalid();
-        const { settledTurns, ...indexData } = parsed.data;
         applyingStream = true;
         try {
-          index = receiveStreamIndex(queryClient, indexData, settledTurns, connEpoch);
+          index = receiveStreamIndex(queryClient, parsed.data, connEpoch);
         } finally {
           applyingStream = false;
         }
@@ -149,7 +148,7 @@ export function useWorkspace() {
       return true;
     };
     // A normal reconnection resumes immediately once open; Gap and manual refresh wait for a full index event while
-    // still carrying the same-generation SSE cursor so the server includes settledTurns missed since that cursor.
+    // still carrying the last cursor from this generation.
     let expectWhole = whole.current || !liveRead(queryClient);
     whole.current = false;
     setServerBuild(null);

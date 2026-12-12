@@ -213,7 +213,7 @@ test('History keeps only current owners responsible and bounds cached Task order
   assert.deepEqual(reads.events(point, 'T1'), first);
 });
 
-test('liveTurn derives the active turn work per History version, isolates turns and skips coordinator-only turns', () => {
+test('History answers with the active turn work per History version, isolates turns and skips coordinator-only turns', () => {
   const owner = { id: 'owner', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: true, active: true, revision: 1, startedAt: at(0), endedAt: null };
   const member = { id: 'member', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: false, active: true, revision: 1, startedAt: at(0), endedAt: null };
   const req = (id: string, n: number, placementId: string, runId: string, body: string) => ({
@@ -242,18 +242,18 @@ test('liveTurn derives the active turn work per History version, isolates turns 
 
   // Turn 2 started with owner running and no Turn 2 member work yet: Turn 1 member report must not leak into Turn 2.
   const f1 = makeFrame(1, [rOwner1, rMember1, rOwner2], [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2')]);
-  const live1 = reads.liveTurn(f1, 'T1');
+  const live1 = reads.read(f1, 'T1').live;
   assert.ok(live1);
   assert.equal(live1.key, 'L3');
   assert.equal(live1.work.jobs.some(job => job.report?.words.includes('Turn 1 member reply')), false);
   // Same History version (as on stdout-only activity updates): returns the cached liveTurn object without recomputing.
-  assert.equal(reads.liveTurn(f1, 'T1'), live1);
+  assert.equal(reads.read(f1, 'T1').live, live1);
 
   // Follow-up queued while earlier Turn 2 member report is done: earlier report stays in liveTurn work.
   const f2 = makeFrame(2, [rOwner1, rMember1, rOwner2, rMember2Done, rMember3Queued],
     [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2'),
       req('q2', 7, member.id, 'R11', 'Ask 2'), req('q3', 8, member.id, 'R12', 'Ask 3')]);
-  const live2 = reads.liveTurn(f2, 'T1');
+  const live2 = reads.read(f2, 'T1').live;
   assert.equal(live2?.key, 'L3');
   assert.equal(live2?.work.jobs.find(job => job.id === 'q2')?.report?.words, 'Turn 2 first reply');
   assert.equal(live2?.work.jobs.find(job => job.id === 'q3')?.report, null);
@@ -263,12 +263,12 @@ test('liveTurn derives the active turn work per History version, isolates turns 
     [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2'),
       req('q2', 7, member.id, 'R11', 'Ask 2'), req('q3', 8, member.id, 'R12', 'Ask 3')],
     [{ taskId: 'T1', messageId: 'chat-side', at: at(11), words: 'How is it going?', answer: 'Checking.' }]);
-  const live3 = reads.liveTurn(f3, 'T1');
+  const live3 = reads.read(f3, 'T1').live;
   assert.equal(live3?.key, 'L3');
   assert.equal(live3?.work.jobs.find(job => job.id === 'q3')?.report?.words, 'Turn 2 second reply');
   assert.notEqual(live3?.head.version, live2?.head.version);
 
-  // When the last active Run finishes and reports done, liveTurn clears while turnSnapshot yields the settled turn.
+  // When the last active Run finishes, History keeps the finished head and removes the live detail.
   const rOwner2Done = { ...rOwner2, state: 'succeeded' as const, ended_at: at(12), resultHead: 'Turn 2 complete' };
   const doneLog = [...baseLog, entry('L4', 12, { kind: 'reported', actor: { kind: 'placement', placementId: owner.id }, toState: 'done', title: 'Done' })];
   const t1Done: TaskBundle = { ...bundle('T1', 'P1', doneLog, { baseState: 'done' }), placements: [owner, member],
@@ -277,10 +277,7 @@ test('liveTurn derives the active turn work per History version, isolates turns 
       req('q2', 7, member.id, 'R11', 'Ask 2'), req('q3', 8, member.id, 'R12', 'Ask 3')] };
   const f4Base = frame(new FakeRecords([bundle('P1'), t1Done], pv(4)));
   const f4 = { ...f4Base, requiredPv: { ...f4Base.requiredPv, history: { T1: pv(4) } } };
-  assert.equal(reads.liveTurn(f4, 'T1'), undefined);
-  const settled = reads.turnSnapshot(f4, 'T1', 'L3');
-  assert.ok(settled);
-  assert.equal(settled.key, 'L3');
-  assert.equal(settled.head.live, false);
-  assert.equal(settled.work.jobs.find(job => job.id === 'q3')?.report?.words, 'Turn 2 second reply');
+  const settled = reads.read(f4, 'T1');
+  assert.equal(settled.live, null);
+  assert.equal(settled.turns?.L3?.live, false);
 });

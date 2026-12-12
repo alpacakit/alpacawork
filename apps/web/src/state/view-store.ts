@@ -10,7 +10,6 @@ import { fitReaderWidth, readerWidth } from "./screen-settings";
 import { useTimeView } from "./time-view";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisValues, type AnalysisPlace } from "@/features/analysis/place";
-import { notifyActiveHistoryChange, setActiveHistoryReader } from "@/data/streamed-turns";
 
 /**
  * What the reader is looking at: the list's project, the search,
@@ -400,13 +399,3 @@ export function screenNavigation(): Navigation {
     path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
     query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis };
 }
-
-const activeHistoryTask = (state: ViewState) => state.reader.open && state.reader.pane === "task" ? readerShows(state) : null;
-setActiveHistoryReader(() => activeHistoryTask(useViewStore.getState()));
-let lastHistoryTask = activeHistoryTask(useViewStore.getState());
-useViewStore.subscribe((state) => {
-  const next = activeHistoryTask(state);
-  if (next === lastHistoryTask) return;
-  lastHistoryTask = next;
-  notifyActiveHistoryChange();
-});

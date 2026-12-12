@@ -23,7 +23,7 @@ export function serverPageRow(value: ReturnType<typeof tree>, id: string) {
 export const serverPage = (rows: unknown[]) => ({ rows, total: rows.length, nextAfter: null, ...served0 });
 /** A History window answer holding all of `events` (newest first), from the fixture projection. */
 export const historyWindowAnswer = (events: { at: string; taskId: string; id: string; kind: string }[] = []) =>
-  ({ ...served0, events, hasOlder: false, oldestKey: events.length ? historyCursor(events.at(-1) as never) : null });
+  ({ ...served0, events, hasOlder: false, live: null, oldestKey: events.length ? historyCursor(events.at(-1) as never) : null });
 
 const keyed = () => ({ upsert: {}, remove: [] });
 /**
@@ -35,7 +35,7 @@ export function serverPatch(index: ProjectedIndexDTO, rows: TaskRowDTO[], requir
   const raised = (ids: string[] = []) => ({ upsert: Object.fromEntries(ids.map(id => [id, sourcePv])), remove: [] });
   return { rev: index.rev + 1, generation: index.generation, sourcePv,
     tasks: { upsert: rows, remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] },
-    home: { upsert: [], remove: [] }, workingTurns: keyed(),
+    home: { upsert: [], remove: [] },
     counts: { closed: keyed(), home: keyed(), tasks: keyed(), children: keyed() },
     requiredPv: { view: raised([...rows.map(row => row.id), ...requires.view ?? []]), files: raised(requires.files), history: raised(requires.history),
       page: raised(requires.page), timeline: raised(requires.timeline), search: raised(requires.search) },

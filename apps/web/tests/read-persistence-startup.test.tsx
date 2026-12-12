@@ -4,7 +4,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { acceptPersonalRead, captureResourceRead, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { NOTICE_VERSION, taskBaseline } from '../src/data/notice-model';
 import { restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
-import { readQuery, readRefused, refuseRead } from '../src/data/read-model';
+import { readIndex, readQuery, readRefused, refuseRead } from '../src/data/read-model';
 import { checkpointFixture } from './checkpoint-fixture';
 import { dto, indexOf, tree, viewsOf } from './fixtures';
 
@@ -27,7 +27,7 @@ function serve() {
     if (path === '/api/person/notices') return Response.json({ state: null, revision: index.person.notices });
     if (path === '/api/task/view') return Response.json(view);
     if (path === '/api/task/history') return Response.json({ generation: 'a', sourcePv: 0, events: [...events].reverse(),
-      oldestKey: null, hasOlder: false, tasks: {} });
+      live: null, oldestKey: null, hasOlder: false, tasks: {} });
     throw new Error('Unexpected HTTP ' + url);
   });
 }
@@ -41,6 +41,38 @@ async function firstVisit(storage: ReturnType<typeof checkpointFixture>) {
   await waitFor(() => expect(storage.read().slots.some((slot: any) => slot.key[0] === 'task')).toBe(true));
   stop();
 }
+
+test('an old checkpoint gives the list and details a clean start from the server', async () => {
+  const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();
+  await firstVisit(storage);
+  const previous = storage.read();
+  previous.control.format = 17;
+  const oldIndex = previous.slots.find((slot: { key: string[] }) => slot.key[0] === 'index');
+  oldIndex.query.state.data.workingTurns = {};
+  storage.replace(previous);
+
+  const visit = client(), fault = vi.fn();
+  await restoreReadPersistence(visit, fault);
+  expect(useReadPersistence.getState().restore).toBe('skipped');
+  expect(storage.read().control.format).toBe(18);
+  expect(readIndex(visit)).toBeUndefined();
+  const task = resources.taskView(index.root, 'T1');
+  expect(visit.getQueryData(task.queryKey)).toBeUndefined();
+
+  const fresh = tree({ tasks: [dto({ id: 'T1', title: 'FROM SERVER' })] });
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = new URL(String(url), 'http://fixture').pathname;
+    if (path === '/api/workspace/live') return Response.json(indexOf(fresh));
+    if (path === '/api/task/view') return Response.json(viewsOf(fresh).find(item => item.task.id === 'T1'));
+    throw new Error('Unexpected HTTP ' + url);
+  });
+  await visit.fetchQuery(resources.index());
+  const detail = await visit.fetchQuery(task);
+  expect(readIndex(visit)?.tasks.find(row => row.id === 'T1')?.title).toBe('FROM SERVER');
+  expect(detail.task.title).toBe('FROM SERVER');
+  expect(fault).not.toHaveBeenCalled();
+  expect(useReadPersistence.getState().error).toBeUndefined();
+});
 
 test('marking a task read before the first checkpoint still saves an offline copy', async () => {
   const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();

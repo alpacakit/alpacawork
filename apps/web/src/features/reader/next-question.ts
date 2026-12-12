@@ -248,8 +248,7 @@ export function takeCompletionAnimation(taskId: string) {
 
 /**
  * `useReaderShelf` leaves questions answered here out of `waiting`. Visit the remaining questions below `from`
- * in the supplied list order, then start at the top. The first is the next question, and `useReaderReads` reads the
- * first two ahead.
+ * in the supplied list order, then start at the top. The first is the next question.
  */
 export function upNext(order: readonly string[], waiting: readonly string[], from: string): string[] {
   const place = [...order, ...waiting.filter(id => !order.includes(id))];

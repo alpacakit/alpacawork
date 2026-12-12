@@ -10,7 +10,7 @@ import { ReportFeed } from '../src/features/reader/ReportFeed';
 import { historyCursor } from '@alpacawork/contract';
 import { dto, tree, screenData, historyFixture, TestWorkspace } from './fixtures';
 /** A History window as the server answers it. */
-const win=(events:ReturnType<typeof historyFixture>,hasOlder:boolean)=>({generation:'a',sourcePv:0,events,hasOlder,oldestKey:events.length?historyCursor(events.at(-1)!):null});
+const win=(events:ReturnType<typeof historyFixture>,hasOlder:boolean)=>({generation:'a',sourcePv:0,events,hasOlder,live: null, oldestKey:events.length?historyCursor(events.at(-1)!):null});
 vi.mock('../src/features/reader/MermaidImage', () => ({ MermaidImage: () => <span data-test-diagram /> }));
 beforeAll(()=>startI18n());
 afterEach(()=>{cleanup();client.clear();useTimeView.getState().pick('',null);useViewStore.setState(useViewStore.getInitialState());vi.restoreAllMocks();});

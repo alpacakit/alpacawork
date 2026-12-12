@@ -318,7 +318,7 @@ function ReaderSitting({ card, taskId, byHand }: { card: ReaderCard | null; task
   const shelf: Shelf | null = section === "review" || section === "held" ? section : null;
   const order = useReaderShelf(card, shelf);
   useMoveOn(order.waiting);
-  useReaderReads(order.waiting);
+  useReaderReads();
   useShowCard(card, shelf, byHand, order);
   return null;
 }

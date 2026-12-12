@@ -1,13 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { createContext, memo, useContext, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LiveWorkingTurnDTO } from "@alpacawork/contract/control";
 import type { TurnHead, TurnVerdict, TurnWork as TurnWorkDTO } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
-import { getReadProof, readQuery } from "@/data/read-model";
-import { assessStreamedTurn, pinHandoffTurn, reconcileStreamedTurn, resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
+import { readQuery } from "@/data/read-model";
+import { turnResources, useKeptUp } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -24,6 +25,9 @@ import { TurnVerdicts } from "./TurnVerdict";
 /** Whether a turn's work stands open: folded (null), or open with everyone's work in it. */
 export type WorkOpen = string | null;
 export const EVERYONE = "@all";
+
+/** The last live detail drawn by this History, available while its finished turn is first read. */
+export const LastLiveTurn = createContext<LiveWorkingTurnDTO | null>(null);
 
 /** What was pressed in the work stays where it was pressed; a part that takes its own button away is held by its row. */
 export const held = (event: MouseEvent<HTMLElement>) => {
@@ -44,23 +48,17 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   }
 });
 
-export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Head from the rendered History pages, before applying streamed updates. */ historyHead?: TurnHead; /** Projection version of those History pages. */ historyPv?: number; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the feed. */ rowStates?: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange?: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the feed. */ rowStates?: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange?: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
  * work itself makes (useTurnWork), so they ask nothing of their own. undefined: it has work not read yet (so what it
  * says is still to come); null: it has none, or its read ended without it.
  */
-export function useHeldTurnWork(task: string, turn: string, worked: boolean, historyHead?: TurnHead, historyPv?: number) {
-  const client = useQueryClient();
+export function useHeldTurnWork(task: string, turn: string, worked: boolean) {
   const root = useWorkspaceInfo(info => info.root);
   const held = useQuery({ ...turnResources.work(root, task, turn), enabled: false });
-  const streamed = useStreamedTurn(root, task, turn, false);
-  if (!worked || held.isError && !streamed) return null;
-  const turnQuery = task && turn ? readQuery(client, turnResources.work(root, task, turn).queryKey) : undefined;
-  const fetchedPv = turnQuery ? getReadProof(turnQuery)?.sourcePv : undefined;
-  const { work, gone } = resolveTurnWork({ historyHead, historyPv, fetched: held.data?.work, fetchedPv, streamed });
-  return gone ? null : work;
+  return worked ? (held.data ? held.data.work : held.isError ? null : undefined) : null;
 }
 
 /**
@@ -71,14 +69,14 @@ export function useHeldTurnWork(task: string, turn: string, worked: boolean, his
 export const plainlyAdopted = (verdicts: readonly TurnVerdict[] | undefined) => !!verdicts?.length
   && verdicts.every(verdict => adopted(verdict) && !(verdict.origin === "own_done" && verdict.source && verdict.actorTask));
 /** Whether the result of the turn a record ended is plainly adopted (plainlyAdopted), as far as its work is held. */
-export function useTakenAsIs(task: string, turn: string | null, head: TurnHead | null | undefined, historyPv?: number) {
-  return plainlyAdopted(useHeldTurnWork(task, turn ?? "", !!turn && !!head && head.seats > 0, head ?? undefined, historyPv)?.verdicts);
+export function useTakenAsIs(task: string, turn: string | null, head: TurnHead | null | undefined) {
+  return plainlyAdopted(useHeldTurnWork(task, turn ?? "", !!turn && !!head && head.seats > 0)?.verdicts);
 }
 
 /** How a turn's result was answered, under the record it was answered on, when the work hangs elsewhere (under its result). */
-export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, historyPv, result }: { task: string; turn: string; head: TurnHead; historyPv?: number; result?: string }) {
+export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, result }: { task: string; turn: string; head: TurnHead; result?: string }) {
   const { t } = useTurnWords();
-  const verdicts = useHeldTurnWork(task, turn, head.seats > 0, head, historyPv)?.verdicts;
+  const verdicts = useHeldTurnWork(task, turn, head.seats > 0)?.verdicts;
   return verdicts?.length && !plainlyAdopted(verdicts) ? <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={result} taskId={task} /> : null;
 });
 const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]) => verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
@@ -87,7 +85,7 @@ const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false, liveWork?: TurnWorkDTO | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const { turnKey = "", head: propHead, historyHead, historyPv, records = NONE, open = null, explicitClosed = false, rowStates, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
+  const { turnKey = "", head, records = NONE, open = null, explicitClosed = false, rowStates, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
   const taskId = task?.id ?? "";
   // Attach immediately when opening prefetch already started or populated this turn's query, avoiding an extra IO commit.
   const [prefetched, setPrefetched] = useState(() => {
@@ -95,26 +93,13 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     const existing = root && taskId && turnKey ? readQuery(client, turnResources.work(root, taskId, turnKey).queryKey) : undefined;
     return !!existing && (existing.state.data !== undefined || existing.state.fetchStatus === "fetching");
   });
-  const [inViewport, setInViewport] = useState(inView);
   const hasExplicitOpenRow = useMemo(() => {
     if (!rowStates) return false;
     for (const on of rowStates.values()) if (on) return true;
     return false;
   }, [rowStates]);
-  // Separate closed-row HTTP prefetch (`prefetched`, one-way 600px margin) from active reading retention (`reading`:
-  // live working card, currently visible in viewport, explicitly open, or deep-link target) so scrolled-past closed
-  // rows never stay permanently pinned in StreamedTurnStore.
   const opened = open !== null || (!explicitClosed && (hasExplicitOpenRow || (openPeople?.size ?? 0) > 0));
-  const reading = inView || inViewport || opened || (named !== null && !explicitClosed);
-  const storedStreamed = useStreamedTurn(root, taskId, turnKey, reading);
-  const streamed = liveWork
-    ? (storedStreamed && storedStreamed.work.version === liveWork.version ? storedStreamed : propHead ? { head: propHead, work: liveWork, pv: Number.MAX_SAFE_INTEGER } : storedStreamed)
-    : storedStreamed;
-  const head = streamed ? resolveTurnWork({ historyHead, historyPv, streamed }).head : propHead;
   const worked = !!head && head.seats > 0;
-  useEffect(() => {
-    if (inView && root && taskId && turnKey) pinHandoffTurn(client, root, taskId, turnKey);
-  }, [client, inView, root, taskId, turnKey]);
   useEffect(() => {
     const el = box.current;
     if (!el || prefetched) return;
@@ -123,33 +108,16 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     seen.observe(el);
     return () => seen.disconnect();
   }, [prefetched, worked, box]);
-  // Viewport pinning only matters when a streamed or live turn may reside in StreamedTurnStore; finished historical
-  // turns skip the extra IntersectionObserver and its post-mount commit.
-  const needsViewportPin = !inView && (!!storedStreamed || !!propHead?.live);
-  useEffect(() => {
-    if (inView) { setInViewport(true); return; }
-    if (!needsViewportPin) { setInViewport(false); return; }
-    const el = box.current;
-    if (!el || typeof IntersectionObserver === "undefined") { setInViewport(false); return; }
-    const visible = new IntersectionObserver(entries => { setInViewport(entries.some(entry => entry.isIntersecting)); }, { root: el.closest("[data-reader-content]"), rootMargin: "0px" });
-    visible.observe(el);
-    return () => visible.disconnect();
-  }, [inView, needsViewportPin, worked, box]);
-  const wanted = worked && (prefetched || reading);
+  const wanted = worked && (prefetched || inView || opened || (named !== null && !explicitClosed));
   const read = useQuery({ ...turnResources.work(root, taskId, turnKey), enabled: wanted });
-  const turnQuery = taskId && turnKey ? readQuery(client, turnResources.work(root, taskId, turnKey).queryKey) : undefined;
-  const fetchedPv = turnQuery ? getReadProof(turnQuery)?.sourcePv : undefined;
-  // What is held is drawn at once, whatever version it is of; its version says when to read it again.
-  // Streamed snapshots (live or just-settled) bridge the gap until /api/task/turns catches up to the same version.
-  const fetched = worked ? read.data?.work : undefined;
-  const resolved = resolveTurnWork({ historyHead, historyPv, fetched, fetchedPv, streamed });
-  const work = worked ? resolved.work : undefined;
-  const gone = !work && resolved.gone;
-  const canRelease = !!storedStreamed && assessStreamedTurn({ historyHead, historyPv, fetched, fetchedPv, streamed: storedStreamed }).canRelease;
-  useEffect(() => {
-    if (!canRelease || !root || !taskId || !turnKey) return;
-    reconcileStreamedTurn(client, root, taskId, turnKey, { historyHead, historyPv, fetched, fetchedPv });
-  }, [client, root, taskId, turnKey, canRelease, historyHead, historyPv, fetched, fetchedPv]);
+  const fetched = read.data?.work;
+  const lastLive = useContext(LastLiveTurn);
+  const fallback = lastLive?.key === turnKey ? lastLive.work : undefined;
+  // A fresh response can say the turn is gone. Otherwise keep its detail until the new version arrives.
+  const work = worked && !(fetched === null && !liveWork)
+    ? (fetched?.version === head?.version ? fetched : liveWork ?? fetched ?? fallback) ?? undefined
+    : undefined;
+  const gone = !work && fetched === null;
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   const effectiveOpenRows = useMemo(() => {

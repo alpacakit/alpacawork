@@ -85,7 +85,7 @@ async function openAt(url: string, data = feed()) {
 
 /** The part of a History window below the held one, as the server answers it: nothing older beyond it. */
 const olderWindow = (events: { at: string; taskId: string; id: string; kind: string }[]) => ({ generation: "a", sourcePv: 0, events,
-  hasOlder: false, oldestKey: events.length ? historyCursor(events.at(-1) as Parameters<typeof historyCursor>[0]) : null });
+  hasOlder: false, live: null, oldestKey: events.length ? historyCursor(events.at(-1) as Parameters<typeof historyCursor>[0]) : null });
 
 test("a URL's event opens that row, scrolls to it and flashes it, once", async () => {
   await openAt("/?task=T1&event=request:Q1");

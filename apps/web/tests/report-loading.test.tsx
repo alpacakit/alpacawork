@@ -32,7 +32,7 @@ function transport() {
 }
 /** The server's History of T1: one report already readable. */
 const known = historyFixture([{ id: "known", kind: "report", title: "Already readable", summary: "Retained body" }]);
-const page = { generation: "a", sourcePv: 0, events: known, hasOlder: false, oldestKey: historyCursor(known[0]!) };
+const page = { generation: "a", sourcePv: 0, events: known, hasOlder: false, live: null, oldestKey: historyCursor(known[0]!) };
 
 test("the real Reader starts history while view is outstanding, reuses it and reopens without GET", async () => {
   const { value, data, index } = prepare();

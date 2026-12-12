@@ -693,6 +693,14 @@ export const historyCrewSchema = z.object({
     effort: z.string().min(1).nullable(), at: z.iso.datetime({ offset: true }) }).strict()),
 }).strict();
 export type HistoryCrewDTO = z.infer<typeof historyCrewSchema>;
+/** A working Task's active turn, derived from History causality and read with the same History revision. */
+export const liveWorkingTurnSchema = z.object({
+  key: turnKeySchema,
+  head: turnHeadSchema,
+  work: turnWorkSchema,
+}).strict();
+export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
+
 /**
  * One bounded page of a Task's chronology, newest first: one event per record, its children's among them only where a
  * parent sees them (PARENT_VISIBLE_EVENTS).
@@ -712,6 +720,7 @@ export const taskHistorySchema = z.object({
   figures: figuresVersionsSchema.optional(),
   /** The version of what `task/checklist` answers, absent while the Task has no checklist. */
   checklist: z.string().min(1).optional(),
+  live: liveWorkingTurnSchema.nullable().optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -1001,16 +1010,10 @@ export const taskHistoryWindowSchema = z.object({
   turns: taskHistorySchema.shape.turns,
   figures: taskHistorySchema.shape.figures,
   checklist: taskHistorySchema.shape.checklist,
+  /** The active turn in the newest History, or null when there is none or the window reads older events. */
+  live: liveWorkingTurnSchema.nullable(),
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
-
-/** A working Task's active turn, derived from History causality and published atomically with its Run states. */
-export const liveWorkingTurnSchema = z.object({
-  key: turnKeySchema,
-  head: turnHeadSchema,
-  work: turnWorkSchema,
-}).strict();
-export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
 
 /** Changed entries of a keyed record, and the keys that left it. */
 const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V) =>
@@ -1042,9 +1045,6 @@ export const indexPatchSchema = z.object({
     children: keyedPatch(taskIdSchema, controlIndexSchema.shape.counts.shape.children.valueType),
     all: menuCountsSchema.optional(),
   }).strict(),
-  workingTurns: keyedPatch(taskIdSchema, liveWorkingTurnSchema),
-  /** Final snapshots of turns leaving workingTurns in this patch, for handoff to history rows without retaining finished turns in the index. */
-  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
   requiredPv: z.object({
     view: keyedPatch(taskIdSchema, projectionVersionSchema), files: keyedPatch(taskIdSchema, projectionVersionSchema),
     history: keyedPatch(taskIdSchema, projectionVersionSchema),
@@ -1075,16 +1075,9 @@ export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).ex
   ...projectedIndexFields,
   sourcePv: projectionVersionSchema,
   counts: controlIndexSchema.shape.counts,
-  workingTurns: z.record(taskIdSchema, liveWorkingTurnSchema),
   requiredPv: requiredPvSchema,
 }).strict();
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;
-/** Wire-only SSE `index` payload: may attach settled turn snapshots for turns that finished after a reconnecting client's cursor. */
-export const streamedIndexSchema = projectedIndexSchema.extend({
-  settledTurns: z.record(taskIdSchema, z.array(liveWorkingTurnSchema)).optional(),
-}).strict();
-export type StreamedIndexDTO = z.infer<typeof streamedIndexSchema>;
-
 /** Read resources use the same projection proof as an opened Task; cursors stay opaque pagination positions. */
 export const taskProjectedPageSchema = taskPageSchema.omit({ scopeVersion: true }).extend(projectionSourceFields).strict();
 export type TaskProjectedPageDTO = z.infer<typeof taskProjectedPageSchema>;

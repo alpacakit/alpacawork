@@ -20,7 +20,7 @@ test('a History that is read while its view fails stays, and the view says why i
   let viewUp = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     const history = String(url).includes('task/history?');
-    if (history) return Response.json({ generation: 'a', sourcePv: 0, events, hasOlder: false, oldestKey: historyCursor(events[0]!) });
+    if (history) return Response.json({ generation: 'a', sourcePv: 0, events, hasOlder: false, live: null, oldestKey: historyCursor(events[0]!) });
     return viewUp ? Response.json(viewsOf(value)[0])
       : Response.json({ error: { code: 'unavailable', retry: 'later', message: 'Synthetic view unavailable' } }, { status: 503 });
   });
@@ -44,7 +44,7 @@ test('a held view whose new read fails stays, with its History, and says the fai
   const events = historyFixture([{ id: 'review-known', kind: 'report', title: 'Known review history', summary: 'Known report body' }]);
   let viewUp = true;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
-    if (String(url).includes('task/history?')) return Response.json({ generation: 'a', sourcePv: 0, events, hasOlder: false, oldestKey: historyCursor(events[0]!) });
+    if (String(url).includes('task/history?')) return Response.json({ generation: 'a', sourcePv: 0, events, hasOlder: false, live: null, oldestKey: historyCursor(events[0]!) });
     return viewUp ? Response.json(viewsOf(value)[0])
       : Response.json({ error: { code: 'unavailable', retry: 'later', message: 'Synthetic view unavailable' } }, { status: 503 });
   });
