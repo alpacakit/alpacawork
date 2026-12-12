@@ -239,8 +239,8 @@ test('CLI instructions return a submitted result for revision once, while questi
     if (variant === 'question') {
       questionFact(other.root, other.task.id, 'closed-question');
       questionFact(other.root, other.task.id, 'withdraw-question', { closes: 'closed-question' });
-      await new TaskRequestService(other.root).request({ task: other.task.id, opId: requestId,
-        answers: 'closed-question', body: 'A later answer' }, human, human);
+      await new TaskRequestService(other.root).answer({ task: other.task.id, opId: requestId,
+        question: 'closed-question', body: 'A later answer' }, human, human);
     } else await new RequestService(other.root).request({ taskId: other.task.id,
       targetPlacementId: target.id, requestId, expectedTaskHash: (await new ControlTaskStore(other.root).get(other.task.id)).hash,
       expectedPlacementRevision: target.revision, mode: 'new', body: 'More work' }, variant === 'placement'
