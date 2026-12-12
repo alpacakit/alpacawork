@@ -173,7 +173,7 @@ function ViewButtons() {
   ];
 
   return (
-    <div data-inbox-views className="flex flex-none items-center">
+    <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
       {items.map((item) => {
         const name = t(`inbox.view.${item.id}`);
         const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;

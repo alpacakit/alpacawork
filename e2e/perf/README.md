@@ -215,7 +215,7 @@ produces a picture identical, pixel for pixel, to a copy of the whole.
 ## List updates and motion
 
 `list-motion.ts` measures, on a small isolated list, title updates, row additions, moving to hold,
-zooming the time range, edge notes returning, the 390-width bar retreating/returning and pull-refresh, and tree open/close (observation only).
+pull-refresh at 390px, and tree open/close (observation only).
 The defaults are 1440×900 and touch-configured 390×900, 3 times each. 390 is desktop Chromium, not a physical device.
 
 Put the same `list-motion.ts` and `list-motion-probe.ts` in the pre-change version too, build each, then run before → after in series.

@@ -1,6 +1,5 @@
 {
   "appBar": {
-    "menu": "Menú",
     "settings": "Configuración",
     "settingsUpdate": {
       "attention": "Configuración (la actualización requiere atención)",
@@ -18,19 +17,15 @@
     "withCounts": "({{counts}}) {{page}}"
   },
   "face": {
-    "analysis": "Análisis",
-    "automations": "Automatizaciones",
     "automationsAttention_one": "{{count}} automatización requiere atención",
     "automationsAttention_many": "{{count}} automatizaciones requieren atención",
     "automationsAttention_other": "{{count}} automatizaciones requieren atención",
-    "label": "Pantalla",
-    "use": "Usar"
+    "label": "Pantalla"
   },
   "gathered": {
     "markAllRead": "Marcar todo como leído"
   },
   "howItWorks": {
-    "button": "Cómo funciona",
     "child": "El responsable de una subtarea entrega su resultado al responsable de la tarea superior, no a ti.",
     "coordinator": "La IA con la que chateas. Convierte lo que pides en tareas y se las pasa a un responsable.",
     "hide": "Ocultar este botón",

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon } from "@/components/ui/icon";
-import { BarRoom } from "@/features/chrome/Bar";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
@@ -73,8 +72,8 @@ export function AnalysisView({ place, mode, canDock, windowHost, windowOverlay }
   // The page scrolls as the list does (ListScroll), its scrollbar beside the charts, not over them. It scrolls down
   // only: everything on it fits its width (the calendar scrolls sideways on its own), and what reaches a little past its
   // edges unseen (the tabs' wider press area at its right) must not let it slide sideways.
-  return <><ListScroll ref={setRoot} room className="overflow-x-hidden overflow-y-auto">
-    <div className="pb-12"><BarRoom />
+  return <><ListScroll ref={setRoot} className="overflow-x-hidden overflow-y-auto">
+    <div className="pb-12">
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 pb-8">
       <Seg label={t("look.label")} value={place.look} onChange={look => { useChoices.getState().choose({ all: false }); show({ look }); }}
         items={[["tasks", t("look.tasks")], ["usage", t("look.usage")]]} />

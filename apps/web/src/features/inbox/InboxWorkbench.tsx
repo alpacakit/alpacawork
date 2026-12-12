@@ -1,7 +1,6 @@
 import { useWorkspaceWritable } from "@/data/queries";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { BarRoom } from "@/features/chrome/Bar";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -115,7 +114,6 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
         className="flex h-dvh overflow-hidden"
       >
         {before}
-        <BarRoom />
         {progress}
 
         {ready && <TenantRail />}

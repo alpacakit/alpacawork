@@ -9,10 +9,9 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
  * end as more is written, and the conversation opens on the input's far side (by the foot it opens over the input, by
  * the top under it), so opening it never moves the input. What is kept is that (`Frame`): how far from that side and
  * that end the input stands, how wide both are, and how tall the conversation is. What is drawn is that held inside the
- * working room as it is now (`placeFrame`): the window left of the panel at its right edge (`besidePanel`), less the app's bar and the
- * conversation's entrance over the input, less the keyboard at the foot (the visual viewport). The bar and the entrance
- * are the input's to keep clear: the conversation open over the input reaches the window's top (`reach`), over the
- * bar (a window the hand made that tall) and over the entrance (hidden while it is open). Holding it in never changes what is kept,
+ * working room as it is now (`placeFrame`): the window left of the panel at its right edge (`besidePanel`), less the
+ * conversation's entrance over the input, less the keyboard at the foot (the visual viewport). The entrance
+ * is the input's to keep clear: the conversation open over the input reaches the window's top (`reach`), over the entrance (hidden while it is open). Holding it in never changes what is kept,
  * so a window made smaller and large again, or the keyboard up and down, puts it back where it was. A panel at the right
  * put away is the one change that does: the frame stays where it was drawn beside it (stayingWhereDrawn). Only where the room has not the conversation's height on the far side is the whole drawn nearer its
  * end's opposite, and the conversation as tall as what is left.
@@ -32,7 +31,7 @@ export type Edge = "top" | "bottom";
 export type Frame = { side: "left" | "center" | "right"; x: number; edge: Edge; y: number; width: number; height: number | null };
 /**
  * The working room, in the window's coordinates: what the coordinator may cover (`top`, where the input may stand, under
- * the bar and the entrance; `reach`, the highest the conversation open over it goes); and `widest`, the most it is
+ * the entrance; `reach`, the highest the conversation open over it goes); and `widest`, the most it is
  * across: the reading column at its widest (reading-column.ts) with its surface's edges.
  */
 export type Room = { left: number; right: number; top: number; reach: number; bottom: number; widest: number };
@@ -48,10 +47,10 @@ export type Pull = { side: "left" | "right"; wanted: number };
  */
 export const EDGE = 12;
 /**
- * How far under the window's top the input and its entrance stand, under the bar too: on a computer the window's margin
- * (EDGE, as the reader's); a phone's sheet keeps its own 8px under the bar.
+ * How far under the window's top the input and its entrance stand, on a computer the window's margin
+ * (EDGE, as the reader's); a phone's sheet keeps its own 8px at the top.
  */
-export const ceilingOf = (narrow: boolean, bar: number) => (narrow ? 8 : EDGE) + bar;
+export const ceilingOf = (narrow: boolean) => narrow ? 8 : EDGE;
 /** Put down nearer a side or an end than this, it goes to where it stands from there (SIDE, FIRST.y). */
 export const SNAP = 28;
 /**
@@ -145,7 +144,7 @@ export const keptFrame = deviceValue<Frame | null>("alpacawork.coordinatorFrame"
 export const smallerFrame = deviceValue<Frame | null>("alpacawork.coordinatorFrameSmaller", frameCodec, null);
 
 const clamp = (value: number, least: number, most: number) => Math.max(least, Math.min(value, most));
-/** The room's sides less EDGE, and its foot; its top is already clear (the bar and the conversation's entrance keep their own room). */
+/** The room's sides less EDGE, and its foot; its top is already clear (the conversation's entrance keeps its own room). */
 const inner = (room: Room) => ({ left: room.left + EDGE, right: room.right - EDGE, top: room.top, bottom: room.bottom - EDGE });
 /** The most it is across in `room`: its widest, or the room less its EDGE where that is narrower. */
 const across = (room: Room) => Math.min(room.widest, room.right - room.left - 2 * EDGE);

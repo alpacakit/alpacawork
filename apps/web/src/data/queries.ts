@@ -45,14 +45,6 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
 export const ReaderStatusPeopleContext = createContext<PeopleIndex | null>(null);
-/** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
-export function usePeople(): PeopleIndex {
-  const select = useMemo(() => {
-    let prior: PeopleIndex | undefined;
-    return (data: WorkspaceData) => prior = prior && samePeopleApartFromWork(prior, data.people) ? prior : data.people;
-  }, []);
-  return useWorkspaceSelector(select);
-}
 export const useShelved = () => useWorkspaceSelector((data) => data.shelved);
 /**
  * Whether the workspace takes writes, as its last index says: none before the first, nor while it is read-only. A

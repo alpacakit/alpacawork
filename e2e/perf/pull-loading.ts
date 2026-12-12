@@ -52,8 +52,7 @@ const liveRuntime=runtime;
   const begin=Date.now();segment=name;await work();const b=await metrics();const end=Date.now();
   const p=await page.evaluate(()=>({motion:window.listMotion,pull:(window as any).pullProbe,io:(window as any).pullIO,phase:document.querySelector('[data-pull-mark]')!.getAttribute('data-phase')}));
   // A single animation/style snapshot after the metrics interval; never read geometry once per frame.
-  const glyph=await page.locator('[data-pull-mark]').evaluate(el=>{const turn=el.querySelector('[style*=rotate]')!,arc=el.querySelector('circle')!;return{rotate:getComputedStyle(turn).rotate,dashoffset:getComputedStyle(arc).strokeDashoffset,opacity:getComputedStyle(el).opacity,phase:el.getAttribute('data-phase'),selectCount:document.querySelectorAll('[data-inbox-task-list]').length};});
-  assert.equal(glyph.selectCount,args.withoutSelect?0:1);
+  const glyph=await page.locator('[data-pull-mark]').evaluate(el=>{const turn=el.querySelector('[style*=rotate]')!,arc=el.querySelector('circle')!;return{rotate:getComputedStyle(turn).rotate,dashoffset:getComputedStyle(arc).strokeDashoffset,opacity:getComputedStyle(el).opacity,phase:el.getAttribute('data-phase')};});
   const animations=await page.locator('[data-pull-mark]').evaluate(el=>el.getAnimations({subtree:true}).map(a=>({name:a instanceof CSSAnimation?a.animationName:a instanceof CSSTransition?a.transitionProperty:a.id,props:a.effect instanceof KeyframeEffect?[...new Set(a.effect.getKeyframes().flatMap(k=>Object.keys(k).filter(p=>!['offset','computedOffset','easing','composite'].includes(p))))]:[]})));
   segment='between';
   const delta=(key:string)=>b[key]!-a[key]!;const frame=p.motion.frames;

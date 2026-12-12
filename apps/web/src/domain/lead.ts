@@ -51,8 +51,7 @@ export function failureCause(task: Task, people: PeopleIndex): ErrorCause | null
 
 /**
  * The question the server lists on a task's row (its oldest open one), said as the user's only while the ball says a
- * question is asked of them (held or not): one asked of the parent (Consulting parent) is counted on the request's row and shown
- * in the time view, never said as the user's question.
+ * question is asked of them (held or not): one asked of the parent (Consulting parent) is counted on the request's row, never said as the user's question.
  */
 export const askedOfUser = (task: Task) => userTurn(task.ball)?.reason === "question" ? task.question || null : null;
 

@@ -314,8 +314,8 @@ function indexTask(index: ProjectedIndexDTO, id: string | undefined) {
   return rows.get(id);
 }
 /**
- * The resources a read's freshness is measured on: their kind and keys in the index's `requiredPv`. A row's time strip
- * is its row's entry; the axis is made from its rows, so it has theirs. Reads outside the projection (index, person,
+ * The resources a read's freshness is measured on: their kind and keys in the index's `requiredPv`.
+ * Reads outside the projection (index, person,
  * coordinator, shelf) have none.
  */
 export function projectionResource(key: QueryKey): { kind: ProjectionResourceKind; ids: string[] } | undefined {

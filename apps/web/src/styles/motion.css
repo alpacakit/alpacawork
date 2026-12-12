@@ -28,8 +28,6 @@
            ease-unfold  a disclosure's height, both ways: moving from its first frame, so a press is answered at once,
                         then settling; as long as the way it goes, base to slow (components/ui/disclosure.tsx)
            ease-pop     a small overshoot, only for something landing (a new time mark, a copy's ✓, the all-answered ring)
-   Aside   stepping aside for reading: the bar over the list and its frozen heads slide away over
-           --motion-base in-out and come back over --motion-base out (state/bar.ts `barVars`)
    Answer choice: on a computer, one card becomes its input chip along a gently raised cubic arc,
            cubic-bezier(0.3,0,0.2,1), slow ×1.6–2.2 by distance; a turn carries its current velocity into the new leg.
            Card words fade over 0–13% of the way; chip words appear over 14–35%. Other chips slide over base.
@@ -118,8 +116,6 @@
   --animate-grow: motion-grow var(--motion-base) var(--ease-out) both;
   /* The phone's sheet: up from the screen's foot. */
   --animate-sheet: motion-sheet var(--motion-slow) var(--ease-out) both;
-  /* The folded bar's menu: in from the screen's start edge. */
-  --animate-drawer: motion-drawer var(--motion-base) var(--ease-out) both;
   /* Something still at work that turns (the pull's ring while it refreshes); still under reduced motion. */
   --animate-spin: motion-spin 0.8s linear infinite;
   /* Something still at work: it pulses. */
@@ -139,7 +135,6 @@
   /* The analysis's window: comes in from the side it stands on, as the reader does. Backwards only: still moved once
      in, it would hold its edge, fixed outside it (docked-window.tsx), as its own child and clip it away. */
   --animate-side: motion-side var(--motion-slow) var(--ease-out) backwards;
-  @keyframes motion-drawer { from { opacity: 0; translate: calc(-1 * var(--motion-shift-far)) 0; } }
   @keyframes motion-side { from { opacity: 0; translate: var(--motion-shift-far) 0; } }
   /* The time left before a share card's post opens: a bar running down to nothing at an even pace (its length is set
      where it is used). */

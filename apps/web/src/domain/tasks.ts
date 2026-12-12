@@ -2,7 +2,6 @@ import { currentTransition } from "@alpacawork/contract/control";
 import { byTaskNumber } from "@alpacawork/contract/moved";
 import { childWorkProgress, parseTaskId } from "@alpacawork/contract";
 import type { Task, TaskState } from "@/data/types";
-import type { TimelineLog } from "./history";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 
 /**
@@ -112,7 +111,7 @@ export function pathTo(id: string, index: TaskIndex): Task[] {
   return list.reverse();
 }
 
-type TimedTask = { state: Task["state"]; stateLog: TimelineLog[] };
+type TimedTask = Pick<Task, "state" | "stateLog">;
 
 export const stateSince = (task: TimedTask): string | null => {
   const transition = currentTransition(task);

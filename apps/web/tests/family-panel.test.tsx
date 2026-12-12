@@ -6,7 +6,6 @@ import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-lib
 import { startI18n,i18n } from "@alpacawork/i18n";
 import { Reader,readerBox } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
-import { useBar } from "../src/state/bar";
 import { useDialogStore } from "../src/state/dialog-store";
 import { indexTasks } from "../src/domain/tasks";
 import type { Task } from "../src/data/types";
@@ -25,7 +24,7 @@ beforeEach(() => {
   useReaderPanel.setState({ kind: null, entries: {}, slot: null });
   forgetPanelPositions();
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useBar.setState({ hidden: false, height: 0 }); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 /**
  * The page has no layout here: the reader is given a place on the screen. By default the window beside the list on a
@@ -251,9 +250,6 @@ test("the reader as the whole screen: the panel stands in its margin, left of th
   const surface = document.querySelector<HTMLElement>("[data-family-surface]")!;
   expect(surface.getAttribute("data-family-surface")).toBe("beside");
   expect([surface.style.left, surface.style.top, surface.style.width, surface.style.maxHeight]).toEqual(["12px", "124px", "312px", "764px"]);
-  // The list's bar, under the reader here, does not push it down however tall a notice makes it.
-  act(() => { useBar.setState({ height: 200 }); });
-  expect(document.querySelector<HTMLElement>("[data-family-surface]")!.style.top).toBe("124px");
 });
 
 test("with no room beside the reader, the panel stands under the entry inside the reader and pushes the reading down", async () => {

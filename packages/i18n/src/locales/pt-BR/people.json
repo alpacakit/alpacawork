@@ -90,7 +90,6 @@
   },
   "finish": {
     "after": "Após {{time}}",
-    "bandOver": "{{length}} de atraso",
     "done": "Concluída {{time}}",
     "end": "Relatório previsto {{time}}",
     "long": {

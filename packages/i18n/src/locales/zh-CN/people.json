@@ -78,7 +78,6 @@
   },
   "finish": {
     "after": "{{time}} 之后",
-    "bandOver": "已超时 {{length}}",
     "done": "{{time}} 完成",
     "end": "预计 {{time}} 报告",
     "long": {

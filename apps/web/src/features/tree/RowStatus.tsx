@@ -194,7 +194,7 @@ export function StatusNotes({ task, className }: { task: Task; className?: strin
 /**
  * When a task at work is expected to report, in a phone row's quiet line before its one time, as short as a time can be
  * said after a flag: "14:30" (by about then), "14:30+" (not before), "14:30 over" in ink once it has passed, or "?" while
- * the estimate waits for an update; nothing on an Awaiting review row (saysRuns, as the time view's band) or with no time.
+ * the estimate waits for an update; nothing on an Awaiting review row (saysRuns) or with no time.
  * Its press says it in the reader's words. The facts are the reader's and the band's (finishFactsFor), so a past estimate is
  * never said as ahead.
  */

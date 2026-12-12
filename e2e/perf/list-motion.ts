@@ -50,14 +50,9 @@ try { for(const width of args.widths.split(',').map(Number)) {
    await page.locator('[data-row="'+made.task.id+'"] [data-row-label]').waitFor();
   });
   await run('move-'+round,800,async()=>{await post('commands/task/report',{opId:crypto.randomUUID(),task:arrived.task.id,state:'held',title:'Hold the arriving task',description:'List motion probe',expectedTaskHash:arrived.task.hash});await page.locator('[data-row="'+arrived.task.id+'"]').waitFor();});
-  await list.focus();await page.keyboard.press('n');await page.waitForTimeout(600);
-  await run('edge-'+round,1000,async()=>{const moved=await list.evaluate(el=>{const before=el.scrollLeft;el.scrollLeft=Math.max(0,before-250);return before-el.scrollLeft});assert.ok(moved>50,'axis pans');});
   if(width<700){
    await openFolds(page);await page.waitForTimeout(400);
    await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
-   await run('bar-hide-'+round,600,async()=>{await list.evaluate(el=>{el.scrollTop=200});await page.waitForTimeout(60);await list.evaluate(el=>{el.scrollTop=400});});
-   assert.equal(await page.locator('[data-bar]').getAttribute('data-bar'),'hidden');
-   await run('bar-show-'+round,600,async()=>{await list.evaluate(el=>{el.scrollTop=250});});
    await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
    const cdp=await context.newCDPSession(page);
    await run('pull-'+round,1600,async()=>{

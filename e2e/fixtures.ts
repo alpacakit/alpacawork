@@ -138,7 +138,12 @@ export async function open(page: Page, runtime: Runtime, search = "") {
   await page.goto(`${runtime.origin}/${search}`);
   expect((await feed).status()).toBe(200);
   // The sample's only project names the list.
-  if (!params.get('q')?.trim()) await expect(page.locator('h1').filter({ hasText: SAMPLE_PROJECT.title })).toBeVisible();
+  if (!params.get('q')?.trim()) {
+    const title = page.locator('h1').filter({ hasText: SAMPLE_PROJECT.title });
+    // The phone reader covers the list and its heading.
+    await expect(title).toBeAttached();
+    if (!params.has('task') || !await page.locator('[data-reader-mode=sheet]').count()) await expect(title).toBeVisible();
+  }
   await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-inbox-task-list]')).toBeAttached();
   await expect(page.locator("[data-workspace-notice]")).toHaveCount(0);
   await expect(page.locator('[data-progress-line="offline"]')).toHaveCount(0);
