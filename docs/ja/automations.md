@@ -1,6 +1,6 @@
 # 自動化
 
-自動化は、時刻やタスクの変化、外部からの呼び出しをきっかけに動く TypeScript プログラム（`main.ts`）です。画面の入力欄で作りたい自動化を頼むと、[コーディネーター](reference.md#役の名前)がコードを作成します。このページでは、画面でコードを読むときや自分で書くときに必要な、プログラムの構造、トリガーとイベントの中身、プレビューとテスト実行の違い、制限、操作の詳細をまとめます。
+自動化は、時刻やタスクの変化、外部からの呼び出しをきっかけに動く TypeScript プログラム（`main.ts`）です。画面の入力欄で作りたい自動化を頼むと、コーディネーター（窓口の AI）がコードを作成します。このページでは、画面でコードを読むときや自分で書くときに必要な、登録の手順、プログラムの構造、トリガーとイベントの中身、プレビューとテスト実行の違い、制限、操作の詳細をまとめます。
 
 型定義ファイル（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と6つの例は、次のコマンドで指定したディレクトリへ書き出せます。
 
@@ -8,7 +8,26 @@
 alpacawork automation types --dir <ディレクトリ>
 ```
 
-書き出される6つの例は、`ci-failure`（外部呼び出しで CI 失敗の調査を依頼）、`review-notes`（差し戻し時に記録タスクへ追記）、`run-failure`（責任者の実行失敗を記録）、`slack-completion`（完了時に Slack へ送信）、`user-instruction`（直接指示の記録）、`waiting-digest`（毎朝の確認待ち一覧）です。自分で書いた `main.ts` は `alpacawork automation new`（新規の下書き保存）や `alpacawork automation save`（新しい版の保存）で登録し、`alpacawork automation preview` と `alpacawork automation try` で動作確認できます。外部の送信先は、自動化の画面または `alpacawork automation destination set` でプロジェクトごとに設定します。
+書き出される6つの例は次のとおりです。
+
+- `ci-failure`: 外部呼び出しで CI 失敗の調査を依頼
+- `review-notes`: 差し戻し時に記録タスクへ追記
+- `run-failure`: 責任者の実行失敗を記録
+- `slack-completion`: 完了時に Slack へ送信
+- `user-instruction`: 直接指示の記録
+- `waiting-digest`: 毎朝の確認待ち一覧
+
+## 書いてから有効にするまで
+
+自動化は、保存しただけでは動きません（この状態を「下書き」と呼びます）。保存のたびに新しい「版」が積まれ、有効にすると最新の版が動き始めます。
+
+1. `alpacawork automation types --dir <ディレクトリ>` で型定義と例を書き出し、同じフォルダに `main.ts` を書く。
+2. 外部へ送信する自動化なら、自動化の画面または `alpacawork automation destination set --under <プロジェクト ID> --name <送信先名> --url <HTTPS URL>` でプロジェクトごとに送信先を設定する（`--url` を使うコマンドはあなた本人のみ実行可能。認証ヘッダーは `--header`、署名キーは `--signing-key`）。
+3. `alpacawork automation new --name <名前> --dir <ディレクトリ>` で下書きとして新規保存する。`--under <プロジェクト ID>` を付けるとそのプロジェクト向けの自動化になり、省略するとワークスペース全体の自動化になる。戻り値に自動化 ID と現在の `hash` が返る。
+4. `alpacawork automation preview --automation <自動化 ID> --run` でプレビューを実行する。`--run` を付けると `run` 関数まで確認でき、テスト実行用の `preview.hash` が返る。イベントは `--event <ref>`（直近の候補）か `--event-file <パス>`（JSON ファイル）で指定する。省略すると定期実行は次回予定時刻で動き、それ以外は直近の候補が `events` に返る。保存前のフォルダを試すときは `--automation` の代わりに `--dir <ディレクトリ>`（必要なら `--under`）を渡す。
+5. `alpacawork automation try --automation <自動化 ID> --preview-hash <プレビューの hash>` でテスト実行する（あなた本人のみ実行可能）。`--event` または `--event-file` を省略するとプレビュー時と同じイベントを使う。
+6. `alpacawork automation enable --automation <自動化 ID> --expected-hash <現在の hash>` で有効にする（あなた本人のみ実行可能）。自動の AI レビューに指摘がある場合は `--acknowledge-review` を付ける。
+7. コードを直したときは `alpacawork automation save --automation <自動化 ID> --expected-hash <現在の hash> --dir <ディレクトリ>` で新しい版として保存する。現在の `hash` は `alpacawork automation get --automation <自動化 ID>` で取得する。稼働中の自動化では、新しい版を有効にするまで前の版が動き続ける。
 
 ## 最小の例
 
@@ -46,25 +65,27 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 通常実行は次の順で進みます。
 
 1. `config.on` のトリガーと絞り込み条件（`where`）に一致するイベントが起きる。
-2. 1日の回数上限や実行間隔などの条件を確認する。条件に掛かるとスキップされる。
+2. 1日の回数上限や、`limits.cooldownMinutes`（実行間隔）・`limits.waitForPrevious`（前回依頼したタスクの完了待ち）などの条件を確認する。条件に掛かるとスキップされる。
 3. `trigger` 関数がある場合、60秒以内で呼ばれる。戻り値の `run` フィールドが `false` ならスキップで終わる。
-4. `run` 関数の開始直前に、上限や待機条件をもう一度確認する。条件に掛かるとスキップされる。
+4. `run` 関数の開始直前に、上限や実行間隔・前回タスクの完了待ちをもう一度確認する。条件に掛かるとスキップされる。
 5. `limits.timeoutMinutes` 以内で `run` 関数が呼ばれる。
 
 ### `trigger` と `run` の引数
 
-`trigger` 関数と `run` 関数は、第1引数に `event`、第2引数に `context` を受け取ります。通常は `TriggerHandler<typeof config>`・`RunHandler<typeof config>` で型を付けます（同期関数と `async` 関数のどちらも書けます）。関数宣言で書く場合は `EventFor<typeof config>`・`TriggerContext<typeof config>`・`RunContext<typeof config>` を使います。`typeof config` を渡すと、`event` の型や宣言済みの AI 名・送信先名が型検査で絞り込まれます。使わない引数は省略でき、`context` だけ使うときは第1引数を `_event` とします。
+`trigger` 関数と `run` 関数は、第1引数に `event`、第2引数に `context` を受け取ります。通常は `TriggerHandler<typeof config>`・`RunHandler<typeof config>` で型を付けます（同期関数と `async` 関数のどちらも書けます）。
 
-第1引数 `event` には `config.on.event` に対応するイベント（`EventFor<typeof config>`、中身は[トリガーの一覧](#トリガーの一覧)）が渡ります。第2引数 `context` には操作メソッドと実行時の情報が入り、`trigger` 関数では読み取り操作と AI 判定だけ（`TriggerContext`）、書き込み・外部送信・`triggerData` は `run` 関数でのみ使えます（`RunContext`）。
+関数宣言で書く場合は `EventFor<typeof config>`・`TriggerContext<typeof config>`・`RunContext<typeof config>` を使います。`typeof config` を渡すと、`event` の型や宣言済みの AI 名・送信先名が型検査で絞り込まれます。使わない引数は省略でき、`context` だけ使うときは第1引数を `_event` とします。
+
+第1引数 `event` には `config.on.event` に対応するイベント（中身は[トリガーの一覧](#トリガーの一覧)）が渡ります。第2引数 `context` には操作メソッドと実行時の情報が入り、`trigger` 関数では読み取り操作と AI 判定だけ（`TriggerContext`）、書き込み・外部送信・`triggerData` は `run` 関数でのみ使えます（`RunContext`）。
 
 | プロパティ | `trigger`（`TriggerContext`） | `run`（`RunContext`） | 内容 |
 | --- | --- | --- | --- |
 | `z` | あり | あり | `context.ai.ask` の応答スキーマを作る Zod（`z`） |
-| `tasks.get` | あり | あり | 対象範囲内のタスク1件と最新の履歴・使われたスキルを読む |
-| `tasks.list` | あり | あり | 対象範囲内のアーカイブされていないタスクを新しい順で読む |
+| `tasks.get` | あり | あり | [対象範囲](#対象範囲)内のタスク1件と最新の履歴・使われたスキルを読む |
+| `tasks.list` | あり | あり | [対象範囲](#対象範囲)内のアーカイブされていないタスクを新しい順で読む |
 | `tasks.create` | なし | あり | 対象プロジェクトにタスクを作る |
 | `tasks.comment` | なし | あり | トリガー元のタスク、またはこの自動化が作ったタスクにコメントを書く |
-| `ai.ask` | あり | あり | 宣言した Claude AI にツールなしで1回問い合わせる |
+| `ai.ask` | あり | あり | 宣言した Claude エージェントにツールなしで1回問い合わせる |
 | `destinations.get` | あり | あり | 宣言した送信先へ HTTP GET を行う |
 | `destinations.send` | なし | あり | 宣言した送信先へ JSON データを送る |
 | `automation.disable` | なし | あり | この自動化を無効化し、現在の実行を止める |
@@ -80,12 +101,14 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `trigger`（`TriggerResult`） | `reason` | `string` | 必須 | 判定の理由（1行、300文字まで）。実行履歴に表示 |
 | `trigger`（`TriggerResult`） | `data` | `Json` | 省略可 | `run` 関数へ `context.triggerData` として渡す JSON（16 KiB まで、省略時は `null`） |
 | `run`（`RunResult`） | `summary` | `string` | 必須 | 実行結果の要約（1行、300文字まで）。実行履歴に表示 |
-| `run`（`RunResult`） | `report` | `string` | 省略可 | 詳細な報告本文（16,384 UTF-8 バイトまで、省略時は記録しない） |
+| `run`（`RunResult`） | `report` | `string` | 省略可 | 詳細な報告本文（16 KiB まで、省略時は記録しない） |
 | `run`（`RunResult`） | `notify` | `boolean` | 省略可 | 通常実行で `true` を返すと完了時にあなたへ通知（既定 `false`、プレビュー・テスト実行では無視） |
+
+`trigger` 関数と `run` 関数が表に合う値を返せば成功になります。捕捉されない例外（コードで `throw` したエラーを含む）が起きたとき、制限時間を過ぎたとき、または戻り値の形が合わないときは失敗になります（上限到達の `code: "limit"` を捕捉しなかった場合はスキップまたは停止になり、失敗には数えません）。たとえば `destinations.send` の 4xx 応答を失敗として扱いたいときは、自分で `throw` します。
 
 ## プレビューとテスト実行
 
-動作確認には、予定だけを確かめる「プレビュー」と、選んだイベントで実際に動かす「テスト実行」の2段階があります。画面では「テスト実行」ダイアログでイベントを選ぶと最初にプレビューが走り、「実行予定の処理」を確認したあと「実行する」を押すとテスト実行が始まります。CLI では `alpacawork automation preview`（`--run` で `run` 関数まで確認）と `alpacawork automation try` に対応します。
+動作確認には、予定だけを確かめる「プレビュー」と、選んだイベントで実際に動かす「テスト実行」の2段階があります。画面の「テスト実行」でイベントを選ぶと最初にプレビューが走り、「実行予定の処理」を確認したあと「実行する」を押すとテスト実行が始まります。CLI での手順は[書いてから有効にするまで](#書いてから有効にするまで)を参照してください。
 
 | 段階 | `context.preview` | `event.manual` | 読み取りと `ai.ask` | 書き込みと外部送信 | 上限の扱い |
 | --- | --- | --- | --- | --- | --- |
@@ -100,25 +123,36 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | 画面での呼び名 | `config.on.event` | いつ起きるか | `where` で絞り込める項目 |
 | --- | --- | --- | --- |
 | 定期実行 | `schedule` | cron で指定した時刻になったとき | `cron` |
-| 状態変更 | `task.state_changed` | タスクの基本状態が変わったとき | `from`, `to`, `userRequestedOnly`, `skills`, `includeAutomated` |
+| 状態変更 | `task.state_changed` | タスクの基本状態（保留を別にした状態）が変わったとき | `from`, `to`, `userRequestedOnly`, `skills`, `includeAutomated` |
 | 指示・質問 | `task.message` | あなた・コーディネーター・AI がタスクにメッセージを送ったとき | `by`, `type`, `role`, `contains`, `includeAutomated` |
 | AI の実行 | `run.state_changed` | タスクの AI 実行（Run）が始まった・終わったとき | `to`, `role`, `includeAutomated` |
 | 外部呼び出し | `signal` | CLI または外部から呼び出す専用 URL（受信 URL）から届いたとき | なし（`where` は省略） |
 
 ### 共通のルールと型
 
-タスクの役割（あなた・コーディネーター・責任者・メンバー）や基本状態・保留の意味は[言葉とコマンドの一覧](reference.md#役の名前)を参照してください。
+この文書で使う役割は、あなた（画面を使う人）、コーディネーター（窓口の AI）、責任者（1つのタスクを受け持つ AI）、メンバー（責任者が手伝いに呼ぶ AI）です。タスクの状態と保留の意味は[言葉とコマンドの一覧](reference.md#タスクの状態)も参照してください。
 
 | 項目 | 内容 |
 | --- | --- |
 | 時刻の形式 | イベントや操作の時刻（`at`, `scheduledAt`, `firstAt`, `lastAt`, `startedAt`, `endedAt`）はすべて ISO 8601 の UTC 文字列（例: `2026-12-13T00:00:00.000Z`） |
-| イベント識別子（`ref`） | 各イベントを識別する ID。履歴の記録 ID、予定時刻、最初の呼び出しの UUID などトリガーごとの値が入る |
-| タスクの基本状態（`TaskState`） | `todo`（未着手）・`doing`（作業中）・`error`（エラー）・`waiting`（確認待ち／レビュー待ち）・`done`（完了）・`stopped`（中止）の6種類。[保留](reference.md#タスクの状態)（`held`）は別管理で `TaskState` には含まれない |
+| サイズの表記 | `KiB` はすべて UTF-8 のバイト数（1 KiB = 1,024 バイト） |
+| イベント識別子（`ref`） | 各イベントを識別する ID。履歴 ID、予定時刻、最初の呼び出しの UUID などトリガーごとの値が入る |
 | 作成元情報（`AutomationOrigin`） | 自動化が作成したタスクに付く `{ automationId, name, runNumber }`（自動化 ID・作成時の名前・実行番号）。通常のタスクは `null` |
-| 自動化の連鎖防止（`includeAutomated`） | タスク系の3トリガーは既定で、自動化が作成したタスクや自動化による操作を対象外にする（`false`）。`true` にすると同じ自動化でタスクを作成できない（`limits.tasksPerRun` は `0` または省略） |
+| 自動化の連鎖防止（`includeAutomated`） | タスク系の3トリガーは既定で、自動化が作成したタスクや自動化による操作を対象外にする（`false`）。`true` にすると同じ自動化でタスクを作成できない（[制限と安全の仕組み](#制限と安全の仕組み)） |
 | JSON 値（`Json`） | `string`・`number`・`boolean`・`null`・`Json[]`・`{ [key: string]: Json }` のいずれか |
 
-タスク系の3トリガーでは、`event.task` に共通の形（`EventTask`）が入ります。`title` はイベントを読んだ時点のタスク名、`state` は履歴から取れないときは現在の基本状態です。
+タスクの基本状態（`TaskState`）は次の6種類です。画面の一覧では `done` と `stopped` がどちらも「完了」に入りますが、`TaskState` では別なので `to: "done"` は中止したタスクでは動きません。保留（`held`）は基本状態とは別に管理され、`TaskState` には含まれません。
+
+| 値 | 意味 | 画面での表示 |
+| --- | --- | --- |
+| `todo` | まだ始まっていない | 未着手 |
+| `doing` | 作業中、または別の返事を待っている | 作業中（動いている AI が無く返事待ちのときは「待機中」、あなたへの質問があるときは「確認待ち」） |
+| `waiting` | あなたの確認やレビューを待っている | 確認待ち（報告の確認は「レビュー待ち」） |
+| `error` | 実行が止まっている | エラー（一覧では「対応待ち」） |
+| `done` | 完了した（中止は含まない） | 完了 |
+| `stopped` | 中止した | 中止（一覧では「完了」に含まれる） |
+
+タスク系の3トリガーでは、`event.task` に共通の形（`EventTask`）が入ります。
 
 | フィールド | 型 | 内容 |
 | --- | --- | --- |
@@ -155,7 +189,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `from` | `TaskState \| TaskState[]` | 省略可 | すべての状態 | 変更前の状態（単一または重複なしの配列） |
 | `to` | `TaskState \| TaskState[]` | 必須 | — | 変更後の状態。`from` から起こり得る遷移が1つも無い指定（例: `to: "todo"`、同じ状態どうし、`from: "stopped", to: "done"`）は保存時に断られる |
 | `userRequestedOnly` | `boolean` | 省略可 | `false` | `true` のとき、あなたが直接依頼したタスクだけを対象にする |
-| `skills` | `string[]` | 省略可 | 絞り込まない | タスクで使われたスキル名の配列（重複なし）。いずれか1つ以上を使ったタスクに一致（集計待ちは最大60秒） |
+| `skills` | `string[]` | 省略可 | 絞り込まない | タスクで使われたスキル（AI に手順やツールの使い方を渡す設定）の名前配列（重複なし）。いずれか1つ以上を使ったタスクに一致し、タスクの AI 実行後に集計が終わるまで最大60秒待つ |
 | `includeAutomated` | `boolean` | 省略可 | `false` | `true` のとき、自動化が作成したタスクや自動化による状態変更も含める |
 
 `event` の中身（`TaskStateChangedEvent`）:
@@ -163,19 +197,19 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | フィールド | 型 | 内容 |
 | --- | --- | --- |
 | `kind` | `"task.state_changed"` | イベントの種類 |
-| `ref` | `string` | 状態変更を記録した履歴の記録 ID |
+| `ref` | `string` | 状態変更の履歴 ID |
 | `at` | `string` | 状態変更が記録された時刻 |
 | `manual` | `boolean` | プレビュー・テスト実行なら `true` |
 | `task` | `EventTask` | 対象タスクの情報 |
-| `title` | `string` | 履歴の記録のタイトル（無い場合はタスクのタイトル） |
-| `description` | `string` | 履歴の記録の本文（65,536 UTF-8 バイトで切り詰め） |
-| `descriptionTruncated` | `boolean` | `description` が 65,536 UTF-8 バイトで切り詰められたなら `true` |
+| `title` | `string` | 履歴のタイトル（無い場合はタスクのタイトル） |
+| `description` | `string` | 履歴の本文（64 KiB で切り詰め） |
+| `descriptionTruncated` | `boolean` | `description` が 64 KiB で切り詰められたなら `true` |
 | `from` | `TaskState` | 変更前の基本状態 |
 | `to` | `TaskState` | 変更後の基本状態 |
 
 ### 指示・質問（`task.message`）
 
-あなた・コーディネーター・AI がタスク上でメッセージを送ったときに動きます。通常のコメントや管理上の状態変更だけでは動きません。送信元（`by`）によって選べる種類（`type`）と役割（`role`）が決まります。
+あなた・コーディネーター・AI がタスク上でメッセージを送ったときに動きます。通常のコメントや、保留の付け外し・手動での状態変更・タスクの中止だけでは動きません。送信元（`by`）によって選べる種類（`type`）と役割（`role`）が決まります。
 
 | `by` | 対象 | `type` に指定できる値 | `role` に指定できる値 |
 | --- | --- | --- | --- |
@@ -197,13 +231,13 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | フィールド | 型 | 内容 |
 | --- | --- | --- |
 | `kind` | `"task.message"` | イベントの種類 |
-| `ref` | `string` | メッセージを記録した履歴の記録 ID |
+| `ref` | `string` | メッセージの履歴 ID |
 | `at` | `string` | メッセージが記録された時刻 |
 | `manual` | `boolean` | プレビュー・テスト実行なら `true` |
 | `task` | `EventTask` | 対象タスクの情報 |
-| `title` | `string` | 履歴の記録のタイトル（無い場合はタスクのタイトル） |
-| `description` | `string` | メッセージ本文（回答・依頼・質問と選択肢・報告。65,536 UTF-8 バイトで切り詰め） |
-| `descriptionTruncated` | `boolean` | `description` が 65,536 UTF-8 バイトで切り詰められたなら `true` |
+| `title` | `string` | 履歴のタイトル（無い場合はタスクのタイトル） |
+| `description` | `string` | メッセージ本文（回答・依頼・質問と選択肢・報告。64 KiB で切り詰め） |
+| `descriptionTruncated` | `boolean` | `description` が 64 KiB で切り詰められたなら `true` |
 | `by` | `"human" \| "ai"` | 送信元。`"human"` か `"ai"` で `type` と `role` の型が絞り込まれる |
 | `type` | `HumanMessageType` または `AiMessageType` | メッセージの種類 |
 | `role` | `HumanMessageRole` または `AiRole` | 送信者の役割 |
@@ -217,7 +251,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | 項目 | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
 | `to` | `RunState \| RunState[]` | 必須 | — | 対象の実行状態（`running`・`succeeded`・`failed`・`stopped`） |
-| `role` | `AiRole \| AiRole[]` | 省略可 | `owner` と `member` | 対象の役割（`owner` = 責任者、`member` = メンバー） |
+| `role` | `AiRole \| AiRole[]` | 省略可 | `owner` と `member` | 対象の役割（`owner`（責任者）、`member`（メンバー）） |
 | `includeAutomated` | `boolean` | 省略可 | `false` | `true` のとき、自動化が作成したタスク上の実行も含める |
 
 `event` の中身（`RunStateChangedEvent`）:
@@ -225,28 +259,28 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | フィールド | 型 | 内容 |
 | --- | --- | --- |
 | `kind` | `"run.state_changed"` | イベントの種類 |
-| `ref` | `string` | `"<runId>.<to>"` 形式の識別子（例: `R1.failed`） |
+| `ref` | `string` | `"<runId>.<to>"` 形式の識別子（例: `R1.failed`）。`<runId>` は依頼の最初の Run ID |
 | `at` | `string` | 状態が変わった時刻 |
 | `manual` | `boolean` | プレビュー・テスト実行なら `true` |
 | `task` | `EventTask` | 対象タスクの情報 |
 | `title` | `string` | 開始時（`running`）は依頼のタイトル（無ければ依頼本文の1行目、120文字まで）。終了時は最終回答の1行目（120文字まで、回答が無ければ空文字） |
-| `description` | `string` | 開始時は依頼本文。終了時は最終回答の本文（失敗時を含め、回答が無ければ空文字でエラー文自体は入らない）。65,536 UTF-8 バイトで切り詰め |
-| `descriptionTruncated` | `boolean` | `description` が 65,536 UTF-8 バイトで切り詰められたなら `true` |
+| `description` | `string` | 開始時は依頼本文。終了時は最終回答の本文（失敗時を含め、回答が無ければ空文字でエラー文自体は入らない）。64 KiB で切り詰め |
+| `descriptionTruncated` | `boolean` | `description` が 64 KiB で切り詰められたなら `true` |
 | `to` | `RunState` | 変化後の実行状態 |
-| `run` | `TaskRun` | このイベントを起こした試行の詳細（[event.run の中身](#eventrun-の中身taskrun)） |
+| `run` | `TaskRun` | このイベントを起こした実行の詳細（[event.run の中身](#eventrun-の中身taskrun)） |
 
 #### `event.run` の中身（`TaskRun`）
 
-`id` はその依頼で最初に作られた Run ID で、その他のフィールドはこのイベントを起こした試行の値です。
+タスクへの1回の依頼は通常1回の実行（Run）で終わりますが、利用上限などで予備の AI へ自動引き継ぎが起きると、同じ依頼に対して別の実行が作られます。`event.run.id`（および `ref` の `<runId>`）にはその依頼で最初に作られた Run ID が入り、その他のフィールドにはこのイベントを起こした実行（引き継ぎ後を含む）の値が入ります。
 
 | フィールド | 型 | 内容 |
 | --- | --- | --- |
 | `id` | `string` | 依頼の最初の Run ID（例: `R1`） |
-| `role` | `AiRole` | 試行の役割（`owner` または `member`） |
+| `role` | `AiRole` | 実行の役割（`owner` または `member`） |
 | `agent` | `string` | 使ったエージェント名 |
 | `model` | `string \| null` | 選んだモデル名（未指定時は `null`） |
 | `effort` | `string \| null` | 選んだ推論の強さ（未指定時は `null`） |
-| `reason` | `RunFailureReason \| null` | `to === "failed"` のときの失敗理由（次の表）。それ以外は `null` |
+| `reason` | `RunFailureReason \| null` | 失敗理由（実際のイベントでは `to === "failed"` のとき必ず次の表のいずれかが入り、それ以外は `null`。型は `where.to` で絞り込まれないため `RunFailureReason \| null` のまま） |
 | `startedAt` | `string \| null` | 開始時刻（未開始なら `null`） |
 | `endedAt` | `string \| null` | 終了時刻（`running` 中または未記録なら `null`） |
 
@@ -259,11 +293,13 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `timeout` | 実行の時間上限を過ぎた |
 | `launch` | エージェントを起動できなかった |
 | `conversation_busy` | 同じ会話が別の作業に使われていて開始・継続できなかった |
-| `attachment_save` | 回答に紐づく添付ファイルを保存できなかった |
+| `attachment_save` | 回答の添付ファイルを保存できなかった |
 
 ### 外部呼び出し（`signal`）
 
-CLI（`alpacawork automation signal`）または画面で発行した受信 URL（外部から HTTP POST で呼び出す専用 URL）から呼び出されたときに動きます。`where` による絞り込みはありません。前回の実行中や待機条件ですぐ動かせないあいだに届いた呼び出しは最大7日間まとめて保持され、動かせる状態になったときに1回のまとまり（バッチ）として渡されます。受け付けの上限はワークスペース全体で毎分60件、自動化ごとに毎分12件です。
+CLI（`alpacawork automation signal`）または画面で発行した受信 URL（外部から HTTP POST で呼び出す専用 URL）から呼び出されたときに動きます。`where` による絞り込みはありません。
+
+前回の実行中や実行間隔（`limits.cooldownMinutes`）・前回タスクの完了待ち（`limits.waitForPrevious`）ですぐ動かせないあいだに届いた呼び出しは最大7日間まとめて保持され、動かせる状態になったときに1回のまとまり（バッチ）として渡されます。受け付けの上限はワークスペース全体で毎分60件、自動化ごとに毎分12件です。
 
 `event` の中身（`SignalEvent`）:
 
@@ -271,7 +307,7 @@ CLI（`alpacawork automation signal`）または画面で発行した受信 URL�
 | --- | --- | --- |
 | `kind` | `"signal"` | イベントの種類 |
 | `ref` | `string` | 最初に受け付けた呼び出しの UUID（画面で手動入力したテストデータは `written-<at>`、CLI の `--event-file` は渡した `ref` のまま） |
-| `at` | `string` | まとまりイベントの時刻 |
+| `at` | `string` | まとめられたイベントの時刻 |
 | `manual` | `boolean` | プレビュー・テスト実行なら `true` |
 | `count` | `number` | 1回にまとめられた呼び出しの合計件数 |
 | `firstAt` | `string` | 最も古い呼び出しの受信時刻 |
@@ -293,7 +329,7 @@ CLI（`alpacawork automation signal`）または画面で発行した受信 URL�
 
 | 項目 | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
-| `timezone` | `string` | 省略可 | サーバーの PC のタイムゾーン | IANA タイムゾーン（例: `Asia/Tokyo`）。cron・`limits.until`・1日の集計に使用 |
+| `timezone` | `string` | 省略可 | サーバーの PC のタイムゾーン | IANA タイムゾーン（例: `Asia/Tokyo`）。cron・`limits.until`・1日の集計に使う |
 | `limits.perDay` | `number` | 必須 | — | 1日あたりの通常実行の上限（1〜200） |
 | `limits.cooldownMinutes` | `number` | 省略可 | `0` | 通常実行どうしの最小間隔（分、0〜1440） |
 | `limits.waitForPrevious` | `boolean` | 省略可 | `true` | `true` のとき、前回の通常実行が依頼したタスクのうち保留中または `todo`・`doing`・`error` のものが残るあいだは次を待つ（保留でない `waiting` や依頼せず作ったタスクは待たない） |
@@ -301,26 +337,28 @@ CLI（`alpacawork automation signal`）または画面で発行した受信 URL�
 | `limits.timeoutMinutes` | `number` | 省略可 | `10` | `run` 関数の時間上限（分、1〜60）。`trigger` 関数は60秒固定 |
 | `limits.aiCallsPerDay` | `number` | 省略可 | `20` | この自動化の通常実行での `ai.ask` 上限（1日1〜200）。ワークスペース全体では1日200回まで |
 | `limits.tasksPerRun` | `number` | 省略可 | `0` | 1回の実行で作れるタスク数の上限（0〜5）。`includeAutomated: true` のときは `0` または省略のみ |
-| `uses.ai` | `Record<string, AiConfig>` | 省略可 | なし | 使う AI の定義（`agent`, `model`, `effort`）。`ai.ask` には Claude 系で `model`・`effort` 両方の指定が必要 |
-| `uses.destinations` | `string[]` | 省略可 | なし | 使う送信先名の配列（重複なし）。未設定のまま下書き保存でき、有効にする前に設定が必要 |
+| `uses.ai` | `Record<string, AiConfig>` | 省略可 | なし | 使う AI の定義。`agent` には「設定 → AI」または `config.yaml` のエージェント名（例: `claude`、`codex`、[使う AI](projects.md#使う-ai)）、`model` と `effort` には設定名または `null` を書く |
+| `uses.destinations` | `string[]` | 省略可 | なし | 使う送信先名の配列（重複なし）。プロジェクトを指定した自動化で使える。未設定のまま下書き保存でき、有効にする前に設定が必要 |
 
 ### 実行時の安全装置
 
 | 仕組み | 内容 |
 | --- | --- |
 | 同時実行数 | ワークスペース全体で実行とプレビューを合わせて最大4件、同じ自動化は同時に1件まで。開始待ちの上限は60秒 |
-| 連続失敗による無効化 | 通常実行が、成功や再有効化を挟まず3回続けて失敗すると自動で無効になる |
-| HTTP 送信先の制限 | パブリック IP に解決される HTTPS URL のみ許可し、リダイレクトは追わない。名前解決とリクエストはそれぞれ10秒上限、リトライを含め合計60秒・最大3回試行（`429`・5xx・到達不能時にリトライ）。レスポンス本文は最大 64 KiB（空・超過・通信中断時は `null`）で、認証情報やシークレットは伏せる |
+| 連続失敗による無効化 | 通常実行が、成功や再有効化を挟まず3回続けて失敗すると自動で無効になる（何が失敗になるかは[trigger と run の戻り値](#trigger-と-run-の戻り値)を参照） |
+| HTTP 送信先の制限 | パブリック IP に解決される HTTPS URL のみ許可し、リダイレクトは追わない。名前解決とリクエストはそれぞれ10秒上限、リトライを含め合計60秒・最大3回実行（`429`・5xx・到達不能時にリトライ）。レスポンス本文は最大 64 KiB（空・超過・通信中断時は `null`）で、認証情報やシークレットは伏せる |
 
 ## 操作の詳細とエラー
 
 各操作は第2引数 `context` から呼び出します。`trigger` 関数と `run` 関数のどちらで使えるかは[引数の一覧](#trigger-と-run-の引数)、プレビューとテスト実行での共通の振る舞いは[プレビューとテスト実行](#プレビューとテスト実行)を参照してください。
 
-プロジェクトに紐づく自動化では、タスク操作はそのプロジェクト内が対象です。ワークスペース全体の自動化では、タスク系のイベントならそのタスクのプロジェクトが対象になります。プロジェクトもタスク系のイベントも無い場合、`tasks.get` と `tasks.list` はワークスペース全体を対象とし、`tasks.create` は断られます。
+### 対象範囲
+
+`--under` でプロジェクトを指定した自動化では、タスク操作はそのプロジェクト内が対象です。ワークスペース全体の自動化では、タスク系のイベントならそのタスクのプロジェクトが対象になります。プロジェクトもタスク系のイベントも無い場合、`tasks.get` と `tasks.list` はワークスペース全体を対象とし、`tasks.create` は断られます。
 
 ### `context.tasks.get`
 
-対象範囲内のタスク1件と、最新の履歴最大50件および使われたスキルを読みます。同じプレビュー中に `context.tasks.create` で作った仮想タスク（`preview-1`〜`preview-5`）も読めます。
+対象範囲内のタスク1件と、最新の履歴最大50件および使われたスキルを読みます。プレビュー中は、同じプレビューの `context.tasks.create` で作った仮想タスク（プレビューの間だけ仮に作られるタスク、ID は `preview-1`〜`preview-5`）も読めます。
 
 ```ts
 const task = await context.tasks.get({ taskId: event.task.id });
@@ -348,9 +386,9 @@ const task = await context.tasks.get({ taskId: event.task.id });
 | `at` | `string` | 記録された時刻 |
 | `by` | `"human" \| "ai" \| "automation"` | 記録した主体の種類 |
 | `kind` | `"report" \| "question" \| "answer" \| "send_back" \| "accept" \| "instruction" \| "comment"` | 記録の種類 |
-| `title` | `string` | 記録のタイトル（無ければ空文字） |
-| `description` | `string` | 記録の本文（16,384 UTF-8 バイトで切り詰め） |
-| `truncated` | `boolean` | `description` が 16,384 UTF-8 バイトで切り詰められたなら `true` |
+| `title` | `string` | 履歴のタイトル（無ければ空文字） |
+| `description` | `string` | 履歴の本文（16 KiB で切り詰め） |
+| `truncated` | `boolean` | `description` が 16 KiB で切り詰められたなら `true` |
 
 ### `context.tasks.list`
 
@@ -382,7 +420,7 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 20 });
 
 ### `context.ai.ask`
 
-`config.uses.ai` に宣言した Claude AI（`model` と `effort` が非 `null`）へツールなしで1回問い合わせます。タイムアウトは30秒で、`prompt` と `data` をまとめて JSON にした大きさが 16 KiB まで渡せます。`schema` の形式に合わない場合は同じ30秒の中で1回だけ再試行し、1日の回数枠は試行ごとに減ります。
+`config.uses.ai` に宣言した AI へツールなしで1回問い合わせます。使えるのは、アダプターが `claude`（Claude Code）で、`model` と `effort` の両方が `null` 以外のエージェントです。タイムアウトは30秒で、`prompt` と `data` をまとめて JSON にした大きさが 16 KiB まで渡せます。`schema` の形式に合わない場合は同じ30秒の中で1回だけ再実行し、1日の回数枠は実行ごとに減ります。
 
 ```ts
 const reply = await context.ai.ask({ ai: 'judge', prompt: 'Should we run?', data: { title: event.task.title }, schema: context.z.object({ ok: context.z.boolean() }) });
@@ -392,16 +430,19 @@ const reply = await context.ai.ask({ ai: 'judge', prompt: 'Should we run?', data
 
 | フィールド | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
-| `ai` | `string` | 必須 | — | `config.uses.ai` に宣言した Claude 系 AI 名（`model`・`effort` 指定済み） |
-| `prompt` | `string` | 必須 | — | AI への指示文（4,096 UTF-8 バイトまで） |
+| `ai` | `string` | 必須 | — | `config.uses.ai` に宣言した AI 名 |
+| `prompt` | `string` | 必須 | — | AI への指示文（4 KiB まで） |
 | `data` | `Json` | 省略可 | なし | 参考情報として渡す JSON データ（指示ではなくデータとして扱う） |
 | `schema` | `z.ZodType` | 省略可 | なし（プレーンテキスト） | `context.z` で作る応答スキーマ |
 
-戻り値は、`schema` を省けば `string`、渡せばそのスキーマの出力型（`z.output<S>`）です。主なエラーは、未宣言の `ai` で `forbidden`、`model`・`effort` 未指定・16 KiB 超過・再試行後も形式不一致で `invalid`、AI が使えない・30秒超過で `temporary`、1日の回数上限到達で `limit` です。
+戻り値は、`schema` を省けば `string`、渡せばそのスキーマの出力型（`z.output<S>`）です。この操作に固有のエラー条件は次のとおりです。
+
+- `invalid`: `model` または `effort` が `null`、`prompt` と `data` の合計が 16 KiB 超、または再実行後も `schema` に不一致
+- `temporary`: Claude 以外のエージェントを指定した、または30秒を超過
 
 ### `context.destinations.get`
 
-`config.uses.destinations` に宣言した送信先へ HTTP GET を行います。プレビューでも実通信するため、送信先が未設定だと失敗します。
+`config.uses.destinations` に宣言した送信先へ HTTP GET を行います。プレビューでも実通信するため、送信先が未設定だと失敗します。リトライ回数や応答の伏せ字は[実行時の安全装置](#実行時の安全装置)に従います。
 
 ```ts
 const response = await context.destinations.get({ to: 'status', path: '/health' });
@@ -414,11 +455,21 @@ const response = await context.destinations.get({ to: 'status', path: '/health' 
 | `to` | `string` | 必須 | — | `config.uses.destinations` に宣言した送信先名 |
 | `path` | `string` | 省略可 | ベース URL | 送信先 URL の後ろに付ける相対パス（8,192文字まで。`..`・スキーム指定・送信先ベース外への移動や既存クエリとの衝突は不可） |
 
-戻り値（`DestinationsGetOutput`）: `status`（`number`、429を除く500未満の HTTP ステータスコード。4xx も例外にならず返る。429・5xx はリトライ後に `temporary`）と `body`（`string | null`、認証情報を伏せた UTF-8 レスポンス本文最大 64 KiB。空・超過・中断時は `null`）。主なエラーは、未宣言の `to` で `forbidden`、不正な `path` で `invalid`、送信先未設定・送信先変更・リトライ後も失敗・60秒超過で `temporary` です。
+戻り値（`DestinationsGetOutput`）:
+
+| フィールド | 型 | 内容 |
+| --- | --- | --- |
+| `status` | `number` | 429 を除く 500 未満の HTTP ステータスコード（4xx も例外にならず返る） |
+| `body` | `string \| null` | UTF-8 のレスポンス本文（最大 64 KiB、空・超過・中断時は `null`） |
+
+この操作に固有のエラー条件は次のとおりです。
+
+- `invalid`: `path` の指定が規則に合わない
+- `temporary`: 送信先が未設定または設定変更中、リトライ後も失敗、または60秒を超過
 
 ### `context.tasks.create`
 
-対象プロジェクトに新しいタスクを作ります（`run` 関数のみ）。`request` を省くか `true` にすると `ai` と `instruction` が必須になり、作成と同時に AI へ作業を依頼します。`request: false` なら AI を割り当てずにタスクだけ作ります。プレビューでは仮想 ID（`preview-1`〜`preview-5`）を返します。
+対象プロジェクトに新しいタスクを作ります（`run` 関数のみ）。既定では作成と同時に AI へ作業を依頼し、`request: false` ならタスクだけ作ります。プレビューでは仮想タスク（`preview-1`〜`preview-5`）の ID を返します。
 
 ```ts
 const task = await context.tasks.create({ title: 'Investigate failure', ai: 'worker', instruction: 'Check the logs.' });
@@ -429,14 +480,14 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 | フィールド | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
 | `title` | `string` | 必須 | — | 作成するタスクのタイトル |
-| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（空白のみ不可、`request: false` では省略可・未使用） |
-| `ai` | `string` | `request: false` 以外は必須 | — | `config.uses.ai` に宣言した AI 名（`request: false` では省略可・未使用） |
+| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（空白のみ不可、`request: false` では省略可・使わない） |
+| `ai` | `string` | `request: false` 以外は必須 | — | `config.uses.ai` に宣言した AI 名（`request: false` では省略可・使わない） |
 | `request` | `boolean` | 省略可 | `true` | `true` なら AI を配置して依頼、`false` ならタスクだけ作成 |
 | `awaitReview` | `boolean` | 省略可 | `false` | `true` のとき、完了後にあなたの確認待ち（レビュー待ち）にする |
-| `urgent` | `boolean` | 省略可 | `false` | 通常実行で依頼を緊急扱いにする（テスト実行・`request: false` では無視） |
+| `urgent` | `boolean` | 省略可 | `false` | 通常実行で依頼を緊急扱いにする（プレビュー・テスト実行・`request: false` では無視） |
 | `data` | `Json` | 省略可 | なし | タスクに添付する参考用の JSON データ（64 KiB まで） |
 
-戻り値（`TasksCreateOutput`）は `{ id: string, preview: boolean }` です。主なエラーは、`limits.tasksPerRun` 到達で `limit`、未宣言の `ai` で `forbidden`、AI が使えないとき `temporary`、ワークスペース全体の自動化でタスクイベントが無い場合や指示文が上限超過の場合に `invalid` です。
+戻り値（`TasksCreateOutput`）は `{ id: string, preview: boolean }` です。この操作に固有のエラー条件は、ワークスペース全体の自動化でタスク系のイベントが無い場合や指示文が上限を超えた場合の `invalid` です。
 
 ### `context.tasks.comment`
 
@@ -452,13 +503,13 @@ const posted = await context.tasks.comment({ taskId: event.task.id, title: 'Note
 | --- | --- | --- | --- |
 | `taskId` | `string` | 必須 | トリガー元のタスク、またはこの自動化が作ったタスクの ID |
 | `title` | `string` | 必須 | コメントのタイトル |
-| `description` | `string` | 必須 | コメント本文（16,384 UTF-8 バイトまで） |
+| `description` | `string` | 必須 | コメント本文（16 KiB まで） |
 
 戻り値（`TasksCommentOutput`）は `{ at: string, preview: boolean }` です。対象外のタスク ID や別プロジェクトのタスクを指定すると `forbidden` を投げます。
 
 ### `context.destinations.send`
 
-`config.uses.destinations` に宣言した送信先へ JSON データを送ります（`run` 関数のみ）。署名キーが設定された送信先には Standard Webhooks 署名ヘッダー（`webhook-id`, `webhook-timestamp`, `webhook-signature`）を自動で付けます。4xx の応答は例外にならず `status` に返るため、成功かどうかは `status` を確認してください。プレビューでは通信せず、送信先が未設定でも予定を記録して `{ preview: true, status: null, body: null }` を返します。
+`config.uses.destinations` に宣言した送信先へ JSON データを送ります（`run` 関数のみ）。`automation destination set --signing-key` で署名キーを登録した送信先には、改ざん防止の [Standard Webhooks](https://www.standardwebhooks.com/) 署名ヘッダー（`webhook-id`・`webhook-timestamp`・`webhook-signature`）を自動で付けます。4xx の応答は例外にならず `status` に返るため、成功かどうかは `status` で確認してください。プレビューでは通信せず、送信先が未設定でも予定だけを記録します。
 
 ```ts
 const response = await context.destinations.send({ to: 'slack', body: { text: 'Completed' } });
@@ -470,7 +521,7 @@ const response = await context.destinations.send({ to: 'slack', body: { text: 'C
 | --- | --- | --- | --- | --- |
 | `to` | `string` | 必須 | — | `config.uses.destinations` に宣言した送信先名 |
 | `path` | `string` | 省略可 | ベース URL | 送信先 URL の後ろに付ける相対パス（8,192文字まで、規則は `destinations.get` と同じ） |
-| `method` | `"POST" \| "PUT" \| "PATCH"` | 省略可 | `"POST"` | 使用する HTTP メソッド |
+| `method` | `"POST" \| "PUT" \| "PATCH"` | 省略可 | `"POST"` | 使う HTTP メソッド |
 | `body` | `Json` | 省略可 | 空本文 | 送る JSON データ（64 KiB まで） |
 
 戻り値（`DestinationsSendOutput`、`preview` の値で `status` と `body` の型が決まります）:
@@ -479,7 +530,7 @@ const response = await context.destinations.send({ to: 'slack', body: { text: 'C
 | --- | --- | --- | --- |
 | `preview` | `false` | `true` | 実際に送ったか、プレビューで予定記録したか |
 | `status` | `number` | `null` | 送信時は429を除く500未満の HTTP ステータスコード（4xx もここに返る） |
-| `body` | `string \| null` | `null` | 送信時は認証情報を伏せた UTF-8 本文（最大 64 KiB、空・超過・中断時は `null`） |
+| `body` | `string \| null` | `null` | 送信時は UTF-8 のレスポンス本文（最大 64 KiB、空・超過・中断時は `null`） |
 
 主なエラーは `destinations.get` と同じ条件に加え、送信結果を確認できなかったときに `unknown_result` を投げます。
 
@@ -499,6 +550,6 @@ const disabled = await context.automation.disable();
 | --- | --- |
 | `limit` | 1日の AI 呼び出し上限や1回のタスク作成上限に達した。捕捉しなかった場合、`trigger` 関数ではスキップ、`run` 関数では停止になり、失敗回数に数えない |
 | `forbidden` | 許可されていない操作、未宣言の AI・送信先、対象外のタスク参照、または停止指示後の呼び出し |
-| `invalid` | 引数が型・サイズ制限に合わない、スキーマ検証に通らない、`path` 指定が不正など |
-| `temporary` | AI が利用不可・タイムアウト、送信先が未設定・リトライ後も失敗、一時的な障害など |
+| `invalid` | 引数が型・サイズ制限・操作ごとの規則に合わない、またはスキーマ検証に通らない |
+| `temporary` | AI や送信先が使えない、タイムアウト・リトライ後も失敗、一時的な障害など |
 | `unknown_result` | 外部送信の結果を確認できなかった（相手側に届いている可能性があるため再送前に確認が必要） |
