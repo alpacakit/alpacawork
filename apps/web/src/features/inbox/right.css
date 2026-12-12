@@ -161,7 +161,7 @@
   height: calc(var(--inbox-row-h) * 3);
 }
 
-[data-inbox] [data-inbox-widget="context"] {
+:is([data-inbox], [data-phone-details]) [data-inbox-widget="context"] {
   height: var(--inbox-bar-h);
   padding-block: 0;
 }
@@ -180,11 +180,11 @@
   color: var(--inbox-ink-3);
 }
 
-[data-inbox] [data-widget-check-figure] {
+:is([data-inbox], [data-phone-details]) [data-widget-check-figure] {
   padding-top: var(--inbox-sp-2);
 }
 
-[data-inbox] :is([data-widget-big], [data-widget-figure]) {
+:is([data-inbox], [data-phone-details]) :is([data-widget-big], [data-widget-figure]) {
   font-size: var(--inbox-fs-title);
   line-height: var(--inbox-lh-title);
   font-weight: var(--inbox-fw-strong);
@@ -192,7 +192,7 @@
   white-space: nowrap;
 }
 
-[data-inbox] [data-widget-figures] {
+:is([data-inbox], [data-phone-details]) [data-widget-figures] {
   display: grid;
   grid-template-rows: auto auto;
   grid-auto-flow: column;
@@ -202,7 +202,7 @@
   column-gap: var(--inbox-sp-6);
 }
 
-[data-inbox] [data-widget-total] {
+:is([data-inbox], [data-phone-details]) [data-widget-total] {
   color: var(--inbox-ink-3);
   font-weight: var(--inbox-fw-regular);
 }
@@ -213,12 +213,12 @@
   color: var(--inbox-ink-3);
 }
 
-[data-inbox] [data-widget-ng] {
+:is([data-inbox], [data-phone-details]) [data-widget-ng] {
   font-weight: var(--inbox-fw-medium);
   color: var(--sent-back);
 }
 
-[data-inbox] [data-widget-share] {
+:is([data-inbox], [data-phone-details]) [data-widget-share] {
   display: flex;
   gap: var(--inbox-gap-seg);
   height: var(--inbox-sp-1);
@@ -227,15 +227,15 @@
   overflow: hidden;
 }
 
-[data-inbox] [data-widget-share] [data-part] {
+:is([data-inbox], [data-phone-details]) [data-widget-share] [data-part] {
   flex-basis: 0;
   min-width: var(--inbox-sp-1);
 }
 
 /* These semantic colours already describe the same task and check states throughout the app. */
-[data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
-[data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
-[data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
+:is([data-inbox], [data-phone-details]) [data-widget-share] [data-part="ok"] { background: var(--done); }
+:is([data-inbox], [data-phone-details]) [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
+:is([data-inbox], [data-phone-details]) [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
 
 /* Extend each side of the wash while keeping the row contents on the caption's line. */
 :is([data-inbox], [data-phone-details]) [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
@@ -270,7 +270,7 @@
   background: var(--working);
 }
 
-[data-inbox] [data-widget-empty] {
+:is([data-inbox], [data-phone-details]) [data-widget-empty] {
   padding: var(--inbox-sp-4) var(--inbox-pad-side);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
@@ -279,25 +279,25 @@
 
 /* Role: tree. Main's FamilyTree standing in its card: rows on the column's row box and height, the task being read on
    the selected tint, the root's row without the panel's close button. */
-[data-inbox] [data-widget-tree] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] {
   margin-inline: calc(var(--inbox-row-inset) * -1);
 }
-[data-inbox] [data-widget-tree] [data-family-panel] > div:last-child {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-panel] > div:last-child {
   max-height: var(--inbox-tree-max-h);
   padding: 0;
 }
-[data-inbox] [data-widget-tree] [data-family-head] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-head] {
   padding: 0;
   background: var(--inbox-here);
 }
-[data-inbox] [data-widget-tree] [data-family-head] > [data-slot="button"] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-head] > [data-slot="button"] {
   display: none;
 }
-[data-inbox] [data-widget-tree] [data-family-row] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-row] {
   margin-block: 0;
   border-radius: var(--inbox-r-row);
 }
-[data-inbox] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
   height: var(--inbox-row-h);
   border-radius: var(--inbox-r-row);
   font-size: var(--inbox-fs-body);
@@ -305,38 +305,38 @@
 }
 /* A task reads in the tree as it does in the list: the list's icon size, gaps and number column, so the titles of a
    level start on one line. The word for the task being read stays quieter than its title. */
-[data-inbox] [data-widget-tree] [data-family-go] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-go] {
   gap: var(--inbox-sp-1);
 }
-[data-inbox] [data-widget-tree] [data-family-go] > svg {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-go] > svg {
   width: var(--inbox-list-icon);
   height: var(--inbox-list-icon);
 }
-[data-inbox] [data-widget-tree] [data-family-id] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-id] {
   min-inline-size: var(--inbox-id-min);
   color: var(--inbox-ink-3);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
-[data-inbox] [data-widget-tree] [data-family-here-word] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-here-word] {
   color: var(--inbox-ink-2);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
 /* A narrow column (the tree under 240 wide): the word leaves the row of the task being read, so that its title keeps
    its room; the row's tint still says which one it is. */
-[data-inbox] [data-widget-tree] {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] {
   container: inbox-tree / inline-size;
 }
 @container inbox-tree (inline-size < 240px) {
-  [data-inbox] [data-widget-tree] [data-family-here-word] {
+  :is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-here-word] {
     display: none;
   }
 }
-[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:hover) {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:hover) {
   background: var(--inbox-hover);
 }
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here],
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:hover) {
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-row][data-family-here],
+:is([data-inbox], [data-phone-details]) [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:hover) {
   background: var(--inbox-tint);
 }

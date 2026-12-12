@@ -31,7 +31,6 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
   activeTab: InboxTab | null;
 }) {
   const { t } = useTranslation("ui");
-  const narrow = useNarrow();
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
@@ -69,7 +68,7 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
         case "checklist": {
           const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
           const status = check?.status ?? "unchecked";
-          name = narrow && isActive ? t("inbox.tabs.checklistTab") : (check?.text ?? t("inbox.tabs.checklistTab"));
+          name = check?.text ?? t("inbox.tabs.checklistTab");
           icon = CHECK_MARK[status];
           tone = CHECK_TONE[status];
           break;

@@ -565,7 +565,7 @@ function RightStrip({
 
 /** Keyed by task so expanded lists fold back when another task opens. */
 export function Widgets({
-  compact,
+  phone,
   task,
   detail,
   index,
@@ -581,7 +581,7 @@ export function Widgets({
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
   arrived: Arrived;
-  compact?: boolean;
+  phone?: boolean;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -663,6 +663,7 @@ export function Widgets({
               key={card.key}
               taskId={task.id}
               active={activePage === "stats"}
+              showChevron={phone}
               onOpen={() => openInboxPage(task.id, "stats")}
             />
           );
@@ -691,15 +692,8 @@ export function Widgets({
         const foldedFresh = card.folded.some((item) => arrived(card.key, item.key));
         return (
           <section key={card.key} data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
-            {compact && card.key === "artifacts" ? (
-              <button type="button" data-phone-files data-reader-entry="files" onClick={() => useViewStore.getState().setReaderPane("files")}>
-                {card.count === 1 ? <Icon name="folder" /> : <Caption icon={card.icon} label={label} count={card.count} />}
-                <span>{t("reader:entries.files")}</span><Icon name="right" />
-              </button>
-            ) : (
-              <Caption icon={card.icon} label={label} count={compact && card.key === "checklist" ? stripFigure(card, t) : card.count} />
-            )}
-            {!compact && card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
+            <Caption icon={card.icon} label={label} count={card.count} />
+            {card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
             {card.key === "artifacts" && detail && card.rest.length > 0 ? (
               <>
                 <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
@@ -934,12 +928,13 @@ function ScanFileRow({
   );
 }
 
-function Caption({ icon, label, count }: { icon: IconName; label: string; count?: number | string }) {
+function Caption({ icon, label, count, end }: { icon: IconName; label: string; count?: number | string; end?: ReactNode }) {
   return (
     <div data-widget-caption className="flex flex-none items-center">
       <Icon name={icon} data-widget-caption-icon />
       <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
       {count !== undefined && <span data-widget-caption-count className="flex-none tabular-nums">{count}</span>}
+      {end}
     </div>
   );
 }
@@ -1129,14 +1124,14 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
 
 /** Work time and tokens at a glance; the whole card opens the full stats in the middle. */
 export function StatsCard({
-  compact,
   taskId,
   active,
+  showChevron,
   onOpen,
 }: {
-  compact?: boolean;
   taskId: string;
   active: boolean;
+  showChevron?: boolean;
   onOpen: () => void;
 }) {
   const { t: tu } = useTranslation("ui");
@@ -1145,18 +1140,8 @@ export function StatsCard({
   const { self } = useTaskMarks(taskId);
   const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
   const stats = query.data?.stats;
-  if (!compact && self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
+  if (self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
   const runs = stats?.runs ?? 0;
-  if (compact) return (
-    <button type="button" data-phone-link data-reader-entry="stats" onClick={onOpen}>
-      <Icon name="activity" /><span>{tu("inbox.widgets.card.stats")}</span>
-      {stats && <>
-        <Worked taskId={taskId} ended={stats.ms} />
-        <span data-phone-runs>{t("turns.stats.runsTimes", { count: runs })}</span>
-      </>}
-      <Icon name="right" />
-    </button>
-  );
   return (
     <button
       type="button"
@@ -1165,7 +1150,11 @@ export function StatsCard({
       onClick={onOpen}
       className="flex w-full flex-none cursor-pointer flex-col text-left"
     >
-      <Caption icon="activity" label={tu("inbox.widgets.card.stats")} />
+      <Caption
+        icon="activity"
+        label={tu("inbox.widgets.card.stats")}
+        end={showChevron ? <Icon name="right" data-widget-caption-icon /> : undefined}
+      />
       <dl data-widget-figures className="m-0 pt-(--inbox-sp-2)">
         <div className="contents">
           <dt data-widget-meta>{t("turns.columns.time")}</dt>

@@ -154,7 +154,9 @@ function TaskReader({ mode, chrome }: {
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const target = useViewStore(state => sheet ? state.view : null);
   const phoneTab = useMemo(() => sheet ? tabFromView(task?.id, pane, target) : null, [sheet, task?.id, pane, target]);
-  if (detailsFor && (!open || selected !== detailsFor || phoneTab || pane !== "task")) setDetailsFor(null);
+  useEffect(() => {
+    if (detailsFor && (!open || selected !== detailsFor || phoneTab || pane !== "task")) setDetailsFor(null);
+  }, [detailsFor, open, selected, phoneTab, pane]);
   const detailsOpen = sheet && !!detailsFor && detailsFor === selected && !phoneTab && pane === "task";
   const phoneItem = phoneTab && phoneTab.kind !== "page" ? phoneTab : null;
   const phonePlace = detailsOpen ? "details" : phoneItem ? target : null;
@@ -230,7 +232,7 @@ function TaskReader({ mode, chrome }: {
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {sheet ? <PhoneDetails key={task.id} task={task} pane={pane} open={detailsOpen} activeTab={phoneTab}
+          {sheet ? <PhoneDetails task={task} pane={pane} open={detailsOpen} activeTab={phoneTab}
             onChange={show => {
               setDetailsFor(show ? task.id : null);
               if (pane !== "task" || phoneTab) useViewStore.getState().setReaderPane("task");
