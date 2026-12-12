@@ -197,14 +197,9 @@
 }
 [data-phone-item] [data-inbox-check-body] > div { gap: var(--inbox-sp-3); }
 
-/* Keep the floating input clear of detail rows and the document being read. */
+/* Let rows and documents scroll clear of the floating input and sheet control. */
 html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-content]:has([data-phone-reading]) {
-  margin-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
-  padding-bottom: var(--sheet-close-room);
-  scroll-padding-bottom: var(--sheet-close-room);
-  &:has([data-phone-tabs]) {
-    margin-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
-    padding-bottom: 0;
-    scroll-padding-bottom: 0;
-  }
+  margin-bottom: calc(var(--coordinator-dock) + var(--sheet-close-room));
+  padding-bottom: var(--foot-gap);
+  scroll-padding-bottom: var(--foot-gap);
 }
