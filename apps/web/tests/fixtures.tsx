@@ -406,7 +406,7 @@ export const filesOf = (task: ControlTaskDTO, sourcePv = 0): TaskProjectedFilesD
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   for (const task of value.tasks) {
-    const page: TaskHistoryDTO = { events: value.history?.[task.id] ?? [], nextBefore: null };
+    const page: TaskHistoryDTO = { events: value.history?.[task.id] ?? [], nextBefore: null, live: null };
     const key = resources.history(value.root, task.id).queryKey;
     const data = { pages: [page], pageParams: [null] };
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(data)) queryClient.setQueryData(key, data);

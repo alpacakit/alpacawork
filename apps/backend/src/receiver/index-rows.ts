@@ -198,7 +198,6 @@ export class IndexPatcher {
       requiredPv: required, meta };
   }
 
-
   /** A Task's live placements or Runs against what was sent of it: the changed ones, and the ones it no longer carries. */
   private owned<T extends { id: string }, E>(task: TaskId, items: readonly T[], owned: Map<TaskId, Set<string>>, kept: Map<string, E>,
     remove: string[], undo: MapUndo, publish: (item: T, previous: E | undefined) => E | undefined): void {

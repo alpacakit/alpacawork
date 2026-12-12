@@ -260,7 +260,7 @@ test('M5 the 100 unique optional Tasks do not include mandatory index rows or co
   seedRequired(indexOf(tree()));
   for (const view of viewsOf(value).filter(view => view.task.kind !== 'project')) {
     queryClient.setQueryData(resources.taskView(value.root, view.task.id).queryKey, view);
-    queryClient.setQueryData(resources.history(value.root, view.task.id).queryKey, { pages: [{ events: [], nextBefore: null }], pageParams: [null] });
+    queryClient.setQueryData(resources.history(value.root, view.task.id).queryKey, { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] });
   }
   const reads = dehydrate(queryClient).queries.map((read, at) => ({ ...read, meta: { readUsedAt: Date.now() + at } }));
   const selection = selectRetainedReads(reads, Date.now(), readSize({ snapshot: { mutations: [], queries: [] } }));

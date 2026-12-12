@@ -68,8 +68,6 @@ function usableRecords(records: DatabaseWorkspaceRecords, bundles: () => Records
   return reader;
 }
 
-/** Bounded retention of recently settled turns per task within the current generation, used only to bridge SSE reconnects. */
-
 export class ProjectionOwner {
   private frame?: HeldFrame;
   private readonly marksCalendar = calendar(serverZone());

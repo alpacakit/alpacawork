@@ -59,7 +59,7 @@ export function replaceHistory(response: TaskHistoryWindowDTO): HistoryData {
 export function widenHistory(held: HistoryWindow, response: TaskHistoryWindowDTO): HistoryData {
   const edge = oldestKey(held.events);
   const events = [...held.events, ...response.events.filter(event => edge === null || historyCursor(event) < edge)];
-  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...held.live === undefined ? {} : { live: held.live }, ...named({ ...held.tasks, ...response.tasks }), ...turned({ ...response.turns, ...held.turns }, held.figures ?? response.figures, held.checklist ?? response.checklist) });
+  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, live: held.live, ...named({ ...held.tasks, ...response.tasks }), ...turned({ ...response.turns, ...held.turns }, held.figures ?? response.figures, held.checklist ?? response.checklist) });
 }
 /** A closed History keeps only its newest HISTORY_WINDOW_SIZE events: a large window is not kept, read or saved. */
 export function trimHistory(data: HistoryData): HistoryData {

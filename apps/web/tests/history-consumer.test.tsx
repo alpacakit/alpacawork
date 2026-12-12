@@ -68,7 +68,7 @@ test("the real report consumer uses the window's order for same-time mixed kinds
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const rows = () => [...document.querySelectorAll("[data-report-key]")].map(row => row.getAttribute("data-report-key"));
-  const window = { events: records, nextBefore: null };
+  const window = { events: records, nextBefore: null, live: null };
   act(() => queryClient.setQueryData(key, { pages: [window], pageParams: [null] }));
   await waitFor(() => expect(rows()).toEqual(["log:T2:aA", "log:T1:a_", "request:aB", "log:T1:Z", "log:T1:Ab"]));
   const late = { ...records[1]!, id: "aZ", title: "Late supplement" };

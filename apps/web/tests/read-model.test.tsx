@@ -61,7 +61,7 @@ describe('one read evaluation for rendering, projection and persistence', () => 
   });
   test('an old view is shown only while it is on screen, and its History is judged on its own', () => {
     const source = index(), view = entry(['task', source.root, 'T11'], viewOf());
-    const history = entry(['task-history', source.root, 'T11'], { pages: [{ events: [], nextBefore: null }], pageParams: [null] });
+    const history = entry(['task-history', source.root, 'T11'], { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] });
     expect(readGroup(view.key, 'view')).toBe(readGroup(history.key, 'history'));
     const changed = index({ view: { T11: 1 } as never });
     expect(evaluateRead(changed, { ...view, active: true })).toMatchObject({ state: 'obsolete', display: true, project: false, persist: false, needsRead: true });
@@ -340,7 +340,7 @@ describe('Reader-only rows share the Task read and write boundary', () => {
 test('restoration alone preserves current display and History classification without server authority', () => {
   const source = queryClient.getQueryData<ProjectedIndexDTO>(['index'])!;
   const view = entry(['task', source.root, 'T11'], viewOf(), source);
-  const history = entry(['task-history', source.root, 'T11'], { pages: [{ events: [], nextBefore: null }], pageParams: [null] }, source);
+  const history = entry(['task-history', source.root, 'T11'], { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] }, source);
   readScope(queryClient); restoreReadScope(queryClient, false);
   expect(evaluateRead(source, view)).toMatchObject({ state: 'current', display: true, persist: true, project: false, needsRead: true });
   expect(evaluateRead(source, history)).toMatchObject({ state: 'current', project: false, needsRead: true });

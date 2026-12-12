@@ -11,6 +11,7 @@ import { pendingReadPage, readDemandPending, readDemandReady, readExecution, rea
 import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
+import { isWorking } from "@/domain/working";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
 import { z } from "zod";
 import { taskCodeUrl, taskFileUrl } from "./task-file-url";
@@ -306,14 +307,14 @@ export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO):
 /**
  * Applies a streamed full index only if its connection's scope epoch still matches the applied workspace scope
  * (or the event carries the already-applied root/generation). Returns null when a superseded SSE connection
- * delivers an older generation after HTTP switched generations, leaving index, cursor, and new-gen cache untouched.
+ * delivers an older generation after HTTP switched generations, leaving the new index and its cache untouched.
  */
 export function receiveStreamIndex(client: QueryClient, index: ProjectedIndexDTO, expectedEpoch: number): ProjectedIndexDTO | null {
   const current = readIndex(client);
   if (expectedEpoch !== readScopeEpoch(client) && current && (current.root !== index.root || current.generation !== index.generation)) {
     return null;
   }
-  applyReadEvidence(client, index, false, true);
+  applyReadEvidence(client, index);
   return readIndex(client)!;
 }
 
@@ -354,22 +355,25 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
 /** Apply a patch to the cache; what it made old is read again where it is on screen. A patch that does not follow is a gap. */
 export function receivePatch(client: QueryClient, patch: IndexPatchDTO): ProjectedIndexDTO | null {
   const current = readIndex(client);
-  if (!current || patch.generation !== current.generation) return null;
-  if (patch.rev !== current.rev + 1) {
-    // A newer HTTP index can be ahead of this connection without advancing its cursor.
-    // Ignore duplicates that SSE already applied and reconnect for a full index after a gap.
-    if (patch.rev <= current.rev) {
-      const cursor = readStreamCursor(client);
-      if (cursor && cursor.root === current.root && cursor.generation === patch.generation && patch.rev <= cursor.rev) {
-        return current;
-      }
-    }
-    return null;
-  }
+  if (!current || patch.generation !== current.generation || patch.rev !== current.rev + 1) return null;
   const next = applyIndexPatch(current, patch);
   if (!next) return null;
-  applyReadEvidence(client, next, true);
+  applyReadEvidence(client, next, patch);
   return readIndex(client)!;
+}
+
+/** The card hands disappearing rows to History, including from work below the open Task. */
+function finishingHistories(before: ProjectedIndexDTO, runs: IndexPatchDTO['runs']): Set<string> {
+  const affected = new Set<string>();
+  if (!runs.remove.length && !runs.upsert.length) return affected;
+  const finished = new Set([...runs.remove, ...runs.upsert.filter(run => !isWorking(run)).map(run => run.id)]);
+  if (!finished.size) return affected;
+  const parents = new Map(before.tasks.map(row => [row.id, row.parentId]));
+  for (const run of before.runs) {
+    if (!finished.has(run.id) || !isWorking(run)) continue;
+    for (let task: string | null | undefined = run.taskId; task && !affected.has(task); task = parents.get(task)) affected.add(task);
+  }
+  return affected;
 }
 
 /**
@@ -408,20 +412,6 @@ function bumpScopeEpoch(client: QueryClient): number {
   const next = (scopeEpochs.get(client) ?? 0) + 1;
   scopeEpochs.set(client, next);
   return next;
-}
-// Last applied SSE event cursor, independent from HTTP /api/workspace/live index versions.
-const streamCursors = new WeakMap<object, { root: string; generation: string; rev: number }>();
-export function readStreamCursor(client: QueryClient) {
-  const query = readQuery(client, indexKey);
-  return query ? streamCursors.get(query) : undefined;
-}
-function advanceStreamCursor(query: Query, root: string, generation: string, rev: number) {
-  const prior = streamCursors.get(query);
-  if (prior && prior.root === root && prior.generation === generation) {
-    if (rev > prior.rev) streamCursors.set(query, { root, generation, rev });
-  } else {
-    streamCursors.set(query, { root, generation, rev });
-  }
 }
 type ReadEvent = { kind: 'live'; scopeChanged: boolean } | { kind: 'clear' | 'remove' };
 const listeners = new WeakMap<QueryClient, Set<(event: ReadEvent) => void>>();
@@ -726,7 +716,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false, fromStream = fromDelta) {
+  | { kind: 'refused'; query: Query }, delta?: IndexPatchDTO) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -740,20 +730,13 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   observeLaterReadDemand(client);
   observeHistoryClosing(client);
   const before = readIndex(client);
-  const continuing = fromDelta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
+  const continuing = !!delta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
+  const finishing = before && delta ? finishingHistories(before, delta.runs) : undefined;
   const live = liveRead(client);
-  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) {
-    if (fromStream) {
-      const query = readQuery(client, indexKey);
-      if (query) advanceStreamCursor(query, index.root, index.generation, index.rev);
-    }
-    return;
-  }
+  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
   if (!before || scopeChanged) bumpScopeEpoch(client);
   if (scopeChanged) {
-    const existing = readQuery(client, indexKey);
-    if (existing) streamCursors.delete(existing);
     emitReadEvent(client, { kind: 'clear' });
     for (const query of client.getQueryCache().getAll()) if (query.queryKey[0] !== 'index') client.removeQueries({ queryKey: query.queryKey, exact: true });
   }
@@ -767,7 +750,6 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const proof = captureReadProof(index, indexKey);
   recordIndexProof(client, index);
   liveIndexes.set(query, { root: index.root, generation: index.generation, rev: index.rev, receivedAt: proof.acquiredAt });
-  if (fromStream) advanceStreamCursor(query, index.root, index.generation, index.rev);
   const connection = useConnection.getState();
   if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
@@ -781,9 +763,9 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
     const previousMarker = before && readMarker(before, read.queryKey);
     const marker = readMarker(index, read.queryKey);
     if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) {
-      // History and timelines can keep showing a held window while several live updates arrive.
+      // Coalesce ordinary window updates, but start the read handing off a finishing Run with its index patch.
       const background = continuing && read.isActive() && read.state.status === 'success'
-        && (read.queryKey[0] === 'task-history' || read.queryKey[0] === 'task-timeline');
+        && (read.queryKey[0] === 'task-timeline' || read.queryKey[0] === 'task-history' && !finishing?.has(String(read.queryKey[2])));
       if (background) {
         if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
       } else clearLiveWindowRead(read);
@@ -796,8 +778,6 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
 }
 export function discardReadResources(client: QueryClient) {
   bumpScopeEpoch(client);
-  const existing = readQuery(client, indexKey);
-  if (existing) streamCursors.delete(existing);
   applyConnection({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();

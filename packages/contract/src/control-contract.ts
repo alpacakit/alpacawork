@@ -720,7 +720,7 @@ export const taskHistorySchema = z.object({
   figures: figuresVersionsSchema.optional(),
   /** The version of what `task/checklist` answers, absent while the Task has no checklist. */
   checklist: z.string().min(1).optional(),
-  live: liveWorkingTurnSchema.nullable().optional(),
+  live: liveWorkingTurnSchema.nullable(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -1010,8 +1010,8 @@ export const taskHistoryWindowSchema = z.object({
   turns: taskHistorySchema.shape.turns,
   figures: taskHistorySchema.shape.figures,
   checklist: taskHistorySchema.shape.checklist,
-  /** The active turn in the newest History, or null when there is none or the window reads older events. */
-  live: liveWorkingTurnSchema.nullable(),
+  /** The active turn in this History snapshot, or null when there is none. */
+  live: taskHistorySchema.shape.live,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

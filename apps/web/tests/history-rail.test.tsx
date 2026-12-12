@@ -42,7 +42,7 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
@@ -313,7 +313,7 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector('[data-report-key$=":D1"]')).not.toBeNull());
   const kinds = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-report-key]")].map(row =>
@@ -386,7 +386,7 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector(`[data-report-key$=":${turns.at(-1)!.key}"]`)).not.toBeNull());
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;

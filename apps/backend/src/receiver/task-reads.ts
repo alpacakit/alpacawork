@@ -736,7 +736,7 @@ export class ProjectedHistory {
     const window = historyWindow(all, request, event => order?.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
     const bundle = frame.records.bundle(id), version = isProject(frame, id) ? undefined : checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? []);
-    const live = order && request.mode !== 'older' ? this.liveTurn(order, id) : null;
+    const live = order ? this.liveTurn(order, id) : null;
     const checklist = version === undefined ? {} : { checklist: version };
     if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, live, ...checklist };
     const events = window.events.map((event): HistoryEvent => {

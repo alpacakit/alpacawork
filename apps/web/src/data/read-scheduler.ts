@@ -64,8 +64,6 @@ export function startReadScheduler(client: QueryClient): () => void {
       if (!readQuery(client, key)?.isActive()) void client.cancelQueries({ queryKey: key, exact: true });
     }
   };
-  const visibility = () => { if (document.visibilityState === 'hidden') close(); };
-  document.addEventListener('visibilitychange', visibility);
   schedulers.set(client, {
     opened(id, history) {
       const root = readIndex(client)?.root;
@@ -83,7 +81,6 @@ export function startReadScheduler(client: QueryClient): () => void {
   return () => {
     close();
     stop();
-    document.removeEventListener('visibilitychange', visibility);
     schedulers.delete(client);
   };
 }

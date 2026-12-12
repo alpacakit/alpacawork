@@ -196,6 +196,7 @@ test('opening a task on History prefetches newest worked turns in one batch whil
   await eventually(() => expect(s.asked).toContain('history T2'));
   s.answerAll();
   await eventually(() => expect(s.asked).toContain('turns T2 turn-t2'));
+  setVisible(false);
   expect(s.turnSignals.at(-1)?.aborted).toBe(false);
   s.scheduler.closed();
   expect(s.turnSignals.at(-1)?.aborted).toBe(true);

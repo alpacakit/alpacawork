@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
 import { ChangeLog, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
+import { historyCursor } from '@alpacawork/contract';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
@@ -429,7 +430,10 @@ test('a child starting and finishing invalidates the live turn in both History w
   const running = await owner.read(h.log.append([{ kind: 'task', id: child }, { kind: 'run', id: runId }]));
   for (const task of [parent, child]) {
     assert.ok((running.requiredPv.history[task] ?? 0) > (initial.requiredPv.history[task] ?? 0));
-    assert.ok(history.read(running, task).live?.head.live, `active turn in ${task}`);
+    const page = history.read(running, task);
+    assert.ok(page.live?.head.live, `active turn in ${task}`);
+    const older = history.read(running, task, { mode: 'older', before: historyCursor(page.events.at(-1)!), limit: 1 });
+    assert.deepEqual(older.live, page.live);
   }
   assert.ok(!('workingTurns' in JSON.parse(owner.index())));
 

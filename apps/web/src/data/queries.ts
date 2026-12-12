@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
-import { listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, subscribeReads } from './read-model';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, requiredVersion, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
@@ -13,7 +13,7 @@ import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
-import { useFrameSelector, useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "./workspace-store";
+import { useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
 import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
@@ -45,8 +45,6 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
 export const ReaderStatusPeopleContext = createContext<PeopleIndex | null>(null);
-/** Static boolean marking that descendants are inside Reader's people projection (never changes value, so reading it never causes re-renders). */
-export const ReaderPeopleScopeContext = createContext(false);
 /** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
 export function usePeople(): PeopleIndex {
   const select = useMemo(() => {
@@ -324,37 +322,6 @@ export function usePeopleStatusFor(id: string) {
   return useScopedPeople(id, true, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
 }
 
-/**
- * Narrow boolean subscription on reader people facts without subscribing to a whole PeopleIndex context.
- * Feed re-renders only when working-row presence actually flips, ignoring work-note and unrelated-task updates.
- */
-export function useHasWorkingRows(id: string, check: (taskId: string, people: PeopleIndex) => boolean): boolean {
-  const inReader = useContext(ReaderPeopleScopeContext);
-  const client = useQueryClient(), root = useWorkspaceInfo(info => info.root), store = useWorkspaceStore();
-  const held = useRef<{
-    inReader: boolean; id: string; check: (taskId: string, people: PeopleIndex) => boolean;
-    server: ProjectedIndexDTO | undefined; view: TaskProjectedViewDTO | undefined; workspace: PeopleIndex | undefined;
-    has: boolean;
-  } | null>(null);
-  const snapshot = () => {
-    const server = inReader ? serverReadFacts(client) : undefined;
-    const view = inReader ? readerPeopleView(client, root, id) : undefined;
-    const workspace = inReader ? undefined : store.getState().people;
-    const prev = held.current;
-    if (prev && prev.inReader === inReader && prev.id === id && prev.check === check
-      && prev.server === server && prev.view === view && prev.workspace === workspace) return prev.has;
-    const people = inReader ? projectReaderPeople(server, view) : workspace!;
-    const has = check(id, people);
-    held.current = { inReader, id, check, server, view, workspace, has };
-    return has;
-  };
-  const subscribe = useCallback(
-    (changed: () => void) => inReader ? subscribeReads(client, changed) : store.subscribe(changed),
-    [inReader, client, store],
-  );
-  return useSyncExternalStore(subscribe, snapshot);
-}
-
 function useScopedPeople(id: string, includeDescendants: boolean,
   readerPeople: PeopleIndex | null,
   sameCrew: typeof sameCrewApartFromWork, sameRuns: typeof sameRunsApartFromWork) {
@@ -565,7 +532,7 @@ function useCacheSnapshot<T>(read: () => T, same: (a: T, b: T) => boolean, deps:
   };
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), snapshot);
 }
-type ReadView = { assessment: ReadAssessment; error: unknown; fetching: boolean; retry: () => void };
+type ReadView = { assessment: ReadAssessment; error: unknown; fetching: boolean; replacingHistory: boolean; retry: () => void };
 /**
  * A read's assessment (read-model's, through resources.readState) as the screen draws it: whether its held data may be
  * shown, of when it is, and whether a read of it is under way. It decides nothing itself.
@@ -575,9 +542,14 @@ export function useReadState(key: QueryKey): ReadView {
   const hash = JSON.stringify(key);
   return useCacheSnapshot(() => {
     const state = readState(client, key);
-    const fetching = readQuery(client, key)?.state.fetchStatus === "fetching";
-    return { assessment: state.assessment, error: state.error, fetching, retry: () => void readState(client, key).retry?.().catch(() => {}) };
-  }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
+    const query = readQuery(client, key), fetching = query?.state.fetchStatus === "fetching";
+    const index = key[0] === "task-history" && fetching && readExecution(query)?.plan.kind === "full" ? readIndex(client) : undefined;
+    const proof = index && query && getReadProof(query);
+    // A stale task can have an up-to-date History version. Only a read replacing an older window hands off working rows.
+    const replacingHistory = !!index && !!proof && proof.sourcePv < (requiredVersion(index, key) ?? 0);
+    return { assessment: state.assessment, error: state.error, fetching, replacingHistory, retry: () => void readState(client, key).retry?.().catch(() => {}) };
+  }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching
+    && a.replacingHistory === b.replacingHistory, [hash]);
 }
 /** Only a read's current error: callers that act on failures or release holds do not redraw on fetch or proof churn. */
 export function useReadError(key: QueryKey): unknown {
