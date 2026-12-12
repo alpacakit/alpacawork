@@ -1,6 +1,4 @@
 import { inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
-import type { Page } from '@playwright/test';
-/** Inert, flat review rows: enough to change the viewport's timeline request during a native wheel scroll. */
 import { ControlStore, taskHash } from '@alpacawork/db';
 import assert from 'node:assert/strict';
 import { record } from '../../tests/runs-fixtures.ts';
@@ -13,7 +11,7 @@ type ScrollTimes = { created: string; working: string; reported: string };
 const fixedDay = (n: number): ScrollTimes => ({ created: '2026-09-25T01:00:00.000Z', working: '2026-09-25T02:00:00.000Z',
   reported: new Date(Date.parse('2026-09-25T04:00:00.000Z') + n * 60_000).toISOString() });
 
-export function seedTimelineScroll(root: string, timesOf: (n: number) => ScrollTimes = fixedDay) {
+export function seedListScroll(root: string, timesOf: (n: number) => ScrollTimes = fixedDay) {
   const store = new ControlStore(root);
   try {
     store.write(db => {
@@ -30,7 +28,7 @@ export function seedTimelineScroll(root: string, timesOf: (n: number) => ScrollT
         (id,task_id,placement_id,placement_revision,task_hash,head_run_id,mode,body,purpose,author,submitted_at,delivery_state)
         VALUES (?,?,?,1,?,NULL,'new',?,'instruction',?,?,'queued')`);
       for (let n = 0; n < 64; n++) {
-        const id = `timeline-scroll-${n}`, number = 2000 + n;
+        const id = `list-scroll-${n}`, number = 2000 + n;
         const { created, working, reported } = timesOf(n);
         // The Run ends just before its last report, so its end is already on record: the server has nothing to settle
         // in the background, which would otherwise move these rows to the top of their section while a test runs.
@@ -66,29 +64,3 @@ export function seedTimelineScroll(root: string, timesOf: (n: number) => ScrollT
     });
   } finally { store.close(); }
 }
-
-/** Even the phone's few visible lanes need more than one chronology page. */
-export function seedDenseTimelineScroll(root: string) {
-  seedTimelineScroll(root);
-  const store = new ControlStore(root);
-  try {
-    store.write(db => {
-      const task = db.prepare("SELECT id FROM tasks WHERE external_id='T2063'").get()!;
-      const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES(?,?,?,?)');
-      for (let n = 0; n < 140; n++) {
-        const id = `L-dense-scroll-${n}`;
-        insert.run(id, String(task.id), n + 3, JSON.stringify({ id, kind: 'reported',
-          at: new Date(Date.parse('2026-09-25T03:00:00Z') + n * 10_000).toISOString(),
-          fromState: null, toState: null, title: `Context ${n}`, description: 'Timeline fixture',
-          actor: { kind: 'placement', placementId: 'Pscroll-63' } }));
-      }
-    });
-  } finally { store.close(); }
-}
-
-/** The screen is answered up to 2000 records at a time; these seeds fill a smaller answer, so the rows in view still take several answers here. Call after the test's own route, which then sees the smaller answer. */
-export const timelineInSmallAnswers = (page: Page) => page.route('**/api/task/timeline?**', route => {
-  const url = new URL(route.request().url());
-  url.searchParams.set('limit', '200');
-  return route.fallback({ url: url.toString() });
-});

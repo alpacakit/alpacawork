@@ -39,7 +39,7 @@ test("the real Reader starts history while view is outstanding, reuses it and re
   queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
   const calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   // Neither answer has arrived: a serial Reader would have made only the view call here.
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
@@ -60,7 +60,7 @@ test("a History still on its way shows only its placeholder, however long the vi
     const calls = transport();
     const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
     act(() => { vi.advanceTimersToNextFrame(); });
     await flush(0);
     await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
@@ -77,7 +77,7 @@ test("a Task opened with nothing held is drawn once, when its view and its Histo
   queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
   const calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
   // History came first: drawn now, what the view adds would move it.
@@ -92,7 +92,7 @@ test("a Task whose view cannot be read still shows its History", async () => {
   queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
   const calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
   await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
@@ -108,7 +108,7 @@ test("Retry stays busy until the first Context read finishes", async () => {
     const viewCalls = () => calls.filter(call => call.url.includes("task/view?"));
     const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
-    const { getByRole, queryByRole } = within(render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>).container);
+    const { getByRole, queryByRole } = within(render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>).container);
     await flush(25);
     expect(viewCalls()).toHaveLength(1);
     await act(async () => viewCalls()[0]!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
@@ -130,7 +130,7 @@ test("Retry stays busy until the first Context read finishes", async () => {
 test("Context does not load History or its checklist", async () => {
   const { data } = prepare(), calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   expect(calls.filter(c => /task\/(history|checklist)\?/.test(c.url))).toHaveLength(0);
 });

@@ -2,7 +2,7 @@
 
 /* Portals share the layout tokens through the document root. */
 
-html:has([data-inbox]) {
+html:has([data-phone], [data-inbox]) {
   /* Type: 8 steps, 3 weights. Letter-spacing is 0 everywhere. */
   --inbox-fs-micro: 0.6875rem;   --inbox-lh-micro: 1rem;       /* 11/16  digits in the count badge only */
   --inbox-fs-meta: 0.75rem;      --inbox-lh-meta: 1.125rem;    /* 12/18  ids, times, counts, captions, tooltips */
@@ -106,15 +106,12 @@ html:has([data-inbox]) {
      While the rail stays out of the way the default list takes the width the rail gave up, so its border with the
      middle stands where it stood and only the list (and the conversation in it) grows.
      The list holds the conversation, so its border goes as far as the other two columns' least widths allow: the
-     side column gives way to its least, then the middle to --inbox-mid-min (about 60% of a 1440 window). */
+     side column gives way to its least, then becomes a strip when the stage cannot fit a docked reader. */
   --inbox-left-w: calc(clamp(300px, calc(75vw - 580px), 520px) + var(--inbox-rail-w) - var(--inbox-rail-flow));
   --inbox-left-min: 240px;
-  --inbox-left-max: calc(var(--inbox-room) - var(--inbox-right-min) - var(--inbox-mid-min));
   --inbox-right-w: clamp(200px, 22vw, 360px);
   --inbox-right-min: 200px;
   --inbox-right-max: min(520px, 30vw);
-  --inbox-mid-min: 360px;       /* the middle column: History stays readable at a phone's width; only a border the person moved takes it this far (the defaults leave it 470 or more from 1024 wide) */
-  --inbox-room: calc(100vw - var(--inbox-rail-flow) - var(--inbox-gutter)); /* what the three columns share */
   --inbox-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
   --inbox-chat-min-h: 320px;    /* least height the chat panel opens with */
   --inbox-chat-edge-h: 10px;    /* the band that takes the chat panel's top edge */
@@ -152,7 +149,7 @@ html:has([data-inbox]) {
   /* Layer of the rail while it lies over the list: above the conversation and its input, below dialogs and popovers. */
 }
 
-html[data-theme="dark"]:has([data-inbox]) {
+html[data-theme="dark"]:has([data-phone], [data-inbox]) {
   --inbox-ground: oklch(15% 0.012 262);
   --inbox-sheet: oklch(19.5% 0.012 262);
   --inbox-raised: oklch(23.5% 0.013 262);
@@ -178,32 +175,17 @@ html[data-theme="dark"]:has([data-inbox]) {
 }
 
 /* The rail out of the way (TenantRail.tsx): the columns get its width, and the frame gap stands on both sides of the
-   sheet. Only where a pointer can rest on the window's edge and the window is wider than a phone; elsewhere the rail
+   sheet. Only where a pointer can rest on the window's edge; elsewhere the rail
    stays beside the list. */
-@media (hover: hover) and (min-width: 701px) {
+@media (hover: hover) {
   html:has([data-inbox][data-inbox-rail-mode="hover"]) {
     --inbox-rail-flow: var(--inbox-gutter);
   }
 }
 
-/* Phone width: taller targets, tighter reading edge, no sheet gutter or outer corners. */
-@media (max-width: 700px) {
-  html:has([data-inbox]) {
-    --inbox-gutter: 0px;
-    --inbox-list-row-h: var(--inbox-row-h);
-    --inbox-rail-w: 56px;
-    --inbox-r-sheet: 0px;
-    --inbox-chat-share: 1;
-    --inbox-bar-h: 48px;
-    --inbox-row-h: 40px;
-    --inbox-ctrl-h: 36px;
-    --inbox-pad-read: 16px;
-  }
-}
-
 /* Reduced motion: every transition in the inbox reads these tokens, so nothing else is needed. */
 @media (prefers-reduced-motion: reduce) {
-  html:has([data-inbox]) {
+  html:has([data-phone], [data-inbox]) {
     --inbox-dur: 1ms;
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
@@ -224,22 +206,24 @@ html:has([data-inbox]) body {
 [data-inbox] {
   --inbox-here: var(--inbox-ground);
 }
+[data-phone],
 [data-inbox] [data-inbox-left] {
   --inbox-here: var(--inbox-inbox);
 }
+[data-phone] [data-reader-mode],
 [data-inbox] [data-inbox-col] {
   --inbox-here: var(--inbox-sheet);
 }
 /* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface. */
-[data-inbox] :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
+:is([data-phone], [data-inbox]) :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --inbox-here: var(--inbox-raised);
 }
-[data-inbox],
-[data-inbox] :is([data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
+:is([data-phone], [data-inbox]),
+[data-phone] [data-reader-mode],
+:is([data-phone], [data-inbox]) :is([data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
-  --inbox-here-selected: var(--inbox-tint);
   --bg: var(--inbox-here);
   --lit: var(--inbox-here);
   --raised: var(--inbox-raised);
@@ -256,8 +240,6 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --row-pointed: var(--inbox-hover);
   --row-hover: var(--inbox-hover);
   --row-picked: var(--inbox-selected);
-  --row-hover-solid: var(--inbox-here-hover);
-  --row-picked-solid: var(--inbox-here-selected);
   --press: var(--inbox-press);
   --rule: var(--inbox-line);
   --line: var(--inbox-line);
@@ -286,11 +268,19 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --height-control-md: var(--inbox-ctrl-h);
   color: var(--inbox-ink);
 }
-/* Type and list-geometry remaps apply only to the inbox frame, never to main's History or coordinator panel
-   (their words keep main's sizes; --radius-pane also sizes the conversation's foot there). */
+/* The phone shares the type scale, keeping the sheet and the capsule's own geometry. */
+html:has([data-phone]) {
+  --inbox-ctrl-h: 2.25rem;
+}
+[data-phone] [data-coordinator-card] {
+  --foot-ground: var(--inbox-inbox);
+}
+[data-phone]:has([data-reader-mode]) [data-coordinator-card] {
+  --foot-ground: var(--inbox-sheet);
+}
+[data-phone],
 [data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-inbox-check-body], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
-  --radius-pane: var(--inbox-r-lg);
+html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
   --text-xs: var(--inbox-fs-meta);      --text-xs--line-height: var(--inbox-lh-meta);
   --text-sm: var(--inbox-fs-ui);        --text-sm--line-height: var(--inbox-lh-ui);
@@ -300,10 +290,14 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --text-xl: var(--inbox-fs-title);     --text-xl--line-height: var(--inbox-lh-title);  --text-xl--letter-spacing: 0em;
   --text-heading: var(--inbox-fs-title);  --text-heading--line-height: var(--inbox-lh-title);
   --text-display: var(--inbox-fs-display);  --text-display--line-height: var(--inbox-lh-display);  --text-display--letter-spacing: 0em;
-  --spacing-list-mark: var(--inbox-list-mark);
-  --spacing-list-lead: var(--inbox-list-lead);
-  --spacing-list-icon: var(--inbox-list-icon);
-  --spacing-list-text: calc(var(--inbox-list-lead) + var(--inbox-list-icon) * 4 / 24);
+
+  html:has([data-inbox]) & {
+    --radius-pane: var(--inbox-r-lg);
+    --spacing-list-mark: var(--inbox-list-mark);
+    --spacing-list-lead: var(--inbox-list-lead);
+    --spacing-list-icon: var(--inbox-list-icon);
+    --spacing-list-text: calc(var(--inbox-list-lead) + var(--inbox-list-icon) * 4 / 24);
+  }
 }
 
 /* ════════ 3. Layout: one sheet beside the rail ════════
@@ -315,15 +309,11 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   background: var(--inbox-ground);
 }
 [data-page][data-inbox] main#main {
-  /* Resolved here, not with the tokens: the person's widths are written on this element.
-     What a column asks for (its own least and most), then what it gets: no more than the other column and the
-     middle's least leave, so neither a default nor a drag takes the middle under --inbox-mid-min. The side column gives
-     way first, then the list, and the middle only when both stand at their least. The list is measured against the
-     side column whether or not that column is pinned, so pinning never moves the list. */
-  --inbox-left-ask: clamp(var(--inbox-left-min), var(--inbox-left-w), max(var(--inbox-left-min), var(--inbox-left-max)));
-  --inbox-right-ask: clamp(var(--inbox-right-min), var(--inbox-right-w), max(var(--inbox-right-min), var(--inbox-right-max)));
-  --inbox-right-track: max(var(--inbox-right-min), min(var(--inbox-right-ask), calc(var(--inbox-room) - var(--inbox-left-ask) - var(--inbox-mid-min))));
-  --inbox-left-track: max(var(--inbox-left-min), min(var(--inbox-left-ask), calc(var(--inbox-room) - var(--inbox-right-track) - var(--inbox-mid-min))));
+  /* A compact stage reserves just the strip. Otherwise leave room to pin without moving the list. */
+  --inbox-left-max: calc(var(--inbox-room) - var(--inbox-side-min) - var(--inbox-mid-min));
+  --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
+  --inbox-right-room: calc(var(--inbox-room) - var(--inbox-left-track) - var(--inbox-mid-min));
+  --inbox-right-track: clamp(var(--inbox-right-min), var(--inbox-right-w), min(var(--inbox-right-max), var(--inbox-right-room)));
   --inbox-cols: var(--inbox-left-track) minmax(0, 1fr);
   gap: 0;
   padding: 0;
@@ -777,7 +767,7 @@ html:has([data-inbox]) :is([data-slot="popover-content"], [data-inbox-popover], 
 /* Role: tooltip (ui/tooltip.tsx; portaled). The name of an icon-only button, what a mark or a cut-off line says in
    full, and every native `title` of the shared parts. A name is one line; a path or a sentence wraps inside the tip's
    most width. */
-html:has([data-inbox]) [data-inbox-tooltip] {
+html:has([data-page]) [data-inbox-tooltip] {
   max-inline-size: min(var(--inbox-tip-max-w), calc(100vw - var(--inbox-sp-3)));
   padding: var(--inbox-sp-1) var(--inbox-sp-2);
   border-radius: var(--inbox-r-sm);
@@ -792,7 +782,7 @@ html:has([data-inbox]) [data-inbox-tooltip] {
   z-index: var(--layer-popover);
 }
 /* The layer places a title's tip from the window's corner. */
-html:has([data-inbox]) [data-inbox-title-tip] {
+html:has([data-page]) [data-inbox-title-tip] {
   position: fixed;
   inset-block-start: 0;
   inset-inline-start: 0;
@@ -820,47 +810,4 @@ html:has([data-inbox]) [data-inbox-title-tip] {
 html:not([data-input="keyboard"]) [data-inbox] :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 html:not([data-input="keyboard"]):has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: none;
-}
-
-/* ════════ 5. Phone width (≤700px): single column ════════ */
-@media (max-width: 700px) {
-  [data-page][data-inbox] main#main,
-  [data-page][data-inbox] main#main:has(> [data-inbox-side]) {
-    --inbox-cols: minmax(0, 1fr);
-  }
-  [data-inbox] main#main > [data-inbox-left] {
-    grid-row: 1;
-    grid-column: 1;
-  }
-  [data-inbox] main#main > [data-inbox-col] {
-    display: none;
-  }
-  /* One column has no border to move. */
-  [data-inbox] [data-inbox-col-edge] {
-    display: none;
-  }
-  /* A task is open: the task over the input; the list, the rail and the right column step aside. */
-  [data-inbox]:has([data-inbox-center-pane]:not([data-empty])) [data-inbox-rail] {
-    display: none;
-  }
-  [data-page][data-inbox]:has([data-inbox-center-pane]:not([data-empty])) main#main {
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  [data-inbox] main#main:has([data-inbox-center-pane]:not([data-empty])) > [data-inbox-col]:has([data-inbox-center-pane]:not([data-empty])) {
-    display: flex;
-    grid-row: 1;
-    grid-column: 1;
-    border-inline-start: 0;
-  }
-  [data-inbox] main#main:has([data-inbox-center-pane]:not([data-empty])) > [data-inbox-left] {
-    grid-row: 2;
-  }
-  [data-inbox] main#main:has([data-inbox-center-pane]:not([data-empty])) > [data-inbox-left] > :is([data-inbox-left-head], [data-inbox-search]),
-  [data-inbox] main#main:has([data-inbox-center-pane]:not([data-empty])) > [data-inbox-left] :is([data-inbox-pane], [data-chat-slot="chat"]) {
-    display: none;
-  }
-  /* A row keeps its title readable: of the meta at its end, only progress and time stay. */
-  [data-inbox] [data-inbox-task-list] li[data-row] [data-row-end] :is([data-row-running-runs], [data-row-kind], span:has(> [data-agent-mark])) {
-    display: none;
-  }
 }

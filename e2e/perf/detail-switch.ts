@@ -153,7 +153,7 @@ const quiet = async (page: Page, ms = 1200, limit = 15_000) => {
 };
 
 async function press(page: Page, cdp: CDPSession, id: string, narrow: boolean) {
-  const row = page.locator(`[data-time-tree] [data-read="${id}"]`).first();
+  const row = page.locator(`[data-inbox-task-list] [data-read="${id}"]`).first();
   await row.scrollIntoViewIfNeeded();
   await quiet(page, 800);
   await page.evaluate(() => { const probe = window.switchProbe; probe.press = null; probe.loaf = []; probe.motion = []; performance.clearResourceTimings(); });
@@ -222,11 +222,11 @@ try {
         await page.goto(new URL('?agent=1', app.url).toString());
         await page.locator('[data-read]').first().waitFor();
         await quiet(page, 2000);
-        for (const head of await page.locator('[data-time-tree] button[aria-expanded="false"]').all()) await head.click().catch(() => undefined);
+        for (const head of await page.locator('[data-inbox-task-list] button[aria-expanded="false"]').all()) await head.click().catch(() => undefined);
         for (const more of await page.locator('[data-group-more] button[aria-expanded="false"]').all()) await more.click().catch(() => undefined);
         await openFolds(page);
         await quiet(page, 1500);
-        return new Set(await page.locator('[data-time-tree] [data-read]').evaluateAll(rows => rows.map(row => row.getAttribute('data-read')!)));
+        return new Set(await page.locator('[data-inbox-task-list] [data-read]').evaluateAll(rows => rows.map(row => row.getAttribute('data-read')!)));
       };
       const rows = await open();
       const shown = chosen.ordinary.filter(id => rows.has(id));
@@ -239,7 +239,7 @@ try {
       const cases = [{ kind: 'ordinary', id: second! }, { kind: 'history', id: chosen.history }, { kind: 'children', id: childrenTask }, { kind: 'files', id: filesTask! }];
       const back = async () => { if (narrow) { await page.keyboard.press('Escape'); await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => page.goBack()); await quiet(page, 800); } };
       // The detail starts open on an ordinary Task (a computer switches from it; a phone comes back to the list).
-      await page.locator(`[data-time-tree] [data-read="${first}"]`).first().click(); await quiet(page, 1500); await back();
+      await page.locator(`[data-inbox-task-list] [data-read="${first}"]`).first().click(); await quiet(page, 1500); await back();
       // Opening: the detail closed, then a row pressed (a computer; a phone always opens from the list).
       const close = async () => { if (narrow) return; await page.keyboard.press('Escape');
         await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }); await quiet(page, 800); };

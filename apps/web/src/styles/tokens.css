@@ -17,10 +17,7 @@
    dim (under a sheet or a menu) · dim-dialog (under a dialog) · picked (an
    answer chosen) and picked-hover · found (a search hit) · well (a wait's own
    question box; the side of a diff side by side that a change has nothing on) ·
-   placeholder (a part still reading) · tab-shown (the ground under the tab shown) · trail (words along the time line) ·
-   clock-rule (now, and the time the pointer reads) · future (the time line
-   not yet come) · fold (time the line folds away) · work-area (work drawn on the time line) · overdue-area and
-   overdue (work past its estimate) · stamp (behind the answered stamp) ·
+   placeholder (a part still reading) · tab-shown (the ground under the tab shown) · stamp (behind the answered stamp) ·
    inverse-muted (a count on an ink chip) · strain (when the host was hard
    pressed) · usage (what a host line or bar has taken, under its line) · progress-track (under the feed's progress line and an upload's ring, in its colour) · mention (a row the coordinator
    names) · pale (the white over a picture still on its way, in either theme) and pale-ink (the ring drawn on it) ·
@@ -61,8 +58,6 @@
      edit, a dialog or sheet, a menu, an image) comes over it, so nothing opened is drawn under it while it takes the
      presses. Esc closes in the same order (ESCAPE_LAYER, lib/escape-layer.ts). */
   --layer-bar: 16;
-  /* A diff or a file read in the list's place (UrlViewer): over the bar it hides, under the reader beside it. */
-  --layer-view: 18;
   --layer-reader: 20;
   /* The reader's column at its widest, for every pane: about 50 characters of Japanese a line at the reading size. */
   --reading-column: 48rem;
@@ -133,14 +128,12 @@
   --question-hover: oklch(95.8% 0.03 74);
   --question-wait: oklch(94.4% 0.05 68);
   --question-wait-hover: oklch(93% 0.06 66);
-  /* How much ink a History row's words at rest (row-words) and the words along the time line (trail) take. The light
-     greys sit near the ink, so these sit nearer still: the words stay over the time and the party beside them. */
+  /* How much ink a History row's words take at rest. */
   --row-words-share: 85%;
-  --trail-share: 88%;
   /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a box of work, a quoted
      question, a closed run) takes the page's own cool ground rather than a grey a step darker, and the row picked or
      pointed at on the page takes a thin wash of the ground's own blue: both stay clean where a grey laid over blue reads
-     as dirt. The wash stays see-through, so now's rule and the veil after it, drawn under the rows, still pass. */
+     as dirt. */
   --well: var(--bg);
   --work-box: var(--bg);
   --work-frame: var(--bg);
@@ -149,9 +142,7 @@
   --row-pointed: color-mix(in oklab, var(--work-frame) 50%, transparent);
   --card-hover: color-mix(in oklab, var(--ink) 5%, transparent);
   --row-picked: color-mix(in srgb, oklch(45% 0.09 262) 8%, transparent);
-  --row-picked-solid: color-mix(in srgb, oklch(45% 0.09 262) 8%, var(--bg));
   --row-hover: color-mix(in srgb, oklch(45% 0.09 262) 5%, transparent);
-  --row-hover-solid: color-mix(in srgb, oklch(45% 0.09 262) 5%, var(--bg));
   /* A field laid on the page (search) is white, as a field is; the settings' side sits between the page and white. */
   --field: var(--lit);
   --side: color-mix(in oklab, var(--bg) 55%, var(--lit));
@@ -251,15 +242,12 @@
   --question-wait: oklch(31.5% 0.046 66);
   --question-wait-hover: oklch(33.3% 0.054 66);
   --row-words-share: 70%;
-  --trail-share: 75%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
   --work-box: var(--hover);
   --work-frame: color-mix(in oklab, var(--hover) 70%, var(--lit));
   --card-hover: color-mix(in oklab, var(--ink) 6%, transparent);
   --row-picked: color-mix(in srgb, var(--ink) 10%, transparent);
-  --row-picked-solid: color-mix(in srgb, var(--ink) 10%, var(--bg));
   --row-hover: color-mix(in srgb, var(--ink) 5%, transparent);
-  --row-hover-solid: color-mix(in srgb, var(--ink) 5%, var(--bg));
   --field: transparent;
   --side: color-mix(in oklab, var(--ink) 3%, transparent);
   --control-off: var(--soft);
@@ -395,36 +383,15 @@
   --color-grass-2: color-mix(in oklab, var(--done) 52%, var(--bg));
   --color-grass-3: color-mix(in oklab, var(--done) 76%, var(--bg));
   --color-placeholder: color-mix(in oklab, var(--line) 60%, transparent);
-  --color-trail: color-mix(in oklab, var(--ink) var(--trail-share), transparent);
   /* A History row's words at rest, the work going on now with them: one colour for every row not opened, a step
      under the ink a row opened or pointed at takes, so that row is the one that stands out, and still over its time and
      who it was between, so a closed row is read by its words first in either theme (its share: --row-words-share). */
   --color-row-words: color-mix(in oklab, var(--ink) var(--row-words-share), transparent);
-  --color-clock-rule: color-mix(in oklab, var(--ink) 35%, transparent);
-  --color-future: color-mix(in oklab, var(--line) 45%, transparent);
-  /* Where the axis folds away time in which nothing happened (the gap between two stretches drawn on the list): one
-     dotted hairline down the sheet, faint enough not to read as a rule between rows or as now. */
-  --color-fold: color-mix(in oklab, var(--ink) 16%, transparent);
-  /* The row whose task the reader shows: one ground under its title and its time alike (each theme's value above).
-     `-solid` is the same colour where the frozen title column must hide the strip passing under it: both are mixed in
-     sRGB, as a see-through ground is laid over the screen, so the title's side and the time's side come out one colour. */
   --color-row-picked: var(--row-picked);
-  --color-row-picked-solid: var(--row-picked-solid);
-  /* The row the pointer is on (a computer's list): the same ground at half its strength, under its title and its time
-     alike, so the row pointed at is read from anywhere along it and the row picked beside it still stands over it. */
   --color-row-hover: var(--row-hover);
-  --color-row-hover-solid: var(--row-hover-solid);
-  /* The wait on the reader, from its mark to now: the mark says it, so the line only carries it on. */
-  --color-turn-line: color-mix(in oklab, var(--turn) 45%, transparent);
   /* The edge of a slip saying a message's words were not taken (the conversation's): the turn's colour, quieter, solid
      on the conversation's ground. */
   --color-turn-edge: color-mix(in oklab, var(--turn) 45%, var(--raised));
-  /* Where a task's line has no one at work and waits on no one: a trace that the task was there, the quietest stroke on
-     the sheet, so the rows where something is so stand out. */
-  --color-idle-line: color-mix(in oklab, var(--ink) 11%, transparent);
-  --color-work-area: color-mix(in oklab, var(--working) 16%, transparent);
-  --color-overdue-area: color-mix(in oklab, var(--muted) 30%, transparent);
-  --color-overdue: color-mix(in oklab, var(--ink) 65%, transparent);
   --color-inverse-muted: color-mix(in oklab, var(--bg) 70%, transparent);
   --color-strain: color-mix(in oklab, var(--warn) 12%, transparent);
   --color-usage: color-mix(in oklab, var(--ink) 9%, transparent);

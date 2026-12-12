@@ -1,16 +1,16 @@
-import { livePlacementOf, liveRunOf } from '@alpacawork/contract/control';
+import { livePlacementOf,liveRunOf } from '@alpacawork/contract/control';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
-import { serverView, serverPatch, jsonAnswer } from './receipt-fixture';
+import { serverView,serverPatch,jsonAnswer } from './receipt-fixture';
 import { fixtureReceipt } from './read-fixtures';
 import { assessRead } from '../src/data/resources';
-import { afterEach, expect, test, vi } from "vitest";
-import { InfiniteQueryObserver, QueryObserver, type InfiniteData } from "@tanstack/react-query";
-import type { ControlTaskDTO, IndexPatchDTO, ProjectedIndexDTO, TaskProjectedPageDTO, TaskPageRowDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { afterEach,expect,test,vi } from "vitest";
+import { InfiniteQueryObserver,QueryObserver,type InfiniteData } from "@tanstack/react-query";
+import type { ControlTaskDTO,ProjectedIndexDTO,TaskProjectedPageDTO,TaskPageRowDTO,TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { queryClient } from "../src/data/query-client";
-import { applyIndexPatch, indexKey, receivePatch, resources, showWrittenTask } from "../src/data/resources";
-import { headOf, at, dto, homeFixture, indexOf, logEntry, decideItem, questionFixture, rowOf, run, searchAnswer, served0, taskFixture, timelineAxisAnswer, timelineLaneAnswer, tree, userBall, viewsOf, PROJECT_TASK } from "./fixtures";
+import { applyIndexPatch,indexKey,receivePatch,resources,showWrittenTask } from "../src/data/resources";
+import { headOf,at,dto,homeFixture,indexOf,logEntry,decideItem,questionFixture,rowOf,run,searchAnswer,served0,taskFixture,tree,userBall,viewsOf,PROJECT_TASK } from "./fixtures";
 import { taskDetail } from "../src/data/queries";
-import { displayReadFacts, readerPresentation } from '../src/data/read-model';
+import { displayReadFacts,readerPresentation } from '../src/data/read-model';
 import { serverReadFacts } from '../src/data/read-model';
 import { mapWorkspace } from "../src/data/map";
 import { baselines } from "./fixtures";
@@ -52,11 +52,6 @@ test("each resource has its own key under the workspace root", () => {
   expect(resources.taskSearch("/r", "words", null).queryKey).toEqual(["task-search", "/r", "words", null]);
   expect(resources.taskSearch("/r", "words", PROJECT_TASK).queryKey).toEqual(["task-search", "/r", "words", PROJECT_TASK]);
   expect(indexKey).toEqual(["index"]);
-});
-
-test("a row's strip key contains its row and range but not the live revision", () => {
-  expect(resources.timelineLane("/r", "T1", "2026-10-13T00:00:00.000Z", "2026-10-13T01:00:00.000Z").queryKey)
-    .toEqual(["task-timeline", "/r", "lane", "T1", "2026-10-13T00:00:00.000Z", "2026-10-13T01:00:00.000Z"]);
 });
 
 test("a text file is reused by revision and read again for a new revision", async () => {
@@ -345,7 +340,6 @@ test("a patch reads again only what it made old, and each keeps what it shows wh
   const index = indexOf(value);
   fixtureReceipt(indexKey, index);
   const window = { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] };
-  const strip = (lane: string) => resources.timelineLane(index.root, lane, "from", "to").queryKey;
   const held = {
     view1: [resources.taskView(index.root, "T1").queryKey, viewsOf(value)[0]],
     view2: [resources.taskView(index.root, "T2").queryKey, viewsOf(value)[1]],
@@ -353,14 +347,12 @@ test("a patch reads again only what it made old, and each keeps what it shows wh
     history2: [resources.history(index.root, "T2").queryKey, { ...window }],
     search: [resources.taskSearch(index.root, "one", null).queryKey, { pages: [searchAnswer(["T1"])], pageParams: [null] }],
     page: [resources.finished(index.root, null).queryKey, { pages: [pageOf([])], pageParams: [null] }],
-    strip1: [strip("T1"), timelineLaneAnswer(value, "T1")],
-    strip2: [strip("T2"), timelineLaneAnswer(value, "T2")],
   } as const;
   const data = Object.fromEntries(Object.entries(held).map(([name, [key, value]]) => [name, fixtureReceipt(key, value)]));
   receivePatch(queryClient, raise(index, { view: ["T2"], history: ["T1"], search: ["root"], page: ["finished:root"], timeline: ["T2"] }));
   const old = (name: keyof typeof held) => queryClient.getQueryState(held[name][0])?.isInvalidated;
-  expect([old("view1"), old("view2"), old("history1"), old("history2"), old("search"), old("page"), old("strip1"), old("strip2")])
-    .toEqual([false, true, true, false, true, true, false, true]);
+  expect([old("view1"), old("view2"), old("history1"), old("history2"), old("search"), old("page")])
+    .toEqual([false, true, true, false, true, true]);
   for (const name of Object.keys(held) as (keyof typeof held)[]) expect(queryClient.getQueryData(held[name][0])).toBe(data[name]);
   // A patch that raises nothing they read leaves them all as they were.
   queryClient.clear();
@@ -383,26 +375,6 @@ test("reopening a detail uses its cached response until its required version ris
   fetcher.mockImplementation(async () => jsonAnswer(viewsOf(value, 1)[0]));
   await queryClient.fetchQuery(options);
   expect(fetcher).toHaveBeenCalledTimes(2);
-});
-
-test('returning to the same timeline axis joins the read already sent', async () => {
-  const value = tree({ tasks: [dto()], runs: [run('R1')] });
-  const index = indexOf(value), options = resources.timelineAxis(index.root, ['T1']);
-  fixtureReceipt(indexKey, index);
-  const answer = timelineAxisAnswer(value, ['T1']);
-  let reply!: (response: Response) => void;
-  const waiting = new Promise<Response>(resolve => { reply = resolve; });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => waiting).mockImplementation(async () => jsonAnswer(answer));
-  const leave = new QueryObserver(queryClient, options).subscribe(() => {});
-  expect(fetcher).toHaveBeenCalledTimes(1);
-  leave();
-  const returned = new QueryObserver(queryClient, options);
-  const stop = returned.subscribe(() => {});
-  try {
-    reply(jsonAnswer(answer));
-    await vi.waitFor(() => expect(returned.getCurrentResult().data).toEqual(answer));
-    expect(fetcher).toHaveBeenCalledTimes(1);
-  } finally { stop(); }
 });
 
 test("a closed row removed by another writer cannot return from a held search or page", () => {

@@ -2,13 +2,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, open } from './fixtures.ts';
-import { settingsEntry } from './perf/bar-entries.ts';
 
 // Saves and refusals go through config/set, so each case has a server of its own.
 test.use({ isolated: true });
 
 async function openAdvancedOptions(page: Page) {
-  await (await settingsEntry(page)).click();
+  await page.keyboard.press('Control+,');
   await page.getByRole('tab', { name: 'General', exact: true }).click();
   await page.locator('#server-advanced > summary').click();
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();

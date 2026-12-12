@@ -76,6 +76,7 @@ test("holding a confirmation advances the reader and restores the original turn 
   await expect(taskMoves(page).locator("[data-task-done]")).toBeEnabled();
   await holdReader(page);
   await expect(reader.locator("[data-reader-task-id]")).toHaveText(second);
+  await page.locator("[data-inbox-open-other]").click();
   await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/, CARRIED_OUT);
   await page.clock.setFixedTime(new Date(Date.now() + 2 * 60 * 60_000));
   // A hold sets the turn aside: the held task keeps its ball, in On hold.
@@ -99,19 +100,17 @@ test("holding a confirmation advances the reader and restores the original turn 
       await page.screenshot({ path: join(shots, `actual-held-${choice.width}-${choice.theme}.png`) });
       await reader.getByRole("button", { name: /Close/ }).first().click();
       await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/);
-      // The hold is the line's dashes and the row's own mark: what you set yourself is no mark of its own on the line.
       if (choice.width === 1440) await expect(page.locator(`[data-row="${first}"] [data-mark]`)).toHaveCount(0);
       await page.screenshot({ path: join(shots, `actual-list-${choice.width}-${choice.theme}.png`) });
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, `?theme=light`);
-  // On hold starts closed: open it from its heading.
-  await page.locator('[data-section="held"] button[aria-expanded="false"]').click();
+  await page.locator("[data-inbox-open-other]").click();
   const row = page.locator(`[data-row="${first}"]`);
   await expect(row).toBeVisible();
   // The title's R key opens the state form; Take off hold goes to the coordinator, which returns the hold.
-  await row.locator(":scope > [data-row-head] [data-read]").click();
+  await row.locator("[data-read]").click();
   await taskKey(page, "r");
   await page.locator('[data-state-choice="unhold"]').click();
   await page.locator("[data-inline-form]").getByRole("button", { name: "Update", exact: true }).click();

@@ -53,7 +53,8 @@ function sameTab(a: InboxTab, b: InboxTab): boolean {
 
 /** Derive the active center tab from the URL-backed view store (`view` and `reader.pane`), or null for History. */
 export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: string | null): InboxTab | null {
-  if (!taskId) return null;
+  // A Files URL owns its folder and the viewer over it, including image slides.
+  if (!taskId || pane === "files") return null;
   const target = view ? viewerTarget(view) : null;
   if (target) {
     if (target.kind === "file") {
@@ -72,13 +73,7 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
   return null;
 }
 
-const initialSections = {
-  doing: false, review: true, awaited: true, todo: true, held: true, done: false, earlier: false,
-};
-
 type InboxState = {
-  openSections: typeof initialSections;
-  toggleSection: (section: keyof typeof initialSections) => void;
   listMode: InboxListMode;
   setListMode: (next: InboxListMode) => void;
   /** Per task and right-column section, the signature last seen; closed sections whose signature moved on show the dot. */
@@ -94,9 +89,6 @@ type InboxState = {
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
-  openSections: initialSections,
-  toggleSection: (section) =>
-    set(({ openSections }) => ({ openSections: { ...openSections, [section]: !openSections[section] } })),
   listMode: "inbox",
   setListMode: (listMode) => set({ listMode }),
   seen: {},
@@ -183,11 +175,6 @@ export function closeInboxTab(taskId: string, tabId: string, activeTabId: string
     if (neighbor) activateInboxTab(taskId, neighbor);
     else showInboxHistory();
   }
-}
-
-/** Opens a task from the persistent left list, leaving any non-task face so the task screen takes center stage. */
-export function openInboxTask(id: string) {
-  useViewStore.getState().openTask(id, { reader: true, leaveFace: true });
 }
 
 export function pickInboxTarget(target: InboxNavTarget) {

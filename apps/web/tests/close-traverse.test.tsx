@@ -4,23 +4,22 @@
  * that step gone from the browser, the current step is written over: the reader closes, and Back may show what it
  * showed before.
  */
-import { beforeAll, beforeEach, afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
+import { act,cleanup,render } from "@testing-library/react";
 import { useState } from "react";
 import { startI18n } from "@alpacawork/i18n";
 import { useUrlBootstrap } from "../src/state/bootstrap";
-import { closeAnalysisLayer, closeReaderStep, surfacesOf } from "../src/state/history-step";
+import { closeAnalysisLayer,closeReaderStep,surfacesOf } from "../src/state/history-step";
 import { openAutomation } from "../src/features/automations/open";
 import { openAnalysis } from "../src/features/analysis/open";
 import { analysisHome } from "../src/features/analysis/place";
 import { useCloseOnBack } from "../src/lib/close-on-back";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
 import { useOpenFromNotification } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
-import { TestWorkspace, dto, screenData, tree } from "./fixtures";
-import { fakeNavigation, sessionHistory } from "./navigation-fake";
+import { TestWorkspace,dto,screenData,tree } from "./fixtures";
+import { fakeNavigation,sessionHistory } from "./navigation-fake";
 
 let transientOpen = false;
 let setTransient: (open: boolean) => void;
@@ -51,18 +50,6 @@ test("the list, A, then B, then ×: the browser goes to the list's step, so Back
   act(() => closeReaderStep()); await wait(20);
   expect(closed()).toBe(true);
   expect(session._currentIndex).toBe(0);
-});
-
-test("closing the reader keeps the period chosen while it was open", async () => {
-  history.replaceState(null, "", "/?zoom=3600000");
-  sessionHistory(); fakeNavigation();
-  mount(); await wait(5);
-  await open("T1");
-  act(() => useTimeView.getState().setViewMs(600_000));
-  act(() => closeReaderStep()); await wait(20);
-  expect(closed()).toBe(true);
-  expect(new URL(location.href).searchParams.get("zoom")).toBe("600000");
-  expect(useTimeView.getState().viewMs).toBe(600_000);
 });
 
 test("an automation opened over the home stands in the reader's window: × goes back to the step before, the home as it was", async () => {

@@ -81,7 +81,7 @@ for (const screen of [
       expect(hits).toEqual({ upper: true, lower: true, input: true });
       await page.screenshot({ path: testInfo.outputPath('phone-half.png') });
     } else {
-      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'docked');
+      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'embedded');
       await expect(page.locator('[data-sheet]')).toHaveCount(0);
       expect(await page.evaluate(key => localStorage.getItem(key), heightKey)).toBeNull();
       // The detail docks beside the conversation and its input, covering neither, which stand one over the other.
@@ -108,7 +108,7 @@ for (const screen of [
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
       expect(Math.abs((await panel(page).boundingBox())!.y - screen.height / 2)).toBeLessThanOrEqual(1);
     } else {
-      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'docked');
+      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'embedded');
     }
     // Browser Back closes the detail; on a phone it folds the conversation too.
     await page.goBack();

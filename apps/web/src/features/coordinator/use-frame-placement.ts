@@ -1,12 +1,11 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, easing, reducedMotion, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
-import { readerEdgeHeld, screenEdge } from "@/state/screen-settings";
+import { screenEdge } from "@/state/screen-settings";
 import { shownInReader, useViewStore } from "@/state/view-store";
-import { analysisSurfaces } from "@/features/analysis/place";
 import { useConversation } from "./coordinator";
 import { leastHeight } from "./foot";
-import { againstPanel, atLargest, atRight, besidePanel, BETWEEN, clearlySmaller, followingPanel, pushedAcross, pushingPanel, ceilingOf, EDGE, FIRST, keptAt, keptFrame, keptWithin, placeFrame, placeMaximized, pulledOut, restoredFrame, smallerFrame, stayingWhereDrawn, type Following, type Frame, type Pull, type Room } from "./frame";
+import { atLargest, BETWEEN, clearlySmaller, ceilingOf, EDGE, FIRST, keptAt, keptFrame, keptWithin, placeFrame, placeMaximized, pulledOut, restoredFrame, smallerFrame, type Frame, type Pull, type Room } from "./frame";
 import { cancelFrameGesture, groundPress, moveFrame, type FrameHand } from "./frame-hand";
 import { conversationExtent } from "./PhoneSheet";
 
@@ -26,43 +25,21 @@ function setLength(style: CSSStyleDeclaration, name: string, value: number) {
 }
 
 /**
- * The room the coordinator may cover on a computer (frame.ts): the whole window, the panel at its right edge too,
+ * The room the coordinator may cover: the whole window,
  * less `ceiling` at the top for the input (the conversation open over it reaches EDGE under the window's top), less the keyboard (what the visual viewport does not show at the foot; not while
  * pinch-zoomed, when the page is the browser's to pan), less the screen's edges a phone held sideways keeps for itself
- * (surfaces.css). What of it a frame stands in left of that panel is besidePanel's.
+ * (surfaces.css).
  */
 function workingRoom(ceiling: number, widest: number): Room {
   const view = window.visualViewport;
   const seen = view && view.scale <= 1.01 ? Math.min(innerHeight, view.offsetTop + view.height) : innerHeight;
   return { left: screenEdge("left"), right: innerWidth - screenEdge("right"), top: ceiling, reach: EDGE, bottom: seen - screenEdge("foot"), widest };
 }
-/**
- * The panels docked on a computer's page: the reader, a file or diff read beside it (not a still copy leaving), and what
- * a number of the analysis opens (its list of tasks, the share card).
- */
-const DOCKED = 'aside[data-reader-mode="docked"], [data-viewer-place="page"]:not([data-still-copy]), aside[data-analysis-panel="docked"]';
-/** The panel standing at the window's right edge (atRight), as laid out (not as a move draws it): its left edge and width. */
-const docked = () => [...document.querySelectorAll<HTMLElement>(DOCKED)];
-const panelAtRight = (panels: HTMLElement[]) => atRight(panels.map(element => ({ element, left: element.offsetLeft })));
 /** An element's left edge and width in the window as laid out: without the transforms a move draws it with. */
 function laidOutAcross(element: HTMLElement) {
   let left = 0;
   for (let at: HTMLElement | null = element; at; at = at.offsetParent as HTMLElement | null) left += at.offsetLeft;
   return { left, width: element.offsetWidth };
-}
-/**
- * A docked panel the coordinator stands clear of keeps no room for it at its foot (styles.css): the page's
- * --coordinator-dock is 0 on it. Where the input or the conversation over it reaches across into the panel (a window
- * too narrow for both side by side, besidePanel), it keeps the page's. `across` is null where nothing stands at the
- * foot on a computer, and every panel goes back to the page's.
- */
-function clearOf(panels: HTMLElement[], across: { left: number; width: number } | null) {
-  // Every panel read before any is written, so one layout serves them all.
-  const clear = panels.map(panel => {
-    const box = across && laidOutAcross(panel);
-    return !!box && (across!.left + across!.width <= box.left || box.left + box.width <= across!.left);
-  });
-  panels.forEach((panel, at) => clear[at] ? setLength(panel.style, "--coordinator-dock", 0) : panel.style.removeProperty("--coordinator-dock"));
 }
 /**
  * The coordinator's widest (frame.ts): the reading column at its widest as the style sheet resolves it now (the type
@@ -111,11 +88,8 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
 }) {
   const { card, panel, outline, entrance } = surfaces;
   const inColumn = !!column && !narrow;
-  // What the reader's window shows: a task, or an automation in its place (either moves what stands docked).
+  // The selected task or automation.
   const selectedTask = useViewStore((state) => column ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
-  // What decides which panels stand docked on the page (Workbench): a file or diff read beside the reader, and the
-  // reader taken to the whole window or back.
-  const docking = useViewStore((state) => `${state.view !== null}|${state.readerFull}|${analysisSurfaces(state.analysis).length > 0}`);
   const cappedEditor = useRef<HTMLElement | null>(null);
   // The frame held while a hand is on it (null: none), and the frame drawn: the held one, else the one kept. Held by
   // the hand on the frame, or sized with the panel's edge the person holds (followingPanel): kept when let go.
@@ -133,17 +107,7 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
   // The side the hand holds and the width it asks, while it holds it (placeFoot draws how it gives, in the room as it is
   // now); where it was last drawn given way, to go back from when let go; and that going back, while it is under way.
   const holding = useRef(false);
-  // The panel at the window's right when last placed (null: none then): the one whose left edge coming in pushes the
-  // frame across (pushingPanel), and the one a new panel there takes the place of (what stands left of it glides).
-  const panelWas = useRef<{ element: HTMLElement; left: number } | null>(null);
-  // The window's width when last placed: a room come out with it is the window's, not a panel put away.
-  const windowWas = useRef(innerWidth);
-  // The docked panels watched for their size (placeFoot keeps this to those on the page).
-  const watched = useRef<HTMLElement[]>([]);
   const pullNow = useRef<Pull | null>(null), gave = useRef<{ left: number; width: number } | null>(null);
-  // Where it stood when the person took the edge of the panel it stood against (againstPanel); null while that edge is
-  // not held, or it stood clear of the panel then. The panel's edge sizes it from there (followingPanel).
-  const followFrom = useRef<Following | null>(null);
   const landing = useRef<{ to: string; moves: Animation[] } | null>(null);
   const endLanding = () => { for (const move of landing.current?.moves ?? []) move.cancel(); landing.current = null; };
   const drawnAt = useRef<ReturnType<FrameHand["at"]>>(null);
@@ -188,7 +152,6 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
       root.removeProperty("--coordinator-dock");
-      clearOf(docked(), null);
       for (const name of ["--coordinator-input-top", "--coordinator-left", "--coordinator-width"]) entrance.current?.style.removeProperty(name);
       panel.current?.style.removeProperty("--coordinator-panel-room");
       drawnAt.current = null;
@@ -221,7 +184,6 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
     // the column's reserved slots so one owner writes all inline geometry with no stylesheet overrides.
     if (inColumn && column) {
       const host = column.host.current, inputSlot = column.input.current, chatSlot = column.chat.current;
-      clearOf(docked(), null);
       setLength(root, "--coordinator-dock", 0);
       if (!host || !inputSlot || !chatSlot) return;
       const initialInput = inputSlot.getBoundingClientRect();
@@ -283,39 +245,9 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
     // input's left, width and the end it stands by, then the conversation on its far side. On a phone it is the
     // screen's foot, full width (its classes), with the conversation over it.
     const floating = !narrow && !column;
-    // Left of the panel at the window's right as besidePanel has it: where it is drawn, and where the hand moves and sizes it.
-    const panels = docked(), right = panelAtRight(panels), whole = floating ? workingRoom(ceiling, widestOf(element)) : null;
-    // Watched as they are now: a panel come or gone (a file opened, the reader to the whole window and back) is measured.
-    const observer = watch.current;
-    if (observer) {
-      const gone = watched.current.filter(each => !panels.includes(each));
-      for (const each of gone) observer.unobserve(each);
-      clearOf(gone, null);
-      for (const each of panels) if (!watched.current.includes(each)) observer.observe(each);
-      watched.current = panels;
-    }
-    // Another panel come to the window's right (a file opened beside the reader, or closed): it glides to its new room
-    // as the reader moves across (Reader's moveAcross).
-    const was = panelWas.current;
-    if (right && was && right.element !== was.element) glide.current = true;
-    const roomNow = whole && besidePanel(whole, right);
-    // A panel at the right put away: it stays where it was drawn beside it (not with the window sized or a side held).
-    const stay = roomNow && stayingWhereDrawn(frameNow.current, drawnAt.current, roomNow, innerWidth !== windowWas.current,
-      holding.current || readerEdgeHeld.get());
-    windowWas.current = innerWidth;
-    if (stay) { keptFrame.set(stay); frameNow.current = stay; }
-    // Against the panel whose edge the person holds, it is sized with that edge (the hand on the frame aside): held so
-    // until the edge is let go, when it is kept (the card renders the frame kept, not each step of the edge).
-    const follow = roomNow && followFrom.current && !holding.current && readerEdgeHeld.get() ? followingPanel(followFrom.current, roomNow) : null;
-    if (follow && (Object.keys(follow) as (keyof Frame)[]).some((key) => follow[key] !== frameNow.current[key])) held.current = frameNow.current = follow;
+    const roomNow = floating ? workingRoom(ceiling, widestOf(element)) : null;
     // Placed as open while the conversation is drawn, its sinking away too: what leaves stays where it stood.
     const kept = roomNow && placeFrame(frameNow.current, roomNow, element.getBoundingClientRect().height, shown);
-    // Pushed by the panel to the room's left (not by the hand), it is kept by the left from now on.
-    const pushing = !!right && pushingPanel(readerEdgeHeld.get(), right.left, was?.left);
-    panelWas.current = right;
-    // Following the panel's edge, it is pushed so by followingPanel, from where it stood when the edge was taken.
-    const across = kept && !holding.current && !follow ? pushedAcross(frameNow.current, kept, roomNow, pushing) : null;
-    if (across) { keptFrame.set(across); frameNow.current = across; }
     // As large as the hand could size it from where it is drawn, in the room the hand sizes it in (frame.ts).
     setMaximized(!!(kept && shown && atLargest(kept, roomNow!)));
     // Sized by a press, or the conversation come or gone, what moves goes from where it was drawn to where it now is:
@@ -373,9 +305,6 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
     // placed: its height cap (--coordinator-panel-room) is published only below, so what is laid out now may be short.
     const sheetTop = placed ? (byTop ? panelTop : innerHeight - panelBottom - tall) : sheet?.offsetTop;
     const top = expanded ? sheetTop : undefined;
-    // Its right side against the panel is the panel's edge: its own handle there yields to the panel's (FrameEdge); not
-    // while the hand holds the frame, whose handle stays shown under it.
-    if (!holding.current) ring?.toggleAttribute("data-frame-against", !!(placed && roomNow && right && againstPanel(placed, roomNow)));
     if (placed && roomNow) drawnAt.current = { placed: { ...placed, top: Math.round(box.top), foot: Math.round(box.bottom), height: tall }, room: roomNow,
       input: Math.round(box.height), top: Math.round(Math.min(box.top, top ?? Infinity)), foot: Math.round(expanded && byTop ? panelTop + tall : box.bottom) };
     // The frame's outline: the whole of it, input and conversation as one, which its edges and their handles stand round.
@@ -428,7 +357,6 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
     const onFoot = !rest || rest.edge === "bottom" && roomNow!.bottom - rest.foot <= FIRST.y + 16;
     const input = rest ? innerHeight - rest.top : foot;
     const over = !expanded ? 0 : rest ? input + BETWEEN + rest.height : panelBottom + (Number(sheet?.dataset.sheetRest) || 0);
-    clearOf(panels, onFoot && placed ? inputBox : null);
     setLength(root, "--coordinator-dock", onFoot ? Math.max(input + (expanded ? 0 : noticeRoom), over) : 0);
     if (entrance.current) setLength(entrance.current.style, "--coordinator-input-top", foot);
     // Only the folded entrance consumes the composer edges; the panel owns its height cap.
@@ -461,14 +389,13 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
     const moved = after !== before && !(Math.abs(Number.parseFloat(after) - Number.parseFloat(before)) <= 2);
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
-  }, [footState, frame, sheetKept, own, narrow, bar, selectedTask, shown, docking, column?.ready]);
+  }, [footState, frame, sheetKept, own, narrow, bar, selectedTask, shown, column?.ready]);
   // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
   // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
   useEffect(() => {
     const element = card.current;
     if (!element || own) return;
-    // Observe the layout viewport with the docked panels it resizes, so one placement pass starts after layout.
     // A window resize listener would schedule a pass before layout and force it during the first geometry read.
     const viewportBox = document.createElement("div");
     viewportBox.setAttribute("aria-hidden", "true");
@@ -496,27 +423,16 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
         placeFoot();
       });
     };
-    // The panels docked beside it bound its working room (watched as placeFoot finds them); the keyboard coming up, its foot.
-    watched.current = docked();
-    for (const each of watched.current) observer.observe(each);
     window.visualViewport?.addEventListener("resize", viewportResized);
     return () => {
       cancelPlacement();
       observer.disconnect();
       viewportBox.remove();
       watch.current = null;
-      watched.current = [];
       window.visualViewport?.removeEventListener("resize", viewportResized);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
   }, [own, shown, expanded, narrow, selectedTask, bar, inColumn, column?.ready]);
-  // The panel's edge taken: against the panel as last drawn, it is sized with that edge until it is let go.
-  useEffect(() => readerEdgeHeld.subscribe(() => {
-    const at = drawnAt.current, following = held.current;
-    if (!readerEdgeHeld.get() && following && !holding.current) { held.current = null; keptFrame.set(following); }
-    followFrom.current = readerEdgeHeld.get() && at && document.querySelector(DOCKED) && againstPanel(at.placed, at.room)
-      ? { left: at.placed.left, width: at.placed.width, frame: frameNow.current } : null;
-  }), []);
   // The hand on the frame (frame-hand.tsx): it asks, and the frame drawn follows (placeFoot).
   const hand = useMemo<FrameHand>(() => ({
     at: () => drawnAt.current, frame: () => frameNow.current,
@@ -577,7 +493,6 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
   useEffect(() => () => {
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
     document.documentElement.style.removeProperty("--coordinator-dock");
-    clearOf(docked(), null);
   }, []);
   return { shown, footSize, maximized, toggleMaximized, hand, edge };
 }

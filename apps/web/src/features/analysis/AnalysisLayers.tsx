@@ -11,10 +11,9 @@ import { useScreenHeight } from "@/components/ui/bottom-sheet";
 import { failedAddress } from "@/lib/failed-address";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
-import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { closeAnalysisLayer } from "@/state/history-step";
-import { readerShows, useNarrow, useViewStore } from "@/state/view-store";
+import { readerShows, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
 import { listTitle } from "./lists";
@@ -61,24 +60,19 @@ function CardLayer({ place, project, part, waitFrom }: {
 /**
  * What a number opens: the list of the tasks behind it; or the share card. A task opened from the list is the reader over
  * the face (the same window as on the list of tasks), and the list waits under it, out of sight, until the reader closes.
- * It is the reader's window, placed by the page as the reader is (Workbench, `mode`): docked, it stands as wide as the
- * reader would, its edge resizing it (and the reader with it) up to the whole screen, and the charts narrow beside it as
- * the list does, so another day or number opens in its place and the focus stays where it is (it moves into the window
- * when the window first opens). Where there is no room beside the charts, or the window was made full, it covers the
- * page as the reader does; on a phone it is a sheet from the bottom. × closes every layer; the list's way back and Back
- * close one.
+ * The face column hosts the window on desktop. On a phone the list and card open in sheets.
  */
-export function AnalysisLayers({ place, project, days, mode, canDock, windowHost, windowOverlay = false }: {
-  place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null; mode: ReaderMode; canDock: boolean;
+export function AnalysisLayers({ place, project, days, mode, windowHost, windowOverlay = false }: {
+  place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null; mode: ReaderMode;
   windowHost?: Element | null; windowOverlay?: boolean;
 }) {
   const { t } = useTranslation("analysis");
-  const narrow = useNarrow();
+  const narrow = mode === "sheet";
   const embedded = mode === "embedded";
   const cardOpen = !!place.card;
-  const phoneCard = !embedded && narrow && cardOpen;
-  const dockedInStage = mode === "docked" || (embedded && !windowOverlay);
-  const overlayInStage = mode === "overlay" || (embedded && windowOverlay);
+  const phoneCard = narrow && cardOpen;
+  const dockedInStage = embedded && !windowOverlay;
+  const overlayInStage = embedded && windowOverlay;
   const room = Math.round(useScreenHeight() * 0.88);
   const surface = useRef<HTMLElement | null>(null);
   const [surfaceBox, setSurfaceBox] = useState<HTMLElement | null>(null);
@@ -148,12 +142,10 @@ export function AnalysisLayers({ place, project, days, mode, canDock, windowHost
           className="z-(--layer-reader) animate-sheet rounded-t-pane border-t-hairline border-lit-line bg-lit shadow-float">
           {contents}
         </PhoneSheet>
-      : <aside ref={setSurface} role="dialog" data-analysis-panel={embedded ? mode : narrow ? undefined : mode} data-window={embedded || !narrow ? "" : undefined} aria-label={label}
+      : <aside ref={setSurface} role="dialog" data-analysis-panel={embedded ? mode : undefined} data-window={embedded ? "" : undefined} aria-label={label}
           onKeyDown={overlayInStage ? keepFocusInside : undefined}
           className={embedded ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-lit"
-            : narrow ? "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"
-            : cn(windowBox(mode === "overlay" ? "overlay" : "docked"), "animate-side")}>
-          {canDock && <WindowWidthHandle label={t("list.resize")} />}
+            : "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"}>
           {contents}
         </aside>}
   </div>;

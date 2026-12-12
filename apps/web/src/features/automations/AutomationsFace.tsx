@@ -71,11 +71,11 @@ function AutomationDirectory({ place, layout, inlineSearch }: { place: Automatio
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
-      : !automations ? <PendingRegion pending shape="time" />
+      : !automations ? <PendingRegion pending shape="automations" />
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
-      : place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="time" />}>
+      : place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="automations" />}>
         <AutomationCalendar scheduled={shown} />
       </Suspense> : <>
         <Columns grid={grid} labels={[t("list.colName"), ...labels, t("list.col.recent"), t("list.col.stats")]} />

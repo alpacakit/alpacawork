@@ -405,7 +405,7 @@ test('# list marks the viewed task first, filters it, follows another panel and 
         description: null, fromState: null, toState: null, actor: { kind: 'human' }, userRequested: false }] })),
   ];
   useViewStore.getState().openTask('T11', { reader: true });
-  render(<TestWorkspace data={screenData(tree({ tasks }))}><Reader mode="docked" /><Harness /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks }))}><Reader mode="embedded" /><Harness /></TestWorkspace>);
   const enter = (text: string) => act(() => { current().commands.setContent(textDocument(text)); current().commands.focus('end'); });
   const options = () => screen.getAllByRole('option');
   const ids = () => options().map(row => row.children[1]!.textContent);

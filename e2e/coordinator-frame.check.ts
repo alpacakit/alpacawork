@@ -228,44 +228,6 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
 
 // Against the details window, the conversation's right side and the window's edge are one boundary in the gap between
 // them: taken there, the window narrows as the conversation widens, its left side staying where it was.
-test('against the details window, the edge between them sizes both', async ({ page, runtime }) => {
-  configureCoordinator(runtime.root);
-  await open(page, runtime, '?agent=1');
-  await page.evaluate(() => {
-    localStorage.setItem('alpacawork.coordinatorFrame', JSON.stringify({ side: 'right', x: 16, edge: 'bottom', y: 12, width: 560, height: 400 }));
-    localStorage.setItem('alpacawork.screen.width', '620');
-  });
-  await open(page, runtime, '?task=T112&agent=1');
-  await openCoordinator(page); await settleMotion(page);
-  const reader = page.locator('aside[data-window]'), edge = page.locator('[data-window-width]');
-  const across = async () => { const r = (await reader.boundingBox())!, p = (await panel(page).boundingBox())!; return { reader: Math.round(r.x), left: Math.round(p.x), right: Math.round(p.x + p.width) }; };
-  const start = await across();
-  expect(start.reader - start.right).toBe(12);
-  // The gap is the window's edge: the conversation's own handle there gives way to it.
-  const gap = (await edge.boundingBox())!;
-  const y = gap.y + gap.height / 2;
-  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-window-width]'), { x: gap.x + gap.width / 2, y })).toBe(true);
-  const keptWidth = () => page.evaluate(() => JSON.parse(localStorage.getItem('alpacawork.coordinatorFrame')!).width);
-  await page.mouse.move(gap.x + gap.width / 2, y); await page.mouse.down();
-  await page.mouse.move(gap.x + gap.width / 2 + 120, y, { steps: 6 });
-  // Held, the edge sizes the conversation as it is drawn; what is kept (which the card renders) waits for the let go.
-  await expect.poll(async () => (await across()).right).toBe(start.right + 120);
-  expect(await keptWidth()).toBe(560);
-  await page.mouse.up();
-  await expect.poll(across).toEqual({ reader: start.reader + 120, left: start.left, right: start.right + 120 });
-  await expect.poll(keptWidth).toBe(680);
-  // Widened past the conversation's least, the reader pushes it to the window's left; brought back in the same drag,
-  // the conversation is as it was, as wide as it was.
-  const sized = await across(), x = gap.x + gap.width / 2 + 120;
-  await page.mouse.move(x, y); await page.mouse.down();
-  await page.mouse.move(x - 500, y, { steps: 10 });
-  await expect.poll(async () => (await across()).left).toBe(16);
-  await page.mouse.move(x, y, { steps: 10 }); await page.mouse.up();
-  await expect.poll(across).toEqual(sized);
-});
-
-// Held, the frame is the hand's: another tab keeping it elsewhere does not change the end it is drawn by, and the window
-// left (its let go may never come) gives up what was held, leaving nothing over the page.
 test('held, the frame stays the hand\'s until it is let go or the window is left', async ({ page, runtime }) => {
   configureCoordinator(runtime.root);
   await open(page, runtime, '?agent=1');

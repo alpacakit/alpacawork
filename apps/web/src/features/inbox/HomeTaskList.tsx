@@ -1,46 +1,33 @@
-import { type Listed, type HomeRow, listedTask, progressOf, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks } from "@/features/tree/listed-tasks";
+import { isDatedRead } from "@/data/read-model";
+import { ShelvedRow } from "@/features/tree/ShelvedRow";
+import { type Listed, type HomeRow, openListedTask, useListedRow, waitingAt, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
-import { homeRowAt } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
-import { useClosedCounts, useHomeList, useIsTaskRead, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import type { Task } from "@/data/types";
-import { dayAge, dayHeading } from "@/domain/day-clock";
 import { type TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
-import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
+import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import { MadeByMark } from "@/features/tree/MadeByMark";
 import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
-import { OLD_DAYS, sectionDays, type Day } from "@/features/tree/section-fold";
+import { useDayWords, sectionDays, type Day } from "@/features/tree/section-fold";
 import { SentArc } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
-import { useToday } from "@/state/clock";
 import { SPEED_LANE } from "@/state/screen-settings";
-import { shownInReader, useViewStore } from "@/state/view-store";
 import { useRunning } from "./use-running";
-import { openInboxTask, type InboxListMode, useInboxStore } from "./state";
+import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
 import { IconTip } from "./ui/tooltip";
-import { latestFirst } from "./waiting";
-
-/** When a row came to wait for the person: the time its home section orders and dates it by. */
-const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
-
-/** How many things wait for the person: the count on the group's heading and on the view's button. */
-export function useWaitingCount() {
-  const { counts } = useHomeList();
-  return counts.error + counts.review + useHomeAttention();
-}
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
-function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first" | "compact">) {
-  return <SectionHead {...props} first compact className="w-full" />;
+function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
+  return <SectionHead {...props} first className="w-full h-auto! items-center! py-0!" />;
 }
 
 /**
@@ -57,18 +44,11 @@ function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "cl
 export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
-  const home = useHomeList();
-  const index = useTaskIndex();
-  const closedCounts = useClosedCounts();
   const waitingCount = useWaitingCount();
-  const root = useWorkspaceInfo((info) => info.root);
-  const project = useViewStore((state) => state.project);
-  const today = new Date(useToday()).setHours(23, 59, 59, 999);
-
   const setListMode = useInboxStore((state) => state.setListMode);
 
   // Measure the list width so the speed column uses full 12-bar sparklines whenever width permits (>= 430px),
-  // and switches to compact numbers when the left column narrows.
+  // and switches to compact numbers if the left column narrows (e.g., file preview split).
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(520);
   useEffect(() => {
@@ -84,15 +64,13 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const compactSpeed = containerWidth < 430;
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
-  const openSections = useInboxStore((state) => state.openSections);
-  const toggleSection = useInboxStore((state) => state.toggleSection);
-  const { doing: doingOpen, earlier: earlierOpen } = openSections;
+  const { home, index, closedCounts, today, openSections, toggleSection, bySection, finished, finishedRead } =
+    useListedTasks({ layout: "inbox", mode, show: setListMode });
+  const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
-  const { bySection, finished, finishedRead } = useListedTasks(root, project, mode === "other" && openSections.done, home, index);
-
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
-  const waiting = useMemo(() => latestFirst([bySection.error, bySection.review], waitingAt), [bySection.error, bySection.review]);
-  const waitingDays = useMemo(() => sectionDays("review", waiting, waitingAt, today), [waiting, today]);
+  const waiting = bySection.review;
+  const waitingDays = useMemo(() => sectionDays(waiting, waitingAt, today), [waiting, today]);
 
   const visibleOthers = useMemo(() => (["awaited", "todo", "held", "done"] as const)
     .filter((sec) => sec === "done" ? closedCounts.finished > 0 : bySection[sec].length > 0),
@@ -110,13 +88,14 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
         } else nodes.push(...waiting);
       }
     }
-    return { ids: drawnTaskIds({ nodes }), open: openInboxTask };
+    return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, waitingDays, earlierDays, waiting]);
   useListNavigationSource(navigation);
 
   const otherCount =
-    home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished;
+    home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
 
+  const dated = isDatedRead(finishedRead.assessment);
   const rowsOf = (rows: readonly Listed[], timeApart = false) => (
     <ul className="m-0 list-none p-0">
       {rows.map(({ task, row }) => (
@@ -124,6 +103,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
           key={task.id}
           task={task}
           row={row}
+          dated={!row && dated}
           index={index}
           timeApart={timeApart}
           speedLaneWidth={speedLaneWidth}
@@ -153,7 +133,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
         </div>
 
         <div ref={scrollRoot} data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto pb-(--inbox-sp-4)">
-          {visibleOthers.length === 0 ? (
+          {visibleOthers.length === 0 && !closedCounts.shelved ? (
             <p className="m-0 px-(--inbox-sp-4) py-(--inbox-sp-8) text-center text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-soft">{t("inbox.none")}</p>
           ) : (
             visibleOthers.map((sec) => {
@@ -178,6 +158,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
               );
             })
           )}
+          {closedCounts.shelved > 0 && <ul className="m-0 list-none p-0"><ShelvedRow /></ul>}
         </div>
       </div>
     );
@@ -251,7 +232,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
                     <>
                       <DayLine
                         count={waitingDays.earlier.count}
-                        fold={{ open: earlierOpen, onToggle: () => toggleSection("earlier") }}
+                        fold={{ open: earlierOpen, onToggle: () => toggleSection("review/earlier") }}
                       />
                       {earlierDays?.map((day) => (
                           <Fragment key={day.key}>
@@ -325,10 +306,8 @@ function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) 
  * ones, and the line is its press.
  */
 function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold?: { open: boolean; onToggle: () => void } }) {
-  const { t, i18n } = useTranslation("people");
+  const { name, date } = useDayWords(day);
   const { t: tt } = useTranslation("tree");
-  const today = useToday();
-  const name = !day ? t("day.earlier") : day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t);
   const words = (
     <>
       <span data-inbox-day-name className="shrink-0 whitespace-nowrap">{name}</span>
@@ -357,9 +336,9 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
       ) : (
         <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-1)">
           {words}
-          {day?.at != null && (
+          {date && (
             <span data-inbox-day-date className="ms-auto shrink-0 whitespace-nowrap tabular-nums">
-              {dayHeading(day.at, today, t, i18n.language).date}
+              {date}
             </span>
           )}
         </h3>
@@ -369,7 +348,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
 }
 
 /**
- * Desktop 1-line row matching TimeTree.tsx TaskRow: the unread dot, the task's line (TaskLine: state icon with the
+ * Desktop task row: the unread dot, the task's line (TaskLine: state icon with the
  * SentArc on it, optional project tile / MadeByMark, number, single-line title) ending in RowEnd (error cause /
  * awaited badge / child progress / AgentCounts / time), and for In progress rows SpeedLane (RowTokenSpeed with 12-bar
  * sparkline) + blue RowTime. Memoised: the list draws again for its own reasons (its width, a fold), a row only when its
@@ -378,6 +357,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
 const TodayTaskRow = memo(function TodayTaskRow({
   task: rawTask,
   row,
+  dated,
   index,
   timeApart,
   speedLaneWidth,
@@ -385,21 +365,18 @@ const TodayTaskRow = memo(function TodayTaskRow({
 }: {
   task: Task;
   row: HomeRow | null;
+  dated: boolean;
   index: TaskIndex;
   timeApart: boolean;
   speedLaneWidth: number;
   compactSpeed: boolean;
 }) {
-  const task = listedTask({ task: rawTask, row });
-  // The row itself reads whether it is the open task, so opening another draws the two rows that change and no other.
-  const selected = useViewStore((state) => shownInReader(state) === rawTask.id);
-  const readHere = useIsTaskRead(task.id);
+  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated }, index);
   const endId = useId();
   const timeId = useId();
   const titleRef = useRef<HTMLButtonElement>(null);
 
-  const progress = progressOf({ task, row }, index);
-  const unread = !readHere && (
+  const unread = changed && (
     <i
       aria-hidden="true"
       data-unread
@@ -409,8 +386,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
 
   return (
     <li
-      data-row={task.id}
-      data-row-section={row?.section}
+      {...rowProps}
       data-picked={selected || undefined}
       className="relative flex items-stretch"
     >
@@ -420,7 +396,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
           const target = event.target as HTMLElement | null;
           if (!target?.closest(ROW_CONTROLS)) {
             titleRef.current?.focus({ preventScroll: true });
-            openInboxTask(task.id);
+            openListedTask(task.id);
           }
         }}
         className="flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden"
@@ -445,10 +421,8 @@ const TodayTaskRow = memo(function TodayTaskRow({
               />
             }
             ref={titleRef}
-            data-read={task.id}
-            aria-current={selected || undefined}
+            {...titleProps}
             aria-describedby={timeApart ? `${endId} ${timeId}` : endId}
-            onClick={() => openInboxTask(task.id)}
           />
         </div>
         {timeApart && (

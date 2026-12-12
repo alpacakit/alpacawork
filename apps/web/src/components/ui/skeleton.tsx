@@ -165,8 +165,8 @@ const SHAPES = {
       </div>)}
     </div>
   </div>,
-  // The list: the clock row on a computer, then groups (a heading and rows); each row has its strip beside it on a computer.
-  time: () => <div className="relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
+  // Automations: group headings and names alongside the schedule.
+  automations: () => <div className="relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
     <div className="flex h-7.5 border-b border-rule narrow:hidden"><div className="w-90 border-r border-rule max-[900px]:w-82.5" /></div>
     {[2, 5, 3].map((count, group) => <div key={group}>
       <GroupHead first={group === 0} />

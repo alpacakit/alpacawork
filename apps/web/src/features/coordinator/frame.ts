@@ -9,13 +9,10 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
  * end as more is written, and the conversation opens on the input's far side (by the foot it opens over the input, by
  * the top under it), so opening it never moves the input. What is kept is that (`Frame`): how far from that side and
  * that end the input stands, how wide both are, and how tall the conversation is. What is drawn is that held inside the
- * working room as it is now (`placeFrame`): the window left of the panel at its right edge (`besidePanel`), less the app's bar and the
- * conversation's entrance over the input, less the keyboard at the foot (the visual viewport). The bar and the entrance
- * are the input's to keep clear: the conversation open over the input reaches the window's top (`reach`), over the
- * bar (a window the hand made that tall) and over the entrance (hidden while it is open). Holding it in never changes what is kept,
- * so a window made smaller and large again, or the keyboard up and down, puts it back where it was. A panel at the right
- * put away is the one change that does: the frame stays where it was drawn beside it (stayingWhereDrawn). Only where the room has not the conversation's height on the far side is the whole drawn nearer its
- * end's opposite, and the conversation as tall as what is left.
+ * working room as it is now (placeFrame): the window less the
+ * conversation's entrance over the input, less the keyboard at the foot (the visual viewport). The entrance
+ * is the input's to keep clear: the conversation open over the input reaches the window's top (`reach`), over the entrance (hidden while it is open). Holding it in never changes what is kept,
+ * so a window made smaller and large again, or the keyboard up and down, puts it back where it was.
  *
  * It is never wider than what is read in it (`widest`): wider would only add empty room round the reading column.
  * A side pulled on past that gives a little, less the further it is pulled (`pulledOut`), and goes back when let go:
@@ -32,7 +29,7 @@ export type Edge = "top" | "bottom";
 export type Frame = { side: "left" | "center" | "right"; x: number; edge: Edge; y: number; width: number; height: number | null };
 /**
  * The working room, in the window's coordinates: what the coordinator may cover (`top`, where the input may stand, under
- * the bar and the entrance; `reach`, the highest the conversation open over it goes); and `widest`, the most it is
+ * the entrance; `reach`, the highest the conversation open over it goes); and `widest`, the most it is
  * across: the reading column at its widest (reading-column.ts) with its surface's edges.
  */
 export type Room = { left: number; right: number; top: number; reach: number; bottom: number; widest: number };
@@ -48,10 +45,10 @@ export type Pull = { side: "left" | "right"; wanted: number };
  */
 export const EDGE = 12;
 /**
- * How far under the window's top the input and its entrance stand, under the bar too: on a computer the window's margin
- * (EDGE, as the reader's); a phone's sheet keeps its own 8px under the bar.
+ * How far under the window's top the input and its entrance stand, on a computer the window's margin
+ * (EDGE, as the reader's); a phone's sheet keeps its own 8px at the top.
  */
-export const ceilingOf = (narrow: boolean, bar: number) => (narrow ? 8 : EDGE) + bar;
+export const ceilingOf = (narrow: boolean, bar: number) => narrow ? 8 + bar : EDGE;
 /** Put down nearer a side or an end than this, it goes to where it stands from there (SIDE, FIRST.y). */
 export const SNAP = 28;
 /**
@@ -145,7 +142,7 @@ export const keptFrame = deviceValue<Frame | null>("alpacawork.coordinatorFrame"
 export const smallerFrame = deviceValue<Frame | null>("alpacawork.coordinatorFrameSmaller", frameCodec, null);
 
 const clamp = (value: number, least: number, most: number) => Math.max(least, Math.min(value, most));
-/** The room's sides less EDGE, and its foot; its top is already clear (the bar and the conversation's entrance keep their own room). */
+/** The room's sides less EDGE, and its foot; its top is already clear (the conversation's entrance keeps its own room). */
 const inner = (room: Room) => ({ left: room.left + EDGE, right: room.right - EDGE, top: room.top, bottom: room.bottom - EDGE });
 /** The most it is across in `room`: its widest, or the room less its EDGE where that is narrower. */
 const across = (room: Room) => Math.min(room.widest, room.right - room.left - 2 * EDGE);
@@ -180,91 +177,6 @@ export function placeFrame(frame: Frame, room: Room, input: number, open: boolea
   const top = Math.round(Math.max(at.top, Math.min(room.top + frame.y, at.bottom - input - over)));
   const height = Math.round(Math.max(0, Math.min(frame.height, at.bottom - top - input - BETWEEN)));
   return { left, width, edge: "top", top, foot: top + input, height };
-}
-
-/**
- * The room a frame stands in where a panel stands at the window's right edge from `panel` (its left edge): the docked
- * reader, or the file or diff read beside it while the reader stands on the window's left (Workbench's
- * data-view-beside). The frame never covers that panel; it stands left of it, over what is there (the list, or the
- * reader moved left), as the panel stands from the window's edge (EDGE: the room reaches under the panel so far that a
- * frame SIDE from its edge is EDGE from the panel), narrowing where it stands as the panel widens and then moving
- * towards the window's left (placeFrame). The panel never takes the room a frame needs at its least width by the
- * window's left: widened past that, the panel goes over it. The room is the same however the hand holds the frame, so it
- * moves, sizes and maximizes it in one room.
- */
-export function besidePanel(room: Room, panel: { left: number } | null): Room {
-  if (!panel) return room;
-  return { ...room, right: Math.min(room.right, Math.max(panel.left + SIDE - EDGE, room.left + LEAST_WIDTH + 2 * SIDE)) };
-}
-
-/** Of the panels docked on the page (the reader, and a file or diff read beside it), the one at the window's right edge. */
-export const atRight = <Panel extends { left: number }>(panels: Panel[]): Panel | null =>
-  panels.reduce<Panel | null>((most, each) => !most || each.left > most.left ? each : most, null);
-
-/**
- * Whether the panel at the window's right (besidePanel) pushes the frame: the person holds the reader's edge
- * (`held`), and the panel's left edge (`left`) has come further in than when the frame was last placed (`was`,
- * undefined while there was no panel). Nothing else pushes it: the window sized, the type size changed, a panel opened,
- * or a width asked of it that it cannot take.
- */
-export const pushingPanel = (held: boolean, left: number, was: number | undefined) => held && was !== undefined && left < was;
-
-/**
- * Whether the frame drawn at `placed` stands against the panel at the window's right (besidePanel): its right side as
- * near the panel as the room lets it go (SIDE in from the room's right, EDGE from the panel), as a side sized or put
- * there snaps to. Its right side and the panel's edge are then one boundary: the frame's own handle there yields to
- * the panel's (FrameEdge), and the panel's edge held sizes the frame with it (followingPanel).
- */
-export const againstPanel = (placed: Placed, room: Room) => placed.left + placed.width >= room.right - SIDE - 1;
-
-/** Where the frame stood when the person took the edge of the panel it stood against: drawn at `left`, `width` wide, kept as `frame`. */
-export type Following = { left: number; width: number; frame: Frame };
-
-/**
- * Stood against the panel at the right (againstPanel) when the person took the panel's edge (`from`), it is sized by
- * that edge as it moves: its left stays and its right side stays against the panel, so the panel narrowed widens it
- * and the panel widened narrows it, as one boundary between the two. Past its widest it goes on against the panel,
- * moved; past its least it is pushed on towards the window's left and, there, kept by the left as wide as it was kept
- * (pushedAcross); kept by the left already, it is kept so. What it is follows from where the edge is alone, never from the way there: the edge taken back to
- * where it was gives the frame back as it was.
- */
-export function followingPanel(from: Following, room: Room): Frame {
-  // Kept by the left, it is measured from where it is kept, which the room may have moved it from when it was taken.
-  const left = from.frame.side === "left" ? room.left + from.frame.x : from.left;
-  const wanted = room.right - SIDE - left;
-  if (Math.abs(room.right - SIDE - from.left - from.width) <= 1) return from.frame;
-  // Kept by the left, it stays kept there, only narrowed by the room and widened by the edge: given its room back, it is
-  // as wide as it was kept (pushed there before, it so comes back out from the panel). Past its widest, as below.
-  if (from.frame.side === "left" && wanted <= room.widest) return { ...from.frame, width: Math.max(from.frame.width, Math.round(wanted)) };
-  if (wanted >= LEAST_WIDTH) return { ...from.frame, side: "right", x: SIDE, width: widthWithin(wanted, room) };
-  const pushed = room.right - SIDE - LEAST_WIDTH - room.left <= SIDE;
-  return pushed ? keptWithin({ ...from.frame, side: "left", x: SIDE }, room) : { ...from.frame, side: "right", x: SIDE, width: LEAST_WIDTH };
-}
-
-/**
- * Standing in the middle or by the right of its room, and pushed by the panel (pushingPanel) once the room has narrowed
- * it to its least (placeFrame) and moved it to the room's left, it stands by the left from then on (what is kept, as
- * if the hand had put it there): the panel narrowed again, it stays there and widens away from it, as far as it was
- * kept wide, leaving room by the panel. Only narrowed, it is not pushed: the panel given back its room, it is where it
- * was. Null where it is not so pushed.
- */
-export function pushedAcross(frame: Frame, placed: Placed, room: Room, pushed: boolean): Frame | null {
-  if (!pushed || frame.side === "left" || placed.width > LEAST_WIDTH) return null;
-  return placed.left - room.left <= SIDE ? keptWithin({ ...frame, side: "left", x: SIDE }, room) : null;
-}
-
-/**
- * The room come out further right (`room`, from `was.room`, where the frame was last drawn at `was.placed`) while the
- * window keeps its width and nothing is held: a panel at the window's right put away (the reader closed or taken to
- * the whole window, a file beside it closed, the analysis put away), or given way to one further right. The frame
- * stays where it was drawn, as wide as it was drawn: that is what is kept from now on (keptAt), as if the hand had put
- * it there. Not so where the room comes out because the window is sized (`sized`) or the hand holds a panel's edge or
- * the frame (`held`): those hold the frame by its side as before. Null where it is not so, or is kept so already.
- */
-export function stayingWhereDrawn(frame: Frame, was: { placed: Placed; room: Room } | null, room: Room, sized: boolean, held: boolean): Frame | null {
-  if (!was || sized || held || room.right <= was.room.right) return null;
-  const stay = { ...keptAt(was.placed, room, frame), height: frame.height };
-  return (["side", "x", "edge", "y", "width"] as const).every(key => stay[key] === frame[key]) ? null : stay;
 }
 
 /** The end of the room the input at `top`..`foot` is nearer. */

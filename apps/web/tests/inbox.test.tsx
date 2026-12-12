@@ -1,3 +1,5 @@
+import { Profiler } from "react";
+import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -12,17 +14,18 @@ import {
   useInboxStore,
 } from "@/features/inbox/state";
 import { queryClient } from "@/data/query-client";
-import { act, fireEvent, render } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
-import { i18n, startI18n } from "@alpacawork/i18n";
-import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
-import { indexTasks, type TaskIndex } from "@/domain/tasks";
+import { act,fireEvent,render } from "@testing-library/react";
+import { expect,test,vi } from "vitest";
+import { i18n,startI18n } from "@alpacawork/i18n";
+import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
+import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { restorableHeight } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
-import { stripButtonLabel, widgetsOf, type WidgetFacts } from "@/features/inbox/RightPanel";
-import { titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
-import { latestFirst } from "@/features/inbox/waiting";
+import { useRightPeek } from "@/features/inbox/right-peek";
+import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
@@ -69,7 +72,7 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
     agentRuns: [],
     automationRuns: undefined,
     automationNames: new Map(),
-    stats: undefined,
+    hasStats: false,
     ...overrides,
   };
 }
@@ -95,7 +98,7 @@ test("widgetsOf derives checklist strip brief for all OK, some NG, none checked,
         { ...run("R2", { state: "queued" }), activity: null },
       ],
       deliverables: manyDeliverables,
-      stats: { runs: 2, tokens: 100, tokensUnknown: 0, ms: 1000 },
+      hasStats: true,
     }),
   );
   expect(over.find((w) => w.key === "running")?.brief).toEqual({ value: "2", tone: "working" });
@@ -159,7 +162,7 @@ test("stripButtonLabel reads figures from brief and words from i18n", () => {
     baseFacts({
       agentRuns: [{ ...run("R1", { state: "running" }), activity: null }],
       deliverables: manyDeliverables,
-      stats: { runs: 1, tokens: 100, tokensUnknown: 0, ms: 1000 },
+      hasStats: true,
     }),
   );
   expect(stripButtonLabel(over.find((w) => w.key === "running")!, t)).toBe("Running 1");
@@ -263,6 +266,7 @@ test("a title's tip stays inside the window: over the thing when there is no roo
 });
 
 test("the reader can step into a task group only while it is open", async () => {
+  foldsOpen.remove();
   startI18n();
   await i18n.changeLanguage("en");
   const data = screenData(tree({
@@ -353,19 +357,25 @@ test("opening analysis from the inbox navigation does not open the coordinator c
   }
 });
 
+function renderDesktop(data: ReturnType<typeof screenData>) {
+  return render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <TooltipProvider>
+          <InboxWorkbench ready regionReady progress={null} dialogs={null} guide={null} />
+        </TooltipProvider>
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+}
+
 test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
     expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
@@ -390,13 +400,7 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   readerWidth.set(600);
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const wide = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const wide = renderDesktop(data);
   try {
     act(() => useViewStore.getState().openAutomation("A2"));
     const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
@@ -426,13 +430,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("analysis");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
     const base = useViewStore.getState().analysis!;
@@ -469,13 +467,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
   });
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("analysis");
-  const wide = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const wide = renderDesktop(data);
   try {
     const base = useViewStore.getState().analysis!;
     act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
@@ -501,13 +493,7 @@ test("clicking a task in the left list while on analysis or automations switches
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
     expect(row).toBeTruthy();
@@ -545,13 +531,7 @@ test("clicking a left task from automations with a filter word clears the query 
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
   useViewStore.getState().setQuery("Morning");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     expect(useViewStore.getState().query).toBe("Morning");
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
@@ -578,13 +558,7 @@ test("automations face keeps automation search in the filter row while the left 
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     const autoSearch = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
     expect(autoSearch).toBeTruthy();
@@ -617,4 +591,48 @@ test("automations face keeps automation search in the filter row while the left 
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
   }
+});
+
+test("switching tasks does not repaint the list frame but still reveals a folded section", () => {
+  startI18n();
+  foldsOpen.remove();
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1" }), dto({ id: "T2" }), dto({ id: "T3" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([]));
+  const drawn = vi.fn();
+  const view = render(
+    <TestWorkspace data={data}>
+      <TooltipProvider>
+        <Profiler id="list" onRender={drawn}><HomeTaskList mode="inbox" /></Profiler>
+      </TooltipProvider>
+    </TestWorkspace>
+  );
+  // Neither task has a visible row, so a commit would come from the frame.
+  const show = (id: string) => act(() => useViewStore.getState().openTask(id, { reader: true }));
+  show("T2");
+  drawn.mockClear();
+  show("T3");
+  expect(drawn).not.toHaveBeenCalled();
+  show("T1");
+  expect(view.container.querySelector('[data-row="T1"][data-picked]')).toBeTruthy();
+  view.unmount();
+  useViewStore.setState(useViewStore.getInitialState());
+});
+
+test("fitting the pinned column ends a temporary opening before the window narrows again", () => {
+  function Panel({ pinned }: { pinned: boolean }) {
+    const panel = useRightPeek(pinned);
+    return <div ref={panel.rootRef}>
+      <button onClick={event => panel.openSection("stats", event)} aria-expanded={panel.mode !== "closed"} />
+    </div>;
+  }
+  const view = render(<Panel pinned={false} />);
+  const button = view.getByRole("button");
+  fireEvent.click(button, { detail: 0 });
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  view.rerender(<Panel pinned />);
+  view.rerender(<Panel pinned={false} />);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
 });

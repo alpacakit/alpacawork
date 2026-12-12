@@ -5,7 +5,7 @@
 
    Each file holds what changes for one reason, in the order they cascade; a comment elsewhere that says styles.css
    means these files. Screens write the names as classes. These files hold only what cannot be a class on an element.
-   variants   `narrow:`, `compactbar:`, `dark:`, `keys:`, `tightrow:`
+   variants   `narrow:`, `dark:`, `keys:`, `tightrow:`
    tokens     every colour, size and step, for light and dark
    base       element defaults for every element of a kind
    parts      what a shared part needs beyond classes: hairlines, a label in text, sideways fades, the viewer's range

@@ -40,8 +40,8 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * browser knows it, short of that line). So the square gives way first, the parent last, and the row wraps
  * under Back only when Back, this ID and its insert mark do not fit (`min-w-min`).
  */
-export const ReaderHeader = memo(function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, ruled }: {
-  task: Task; mode: ReaderMode; canDock: boolean; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ruled: boolean }) {
+export const ReaderHeader = memo(function ReaderHeader({ task, mode, onFollow, walking, pane, ruled }: {
+  task: Task; mode: ReaderMode; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ruled: boolean }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
   const sheet = useSheetControl();
@@ -84,7 +84,7 @@ export const ReaderHeader = memo(function ReaderHeader({ task, mode, canDock, on
           </nav>
         </div>
         <span data-reader-actions className={`flex flex-none items-center ${HEAD_ROW}`}><ListPager id={task.id} /></span>
-        <FrameButtons canDock={canDock} />
+        <FrameButtons />
       </div>
     </header>
   );
@@ -166,7 +166,7 @@ function PathProject({ task }: { task: Task }) {
  */
 export const HEAD_ROW = "min-h-head narrow:min-h-11";
 export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none border-b px-4 narrow:px-3 ${{
-  sheet: "", docked: "pt-head-room pb-1.5", overlay: "pt-head pb-1.5", embedded: "pt-head-room pb-1.5" }[mode]}`;
+  sheet: "", embedded: "pt-head-room pb-1.5" }[mode]}`;
 
 /**
  * The reader's one Back, at the head's left end wherever the reader is: back to the place the step left, as it was
@@ -178,38 +178,22 @@ export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none bord
 // phone with its two 12px insets, where full Back (~60), the parent's ID and its › (44), the ID (26), Copy (32 and its
 // 6px reach), the project's square (26) and four 32px faces with their 12px gaps (HEAD_MARK, HEAD_MARK_GAP) fit. Rem keeps this budget with enlarged text. Without its word, Back on a
 // phone stands 36px wide, so a 360px phone holds a parent with its 4-digit child.
-function ReaderBack() {
+export function ReaderBack() {
   const { t } = useTranslation("reader");
   return <span className={`flex flex-none items-center ${HEAD_ROW}`}><BackButton data-reader-back label={t("readerHeader.back")}
     className="@max-[24rem]/reader:w-8 @max-[24rem]/reader:p-0 narrow:@max-[24rem]/reader:-ml-1 narrow:@max-[24rem]/reader:w-9 narrow:@max-[24rem]/reader:pl-0"
     labelClassName="@max-[24rem]/reader:hidden" onClick={() => { countUse('reader.back'); readerBack(); }} /></span>;
 }
 
-/**
- * The frame's own buttons, at the head's top-right corner whatever the reader shows (a task, one still being looked
- * up, one that failed) and on every screen: Expand (↗↙) and last, in the corner, ×. They look and sit the same
- * everywhere; only what Expand grows is the frame's: a phone's sheet the whole screen, a computer's window the full width.
- * They are the list head's ⚙ (`bar`); their row keeps the head's height (`HEAD_ROW`) whether or not anything else stands in it.
- */
-export const FrameButtons = memo(function FrameButtons({ canDock }: { canDock: boolean }) {
+export const FrameButtons = memo(function FrameButtons() {
   const { t } = useTranslation("reader");
-  const grow = useGrow(canDock);
+  const sheet = useSheetControl();
   return <span data-reader-frame-buttons className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
-    {grow && <FrameButton data-reader-grow icon={grow.grown ? "minimize" : "maximize"} label={grow.label} pressed={grow.grown} onPress={grow.toggle} />}
+    {sheet && <FrameButton data-reader-grow icon={sheet.whole ? "minimize" : "maximize"}
+      label={t(sheet.whole ? "sheet.toShare" : "sheet.toWhole")} pressed={sheet.whole} onPress={sheet.toggleWhole} />}
     <FrameButton icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
   </span>;
 });
-
-/** What Expand grows, if this frame can: a phone's sheet to the whole screen and back, a docked window to the full width and back. */
-function useGrow(canDock: boolean) {
-  const { t } = useTranslation("reader");
-  const sheet = useSheetControl();
-  const full = useViewStore((state) => state.readerFull);
-  const setReaderFull = useViewStore((state) => state.setReaderFull);
-  if (sheet) return { grown: sheet.whole, label: t(sheet.whole ? "sheet.toShare" : "sheet.toWhole"), toggle: sheet.toggleWhole };
-  if (canDock) return { grown: full, label: t(full ? "readerHeader.dock" : "readerHeader.full"), toggle: () => setReaderFull(!full) };
-  return null;
-}
 
 export function FrameButton({ icon, label, title = label, pressed, disabled, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean; disabled?: boolean; onPress: () => void; [data: `data-${string}`]: unknown }) {
   // Every one is the head's 32px circle (HEAD_MARK). The last, ×, ends its circle on the title's right edge, clear of

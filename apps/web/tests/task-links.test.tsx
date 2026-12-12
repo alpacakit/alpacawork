@@ -1,17 +1,19 @@
 import { queryClient } from '../src/data/query-client';
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { act,cleanup,fireEvent,render,screen } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { Reader } from "../src/features/reader/Reader";
-import { openScreenLink, useUrlBootstrap } from "../src/state/bootstrap";
+import { openScreenLink,useUrlBootstrap } from "../src/state/bootstrap";
 import { noteReaderScroll } from "../src/state/reader-position";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
+import { useHistoryEvent } from "../src/state/history-event";
 import * as motion from "../src/lib/motion";
-import { at, dto, historyFixture, logEntry, narrowScreen, openReference, pointerCanHover, decideItem, questionFixture, run, screenData, taskFixture, TestWorkspace, tree,
-  userBall } from "./fixtures";
+import {
+at,dto,historyFixture,logEntry,narrowScreen,openReference,pointerCanHover,decideItem,questionFixture,run,screenData,taskFixture,TestWorkspace,tree,
+userBall
+} from "./fixtures";
 
 /** Whether the reader marked `element` as the reference it came back to (the turn tint with its ring). */
 const marked = (element: Element | null) => vi.mocked(motion.tint).mock.calls.some(([target, tone, ring]) => !!element && target === element && tone === "turn" && ring);
@@ -22,7 +24,7 @@ beforeEach(() => {
   queryClient.clear();
   history.replaceState(null, "", "/");
   useViewStore.setState(useViewStore.getInitialState());
-  useTimeView.setState(useTimeView.getInitialState());
+  useHistoryEvent.setState(useHistoryEvent.getInitialState());
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -156,7 +158,7 @@ test("the header's one Back appears when the reader has a place behind it, excep
   const workspace = data();
   history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1") }, "", "/?task=T2");
   act(() => useViewStore.getState().openTask("T2", { reader: true }));
-  const view = render(<TestWorkspace data={workspace}><Reader mode="docked" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={workspace}><Reader mode="embedded" /></TestWorkspace>);
   // It says only Back, wherever it goes, and stands in the head, not in what the reader shows.
   expect(backButton()?.textContent).toBe("Back");
   expect(document.querySelector("header [data-reader-back]")).toBeTruthy();
@@ -165,16 +167,16 @@ test("the header's one Back appears when the reader has a place behind it, excep
 
   const turns = screenData(tree({ tasks: [awaitsReview("T1"), awaitsReview("T2")] }));
   history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1"), turnSequence: true }, "", "/?task=T2");
-  render(<TestWorkspace data={turns}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={turns}><Reader mode="embedded" /></TestWorkspace>);
   expect(backButton()).toBeNull();
   cleanup();
   history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1"), turnSequence: false }, "", "/?task=T2");
-  render(<TestWorkspace data={turns}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={turns}><Reader mode="embedded" /></TestWorkspace>);
   expect(backButton()).toBeTruthy();
   cleanup();
   // Nothing behind it, on its reports: no Back.
   history.replaceState({ alpacaworkNavigation: 1 }, "", "/?task=T2");
-  render(<TestWorkspace data={turns}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={turns}><Reader mode="embedded" /></TestWorkspace>);
   expect(backButton()).toBeNull();
 });
 
@@ -183,7 +185,7 @@ test("moving on to the next question after an answer adds no return control", ()
   const workspace = screenData(tree({ tasks: [first, awaitsReview("T2")] }));
   history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1"), turnSequence: true }, "", "/?task=T2");
   act(() => useViewStore.getState().openTask("T2", { reader: true, turnSequence: true }));
-  render(<TestWorkspace data={workspace}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={workspace}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelector("[data-reader-task-id]")?.textContent).toBe("T2");
   expect(document.querySelector("[data-reader-back]")).toBeNull();
 });
@@ -191,7 +193,7 @@ test("moving on to the next question after an answer adds no return control", ()
 test("Back comes back to where a reference was read: the source scroll, and the pressed reference marked", async () => {
   history.replaceState(null, "", "/?task=T1");
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   expect(backButton()).toBeNull();
   readTo(137);
   openReference(content().querySelector<HTMLElement>('[data-task-reference="T2"]')!); await flush();
@@ -218,7 +220,7 @@ test("Back reopens a repeat folded in its row before restoring its reference", a
     history: { ...histories, T1: [...comment("T1", "Lnew", latest.at, "Latest report", "Continued in T2"),
       ...comment("T1", "Lold", old.at, "Latest report", "Continued in T2")] } }));
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={workspace}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={workspace}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   fireEvent.click(screen.getByRole("button", { name: /Show 1 earlier/ }));
   readTo(89);
   openReference(document.querySelector<HTMLElement>('[data-folded-report] [data-task-reference="T2"]')!); await flush();
@@ -247,7 +249,7 @@ test("Back reopens the row a reference was read in, even when another row above 
       ...comment("T1", "Lold", old.at, "Intermediate report", "Also here T2"),
       ...historyFixture([{ id: "Lanswer", kind: "comment", at: instruction.at, by: "human", title: "Answer", summary: "In the answer: T2" }])] } }));
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={workspace}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={workspace}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   const row = () => document.querySelector<HTMLElement>('[data-report-key="log:T1:Lanswer"]')!;
   const first = document.querySelector<HTMLElement>('[data-report-key="log:T1:Lnew"]')!;
   expect(first.querySelector('button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
@@ -288,7 +290,7 @@ const opened = (key: string) => document.querySelector(`[data-report-key="${key}
 test("Back lays the rows out as they were left: the newest report closed by hand stays closed", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   expect(opened("log:T1:Lnew")).toBe("true");
   press("log:T1:Lnew");
   press("log:T1:Lold");
@@ -315,7 +317,7 @@ test("Back lays the rows out as they were left: the newest report closed by hand
 test("a reload lays the rows out as the step kept them with where it was read: the newest closed by hand stays closed", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   press("log:T1:Lnew");
   press("log:T1:Lold");
   readTo(89);
@@ -323,7 +325,7 @@ test("a reload lays the rows out as the step kept them with where it was read: t
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)); });
   expect(history.state.readerPosition).toMatchObject({ task: "T1", scroll: 89, rows: { "log:T1:Lnew": false, "log:T1:Lold": true } });
   cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState());
-  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   expect([opened("log:T1:Lnew"), opened("log:T1:Lold")]).toEqual(["false", "true"]);
   expect(content().scrollTop).toBe(89);
 });
@@ -331,7 +333,7 @@ test("a reload lays the rows out as the step kept them with where it was read: t
 test("the way to a Task an open row names is followed as a reference: Back reopens the row it was read in and marks it", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   press("log:T2:Lkid");
   press("log:T1:Lold");
   expect(param("event")).toBe("log:T1:Lold");
@@ -357,7 +359,7 @@ const withFiles = (href = "docs/") => screenData(tree({ tasks: [dto({ ...source,
 test("a report's file link opens the file in the viewer over the report as a step; Back closes it where the report was read", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={withFiles("docs/steps.md")}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={withFiles("docs/steps.md")}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   readTo(240);
   fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
   expect([param("tab"), param("path"), param("view")]).toEqual([null, null, "T1/docs/steps.md"]);
@@ -369,7 +371,7 @@ test("a report's file link opens the file in the viewer over the report as a ste
 
 test("a file opened straight from its URL: Back goes to the reports over its step, so no Back leads back to the file", async () => {
   history.replaceState(null, "", "/?task=T1&tab=files&path=docs%2Fsteps.md");
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   const length = history.length;
   fireEvent.click(backButton()!); await flush();
   expect([param("task"), param("tab"), param("path")]).toEqual(["T1", null, null]);
@@ -379,7 +381,7 @@ test("a file opened straight from its URL: Back goes to the reports over its ste
 
 test("Context and the files stand as entries under the title, each a step Back comes back from", async () => {
   history.replaceState(null, "", "/?task=T1");
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   // The head keeps neither: no tab for Context or the files.
   expect(document.querySelector("header")?.textContent).not.toMatch(/Context|file/i);
   fireEvent.click(document.querySelector<HTMLElement>('[data-reader-entry="about"]')!); await flush();
@@ -400,7 +402,7 @@ test("Context and the files stand as entries under the title, each a step Back c
 
 test("a link to another state of the screen pressed in the reader is a step its Back comes back from", async () => {
   history.replaceState(null, "", "/?task=T1");
-  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   act(() => openScreenLink("/?task=T2&tab=about")); await flush();
   expect([param("task"), param("tab")]).toEqual(["T2", "about"]);
   expect(history.state.behind).toMatchObject({ task: "T1", pane: "task" });
@@ -411,7 +413,7 @@ test("a link to another state of the screen pressed in the reader is a step its 
 test("Back and Forward land where each place was last read, not where it was first left", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   readTo(240);
   fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
   readTo(300);
@@ -434,7 +436,7 @@ test("a reference to the task itself moves nothing and leaves nothing for the ne
     description: "This is T1 itself.Steps are [Instructions](docs/steps.md)", actor: { kind: "placement", placementId: "P1" } })],
     files: [file("docs/steps.md")] }), target], placements: [{ ...placement, id: "P1", taskId: "T1", agentId: "A1" }, placement],
     history: { ...histories, T1: comment("T1", "L1", at, "Report with links", "This is T1 itself.Steps are [Instructions](docs/steps.md)") } }));
-  render(<TestWorkspace data={self}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={self}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   const length = history.length;
   openReference(content().querySelector<HTMLElement>('[data-task-reference="T1"]')!); await flush();
   expect(history.length).toBe(length);
@@ -457,7 +459,7 @@ test("coming back, the reader is placed again as what it shows grows, past any s
   try {
     history.replaceState({ alpacaworkNavigation: 1, readerPosition: { task: "T1", pane: "task", path: null, scroll: 500 } }, "", "/?task=T1");
     act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    render(<TestWorkspace data={data()}><Reader mode="docked" /></TestWorkspace>);
+    render(<TestWorkspace data={data()}><Reader mode="embedded" /></TestWorkspace>);
     expect(content().scrollTop).toBe(0);
     act(() => { vi.advanceTimersByTime(5000); });
     // The text comes late: the reader stands where it was read.
@@ -486,7 +488,7 @@ test("coming back, the person's own move ends the placing: what comes later leav
   try {
     history.replaceState({ alpacaworkNavigation: 1, readerPosition: { task: "T1", pane: "task", path: null, scroll: 500 } }, "", "/?task=T1");
     act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    render(<TestWorkspace data={data()}><Reader mode="docked" /></TestWorkspace>);
+    render(<TestWorkspace data={data()}><Reader mode="embedded" /></TestWorkspace>);
     room = 100;
     await grow();
     expect(content().scrollTop).toBe(100);
@@ -517,7 +519,7 @@ test("coming back while the text is still coming, the scrolls the reader makes i
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(500);
     fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
     readTo(300);
@@ -535,12 +537,11 @@ test("coming back while the text is still coming, the scrolls the reader makes i
   } finally { clamp.restore(); }
 });
 
-test("a link to another state of the screen brings its own settings, and opens its place afresh: no walk carried over", async () => {
-  history.replaceState({ alpacaworkNavigation: 1, turnSequence: true }, "", "/?task=T1&strip=off");
-  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
-  act(() => openScreenLink("/?q=T11&strip=on&zoom=3600000")); await flush();
-  expect([param("q"), param("strip"), param("zoom")]).toEqual(["T11", "on", "3600000"]);
-  expect(useTimeView.getState().strips).toBe(true);
+test("a link to another state of the screen opens its place afresh: no walk carried over", async () => {
+  history.replaceState({ alpacaworkNavigation: 1, turnSequence: true }, "", "/?task=T1");
+  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+  act(() => openScreenLink("/?q=T11")); await flush();
+  expect(param("q")).toBe("T11");
   await act(async () => { const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true })); history.back(); await done; }); await flush();
   expect(param("task")).toBe("T1");
   act(() => openScreenLink("/?task=T2")); await flush();
@@ -551,7 +552,7 @@ test("a link to another state of the screen brings its own settings, and opens i
 
 test("a place noted on one browser entry is not kept on another the browser goes to first, though both show it", async () => {
   history.replaceState(null, "", "/?task=T1");
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   const place = { task: "T1", pane: "task", path: null };
   // Entry A keeps 240; entry B, the same place with another row open, is read at 800.
   history.replaceState({ ...history.state, readerPosition: { ...place, scroll: 240 } }, "", location.href);
@@ -575,7 +576,7 @@ test("in Context, a reference to the task itself opens its reports as a step, an
   const self = screenData(tree({ tasks: [dto({ ...source, values: { goal: "This checks T1 itself", notes: "Steps are [Instructions](docs/steps.md)" },
     files: [file("docs/steps.md")] }), target],
     placements: [{ ...placement, id: "P1", taskId: "T1", agentId: "A1" }, placement], history: histories }));
-  render(<TestWorkspace data={self}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={self}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   expect(document.querySelector("[data-task-about]")).not.toBeNull();
   fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
   expect([param("tab"), param("view")]).toEqual(["about", "T1/docs/steps.md"]);
@@ -594,7 +595,7 @@ test("left again while still being put back, a place keeps where it was read and
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(500);
     fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
     clamp.state.room = 0;
@@ -616,7 +617,7 @@ test("a followed reference found on the way back does not end the putting back: 
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(137);
     openReference(content().querySelector<HTMLElement>('[data-task-reference="T2"]')!); await flush();
     // Back while the pictures above it have not come: the reference is drawn, but the reader cannot reach where it was read.
@@ -639,7 +640,7 @@ test("left again while still being put back after a reference, the place keeps t
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(137);
     openReference(content().querySelector<HTMLElement>('[data-task-reference="T2"]')!); await flush();
     clamp.state.room = 50;
@@ -655,7 +656,7 @@ test("Retry after the person took over chooses the whole place again, the follow
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(137);
     openReference(content().querySelector<HTMLElement>('[data-task-reference="T2"]')!); await flush();
     // A real failed acquisition is still unfinished when Back returns. The History's

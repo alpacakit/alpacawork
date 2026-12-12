@@ -66,8 +66,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     if (width === 390) {
       expect(box.y).toBeCloseTo(height / 3, -1);
       expect(box.y + box.height).toBeGreaterThanOrEqual(height - 1);
-    } else if (await reader.getAttribute("data-reader-mode") === "overlay") {
-      expect(box).toEqual({ x: 0, y: 0, width, height });
     } else {
       expect(box.y).toBe(12);
       expect(box.y + box.height).toBe(height - 12);
@@ -137,10 +135,10 @@ test("the History rail joins days and stays visible beside a stuck divider", asy
   for (const { edge } of underDivider) expect(edge).toEqual(clear.edge);
 });
 
-for (const [width, height, full] of [[1440, 900, false], [390, 844, false]] as const) {
-  test(`the title scrolls while the close band and input stay put at ${width}px${full ? " full width" : ""}`, async ({ page, runtime }) => {
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`the title scrolls while the close band and input stay put at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
-    await open(page, runtime, `?task=T111${full ? "&width=full" : ""}`);
+    await open(page, runtime, "?task=T111");
     const reader = page.getByRole("complementary");
     const band = reader.locator(".reader-header");
     const content = reader.locator("[data-reader-content]");
@@ -232,7 +230,7 @@ checklistTest('the checklist entry scrolls with History and returns focus when c
   expect((await next.boundingBox())!.y).toBeGreaterThan(before);
   expect((await reader.boundingBox())!.x).toBe(bounds.x);
   expect((await reader.boundingBox())!.width).toBe(bounds.width);
-  await expect(page.locator('[data-viewer-place]')).toHaveCount(0);
+  await expect(page.locator('[data-viewer]')).toHaveCount(0);
   await expect(check).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(check).toHaveAttribute('aria-expanded', 'false');
@@ -381,7 +379,7 @@ checklistPlaceTest("the desktop checklist unfolds in History and restores its se
   const file = report.getByRole('link', { name: 'Reference text' });
   if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
   await file.click();
-  const panel = page.locator('[data-viewer-place="page"]');
+  const panel = page.locator('[data-viewer]');
   const scroll = panel.locator('[data-viewer-scroll]');
   await expect(panel).toHaveAttribute('data-viewer', 'file');
   await expect(panel).toContainText('Reference line 179');
@@ -405,7 +403,7 @@ checklistPlaceTest("the desktop checklist unfolds in History and restores its se
 
   await page.setViewportSize({ width: 1000, height: 900 });
   await expect(check).toBeVisible();
-  await expect(page.locator('[data-viewer-place]')).toHaveCount(0);
+  await expect(page.locator('[data-viewer]')).toHaveCount(0);
   await page.reload();
   await expect(older).toHaveAttribute('data-check-selected', 'true');
 

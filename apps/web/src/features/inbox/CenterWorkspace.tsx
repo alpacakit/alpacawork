@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -13,6 +13,8 @@ import { useViewStore } from "@/state/view-store";
 import { HeadTakes } from "@/features/reader/viewer/Viewer";
 import { iconForFile, useTabFile } from "./side-preview";
 import { labelForFile, useSideTaskData } from "./side-shared";
+import { ReaderBack } from "@/features/reader/ReaderHeader";
+import { useReaderRestoration } from "@/features/reader/reading-restoration";
 import { ContextPage } from "@/features/reader/ReportFeed";
 import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
@@ -264,7 +266,8 @@ function OpenTaskChrome({
           data-inbox-context-strip
           className="flex flex-none items-center gap-(--inbox-sp-2)"
         >
-          <TaskId id={task.id} className="flex-none font-medium tabular-nums text-muted" />
+          {activeTab?.kind === "page" && <ReaderBack />}
+          <TaskId data-reader-task-id id={task.id} className="flex-none font-medium tabular-nums text-muted" />
           <span aria-hidden className="text-soft">·</span>
           {questionText ? (
             <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-1)">
@@ -318,24 +321,35 @@ function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "page") {
+    if (activeTab.page === "context") {
+      return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+    }
     return (
-      <div data-widget-page={activeTab.page} className="min-h-0 flex-1 overflow-auto">
-        {activeTab.page === "stats" ? (
-          <TurnWordsScope>
-            <TaskStats taskId={task.id} />
-          </TurnWordsScope>
-        ) : detail ? (
-          <div className="text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]">
-            <ContextPage task={detail} onFollow={openTaskLink} />
-          </div>
-        ) : (
-          <RegionSkeleton shape="reports" />
-        )}
+      <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
+        <TurnWordsScope>
+          <TaskStats taskId={task.id} />
+        </TurnWordsScope>
       </div>
     );
   }
 
   return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} />;
+}
+
+// Context shares the reader's navigation step and reference restoration, with a fixed tab bar.
+const fixedHeader = () => {};
+function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
+  const content = useRef<HTMLDivElement>(null);
+  const placing = useRef<string | null>(null);
+  const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);
+  return (
+    <div ref={content} data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto"
+      onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
+      <div className="text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]">
+        <ContextPage task={task} onFollow={openTaskLink} />
+      </div>
+    </div>
+  );
 }
 
 function OpenTaskChecklistBody({ task, itemId }: { task: OpenTask; itemId: string }) {

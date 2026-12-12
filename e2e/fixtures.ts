@@ -138,8 +138,13 @@ export async function open(page: Page, runtime: Runtime, search = "") {
   await page.goto(`${runtime.origin}/${search}`);
   expect((await feed).status()).toBe(200);
   // The sample's only project names the list.
-  await expect(page.getByRole('heading', { name: SAMPLE_PROJECT.title, level: 1 })).toBeVisible();
-  await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-time-tree]')).toBeAttached();
+  if (!params.get('q')?.trim()) {
+    const title = page.locator('h1').filter({ hasText: SAMPLE_PROJECT.title });
+    // The phone reader covers the list and its heading.
+    await expect(title).toBeAttached();
+    if (!params.has('task') || !await page.locator('[data-reader-mode=sheet]').count()) await expect(title).toBeVisible();
+  }
+  await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-inbox-task-list]')).toBeAttached();
   await expect(page.locator("[data-workspace-notice]")).toHaveCount(0);
   await expect(page.locator('[data-progress-line="offline"]')).toHaveCount(0);
   if (scene) await openScene(page, scene);
@@ -195,7 +200,7 @@ export async function openReference(reference: Locator, { tap = false }: { tap?:
 
 export async function openDiagnostics(page: Page) {
   if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.keyboard.press("Control+,");
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Loading and connection status…", exact: true }).click();
 }
@@ -218,7 +223,7 @@ async function openScene(page: Page, scene: string) {
     // Closing returns focus on the next frame, before a new input takes it.
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
-    if (scene === "settings") await page.getByRole("button", { name: "Settings", exact: true }).click();
+  if (scene === "settings") await page.keyboard.press("Control+,");
   if (scene === "diagnostics") await openDiagnostics(page);
 }
 
@@ -262,12 +267,11 @@ export async function openCoordinator(page: Page) {
 }
 /** The conversation, open over the input (a surface of its own). */
 export const coordinatorPanel = (page: Page) => page.locator("[data-coordinator-panel]");
-/** Brings the coordinator's input up from its one line at the screen's foot, as a press on the line does. */
+/** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
-  await page.locator("[data-coordinator-write]").click();
-  // The line brings up writing. If the conversation was already open, focus its input below it.
-  if (await page.locator("[data-coordinator-panel]").isVisible()) await page.locator("[data-one-input]").click();
-  await expect(page.locator("[data-one-input]")).toBeFocused();
+  const field = page.locator("[data-one-input]");
+  await page.locator("[data-coordinator-write]:visible, [data-one-input]:visible").first().click();
+  await expect(field).toBeFocused();
 }
 /** Where the open task's Change state and Done stand: the conversation's row over its input. */
 export const taskMoves = (page: Page) => page.locator("[data-task-action-slot]");

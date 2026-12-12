@@ -10,9 +10,8 @@ import { useProjectMarks } from "@/data/project-marks";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
-import { useProjectShortcuts } from "@/features/chrome/ProjectMenu";
 import { countUse } from "@/features/telemetry/count";
-import { useOpenSettingsFromGear } from "@/features/update/UpdateView";
+import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
@@ -30,7 +29,6 @@ import { IconTip } from "./ui/tooltip";
  * menu is open, and the list and the conversation keep its width. Showing and hiding is left.css's; nothing renders.
  */
 export function TenantRail() {
-  useProjectShortcuts();
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
   const projects = useProjects();
@@ -199,7 +197,7 @@ function RailTileButton({
  * Shows the live notification presence badge on the rail icon itself and opens a clean
  * single-level popover with notification on/off controls, How it works, project settings, and All settings.
  */
-function RailSettingsControl() {
+export function RailSettingsControl() {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
   const [open, setOpen] = useState(false);
@@ -207,9 +205,10 @@ function RailSettingsControl() {
   const anchorRef = useRef<HTMLButtonElement>(null);
 
   const present = usePresenceActivity();
-  const { presence, until, short, busy, pauses, mute, resume, here, away } =
-    usePresenceControls({ anchorRef, present, onClose: () => setOpen(false) });
+  const { presence, until, short, title, busy, pauses, mute, resume, here, away } =
+    usePresenceControls({ open, anchorRef, present, onClose: () => setOpen(false) });
   const openSettings = useOpenSettingsFromGear();
+  const gear = useGearLabel();
   const howShown = useHowItWorksShown();
   const projects = useProjects();
   const currentProject = useViewStore((state) => state.project);
@@ -224,18 +223,19 @@ function RailSettingsControl() {
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <IconTip label={`${t("inbox.settings")} · ${short}`} side="right">
+        <IconTip label={`${gear} · ${short}`} side="right">
           <PopoverTrigger asChild>
             <button
               ref={anchorRef}
               type="button"
               data-inbox-settings
+              data-guide-part="settings"
               data-inbox-rail-hold={open || howOpen || undefined}
-              aria-label={`${t("inbox.settings")} (${short})`}
+              aria-label={`${gear} (${title})`}
               aria-expanded={open}
               className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
             >
-              <Icon name="settings" className="size-(--inbox-sp-4)" />
+              <span className="relative inline-flex"><Icon name="settings" className="size-(--inbox-sp-4)" /><UpdateMark /></span>
               <span
                 aria-hidden="true"
                 data-inbox-presence-dot={presence.state}
@@ -252,6 +252,7 @@ function RailSettingsControl() {
           align="end"
           sideOffset={10}
           data-inbox-popover
+          aria-label={tc("presence.menuLabel")}
           className="w-(--inbox-pop-w) p-(--inbox-sp-1) text-(length:--inbox-fs-body)/[var(--inbox-lh-body)]"
         >
           {/* Notification status & quick controls */}
@@ -371,6 +372,7 @@ function MenuItem({
   return (
     <button
       type="button"
+      aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
       className={cn(

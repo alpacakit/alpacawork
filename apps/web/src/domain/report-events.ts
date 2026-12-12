@@ -64,8 +64,6 @@ export function firstReportMedia(text: string): string | null {
 
 /** The done check where a task finished (finishedBy), as the list's done state icon draws it. */
 export const FINISH_MARK = { kind: "approve", tone: "done" } as const satisfies NonNullable<ReportEvent["mark"]>;
-/** Where a task stopped, while it is still stopped, on the list's line. */
-export const STOP_MARK = { kind: "error", tone: "error" } as const satisfies NonNullable<ReportEvent["mark"]>;
 
 /**
  * A record's one colour in the column, said by what it did to the work: its rail

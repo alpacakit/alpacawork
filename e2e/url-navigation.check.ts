@@ -6,36 +6,14 @@ import { test, expect, open } from "./fixtures.ts";
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => questionRow(root, 'T111')); } });
 const reader = (page: Page) => page.getByRole("complementary", { name: "Full text of the task" });
 const taskParam = (page: Page) => new URL(page.url()).searchParams.get("task");
-const widthParam = (page: Page) => new URL(page.url()).searchParams.get("width");
 
-test("a full detail URL opens across the desktop and follows browser navigation", async ({ page, runtime }) => {
+test("a task link opens the desktop reader or the phone sheet", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, "?task=T111&width=full");
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "overlay");
-  expect((await reader(page).boundingBox())?.width).toBe(1440);
-  await reader(page).getByRole("button", { name: "Restore details width" }).click();
-  await expect.poll(() => widthParam(page)).toBeNull();
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "docked");
-  await reader(page).locator("[data-window-width]").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => widthParam(page)).toBeNull();
-  await reader(page).getByRole("button", { name: "Show details full screen" }).click();
-  await expect.poll(() => widthParam(page)).toBe("full");
-  await page.evaluate(() => localStorage.removeItem("alpacawork.screen.width"));
-  await page.goto(`${runtime.origin}/?task=T111`);
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "docked");
-  await page.goBack();
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "overlay");
-  await page.goForward();
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "docked");
-  await page.goto(`${runtime.origin}/?width=full`);
-  await expect(reader(page)).toHaveCount(0);
-  await expect.poll(() => widthParam(page)).toBeNull();
+  await open(page, runtime, "?task=T111");
+  await expect(reader(page)).toHaveAttribute("data-reader-mode", "embedded");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${runtime.origin}/?task=T111&width=full`);
-  // A phone's reader is its sheet whatever width the URL names.
+  await page.goto(`${runtime.origin}/?task=T111`);
   await expect(reader(page)).toHaveAttribute("data-reader-mode", "sheet");
-  await expect(reader(page).getByRole("button", { name: "Restore details width" })).toHaveCount(0);
 });
 
 for (const width of [1440]) {
@@ -43,7 +21,7 @@ for (const width of [1440]) {
     await page.setViewportSize({ width, height: 900 });
     const task = "T111";
     const title = "Invoice reconciliation";
-    await open(page, runtime, `?task=${task}&width=full`);
+    await open(page, runtime, `?task=${task}`);
     await expect(reader(page)).toBeVisible();
     await expect(reader(page).locator("[data-report-feed]")).toBeVisible();
     await reader(page).locator("[data-reader-path] span > button").last().click();

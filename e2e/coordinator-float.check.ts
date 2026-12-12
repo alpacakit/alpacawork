@@ -15,9 +15,9 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   await page.setViewportSize({ width: 412, height: 240 });
   await open(page, runtime);
   await writeCoordinator(page); await settled(page);
-  const end = await page.locator('[data-under-bar]').first().evaluate(list => {
+  const end = await page.locator('[data-inbox-list-scroll]').first().evaluate(list => {
     list.scrollTop = list.scrollHeight;
-    const row = [...list.querySelectorAll<HTMLElement>('[data-motion-key]')].at(-1)!, box = row.getBoundingClientRect();
+    const row = [...list.querySelectorAll<HTMLElement>('[data-row]')].at(-1)!, box = row.getBoundingClientRect();
     const input = document.querySelector('[data-composer-frame]')!.getBoundingClientRect();
     return { list: list.getBoundingClientRect().bottom, bottom: box.bottom, input: input.top,
       pressed: row.contains(document.elementFromPoint(box.left + 40, box.top + box.height / 2)) };
@@ -120,10 +120,11 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await expect(head.locator('[data-coordinator-maximize]')).toBeVisible();
   await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
 
-  // Reading a task hides the inbox list on a phone. The conversation must still have a usable sheet.
+  // On a phone the task sheet leaves the list in reach and the conversation can still open.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${runtime.origin}/?layout=inbox&task=T111`);
+  await page.goto(`${runtime.origin}/?task=T111`);
   await expect(page.locator('aside[data-reader-mode]')).toBeVisible();
+  await expect(page.locator('[data-inbox-task-list]')).toBeInViewport();
   await openCoordinator(page);
   const fold = phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]');
   await expect(fold).toBeInViewport();

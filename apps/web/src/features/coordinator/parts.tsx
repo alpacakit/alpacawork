@@ -219,8 +219,8 @@ export function MentionMarks({ text }: { text: string }) {
   const index = useEveryTaskIndex();
   const ids = [...new Set(taskTokens(text, id => resolveReference(id, index)).map(token => token.id))];
   if (!ids.length) return null;
-  const rows = (id: string) => `[data-row="${id}"]`;
-  return <style>{ids.map((id) => `${rows(id)}>[data-row-head]>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
+  const rows = (id: string) => `[data-row="${id}"]:not([data-picked])`;
+  return <style>{ids.map((id) => `${rows(id)}>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
 }
 
 /**

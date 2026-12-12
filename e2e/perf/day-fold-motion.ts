@@ -13,9 +13,8 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { start } from '../server.ts';
-import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
+import { seedListScroll } from '../fixture/list-scroll.ts';
 import { installProbe, measurer } from './list-motion-probe.ts';
-import { setStrips } from './bar-entries.ts';
 
 const { values: args, positionals } = parseArgs({ allowPositionals: true, options: {
   throttle: { type: 'string', default: '1' }, rounds: { type: 'string', default: '3' }, widths: { type: 'string', default: '1440,390' },
@@ -36,19 +35,18 @@ const timesOf = (n: number) => { const reported = reportedAt(n);
 const results: unknown[] = []; const browser = await chromium.launch();
 const expiry = setTimeout(() => { console.error('day-fold-motion expired'); process.exit(3); }, 18 * 60_000);
 try { for (const width of args.widths.split(',').map(Number)) {
-  const runtime = await start(undefined, root => seedTimelineScroll(root, timesOf), resolve('.local/day-fold-runtime', basename(output) + '-' + width + '-' + Date.now()));
+  const runtime = await start(undefined, root => seedListScroll(root, timesOf), resolve('.local/day-fold-runtime', basename(output) + '-' + width + '-' + Date.now()));
   const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: width < 700, locale: 'en-US', timezoneId: 'UTC', serviceWorkers: 'block' });
   try {
     const page = await context.newPage();
     if (args.counts) await page.addInitScript(countRenders);
     await installProbe(page);
     const run = await measurer(page, context, { output, width, throttle: Number(args.throttle), film: args.film, trace: args.trace, profile: args.profile }, results);
-    await page.goto(runtime.origin + '/?agent=1&zoom=1800000');
-    await page.locator('[data-time-tree]').waitFor();
-    if (width < 700) await setStrips(page, true);
-    await page.locator('[data-time-clock]').waitFor();
+    await page.goto(runtime.origin + '/?agent=1');
+    await page.locator('[data-inbox-task-list]').waitFor();
+    await page.locator('[data-inbox-task-list]').waitFor();
     await page.waitForTimeout(1800);
-    const list = page.locator('[data-time-tree]');
+    const list = page.locator('[data-inbox-task-list]');
     const press = (fold: string, open: boolean) => async () => {
       const button = page.locator(`[data-list-fold="review/${fold}"]`);
       assert.equal(await button.getAttribute('aria-expanded'), String(!open), `${fold} starts ${open ? 'closed' : 'open'}`);

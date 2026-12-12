@@ -8,7 +8,7 @@ import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
  * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or shelved): a welcome,
  * one line on what this place is for, and a picture of how work goes (WorkPicture), in one column a little above
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
- * clear of that input; on a phone it starts near the top, so the picture ends above the input. This is the first screen
+ * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
  * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
  * guide is not shown (useGuideScreen), one line under the picture says where it is.
  */
@@ -18,8 +18,8 @@ export function Welcome() {
   const elsewhere = going && !shown;
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
-  return <section data-welcome className="flex justify-center px-5 pt-[clamp(24px,calc(40dvh-190px),160px)] pb-6 narrow:pt-[clamp(8px,calc(100dvh-836px),96px)]">
-    <div className="w-[min(100%,52rem)] text-ink">
+  return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
+    <div className="w-[min(100%,52rem)] pt-[clamp(24px,calc(40dvh-190px),160px)] text-ink @max-[40rem]/welcome:pt-[clamp(8px,calc(100dvh-836px),96px)]">
       <h2 className="m-0 animate-welcome text-center text-balance text-display font-semibold [word-break:auto-phrase]">{t("welcome.title")}</h2>
       <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center text-balance text-md text-muted [word-break:auto-phrase] [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]">{t("welcome.lead")}</p>
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
@@ -33,8 +33,8 @@ export function Welcome() {
 /**
  * How work goes, in four small line drawings joined by arrows, each with a few words under it: a request is sent from
  * the input; the coordinator makes it Tasks; the AI on each (its owner) takes it and splits it into child Tasks when it
- * needs to; they are listed, and the person's turn comes under Awaiting review. Side by side on a computer, one under
- * another on a phone (the drawing left of its words). The drawings carry no meaning the words do not, so they are
+ * needs to; they are listed, and the person's turn comes under Awaiting review. Side by side in a wide column, one under
+ * another in a narrow column (the drawing left of its words). The drawings carry no meaning the words do not, so they are
  * hidden from a screen reader; the words are read in order. Drawn in the screen's colours, their stroke at the icon
  * set's 1.5px.
  */
@@ -46,11 +46,11 @@ function WorkPicture() {
     { name: "own", picture: <OwnPicture />, words: t("welcome.picture.own") },
     { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: t("home.turn") }) },
   ];
-  return <ol data-welcome-picture className="m-0 mt-9 flex list-none items-start justify-center gap-2 p-0 narrow:mt-4 narrow:flex-col narrow:items-stretch narrow:gap-1">
+  return <ol data-welcome-picture className="m-0 mt-9 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
     {parts.map((part, at) => <li key={part.name} data-welcome-picture-part={part.name} className="contents">
-      {/* The arrow centres on the pictures beside it: a box as high as they are, on a computer. */}
-      {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center narrow:h-auto narrow:ml-[3.25rem]`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft narrow:rotate-90" /></span>}
-      <div className="flex max-w-56 flex-1 flex-col items-center gap-2 text-center narrow:max-w-none narrow:flex-row narrow:gap-4 narrow:text-left">
+      {/* The arrow centres on the pictures beside it: a box as high as they are, in a wide column. */}
+      {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:ml-[3.25rem]`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}
+      <div className="flex max-w-56 flex-1 flex-col items-center gap-2 text-center @max-[40rem]/welcome:max-w-none @max-[40rem]/welcome:flex-row @max-[40rem]/welcome:gap-4 @max-[40rem]/welcome:text-left">
         {part.picture}
         <span className="text-sm text-ink"><Sentences words={part.words} /></span>
       </div>

@@ -1,13 +1,12 @@
-import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
+import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { decideItem, dto, historyFixture, questionFixture, screenData, TestWorkspace, tree } from "./fixtures";
+import { decideItem,dto,historyFixture,questionFixture,screenData,TestWorkspace,tree } from "./fixtures";
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -25,7 +24,7 @@ async function inEnglish() {
  */
 async function twoTurns({ live = false, reading = false, asks = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
-  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); useTimeView.getState().hover("T1", null); });
+  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
     { id: "E1", kind: asks ? "question" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
@@ -261,9 +260,7 @@ test("History has no legend: the turns start right at its top", async () => {
 test("a row pointed at says itself more strongly by its ground and words alone, and the work under it is a row apart", async () => {
   const { row } = await twoTurns();
   const report = row("E1");
-  act(() => useTimeView.getState().hover("T1", report.dataset.reportKey!));
-  const record = report.querySelector<HTMLElement>(":scope > article > [data-record]")!;
-  await waitFor(() => expect(record.dataset.lit).toBe("true"));
+  expect(report.querySelector(":scope > article > [data-record]")).toBeTruthy();
   // Nothing is laid over the rail: no line for the pointer, none for a state.
   expect(document.querySelector("[data-hover-line]")).toBeNull();
   expect(document.querySelector("[data-report-line]")).toBeNull();

@@ -133,7 +133,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 });
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
-const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ project: null, task, taskAddress: null, full: false,
+const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ project: null, task, taskAddress: null,
   pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 

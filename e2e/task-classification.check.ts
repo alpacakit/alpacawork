@@ -38,17 +38,18 @@ for (const width of [1440]) active(`same-task activity and owner resumption upda
   await page.setViewportSize({ width, height: 900 });
   const live = async () => (await page.request.get(runtime.origin + '/api/workspace/live')).json();
   await page.goto(runtime.origin + `/?agent=1&project=${h.project}`);
+  await page.locator('[data-inbox-section="doing"] button[aria-expanded="false"]').click();
   const row = page.locator(`[data-row="${h.task.id}"]`), status = row.locator('[data-row-status]');
   await expect(row).toBeVisible(); await expect(status).toHaveAttribute('data-row-status', 'running');
-  await expect(page.locator('[data-section="awaited"]')).toHaveCount(0);
+  await expect(row).toHaveAttribute('data-row-section', 'doing');
   const first = await live();
   expect(first.home.find((r: { taskId: string }) => r.taskId === h.task.id).section).toBe('doing');
   expect(first.tasks.find((r: { id: string }) => r.id === h.task.id).rowFacts.status.kind).toBe('running');
   await settleMotion(page);
-  const before = await row.locator(':scope > [data-row-head]').boundingBox();
+  const before = await row.locator(':scope > [data-row-label]').boundingBox();
   await row.locator(`[data-read="${h.task.id}"]`).click();
   await expect(page.locator('[data-reader-task-id]')).toHaveText(h.task.id);
-  await expect(page.locator(`[data-report-key="request:${h.store.get(h.member)!.requestId}"]`)).toContainText('Investigate');
+  await expect(page.locator(`[data-working-run="${h.member}"]`)).toContainText('Investigate');
   await page.goBack(); await expect(page.locator('[data-reader-task-id]')).toHaveCount(0);
 
   // No reload: the real store boundary must invalidate and publish the new projection.
@@ -62,13 +63,17 @@ for (const width of [1440]) active(`same-task activity and owner resumption upda
   const lock = openSync(join(h.store.folder(next!.id), RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
   expect(tryLock(lock)).toBe(true);
   try {
-    await expect(status).toHaveAttribute('data-row-status', 'queued');
+    await page.locator('[data-inbox-open-other]').click();
+    // Waiting rows show their section instead of repeating the queued status.
+    await expect(row).toHaveAttribute('data-row-section', 'awaited');
+    await expect.poll(async () => (await live()).tasks.find((r: { id: string }) => r.id === h.task.id).rowFacts.status.kind).toBe('queued');
+    await page.locator('[data-inbox-back-inbox]').click();
     await h.start(next!.id);
     await expect(status).toHaveAttribute('data-row-status', 'running');
     await expect.poll(async () => (await live()).tasks.find((r: { id: string }) => r.id === h.task.id).rowFacts.status.kind).toBe('running');
-    await expect(page.locator('[data-section="awaited"]')).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-row-section', 'doing');
     await settleMotion(page);
-    const after = await row.locator(':scope > [data-row-head]').boundingBox();
+    const after = await row.locator(':scope > [data-row-label]').boundingBox();
     expect(after?.height).toBe(before?.height);
   } finally { unlock(lock); closeSync(lock); }
 });

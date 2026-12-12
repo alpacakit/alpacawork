@@ -51,7 +51,7 @@ async function mount(deliver: (input: any, opId: string | null) => Response | Pr
   });
   data(); await readConversationThroughOwner(conversation);
   act(() => useViewStore.getState().openTask('T1', { reader: true }));
-  render(<TestWorkspace data={data()}><Reader mode="docked" /><CoordinatorCard /><Recovery /></TestWorkspace>);
+  render(<TestWorkspace data={data()}><Reader mode="embedded" /><CoordinatorCard /><Recovery /></TestWorkspace>);
   expect(document.querySelector('[data-reader-task-id]')?.textContent).toBe('T1');
 }
 const hold = () => fireEvent.keyDown(document.body, { key: 'h' });

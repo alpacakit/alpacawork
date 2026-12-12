@@ -1,3 +1,12 @@
+import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
+
+export function dismissSearch(scope?: string) {
+  cancelPendingSearch();
+  const view = useViewStore.getState();
+  if (scope === "tasks" && faceOf(view) === "automations") view.closeSearch();
+  else if (isSearchShown(view)) view.toggleSearch();
+}
+
 /** Focus the search box currently drawn by the container query, returning the focused input if any. */
 export function focusSearchInput(): HTMLInputElement | null {
   const inputs = document.querySelectorAll<HTMLInputElement>("[data-search-input]");

@@ -54,7 +54,6 @@
   },
   "home": {
     "awaited": "Waiting",
-    "error": "Needs attention",
     "finished": "Done",
     "held": "On hold",
     "less": "Show fewer",
@@ -172,24 +171,6 @@
       "separator": ", ",
       "subtree": "With tasks below"
     }
-  },
-  "timeView": {
-    "axisAbsent": "The time view is not saved on this device. It loads when the connection is back.",
-    "edge": {
-      "done": "Completed {{time}}",
-      "go": "{{note}}. Go to this row's time",
-      "since": "From {{time}}",
-      "stopped": "Stopped {{time}}",
-      "todo": "Not started · from {{time}}",
-      "turn": "{{kind}} · from {{time}}"
-    },
-    "help": "Scroll sideways to move through time. Zoom with ctrl (⌘) + wheel, pinch, or two fingers. Double-click the time scale to see everything. Hover over a line (tap on a phone) for details. Keys: + − 0 N; press → on a title to step through its lines.",
-    "now": "Now {{clock}}",
-    "scaleAll": "All time",
-    "scaleLabel": "Time span",
-    "time": "Timeline",
-    "toNow": "Now",
-    "yourTurn": "Your turn"
   },
   "welcome": {
     "guideOnComputer": "The tutorial is shown on a wider screen, such as a computer's.",

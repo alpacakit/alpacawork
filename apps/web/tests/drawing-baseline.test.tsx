@@ -1,52 +1,13 @@
-import { StrictMode, useRef } from 'react';
-import { act, cleanup, render, renderHook } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useTint } from '../src/lib/motion';
-import type { DrawingSource } from '../src/lib/drawing';
 import { useDisplayReadFacts } from '../src/data/use-read-facts';
 import { useReadPersistence } from '../src/data/read-persistence';
 import { readScope, restoreReadScope, recordReadProof, captureReadProof } from '../src/data/read-model';
 import { receiveFullIndex } from '../src/data/resources';
 import { dto, indexOf, tree } from './fixtures';
 
-const source = (root: string, restoredAt: number | null = null): DrawingSource => ({ root, restoredAt });
-function Row({ value, source, name = 'row' }: { value: string; source: DrawingSource; name?: string }) {
-  const element = useRef<HTMLDivElement>(null);
-  useTint(element, 'row:T1', value, source);
-  return <div ref={element} data-name={name} />;
-}
 afterEach(() => { cleanup(); useReadPersistence.setState({ restoredAt: null }); });
-
-test('saved baseline, including an equal first live, advances to ordinary live changes under effect replay', () => {
-  const animate = vi.spyOn(Element.prototype, 'animate');
-  const draw = (value: string, restoredAt: number | null) => <StrictMode><Row value={value} source={source('equal-first', restoredAt)} /></StrictMode>;
-  const row = render(draw('saved', 123));
-  row.rerender(draw('saved', null));
-  expect(animate).not.toHaveBeenCalled();
-  row.rerender(draw('new', null));
-  expect(animate).toHaveBeenCalledTimes(1);
-  row.rerender(draw('new', null));
-  expect(animate).toHaveBeenCalledTimes(1);
-});
-
-test('different saved-to-live values rebase, each mounted copy tints later, movement remembers and roots do not mix', () => {
-  const animate = vi.spyOn(Element.prototype, 'animate');
-  const pair = (value: string, restoredAt: number | null) => <><Row value={value} source={source('copies', restoredAt)} name="a" /><Row value={value} source={source('copies', restoredAt)} name="b" /></>;
-  const rows = render(pair('saved', 123));
-  rows.rerender(pair('latest', null));
-  expect(animate).not.toHaveBeenCalled();
-  rows.rerender(pair('ordinary', null));
-  expect(animate).toHaveBeenCalledTimes(2);
-  rows.unmount();
-  const moved = render(<Row value="moved" source={source('copies')} />);
-  expect(animate).toHaveBeenCalledTimes(3);
-  moved.rerender(<Row value="another" source={source('other-root')} />);
-  expect(animate).toHaveBeenCalledTimes(3);
-  moved.rerender(<Row value="ordinary" source={source('other-root')} />);
-  expect(animate).toHaveBeenCalledTimes(4);
-});
-
 test('the external-store snapshot pairs facts with restoredAt, preserves earlier observations, and rebases equal live data', () => {
   const client = new QueryClient(), other = new QueryClient();
   try {

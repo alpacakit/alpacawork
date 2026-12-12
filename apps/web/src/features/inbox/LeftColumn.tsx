@@ -1,3 +1,11 @@
+import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
+import { useListPlace } from "@/data/queries";
+import { useOfflineShown } from "@/data/reach";
+import { useAutomationsAttention } from "@/features/automations/data";
+import { LimitsMenu } from "@/features/chrome/LimitsMenu";
+import { OfflineMark } from "@/features/chrome/OfflineMark";
+import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -5,15 +13,18 @@ import { ProjectMenu } from "@/features/chrome/ProjectMenu";
 import { SearchField } from "@/features/chrome/SearchField";
 import { SearchResults } from "@/features/chrome/SearchResults";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { faceOf, gathering, isSearchShown, useViewStore } from "@/state/view-store";
+import { dismissSearch } from "@/features/chrome/search-ref";
+import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
 import { ColumnEdge } from "./column-width";
-import { HomeTaskList, useWaitingCount } from "./HomeTaskList";
+import { useWaitingCount } from "@/features/tree/listed-tasks";
+import { HomeTaskList } from "./HomeTaskList";
 import { pickInboxTarget, type InboxNavTarget, useInboxStore } from "./state";
 import { IconTip } from "./ui/tooltip";
 
 /** The inbox's left column: header (or search), persistent list pane, input, and the chat measuring box over the list. */
-export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
+export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
+  ready: boolean;
   columnRef: RefObject<HTMLDivElement | null>;
   inputSlotRef: RefObject<HTMLDivElement | null>;
   chatSlotRef: RefObject<HTMLDivElement | null>;
@@ -21,8 +32,9 @@ export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
   const face = useViewStore(faceOf);
   const talking = useConversation((state) => state.expanded);
   const listMode = useInboxStore((state) => state.listMode);
-  const searching = useViewStore(gathering);
-  const showSearchResults = searching && face === "use";
+  const place = useListPlace();
+  const project = useViewStore(state => state.project);
+  const showSearchResults = place === "search" && face === "use";
   const chatHeight = useChatHeightStyle();
 
   return (
@@ -33,14 +45,21 @@ export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
       className="flex min-h-0 min-w-0 flex-col"
       style={chatHeight}
     >
-      <LeftHeader />
+      <LeftHeader ready={ready} />
+      {ready && <WorkspaceNotice />}
       <ColumnEdge column="left" />
 
       <div className="flex min-h-0 flex-1 flex-col">
         <div data-inbox-pane className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {showSearchResults ? (
+          {!ready ? <RegionSkeleton shape="rows" /> : place === "lookup" && project ? (
+            <ListPlaceholder project={project} />
+          ) : showSearchResults ? (
             <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-sp-3) py-(--inbox-sp-1)">
               <SearchResults />
+            </div>
+          ) : place === "no-projects" || place === "welcome" ? (
+            <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-col-pad)">
+              <ListPlaceholder place={place} />
             </div>
           ) : (
             <HomeTaskList mode={listMode} />
@@ -56,13 +75,22 @@ export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
   );
 }
 
-function LeftHeader() {
+function LeftHeader({ ready }: { ready: boolean }) {
   const face = useViewStore(faceOf);
   const searchOpen = useViewStore((state) => state.searchOpen);
   const searchShown = useViewStore(isSearchShown);
-  // On automations, `query` belongs to the automations filter bar; the left search opens only when the user asks for task search.
   const open = face === "automations" ? searchOpen : searchShown;
-  return open ? <SearchLine /> : <TitleLine />;
+  const offline = useOfflineShown();
+  if (open) return <SearchLine />;
+  return (
+    <header data-inbox-left-head className="flex flex-none items-center">
+      {ready ? <ProjectMenu className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
+      {offline && <OfflineMark />}
+      {ready && <LimitsMenu />}
+      <SearchButton />
+      {ready && <ViewButtons />}
+    </header>
+  );
 }
 
 function SearchLine() {
@@ -71,25 +99,12 @@ function SearchLine() {
   useEffect(() => {
     ref.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
   }, []);
-  const close = () => {
-    const view = useViewStore.getState();
-    if (faceOf(view) === "automations") {
-      view.closeSearch();
-      return;
-    }
-    if (isSearchShown(view)) view.toggleSearch();
-  };
+  const close = () => dismissSearch("tasks");
   return (
     <div
       ref={ref}
       data-inbox-search
       className="flex flex-none items-center gap-(--inbox-sp-1)"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          close();
-        }
-      }}
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
         const view = useViewStore.getState();
@@ -115,11 +130,29 @@ function SearchLine() {
   );
 }
 
-function TitleLine() {
+function SearchButton() {
+  const { t } = useTranslation("ui");
+  return (
+    <IconTip label={t("inbox.searchOpen")}>
+      <button
+        type="button"
+        data-inbox-icon-button
+        data-search-toggle
+        onClick={() => useViewStore.getState().openSearch()}
+        aria-label={t("inbox.searchOpen")}
+        className="flex flex-none cursor-pointer items-center justify-center"
+      >
+        <Icon name="search" className="size-(--inbox-sp-4)" />
+      </button>
+    </IconTip>
+  );
+}
+
+function ViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
-
+  const attention = useAutomationsAttention().length;
   const items: {
     id: InboxNavTarget;
     icon: IconName;
@@ -128,47 +161,35 @@ function TitleLine() {
   }[] = [
     { id: "inbox", icon: "empty", badge: waiting, pressed: face === "use" },
     { id: "analysis", icon: "activity", pressed: face === "analysis" },
-    { id: "automations", icon: "play", pressed: face === "automations" },
+    { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
   ];
 
   return (
-    <header data-inbox-left-head className="flex flex-none items-center">
-      <ProjectMenu className="min-w-0 flex-1 truncate text-left" />
-      <IconTip label={t("inbox.searchOpen")}>
-        <button
-          type="button"
-          data-inbox-icon-button
-          onClick={() => useViewStore.getState().openSearch()}
-          aria-label={t("inbox.searchOpen")}
-          className="flex flex-none cursor-pointer items-center justify-center"
-        >
-          <Icon name="search" className="size-(--inbox-sp-4)" />
-        </button>
-      </IconTip>
-      <div data-inbox-views className="flex flex-none items-center">
-        {items.map((item) => {
-          const label = t(`inbox.view.${item.id}`);
-          return (
-            <IconTip key={item.id} label={label}>
-              <button
-                type="button"
-                data-inbox-icon-button
-                aria-label={label}
-                aria-pressed={item.pressed}
-                onClick={() => pickInboxTarget(item.id)}
-                className="relative flex cursor-pointer items-center justify-center"
-              >
-                <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-                {!!item.badge && (
-                  <span data-inbox-view-count className="flex items-center justify-center tabular-nums">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            </IconTip>
-          );
-        })}
-      </div>
-    </header>
+    <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
+      {items.map((item) => {
+        const name = t(`inbox.view.${item.id}`);
+        const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;
+        return (
+          <IconTip key={item.id} label={label}>
+            <button
+              type="button"
+              data-inbox-icon-button
+              aria-label={label}
+              data-face={item.id}
+              aria-pressed={item.pressed}
+              onClick={() => pickInboxTarget(item.id)}
+              className="relative flex cursor-pointer items-center justify-center"
+            >
+              <Icon name={item.icon} className="size-(--inbox-sp-4)" />
+              {!!item.badge && (
+                <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          </IconTip>
+        );
+      })}
+    </div>
   );
 }

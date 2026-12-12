@@ -1,24 +1,24 @@
-import { AppBar } from '../src/features/chrome/AppBar';
+import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
 import { TaskLabelText } from '../src/features/coordinator/LabelFace';
 import { newProjectColor } from '@alpacawork/contract';
-import { beforeAll, beforeEach, afterEach, test, expect, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
-import { DEFAULT_LIMITS, DEFAULT_SCHEMA } from "@alpacawork/contract";
+import { beforeAll,beforeEach,afterEach,test,expect,vi } from "vitest";
+import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
+import { DEFAULT_LIMITS,DEFAULT_SCHEMA } from "@alpacawork/contract";
 import { Workbench } from "../src/features/shell/Workbench";
 import { DialogHost } from "../src/features/shell/DialogHost";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { useReaderShelf } from "../src/features/reader/next-question";
-import { headOf, PROJECT_TASK, TestWorkspace, homeFixture, indexOf, logEntry, narrowScreen, project, screenData, taskFixture, tree, userBall, viewsOf,
-  type TaskFixture, fieldList } from "./fixtures";
-import { QueryClientProvider, type InfiniteData } from "@tanstack/react-query";
+import {
+headOf,PROJECT_TASK,TestWorkspace,homeFixture,indexOf,logEntry,narrowScreen,project,screenData,taskFixture,tree,userBall,viewsOf,
+type TaskFixture,fieldList
+} from "./fixtures";
+import { type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO } from "@alpacawork/contract/control";
-import { indexKey, resources, showWrittenTask, receiveFullIndex } from "../src/data/resources";
-import { problemResponse } from "./problem";
+import { indexKey,resources,showWrittenTask } from "../src/data/resources";
 import { ProjectDialog } from "../src/features/panels/ProjectDialog";
 import { RowProjectTile } from "../src/features/tree/RowProjectTile";
 /** `field get` as the server answers a project: the fields its Tasks use (the default ones here). */
@@ -39,7 +39,7 @@ beforeEach(() => {
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => new Response(JSON.stringify(
-    String(input).includes("/api/task/timeline") ? { lanes: [], gone: [] } : {}), { headers: { "Content-Type": "application/json" } }));
+    {}), { headers: { "Content-Type": "application/json" } }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -151,7 +151,6 @@ test("a project whose parent project is archived (not listed) stands at the top,
     const url = new URL(String(input), "http://screen");
     const answer = url.pathname === "/api/task/view" ? viewsOf(value).find((view) => view.task.id === url.searchParams.get("task"))
       : url.pathname === "/api/commands/field/get" ? schemaOfTasks(url) : url.pathname === "/api/commands/field/list" ? fieldList()
-      : url.pathname === "/api/task/timeline" ? { lanes: [], gone: [] }
       : { hash: "b".repeat(64), agentsText: "agents: {}\n", agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } };
     return new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } });
   });
@@ -232,22 +231,6 @@ test("a nested project's Waiting for you is in its parent's tree: no dot while t
   await choose("P100");
   await waitFor(() => expect(rowIds()).toEqual([]));
   expect(dot()).not.toBeNull();
-});
-
-test("a phone's list reads the chronology only while it draws the time strips: not when narrowing without them", async () => {
-  const narrow = narrowScreen(true);
-  const timelineReads = () => vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).includes("/api/task/timeline")).length;
-  try {
-    useTimeView.setState({ strips: false });
-    mount();
-    await choose("P100");
-    await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
-    await choose("all");
-    await waitFor(() => expect(rowIds()).toContain("T3"));
-    expect(timelineReads()).toBe(0);
-    act(() => useTimeView.setState({ strips: true }));
-    await waitFor(() => expect(timelineReads()).toBeGreaterThan(0));
-  } finally { narrow.restore(); useTimeView.setState({ strips: false }); }
 });
 
 test("what waits on the reader (remaining) is counted in view: every project's, or the one project's tree", async () => {
@@ -387,7 +370,7 @@ test.each([
 test('a loaded workspace with zero listed projects has a real name menu and Create, without project settings', async () => {
   const data = screenData(tree({tasks:[{...PROJECTS[0]!,lifecycle:'archived'}]}));
   expect(data.info.projects).toEqual([]);
-  render(<TestWorkspace data={data}><AppBar /></TestWorkspace>);
+  render(<TestWorkspace data={data}><ProjectMenu /></TestWorkspace>);
   const trigger = document.querySelector('[data-project-trigger]')!;
   expect(trigger).not.toBeNull(); expect(trigger.textContent).toContain('All projects');
   fireEvent.click(trigger);

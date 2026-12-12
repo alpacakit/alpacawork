@@ -16,7 +16,6 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg, TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
-import { appear } from "@/lib/motion";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
@@ -25,7 +24,6 @@ import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeReaderStep } from "@/state/history-step";
 import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
-import { WindowWidthHandle } from "@/features/shell/docked-window";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { FrameButtons, HEAD_ROW, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
 import { revealAutomationGroup, useAutomationListLayout } from "./list";
@@ -59,21 +57,16 @@ import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
 
-export function AutomationWindow({ id, mode, canDock }: { id: string; mode: ReaderMode; canDock: boolean }) {
+export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode }) {
   const { t } = useTranslation("automations");
   const pane = useViewStore(state => state.automation?.pane ?? "about");
   const { automation, read } = useShownAutomation(id);
   const sheet = useSheetControl();
   const { navigation } = useAutomationListLayout();
-  const pressed = useViewStore(readerOpenedByPress);
-  const box = useRef<HTMLElement>(null);
   const group = automation ? groupOf(automation) : null;
   useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
-  // It comes in when a press opened it, as a task's window does; one a URL opened is simply there.
-  useLayoutEffect(() => { if (pressed && mode !== "sheet" && mode !== "embedded") appear(box.current, mode === "overlay" ? "below" : "right"); }, []);
-  return <aside ref={box} aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
-    onKeyDown={mode === "overlay" || sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
-    {canDock && <WindowWidthHandle label={t("reader:reader.resize")} />}
+  return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
+    onKeyDown={sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
     <StandingGrip />
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
@@ -93,7 +86,7 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
         {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
         </span>}
-        <FrameButtons canDock={canDock} />
+        <FrameButtons />
       </div>
     </header>
     <div data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
@@ -351,7 +344,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
       onClick={() => act.mutate({ act: "enable", automation, acknowledge: toRead })}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
   </div>;
-  return <div ref={box} className="group/before-on"><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
+  return <div className="group/before-on"><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
     <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-1">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} /></Fact>}

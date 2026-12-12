@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { reducedMotion } from "@/lib/motion";
 import { PULL, springValues } from "./pull-feel";
 
-/** How far a finger goes before it is a pull or not one (a tap, or a sideways scroll of the time strips). */
+/** How far a finger goes before it is a pull or not one (a tap, or a sideways scroll). */
 const SLOP = 8;
 /** The spinner shows at least this long, so a refresh that is in at once still reads as one. */
 const LEAST_MS = 600;

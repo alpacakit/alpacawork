@@ -54,7 +54,6 @@
   },
   "home": {
     "awaited": "Aguardando",
-    "error": "Requer atenção",
     "finished": "Concluídas",
     "held": "Adiadas",
     "less": "Mostrar menos",
@@ -181,24 +180,6 @@
       "separator": ", ",
       "subtree": "Com as tarefas abaixo"
     }
-  },
-  "timeView": {
-    "axisAbsent": "A linha do tempo não está salva neste dispositivo. Ela carrega quando a conexão voltar.",
-    "edge": {
-      "done": "Concluída: {{time}}",
-      "go": "{{note}}. Ir para o horário desta linha",
-      "since": "Desde {{time}}",
-      "stopped": "Parada: {{time}}",
-      "todo": "Não iniciada · desde {{time}}",
-      "turn": "{{kind}} · desde {{time}}"
-    },
-    "help": "Role para os lados para percorrer o tempo. Dê zoom com ctrl (⌘) + roda do mouse, com o gesto de pinça ou com dois dedos. Clique duas vezes na escala de tempo para ver tudo. Aponte para uma linha (toque, no celular) para ver detalhes. Teclas: + − 0 N; pressione → em um título para ler as linhas dele em sequência.",
-    "now": "Agora {{clock}}",
-    "scaleAll": "Tudo",
-    "scaleLabel": "Período",
-    "time": "Linha do tempo",
-    "toNow": "Agora",
-    "yourTurn": "Sua vez"
   },
   "welcome": {
     "guideOnComputer": "O tutorial aparece em uma tela mais larga, como a de um computador.",

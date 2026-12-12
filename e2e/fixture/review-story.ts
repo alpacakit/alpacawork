@@ -12,7 +12,7 @@ const at = (minute: number) => new Date(Date.UTC(2026, 8, 25, 1, minute)).toISOS
 const asking = (title: string) => [{ decide_kind: 'choose', decide_question: title, decide_choices: [
   { decide_choice: 'A Option A', decide_choice_detail: 'Proceed with A.' }, { decide_choice: 'B Option B', decide_choice_detail: 'Proceed with B.' }] }];
 
-export function seedTimelineStories(root: string) {
+export function seedReviewStories(root: string) {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 });
   try {
     store.write(db => {

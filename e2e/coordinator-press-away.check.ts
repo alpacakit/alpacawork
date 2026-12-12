@@ -60,17 +60,22 @@ async function hold(page: Page, at: { x: number; y: number }) {
 async function pointOn(page: Page, selector: string) {
   return page.evaluate(selector => {
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-      const box = element.getBoundingClientRect(), y = box.top + Math.min(box.height / 2, 20);
-      for (const share of [0.5, 0.25, 0.1]) {
-        const x = box.left + box.width * share;
-        if (y > 0 && y < innerHeight && element.contains(document.elementFromPoint(x, y)))
-          return { x, y, task: (element.closest<HTMLElement>('[data-read]') ?? element.querySelector<HTMLElement>('[data-read]'))?.dataset.read ?? null };
+      const box = element.getBoundingClientRect();
+      // The sheet can leave just the top of the next row exposed.
+      for (const y of [box.top + Math.min(box.height / 2, 20), box.top + 8]) {
+        for (const share of [0.5, 0.25, 0.1]) {
+          const x = box.left + box.width * share;
+          const hit = document.elementFromPoint(x, y);
+          if (hit?.closest('button:not([data-read])')) continue;
+          if (element.contains(hit))
+            return { x, y, task: (element.closest<HTMLElement>('[data-read]') ?? element.querySelector<HTMLElement>('[data-read]'))?.dataset.read ?? null };
+        }
       }
     }
     throw new Error(`nothing of ${selector} is in sight`);
   }, selector);
 }
-const ROW = '[data-row-head]';
+const ROW = '[data-row-label]';
 const tap = (page: Page, phone: boolean, at: { x: number; y: number }) => phone ? touch(page, [[at]]) : page.mouse.click(at.x, at.y);
 
 
@@ -107,7 +112,7 @@ test('a tap on the task\'s report folds the conversation while it answers, and t
 const capsule = (page: Page) => page.locator('[data-coordinator-capsule]');
 /** A point on the list under its last row, where a tap is on nothing but the list. */
 const belowRows = (page: Page) => page.evaluate(() => {
-  const last = [...document.querySelectorAll('[data-row-head]')].at(-1)!.getBoundingClientRect();
+  const last = [...document.querySelectorAll('[data-row-label], [data-inbox-other-footer]')].at(-1)!.getBoundingClientRect();
   return { x: last.left + 24, y: last.bottom + 40 };
 });
 async function stillUp(page: Page, draft: string) {
@@ -147,7 +152,13 @@ for (const phone of [false, true]) test(`folded, a tap on the list does what it 
   const held = await pointOn(page, ROW);
   if (phone) await hold(page, held); else { await page.mouse.move(held.x, held.y); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); }
   await stillUp(page, draft);
-  if (!phone) { await page.locator(ROW).first().focus(); await page.keyboard.press('Enter'); await stillUp(page, draft); }
+  if (!phone) {
+    await page.locator(ROW).first().locator('[data-read]').press('Enter');
+    await stillUp(page, draft);
+    // The fixture has just one task awaiting review. Open the rest to tap a different task.
+    await page.locator('[data-inbox-open-other]').click();
+    await page.locator('[data-inbox-task-list="other"] [data-read]').first().waitFor();
+  }
 
   const recipients = await labelLayer(field(page)).locator('[data-label=task] .tabular-nums').allTextContents();
   const row = await pointOn(page, `${ROW}:not(:has([aria-current]))`);

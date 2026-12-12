@@ -1,9 +1,3 @@
-/* Keep the compact search field in front of an overlapping reader without narrowing the list underneath it.
-   The list's right inset has 36px beyond its reservation; the reader's right gap is 12px. */
-[data-page][data-docked] [data-search-row] {
-  padding-inline-end: max(0px, calc(var(--window-fit) - var(--window-reserve) - 24px));
-}
-
 /* The screen's edges: how far in from each edge of the screen the strips a phone keeps for itself reach (an iPhone's
  * home indicator, a notch or island in landscape, Android's gesture bar; the page covers them, index.html). This is the
  * one place that reads them: what stands against an edge of the screen keeps its content that far in, and its ground
@@ -21,15 +15,10 @@
   --screen-left: env(safe-area-inset-left, 0px);
 }
 :root[data-keyboard-up] { --screen-foot: 0px; }
-/* What is sized or placed against the whole screen takes these: the room inside its edges (a dialog's most), and a
- * window's margin from each edge (the windows at the page's right, the file beside the reader, the reader's edge). */
+/* Leave room for the safe areas on all four sides. */
 :root {
   --screen-width: calc(100vw - var(--screen-left) - var(--screen-right));
   --screen-height: calc(100dvh - var(--screen-top) - var(--screen-foot));
-  --window-top: calc(var(--spacing-window) + var(--screen-top));
-  --window-right: calc(var(--spacing-window) + var(--screen-right));
-  --window-foot: calc(var(--spacing-window) + var(--screen-foot));
-  --window-left: calc(var(--spacing-window) + var(--screen-left));
 }
 /* What covers the whole screen keeps its content inside the edges, its ground under them (a window over the page,
  * an image at full size). */
@@ -50,12 +39,7 @@ html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main {
 [data-hand-cover] { position: fixed; inset: 0; z-index: var(--layer-hand-cover); }
 /* On a screen lower than the list's least height it stays within the screen, so its end can still come clear of the input. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .min-h-75 { min-height: 0; }
-/* What scrolls behind what stands over the screen's foot ends clear of it by one gap (--foot-gap): a list (the
- * coordinator or a phone's task sheet, --sheet-cover, whichever stands higher), and a reader box the coordinator stands
- * over: on a computer it stands left of the panel at the window's right edge (frame.ts besidePanel), so over all but
- * that panel (the docked reader, or the file or diff read beside it), and over a file read inside the reader that
- * takes the whole screen; a phone's file covers the whole screen, over the coordinator. Each keeps that room inside its end, as padding and as
- * scroll padding for what is brought into view, so its last row or control comes clear of it. */
+/* The last item in each scroller must clear the coordinator and phone sheet. */
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
@@ -68,17 +52,11 @@ html:has([data-reader-mode="sheet"]) [data-coordinator-card] { --foot-ground: va
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-dock, 0px)) + var(--foot-gap));
 }
 /* The list of checks standing over a task (CheckCatalog) ends as the task's page under it does. */
-[data-reader-mode]:not([data-reader-mode="docked"]) :is([data-reader-content], [data-check-catalog-scroll]),
-[data-view-beside] [data-reader-mode="docked"] :is([data-reader-content], [data-check-catalog-scroll]),
-[data-viewer-place="reader"] :is([data-viewer-scroll], [data-check-catalog-scroll]) {
+[data-reader-mode] :is([data-reader-content], [data-check-catalog-scroll]),
+[data-viewer] :is([data-viewer-scroll], [data-check-catalog-scroll]) {
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
 }
-/* What a number of the analysis opens, and the share card (features/analysis/Layers.tsx), stands as the reader does: on
- * a computer a panel the coordinator stands left of where the window has room for both (use-frame-placement DOCKED).
- * Where the coordinator stands over it (a window too narrow for both, a phone) what scrolls in it ends over the
- * coordinator, one gap above it, so nothing in it passes behind the input at rest and what is below shows its edge
- * there; the window's ground goes on under it to the screen's foot. Beside it, the panel keeps no such room (clearOf). */
 [data-analysis-layer] {
   margin-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
   padding-bottom: 1.5rem;
@@ -92,9 +70,6 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
    at content boundaries so resizing the window or moving the coordinator does not restyle every report and task row. */
 [data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card] {
   --coordinator-dock: initial;
-  --window-fit: initial;
-  --window-reserve: initial;
-  --strip-hidden: initial;
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */

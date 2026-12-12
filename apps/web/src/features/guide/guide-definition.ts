@@ -32,21 +32,20 @@ export const PARTS = {
   /** A list row awaiting the person for anything else: a report, mostly. */
   resultRow: '[data-row-turn="result"]',
   /** The detail beside the list, where an open Task is read. */
-  detail: "aside[data-reader-mode]",
+  detail: ":is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet])",
   /** The open questions in the detail, in their box: each one's number, what it asks and its choices. */
   asked: "[data-waiting-report-actions]",
   /** The detail while it lies over the page (over the list, or taking the whole screen), not beside the list. */
-  detailOver: 'aside[data-reader-mode]:not([data-reader-mode="docked"])',
   /** Done, which accepts a report, once it can be pressed. */
   finish: "[data-task-done]:not(:disabled)",
   /** Change state in the detail, where a Task (and the AI on it) is stopped. */
   taskState: "[data-task-state]:not(:disabled)",
   /** A label in that box, at its left end: the project or Task a message goes to. */
   label: ":is([data-coordinator-capsule], [data-composer-frame]) [data-label=task]",
-  /** The settings' button at the top right; in a folded bar, ☰ at the top left, whose menu holds settings (BarMenu). */
+  /** The settings button in the project rail or the phone bar. */
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
-  settingsOverList: 'body:not(:has(aside[data-reader-mode])) [data-guide-part="settings"]',
+  settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',
   /** The open Task's own buttons in the row over the input (auto-swipe, Change state, Done), while the conversation is folded. */
   taskButtons: "[data-coordinator-fold-row] [data-task-action-slot]",
   /** A phone's Task sheet's grip: the short bar at its top. */
@@ -222,7 +221,7 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.stop", { stop: t("forms:reportForm.stopTitle") }) },
   { id: "question", phase: "task", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
-  { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detailOver", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
+  { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
   { id: "send-answer", phase: "task", turn: true, part: "send", clear: ["input", "detail"], side: "top", align: "end",
     repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead, completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",

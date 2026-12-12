@@ -50,9 +50,8 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
   await page.goto(runtime.origin + `/?agent=1&project=${project.id}`);
   const row = page.locator(`li[data-row="${task.id}"]`);
   await expect(row).toBeVisible({ timeout: 20_000 });
-  await page.locator('[data-span]').selectOption('600000').catch(() => {});
   await settleMotion(page);
-  const list = page.locator('[data-time-tree]');
+  const list = page.locator('[data-inbox-task-list]');
   // Read the time away from its start, as a person does after a while: the title stays while the strip moves under it.
   await list.evaluate(el => { el.scrollLeft = Math.min(600, el.scrollWidth - el.clientWidth); });
   await page.waitForTimeout(300);

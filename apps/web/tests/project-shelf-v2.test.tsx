@@ -1,12 +1,12 @@
-import { beforeEach, afterEach, expect, test, vi } from 'vitest';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { beforeEach,afterEach,expect,test,vi } from 'vitest';
+import { act,cleanup,render,waitFor } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
-import { QueryObserver, InfiniteQueryObserver } from '@tanstack/react-query';
+import { QueryObserver } from '@tanstack/react-query';
 import { queryClient as client } from '../src/data/query-client';
-import { receiveFullIndex, receivePatch, resources, recoverReads, readState, shelvedReadDetail, showWrittenTask } from '../src/data/resources';
-import { readIndex, readQuery, readEntry, evaluateRead, serverReadFacts, displayReadFacts, taskReadState, subscribeReads, readRefused, readCodec } from '../src/data/read-model';
-import { bindWriteAccess, useConnection, rowWriteBasis, writeAccess, readWriteBasis } from '../src/data/connection';
-import { requestRead, readRecoveryPending } from '../src/data/read-demand';
+import { receiveFullIndex,receivePatch,resources,recoverReads,readState,shelvedReadDetail } from '../src/data/resources';
+import { readQuery,serverReadFacts,displayReadFacts,taskReadState,subscribeReads,readRefused,readCodec } from '../src/data/read-model';
+import { bindWriteAccess,useConnection,rowWriteBasis,writeAccess,readWriteBasis } from '../src/data/connection';
+import { requestRead,readRecoveryPending } from '../src/data/read-demand';
 import { representedReadIds } from '../src/data/read-retention';
 import { restoreReadScope } from '../src/data/read-model';
 import { restoreCatalogProject } from '../src/features/archive/archive-operations';
@@ -16,9 +16,9 @@ import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useTaskDetail } from '../src/data/queries';
 import { useViewStore } from '../src/state/view-store';
 import { AwaitedLookup } from '../src/features/reader/AwaitedLookup';
-import { headOf, dto, tree, indexOf, PROJECT_TASK, screenData, TestWorkspace, baselines } from './fixtures';
-import { serverView, serverPatch, serverPage, serverPageRow, jsonAnswer } from './receipt-fixture';
-import type { ProjectedIndexDTO, ProjectShelfDTO } from '@alpacawork/contract/control';
+import { headOf,dto,tree,indexOf,PROJECT_TASK,screenData,TestWorkspace,baselines } from './fixtures';
+import { serverView,serverPatch,serverPage,serverPageRow,jsonAnswer } from './receipt-fixture';
+import type { ProjectedIndexDTO,ProjectShelfDTO } from '@alpacawork/contract/control';
 
 const task = () => dto({ id: 'T9', path: 'tasks/T9', title: 'Newest body', body: 'Newest body', state: 'done' });
 const source = () => tree({ tasks: [task()] });
@@ -257,27 +257,6 @@ test('a shelving refusal about a different Task is invalid and cannot withdraw t
   const options = resources.taskView(base.root, 'T9');
   await expect(client.fetchQuery(options)).rejects.toMatchObject({ code: 'invalid_response' });
   expect(readRefused(readQuery(client, options.queryKey)!)).toBe(false);
-});
-
-
-test('an active timeline selection retired by the shelf is not sent again; a later valid selection recovers', async () => {
-  const base = indexOf(source()); receiveFullIndex(client, base);
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonAnswer({busy: [], earliest: null, generation: 'a', sourcePv: readIndex(client)!.sourcePv}));
-  const options = resources.timelineAxis(base.root, ['T9']);
-  await client.fetchQuery(options);
-  const observer = new QueryObserver(client, options), stop = observer.subscribe(() => {});
-  try {
-    // Hiding the project changes the time line, but its lane is gone: it is not asked for.
-    const raised = { ...base.requiredPv, timeline: { T9: 1 as never } };
-    receiveFullIndex(client, { ...hidden(base), sourcePv: 1 as never, requiredPv: raised });
-    await new Promise(resolve => setTimeout(resolve, 80));
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(readState(client, options.queryKey).assessment.project).toBe(false);
-    // Restored, the lane is back and the time line changed again.
-    receiveFullIndex(client, {...base, rev: base.rev + 2, sourcePv: 2 as never, requiredPv: { ...base.requiredPv, timeline: { T9: 2 as never } }});
-    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(readState(client, options.queryKey).assessment.project).toBe(true));
-  } finally { stop(); }
 });
 
 

@@ -45,14 +45,6 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
 export const ReaderStatusPeopleContext = createContext<PeopleIndex | null>(null);
-/** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
-export function usePeople(): PeopleIndex {
-  const select = useMemo(() => {
-    let prior: PeopleIndex | undefined;
-    return (data: WorkspaceData) => prior = prior && samePeopleApartFromWork(prior, data.people) ? prior : data.people;
-  }, []);
-  return useWorkspaceSelector(select);
-}
 export const useShelved = () => useWorkspaceSelector((data) => data.shelved);
 /**
  * Whether the workspace takes writes, as its last index says: none before the first, nor while it is read-only. A
@@ -239,7 +231,7 @@ export function useClosedCounts() {
 /** What the list's place shows: nothing known yet, search results, a project still looked up, no project yet, how work starts, or the list. */
 export type ListPlace = "loading" | "search" | "lookup" | "no-projects" | "welcome" | "list";
 /**
- * The one rule for what the list's place shows, read by the page (Workbench) and the list (TimeTree). Until the first
+ * The one rule for what the list's place shows, read by the page (Workbench) and the list (HomeTaskList). Until the first
  * index arrives nothing is known: no index is not "no project" and not empty. How work starts shows while the project
  * in view (or every project) holds no Task at all, as the index counts them, and nothing else takes the place. The
  * getting-started guide shown again takes no place of the list's: the work in it stays in view.

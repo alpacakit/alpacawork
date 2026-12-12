@@ -59,7 +59,7 @@ import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
 import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
-import { useTimeView } from "@/state/time-view";
+import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
@@ -218,7 +218,7 @@ type FeedBodyProps = FeedProps & {
 const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
   const { t } = useTranslation("reader");
   const words = useFeedWordSet();
-  const picked = useTimeView(state => state.picked?.taskId === task.id ? state.picked.key : null);
+  const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
   const imageId = useViewStore(state => state.image);
   // Every row opens and closes on its own, a report's card as any other: pressed or named rows, each until pressed again.
   // They are kept in the step with where the reader stands (reader-position's rows), so the step shown again
@@ -640,7 +640,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
           if (box) {
             // Its row is there once the turn's work is read and open; until then, and where it is none of its rows, the work itself.
             const inside = () => box.querySelector<HTMLElement>(place ? place.request ? `[data-turn-job="${CSS.escape(place.request)}"]` : `[data-turn-run="${CSS.escape(place.run ?? "")}"]` : `[data-turn-record="${CSS.escape(lit)}"]`);
-            const arrive = (at: HTMLElement | null) => { scrollReport(at ?? box, "start", () => { if (at) lightRow(at); landed(); }); useTimeView.getState().pick(task.id, null); };
+            const arrive = (at: HTMLElement | null) => { scrollReport(at ?? box, "start", () => { if (at) lightRow(at); landed(); }); useHistoryEvent.getState().pick(task.id, null); };
             const began = performance.now();
             const look = () => {
               const at = inside();
@@ -659,14 +659,14 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
           // Its words are read from their start: the slip's head, or the record's own words within it.
           if (destination) scrollReport(destination, questionJump || slip ? "start" : "center", slip ? () => { lightRow(slip); landed(); } : landed);
           else landed();
-          useTimeView.getState().pick(task.id, null);
+          useHistoryEvent.getState().pick(task.id, null);
         }, reducedMotion() ? 0 : duration("base"));
       });
       return () => { cancelAnimationFrame(frame); clearTimeout(scrollTimer); };
     }
     // A failed read waits for the column's retry button; the jump stays, so a retry that succeeds still lands it.
     if (historySearch === "older") void history.fetchNextPage();
-    else if (historySearch === "end" && picked) useTimeView.getState().pick(task.id, null);
+    else if (historySearch === "end" && picked) useHistoryEvent.getState().pick(task.id, null);
   }, [picked, event, addressedRow, addressedTurn, reports, told, task.id, historySearch, history.hasNextPage, history.data, history.fetchNextPage]);
   useEffect(() => {
     if (!flash?.landed) return;
@@ -1151,17 +1151,9 @@ function WorkingSince({ from }: { from: string }) {
     <span>{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</span></span>;
 }
 
-/**
- * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
- * the feed, so moving along a long History draws the two rows it moves between and no others.
- */
+/** Each record handles hover in CSS. Only a jump needs to mark a row from outside. */
 const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...props }: RowProps & RowPlace & { pressed: boolean; flash: boolean }) {
-  const report = row.report, taskId = props.task.id;
-  const hovered = useTimeView(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
-  // A row is pointed at or jumped to: it is lit (RECORD).
-  const pointed = flash || hovered;
-  // A record with a mark on the list's line is pointed at there too while the pointer is on it.
-  const point = (on: boolean) => { if (report.mark || report.finish) useTimeView.getState().hover(taskId, on ? row.key : null); };
+  const report = row.report;
   // The current wait, and the row a jump lands on, say it on their own line and head, not on a line laid over them: in the
   // colour their mark has, full. A mark that says a state keeps that state's colour (RailTime); a plain one has its
   // party's, which a row jumped to takes full as a row pointed at does.
@@ -1174,7 +1166,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
-    <RecordRow row={row} lit={pointed} flash={flash} onPoint={point} unmet={!hands} {...props} />
+    <RecordRow row={row} flash={flash} unmet={!hands} {...props} />
     <RailLine state={state} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed) && a.slipsOpen === b.slipsOpen && a.onSlip === b.onSlip
@@ -1198,13 +1190,13 @@ const sameVerdicts = (a: RowVerdicts | null, b: RowVerdicts | null) =>
 type RowPlace = { hands: boolean; reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: RowVerdicts | null; endAbove: boolean; figures: TurnSpan | null };
 type RowProps = { row: HistoryRow; open: boolean; /** The keys of the `handed` rows whose slips stand open, kept as a row's open state is. */ slipsOpen: string; onSlip: (records: readonly string[], wasOpen: boolean) => void;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, "hands">;
-type RecordProps = RowProps & { lit: boolean; /** A jump landed on it (LIT). */ flash: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
+type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written keeps its
  * ink whatever points at it: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
+function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const stateWords = (state: TaskState) => stateWord(state, ui);
@@ -1342,9 +1334,9 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
           aria-hidden={open && !report.question || undefined} inert={open && !report.question}>
           {checks ? <TurnCheckCount checks={checks} /> : <HeldCheckCount />}</span>}</span></DisclosureBody>}
   </>;
-  return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
+  return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <ReaderCardFrame waiting={rowGround(row, open) === "question-waiting"} data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row, open)]}>
+    <ReaderCardFrame waiting={rowGround(row, open) === "question-waiting"} data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[rowGround(row, open)]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1546,20 +1538,18 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
 const RECORD_BOX = `group/row relative ${INSET} ${GUTTER}`;
-/* Lit from elsewhere (a jump, its mark on the list's line) is [&[data-lit]:not(:hover)]: a row lit only because the pointer
- * is on it is just pointed at. Each class is written out whole, as Tailwind makes only the classes it finds in the source. */
 /**
  * The ground of a row a press opens, pointed at (--row-pointed): a wash lighter than the grounds set in the row (a slip,
  * its box of work), which keep theirs and so stay told from it: nothing inside a row changes as the pointer comes onto it.
  */
 const POINTED = "data-opens:hover:bg-row-pointed";
 /**
- * A row a jump landed on (data-flash) is ringed as well as grounded, the ring a reply's move lands on (reader.css
+ * A row a jump landed on (data-lit) is ringed as well as grounded, the ring a reply's move lands on (reader.css
  * [data-reply-flash]) drawn inside its edge: a ground as light as the one pointed at is not enough to find where a jump
  * landed, and a ring finds it without changing anything inside the row. It is the jump's alone, so it stands whether
  * or not the pointer is on the row it landed on.
  */
-const LIT = "data-flash:outline-2 data-flash:-outline-offset-2 data-flash:outline-muted";
+const LIT = "data-lit:outline-2 data-lit:-outline-offset-2 data-lit:outline-muted";
 const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
  * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the

@@ -324,9 +324,7 @@ export function FrameEdge({ side, edge }: { side: Side; edge: Edge }) {
   return <div aria-hidden data-frame-edge={side} title={t(far && sides ? "coordinatorCard.resizeBoth" : far ? "coordinatorCard.resizeHeight" : "coordinatorCard.resizeWidth")}
     onPointerDown={onPointerDown}
     onDoubleClick={() => hand.keep({ ...hand.frame(), ...(sides ? { width: FIRST.width } : {}), ...(far ? { height: FIRST.height } : {}) })}
-    className={cn("group/edge pointer-events-auto absolute z-30 touch-none", CURSOR(side, edge), BAND(side, edge),
-      // Against the panel at the right, its right side is the panel's edge, which the panel's own handle takes (againstPanel).
-      side === "right" && "in-data-frame-against:hidden")}>
+    className={cn("group/edge pointer-events-auto absolute z-30 touch-none", CURSOR(side, edge), BAND(side, edge))}>
     {/* While an edge is held, only its handle shows: another edge pointed at on the way does not light. */}
     <span data-frame-handle className={cn("pointer-events-none absolute [[data-coordinator-sizing]_&]:invisible", EDGE_HANDLE,
       HANDLE(side, edge), SIZING[side])} />

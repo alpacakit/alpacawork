@@ -25,7 +25,7 @@ test('a History that is read while its view fails stays, and the view says why i
       : Response.json({ error: { code: 'unavailable', retry: 'later', message: 'Synthetic view unavailable' } }, { status: 503 });
   });
   act(() => useViewStore.getState().openTask('T1', { reader: true, pane: 'task' }));
-  render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:review-known"]')).not.toBeNull());
   // The History stays, and the view's part says it could not be read, with a way to read it again.
   const failure = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-read-failure]'); expect(found).not.toBeNull(); return found!; });
@@ -50,7 +50,7 @@ test('a held view whose new read fails stays, with its History, and says the fai
   });
   const key = resources.taskView(index.root, 'T1').queryKey;
   act(() => useViewStore.getState().openTask('T1', { reader: true, pane: 'task' }));
-  render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe('success'));
   // The list moves on and the view is read again, and that read fails: what was read stays.
   viewUp = false;

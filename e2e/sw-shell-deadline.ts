@@ -256,7 +256,7 @@ try {
   await openContext('current');
   const warm = await navigate('warm-online'); await registered(warm.page);
   assert.equal(await warm.page.evaluate(() => navigator.serviceWorker.controller), null, 'first install must not claim the open page');
-  await warm.page.locator('[data-time-tree]').waitFor({ timeout: 10000 });
+  await warm.page.locator('[data-inbox-task-list]').waitFor({ timeout: 10000 });
   result.initial = await cacheState(); await warm.page.close();
   marker = 'fresh-one';
   const first = await navigate('same-url-first', 'forward', false, true, 'freshness');
