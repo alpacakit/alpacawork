@@ -1,5 +1,5 @@
 import { labelLayer } from './editor-surface.ts';
-import { test, expect, open } from './fixtures.ts';
+import { test, expect, open, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator } from './coordinator-fixture.ts';
 import { devices, type Locator, type Page } from '@playwright/test';
 
@@ -38,8 +38,7 @@ for (const phone of [false]) test.describe(phone ? 'touch' : 'mouse', () => {
   test('blank taps append after labels and keep native text editing, selection and composition', async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
     await open(page, runtime, '?agent=1&task=T112');
-    // The input is folded to one line at the foot until it is pressed.
-    const line = page.locator('[data-coordinator-write]'); if (phone) await line.tap(); else await line.click();
+    await writeCoordinator(page);
     const field = page.locator('[data-one-input]'); await expect(field).toBeVisible();
     await waitForInitialTaskSeed(field);
     // Hint hit, far right, lower padding: each starts from a stale selection before the label.

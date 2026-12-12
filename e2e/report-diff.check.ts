@@ -154,7 +154,7 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await expect(viewer).toHaveCount(0);
   expect(url().get('task')).toBe('T112');
   // The diff opens inside the reader, with enough room for split prose.
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await summary.locator('[data-diff-open]').first().click();
   await expect(viewer).toHaveAttribute('data-viewer', 'diff');
   await settleMotion(page);

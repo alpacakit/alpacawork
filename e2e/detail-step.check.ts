@@ -174,17 +174,29 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   const row = (page: Page, id: string) => page.locator(`[data-read="${id}"]:visible`).first();
   const tab = (page: Page) => new URL(page.url()).searchParams.get('tab');
   const expectContext = async (page: Page, id: string) => {
-    await shown(page, id);
+    if (phone) await shown(page, id);
+    else {
+      await expect(page.locator('[data-inbox-context-strip] [data-reader-task-id]')).toHaveText(id);
+      await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe(id);
+    }
     await expect.poll(() => tab(page)).toBe('about');
-    await expect(reader(page).locator('[data-task-about]')).toBeVisible();
+    await expect(page.locator('[data-task-about]:visible')).toBeVisible();
   };
   const expectHistory = async (page: Page, id: string) => {
     await shown(page, id);
     await expect.poll(() => tab(page)).toBeNull();
-    await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
+    await expect(phone ? reader(page).locator('[data-reader-entry="task"][aria-current="page"]')
+      : page.locator('[data-inbox-tab="history"][aria-selected="true"]')).toBeVisible();
   };
   const close = (page: Page) => head(page).getByRole('button', { name: 'Close details' }).click();
-  const back = (page: Page) => head(page).locator('[data-reader-back]').click();
+  const back = (page: Page) => page.locator('[data-reader-back]:visible').click();
+  const closeFromContext = async (page: Page, id: string) => {
+    await page.keyboard.press('Escape');
+    await expectHistory(page, id);
+    if (phone) await page.keyboard.press('Escape');
+    else await close(page);
+    await expect(reader(page)).toHaveCount(0);
+  };
 
   test('Context follows task selections while detail stays open, and each task remains one history step', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1');
@@ -192,7 +204,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await shown(page, 'T112');
     await openAbout(reader(page));
     const order = await ids(page);
-    const target = phone ? order[order.indexOf('T112') + 1]! : 'T114';
+    const target = phone ? order[order.indexOf('T112') + 1]! : 'T113';
     if (phone) await next(page).click();
     else await row(page, target).click();
     await expectContext(page, target);
@@ -216,6 +228,10 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await open(page, runtime, '?agent=1');
     await row(page, 'T112').click();
     await openAbout(reader(page));
+    if (!phone) {
+      await back(page);
+      await expectHistory(page, 'T112');
+    }
     await close(page);
     await expect(reader(page)).toHaveCount(0);
     const toggle = page.locator('[data-search-toggle]');
@@ -225,10 +241,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await expectHistory(page, 'T111');
 
     await openAbout(reader(page));
-    await page.keyboard.press('Escape');
-    await expectHistory(page, 'T111');
-    await page.keyboard.press('Escape');
-    await expect(reader(page)).toHaveCount(0);
+    await closeFromContext(page, 'T111');
     await page.goForward();
     await expectHistory(page, 'T111');
     await page.goForward();
@@ -240,10 +253,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await expectHistory(page, 'T111');
     await page.goForward();
     await expectContext(page, 'T111');
-    await page.keyboard.press('Escape');
-    await expectHistory(page, 'T111');
-    await page.keyboard.press('Escape');
-    await expect(reader(page)).toHaveCount(0);
+    await closeFromContext(page, 'T111');
     await page.getByRole('searchbox').fill('Expense classification');
     await page.locator('[data-result="T113"]').click();
     await expectHistory(page, 'T113');

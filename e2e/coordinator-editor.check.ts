@@ -18,21 +18,17 @@ test.use({ isolated: true });
 test.describe.configure({ timeout: 90_000 });
 // Its sends from the input are read leaving their cards: auto-swipe on.
 test.use({ autoSwipe: true });
-/** `write`: the input brought up from its line at once (the checks of what comes before need it down). */
+/** Set up the question, optionally focusing the input before answering. */
 async function begin(page: Page, runtime: Runtime, phone = false, write = true) {
   const question = await prepare(runtime);
   await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   await open(page, runtime, '?agent=1&task=T112');
-  // The reader keeps no writing of its own; its foot holds no band: the coordinator's input is at the
-  // screen's, folded to one line until it is pressed.
-  await expect(page.locator('[data-coordinator-folded] [data-coordinator-capsule]')).toBeVisible();
+  await expect(phone ? page.locator('[data-coordinator-capsule]') : field(page)).toBeVisible();
   await expect(page.locator('aside[data-reader-mode] [data-question="1"]')).toBeVisible();
   if (write) await writeCoordinator(page);
   await expect(page.locator('aside[data-reader-mode] textarea, [data-answer-bar], [data-composer], [data-composer-dock]')).toHaveCount(0);
   return question;
 }
-/** Folded, the coordinator is its input alone at the screen's foot. */
-const folded = (page: Page) => page.locator('[data-coordinator-folded]');
 async function launch(page: Page) { await openCoordinator(page); await expect(field(page)).toBeVisible(); }
 
 test('question choices enter ordered answer badges, toggle, remove context, survive reload and send exactly to the coordinator', async ({ page, runtime }) => {
@@ -48,7 +44,8 @@ test('question choices enter ordered answer badges, toggle, remove context, surv
   const label = labelLayer(field(page)).locator('[data-label=task] button').first(); await label.click();
   await expect(page.locator('[data-badge-card]')).toContainText('T112'); await shot(page, 'pc-badge-card');
   await page.keyboard.press('Escape'); await expect(page.locator('[data-coordinator-card]')).toBeVisible();
-  await page.keyboard.press('Escape'); await expect(folded(page)).toBeVisible();
+  await expect(page.locator('[data-badge-card]')).toHaveCount(0);
+  await expect(field(page)).toBeVisible();
   await launch(page); await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(2);
   await page.reload(); await launch(page); await expect(field(page)).toContainText('easier to read');
   // Its label taken off, the draft is the person's: the open panel does not put it back.
@@ -77,7 +74,6 @@ test('question choices enter ordered answer badges, toggle, remove context, surv
 });
 
 test('an open skill list refreshes after discovery; failed revalidation does not send a stale skill', async ({ page, runtime }) => {
-  await begin(page, runtime, false, false);
   let release!: () => void, unavailable = false;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/coordinator/skills?*', async route => {
@@ -85,10 +81,13 @@ test('an open skill list refreshes after discovery; failed revalidation does not
     await route.fulfill({ json: unavailable ? { status: 'unavailable', profile: 'fake', skills: [], reason: 'changed' } :
       { status: 'ready', profile: 'fake', skills: [{ name: 'alpacawork', description: 'Manage tasks', invocation: '/' }] } });
   });
-  await launch(page); await expect(labelLayer(field(page)).locator('[data-label=task]')).toHaveCount(1); await expect(labelLayer(field(page)).locator('[data-label=task]')).toContainText('T112');
-  await expect(field(page)).toHaveAttribute('contenteditable', 'true'); await field(page).press('End'); await page.keyboard.insertText('/');
-  await expect(page.getByRole('listbox')).toContainText('Available skills could not be verified');
-  release(); await expect(page.getByRole('listbox').getByRole('option')).toContainText('alpacawork');
+  try {
+    await begin(page, runtime, false, false);
+    await launch(page); await expect(labelLayer(field(page)).locator('[data-label=task]')).toHaveCount(1); await expect(labelLayer(field(page)).locator('[data-label=task]')).toContainText('T112');
+    await expect(field(page)).toHaveAttribute('contenteditable', 'true'); await field(page).press('End'); await page.keyboard.insertText('/');
+    await expect(page.getByRole('listbox')).toContainText('Available skills could not be verified');
+  } finally { release(); }
+  await expect(page.getByRole('listbox').getByRole('option')).toContainText('alpacawork');
   await page.keyboard.press('Enter'); unavailable = true;
   let sent = false; page.on('request', req => { if (req.url().endsWith('/api/coordinator/messages')) sent = true; });
   await card(page).locator('[data-ask-send]').click();
@@ -220,12 +219,9 @@ const focusDocument = async (page: Page, phase: string) => test.info().attach(`f
   contentType: 'application/json', body: JSON.stringify(await field(page).evaluate((el: any) => ({
     doc: el.editor.getJSON(), selection: el.editor.state.selection.toJSON(), connected: el.isConnected,
     active: el.ownerDocument.activeElement === el, domSelection: String(el.ownerDocument.getSelection()) }))) });
-// A folded input keeps its editor detached. These checks cover
-// this connection boundary. Drive the initiating control and type without focusing the field.
-// Each way in opens its own tab (a tab keeps its own draft), so each starts folded with its editor detached.
-// The ways whose result turns on the width (draft.ts answerInDraft): a computer's choice opens the input on it with
-// focus, while on a phone only Other does (it asks for words); a phone's plain choice is the next check.
-test('folded input hands initial focus to the input: answer at 1440px, other at 390px', async ({ page: first, context, runtime }) => {
+// Answer directly from the report and type without focusing the editor. On a phone,
+// Other opens the input for words. On a computer the open input receives the focus.
+test('answering hands focus to the input: choice at 1440px, other at 390px', async ({ page: first, context, runtime }) => {
   await prepare(runtime); await configureVoice(runtime);
   const ways = [[1440, 'answer'], [390, 'other']] as const;
   let page = first;
@@ -233,8 +229,13 @@ test('folded input hands initial focus to the input: answer at 1440px, other at 
     if (at) { if (page !== first) await page.close(); page = await context.newPage(); await applyPageClock(page, true); }
     await page.setViewportSize({ width, height: 900 });
     await open(page, runtime, '?agent=1&task=T112');
-    await expect(page.locator('[data-coordinator-capsule]')).toBeVisible();
-    await expect(field(page)).toHaveCount(0);
+    if (action === 'answer') {
+      await expect(field(page)).toBeVisible();
+      await expect(field(page)).not.toBeFocused();
+    } else {
+      await expect(page.locator('[data-coordinator-capsule]')).toBeVisible();
+      await expect(field(page)).toHaveCount(0);
+    }
     if (action === 'answer') await page.locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
     else await page.locator('[data-question="1"]').getByRole('button', { name: 'Other', exact: true }).click();
     await expect(field(page)).toBeFocused();

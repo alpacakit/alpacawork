@@ -37,7 +37,7 @@ test('an unopened review stays unread and opening it fetches the latest detail',
   await expect(reader.locator('[data-reader-task-id]')).toHaveText(taskId);
   await expect(reader).toContainText('Latest review history');
   await openAbout(reader);
-  await expect(reader).toContainText('Latest detail body.');
+  await expect(page.locator('[data-task-about]:visible')).toContainText('Latest detail body.');
   expect(await (await page.request.get(`${runtime.origin}/api/person/notices`)).json()).toEqual(notices);
   expect([...reads].sort()).toEqual([...detailPaths].sort());
 });

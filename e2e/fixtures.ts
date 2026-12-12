@@ -188,7 +188,7 @@ export async function openAbout(reader: Locator) {
     }
   }
   await expect(about).toBeVisible();
-  await settleMotion(page, reader);
+  await settleMotion(page, about, true);
 }
 
 /** Read up a little to bring a phone's folded reading header back before pressing its controls. */

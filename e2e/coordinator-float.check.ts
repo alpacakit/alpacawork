@@ -14,15 +14,22 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   configureCoordinator(runtime.root);
   await page.setViewportSize({ width: 412, height: 240 });
   await open(page, runtime);
+  const list = page.locator('[data-inbox-task-list="phone"]');
+  await list.getByRole('button', { name: /^Waiting \d/ }).click();
   await writeCoordinator(page); await settled(page);
-  const end = await page.locator('[data-inbox-list-scroll]').first().evaluate(list => {
+  const end = await list.evaluate(list => {
     list.scrollTop = list.scrollHeight;
     const row = [...list.querySelectorAll<HTMLElement>('[data-row]')].at(-1)!, box = row.getBoundingClientRect();
     const input = document.querySelector('[data-composer-frame]')!.getBoundingClientRect();
+    const x = box.left + 40, y = box.top + box.height / 2;
     return { list: list.getBoundingClientRect().bottom, bottom: box.bottom, input: input.top,
-      pressed: row.contains(document.elementFromPoint(box.left + 40, box.top + box.height / 2)) };
+      x, y, task: row.dataset.row, pressed: row.contains(document.elementFromPoint(x, y)) };
   });
-  expect(end.list).toBeLessThanOrEqual(240); expect(end.bottom).toBeLessThanOrEqual(end.input); expect(end.pressed).toBe(true);
+  expect(end.list).toBeLessThanOrEqual(240);
+  expect(end.bottom).toBeLessThanOrEqual(end.input);
+  expect(end.pressed, JSON.stringify(end)).toBe(true);
+  await page.mouse.click(end.x, end.y);
+  await expect(page.locator('aside[data-reader-mode] [data-reader-task-id]')).toHaveText(end.task!);
 });
 
 // Folding the conversation while it works, its notice stands at the foot from the first frame
