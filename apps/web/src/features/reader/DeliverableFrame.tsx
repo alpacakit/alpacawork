@@ -138,7 +138,7 @@ export function DeliverableFrame(props: Props) {
       <dt>{t("deliverable.tokens")}</dt><dd>{tokens?.toLocaleString(i18n.language) ?? "—"}</dd>
     </dl> : t("deliverable." + current.source)}</div>}
     {show === "compare" && base && current && <strong className="text-sm font-medium">{t("deliverable.range", { from: base, to: current.number })}</strong>}
-    {current?.change && <div className="my-3 text-base font-medium leading-snug">{current.change}</div>}
+    {current?.change && <div className="my-3 text-base font-medium">{current.change}</div>}
     {options.length > 1 && <div className="mb-3 flex flex-wrap gap-x-2">{options.map(option =>
       <Button key={option} variant="quiet" className={cn("min-h-11 min-w-11 narrow:min-h-11", option === selected && "bg-hover font-semibold")}
         aria-pressed={option === selected} onClick={() => setLabel(option)}>{option}</Button>)}</div>}
