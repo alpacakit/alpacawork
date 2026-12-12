@@ -19,7 +19,7 @@
 
 1. 型定義と例を書き出し、同じディレクトリに `main.ts` を作ります。
    - `alpacawork automation types --dir <ディレクトリ>`
-2. 送信先を使う自動化なら、自動化の画面か次のコマンドでプロジェクトごとに送信先を設定します。
+2. 送信先（自動化から送る先の HTTPS URL に名前を付けて登録した物）を使う自動化なら、自動化の画面か次のコマンドでプロジェクトごとに設定します。
    - `alpacawork automation destination set --under <プロジェクト ID> --name <送信先名> --url <HTTPS URL>`
    - `--url` を使うコマンドは人だけが実行でき、AI からは実行できません。認証ヘッダーは `--header`、署名キーは `--signing-key` で渡せます。
 3. 下書きとして新規保存します。送信先を使う自動化は、送信先を設定したのと同じプロジェクトを `--under` に指定してください。
@@ -27,13 +27,13 @@
    - `--under` を省くとワークスペース全体の自動化になり、送信先は使えません。戻り値の `automation.id` と `automation.hash` を次の手順で使います。
 4. プレビューを実行し、`run` 関数の予定とテスト実行用の `preview.hash` を確認します。
    - `alpacawork automation preview --automation <自動化 ID> --run`
-   - 定期実行以外でイベントを指定しない場合は直近の候補 `events` だけが返り、`preview` は `null` になります。候補の `ref` を `--event <ref>` に渡してもう一度実行してください。候補が無いときは、各トリガーの「`event` の中身」と同じ形の JSON を `--event-file <パス>` で渡します。
+   - 定期実行以外でイベントを指定しない場合は直近の候補 `events` だけが返り、`preview` は `null` になります。候補の `ref` を `--event <ref>` に渡してもう一度実行してください。候補が無いときは、`--event-file <パス>` にそのトリガーの「`event` の中身」の全フィールド（`kind`・`ref`・`at` を含む）を書いた JSON ファイルを渡します。`manual` は省略でき、書いても常に `true` として扱われます。
 5. 成功したプレビューの `preview.hash` を使い、テスト実行します。
    - `alpacawork automation try --automation <自動化 ID> --preview-hash <preview.hash>`
-   - 人だけが実行でき、AI からは実行できません。保存済みの対象版で7日以内に成功した `preview.hash` が必要です。イベントを指定し直す場合は、プレビューと同じイベントを渡します。
+   - 人だけが実行でき、AI からは実行できません。保存済みの最新の版で7日以内に成功した `preview.hash` が必要です。イベントを指定し直す場合は、プレビューと同じイベントを渡します。
 6. 自動化を有効にします。
    - `alpacawork automation enable --automation <自動化 ID> --expected-hash <automation.hash>`
-   - 人だけが実行でき、AI からは実行できません。保存した版には自動で AI レビューが走り、完了前は有効にできません。画面の「AI レビュー」または `alpacawork automation get --automation <自動化 ID>` の `automation.latest.review` で内容を確認し、結果が「指摘なし」以外のときは承知のうえで `--acknowledge-review` を付けます。
+   - 人だけが実行でき、AI からは実行できません。保存した版には自動で AI レビューが走り、`automation.latest.review.state` が `running` の間は有効にできません。画面の「AI レビュー」または `alpacawork automation get --automation <自動化 ID>` で結果を確認し、`state` が `ok` ならそのまま有効にできます。`fix`（必須の修正がある）または `unavailable`（レビューできなかった）のときは、内容を確認したうえで `--acknowledge-review` を付けます。
 7. コードを直したときは、`alpacawork automation get --automation <自動化 ID>` で最新の `automation.hash` を確認し、新しい版として保存します。
    - `alpacawork automation save --automation <自動化 ID> --expected-hash <automation.hash> --dir <ディレクトリ>`
    - 稼働中の自動化では、新しい版を有効にするまで前の版が動き続けます。
@@ -121,7 +121,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 動作確認には、予定だけを確かめる「プレビュー」と、選んだイベントで実際に動かす「テスト実行」の2段階があります。画面の「テスト実行」でイベントを選ぶと最初にプレビューが走り、「実行予定の処理」を確認したあと「実行する」を押すとテスト実行が始まります。CLI での手順は[書いてから有効にするまで](#書いてから有効にするまで)を参照してください。有効な自動化を人が選んだイベントで通常実行として1回動かす `alpacawork automation run now` もあります。
 
-`event.manual` は、自動で起きた通常実行だけ `false` で、それ以外（プレビュー・テスト実行・手動実行）はすべて `true` になります。定期実行のプレビューでイベントを指定しなかったときも `true` です。プレビューで予定記録に置き換わるのは `context` の書き込み・送信操作だけです。`context` を通さない副作用（直接の `fetch` やファイル書き出しなど）があるプログラムは、画面ではプレビューを出せずテスト実行へ進めませんが、CLI のプレビューではプログラム自体が実行されます。
+`event.manual` は、自動で起きた通常実行だけ `false` で、それ以外（プレビュー・テスト実行・手動実行）はすべて `true` になります。定期実行のプレビューでイベントを指定しなかったときも `true` です。プレビューで予定記録に置き換わるのは `context` の書き込み・送信操作だけです。`context` を通さない副作用（直接の `fetch` やファイル書き出しなど）があるプログラムは、画面ではプレビューを出せずテスト実行へ進めません。一方、CLI のプレビューではプログラム自体が実行されます。
 
 | 段階 | `context.preview` | `event.manual` | 読み取りと `ai.ask` | 書き込みと外部送信 | 上限・その他の扱い |
 | --- | --- | --- | --- | --- | --- |
@@ -166,7 +166,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `done` | 完了した | 完了 |
 | `stopped` | 中止した | 中止 |
 
-画面の一覧での分け方（確認待ち・対応待ち・待機中・完了）は、基本状態だけでなく、動いている AI や質問の有無でも決まるため、基本状態とは1対1に対応しません。
+画面の一覧での分け方（確認待ち・対応待ち・待機中・完了）は、基本状態だけでなく、動いている AI や質問の有無でも決まるため、基本状態とは1対1に対応しません。たとえば、一覧の「完了」には `done` と `stopped` の両方が入ります。
 
 タスク系の3トリガーでは、`event.task` に共通の形（`EventTask`）が入ります。
 
@@ -287,7 +287,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 #### `event.run` の中身（`TaskRun`）
 
-タスクへの1回の依頼は通常1回の実行（Run）で終わりますが、利用上限などで設定した別の AI へ自動引き継ぎが起きると、同じ依頼に対して別の実行が作られます。`running` は依頼の最初の開始時だけ発火し、引き継ぎや再開では発火しません。終了側も、次の実行へ引き継がれた失敗や、実行の成否を確かめられない状態（画面では「受領不明」）への遷移は対象外です。
+タスクへの1回の依頼は通常1回の実行（Run）で終わりますが、利用上限などで設定した別の AI へ自動引き継ぎが起きると、同じ依頼に対して別の実行が作られます。`running` は依頼の最初の開始時だけ発火し、引き継ぎや再開では発火しません。終了側も、次の実行へ引き継がれた失敗や、実行の結果を確かめられず確認が要る状態（`needs_review`）への遷移は対象外です。
 
 `event.run.id` にはその依頼で最初に作られた Run ID が入り、その他のフィールドにはこのイベントを起こした実行（引き継ぎ後を含む）の値が入ります。
 
@@ -358,7 +358,7 @@ CLI（`alpacawork automation signal`）または画面で発行した受信 URL�
 | `uses.ai` | `Record<string, AiConfig>` | 省略可 | なし | 使う AI の定義。`agent` には「設定 → AI」または `config.yaml` のエージェント名（例: `claude`、`codex`、[使う AI](projects.md#使う-ai)）、`model` と `effort` には設定名または `null` を書く |
 | `uses.destinations` | `string[]` | 省略可 | なし | 使う送信先名の配列（重複なし）。プロジェクトを指定した自動化で使える。未設定のまま下書き保存でき、有効にする前に設定が必要 |
 
-タスクの依頼にしか使わない AI は `model` と `effort` を `null` にできますが、保存時に読み取るのは `context.tasks.create(...)` と `context.ai.ask(...)` の直接の呼び出しだけです。第2引数を分割して受けると読み取れず、`model` と `effort` の指定を求められます。
+タスクの依頼にしか使わない AI は `model` と `effort` を `null` にできますが、保存時に読み取るのは、第2引数を1つの名前で受けて `context.tasks.create({ ai: 'worker', ... })`・`context.ai.ask({ ai: 'judge', ... })` のように引数オブジェクトとその中の `ai` 文字列をその場に直接書いた呼び出しだけです。第2引数を分割して受けたときや、引数オブジェクトや `ai` を変数で渡したときは読み取れず、`model` と `effort` の指定を求められます。
 
 ### 実行時の安全装置
 
@@ -496,7 +496,7 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 | フィールド | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
 | `title` | `string` | 必須 | — | 作成するタスクのタイトル |
-| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示。空白のみ不可。依頼時に 160 KiB まで（`data` 添付時に追記される参照先の文を含む）。`request: false` では省略可で使わない |
+| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（160 KiB まで）。空白のみ不可。`data` を付けて依頼するときは、追記される参照先の文を含めて 160 KiB まで。`request: false` では省略可で使わない |
 | `ai` | `string` | `request: false` 以外は必須 | — | `config.uses.ai` に宣言した AI 名（`request: false` では省略可・使わない） |
 | `request` | `boolean` | 省略可 | `true` | `true` なら AI を配置して依頼、`false` ならタスクだけ作成 |
 | `awaitReview` | `boolean` | 省略可 | `false` | `true` のとき、完了後にあなたの確認待ち（レビュー待ち）にする |
@@ -505,7 +505,7 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 
 戻り値（`TasksCreateOutput`）は `{ id: string, preview: boolean }` です。この操作に固有のエラー条件は次のとおりです。
 
-- `invalid`: ワークスペース全体の自動化でタスク系のイベントが無い、または依頼時の指示文が参照先の文を含めて 160 KiB 超
+- `invalid`: ワークスペース全体の自動化でタスク系のイベントが無い、または `data` を付けた依頼で参照先の文を足した指示文が 160 KiB 超
 - `limit`: 1回の実行の上限（`limits.tasksPerRun`）に達した
 - `temporary`: 宣言した AI が使えない
 
@@ -529,7 +529,7 @@ const posted = await context.tasks.comment({ taskId: event.task.id, title: 'Note
 
 ### `context.destinations.send`
 
-`config.uses.destinations` に宣言した送信先へ JSON データを送ります（`run` 関数のみ、使い方は[最小の例](#最小の例)）。`alpacawork automation destination set --signing-key` で署名キーを登録した送信先には、改ざん防止の [Standard Webhooks](https://www.standardwebhooks.com/) 署名ヘッダー（`webhook-id`・`webhook-timestamp`・`webhook-signature`）を自動で付けます。429 を除く 4xx 応答は例外にならず `status` に返るため、成功かどうかは `status` で確認してください。429 は再試行され、使い切ると `temporary` になります。プレビューでは通信せず、送信先が未設定でも予定だけを記録します。
+`config.uses.destinations` に宣言した送信先へ JSON データを送ります（`run` 関数のみ、使い方は[最小の例](#最小の例)）。`alpacawork automation destination set --signing-key` で署名キーを登録した送信先には、改ざん防止の [Standard Webhooks](https://www.standardwebhooks.com/) 署名ヘッダー（`webhook-id`・`webhook-timestamp`・`webhook-signature`）を自動で付けます。429 を除く 4xx 応答は例外にならず `status` に返るため、成功かどうかは `status` で確認してください。429 はリトライされ、使い切ると `temporary` になります。プレビューでは通信せず、送信先が未設定でも予定だけを記録します。
 
 入力（`DestinationsSendInput`）:
 
@@ -548,7 +548,11 @@ const posted = await context.tasks.comment({ taskId: event.task.id, title: 'Note
 | `status` | `number` | `null` | 送信時は429を除く500未満の HTTP ステータスコード（4xx もここに返る） |
 | `body` | `string \| null` | `null` | 送信時は UTF-8 のレスポンス本文（最大 64 KiB、空・超過・中断時は `null`） |
 
-主なエラーは、実送信時に `destinations.get` と同じ条件で `invalid`・`temporary` が起きるほか、送信結果を確認できなかったときに `unknown_result` を投げます。
+この操作に固有のエラー条件は次のとおりです。
+
+- `invalid`: `path` の指定が規則に合わない（プレビューでも起きる）
+- `temporary`: 実送信時に送信先が未設定または設定変更中、リトライ後も失敗、または60秒を超過
+- `unknown_result`: 送信結果を確認できなかった
 
 ### `context.automation.disable`
 
@@ -556,7 +560,7 @@ const posted = await context.tasks.comment({ taskId: event.task.id, title: 'Note
 
 ### エラー（`AlpacaworkError`）
 
-操作が失敗したときは `code`（`AutomationErrorCode`）と `operation`（`AutomationOperation`）を持つ `AlpacaworkError` が投げられます。停止指示や制限時間超過で中断したときは、`AlpacaworkError` ではなく `AbortError` が返る場合があります。
+操作が失敗したときは、`code`（`AutomationErrorCode`）と、失敗した操作の名前（例: `tasks.create`）が入った `operation`（`AutomationOperation`）を持つ `AlpacaworkError` が投げられます。停止指示や制限時間超過で中断したときは、`AlpacaworkError` ではなく `AbortError` が返る場合があります。
 
 | `code` | 意味 |
 | --- | --- |
