@@ -306,7 +306,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
   },
   // On analysis (or when explicitly searching tasks), a non-empty query moves to the task list; on automations it filters the current view.
   setQuery: intent((query, options) => set((state) => ({
-    ...query && (state.analysis || options?.leaveFace && state.automations) ? toFace(state, NO_FACE) : {},
+    ...query && (state.analysis || options?.leaveFace && state.automations)
+      ? { ...showFace(state, NO_FACE), searchOpen: state.searchOpen }
+      : {},
     query,
     ...queryEdit(state),
   }))),
@@ -324,7 +326,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
       return {
-        ...leaveFace ? NO_FACE : {},
+        ...leaveFace ? showFace(state, NO_FACE) : {},
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: event !== undefined ? event : here ? state.event : null,
         filePath: here ? state.filePath : null,

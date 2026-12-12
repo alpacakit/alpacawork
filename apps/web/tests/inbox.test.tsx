@@ -454,6 +454,42 @@ test("clicking a task in the left list while on analysis or automations switches
   }
 });
 
+test("clicking a left task from automations with a filter word clears the query instead of filtering tasks", () => {
+  startI18n();
+  const data = screenData(tree({
+    tasks: [taskFixture({ id: "T1", title: "Review work", ball: userBall("review", "turn", new Date().toISOString()) })],
+    home: homeFixture([{ taskId: "T1", section: "review" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
+  useViewStore.setState({ navigationReady: true });
+  pickInboxTarget("automations");
+  useViewStore.getState().setQuery("Morning");
+  const view = render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+  try {
+    expect(useViewStore.getState().query).toBe("Morning");
+    const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
+    expect(row).toBeTruthy();
+    fireEvent.click(row!);
+    expect(useViewStore.getState().automations).toBeNull();
+    expect(useViewStore.getState().query).toBe("");
+    expect(useViewStore.getState().searchOpen).toBe(false);
+    expect(useViewStore.getState().selected).toBe("T1");
+    expect(view.container.querySelector('[data-inbox-left] [data-read="T1"]')).toBeTruthy();
+  } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
 test("automations face keeps automation search in the filter row while the left search searches tasks", () => {
   startI18n();
   vi.useFakeTimers();
