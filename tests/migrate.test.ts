@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpacawork/core';
-import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
+import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { applyDeployArtifact } from '@alpacawork/backend/test-dist/installation/deploy.js';
 import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
@@ -25,13 +25,19 @@ import {
   readMigrationJournal,
 } from '@alpacawork/backend/test-dist/migration/state.js';
 import {
-  emptyTransformSummary,
-  passthroughDataTransform,
   RUN_ID_INTEGER_COLUMNS,
   type MigrateDataTransform,
 } from '@alpacawork/backend/test-dist/migration/types.js';
 import { readWorkspaceIdentityRows } from '@alpacawork/backend/test-dist/migration/resolve.js';
 import { v020DataTransform } from '@alpacawork/backend/test-dist/migration/transform-v020.js';
+
+const CONTROL_0_1_15_FIXTURE_SQL = readFileSync(new URL('./fixtures/control-0.1.15.sql', import.meta.url), 'utf8');
+
+function readRawWorkspaceIdentity(workspace: string): string {
+  const rows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
+  assert.equal(rows.length, 1);
+  return rows[0]!.id;
+}
 
 function createTempEnv(root: string): NodeJS.ProcessEnv {
   const home = join(root, 'home');
@@ -47,8 +53,18 @@ function createTempEnv(root: string): NodeJS.ProcessEnv {
 
 async function createSyntheticWorkspace(root: string, name = 'ws'): Promise<string> {
   const workspace = join(root, name);
-  mkdirSync(workspace, { recursive: true });
-  await initializeWorkspace(workspace);
+  const metaDir = join(workspace, '.alpacawork');
+  mkdirSync(metaDir, { recursive: true });
+  writeFileSync(join(workspace, 'config.yaml'), initialAgentsTemplate([]));
+  const db = new DatabaseSync(join(metaDir, 'alpacawork.sqlite'));
+  try {
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec(CONTROL_0_1_15_FIXTURE_SQL);
+    db.prepare('INSERT INTO workspace_identity (singleton, id) VALUES (1, ?)').run(randomUUID());
+    db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  } finally {
+    db.close();
+  }
   // Seed sample files that must survive move-by-rename intact.
   mkdirSync(join(workspace, 'tasks', 'T1'), { recursive: true });
   writeFileSync(join(workspace, 'tasks', 'T1', 'note.txt'), 'task-note-v1\n');
@@ -306,12 +322,11 @@ test('server in verification mode blocks writes and opens cleanly via POST /api/
   const env = createTempEnv(root);
   const workspace = await createSyntheticWorkspace(root);
 
-  await runMigrateCopy({ workspace, env, transform: passthroughDataTransform });
+  await runMigrateCopy({ workspace, env });
   const switched = await runMigrateSwitch({
     workspace,
     env,
     yes: true,
-    transform: passthroughDataTransform,
     runtime: offlineRuntime(),
   });
   assert.equal(switched.switched, true);
@@ -335,7 +350,7 @@ test('server in verification mode blocks writes and opens cleanly via POST /api/
     const writeBlocked = await fetch(new URL('/api/commands/task/new', server.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
-      body: JSON.stringify({ kind: 'project', title: 'Should fail during verify' }),
+      body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Should fail during verify' }),
     });
     assert.equal(writeBlocked.status, 409);
     const writeBody = await writeBlocked.json() as { error?: { reason?: { kind?: string } } };
@@ -364,7 +379,7 @@ test('server in verification mode blocks writes and opens cleanly via POST /api/
     const writeAllowed = await fetch(new URL('/api/commands/task/new', server.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
-      body: JSON.stringify({ kind: 'project', title: 'Created after open' }),
+      body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Created after open' }),
     });
     assert.equal(writeAllowed.status, 200, await writeAllowed.text());
   } finally {
@@ -403,7 +418,7 @@ test('plan/switch/back/open handle installation record, service definition, work
   const workspace = await createSyntheticWorkspace(root);
   const releases = join(env.HOME!, '.local/share/alpacawork/releases');
   mkdirSync(releases, { recursive: true });
-  const wsIdentity = readWorkspaceIdentity(workspace);
+  const wsIdentity = readRawWorkspaceIdentity(workspace);
 
   // Seed an existing 0.1.x installation record with a distinct prior nodeExecutable and service settings.
   const store = new InstallationStore(installationPath(env));
@@ -422,9 +437,10 @@ test('plan/switch/back/open handle installation record, service definition, work
       environmentPath: '/usr/bin:/bin',
     },
   };
-  await store.locked(async (_before, publish) => {
-    publish(priorInstallation);
-  });
+  // Seed an existing 0.1.x installation record directly on disk (as 0.1.x wrote it).
+  const recordFile = installationPath(env);
+  mkdirSync(dirname(recordFile), { recursive: true, mode: 0o700 });
+  writeFileSync(recordFile, JSON.stringify(priorInstallation) + '\n', { mode: 0o600 });
 
   // 1. plan displays before/after installation record & service transition.
   const plan = runMigratePlan({ workspace, env });
@@ -446,6 +462,7 @@ test('plan/switch/back/open handle installation record, service definition, work
     implemented: true,
     transform: ctx => {
       copyTransformCalls++;
+      const summary = v020DataTransform.transform(ctx);
       const blobsDir = join(ctx.targetWorkspace, '.alpacawork', 'blobs');
       mkdirSync(blobsDir, { recursive: true });
       const blobFile = join(blobsDir, blobDigest);
@@ -457,11 +474,11 @@ test('plan/switch/back/open handle installation record, service definition, work
       }
       writeFileSync(join(ctx.stagingPriorValuesDir, 'T1.md'), '# Prior 0.1 deliverables for T1\n');
       return {
-        ...emptyTransformSummary(),
-        priorValueFiles: ['T1'],
-        runIdColumnsConverted: Object.fromEntries(RUN_ID_INTEGER_COLUMNS.map(c => [c, 0])),
+        ...summary,
+        priorValueFiles: [...summary.priorValueFiles, 'T1'],
       };
     },
+    verify: v020DataTransform.verify,
   };
 
   await runMigrateCopy({ workspace, env, transform: stagedTransform });
@@ -513,7 +530,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = createTempEnv(root);
   const workspace = await createSyntheticWorkspace(root);
-  const wsIdentity = readWorkspaceIdentity(workspace);
+  const wsIdentity = readRawWorkspaceIdentity(workspace);
 
   const dbPath = join(workspace, '.alpacawork', 'alpacawork.sqlite');
   const now = '2026-12-10T09:00:00.000Z';
@@ -782,6 +799,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
 
   const removed = await runMigrateRemoveOld({ workspace, env, yes: true });
   assert.equal(removed.removed, true);
+  assert.equal(readWorkspaceIdentity(workspace), wsIdentity);
   const finalIdentityRows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
   assert.equal(finalIdentityRows.length, 1);
   assert.equal(finalIdentityRows[0]!.id, wsIdentity);

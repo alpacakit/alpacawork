@@ -17,7 +17,7 @@ import { InstallationStore, installationPath, type Installation } from '../insta
 import { holdReleases, point } from '../release/layout.js';
 import { buildStagedCopy, readTableCounts } from './copy.js';
 import { runMigratePlan } from './plan.js';
-import { assertNotInsideRun, planInstallationTransition, probeLocalServer, resolveMigrationTarget } from './resolve.js';
+import { assertNotInsideRun, planInstallationTransition, probeLocalServer, readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
 import {
   classifyWorkspaceEntries,
   copyManifestPath,
@@ -104,11 +104,24 @@ function installationServiceFor(workspace: string, env: NodeJS.ProcessEnv) {
   return serviceDefinition(record, store.path);
 }
 
-async function saveInstallationRecord(recordPath: string, next: Installation): Promise<void> {
+function readLegacyWorkspaceIdentity(workspace: string): string {
+  const rows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
+  const id = rows[0]?.id;
+  if (rows.length !== 1 || typeof id !== 'string' || !id) {
+    throw new Error(`Expected exactly 1 workspace_identity row in ${workspace}, found ${rows.length}`);
+  }
+  return id;
+}
+
+async function saveInstallationRecord(
+  recordPath: string,
+  next: Installation,
+  options?: { readIdentity?: (root: string) => string },
+): Promise<void> {
   const store = new InstallationStore(recordPath);
   await store.locked(async (_before, publish) => {
     publish(next);
-  });
+  }, options);
 }
 
 function replaceOsServiceDefinition(next: ServiceDefinition, previous: ServiceDefinition | null): void {
@@ -340,7 +353,9 @@ export async function rollbackSwitch(
   // Restore installation record and OS service definition back to the prior 0.1.x values.
   if (journal.previousInstallation && journal.installationRecordPath) {
     say('Restoring installation record to prior 0.1.x values...');
-    await saveInstallationRecord(journal.installationRecordPath, journal.previousInstallation);
+    await saveInstallationRecord(journal.installationRecordPath, journal.previousInstallation, {
+      readIdentity: readLegacyWorkspaceIdentity,
+    });
   }
   if (journal.previousServiceDefinition) {
     say('Restoring OS service definition to prior 0.1.x values...');

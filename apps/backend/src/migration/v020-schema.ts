@@ -1,51 +1,29 @@
 /**
- * Single authoritative Owner for the v0.2.0 target control database schema used by
+ * Single authoritative Owner for reading the packaged v0.2.0 control baseline schema used by
  * the 0.1.15 -> 0.2.0 migration tool.
  *
- * When packaged control migrations already ship the single v0.2.0 baseline with all 7
- * Run ID columns defined as INTEGER REFERENCES runs(id), this module reads that packaged
- * SQL directly so the migrated database matches `databaseMigrationHistory()` byte-for-byte.
- * Until the store branch merges into this branch, it uses the bundled v0.2.0 baseline SQL.
+ * Reads directly from `@alpacawork/db`'s packaged SQL (`packages/db/drizzle/control/...`, or the
+ * bundled `assets/db/drizzle/control/...` inside a built backend), so the migrated database
+ * always matches `databaseMigrationHistory()` and `CONTROL_VERSION` with zero duplicated SQL.
  */
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { createRequire } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
-import { packagedMigrations, standardMigrationHistorySQL } from '@alpacawork/db';
-import { CONTROL_0_1_15_MIGRATIONS } from './state.js';
-import { V020_BASELINE_NAME, V020_BASELINE_SQL } from './v020-baseline-sql.js';
+import {
+  CONTROL_VERSION,
+  packagedMigrationFiles,
+  standardMigrationHistorySQL,
+} from '@alpacawork/db';
 
 export type TargetBaselineSchema = {
   name: string;
-  sql: string;
   hash: string;
   folderMillis: number;
   expectedUserVersion: number;
-  fromPackagedMigrations: boolean;
   tableStatements: string[];
   seedStatements: string[];
   postDataStatements: string[];
 };
 
-const STATEMENT_BREAKPOINT = '--> statement-breakpoint';
-
-function parseFolderMillis(migrationName: string): number {
-  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_/.exec(migrationName);
-  if (!match) {
-    throw new Error(`Invalid migration folder timestamp prefix: ${migrationName}`);
-  }
-  return Date.UTC(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    Number(match[4]),
-    Number(match[5]),
-    Number(match[6]),
-  );
-}
-
-function splitBaselineStatements(sql: string): {
+function splitBaselineStatements(statements: readonly string[]): {
   tableStatements: string[];
   seedStatements: string[];
   postDataStatements: string[];
@@ -54,8 +32,8 @@ function splitBaselineStatements(sql: string): {
   const seedStatements: string[] = [];
   const postDataStatements: string[] = [];
 
-  for (const chunk of sql.split(STATEMENT_BREAKPOINT)) {
-    const stmt = chunk.trim();
+  for (const raw of statements) {
+    const stmt = raw.trim();
     if (!stmt) continue;
     if (/^CREATE\s+TABLE\b/i.test(stmt)) {
       tableStatements.push(stmt);
@@ -69,58 +47,20 @@ function splitBaselineStatements(sql: string): {
   return { tableStatements, seedStatements, postDataStatements };
 }
 
-function parseExpectedUserVersion(sql: string): number {
+function parseExpectedUserVersion(statements: readonly string[]): number {
   let version: number | null = null;
-  for (const match of sql.matchAll(/PRAGMA\s+user_version\s*=\s*(\d+)/gi)) {
-    version = Number(match[1]);
+  for (const stmt of statements) {
+    for (const match of stmt.matchAll(/PRAGMA\s+user_version\s*=\s*(\d+)/gi)) {
+      version = Number(match[1]);
+    }
   }
   if (version === null || !Number.isInteger(version) || version <= 0) {
-    throw new Error('v0.2.0 baseline SQL must set a positive PRAGMA user_version');
+    throw new Error('Packaged control baseline SQL must set a positive PRAGMA user_version');
+  }
+  if (version !== CONTROL_VERSION) {
+    throw new Error(`Packaged control baseline PRAGMA user_version (${version}) does not match CONTROL_VERSION (${CONTROL_VERSION})`);
   }
   return version;
-}
-
-function hasAllIntegerRunIdColumns(sql: string): boolean {
-  return /\bhead_run_id\s+INTEGER\b/i.test(sql)
-    && /\babout_run_id\s+INTEGER\b/i.test(sql)
-    && /\bboundary_run_id\s+INTEGER\b/i.test(sql)
-    && /\bactor_run_id\s+INTEGER\b/i.test(sql)
-    && /\bsubject_run_id\s+INTEGER\b/i.test(sql);
-}
-
-function hasRetiredMigrationEvidenceTables(sql: string): boolean {
-  return /\bCREATE\s+TABLE\s+"?control_migration_(?:sources|evidence)"?\b/i.test(sql);
-}
-
-function resolvePackagedControlDrizzleDir(): string | null {
-  try {
-    const req = createRequire(import.meta.url);
-    const dbEntry = req.resolve('@alpacawork/db');
-    let dir = dirname(dbEntry);
-    for (let depth = 0; depth < 6; depth++) {
-      const candidate = join(dir, 'drizzle', 'control');
-      if (existsSync(candidate)) return candidate;
-      const parent = dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-/**
- * Returns true when the currently packaged `@alpacawork/db` control migrations are already
- * on the v0.2.0 single-baseline history (rather than the 23-file v0.1.15 history).
- */
-export function isPackagedControlSchemaV020(): boolean {
-  const packaged = packagedMigrations('control');
-  const first = packaged[0];
-  return packaged.length === 1
-    && first !== undefined
-    && !CONTROL_0_1_15_MIGRATIONS.includes(first.name)
-    && first.name > CONTROL_0_1_15_MIGRATIONS[CONTROL_0_1_15_MIGRATIONS.length - 1]!;
 }
 
 let cachedSchema: TargetBaselineSchema | null = null;
@@ -128,40 +68,17 @@ let cachedSchema: TargetBaselineSchema | null = null;
 export function loadV020BaselineSchema(): TargetBaselineSchema {
   if (cachedSchema) return cachedSchema;
 
-  if (isPackagedControlSchemaV020()) {
-    const packaged = packagedMigrations('control')[0]!;
-    const drizzleDir = resolvePackagedControlDrizzleDir();
-    if (drizzleDir) {
-      const sqlFile = join(drizzleDir, packaged.name, 'migration.sql');
-      if (existsSync(sqlFile)) {
-        const sql = readFileSync(sqlFile, 'utf8');
-        if (hasAllIntegerRunIdColumns(sql) && !hasRetiredMigrationEvidenceTables(sql)) {
-          const split = splitBaselineStatements(sql);
-          cachedSchema = {
-            name: packaged.name,
-            sql,
-            hash: packaged.hash,
-            folderMillis: parseFolderMillis(packaged.name),
-            expectedUserVersion: parseExpectedUserVersion(sql),
-            fromPackagedMigrations: true,
-            ...split,
-          };
-          return cachedSchema;
-        }
-      }
-    }
+  const files = packagedMigrationFiles('control');
+  if (files.length !== 1) {
+    throw new Error(`Expected a single packaged control baseline migration, found ${files.length}`);
   }
-
-  const sql = V020_BASELINE_SQL;
-  const hash = createHash('sha256').update(sql).digest('hex');
-  const split = splitBaselineStatements(sql);
+  const baseline = files[0]!;
+  const split = splitBaselineStatements(baseline.sql);
   cachedSchema = {
-    name: V020_BASELINE_NAME,
-    sql,
-    hash,
-    folderMillis: parseFolderMillis(V020_BASELINE_NAME),
-    expectedUserVersion: parseExpectedUserVersion(sql),
-    fromPackagedMigrations: false,
+    name: baseline.name,
+    hash: baseline.hash,
+    folderMillis: baseline.folderMillis,
+    expectedUserVersion: parseExpectedUserVersion(baseline.sql),
     ...split,
   };
   return cachedSchema;
@@ -169,7 +86,7 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
 
 /**
  * Creates the standard Drizzle `__drizzle_migrations` table matching `@alpacawork/db`
- * and records the single v0.2.0 baseline migration row.
+ * and records the single packaged control baseline migration row.
  */
 export function recordV020MigrationHistory(db: DatabaseSync, schema: TargetBaselineSchema, appliedAt: string): void {
   const ddl = standardMigrationHistorySQL('control');

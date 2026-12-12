@@ -15,7 +15,6 @@ import { readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js'
 import { copyManifestPath, migrationReportPath, nextWorkspacePath, priorValuesStagingDir } from './state.js';
 import { v020DataTransform } from './transform-v020.js';
 import { RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
-import { isPackagedControlSchemaV020 } from './v020-schema.js';
 
 export type VerifyCheckResult = {
   name: string;
@@ -108,10 +107,9 @@ function readSampleTasksThroughStore(
   const failures: string[] = [];
   let sampled = 0;
 
-  // Use ControlStore whenever packaged migrations match the target DB schema.
-  // When running on the migration branch before the store branch updates packaged migrations to 0.2.0,
-  // verify the transformed 0.2.0 schema directly via read-only SQLite queries.
-  if (!transformImplemented || isPackagedControlSchemaV020()) {
+  // Use ControlStore for real v0.2.0 migrations so verification exercises the production read path.
+  // Test-only passthrough transforms leave a 0.1.15 schema that v0.2.0 ControlStore intentionally refuses.
+  if (transformImplemented) {
     const store = new ControlStore(nextWorkspace, { busyTimeoutMs: 1_000 }, true);
     try {
       store.read(db => {
