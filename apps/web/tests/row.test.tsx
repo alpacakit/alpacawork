@@ -38,7 +38,7 @@ const listed = (title: string, taskId = "T1", id = "L2") => questionFixture({ id
 const reported = logEntry({ id: "L2", kind: "reported", fromState: "doing", toState: "waiting" });
 
 /**
- * A row of the home list (TimeTree), and the state words it shares with the rest of the screen. The list is the
+ * A row of the home list (HomeTaskList), and the state words it shares with the rest of the screen. The list is the
  * server's: T11, a request of the user's under T1, waits on the user's review in Your turn; T1 is not started, with one
  * child of which none finished.
  */

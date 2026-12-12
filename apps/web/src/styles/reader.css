@@ -150,8 +150,7 @@
 [data-automation-run-days] .day-words::before { display: none; }
 /* The face's scroller has half a rem of top padding before the tabs. A stuck history heading covers that edge. */
 [data-automation-runs-all] [data-automation-run-days] { --history-sticky-edge: -0.5rem; }
-/* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
- * follow its bar (TimeTree): only then does its place change. */
+/* On a phone the sticky heading moves with the reading header. */
 .reader-reading :is(.day-head, .lane-head) { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
 .reader-reading:has([data-reader-header="hidden"]) :is(.day-head, .lane-head) {
   @variant narrow { transition-timing-function: var(--ease-in-out); }

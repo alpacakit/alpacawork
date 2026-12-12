@@ -122,7 +122,7 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
 
   // Reading a task hides the inbox list on a phone. The conversation must still have a usable sheet.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${runtime.origin}/?layout=inbox&task=T111`);
+  await page.goto(`${runtime.origin}/?task=T111`);
   await expect(page.locator('aside[data-reader-mode]')).toBeVisible();
   await openCoordinator(page);
   const fold = phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]');

@@ -19,7 +19,7 @@ const labels: Record<string, string> = {
   'chat-open': 'Open the conversation', 'chat-close': 'Close the conversation', 'history-open': 'Expand 39 earlier conversations',
   'history-close': 'Collapse earlier conversations', 'chat-scroll': 'Touch-scroll the conversation',
   'task-next': 'Next task in details', 'task-previous': 'Previous task in details',
-  'timeline-show': 'Show the timeline', 'timeline-hide': 'Hide the timeline', 'search-open': 'Open search',
+  'search-open': 'Open search',
   'search-query': 'Type a search query and show results', 'search-close': 'Close search and return to the list',
   'project-menu': 'Open the project menu', 'project-select': 'Switch from all projects to the sample project',
   'settings-open': 'Open settings', 'settings-draft-tab': 'Open the settings tab with the config.yaml draft',

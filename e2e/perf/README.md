@@ -214,7 +214,7 @@ produces a picture identical, pixel for pixel, to a copy of the whole.
 
 ## List updates and motion
 
-`list-motion.ts` measures, on a small isolated list, title updates, row additions, moving to hold with a new timeline mark,
+`list-motion.ts` measures, on a small isolated list, title updates, row additions, moving to hold,
 zooming the time range, edge notes returning, the 390-width bar retreating/returning and pull-refresh, and tree open/close (observation only).
 The defaults are 1440×900 and touch-configured 390×900, 3 times each. 390 is desktop Chromium, not a physical device.
 
@@ -238,10 +238,6 @@ In this Chromium, moving/scaling the SVG itself involves layout on the main thre
 `compositor-block.ts <dir>` is an auxiliary experiment that captures a simple background color/transform/height during a 500ms main-thread block, to check whether compositing moves forward.
 Property names alone are not taken as proof that something can be composited. Moving an ancestor that contains a native select leaves a separate cause of layout.
 
-`list-native-select.ts <out.json> <1|4>` is an isolation check that compares with and without the select, 3 times each, on the same dedicated fixture.
-390 uses the real bar/pull path; 1440 has no auto-hide/pull, so its values are for reference, with the heading moved artificially through a CSS variable.
-The removed select is replaced with an empty element of the same dimensions, and this is not adopted in the product.
-
 `list-mark-motion.ts <out.json> <1|4>` is a supplementary measurement of the new-arrival mark alone. To avoid the case where the normal list's hold group folds the second and later items,
 it opens a new Task's scope each time before adding a report. A run is valid only if the scale was actually observed once.
 The move in the normal list measures the whole row move, and is distinct from a guarantee that the new-arrival mark appears in every repetition.
@@ -250,7 +246,7 @@ The move in the normal list measures the whole row move, and is distinct from a 
 
 `day-fold-motion.ts` seeds 64 review rows through `seedListScroll` (4 today, 12 yesterday, 48 over the 8 days before that; the browser reads them in UTC)
 and presses Your turn's Earlier fold: it opens and closes. Today and Yesterday do not fold.
-Each press is measured over 900ms with `list-motion-probe.ts`. The defaults are 1440×900 and touch-configured 390×900 with strips shown, 3 rounds each.
+Each press is measured over 900ms with `list-motion-probe.ts`. The defaults are 1440×900 and touch-configured 390×900, 3 rounds each.
 
 ```sh
 node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/before-t1.json --throttle 1

@@ -69,7 +69,7 @@ export function mapWorkspace(index: TaskRows, baselines: ReadBaselines, server: 
 
 /**
  * One row as the screen draws it. The workspace projection maps its current rows so; a list kept as of an earlier time
- * (TimeTree's dated Done rows) maps its own Query's rows so too, without joining the workspace's.
+ * (HomeTaskList's dated Done rows) maps its own Query's rows so too, without joining the workspace's.
  */
 export function rowTask(task: TaskRowDTO, change: TaskChange | null = null): Task {
   return {

@@ -33,7 +33,7 @@ beforeEach(() => {
   // Its sends from the input are read leaving their cards: auto-swipe on.
   setAutoSwipe(true);
   queryClient.clear(); useSitting.setState(useSitting.getInitialState()); history.replaceState(null, '', '/?task=T1'); useViewStore.setState(useViewStore.getInitialState());
-  sessionHistory(); nav=fakeNavigation({held:true}); setConversationState({...useConversation.getInitialState(),conversation:conversation as any,open:false,read:true,error:null});
+  sessionHistory(); nav=fakeNavigation({held:true}); setConversationState({...useConversation.getInitialState(),conversation:conversation as any,open:true,engaged:true,read:true,error:null});
 });
 afterEach(async () => { release?.(); await flush(); cleanup(); queryClient.clear(); setConversationState({conversation:null,open:false,read:true,error:null}); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 for (const delivery of ['running','queued then running'] as const) for (const meanwhile of ['none','reader','reference','reference and back','close before receipt','close then receipt then person Back','image close before receipt','person Back before receipt','closed before receipt','person Back unresolved task before receipt','x unresolved task before receipt'] as const) test(`real sender, admitted POST, navigation=${meanwhile}, delivery=${delivery}: an old receipt does not move the reader`, async () => {

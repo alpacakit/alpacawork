@@ -2,7 +2,7 @@ import { test, expect, open } from './fixtures.ts';
 import { commandPost } from './command-post.ts';
 
 test.use({ isolated: true, fixedTime: false });
-// The read mark has no width of its own (read-store.ts, TimeTree's one data-unread): each case runs once, the widths shared between them.
+// The read mark has no width of its own (read-store.ts, HomeTaskList's one data-unread): each case runs once, the widths shared between them.
 for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on the click frame through list updates and ${fail ? 'returns on refusal' : 'stays read after save'} · ${width}`, async ({ page, runtime }, info) => {
   await page.setViewportSize({ width, height: 950 });
   await open(page, runtime);
