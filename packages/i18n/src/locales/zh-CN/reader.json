@@ -1,13 +1,15 @@
 {
   "deliverable": {
-    "import": "导入的版本",
+    "history": "版本历史",
+    "older": "加载更早的版本",
+    "import": "迁移时导入的版本",
     "person": "手动添加的版本",
     "whole": "整体",
-    "change": "改动",
+    "change": "变更点",
     "compare": "比较",
-    "production": "创作 AI",
+    "production": "创建信息",
     "open": "打开",
-    "latest": "最新为第 {{n}} 版",
+    "latest": "最新：第 {{n}} 版",
     "added": "第 {{n}} 版新增",
     "removed": "第 {{n}} 版移除",
     "noVersion": "尚无版本",
@@ -16,8 +18,8 @@
     "range": "第 {{from}} 版 → 第 {{to}} 版",
     "model": "模型",
     "effort": "推理强度",
-    "elapsed": "耗时",
-    "tokens": "词元"
+    "elapsed": "运行时间",
+    "tokens": "令牌"
   },
   "answer": {
     "chosen": "已选择",
@@ -138,7 +140,7 @@
     "images": "图片",
     "inFolder": "位于 {{folder}}",
     "media": "图片、视频和音频",
-    "onlyWork": "工作文件夹以外没有文件。",
+    "onlyWork": "没有任务文件。",
     "onlyWorkHint": "智能体的工作文件在“工作文件”中。",
     "otherIn": "{{folder}} 文件夹中的其他",
     "otherMedia": "其他媒体",

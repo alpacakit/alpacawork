@@ -1,8 +1,9 @@
-import { deliverablePartPath } from "@alpacawork/contract";
-import { DeliverableFrame, useTaskDeliverables } from "../DeliverableFrame";
+import { deliverableFrame, deliverablePartPath } from "@alpacawork/contract";
+import { FrameDialog, useTaskDeliverables } from "../DeliverableFrame";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
+import { historyPage, useDeliverableRead } from "../deliverable-data";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
@@ -43,8 +44,17 @@ const copyLink = (taskId: string, path: string) => void writeClip(textClip(new U
 /** The media heading: one kind's own name, or the general one for a mix. */
 const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "files.images", video: "files.videos" };
 
+function UpdatedTime({ id, latest }: { id: string; latest: number | null }) {
+  const { i18n } = useTranslation("reader");
+  const recent = useDeliverableRead(historyPage, { id, versions: "true", limit: "1" }, latest !== null);
+  const declared = useDeliverableRead(deliverableFrame, { id }, latest === null);
+  const at = recent.data?.[0]?.created_at ?? declared.data?.deliverable.created_at;
+  return typeof at === "string" ? <time dateTime={at}>{formatLogTime(at, i18n.language)}</time> : null;
+}
+
 function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
+  const [filesOpen, setFilesOpen] = useState(!!folder);
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const deliverables = useTaskDeliverables(task.id);
@@ -62,22 +72,31 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2 narrow:pb-16">
     {!!deliverables.data?.length && <div>
-      <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("deliverable.list")} {deliverables.data.length}</h4>
-      <ul className="m-0 list-none border-t border-rule p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
-        <button type="button" aria-expanded={expanded === item.id} className="flex min-h-10 w-full items-center gap-2 px-1 py-1 text-left hover:bg-hover"
-          onClick={() => setExpanded(expanded === item.id ? null : item.id)}>
-          {item.latest && item.thumbnail ? <img className="size-9 shrink-0 rounded border border-rule object-contain" alt="" loading="lazy"
-            src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <span className="grid size-9 shrink-0 place-items-center"><Icon name="file" /></span>}
-          <span className="min-w-0 flex-1"><span className="block truncate font-medium">{item.name}</span>
+      <h4 className="m-0 flex items-baseline gap-2 border-b border-ink pb-2 text-lg font-semibold">{t("deliverable.list")}
+        <span className="text-sm font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
+      <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
+        <button type="button" aria-haspopup="dialog" className="group grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-hover"
+          onClick={() => setExpanded(item.id)}>
+          <span className="grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-sm bg-bg text-muted">
+            {item.latest && item.thumbnail ? <img className="size-full object-cover" alt="" loading="lazy"
+              src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5" />}</span>
+          <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-muted">
+            <UpdatedTime id={item.id} latest={item.latest} />{item.latest && t("deliverable.version", { n: item.latest })}</span>
+            <strong className="block truncate text-base font-semibold">{item.name}</strong>
             {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
-          <span className="text-sm">{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
-          <Icon name={expanded === item.id ? "down" : "right"} className="size-4" />
+          <Icon name="right" className="size-4 text-muted group-hover:text-ink" />
         </button>
-        {expanded === item.id && <DeliverableFrame deliverable={item.id} size="card" />}
       </li>)}</ul>
+      {expanded && <FrameDialog deliverable={expanded} onClose={() => setExpanded(null)} />}
     </div>}
     {deliverables.error && <p>{deliverables.error.message}</p>}
     <UrlImageSlider images={slides} />
+    <button type="button" data-files-disclosure aria-expanded={filesOpen} onClick={() => setFilesOpen(!filesOpen)}
+      className="flex min-h-11 w-full items-center gap-2 border-b border-rule text-sm font-medium hover:bg-hover">
+      <Icon name="folder" />{t("files.all")} <span className="tabular-nums text-muted">{shelves.folder.length}</span>
+      <Icon name={filesOpen ? "down" : "right"} className="ml-auto size-4" />
+    </button>
+    {filesOpen && <div className="flex min-w-0 flex-col gap-4 [&_button]:min-h-11 [&_button]:min-w-11">
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -130,6 +149,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
           </ul>
         </div>;
       })}
+    </div>}
     </div>}
   </section>;
 }
