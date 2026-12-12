@@ -83,7 +83,8 @@ test('usage data is chosen in Settings, never by a dialog on the page; the switc
     await page.setViewportSize({ width: 390, height: 844 }); await shot('settings-on-ja-phone');
     await page.setViewportSize({ width: 1440, height: 900 });
     const queued = service.queue.queued();
-    await page.getByRole('button', { name: '送信内容を表示', exact: true }).click();
+    const seePreview = page.getByRole('button', { name: '送信内容を表示', exact: true });
+    await seePreview.click();
     const preview = page.locator('[data-telemetry-history]');
     await preview.locator('[data-telemetry-upcoming] summary').first().click();
     await expect(preview.locator('[data-telemetry-upcoming] pre').first()).toContainText('"events"');
@@ -91,7 +92,11 @@ test('usage data is chosen in Settings, never by a dialog on the page; the switc
     await expect(preview.locator('[data-telemetry-id]')).toHaveText(id);
     expect(service.queue.queued()).toEqual(queued);
     await shot('settings-preview-ja-pc');
-    await page.setViewportSize({ width: 390, height: 844 }); await shot('settings-preview-ja-phone');
+    await preview.locator('[data-slot=dialog-footer]').getByRole('button', { name: '閉じる', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seePreview.click();
+    await expect(preview.locator('[data-telemetry-id]')).toHaveText(id);
+    await shot('settings-preview-ja-phone');
     await preview.locator('[data-slot=dialog-footer]').getByRole('button', { name: '閉じる', exact: true }).click();
     // Deleting what was sent asks once more, then asks the receiver to delete this number's reports.
     await page.getByRole('button', { name: '送信済みのデータを削除', exact: true }).click();
@@ -105,12 +110,16 @@ test('usage data is chosen in Settings, never by a dialog on the page; the switc
     expect(deletes).toEqual([`${TELEMETRY_ENDPOINT}/${id}`]);
     await switcher.click(); await expect(switcher).not.toBeChecked(); expect(service.status().state).toBe('off');
     expect(service.queue.queued()).toHaveLength(0);
-    await page.getByRole('button', { name: '送信内容を表示', exact: true }).click();
+    await seePreview.click();
     await expect(preview).toContainText('送信していないため、これから送る分はありません。');
     // What was sent stays listed after sending stops.
     await expect(preview.locator('[data-telemetry-log]')).toContainText('送信済みデータの削除依頼');
-    await page.setViewportSize({ width: 1440, height: 900 }); await shot('settings-preview-off-ja-pc');
-    await page.setViewportSize({ width: 390, height: 844 }); await shot('settings-preview-off-ja-phone');
+    await shot('settings-preview-off-ja-phone');
+    await preview.locator('[data-slot=dialog-footer]').getByRole('button', { name: '閉じる', exact: true }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await seePreview.click();
+    await expect(preview).toContainText('送信していないため、これから送る分はありません。');
+    await shot('settings-preview-off-ja-pc');
     await preview.locator('[data-slot=dialog-footer]').getByRole('button', { name: '閉じる', exact: true }).click();
     await switcher.click(); await expect(switcher).toBeChecked(); expect(service.status().state).toBe('on');
     // Stopping and choosing again keeps the same number.

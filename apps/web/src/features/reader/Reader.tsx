@@ -268,7 +268,7 @@ function TaskReader({ mode, chrome, inline }: {
       <TaskActions task={task} phone={sheet} />
       </div>
       {/* The list of checks opened from this task's checklist stands over all of it; Back is the task again. */}
-      <CheckCatalogLayer task={task.id} />
+      {(sheet || tabs) && <CheckCatalogLayer task={task.id} />}
     </aside>
     <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
   </>;

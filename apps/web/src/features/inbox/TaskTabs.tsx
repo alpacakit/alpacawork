@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
+import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
@@ -46,20 +47,21 @@ export function useInboxTabFocus(
   taskId: string,
   activeKey: string | null,
   tabCount: number,
+  rightCheckId?: string,
 ) {
-  const prevRef = useRef({ taskId, activeKey, tabCount });
+  const prevRef = useRef({ taskId, activeKey, tabCount, rightCheckId });
   const openerRef = useRef<Element[]>([]);
 
   useLayoutEffect(() => {
     const prev = prevRef.current;
-    prevRef.current = { taskId, activeKey, tabCount };
+    prevRef.current = { taskId, activeKey, tabCount, rightCheckId };
 
     if (prev.taskId !== taskId) {
       openerRef.current = [];
       return;
     }
 
-    const tabBarTargets = () => {
+    const focusTargets = (opener: readonly Element[], checkId?: string) => {
       const { selected, reader } = useViewStore.getState();
       if (!reader.open || selected !== taskId) return [];
       const bar = tabbarRef.current;
@@ -68,7 +70,11 @@ export function useInboxTabFocus(
         '[data-inbox-tab][data-active] [role="tab"], button[data-inbox-tab][data-active]',
       );
       const historyBtn = bar.querySelector<HTMLElement>('button[data-inbox-tab="history"]');
-      return [active, historyBtn].filter((el): el is HTMLElement => !!el);
+      const check = checkId ? bar.closest("[data-inbox]")?.querySelector<HTMLElement>(
+        `[data-inbox-right-panel] [data-inbox-check-id="${CSS.escape(checkId)}"]`,
+      ) : null;
+      const visibleCheck = check && !check.closest("[inert]") && check.checkVisibility?.() !== false ? check : null;
+      return [visibleCheck, ...opener, active, historyBtn].filter((el): el is Element => !!el);
     };
 
     const closedTab = tabCount < prev.tabCount;
@@ -78,18 +84,15 @@ export function useInboxTabFocus(
       openerRef.current = openerChain(document.activeElement);
     }
 
-    if (closedTab) {
+    if (closedTab || returnedToHistory) {
+      const checkId = activeKey !== prev.activeKey ? prev.rightCheckId : undefined;
+      const opener = returnedToHistory && !closedTab && !checkId ? openerRef.current : [];
       if (activeKey === null) openerRef.current = [];
-      giveFocusBackLater(tabBarTargets);
-    } else if (returnedToHistory) {
-      const opener = openerRef.current;
-      openerRef.current = [];
-      giveFocusBackLater(() => {
-        const targets = tabBarTargets();
-        return targets.length ? [...opener, ...targets] : [];
-      });
+      const focused = document.activeElement;
+      if (checkId && focused instanceof HTMLElement && tabbarRef.current?.contains(focused)) focused.blur();
+      giveFocusBackLater(() => focusTargets(opener, checkId));
     }
-  }, [tabbarRef, taskId, activeKey, tabCount]);
+  }, [tabbarRef, taskId, activeKey, tabCount, rightCheckId]);
 }
 
 export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }: Pick<OpenTaskData, "deliverables"> & {
@@ -214,16 +217,18 @@ export function OpenTaskTabBody({
   sourceByPath: Record<string, boolean>;
   onShowSource: (path: string, next: boolean) => void;
 }) {
+  const fileEntry = useViewerEntry();
   if (activeTab.kind === "file") {
     return (
-      <CenterFileViewer
-        key={`${task.id}:${activeTab.path}`}
-        owner={task.id}
-        path={activeTab.path}
-        tabLabel={labelForFile(deliverables, activeTab.path)}
-        showSource={!!sourceByPath[activeTab.path]}
-        onShowSource={(next) => onShowSource(activeTab.path, next)}
-      />
+      <ViewerEntryId key={`${fileEntry ?? ""}:${task.id}:${activeTab.path}`} value={fileEntry}>
+        <CenterFileViewer
+          owner={task.id}
+          path={activeTab.path}
+          tabLabel={labelForFile(deliverables, activeTab.path)}
+          showSource={!!sourceByPath[activeTab.path]}
+          onShowSource={(next) => onShowSource(activeTab.path, next)}
+        />
+      </ViewerEntryId>
     );
   }
 
@@ -294,6 +299,7 @@ function CenterFileViewer({
   const { body, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
+  const attachScroll = useViewerScroll(useViewerReading());
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -338,7 +344,7 @@ function CenterFileViewer({
           <HeadTakes takes={takes} words={!narrow} />
         </div>
       </div>
-      <div data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
+      <div ref={attachScroll} data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
         {body}
       </div>
     </div>

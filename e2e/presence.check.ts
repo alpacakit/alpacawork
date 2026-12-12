@@ -7,6 +7,7 @@ test('status button and menu switch away, pause, and resume', async ({ page, run
   await open(page, runtime);
   const trigger = page.locator('[data-inbox-settings]');
   await expect(trigger).toHaveAttribute('aria-label', /away/);
+  await page.locator('[data-inbox-rail]').hover();
   await trigger.click();
   await expect(page.getByRole('dialog', { name: 'Notification status' })).toBeVisible();
   await expect(trigger).toHaveAttribute('aria-label', /present/);

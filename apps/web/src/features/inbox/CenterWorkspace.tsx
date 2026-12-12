@@ -4,6 +4,8 @@ import { historyCursor } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
+import { useCheckCatalog } from "@/state/check-catalog";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
@@ -29,6 +31,7 @@ export function InboxCenterWorkspace() {
   const { task, detail, deliverables } = useSideTaskData();
   const openTask = readerOpen && task ? task : null;
   const tabs = useTaskTabs(openTask?.id);
+  const catalogOpen = useCheckCatalog(state => !!openTask && state.place?.task === openTask.id);
   const [sourceByPath, setSourceByPath] = useState<Record<string, boolean>>({});
 
   const activeTab = useMemo(() => tabFromView(openTask?.id, pane, view), [openTask?.id, pane, view]);
@@ -39,36 +42,39 @@ export function InboxCenterWorkspace() {
       data-inbox-center-pane
       data-empty={!openTask || undefined}
       aria-label={t("inbox.tabs.label")}
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      {openTask && (
-        <OpenTaskChrome
-          task={openTask}
-          detail={detail}
-          deliverables={deliverables}
-          tabs={tabs}
-          activeTab={activeTab}
-        />
-      )}
+      <div className="contents" inert={catalogOpen}>
+        {openTask && (
+          <OpenTaskChrome
+            task={openTask}
+            detail={detail}
+            deliverables={deliverables}
+            tabs={tabs}
+            activeTab={activeTab}
+          />
+        )}
 
-      {/* History stays mounted at one position across empty -> open and tab switches so scroll position, disclosures and Reader never reset. */}
-      <div
-        data-inbox-history-host
-        className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !isHistory && "hidden")}
-      >
-        <InboxReader showUrlViewer={isHistory} />
+        {/* History stays mounted at one position across empty -> open and tab switches so scroll position, disclosures and Reader never reset. */}
+        <div
+          data-inbox-history-host
+          className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !isHistory && "hidden")}
+        >
+          <InboxReader showUrlViewer={isHistory} />
+        </div>
+
+        {openTask && activeTab && (
+          <OpenTaskTabBody
+            task={openTask}
+            detail={detail}
+            deliverables={deliverables}
+            activeTab={activeTab}
+            sourceByPath={sourceByPath}
+            onShowSource={(path, next) => setSourceByPath((prev) => ({ ...prev, [path]: next }))}
+          />
+        )}
       </div>
-
-      {openTask && activeTab && (
-        <OpenTaskTabBody
-          task={openTask}
-          detail={detail}
-          deliverables={deliverables}
-          activeTab={activeTab}
-          sourceByPath={sourceByPath}
-          onShowSource={(path, next) => setSourceByPath((prev) => ({ ...prev, [path]: next }))}
-        />
-      )}
+      {openTask && <CheckCatalogLayer task={openTask.id} />}
     </section>
   );
 }
@@ -130,7 +136,10 @@ function OpenTaskChrome({
 
   // Esc returns from any File/Checklist/Page tab back to History, and tab close/Esc share one focus path.
   useInboxTabEscape(!isHistory);
-  useInboxTabFocus(tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab));
+  useInboxTabFocus(
+    tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab),
+    activeTab?.kind === "checklist" ? activeTab.itemId : undefined,
+  );
 
   const openQuestion = detail?.questions.find((q) => q.state === "open");
   const questionText = task.question || openQuestion?.title || "";

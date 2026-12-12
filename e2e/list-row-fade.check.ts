@@ -3,9 +3,8 @@ import { commandPost } from './command-post.ts';
 import { seedReview } from './fixture/task-state.ts';
 import { placeResponsible } from './fixture/responsible.ts';
 
-// The row a person completes from the list fades where it stood. Its time closes up as it goes, and a list whose box is
-// scrolled while it fades (or a browser that holds the picture in that box) must not carry it sideways: the strip keeps
-// the place it stood at, and the title keeps the place the list's own sticky column gives it.
+// The row a person completes fades where it stood while the row underneath moves up.
+// A containing block around the list must not displace the fading row or its title.
 test.use({ isolated: true });
 
 const TITLE = 'A row that goes';
@@ -17,13 +16,13 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
     return response.json();
   };
   const { task: project } = await post('commands/task/new', { kind: 'project', color: '#39659b', parent: 'none', title: 'Row fade proof' });
-  const { task } = await post('commands/task/new', { parent: project.id, title: TITLE });
-  await placeResponsible(page.request, runtime.origin, task);
-  seedReview(runtime.root, task.id, { title: 'Review result', description: 'Ready to confirm' });
-  // A row below it, so the list closes up under the one that goes (and draws it fading where it stood).
   const { task: after } = await post('commands/task/new', { parent: project.id, title: 'Another row' });
   await placeResponsible(page.request, runtime.origin, after);
   seedReview(runtime.root, after.id, { title: 'Another result', description: 'Ready too' });
+  // The latest review is listed first, so another row can move into its place as it fades.
+  const { task } = await post('commands/task/new', { parent: project.id, title: TITLE });
+  await placeResponsible(page.request, runtime.origin, task);
+  seedReview(runtime.root, task.id, { title: 'Review result', description: 'Ready to confirm' });
 
   // Where the picture of the gone row is drawn, as painted, frame by frame: the row's box and its title.
   await page.addInitScript((title) => {
@@ -51,10 +50,7 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
   const row = page.locator(`li[data-row="${task.id}"]`);
   await expect(row).toBeVisible({ timeout: 20_000 });
   await settleMotion(page);
-  const list = page.locator('[data-inbox-task-list]');
-  // Read the time away from its start, as a person does after a while: the title stays while the strip moves under it.
-  await list.evaluate(el => { el.scrollLeft = Math.min(600, el.scrollWidth - el.clientWidth); });
-  await page.waitForTimeout(300);
+  const list = page.locator('[data-inbox-list-scroll]');
 
   // A browser (or a box around the list) that holds a fixed picture: what leaves must still stand where it stood.
   if (contained) await list.evaluate(el => { el.style.transform = 'translateZ(0)'; });
@@ -62,8 +58,11 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
   await settleMotion(page);
   // Past the list's own settling after the reader opened: what changes from here is drawn moving.
   await page.waitForTimeout(1200);
-  const head = (await row.locator('[data-motion-key]').boundingBox())!;
+  const head = (await row.boundingBox())!;
   const stood = (await row.locator('[data-row-label]').boundingBox())!;
+  const next = page.locator(`li[data-row="${after.id}"]`);
+  const nextBefore = (await next.boundingBox())!;
+  expect(nextBefore.y).toBeGreaterThan(head.y);
   const done = page.locator('[data-task-done]:visible').first();
   await expect(done).toBeVisible();
   await done.click();
@@ -80,6 +79,8 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
 
   expect(read, 'the completed row was drawn fading').not.toBeNull();
   const picture = read!;
+  await expect(row).toHaveCount(0);
+  await expect.poll(async () => (await next.boundingBox())!.y).toBeLessThan(nextBefore.y);
   // It starts where the row was before it was completed, and every place it is painted is that same place.
   for (const x of picture.box) expect(Math.abs(x - Math.round(head.x)), `the fading row's box at ${x} stood at ${head.x}`).toBeLessThanOrEqual(1);
   for (const x of picture.title) expect(Math.abs(x - Math.round(stood.x)), `the fading title at ${x} stood at ${stood.x}`).toBeLessThanOrEqual(1);

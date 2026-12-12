@@ -42,7 +42,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     patchTask(runtime.root, 'T111', { logs: [{ id: 'said-more', kind: 'reported', at: '2026-01-05T09:00:00.000Z',
       actor: { kind: 'human' }, fromState: null, toState: null, title: 'Checked the originals', description: 'Two invoices need another look.' }] });
     await open(page, runtime, "?task=T111");
-    const reader = page.getByRole("complementary");
+    const reader = width === 390 ? page.getByRole("complementary") : page.locator("aside[data-reader-mode=embedded]");
     const reports = reader.locator("[data-report-key]");
     // The newest report stands open when it says more than its title (this one does not); every other row opens and
     // closes where it is, itself alone.
@@ -61,13 +61,14 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     // margin all round (the app bar is as tall as puts its controls on the window's head line), over the screen
     // it is the whole screen, and on a phone it is a sheet over two thirds of the screen at first.
     const box = (await reader.boundingBox())!;
-    const input = (await page.locator("[data-coordinator-folded]").boundingBox())!;
+    const input = (await page.locator(width === 390 ? "[data-coordinator-folded]" : "[data-one-input-area]").boundingBox())!;
     expect(box.y + box.height).toBeGreaterThanOrEqual(input.y + input.height);
     if (width === 390) {
       expect(box.y).toBeCloseTo(height / 3, -1);
       expect(box.y + box.height).toBeGreaterThanOrEqual(height - 1);
     } else {
-      expect(box.y).toBe(12);
+      const tabs = (await page.getByRole("tablist", { name: "Center tabs" }).boundingBox())!;
+      expect(box.y).toBeCloseTo(tabs.y + tabs.height, 0);
       expect(box.y + box.height).toBe(height - 12);
     }
   });
@@ -80,7 +81,7 @@ test("the History rail joins days and stays visible beside a stuck divider", asy
     at: `2026-09-2${at < 12 ? 4 : 3}T03:${String(at).padStart(2, '0')}:00.000Z`, actor: { kind: 'human' }, fromState: null, toState: null,
     title: `Report ${at}`, description: 'Checked the originals.' })) });
   await open(page, runtime, '?task=T111');
-  const reader = page.getByRole('complementary');
+  const reader = page.locator('aside[data-reader-mode=embedded]');
   const head = reader.locator('[data-day-head]').filter({ hasText: '9/23' });
   await expect(head).toHaveCount(1);
   async function railPaint(x: number, y: number, height: number) {
@@ -139,12 +140,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`the title scrolls while the close band and input stay put at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
     await open(page, runtime, "?task=T111");
-    const reader = page.getByRole("complementary");
+    const reader = width === 390 ? page.getByRole("complementary") : page.locator("aside[data-reader-mode=embedded]");
     const band = reader.locator(".reader-header");
     const content = reader.locator("[data-reader-content]");
     const title = content.locator("[data-head-title]");
     // The coordinator's input stands at the screen's foot, outside the reader: it stays put too.
-    const input = page.locator("[data-coordinator-folded]");
+    const input = page.locator(width === 390 ? "[data-coordinator-folded]" : "[data-one-input-area]");
     await expect(title).toBeVisible();
     await expect(band.locator("[data-reader-frame-buttons]")).toBeVisible();
     const before = (await content.boundingBox())!;
@@ -207,37 +208,29 @@ const checklistTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistTest('the checklist entry scrolls with History and returns focus when closed', async ({ page, runtime }) => {
+checklistTest('the checklist opens from task details and returns focus when closed', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
-  const history = page.locator('[data-reader-content]');
-  const check = history.getByRole('button', { name: /Checklist/ });
-  await expect(check).toBeVisible();
+  const history = page.locator('[data-inbox-history-host] [data-reader-content]');
+  const check = page.locator('[data-inbox-right-panel]').getByRole('button', { name: 'Check the saved file' });
+  await expect(check).toBeInViewport();
   await history.evaluate(element => { element.scrollTop = 400; });
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
-  await expect(check).not.toBeInViewport();
-  await history.evaluate(element => { element.scrollTop = 0; });
   await expect(check).toBeInViewport();
-  const checklist = history.locator('[data-checklist-drawer]');
-  const next = history.locator('[data-report-feed] ol').first();
-  const before = (await next.boundingBox())!.y;
-  const reader = page.locator('[data-reader-mode]');
-  const bounds = (await reader.boundingBox())!;
+  const center = page.locator('[data-inbox-center-pane]');
+  const before = await center.boundingBox();
   await check.click();
-  await expect(check).toHaveAttribute('aria-expanded', 'true');
-  await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
-  await settleMotion(page, history);
-  expect((await next.boundingBox())!.y).toBeGreaterThan(before);
-  expect((await reader.boundingBox())!.x).toBe(bounds.x);
-  expect((await reader.boundingBox())!.width).toBe(bounds.width);
-  await expect(page.locator('[data-viewer]')).toHaveCount(0);
+  await expect(center.getByRole('tab', { name: 'Check the saved file', selected: true })).toBeVisible();
+  await expect(center.locator('[data-inbox-check-body]')).toContainText('Check the saved file');
+  expect(await center.boundingBox()).toEqual(before);
+  await center.getByRole('button', { name: 'Close Check the saved file', exact: true }).click();
+  await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeVisible();
   await expect(check).toBeFocused();
+  await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
+  await check.click();
   await page.keyboard.press('Escape');
-  await expect(check).toHaveAttribute('aria-expanded', 'false');
-  await settleMotion(page, history);
-  expect((await next.boundingBox())!.y).toBeCloseTo(before, 0);
+  await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeVisible();
   await expect(check).toBeFocused();
-  expect(await history.evaluate(element => element.scrollTop)).toBe(0);
 });
 
 checklistTest('the phone checklist opens inside the task sheet at its current height and returns focus when closed', async ({ page, runtime }) => {
@@ -268,62 +261,6 @@ checklistTest('the phone checklist opens inside the task sheet at its current he
   await expect(historyTab).toHaveAttribute('aria-current', 'page');
   await expect(historyTab).toBeFocused();
   await expect(frame).toHaveCSS('height', `${height / 2}px`);
-});
-
-const checklistArrivalTest = readOnlyTest(root => {
-  projectRows(root, ['T111']);
-  const control = new ControlStore(root);
-  try {
-    control.write(db => {
-      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
-      for (let item = 1; item <= 20; item++)
-        appendChecklistEvent(db, String(id), { kind: 'added', item, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
-          detail: { text: `Check the saved file ${item}`, pass: `File ${item} opens`, how: 'self', path: null, source: { kind: 'none' } } });
-    });
-  } finally { control.close(); }
-});
-
-checklistArrivalTest('the checklist drawer grows into what arrived rather than jumping to it', async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  // A slow line: the checklist is asked for with the opened Task, and comes only after the drawer is opened on the wait.
-  let arrive!: () => void;
-  const slow = new Promise<void>(resolve => { arrive = resolve; });
-  await page.route('**/api/task/checklist?*', async route => { await slow; await route.continue().catch(() => {}); });
-  await open(page, runtime, '?task=T111&agent=1');
-  const history = page.locator('[data-reader-content]');
-  const check = history.locator('[data-checklist-toggle]');
-  await check.click();
-  const drawer = history.locator('[data-checklist-drawer]');
-  await expect(drawer.locator('[data-skeleton=checklist]')).toBeVisible();
-  const body = history.locator('[data-disclosure-body]:has([data-checklist-drawer])');
-  const resting = () => body.evaluate(async element => {
-    const drawn = element.getBoundingClientRect().height;
-    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null))));
-    return Math.abs(drawn - element.getBoundingClientRect().height) < 0.5;
-  });
-  // Open on the wait and at rest: what moves its height next is what arrived taking the place of the three waiting lines.
-  await expect.poll(resting).toBe(true);
-  const waiting = (await body.boundingBox())!.height;
-  const probe = await page.evaluateHandle<{ stop: () => number[] }>(() => {
-    const body = document.querySelector('[data-disclosure-body]:has([data-checklist-drawer])')!;
-    const heights = [body.getBoundingClientRect().height];
-    let frame = requestAnimationFrame(function sample() { heights.push(body.getBoundingClientRect().height); frame = requestAnimationFrame(sample); });
-    return { stop: () => { cancelAnimationFrame(frame); return [...heights, body.getBoundingClientRect().height]; } };
-  });
-  try {
-    arrive();
-    await expect(drawer.getByRole('button', { name: 'Check the saved file 20' })).toBeVisible();
-    await expect.poll(resting).toBe(true);
-    const heights = await probe.evaluate(probe => probe.stop());
-    const start = heights[0]!, end = heights.at(-1)!;
-    // The 20 checks take many times the room of the three waiting lines.
-    expect(end).toBeGreaterThan(waiting + 200);
-    expect(start).toBeLessThan(waiting + 1);
-    // It went there through the heights between: a jump is one frame of the whole way.
-    const between = heights.filter(height => height > start + 2 && height < end - 2);
-    expect(between.length).toBeGreaterThan(1);
-    expect(Math.max(...heights.slice(1).map((height, at) => height - heights[at]!))).toBeLessThan((end - start) * 0.8);
-  } finally { await probe.dispose(); }
 });
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
@@ -371,62 +308,57 @@ const checklistPlaceTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistPlaceTest("the desktop checklist unfolds in History and restores its selection", async ({ page, runtime }) => {
+checklistPlaceTest("the desktop checklist restores its selection across navigation", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
-  const bar = page.locator('[data-checklist-toggle]');
   const report = page.locator('[data-report-key="log:T111:checklist-viewer-file"]');
   const file = report.getByRole('link', { name: 'Reference text' });
   if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
   await file.click();
-  const panel = page.locator('[data-viewer]');
-  const scroll = panel.locator('[data-viewer-scroll]');
-  await expect(panel).toHaveAttribute('data-viewer', 'file');
-  await expect(panel).toContainText('Reference line 179');
+  const center = page.locator('[data-inbox-center-pane]');
+  const scroll = center.locator('[data-inbox-file-scroll]');
+  await expect(scroll).toContainText('Reference line 179');
   await scroll.evaluate(element => { element.scrollTop = 550; });
 
-  await bar.click();
-  await expect(panel).toHaveCount(0);
-  const drawer = page.locator('[data-checklist-drawer]');
-  const check = drawer.getByRole('button', { name: /The long comment keeps its place/ });
+  const checks = page.locator('[data-inbox-right-panel] [data-inbox-widget="checklist"]');
+  await checks.locator('[data-widget-more]').last().click();
+  const check = checks.getByRole('button', { name: /The long comment keeps its place/ });
   await check.click();
+  await expect(scroll).toHaveCount(0);
+  const drawer = center.locator('[data-inbox-check-body]');
   const older = drawer.locator('[data-check-row=result]').nth(1);
   await older.locator('[data-check-result-head]').click();
   await expect(older).toHaveAttribute('data-check-selected', 'true');
   await expect(older).toContainText('End of the first comment.');
   await page.goBack();
-  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(scroll).toBeVisible();
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
   await page.goForward();
-  await expect(check).toHaveAttribute('aria-expanded', 'true');
+  await expect(center.getByRole('tab', { name: 'The long comment keeps its place', selected: true })).toBeVisible();
   await expect(older).toHaveAttribute('data-check-selected', 'true');
 
   await page.setViewportSize({ width: 1000, height: 900 });
-  await expect(check).toBeVisible();
-  await expect(page.locator('[data-viewer]')).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await expect(scroll).toHaveCount(0);
   await page.reload();
   await expect(older).toHaveAttribute('data-check-selected', 'true');
 
-  const catalogButton = drawer.locator('[data-check-catalog-open]');
+  const catalogButton = drawer.locator('[data-check-source-btn]');
   await catalogButton.click();
   const catalog = page.locator('[data-check-catalog]');
   await expect(catalog).toBeVisible();
-  const reader = page.locator('[data-reader-mode]');
-  await expectMatchingGround(catalog, reader);
+  const column = page.locator('[data-inbox-col]', { has: center });
+  await expectMatchingGround(catalog, column);
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expectMatchingGround(catalog, reader);
+  await expectMatchingGround(catalog, column);
   await page.keyboard.press('Escape');
   await expect(catalog).toHaveCount(0);
   await expect(catalogButton).toBeFocused();
-  await bar.click();
-  await expect(bar).toHaveAttribute('aria-expanded', 'false');
-  await expect(bar).toBeFocused();
-
   const direct = new URL(page.url());
   direct.searchParams.set('view', 'checklist:T111');
   await page.goto(direct.href);
-  await expect(bar).toHaveAttribute('aria-expanded', 'true');
-  await expect(check).toBeVisible();
+  await expect(center.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
+  await expect(drawer).toBeVisible();
 });
 
 checklistPlaceTest("a result chosen in a phone's checklist tab survives reload, resize, and returns focus on Back and Escape", async ({ page, runtime }) => {

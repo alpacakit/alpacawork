@@ -13,19 +13,19 @@ type Times = Awaited<ReturnType<typeof reviewTimes>>;
 
 const row = (page: Page, id: string) => page.locator(`[data-row="${id}"]`);
 
-/** The section a row is listed under: the last section heading before it. */
-const sectionOf = (page: Page, id: string) => row(page, id).evaluate(element => [...document.querySelectorAll('[data-section]')]
-  .filter(head => head.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)?.getAttribute('data-section'));
+const section = (page: Page, kind: string) => page.locator(`[data-inbox-section="${kind}"]`);
 
 async function says(page: Page, scene: Times, over: boolean) {
-  // Idle is folded at first: open it, as a reader would, to see its row. This device keeps it open across a reload.
-  const idle = page.locator('[data-section="awaited"] button');
-  if (await idle.getAttribute('aria-expanded') === 'false') await idle.click();
-  for (const id of [scene.asked, scene.askedRunning, scene.pending, scene.review]) await expect.poll(() => sectionOf(page, id)).toBe('review');
-  await expect.poll(() => sectionOf(page, scene.working)).toBe('doing');
-  await expect.poll(() => sectionOf(page, scene.idle)).toBe('awaited');
-  await expect(row(page, scene.idle).locator('[data-row-report], [data-future-label], [data-overrun], [data-ahead]')).toHaveCount(0);
+  const workingSection = section(page, 'doing');
+  const working = workingSection.locator(`[data-row="${scene.working}"]`);
+  const toggle = workingSection.getByRole('button', { name: /^In progress/ });
+  await expect(toggle).toBeVisible();
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  const earlier = section(page, 'review').locator('[data-inbox-day-line] button[aria-expanded="false"]');
+  if (await earlier.isVisible()) await earlier.click();
+  await expect(working).toBeVisible();
   for (const id of [scene.asked, scene.askedRunning, scene.pending, scene.review]) {
+    await expect(section(page, 'review').locator(`[data-row="${id}"]`)).toBeVisible();
     await expect(row(page, id).locator('[data-row-report]')).toHaveCount(0);
     await expect(row(page, id).locator('[data-row-status], [data-row-note]')).toHaveCount(0);
     await expect(row(page, id).locator('[data-future-label], [data-overrun], [data-ahead]')).toHaveCount(0);
@@ -34,7 +34,12 @@ async function says(page: Page, scene: Times, over: boolean) {
   // Even two hours after its last output, a running row keeps its time without an output-age note.
   await expect(row(page, scene.working).locator('[data-row-note]')).toHaveCount(0);
   await expect(page.locator('[data-inbox-task-list]')).not.toContainText(/No output|出力なし/);
-  await expect(row(page, scene.working).locator(over ? '[data-overrun]' : '[data-future-label]')).toHaveCount(1);
+  await expect(working.locator('[data-row-report]')).toHaveAttribute('data-row-report', over ? 'over' : 'estimate');
+
+  await page.locator('[data-inbox-open-other]').click();
+  const idle = section(page, 'awaited').locator(`[data-row="${scene.idle}"]`);
+  await expect(idle).toBeVisible();
+  await expect(idle.locator('[data-row-report], [data-future-label], [data-overrun], [data-ahead]')).toHaveCount(0);
 }
 
 for (const width of [1440]) times(`at ${width}px an Awaiting review row says no expected report and no run state; a task at work keeps both`, async ({ page, runtime, scene }) => {

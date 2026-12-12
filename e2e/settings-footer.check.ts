@@ -8,13 +8,14 @@ test.use({ isolated: true });
 
 async function openAdvancedOptions(page: Page) {
   await page.keyboard.press('Control+,');
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await settings.getByRole('tab', { name: 'General', exact: true }).click();
   await page.locator('#server-advanced > summary').click();
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();
 }
 
 /** The save row of the tab shown (here General's Advanced options): what is saved, and its two buttons. */
-const foot = (page: Page) => page.locator('[data-settings-foot]:visible');
+const foot = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true }).locator('[data-settings-foot]:visible');
 
 test("the settings' foot says what is saved, and its buttons do what they say: discard, save, and a refused save", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -74,6 +75,8 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(save).toBeDisabled();
   // The save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('#server-advanced > summary').click();
+  await expect(attachment).toHaveValue('60');
   await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
   // Up/Down moves focus in the desktop sidebar. Enter selects the focused tab.

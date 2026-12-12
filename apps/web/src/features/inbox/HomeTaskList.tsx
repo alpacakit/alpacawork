@@ -13,12 +13,13 @@ import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navi
 import { MadeByMark } from "@/features/tree/MadeByMark";
 import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
-import { RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
+import { ReportTime, RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useDayWords, type Day } from "@/features/tree/section-fold";
 import { SentArc } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
+import { useListMotion } from "@/lib/motion";
 import { SPEED_LANE } from "@/state/screen-settings";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
@@ -87,6 +88,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, earlierDays]);
   useListNavigationSource(navigation);
+  useListMotion(scrollRoot, [navigation]);
 
   const otherCount =
     home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
@@ -166,7 +168,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
 
   return (
     <div ref={containerRef} data-inbox-task-list="inbox" className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollRoot} data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto">
         {/* In progress: one heading whether folded or opened, so the list keeps its place when it opens. */}
         <section data-inbox-section="doing">
           <InboxSectionHeading
@@ -381,6 +383,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
   return (
     <li
       {...rowProps}
+      data-motion-key={task.id}
       data-picked={selected || undefined}
       className="relative flex items-stretch"
     >
@@ -421,6 +424,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
         </div>
         {timeApart && (
           <>
+            <ReportTime task={task} className="self-center pr-2 text-xs" />
             <SpeedLane width={speedLaneWidth} className={cn("items-center", compactSpeed && "pr-(--inbox-sp-3)")}>
               <RowTokenSpeed task={task} compact={compactSpeed} />
             </SpeedLane>

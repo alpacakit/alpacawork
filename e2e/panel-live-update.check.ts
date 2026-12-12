@@ -58,21 +58,23 @@ test('a failed History requalification offers recovery instead of an empty body'
 test.describe('computer', () => {
   test.use({ viewport: { width: 1440, height: 1000 }, isMobile: false, hasTouch: false });
 
-  test('a finished task read again keeps the docked reader its width and its tree beside it', async ({ page, runtime }) => {
+  test('a finished task read again keeps History its width and its tree beside it', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1&task=T1141');
-    const reader = page.locator('aside[data-reader-mode]:visible');
+    const reader = page.locator('aside[data-reader-mode=embedded]');
     await expect(reader.locator('[data-reader-task-id]')).toHaveText('T1141');
-    await reader.locator('[data-family-entry]').click();
-    await expect(page.locator('[data-family-surface="beside"]')).toBeVisible();
-    await settleMotion(page);
+    const tree = page.locator('[data-inbox-right-panel] [data-inbox-widget="family"]');
+    await expect(tree).toBeVisible();
+    await settleMotion(page, reader, true);
     const width = Math.round(await reader.evaluate(aside => aside.getBoundingClientRect().width));
     // Every frame from here on: the reader's width and where its tree stands.
     await page.evaluate(() => {
       const seen = new Set<string>();
       (window as Window & { seen?: Set<string> }).seen = seen;
       const frame = () => {
-        const aside = document.querySelector('aside[data-reader-mode]');
-        seen.add(`${Math.round(aside?.getBoundingClientRect().width ?? 0)} ${document.querySelector('[data-family-surface]')?.getAttribute('data-family-surface') ?? 'none'}`);
+        const aside = document.querySelector('aside[data-reader-mode=embedded]');
+        const tree = document.querySelector('[data-inbox-right-panel] [data-inbox-widget="family"]');
+        const beside = !!(aside && tree && tree.getBoundingClientRect().left >= aside.getBoundingClientRect().right);
+        seen.add(`${Math.round(aside?.getBoundingClientRect().width ?? 0)} ${beside}`);
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -86,6 +88,6 @@ test.describe('computer', () => {
     expect(changed.ok(), await changed.text()).toBe(true);
     await expect(reader.locator('[data-head-title] h2')).toHaveText('Read again');
     await expect(reader.locator('[data-reading-line]')).toHaveCount(0);
-    expect(await page.evaluate(() => [...(window as Window & { seen?: Set<string> }).seen!])).toEqual([`${width} beside`]);
+    expect(await page.evaluate(() => [...(window as Window & { seen?: Set<string> }).seen!])).toEqual([`${width} true`]);
   });
 });

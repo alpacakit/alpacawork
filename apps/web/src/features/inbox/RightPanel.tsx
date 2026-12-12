@@ -977,6 +977,7 @@ function CheckRow({
       <button
         type="button"
         data-inbox-scan-row
+        data-inbox-check-id={item.id}
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
