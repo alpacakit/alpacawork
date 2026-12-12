@@ -82,6 +82,9 @@ export type MigrationJournal = {
   targetServiceDefinition?: ServiceDefinition | null;
   serviceName: string | null;
   serviceWasRunning: boolean;
+  /** Entries planned to be moved by rename, recorded before any renameSync so rollback restores them even after a crash. */
+  plannedMoveRootEntries?: string[];
+  plannedMoveDataEntries?: string[];
   movedRootEntries: string[];
   movedDataEntries: string[];
   placedPriorDocs: string[];
@@ -163,12 +166,6 @@ export type DanglingRunReference = {
   samples: Array<{ rowId: string; rawValue: string }>;
 };
 
-export type DroppedColumnEntry = {
-  table: string;
-  column: string;
-  reason: string;
-};
-
 export type TransformSummary = {
   deliverablesCreated: number;
   versionsCreated: number;
@@ -180,7 +177,6 @@ export type TransformSummary = {
   checklistEventsUpdated: number;
   runIdColumnsConverted: Partial<Record<RunIdIntegerColumn, number>>;
   schemaChanges: SchemaFieldChange[];
-  droppedColumns: DroppedColumnEntry[];
   deliverableMappings: DeliverableMapping[];
 };
 
@@ -229,7 +225,6 @@ export const emptyTransformSummary = (): TransformSummary => ({
   checklistEventsUpdated: 0,
   runIdColumnsConverted: {},
   schemaChanges: [],
-  droppedColumns: [],
   deliverableMappings: [],
 });
 

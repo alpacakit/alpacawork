@@ -22,6 +22,7 @@ import {
   assertNoMovedEntriesIn,
   classifyWorkspaceEntries,
   copyManifestPath,
+  hasTable,
   listStagedPriorDocTaskIds,
   migrationJournalPath,
   nextWorkspacePath,
@@ -46,8 +47,6 @@ import { verifyStagedCopyAndWriteReport } from './verify.js';
 export type SwitchRuntime = {
   probeServer: (workspace: string) => Promise<{ url: string; generation: string } | null>;
   quiesceServer: (url: string) => Promise<void>;
-  /** Resume admission on a quiesced server when rolling back before stopping or swapping. */
-  resumeServer?: (url: string) => Promise<void>;
   stopOldServer: (journal: MigrationJournal) => Promise<void>;
   startOldServer: (journal: MigrationJournal) => Promise<void>;
   startNewServer: (journal: MigrationJournal) => Promise<void>;
@@ -74,8 +73,7 @@ function countUnfinishedRuns(workspace: string): number {
   if (!existsSync(dbPath)) return 0;
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 2_000 });
   try {
-    const hasRuns = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='runs'").get();
-    if (!hasRuns) return 0;
+    if (!hasTable(db, 'runs')) return 0;
     const placeholders = RUN_ENDED_STATES.map(() => '?').join(',');
     const row = db.prepare(`SELECT count(*) AS n FROM runs WHERE state IS NULL OR state NOT IN (${placeholders})`).get(...RUN_ENDED_STATES);
     return Number(row?.n ?? 0);
@@ -162,6 +160,7 @@ export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): Swit
       throw new Problem(
         PROBLEM_CODE.conflict,
         `Server for ${journal.workspace} is still running and not managed by a registered service. Stop it manually, then run \`${retryHint}\`.`,
+        { unmanagedRunningServer: true },
       );
     }
     if (existsSync(join(journal.workspace, '.alpacawork', 'alpacawork.sqlite'))) {
@@ -189,16 +188,8 @@ export function defaultSwitchRuntime(env: NodeJS.ProcessEnv = process.env): Swit
         throw new Problem(PROBLEM_CODE.unavailable, `Failed to quiesce running server (${response.status})`);
       }
     },
-    resumeServer: async (url: string) => {
-      try {
-        await fetch(new URL('/api/runtime/resume', url), {
-          method: 'POST',
-          signal: AbortSignal.timeout(10_000),
-        });
-      } catch { /* older 0.1.x servers have no resume endpoint; best-effort */ }
-    },
-    stopOldServer: stopService('alpacawork migrate switch --resume'),
-    stopNewServer: stopService('alpacawork migrate back'),
+    stopOldServer: stopService('npx alpacawork@0.2.0 migrate switch --resume'),
+    stopNewServer: stopService('npx alpacawork@0.2.0 migrate back'),
     startOldServer: startService,
     startNewServer: startService,
     updateServiceDefinition: async (next, previous) => {
@@ -234,53 +225,55 @@ function isManagedReleasePath(releasesDir: string | null, releasePath: string | 
   return dirname(resolve(releasePath)) === resolve(releasesDir) && existsSync(releasePath);
 }
 
+export type RollbackSwitchResult = {
+  journal: MigrationJournal;
+  restartRequired: boolean;
+  restartNotice?: string;
+};
+
 /**
  * Single authoritative rollback Owner shared by:
  * - automatic rollback on mid-switch failure
  * - `alpacawork migrate switch --rollback`
  * - `alpacawork migrate back`
+ *
+ * Uses one path regardless of phase: stops whichever server needs stopping (including a quiesced
+ * 0.1.15 server, which has no resume endpoint and must be restarted to accept writes again),
+ * restores release links / directories / installation record / OS service definition if changed,
+ * and restarts the 0.1.x server when managed (or explicitly instructs manual restart otherwise).
  */
 export async function rollbackSwitch(
   journal: MigrationJournal,
   runtime: SwitchRuntime,
   say: (line: string) => void = () => {},
-): Promise<MigrationJournal> {
+): Promise<RollbackSwitchResult> {
   say(`Rolling back migration ${journal.migrationId} from phase "${journal.phase}"...`);
   const workspace = resolve(journal.workspace);
   const nextWorkspace = resolve(journal.nextWorkspace);
   const oldWorkspace = resolve(journal.oldWorkspace);
   const journalFile = migrationJournalPath(workspace);
+  let restartRequired = false;
 
-  // If nothing was stopped or moved yet (`copied` / `paused` and no `oldWorkspace`), never stop
-  // an unmanaged server — simply resume admission if possible and clear the journal phase.
-  const nothingMovedOrStopped = (journal.phase === 'copied' || journal.phase === 'paused') && !existsSync(oldWorkspace);
-  if (nothingMovedOrStopped) {
-    const live = await runtime.probeServer(workspace);
-    if (live && runtime.resumeServer) {
-      say(`Resuming admission on running server at ${live.url}...`);
-      await runtime.resumeServer(live.url);
-    }
-    removeVerifyMarker(workspace);
-    const rolledBack: MigrationJournal = {
-      ...journal,
-      phase: 'rolled_back',
-      rolledBackAt: new Date().toISOString(),
-      movedRootEntries: [],
-      movedDataEntries: [],
-      placedPriorDocs: [],
-      lastError: undefined,
-    };
-    writeMigrationJournal(journalFile, rolledBack);
-    say('Rollback complete. Original 0.1.x workspace was untouched.');
-    return rolledBack;
-  }
-
-  // Only stop the new server when we may have swapped or started it.
+  // 1. Stop the active server so files can be restored or a quiesced 0.1.15 server can be restarted cleanly.
   if (journal.phase === 'swapped' || journal.phase === 'verifying' || existsSync(oldWorkspace)) {
     await runtime.stopNewServer(journal);
+  } else if (journal.phase === 'paused') {
+    const live = await runtime.probeServer(workspace);
+    if (live) {
+      try {
+        await runtime.stopOldServer(journal);
+      } catch (error) {
+        const detail = error instanceof Problem ? (error.detail as { unmanagedRunningServer?: boolean } | undefined) : undefined;
+        if (detail?.unmanagedRunningServer) {
+          restartRequired = true;
+        } else {
+          throw error;
+        }
+      }
+    }
   }
 
-  // Restore managed release pointers (`current` and `previous`) if we switched them.
+  // 2. Restore managed release pointers (`current` and `previous`) if we switched them.
   if (isManagedReleasePath(journal.releasesDir, journal.previousRelease)) {
     const unlock = holdReleases(journal.releasesDir!);
     try {
@@ -293,15 +286,16 @@ export async function rollbackSwitch(
     }
   }
 
-  // Reverse the directory swap if oldWorkspace exists.
-  // Always select entries to move back using the single `classifyWorkspaceEntries` rule rather
-  // than trusting `journal.moved*Entries`, so a crash right after renameSync never loses moved data.
+  // 3. Reverse the directory swap if oldWorkspace exists.
+  // Restore ONLY entries from the move list recorded BEFORE renameSync (plannedMove*Entries),
+  // falling back to moved*Entries if absent, so a crash mid-swap never loses moved data and
+  // brand-new 0.2.0-only files are never moved back into 0.1.x.
   if (existsSync(oldWorkspace)) {
     const oldDataDir = join(oldWorkspace, '.alpacawork');
     mkdirSync(oldDataDir, { recursive: true });
     if (existsSync(workspace)) {
-      const currentEntries = classifyWorkspaceEntries(workspace);
-      for (const name of [...currentEntries.data.moved].reverse()) {
+      const dataToRestore = journal.plannedMoveDataEntries ?? journal.movedDataEntries;
+      for (const name of [...dataToRestore].reverse()) {
         const from = join(workspace, '.alpacawork', name);
         const to = join(oldDataDir, name);
         if (existsSync(from) && !existsSync(to)) {
@@ -311,7 +305,8 @@ export async function rollbackSwitch(
       journal.movedDataEntries = [];
       writeMigrationJournal(journalFile, journal);
 
-      for (const name of [...currentEntries.root.moved].reverse()) {
+      const rootToRestore = journal.plannedMoveRootEntries ?? journal.movedRootEntries;
+      for (const name of [...rootToRestore].reverse()) {
         const from = join(workspace, name);
         const to = join(oldWorkspace, name);
         if (existsSync(from) && !existsSync(to)) {
@@ -333,7 +328,7 @@ export async function rollbackSwitch(
     removeVerifyMarker(workspace);
   }
 
-  // Restore installation record and OS service definition back to the prior 0.1.x values.
+  // 4. Restore installation record and OS service definition back to the prior 0.1.x values.
   if (journal.previousInstallation && journal.installationRecordPath) {
     say('Restoring installation record to prior 0.1.x values...');
     await saveInstallationRecord(journal.installationRecordPath, journal.previousInstallation, {
@@ -345,22 +340,37 @@ export async function rollbackSwitch(
     await runtime.restoreServiceDefinition(journal.previousServiceDefinition, journal.targetServiceDefinition ?? null);
   }
 
-  if (journal.serviceWasRunning) {
+  // 5. Restart the 0.1.x server when it was running before switch (restarting clears quiesce on 0.1.15).
+  if (!restartRequired && journal.serviceWasRunning) {
     await runtime.startOldServer(journal);
+    if (!journal.previousServiceDefinition && !journal.serviceName && !(await runtime.probeServer(workspace))) {
+      restartRequired = true;
+    }
   }
 
   const rolledBack: MigrationJournal = {
     ...journal,
     phase: 'rolled_back',
     rolledBackAt: new Date().toISOString(),
+    plannedMoveRootEntries: undefined,
+    plannedMoveDataEntries: undefined,
     movedRootEntries: [],
     movedDataEntries: [],
     placedPriorDocs: [],
     lastError: undefined,
   };
   writeMigrationJournal(journalFile, rolledBack);
+
+  if (restartRequired) {
+    const restartNotice = journal.phase === 'paused'
+      ? 'Rollback complete, but the 0.1.x server is not managed by a registered service and remains paused (refusing writes). Stop the running 0.1.x server process and restart it manually (e.g., `alpacawork start`).'
+      : 'Rollback complete. Restart the 0.1.x server manually to resume normal operation (e.g., `alpacawork start`).';
+    say(restartNotice);
+    return { journal: rolledBack, restartRequired: true, restartNotice };
+  }
+
   say('Rollback complete. Original 0.1.x workspace is restored.');
-  return rolledBack;
+  return { journal: rolledBack, restartRequired: false };
 }
 
 export type MigrateSwitchResult =
@@ -375,6 +385,8 @@ export type MigrateSwitchResult =
       rolledBack: true;
       workspace: string;
       journal: MigrationJournal;
+      restartRequired: boolean;
+      restartNotice?: string;
     }
   | {
       switched: true;
@@ -422,8 +434,15 @@ export async function runMigrateSwitch(options: {
           : `No in-progress migration journal found at ${journalFile}`,
       );
     }
-    const rolledBack = await rollbackSwitch(existing, runtime, say);
-    return { switched: false, rolledBack: true, workspace, journal: rolledBack };
+    const rolled = await rollbackSwitch(existing, runtime, say);
+    return {
+      switched: false,
+      rolledBack: true,
+      workspace,
+      journal: rolled.journal,
+      restartRequired: rolled.restartRequired,
+      restartNotice: rolled.restartNotice,
+    };
   }
 
   let journal: MigrationJournal;
@@ -433,7 +452,7 @@ export async function runMigrateSwitch(options: {
     if (!options.resume) {
       throw new Problem(
         PROBLEM_CODE.conflict,
-        `A previous migrate switch stopped at phase "${existing.phase}" (${existing.lastError ?? 'interrupted'}). Run \`alpacawork migrate switch --resume\` to continue or \`alpacawork migrate switch --rollback\` to restore 0.1.x.`,
+        `A previous migrate switch stopped at phase "${existing.phase}" (${existing.lastError ?? 'interrupted'}). Run \`npx alpacawork@0.2.0 migrate switch --resume\` to continue or \`npx alpacawork@0.2.0 migrate switch --rollback\` to restore 0.1.x.`,
         { phase: existing.phase, journalPath: journalFile },
       );
     }
@@ -442,7 +461,7 @@ export async function runMigrateSwitch(options: {
   } else if (existing?.phase === 'verifying') {
     throw new Problem(
       PROBLEM_CODE.conflict,
-      'Workspace is already in migration verification mode. Run `alpacawork migrate open` to start normal operation or `alpacawork migrate back` to restore 0.1.x.',
+      'Workspace is already in migration verification mode. Run `npx alpacawork@0.2.0 migrate open` to start normal operation or `npx alpacawork@0.2.0 migrate back` to restore 0.1.x.',
     );
   } else {
     if (options.resume) {
@@ -632,9 +651,17 @@ export async function runMigrateSwitch(options: {
       await runtime.afterPhase?.('delta_copied', journal);
     }
 
-    // Phase 4: swapped — atomic directory swap + move non-recreated entries + release links + installation record & service definition
+    // Phase 4: swapped — record move plan before any rename, swap directories, move entries, update release links, installation record & service definition
     if (needsPhase('swapped')) {
       say('Swapping workspace directories into verification mode...');
+      if (!journal.plannedMoveRootEntries || !journal.plannedMoveDataEntries) {
+        const sourceForPlan = existsSync(oldWorkspace) ? oldWorkspace : workspace;
+        const planned = classifyWorkspaceEntries(sourceForPlan);
+        journal.plannedMoveRootEntries = [...planned.root.moved];
+        journal.plannedMoveDataEntries = [...planned.data.moved];
+        writeMigrationJournal(journalFile, journal);
+      }
+
       if (existsSync(nextWorkspace) && !existsSync(oldWorkspace)) {
         writeVerifyMarker(nextWorkspace, {
           version: 1,
@@ -650,9 +677,8 @@ export async function runMigrateSwitch(options: {
         renameSync(nextWorkspace, workspace);
       }
 
-      // Move all non-recreated root and .alpacawork entries from oldWorkspace into workspace.
-      const entries = classifyWorkspaceEntries(oldWorkspace);
-      for (const name of entries.root.moved) {
+      // Move all pre-recorded non-recreated root and .alpacawork entries from oldWorkspace into workspace.
+      for (const name of journal.plannedMoveRootEntries) {
         const from = join(oldWorkspace, name);
         const to = join(workspace, name);
         if (existsSync(from) && !existsSync(to)) {
@@ -665,7 +691,7 @@ export async function runMigrateSwitch(options: {
       }
       const targetDataDir = join(workspace, '.alpacawork');
       mkdirSync(targetDataDir, { recursive: true });
-      for (const name of entries.data.moved) {
+      for (const name of journal.plannedMoveDataEntries) {
         const from = join(oldWorkspace, '.alpacawork', name);
         const to = join(targetDataDir, name);
         if (existsSync(from) && !existsSync(to)) {
@@ -733,7 +759,7 @@ export async function runMigrateSwitch(options: {
         writeMigrationJournal(journalFile, journal);
         throw new Problem(
           PROBLEM_CODE.unavailable,
-          `Migration switch failed at phase "${journal.phase}" (${message}) and automatic rollback also failed (${rbMessage}). Inspect ${journalFile} and run \`alpacawork migrate switch --rollback\` or \`--resume\`.`,
+          `Migration switch failed at phase "${journal.phase}" (${message}) and automatic rollback also failed (${rbMessage}). Inspect ${journalFile} and run \`npx alpacawork@0.2.0 migrate switch --rollback\` or \`--resume\`.`,
           { phase: journal.phase, journalPath: journalFile },
           { cause: error },
         );

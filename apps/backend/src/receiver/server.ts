@@ -645,7 +645,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         !automationProgramCommands.some(id => id === command?.id))
       throw new Problem(PROBLEM_CODE.forbidden, 'This operation is outside the automation program grant');
     const isMigrationOpen = c.req.method === 'POST' && url.pathname === '/api/migration/open';
-    const isRuntimeControl = url.pathname === '/api/runtime/quiesce' || url.pathname === '/api/runtime/resume';
+    const isRuntimeControl = url.pathname === '/api/runtime/quiesce';
     const isReadOnlyMethod = ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
     if (migrationVerifying && !isReadOnlyMethod && !isRuntimeControl && !isMigrationOpen) {
       throw new Problem(PROBLEM_CODE.conflict, 'Workspace is in migration verification mode; writes are disabled until opened', undefined,
@@ -672,7 +672,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       }
       assertRestoredMutation(root, sentRestoreId, operationId, operationRecorded);
     }
-    if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/resume','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
+    if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
       throw new Problem(PROBLEM_CODE.unavailable,'Release maintenance is incomplete',undefined,{reason:{kind:'release_maintenance_incomplete'}});
     // A command's caller is resolved before it runs: a refused claim reads and writes nothing, and a coordinator Run's
     // session is imported before its write begins (resolveCaller). The screen's routes ask when they need.
@@ -1031,10 +1031,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
   api.post('/api/runtime/quiesce', async c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(await lifecycle.quiesce(), 200, jsonHeaders);
-  });
-  api.post('/api/runtime/resume', c => {
-    authorizeRead(callerOf(c.req.raw), RUNTIME);
-    return c.json(lifecycle.resume(), 200, jsonHeaders);
   });
   api.get('/api/runtime/preflight', c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);

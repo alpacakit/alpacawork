@@ -12,7 +12,7 @@ import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { readTableCounts } from './copy.js';
 import { runMigratePlan, type LegacyFieldFinding } from './plan.js';
 import { readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
-import { copyManifestPath, migrationReportPath, nextWorkspacePath, priorValuesStagingDir, sha256FileStream } from './state.js';
+import { copyManifestPath, hasTable, migrationReportPath, nextWorkspacePath, priorValuesStagingDir, sha256FileStream } from './state.js';
 import { v020DataTransform } from './transform-v020.js';
 import { PARITY_TABLES, RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
 
@@ -58,8 +58,7 @@ export function verifyBlobs(nextWorkspace: string, targetDbPath?: string): { che
   if (targetDbPath && existsSync(targetDbPath)) {
     const db = new DatabaseSync(targetDbPath, { readOnly: true, timeout: 2_000 });
     try {
-      const hasBlobs = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='blobs'").get();
-      if (hasBlobs) {
+      if (hasTable(db, 'blobs')) {
         for (const row of db.prepare('SELECT digest, bytes FROM blobs').all()) {
           const digest = String(row.digest);
           const expectedBytes = Number(row.bytes);
@@ -104,7 +103,7 @@ export function verifyBlobs(nextWorkspace: string, targetDbPath?: string): { che
 
 function readSampleTasksFromDb(db: DatabaseSync, limit: number): number {
   let sampled = 0;
-  const hasDeliverables = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='deliverables'").get();
+  const hasDeliverables = hasTable(db, 'deliverables');
   const rows = db.prepare('SELECT id, external_id, title, kind, state FROM tasks ORDER BY number LIMIT ?').all(limit);
   for (const row of rows) {
     const id = String(row.id);
@@ -326,24 +325,12 @@ export async function verifyStagedCopyAndWriteReport(options: {
     `- Prior-value documents staged: ${manifest.transformSummary.priorValueFiles.length}`,
     `- Checklist events updated: ${manifest.transformSummary.checklistEventsUpdated}`,
     `- Run ID integer columns converted: ${RUN_ID_INTEGER_COLUMNS.map(col => `${col}=${manifest.transformSummary.runIdColumnsConverted?.[col] ?? 0}`).join(', ')}`,
-    `- Intentionally dropped columns: ${(manifest.transformSummary.droppedColumns ?? []).length}`,
     `- Unconverted rows: ${manifest.transformSummary.unconvertedRows.length}`,
     `- Already-missing source links: ${manifest.transformSummary.missingSourceFiles.length}`,
     `- Failed copies: ${manifest.transformSummary.failedCopies.length}`,
   ];
 
   const escCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-  const droppedColumns = manifest.transformSummary.droppedColumns ?? [];
-  if (droppedColumns.length) {
-    reportLines.push(
-      '',
-      '### Intentionally Dropped Columns',
-      '',
-      '| Table | Column | Reason |',
-      '|---|---|---|',
-      ...droppedColumns.map(c => `| ${escCell(c.table)} | ${escCell(c.column)} | ${escCell(c.reason)} |`),
-    );
-  }
   const mappings = manifest.transformSummary.deliverableMappings ?? [];
   if (mappings.length) {
     reportLines.push(

@@ -16,6 +16,7 @@ import { currentCliVersion, resolveMigrationTarget } from './resolve.js';
 import {
   assertNoMovedEntriesIn,
   copyManifestPath,
+  hasTable,
   nextWorkspacePath,
   priorValuesStagingDir,
   readMigrationJournal,
@@ -48,8 +49,7 @@ export function readTableCounts(dbPath: string): Record<string, number> {
   try {
     const counts: Record<string, number> = {};
     for (const table of CORE_COUNT_TABLES) {
-      const exists = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table);
-      counts[table] = exists ? Number(db.prepare(`SELECT count(*) AS n FROM "${table}"`).get()!.n) : 0;
+      counts[table] = hasTable(db, table) ? Number(db.prepare(`SELECT count(*) AS n FROM "${table}"`).get()!.n) : 0;
     }
     return counts;
   } finally {

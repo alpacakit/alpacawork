@@ -32,10 +32,4 @@ export class ServeLifecycle {
     })().catch(error => { this.draining = undefined; throw error; });
     return this.draining;
   }
-  resume() {
-    if (this.state === 'accepting') return { workspace: this.workspace, generation: this.generation, state: 'accepting' as const };
-    this.draining = undefined;
-    this.state = 'accepting';
-    return { workspace: this.workspace, generation: this.generation, state: 'accepting' as const };
-  }
 }

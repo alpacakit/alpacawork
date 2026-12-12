@@ -62,7 +62,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | `self` | owner or member | `task checklist ok C3` after checking the real thing. |
 
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
-- On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked with `--saw <D ID>@<version>` and any targeted check evidence (such as a cropped screenshot) with `--evidence <path>=<label>[@<D ID>@<version>#<part>:x,y,w,h][><D ID>]` when applicable (see `-h`). When adding a deliverable version that fixes an NG, cite the item or NG event number with `deliverable add <D ID> --addresses <C ID|event>`.
+- On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked (`--saw`) and any targeted check evidence such as a cropped screenshot (`--evidence`) when applicable. When adding a deliverable version that fixes an NG, cite the item or NG event with `--addresses` on `deliverable add` (formats in `-h`).
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
 
 ## After a send-back or a fault the user found

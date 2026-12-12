@@ -12,6 +12,7 @@ import { serviceDefinition } from '../installation/setup.js';
 import { InstallationStore, installationPath, installationVersion, type Installation } from '../installation/store.js';
 import { linkTarget, releasePath } from '../release/layout.js';
 import { selectWorkspace } from '../workspace.js';
+import { hasTable } from './state.js';
 import type { InstallationTransition } from './types.js';
 
 export type ResolvedMigrationTarget = {
@@ -97,8 +98,7 @@ export function readWorkspaceIdentityRows(dbPath: string): Record<string, unknow
   if (!existsSync(dbPath)) return [];
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 2_000 });
   try {
-    const exists = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workspace_identity'").get();
-    if (!exists) return [];
+    if (!hasTable(db, 'workspace_identity')) return [];
     return db.prepare('SELECT * FROM workspace_identity').all() as Record<string, unknown>[];
   } finally {
     db.close();

@@ -17,7 +17,7 @@ import { InstallationStore, installationPath, installationVersion, workspaceIden
 import { formatMigratePlan, runMigratePlan } from '@alpacawork/backend/test-dist/migration/plan.js';
 import { runMigrateCopy } from '@alpacawork/backend/test-dist/migration/copy.js';
 import { runMigrateVerify } from '@alpacawork/backend/test-dist/migration/verify.js';
-import { runMigrateSwitch, type MigrateSwitchResult, type SwitchRuntime } from '@alpacawork/backend/test-dist/migration/switch.js';
+import { defaultSwitchRuntime, runMigrateSwitch, type MigrateSwitchResult, type SwitchRuntime } from '@alpacawork/backend/test-dist/migration/switch.js';
 import { runMigrateOpen } from '@alpacawork/backend/test-dist/migration/open.js';
 import { runMigrateBack } from '@alpacawork/backend/test-dist/migration/back.js';
 import { runMigrateRemoveOld, type MigrateRemoveOldResult } from '@alpacawork/backend/test-dist/migration/remove-old.js';
@@ -194,7 +194,7 @@ test('migrate plan inspects 0.1.15 schema, legacy artifact/pr usage, prior-doc c
   );
 });
 
-test('migrate switch and back are refused inside an alpacawork Run (ALPACAWORK_RUN or ALPACAWORK_RUN_TOKEN)', async t => {
+test('migrate switch, open, and back are refused inside an alpacawork Run (ALPACAWORK_RUN or ALPACAWORK_RUN_TOKEN)', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aw-migrate-runguard-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const baseEnv = createTempEnv(root);
@@ -207,6 +207,10 @@ test('migrate switch and back are refused inside an alpacawork Run (ALPACAWORK_R
   ]) {
     await assert.rejects(
       runMigrateSwitch({ workspace, env: runEnv, yes: true, runtime: offlineRuntime() }),
+      (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.forbidden,
+    );
+    await assert.rejects(
+      runMigrateOpen({ workspace, env: runEnv }),
       (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.forbidden,
     );
     await assert.rejects(
@@ -329,14 +333,18 @@ test('rollback after mid-swap crash before journal write preserves moved entries
   assert.deepEqual(journal.movedRootEntries, []);
 
   // Simulate mid-swap crash: old workspace renamed aside, next moved into place, tasks/ moved into new workspace,
-  // but journal.movedRootEntries was NOT written yet.
+  // journal has pre-recorded plannedMove*Entries (written before any renameSync), while moved*Entries was not updated yet.
+  // Also create a new v0.2.0-only file inside workspace/.alpacawork/ that is NOT in plannedMoveDataEntries and must stay out of 0.1.x.
   const oldWs = oldWorkspacePath(workspace);
   renameSync(workspace, oldWs);
   renameSync(nextWs, workspace);
   renameSync(join(oldWs, 'tasks'), join(workspace, 'tasks'));
+  writeFileSync(join(workspace, '.alpacawork', 'v020-only.tmp'), 'new-only\n');
   writeMigrationJournal(migrationJournalPath(workspace), {
     ...journal,
     phase: 'swapped',
+    plannedMoveRootEntries: ['tasks', 'config.yaml'],
+    plannedMoveDataEntries: ['runs'],
     movedRootEntries: [],
     movedDataEntries: [],
   });
@@ -345,27 +353,39 @@ test('rollback after mid-swap crash before journal write preserves moved entries
   assert.equal('rolledBack' in rolled && rolled.rolledBack, true);
   assert.equal(readFileSync(join(workspace, 'tasks', 'T1', 'note.txt'), 'utf8'), 'task-note-v1\n');
   assert.equal(existsSync(join(nextWs, 'tasks')), false);
+  assert.equal(existsSync(join(workspace, '.alpacawork', 'v020-only.tmp')), false,
+    'v0.2.0-only entry not in plannedMoveDataEntries must not be moved into restored 0.1.x workspace');
+  assert.equal(existsSync(join(nextWs, '.alpacawork', 'v020-only.tmp')), true);
 
-  // Rolling back from `paused` with an unmanaged running server resumes admission without failing on stop.
-  let resumedUrl: string | null = null;
-  let stopCalled = false;
+  // Rolling back from `paused` with an unmanaged running server uses the single rollback path,
+  // reports restartRequired + restart command clearly, and never claims the server was untouched.
+  let stopOldCalled = false;
+  const messages: string[] = [];
   writeMigrationJournal(migrationJournalPath(workspace), {
     ...journal,
     phase: 'paused',
+    serviceWasRunning: true,
   });
   const pausedRollback = await runMigrateSwitch({
     workspace,
     env,
     rollback: true,
+    say: msg => { messages.push(msg); },
     runtime: offlineRuntime({
       probeServer: async () => ({ url: 'http://127.0.0.1:19999', generation: 'g1' }),
-      resumeServer: async url => { resumedUrl = url; },
-      stopNewServer: async () => { stopCalled = true; throw new Error('must not stop unmanaged server during paused rollback'); },
+      stopOldServer: async () => {
+        stopOldCalled = true;
+        throw new Problem(PROBLEM_CODE.conflict, 'unmanaged running server', { unmanagedRunningServer: true });
+      },
     }),
   });
   assert.equal('rolledBack' in pausedRollback && pausedRollback.rolledBack, true);
-  assert.equal(resumedUrl, 'http://127.0.0.1:19999');
-  assert.equal(stopCalled, false);
+  assert.equal(stopOldCalled, true);
+  if ('rolledBack' in pausedRollback) {
+    assert.equal(pausedRollback.restartRequired, true);
+    assert.match(pausedRollback.restartNotice ?? '', /alpacawork start/i);
+  }
+  assert.equal(messages.some(m => /untouched/i.test(m)), false, 'rollback must not claim a paused unmanaged server is untouched');
 });
 
 test('migrate back is allowed only during verification mode, and remove-old is allowed only after open', async t => {
@@ -676,6 +696,111 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   }
 });
 
+test('rolling back from paused restarts real 0.1.15 server (739e95d12) so writes succeed again', async t => {
+  const backend0115 = process.env.ALPACAWORK_MIGRATE_TEST_0115_BACKEND;
+  if (!backend0115) {
+    t.skip('set ALPACAWORK_MIGRATE_TEST_0115_BACKEND to exercise real 0.1.15 server rollback');
+    return;
+  }
+  assert.equal(existsSync(backend0115), true, `missing 0.1.15 backend at ${backend0115}`);
+
+  const root = mkdtempSync(join(tmpdir(), 'aw-migrate-paused-0115-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = createTempEnv(root);
+  const workspace = await createSyntheticWorkspace(root);
+
+  let currentChild: ReturnType<typeof spawn> | null = null;
+  const stopChild = async () => {
+    const child = currentChild;
+    currentChild = null;
+    if (!child || child.exitCode !== null) return;
+    child.kill('SIGTERM');
+    await new Promise<void>(resolveExit => {
+      if (child.exitCode !== null) return resolveExit();
+      const timer = setTimeout(() => { child.kill('SIGKILL'); resolveExit(); }, 5_000);
+      child.once('exit', () => { clearTimeout(timer); resolveExit(); });
+    });
+  };
+  const start0115 = async (): Promise<string> => {
+    await stopChild();
+    const connectionFile = join(workspace, '.alpacawork', 'connection.json');
+    rmSync(connectionFile, { force: true });
+    const child = spawn(process.execPath, [backend0115, '--workspace', workspace, 'workspace', 'serve', '--port', '0'], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    currentChild = child;
+    let stderr = '';
+    child.stderr?.on('data', chunk => { stderr += String(chunk); });
+    const deadline = performance.now() + 20_000;
+    while (performance.now() < deadline) {
+      if (child.exitCode !== null) {
+        throw new Error(`0.1.15 server exited early (${child.exitCode}): ${stderr}`);
+      }
+      if (existsSync(connectionFile)) {
+        try {
+          const parsed = JSON.parse(readFileSync(connectionFile, 'utf8')) as { url?: string };
+          if (parsed.url) {
+            const res = await fetch(new URL('/api/runtime/readiness', parsed.url), { signal: AbortSignal.timeout(2_000) });
+            if (res.ok) return parsed.url;
+          }
+        } catch { /* wait until listening */ }
+      }
+      await new Promise(r => setTimeout(r, 150));
+    }
+    throw new Error(`0.1.15 server did not become ready within 20s: ${stderr}`);
+  };
+
+  t.after(async () => { await stopChild(); });
+
+  const initialUrl = await start0115();
+  await runMigrateCopy({ workspace, env });
+
+  const realDefault = defaultSwitchRuntime(env);
+  let pausedWriteStatus = 0;
+  let stopOldCount = 0;
+  let startOldCount = 0;
+  await assert.rejects(
+    switchWithConfirm({
+      workspace,
+      env,
+      runtime: offlineRuntime({
+        probeServer: realDefault.probeServer,
+        quiesceServer: realDefault.quiesceServer,
+        stopOldServer: async () => { stopOldCount++; await stopChild(); },
+        startOldServer: async () => { startOldCount++; await start0115(); },
+        afterPhase: async phase => {
+          if (phase === 'paused') {
+            // Confirm real 0.1.15 refuses writes while quiesced/paused.
+            const blocked = await fetch(new URL('/api/commands/task/new', initialUrl), {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
+              body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Blocked while paused' }),
+            });
+            pausedWriteStatus = blocked.status;
+            throw new Error('simulated failure after paused');
+          }
+        },
+      }),
+    }),
+    /simulated failure after paused/,
+  );
+
+  assert.equal(pausedWriteStatus, 503, 'real 0.1.15 server must reject writes while quiesced');
+  assert.equal(stopOldCount, 1, 'auto-rollback from paused must stop the quiesced 0.1.15 server');
+  assert.equal(startOldCount, 1, 'auto-rollback from paused must restart the 0.1.15 server');
+  assert.equal(readMigrationJournal(workspace)?.phase, 'rolled_back');
+
+  // After rollback restarts real 0.1.15, writes must succeed again.
+  const restartedConn = JSON.parse(readFileSync(join(workspace, '.alpacawork', 'connection.json'), 'utf8')) as { url: string };
+  const writeAfter = await fetch(new URL('/api/commands/task/new', restartedConn.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
+    body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Write after paused rollback' }),
+  });
+  assert.equal(writeAfter.status, 200, await writeAfter.text());
+});
+
 test('backend deploy refuses 0.1.x -> 0.2.0 without modifying the workspace and directs to migrate', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aw-deploy-guard-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -831,6 +956,9 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   const reportBytes = Buffer.from('# Spec Report\nHello v0.2.0\n');
   const reportDigest = createHash('sha256').update(reportBytes).digest('hex');
   writeFileSync(join(taskDir, 'work', 'report.md'), reportBytes);
+  const nestedBytes = Buffer.from('# Nested Spec\nFrom composite field\n');
+  const nestedDigest = createHash('sha256').update(nestedBytes).digest('hex');
+  writeFileSync(join(taskDir, 'work', 'nested.md'), nestedBytes);
 
   // Seed a rich 0.1.15 database exercising every transformation rule.
   const db = new DatabaseSync(dbPath);
@@ -939,9 +1067,13 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'goal', JSON.stringify('Ship v0.2.0'));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
-      .run('task-1', 'bundle_only_legacy', JSON.stringify({ artifact: 'only-legacy.md' }));
+      .run('task-1', 'bundle_only_legacy', JSON.stringify({ artifact: '[Nested Spec](work/nested.md)' }));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
-      .run('task-1', 'bundle_mixed', JSON.stringify({ goal: 'Keep nested goal', artifact: 'strip-me.md' }));
+      .run('task-1', 'bundle_mixed', JSON.stringify({
+        goal: 'Keep nested goal',
+        artifact: 'Plain nested note without link',
+        pr: 'https://github.com/acme/app/pull/101',
+      }));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'artifact', JSON.stringify([
         '[Report](work/report.md) — final spec',
@@ -960,13 +1092,17 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
         'https://github.com/acme/app/pull/99',
       ]));
 
-    // Historical task_value_versions for artifact, pr, and goal.
+    // Historical task_value_versions for artifact, pr, composite fields, and goal.
     db.prepare('INSERT INTO task_value_versions (id, task_id, field_id, replaced_at, value) VALUES (?, ?, ?, ?, ?)')
       .run(1, 'task-1', 'artifact', priorAt, JSON.stringify(['[Old Draft](work/old.md)']));
     db.prepare('INSERT INTO task_value_versions (id, task_id, field_id, replaced_at, value) VALUES (?, ?, ?, ?, ?)')
       .run(2, 'task-1', 'pr', priorAt, JSON.stringify(['https://github.com/acme/app/pull/10']));
     db.prepare('INSERT INTO task_value_versions (id, task_id, field_id, replaced_at, value) VALUES (?, ?, ?, ?, ?)')
       .run(3, 'task-1', 'goal', priorAt, JSON.stringify('Initial goal'));
+    db.prepare('INSERT INTO task_value_versions (id, task_id, field_id, replaced_at, value) VALUES (?, ?, ?, ?, ?)')
+      .run(4, 'task-1', 'bundle_only_legacy', priorAt, JSON.stringify({ artifact: '[Old Composite](work/old-comp.md)' }));
+    db.prepare('INSERT INTO task_value_versions (id, task_id, field_id, replaced_at, value) VALUES (?, ?, ?, ?, ?)')
+      .run(5, 'task-1', 'bundle_mixed', priorAt, JSON.stringify({ goal: 'Old nested goal', artifact: '[Old Mixed](work/old-mixed.md)' }));
     db.exec('PRAGMA foreign_keys = ON');
   } finally {
     db.close();
@@ -977,16 +1113,16 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   assert.equal(copy.manifest.transformId, v020DataTransform.id);
 
   const summary = copy.manifest.transformSummary;
-  // 9 artifact lines + 1 non-duplicate PR line (#99) = 10 deliverables (PR #42 deduplicated).
-  assert.equal(summary.deliverablesCreated, 10);
-  assert.equal(summary.versionsCreated, 10);
-  // 4 convertible artifact parts (file, pr #42, commit, url) + 1 PR part (#99) = 5 parts.
-  assert.equal(summary.partsCreated, 5);
+  // 9 top-level artifact + 1 non-duplicate PR (#99) + 2 nested artifact (bundle_only_legacy, bundle_mixed) + 1 nested PR (#101) = 13 deliverables.
+  assert.equal(summary.deliverablesCreated, 13);
+  assert.equal(summary.versionsCreated, 13);
+  // 4 convertible top-level artifact parts + 1 PR (#99) + 1 nested file part (work/nested.md) + 1 nested PR (#101) = 7 parts.
+  assert.equal(summary.partsCreated, 7);
   assert.equal(summary.checklistEventsUpdated, 1);
   assert.equal(summary.missingSourceFiles.length, 1);
   assert.equal(summary.missingSourceFiles[0]!.path, 'work/missing.png');
-  // 4 task-level unconverted rows + 2 project-level artifact/pr rows preserved in P100/migration/0.1-deliverables.md.
-  assert.equal(summary.unconvertedRows.length, 6);
+  // 4 top-level task unconverted + 1 nested plain text unconverted + 2 project-level artifact/pr rows preserved in P100/migration/0.1-deliverables.md.
+  assert.equal(summary.unconvertedRows.length, 7);
   assert.equal(summary.failedCopies.length, 0);
   assert.deepEqual([...summary.priorValueFiles].sort(), ['P100', taskExt]);
   for (const col of RUN_ID_INTEGER_COLUMNS) {
@@ -999,40 +1135,47 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   assert.match(reportText, /### Deliverable Mappings \(Traceability\)/);
   assert.match(reportText, /deduplicated_pr/);
   assert.match(reportText, /work\/report\.md/);
+  assert.match(reportText, /work\/nested\.md/);
   assert.match(reportText, /tasks\/T101\/migration\/0\.1-deliverables\.md/);
 
   // Inspect transformed staged DB directly.
   const nextDbPath = join(nextWorkspacePath(workspace), '.alpacawork', 'alpacawork.sqlite');
   const nextDb = new DatabaseSync(nextDbPath, { readOnly: true });
   try {
-    // 8 deliverable tables exist & contents match.
+    // 8 deliverable tables exist & contents match (including converted composite/nested values).
     const deliverables = nextDb.prepare('SELECT id, name, note FROM deliverables ORDER BY id').all() as Array<{ id: number; name: string; note: string }>;
-    assert.equal(deliverables.length, 10);
+    assert.equal(deliverables.length, 13);
     assert.ok(deliverables.some(d => d.name === 'Report' && d.note.includes('last updated 2026-12-05')));
+    assert.ok(deliverables.some(d => d.name === 'Nested Spec' && d.note.includes('bundle_only_legacy.artifact')));
+    assert.ok(deliverables.some(d => d.name === 'Plain nested note without link' && d.note.includes('bundle_mixed.artifact')));
     assert.ok(deliverables.some(d => d.name === 'PR #99' && d.note.includes('last updated 2026-12-05')));
+    assert.ok(deliverables.some(d => d.name === 'PR #101' && d.note.includes('bundle_mixed.pr')));
     assert.ok(!deliverables.some(d => d.name === 'PR #42'), 'duplicate PR #42 must not create a second deliverable');
 
     // Every imported version has source='import', run_id IS NULL, change IS NULL.
     const badVersions = Number(nextDb.prepare("SELECT count(*) AS n FROM deliverable_versions WHERE source <> 'import' OR run_id IS NOT NULL OR change IS NOT NULL").get()!.n);
     assert.equal(badVersions, 0);
 
-    // Parts & blobs match exact kinds and content.
+    // Parts & blobs match exact kinds and content (including nested composite file & PR parts).
     const parts = nextDb.prepare('SELECT kind, blob, path, ref, repo FROM deliverable_parts ORDER BY id').all() as Array<{
       kind: string; blob: string | null; path: string | null; ref: string | null; repo: string | null;
     }>;
-    assert.deepEqual(parts.map(p => p.kind), ['file', 'pr', 'commit', 'url', 'pr']);
-    assert.equal(parts[0]!.blob, reportDigest);
-    assert.equal(parts[0]!.path, 'work/report.md');
-    assert.equal(parts[1]!.ref, 'https://github.com/acme/app/pull/42');
-    assert.equal(parts[2]!.ref, '0123456789abcdef0123456789abcdef01234567');
-    assert.equal(parts[2]!.repo, 'https://github.com/acme/app');
-    assert.equal(parts[3]!.ref, 'https://example.com/docs/v2');
-    assert.equal(parts[4]!.ref, 'https://github.com/acme/app/pull/99');
+    assert.equal(parts.length, 7);
+    assert.ok(parts.some(p => p.kind === 'file' && p.blob === reportDigest && p.path === 'work/report.md'));
+    assert.ok(parts.some(p => p.kind === 'file' && p.blob === nestedDigest && p.path === 'work/nested.md'));
+    assert.ok(parts.some(p => p.kind === 'pr' && p.ref === 'https://github.com/acme/app/pull/42'));
+    assert.ok(parts.some(p => p.kind === 'commit' && p.ref === '0123456789abcdef0123456789abcdef01234567' && p.repo === 'https://github.com/acme/app'));
+    assert.ok(parts.some(p => p.kind === 'url' && p.ref === 'https://example.com/docs/v2'));
+    assert.ok(parts.some(p => p.kind === 'pr' && p.ref === 'https://github.com/acme/app/pull/99'));
+    assert.ok(parts.some(p => p.kind === 'pr' && p.ref === 'https://github.com/acme/app/pull/101'));
 
-    // Blob file exists at .alpacawork/blobs/<prefix2>/<digest>.
+    // Blob files exist at .alpacawork/blobs/<prefix2>/<digest>.
     const blobFile = join(nextWorkspacePath(workspace), '.alpacawork', 'blobs', reportDigest.slice(0, 2), reportDigest);
     assert.equal(existsSync(blobFile), true);
     assert.deepEqual(readFileSync(blobFile), reportBytes);
+    const nestedBlobFile = join(nextWorkspacePath(workspace), '.alpacawork', 'blobs', nestedDigest.slice(0, 2), nestedDigest);
+    assert.equal(existsSync(nestedBlobFile), true);
+    assert.deepEqual(readFileSync(nestedBlobFile), nestedBytes);
 
     // All 7 Run ID columns are integers (1) with zero strings.
     assert.equal(nextDb.prepare("SELECT typeof(head_run_id) AS t, head_run_id AS v FROM requests WHERE id='req-1'").get()!.v, 1);
@@ -1057,6 +1200,8 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.deepEqual(mixedVal, { goal: 'Keep nested goal' });
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id IN ('artifact', 'pr', 'bundle_only_legacy')").get()!.n), 0);
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id = 'goal'").get()!.n), 1);
+    const mixedVer = JSON.parse(String(nextDb.prepare("SELECT value FROM task_value_versions WHERE task_id='task-1' AND field_id='bundle_mixed'").get()!.value)) as Record<string, unknown>;
+    assert.deepEqual(mixedVer, { goal: 'Old nested goal' });
 
     // Derived table omitted, retired 0.1.x migration evidence tables dropped, user_version=17, and workspace_identity preserved.
     assert.equal(Number(nextDb.prepare('SELECT count(*) AS n FROM analysis_run_skills').get()!.n), 0);
@@ -1101,6 +1246,8 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   assert.match(priorDoc, /Prior 0\.1 deliverable field values for T101/);
   assert.match(priorDoc, /Old Draft/);
   assert.match(priorDoc, /github\.com\/acme\/app\/pull\/10/);
+  assert.match(priorDoc, /Old Composite/);
+  assert.match(priorDoc, /Old Mixed/);
   const projectDoc = readFileSync(join(workspace, 'tasks', 'P100', 'migration', '0.1-deliverables.md'), 'utf8');
   assert.match(projectDoc, /Project Overview/);
   assert.match(projectDoc, /github\.com\/acme\/app\/pull\/1/);

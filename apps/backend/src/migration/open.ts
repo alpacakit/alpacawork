@@ -1,14 +1,14 @@
 /**
  * End verification mode and begin normal writable operation (`alpacawork migrate open`).
  * Uses the exact same transition as the Web UI "Start using" button (`POST /api/migration/open`).
- * Allowed inside a Run so an AI assistant can open after user approval.
+ * Human-only: strictly refused inside an alpacawork Run (both live-server and offline paths).
  */
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { restoreId } from '../release/journal.js';
-import { probeLocalServer, resolveMigrationTarget } from './resolve.js';
+import { assertNotInsideRun, probeLocalServer, resolveMigrationTarget } from './resolve.js';
 import { commitMigrationOpen } from './state.js';
 
 export type MigrateOpenResult = {
@@ -24,6 +24,9 @@ export async function runMigrateOpen(options: {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
 } = {}): Promise<MigrateOpenResult> {
+  const env = options.env ?? process.env;
+  assertNotInsideRun(env, 'open');
+
   const resolved = resolveMigrationTarget(options);
   const workspace = resolve(resolved.workspace);
 

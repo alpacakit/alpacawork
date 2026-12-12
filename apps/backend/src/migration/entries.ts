@@ -106,11 +106,13 @@ const switchEndpoint = withCliOutput(defineEntryEndpoint(switchEntry, {
     return [
       `Switched workspace into verification mode: ${r.workspace}`,
       `Old 0.1.x backup kept at:                  ${r.oldWorkspace}`,
-      'Next: verify in the UI, then run `alpacawork migrate open` (or click "Start using") or `alpacawork migrate back`.',
+      'Next: verify in the UI, then click "Start using" (or run `npx alpacawork@0.2.0 migrate open`) or revert with `npx alpacawork@0.2.0 migrate back`.',
     ].join('\n');
   }
   if ('rolledBack' in r && r.rolledBack) {
-    return `Rolled back to 0.1.x workspace: ${r.workspace}`;
+    return r.restartNotice
+      ? `Rolled back to 0.1.x workspace: ${r.workspace}\n${r.restartNotice}`
+      : `Rolled back to 0.1.x workspace: ${r.workspace}`;
   }
   if ('reason' in r && r.reason === 'confirmation_required') {
     return [
@@ -162,7 +164,9 @@ const backEndpoint = withCliOutput(defineEntryEndpoint(backEntry, {
     runMigrateBack({ workspace: context.root, cwd: context.cli?.cwd, env: context.cli?.env, say }),
 }), value => {
   const r = value as MigrateBackResult;
-  return `Reverted workspace to 0.1.x: ${r.workspace}`;
+  return r.restartNotice
+    ? `Reverted workspace to 0.1.x: ${r.workspace}\n${r.restartNotice}`
+    : `Reverted workspace to 0.1.x: ${r.workspace}`;
 });
 
 const removeOldEntry = defineEntry({

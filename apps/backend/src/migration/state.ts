@@ -7,7 +7,13 @@ import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, re
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { ControlStore } from '@alpacawork/db';
 import type { ControlDbVersionInfo, MigrationJournal, MigrationVerifyMarker } from './types.js';
+
+/** Single helper for checking whether a table exists in a SQLite database. */
+export function hasTable(db: DatabaseSync, name: string): boolean {
+  return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
+}
 
 export const CONTROL_0_1_15_USER_VERSION = 16;
 
@@ -272,8 +278,7 @@ export function inspectControlDatabaseVersion(workspaceOrDbPath: string): Contro
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 1000 });
   try {
     const userVersion = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
-    const hasTable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='__drizzle_migrations'").get();
-    if (!hasTable) {
+    if (!hasTable(db, '__drizzle_migrations')) {
       return { kind: 'unknown', userVersion, migrationsCount: 0, latestMigration: null, message: 'Database has no __drizzle_migrations table' };
     }
     const rows = db.prepare('SELECT name FROM __drizzle_migrations ORDER BY id').all().map(row => String(row.name));
@@ -391,39 +396,44 @@ export type MigrationOpenRecord = {
 };
 
 function recordMigrationOpenedInDb(workspace: string, record: MigrationOpenRecord): void {
-  const dbPath = join(resolve(workspace), '.alpacawork', 'alpacawork.sqlite');
+  const full = resolve(workspace);
+  const dbPath = join(full, '.alpacawork', 'alpacawork.sqlite');
   if (!existsSync(dbPath)) return;
-  const db = new DatabaseSync(dbPath, { timeout: 5_000 });
+  const store = new ControlStore(full, { busyTimeoutMs: 5_000 }, false);
   try {
-    const hasTable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='cli_operations'").get();
-    if (!hasTable) return;
-    db.prepare(`
-      INSERT OR REPLACE INTO cli_operations (op_id, operation, fingerprint, status, response_json, committed_at)
-      VALUES (?, 'migration/open', ?, 200, ?, ?)
-    `).run(`migration-open:${record.migrationId}`, record.migrationId, JSON.stringify(record), record.openedAt);
+    store.writeOperation(
+      {
+        opId: `migration-open:${record.migrationId}`,
+        operation: 'migration/open',
+        fingerprint: record.migrationId,
+      },
+      () => ({ status: 200, body: record }),
+    );
   } finally {
-    db.close();
+    store.close();
   }
 }
 
 /** Read the latest durable migration-open record stored inside the workspace's control SQLite database. */
 export function readMigrationOpenRecord(workspace: string): MigrationOpenRecord | null {
-  const dbPath = join(resolve(workspace), '.alpacawork', 'alpacawork.sqlite');
+  const full = resolve(workspace);
+  const dbPath = join(full, '.alpacawork', 'alpacawork.sqlite');
   if (!existsSync(dbPath)) return null;
-  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 2_000 });
+  const store = new ControlStore(full, { busyTimeoutMs: 2_000 }, true);
   try {
-    const hasTable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='cli_operations'").get();
-    if (!hasTable) return null;
-    const row = db.prepare(`
-      SELECT response_json FROM cli_operations
-      WHERE operation = 'migration/open'
-      ORDER BY committed_at DESC
-      LIMIT 1
-    `).get() as { response_json?: string } | undefined;
-    if (!row?.response_json) return null;
-    return JSON.parse(row.response_json) as MigrationOpenRecord;
+    return store.read(db => {
+      if (!hasTable(db, 'cli_operations')) return null;
+      const row = db.prepare(`
+        SELECT response_json FROM cli_operations
+        WHERE operation = 'migration/open'
+        ORDER BY committed_at DESC
+        LIMIT 1
+      `).get() as { response_json?: string } | undefined;
+      if (!row?.response_json) return null;
+      return JSON.parse(row.response_json) as MigrationOpenRecord;
+    });
   } finally {
-    db.close();
+    store.close();
   }
 }
 

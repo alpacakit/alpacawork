@@ -6,6 +6,7 @@ import { fieldCatalog, fieldDefSchema, RUN_ENDED_STATES, type FieldDef } from '@
 import {
   classifyWorkspaceEntries,
   directorySizeBytes,
+  hasTable,
   inspectControlDatabaseVersion,
   nextWorkspacePath,
   oldWorkspacePath,
@@ -15,7 +16,7 @@ import {
   type EntryClassification,
 } from './state.js';
 import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
-import { estimateMigratedBlobBytes, scanDanglingRunReferences } from './transform-v020.js';
+import { estimateMigratedBlobBytes, scanDanglingRunReferences, walkNestedLegacyKeys } from './transform-v020.js';
 import type { ControlDbVersionInfo, DanglingRunReference, InstallationTransition, MigrationPhase } from './types.js';
 
 export type UnfinishedRunInfo = {
@@ -121,22 +122,9 @@ function scanWindowsNameIssues(workspace: string): WindowsNameIssue[] {
   return issues;
 }
 
-function containsNestedLegacyKey(value: unknown, found: Set<string>): void {
-  if (!value || typeof value !== 'object') return;
-  if (Array.isArray(value)) {
-    for (const item of value) containsNestedLegacyKey(item, found);
-    return;
-  }
-  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-    if (REMOVED_LEGACY_FIELDS.has(key)) found.add(key);
-    containsNestedLegacyKey(nested, found);
-  }
-}
-
 function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
   const findings: LegacyFieldFinding[] = [];
-  const hasTable = (name: string) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
-  if (!hasTable('field_defs') || !hasTable('project_fields') || !hasTable('task_values')) return findings;
+  if (!hasTable(db, 'field_defs') || !hasTable(db, 'project_fields') || !hasTable(db, 'task_values')) return findings;
 
   const storedDefs: FieldDef[] = [];
   for (const row of db.prepare('SELECT id, definition FROM field_defs ORDER BY id').all()) {
@@ -252,13 +240,12 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
   for (const row of nestedRows) {
     let parsed: unknown;
     try { parsed = JSON.parse(String(row.val)); } catch { continue; }
-    const found = new Set<string>();
-    containsNestedLegacyKey(parsed, found);
-    if (found.size) {
+    const { extracted } = walkNestedLegacyKeys(parsed, String(row.field));
+    if (extracted.length > 0) {
       const key = String(row.field);
       const entry = nestedMatches.get(key) ?? { tasks: 0, fields: new Set() };
       entry.tasks++;
-      for (const f of found) entry.fields.add(f);
+      for (const item of extracted) entry.fields.add(item.field);
       nestedMatches.set(key, entry);
     }
   }
@@ -269,12 +256,12 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
       kind: 'nested_task_value',
       fields: list,
       detail: `${info.tasks} task(s) contain nested [${list.join(', ')}] key(s) inside composite field "${field}"`,
-      impact: `Nested [${list.join(', ')}] entries inside "${field}" cannot be auto-converted; review before switching to 0.2.0.`,
+      impact: `Nested [${list.join(', ')}] entries inside "${field}" will be converted to Deliverable entities (or preserved with reasons in migration/0.1-deliverables.md on open).`,
     });
   }
 
   // 5. Prior values in task_value_versions for artifact/pr.
-  if (hasTable('task_value_versions')) {
+  if (hasTable(db, 'task_value_versions')) {
     const prior = db.prepare(`
       SELECT count(DISTINCT task_id) AS tasks, count(*) AS rows
       FROM task_value_versions
@@ -376,8 +363,7 @@ export function runMigratePlan(options: {
   if (existsSync(dbFile) && (dbInfo.kind === '0.1.15' || dbInfo.kind === '0.1.older')) {
     const db = new DatabaseSync(dbFile, { readOnly: true, timeout: 1000 });
     try {
-      const hasTable = (name: string) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
-      if (hasTable('runs')) {
+      if (hasTable(db, 'runs')) {
         const placeholders = RUN_ENDED_STATES.map(() => '?').join(',');
         unfinishedRuns = db.prepare(`
           SELECT id, task_id, state, json_extract(record, '$.role') AS role, json_extract(record, '$.startedAt') AS started_at
@@ -393,8 +379,8 @@ export function runMigratePlan(options: {
         }));
         counts.runs = Number(db.prepare('SELECT count(*) AS n FROM runs').get()!.n);
       }
-      if (hasTable('tasks')) counts.tasks = Number(db.prepare('SELECT count(*) AS n FROM tasks').get()!.n);
-      if (hasTable('checklist_events')) counts.checklistEvents = Number(db.prepare('SELECT count(*) AS n FROM checklist_events').get()!.n);
+      if (hasTable(db, 'tasks')) counts.tasks = Number(db.prepare('SELECT count(*) AS n FROM tasks').get()!.n);
+      if (hasTable(db, 'checklist_events')) counts.checklistEvents = Number(db.prepare('SELECT count(*) AS n FROM checklist_events').get()!.n);
       legacyFieldUsage = inspectLegacyFieldUsage(db);
       danglingRunReferences = scanDanglingRunReferences(db);
       blobBytes = estimateMigratedBlobBytes(db, workspace);

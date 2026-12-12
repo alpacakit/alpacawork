@@ -13,6 +13,8 @@ export type MigrateBackResult = {
   reverted: true;
   workspace: string;
   journal: MigrationJournal;
+  restartRequired: boolean;
+  restartNotice?: string;
 };
 
 export async function runMigrateBack(options: {
@@ -35,13 +37,19 @@ export async function runMigrateBack(options: {
     throw new Problem(
       PROBLEM_CODE.conflict,
       journal?.phase === 'opened'
-        ? 'Cannot run `alpacawork migrate back` after `alpacawork migrate open` has already started normal 0.2.0 operation.'
-        : 'Workspace is not in migration verification mode; `alpacawork migrate back` is only available during verification mode before `open`.',
+        ? 'Cannot run `npx alpacawork@0.2.0 migrate back` after `npx alpacawork@0.2.0 migrate open` has already started normal 0.2.0 operation.'
+        : 'Workspace is not in migration verification mode; `npx alpacawork@0.2.0 migrate back` is only available during verification mode before `open`.',
       { phase: journal?.phase ?? null, verifying },
     );
   }
 
   const runtime = options.runtime ?? defaultSwitchRuntime(env);
-  const rolledBack = await rollbackSwitch(journal, runtime, options.say ?? (() => {}));
-  return { reverted: true, workspace, journal: rolledBack };
+  const rolled = await rollbackSwitch(journal, runtime, options.say ?? (() => {}));
+  return {
+    reverted: true,
+    workspace,
+    journal: rolled.journal,
+    restartRequired: rolled.restartRequired,
+    restartNotice: rolled.restartNotice,
+  };
 }
