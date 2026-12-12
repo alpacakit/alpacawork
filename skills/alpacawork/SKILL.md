@@ -79,6 +79,7 @@ Read the file for your role, and the others according to the situation.
 | Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet get`, `snippet set`, `snippet delete` |
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
 | Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
+| Declare, version, inspect, update, drop or export task deliverables | `deliverable declare`, `deliverable add`, `deliverable get`, `deliverable update`, `deliverable drop`, `deliverable export` |
 
 ## Projects and fields
 
@@ -130,7 +131,7 @@ Read the file for your role, and the others according to the situation.
 - Do not put files, worktrees or temporary files in the workspace root. The root is where alpacawork keeps its records, and it is also the launch directory of a Run started without `--cwd` in a project that has no code location. A relative path resolves against the Run's launch directory, so use an absolute path in your work location for writes.
 - Before you return, stop anything long-running that you started temporarily for the work (a server for checking or showing something, a watcher, a check running in the background, a temporary environment and the like), using the PID you recorded yourself. You do not wake by yourself after returning, so if you leave it, no one stops it. Finding it by name and stopping it catches other Runs as well.
 - When you start something temporary, decide when it ends and start it in a form that stops by itself at that time, so that it does not remain even if you forget to stop it.
-- Stop temporary things even when you want to keep them to show a person or to use later. Write the steps to start them again (command and location) in a file in the task folder and link to it from the deliverables. For a sample to show the user, ask that task's owner with `task request` to start it with a set end time, and to stop it once the user has finished looking (the coordinator does not start one).
+- Stop temporary things even when you want to keep them to show a person or to use later. Write the steps to start them again (command and location) in a file in the task folder and record it as a deliverable (`deliverable add`). For a sample to show the user, ask that task's owner with `task request` to start it with a set end time, and to stop it once the user has finished looking (the coordinator does not start one).
 - Do not stop permanent things that keep running as the task's result (when the job is to start a production server or an always-on service). Distinguish them from temporary things and state, as a deliverable, what is running, where, and how to stop it: the owner writes this in the "Running processes" field (or, if the task has no such field, in the "Notes" field), and a member writes it in its final reply and returns it to the owner.
 - If you are an owner or a member, do not end your reply while something that takes time (tests, a build and the like) is still running in the background. Ending the reply ends the Run, and you do not wake by yourself. Wait until it finishes, then return.
 
