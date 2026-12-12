@@ -19,6 +19,7 @@
 
 1. 型定義と例を書き出し、同じディレクトリに `main.ts` を作ります。
    - `alpacawork automation types --dir <ディレクトリ>`
+   - 保存時は構文だけを読み、型は検査されません。型の誤りは、書き出したディレクトリで `tsc --noEmit --strict --target es2022 main.ts alpacawork.d.ts alpacawork-zod.d.ts`（`npx tsc` でも可）を実行して確認します。`alpacawork-zod.d.ts` は、`alpacawork.d.ts` から参照される `context.z`（Zod）の型定義です。
 2. 送信先（自動化から送る先の HTTPS URL に名前を付けて登録した物）を使う自動化なら、自動化の画面か次のコマンドでプロジェクトごとに設定します。
    - `alpacawork automation destination set --under <プロジェクト ID> --name <送信先名> --url <HTTPS URL>`
    - `--url` を使うコマンドは人だけが実行でき、AI からは実行できません。認証ヘッダーは `--header`、署名キーは `--signing-key` で渡せます。
@@ -27,13 +28,17 @@
    - `--under` を省くとワークスペース全体の自動化になり、送信先は使えません。戻り値の `automation.id` と `automation.hash` を次の手順で使います。
 4. プレビューを実行し、`run` 関数の予定とテスト実行用の `preview.hash` を確認します。
    - `alpacawork automation preview --automation <自動化 ID> --run`
-   - 定期実行以外でイベントを指定しない場合は直近の候補 `events` だけが返り、`preview` は `null` になります。候補の `ref` を `--event <ref>` に渡してもう一度実行してください。候補が無いときは、`--event-file <パス>` にそのトリガーの「`event` の中身」の全フィールド（`kind`・`ref`・`at` を含む）を書いた JSON ファイルを渡します。`manual` は省略でき、書いても常に `true` として扱われます。
+   - 定期実行以外でイベントを指定しない場合は直近の候補 `events` だけが返り、`preview` は `null` になります。候補の `ref` を `--event <ref>` に渡してもう一度実行してください。
+   - 候補が無いときは、`--event-file <パス>` にそのトリガーの「`event` の中身」の全フィールド（`kind`・`ref`・`at` を含む）を書いた JSON ファイルを渡します。`manual` は省略でき、書いても常に `true` として扱われます。タスク系のトリガー（`task.state_changed`・`task.message`・`run.state_changed`）では、`task.id` に実在するタスク ID を書きます。架空の ID や、プロジェクトを指定した自動化での別プロジェクトのタスクは断られます。
 5. 成功したプレビューの `preview.hash` を使い、テスト実行します。
    - `alpacawork automation try --automation <自動化 ID> --preview-hash <preview.hash>`
-   - 人だけが実行でき、AI からは実行できません。保存済みの最新の版で7日以内に成功した `preview.hash` が必要です。イベントを指定し直す場合は、プレビューと同じイベントを渡します。
+   - 人だけが実行でき、AI からは実行できません。保存済みの最新の版で7日以内に成功した `preview.hash` が必要です。
+   - `--event` と `--event-file` は省略でき、省略するとプレビュー時のイベントで動きます。指定する場合は、プレビューと同じイベントでなければ断られます。
 6. 自動化を有効にします。
    - `alpacawork automation enable --automation <自動化 ID> --expected-hash <automation.hash>`
-   - 人だけが実行でき、AI からは実行できません。保存した版には自動で AI レビューが走り、`automation.latest.review.state` が `running` の間は有効にできません。画面の「AI レビュー」または `alpacawork automation get --automation <自動化 ID>` で結果を確認し、`state` が `ok` ならそのまま有効にできます。`fix`（必須の修正がある）または `unavailable`（レビューできなかった）のときは、内容を確認したうえで `--acknowledge-review` を付けます。
+   - 人だけが実行でき、AI からは実行できません。
+   - 保存した版には自動で AI レビューが走り、画面の「AI レビュー」または `alpacawork automation get --automation <自動化 ID>` の `automation.latest.review.state` で状態を確認できます。
+   - `running` の間は有効にできません。`ok` ならそのまま有効にできます。`fix`（必須の修正がある）または `unavailable`（レビューできなかった）のときは、内容を確認したうえで `--acknowledge-review` を付けます。
 7. コードを直したときは、`alpacawork automation get --automation <自動化 ID>` で最新の `automation.hash` を確認し、新しい版として保存します。
    - `alpacawork automation save --automation <自動化 ID> --expected-hash <automation.hash> --dir <ディレクトリ>`
    - 稼働中の自動化では、新しい版を有効にするまで前の版が動き続けます。
@@ -79,9 +84,9 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 1. `config.on` のトリガーと絞り込み条件（`where`）に一致するイベントが起きる。
 2. 1日の回数上限や、`limits.cooldownMinutes`（実行間隔）・`limits.waitForPrevious`（前回依頼したタスクの完了待ち）などの条件を確認する。条件に掛かるとスキップされる。
-3. `trigger` 関数がある場合、60秒以内で呼ばれる。戻り値の `run` フィールドが `false` ならスキップで終わる。
+3. `trigger` 関数がある場合、`trigger` 関数が呼ばれる。制限時間は60秒。戻り値の `run` フィールドが `false` ならスキップで終わる。
 4. `run` 関数の開始直前に、上限や実行間隔・前回タスクの完了待ちをもう一度確認する。条件に掛かるとスキップされる。
-5. `limits.timeoutMinutes` 以内で `run` 関数が呼ばれる。
+5. `run` 関数が呼ばれる。制限時間は `limits.timeoutMinutes`。
 
 ### `trigger` と `run` の引数
 
@@ -115,13 +120,18 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `run`（`RunResult`） | `report` | `string` | 省略可 | 詳細な報告本文（16 KiB まで、省略時は記録しない） |
 | `run`（`RunResult`） | `notify` | `boolean` | 省略可 | 通常実行で `true` を返すと完了時にあなたへ通知（既定 `false`、プレビュー・テスト実行では無視） |
 
-`trigger` 関数が正しい形で `run: false` を返したときはスキップになり、成功にも失敗にも数えません。`run` 関数が表に合う値を返せば成功になります。捕捉されない例外（コードで `throw` したエラーを含む）が起きたとき、制限時間を過ぎたとき、または戻り値の形が合わないときは失敗になります。ただし、上限到達エラー（`code: "limit"`）を捕捉しなかった場合はスキップまたは停止になり、失敗回数には数えません。たとえば `destinations.send` の 429 以外の 4xx 応答を失敗として扱いたいときは、自分で `throw` します。
+- スキップ: `trigger` 関数が正しい形で `run: false` を返したとき。成功にも失敗にも数えない
+- 成功: `run` 関数が表に合う値を返したとき
+- 失敗: 捕捉されない例外（コードで `throw` したエラーを含む）が起きたとき、制限時間を過ぎたとき、または戻り値の形が合わないとき
+- 上限到達のエラーを捕捉しなかったとき: `code: "limit"` のエラーを捕捉しなかった場合はスキップまたは停止になり、失敗回数に数えない
+
+たとえば `destinations.send` の 429 以外の 4xx 応答を失敗として扱いたいときは、自分で `throw` します。
 
 ## プレビューとテスト実行
 
 動作確認には、予定だけを確かめる「プレビュー」と、選んだイベントで実際に動かす「テスト実行」の2段階があります。画面の「テスト実行」でイベントを選ぶと最初にプレビューが走り、「実行予定の処理」を確認したあと「実行する」を押すとテスト実行が始まります。CLI での手順は[書いてから有効にするまで](#書いてから有効にするまで)を参照してください。有効な自動化を人が選んだイベントで通常実行として1回動かす `alpacawork automation run now` もあります。
 
-`event.manual` は、自動で起きた通常実行だけ `false` で、それ以外（プレビュー・テスト実行・手動実行）はすべて `true` になります。定期実行のプレビューでイベントを指定しなかったときも `true` です。プレビューで予定記録に置き換わるのは `context` の書き込み・送信操作だけです。`context` を通さない副作用（直接の `fetch` やファイル書き出しなど）があるプログラムは、画面ではプレビューを出せずテスト実行へ進めません。一方、CLI のプレビューではプログラム自体が実行されます。
+`event.manual` は、自動で起きた通常実行だけ `false` で、それ以外（プレビュー・テスト実行・手動実行）はすべて `true` になります。定期実行のプレビューでイベントを指定しなかったときも `true` です。プレビューで予定記録に置き換わるのは `context` の書き込み・送信操作だけです。`context` を通さない副作用（直接の `fetch` やファイル書き出しなど）があるプログラムは、画面ではプレビューを出せずテスト実行へ進めません。一方、CLI のプレビューではプログラムがそのまま動くため、`context` を通さない副作用は実際に起きます。
 
 | 段階 | `context.preview` | `event.manual` | 読み取りと `ai.ask` | 書き込みと外部送信 | 上限・その他の扱い |
 | --- | --- | --- | --- | --- | --- |
@@ -358,7 +368,12 @@ CLI（`alpacawork automation signal`）または画面で発行した受信 URL�
 | `uses.ai` | `Record<string, AiConfig>` | 省略可 | なし | 使う AI の定義。`agent` には「設定 → AI」または `config.yaml` のエージェント名（例: `claude`、`codex`、[使う AI](projects.md#使う-ai)）、`model` と `effort` には設定名または `null` を書く |
 | `uses.destinations` | `string[]` | 省略可 | なし | 使う送信先名の配列（重複なし）。プロジェクトを指定した自動化で使える。未設定のまま下書き保存でき、有効にする前に設定が必要 |
 
-タスクの依頼にしか使わない AI は `model` と `effort` を `null` にできますが、保存時に読み取るのは、第2引数を1つの名前で受けて `context.tasks.create({ ai: 'worker', ... })`・`context.ai.ask({ ai: 'judge', ... })` のように引数オブジェクトとその中の `ai` 文字列をその場に直接書いた呼び出しだけです。第2引数を分割して受けたときや、引数オブジェクトや `ai` を変数で渡したときは読み取れず、`model` と `effort` の指定を求められます。
+タスクの依頼にしか使わない AI は、`model` と `effort` を `null` にできます。保存時に使い道を読み取れるのは、第2引数を1つの名前で受け、引数オブジェクトとその中の `ai` 文字列をその場に直接書いた呼び出しだけです。第2引数を分割して受けたときや、引数オブジェクトや `ai` を変数で渡したときは読み取れず、`model` と `effort` の指定を求められます。
+
+```ts
+await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Check the logs.' });
+await context.ai.ask({ ai: 'judge', prompt: 'Should we run?' });
+```
 
 ### 実行時の安全装置
 
@@ -496,7 +511,7 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 | フィールド | 型 | 必須 | 既定値 | 内容 |
 | --- | --- | --- | --- | --- |
 | `title` | `string` | 必須 | — | 作成するタスクのタイトル |
-| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（160 KiB まで）。空白のみ不可。`data` を付けて依頼するときは、追記される参照先の文を含めて 160 KiB まで。`request: false` では省略可で使わない |
+| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（160 KiB まで）。依頼するときは空白のみ不可。`data` を付けて依頼するときは、追記される参照先の文を含めて 160 KiB まで。`request: false` では省略可で使わない |
 | `ai` | `string` | `request: false` 以外は必須 | — | `config.uses.ai` に宣言した AI 名（`request: false` では省略可・使わない） |
 | `request` | `boolean` | 省略可 | `true` | `true` なら AI を配置して依頼、`false` ならタスクだけ作成 |
 | `awaitReview` | `boolean` | 省略可 | `false` | `true` のとき、完了後にあなたの確認待ち（レビュー待ち）にする |
