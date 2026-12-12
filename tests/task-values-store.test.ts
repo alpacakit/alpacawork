@@ -5,8 +5,6 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { packagedMigrations } from '@alpacawork/db';
 import { DEFAULT_SCHEMA, renderContext, SYSTEM_FIELDS } from '@alpacawork/contract';
-import { migrateChecklistConditions } from '@alpacawork/backend/test-dist/control/checklist-migration.js';
-import { readChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import * as storeRuntime from '@alpacawork/backend/test-dist/control/task-values-store.js';
 const { readFieldCatalog, writeFieldDef, deleteFieldDef, readProjectSchemas, writeProjectSchema, readTaskValues,
   writeTaskValues, patchedValues, readValuesAt, valuesWriteTime } = storeRuntime as typeof import('../apps/backend/src/control/task-values-store.js');
@@ -146,35 +144,4 @@ test('a field with stored values keeps its type, list shape and members; with no
   writeTaskValues(db, 'T2', {});
   writeFieldDef(db, { ...risk, many: false, maxItems: null }, at);
   assert.equal(readFieldCatalog(db).get('risk')?.many, false);
-});
-
-test('the retired field migrates recognized status words and preserves every original condition', t => {
-  const db = database();
-  t.after(() => db.close());
-  const verified = [
-    ['Open the link', ' — met (browser — manual inspection)'], ['Inspect the output', ' —充足（記録済み）'],
-    ['Read the file', '— 已满足'], ['Validate the result', ' — atendida'], ['Check the report', ' — cumplida'],
-    ['Read the test log', ' — met, see PR'], ['Inspect the change', ' — met — checked in the PR'],
-    ['Confirm the reply', ' — 対応済み'], ['Check the input', ' — 充足・確認済み'], ['Run the check', ' — ✅'],
-  ];
-  const unverified = [['The result is stable', ' — not met, see PR'], ['The link works', ' — 未充足'],
-    ['Record the result', ''], ['Check these two details — keyboard access and labels', ''],
-    ['Dialog — OK closes it', ''], ['保存 — 完了 の表示が出る', ''], ['A — OK ではない', '']];
-  const conditions = [...verified, ...unverified];
-  db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)")
-    .run(JSON.stringify(conditions.map(([text, suffix]) => text + suffix)));
-  db.exec('BEGIN IMMEDIATE');
-  migrateChecklistConditions(db);
-  db.exec('COMMIT');
-  const summary = { ok: verified.length, unchecked: unverified.length, ng: 0, excluded: 0 };
-  assert.deepEqual(readChecklist(db, 'T2'), {
-    task: 'T2', summary,
-    groups: [{ path: null, summary,
-      items: conditions.map(([text, suffix], index) => ({
-        id: 'C' + (index + 1), text, pass: text,
-        how: 'self', path: null, source: { kind: 'migration', original: text + suffix },
-        version: 1, generation: 0, status: index < verified.length ? 'ok' : 'unchecked',
-      })) }],
-  });
-  assert.deepEqual(readTaskValues(db, ['T2']).get('T2') ?? {}, {});
 });

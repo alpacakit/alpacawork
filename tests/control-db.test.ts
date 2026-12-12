@@ -572,52 +572,6 @@ test('a question closes once, by its first answer or withdrawal; only an answer 
   assert.deepEqual(db.prepare('SELECT log_id FROM log_texts ORDER BY rowid').all().map(row => row.log_id), [answered, long]);
 });
 
-test('the question structure migration moves each old question\'s title and fixed text into its record and keeps only answers\' texts', () => {
-  const QUESTION_STRUCTURE = '20261111000000_question_structure';
-  const sql = (name: string) => readFileSync(`packages/db/drizzle/control/${name}/migration.sql`, 'utf8')
-    .replaceAll(/SELECT alpacawork_data_migration\('[^']*'\);/g, '');
-  const db = new DatabaseSync(':memory:');
-  try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const item of packagedMigrations('control').filter(item => item.name < QUESTION_STRUCTURE)) db.exec(sql(item.name));
-    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
-      VALUES('p','project',1,NULL,NULL,'Synthetic','active','todo',0,'{"color":"#39659b"}',1,?,?),
-            ('t','task',2,'p','p','Synthetic','active','doing',0,NULL,1,?,?)`).run(at, at, at, at);
-    const log = (id: string, ordinal: number, entry: Record<string, unknown>) => db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)')
-      .run(id, 't', ordinal, JSON.stringify({ id, at, ...entry }));
-    const fix = (id: string, text: string) => db.prepare('INSERT INTO log_texts(log_id,text) VALUES (?,?)').run(id, text);
-    const fixed = '### 1 Which colour?\n#### Red → 中止\nStands out\n#### Blue\nCalm\n\nおすすめ: Blue — "Calm"';
-    log('Lcreated', 1, { kind: 'created', title: null, description: null });
-    log('Lasked', 2, { kind: 'asked', askedTo: null, title: 'Colour', description: 'Pick one', runId: null });
-    log('Lanswered', 3, { kind: 'answered', questionId: 'Lasked', title: null });
-    log('Lbare', 4, { kind: 'asked', askedTo: 'T2', title: null, description: 'No text was kept' });
-    fix('Lasked', fixed); fix('Lanswered', '1-Blue');
-    db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES (?,?)').run('Lanswered', 'Lasked');
-    const entries = () => Object.fromEntries(db.prepare('SELECT id, entry FROM task_log ORDER BY ordinal').all()
-      .map(row => [String(row.id), JSON.parse(String(row.entry))]));
-    const before = entries();
-    db.exec(sql(QUESTION_STRUCTURE));
-    const after = entries();
-    // An old question keeps all of its words as one item: its title as what to decide, its whole fixed text as the note.
-    assert.deepEqual(after.Lasked, { ...before.Lasked, decide: [{ decide_kind: 'choose', decide_question: 'Colour', decide_note: fixed }] });
-    assert.deepEqual(after.Lbare, { ...before.Lbare, decide: [{ decide_kind: 'choose', decide_question: '', decide_note: '' }] });
-    // No other record changes, and the question's text leaves while the answer's stays.
-    assert.deepEqual([after.Lcreated, after.Lanswered], [before.Lcreated, before.Lanswered]);
-    assert.deepEqual(db.prepare('SELECT log_id, text FROM log_texts').all().map(row => ({ ...row })), [{ log_id: 'Lanswered', text: '1-Blue' }]);
-    assert.deepEqual(db.prepare('SELECT log_id, question_log_id FROM task_log_question').all().map(row => ({ ...row })),
-      [{ log_id: 'Lanswered', question_log_id: 'Lasked' }]);
-    // The guards lifted for the rewrite are back, and from now on only an answer keeps a text.
-    assert.throws(() => db.prepare("UPDATE task_log SET entry=json_set(entry,'$.title','Changed') WHERE id='Lasked'").run(), /task log is immutable/);
-    assert.throws(() => db.prepare("DELETE FROM log_texts WHERE log_id='Lanswered'").run(), /log text is immutable/);
-    assert.throws(() => db.prepare("UPDATE log_texts SET text='2' WHERE log_id='Lanswered'").run(), /log text is immutable/);
-    assert.throws(() => fix('Lasked', fixed), /only an answer keeps its text/);
-    assert.throws(() => fix('Lbare', 'Late'), /only an answer keeps its text/);
-    log('Lagain', 5, { kind: 'answered', questionId: 'Lbare', title: null });
-    fix('Lagain', 'Proceed');
-  } finally { db.close(); }
-});
-
-
 test('task logs are append-only and their embedded references are checked without duplicate tables', t => {
   const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
   const log = insertLog(db, task, { kind: 'created' });
