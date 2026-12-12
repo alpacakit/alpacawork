@@ -88,7 +88,7 @@ export function SearchField({ className, scope = "auto", compact = false }: {
         aria-label={label}
         className={cn("h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none", compact && "h-6 text-xs")}
       />
-      {!compact && <span className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
+      {!compact && activeScope && <span className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
     </label>
   );
 }
