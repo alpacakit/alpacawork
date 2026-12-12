@@ -1,6 +1,6 @@
 /** Host-neutral local facts; dispatch the installed release directly. */
 import { hostTarget } from '../apps/backend/dist/host-target.js';
-import { readPackageVersion } from '../apps/backend/dist/package-version.js';
+import { readPackageVersion, sameCliVersion } from '../apps/backend/dist/package-version.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 const root = new URL('../', import.meta.url);
@@ -21,12 +21,13 @@ export async function launch(mode = 'launcher', args = process.argv.slice(2)) {
   if (major < 24 || major === 24 && minor < 16) {
     throw new Error('alpacawork requires Node >=24.16.0; install Node separately');
   }
+  const bundledFacts = readPackageVersion(fileURLToPath(root));
   const runCli = process.env.ALPACAWORK_RUN_CLI;
-  if (mode === 'launcher' && runCli && !['backend', 'skills', 'deploy'].includes(args[0])) {
+  if (mode === 'launcher' && runCli && !['backend', 'skills', 'deploy'].includes(args[0])
+      && sameCliVersion(runCli, fileURLToPath(root), bundledFacts.version)) {
     process.exitCode = await (await import(pathToFileURL(runCli).href)).main(args);
     return;
   }
-  const bundledFacts = readPackageVersion(fileURLToPath(root));
   const target = hostTarget();
   let selectedRoot = root, localServer;
   if (mode === 'launcher') {
@@ -35,7 +36,7 @@ export async function launch(mode = 'launcher', args = process.argv.slice(2)) {
     if (command?.value === 'telemetry' && tokens.some(token => token.kind === 'option' && token.name === 'server'))
       throw new Error('--server is unavailable for telemetry; use the command on this PC');
     // Installation management starts here so a broken release cannot block the way in or out.
-    if (command && ['setup', 'uninstall', 'telemetry', 'deploy', 'start', 'stop', 'restart', 'status'].includes(command.value)) { mode = 'backend'; args = localArguments(args, command.index); }
+    if (command && ['setup', 'uninstall', 'telemetry', 'deploy', 'migrate', 'start', 'stop', 'restart', 'status'].includes(command.value)) { mode = 'backend'; args = localArguments(args, command.index); }
     else if (args[0] === 'skills' && args[1] === 'update') { mode = 'skills'; args = args.slice(2); }
     else if (args[0] === 'backend') [mode, ...args] = args;
     else {

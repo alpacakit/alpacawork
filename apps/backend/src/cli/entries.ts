@@ -10,6 +10,7 @@ import { serviceCommandNodes, serviceCommandPolicies } from '../installation/ser
 import { setupCommandPolicy, setupNode, uninstallNode } from '../installation/entries.js';
 import { releaseNode } from '../release/entries.js';
 import { telemetryNode } from '../telemetry/entries.js';
+import { migrateNode, migratePolicies } from '../migration/entries.js';
 
 // Bind each local command to the same access view as its actual admin/release action.
 for (const group of [...adminNodes, releaseNode]) for (const node of group.children ?? [])
@@ -23,9 +24,9 @@ export const { tree, workspaceTree } = defineCliRoot(
   'alpacawork-backend',
   `Local workspace initialization and HTTP server.\n\n${accessHelpPointer}`,
   'Server data directory (existing installation or unambiguous cwd ancestor; new workspace init defaults to ~/alpacawork)',
-  [...adminNodes, releaseNode, setupNode, uninstallNode, deployNode, telemetryNode, ...serviceCommandNodes],
+  [...adminNodes, releaseNode, setupNode, uninstallNode, deployNode, migrateNode, telemetryNode, ...serviceCommandNodes],
 );
 
 for (const endpoint of deployNode.endpoints ?? []) withCliHelp(endpoint, () => [accessHelp('deploy')]);
 
-export const policyFor = policyIndex([...serviceCommandPolicies, setupCommandPolicy]);
+export const policyFor = policyIndex([...serviceCommandPolicies, setupCommandPolicy, ...migratePolicies]);

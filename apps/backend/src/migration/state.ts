@@ -1,0 +1,284 @@
+/**
+ * Single authoritative Owner of migration state, verification-mode marker, 0.1.15 schema fingerprint,
+ * and the moved-vs-recreated workspace entry classification.
+ */
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import type { ControlDbVersionInfo, MigrationJournal, MigrationVerifyMarker } from './types.js';
+
+export const CONTROL_0_1_15_USER_VERSION = 16;
+
+/** Exact ordered Drizzle migration history of alpacawork 0.1.15 (frozen independent of 0.2.0 packaged SQL). */
+export const CONTROL_0_1_15_MIGRATIONS: readonly string[] = [
+  '20261031000000_control_baseline',
+  '20261103000000_dependency_history',
+  '20261106000000_operation_storage',
+  '20261106010000_retire_control_ledger',
+  '20261106020000_agent_settings',
+  '20261106020001_return_hold',
+  '20261108000000_task_values',
+  '20261108010000_drop_task_values_evidence',
+  '20261111000000_question_structure',
+  '20261122000000_request_attempts',
+  '20261124000000_compactions',
+  '20261126000000_task_value_versions',
+  '20261126010000_analysis_subject',
+  '20261126020000_action_reasons',
+  '20261126060000_coordinator_reset',
+  '20261201000000_message_tasks',
+  '20261202070000_result_decisions',
+  '20261203103000_run_usage_observations',
+  '20261203103000_task_checklists',
+  '20261205090000_placement_adapters',
+  '20261209000000_automations',
+  '20261210000000_automation_stats',
+  '20261210000001_global_automations',
+];
+
+export const nextWorkspacePath = (workspace: string) => `${resolve(workspace)}.next-0.2.0`;
+export const oldWorkspacePath = (workspace: string) => `${resolve(workspace)}.old-0.1.x`;
+export const migrationJournalPath = (workspace: string) => {
+  const full = resolve(workspace);
+  return join(dirname(full), `.${basename(full)}.migration-0.2.0.json`);
+};
+export const verifyMarkerPath = (workspace: string) => join(resolve(workspace), '.alpacawork', 'migration-verify.json');
+export const copyManifestPath = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', 'copy-manifest.json');
+export const migrationReportPath = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', 'migration-report.md');
+export const priorValuesStagingDir = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', '0.1-deliverables');
+
+/**
+ * Single rule for separating moved-by-rename entries from recreated entries:
+ * everything NOT in the recreated sets below is moved by rename (including unknown entries).
+ * host.sqlite schema (episodes, minutes) is unchanged in 0.2.0, so host.sqlite is moved by rename
+ * after cleanly closing its WAL; only its transient sidecars are recreated/excluded.
+ */
+export const RECREATED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
+  '.alpacawork',
+  'serve.pid',
+]);
+
+export const KNOWN_MOVED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
+  'tasks',
+  'projects',
+  'config.yaml',
+  '.automations',
+  '.claude',
+]);
+
+export const RECREATED_DATA_ENTRIES: ReadonlySet<string> = new Set([
+  'alpacawork.sqlite',
+  'alpacawork.sqlite-wal',
+  'alpacawork.sqlite-shm',
+  'alpacawork.sqlite-journal',
+  'host.sqlite-wal',
+  'host.sqlite-shm',
+  'host.sqlite-journal',
+  'lock',
+  'writer.lock',
+  'serve.pid',
+  'connection.json',
+  'runtime',
+  'migration',
+  'migration-verify.json',
+]);
+
+export const KNOWN_MOVED_DATA_ENTRIES: ReadonlySet<string> = new Set([
+  'runs',
+  'coordinator',
+  'host.sqlite',
+  'run-credential.key',
+  'person',
+  'push',
+  'push.json',
+  'telemetry',
+  'blobs',
+  'first-run.json',
+  'notices.json',
+  'settings.json',
+  'snippets.json',
+]);
+
+export const HOST_SQLITE_DECISION =
+  'host.sqlite is moved by rename (its schema — episodes and minutes — is unchanged in 0.2.0; WAL is checkpointed when stopping the old server).';
+
+export type EntryClassification = {
+  root: { moved: string[]; recreated: string[]; unknown: string[] };
+  data: { moved: string[]; recreated: string[]; unknown: string[] };
+  hostSqliteDecision: string;
+};
+
+export function classifyWorkspaceEntries(workspace: string): EntryClassification {
+  const full = resolve(workspace);
+  const rootNames = existsSync(full) ? readdirSync(full).sort() : [];
+  const dataDir = join(full, '.alpacawork');
+  const dataNames = existsSync(dataDir) ? readdirSync(dataDir).sort() : [];
+
+  const classify = (names: string[], recreatedSet: ReadonlySet<string>, knownMoved: ReadonlySet<string>) => {
+    const moved: string[] = [];
+    const recreated: string[] = [];
+    const unknown: string[] = [];
+    for (const name of names) {
+      if (recreatedSet.has(name)) recreated.push(name);
+      else {
+        moved.push(name);
+        if (!knownMoved.has(name)) unknown.push(name);
+      }
+    }
+    return { moved, recreated, unknown };
+  };
+
+  return {
+    root: classify(rootNames, RECREATED_ROOT_ENTRIES, KNOWN_MOVED_ROOT_ENTRIES),
+    data: classify(dataNames, RECREATED_DATA_ENTRIES, KNOWN_MOVED_DATA_ENTRIES),
+    hostSqliteDecision: HOST_SQLITE_DECISION,
+  };
+}
+
+/** Read-only inspection of the control SQLite database against the frozen 0.1.15 migration history. */
+export function inspectControlDatabaseVersion(workspaceOrDbPath: string): ControlDbVersionInfo {
+  const dbPath = workspaceOrDbPath.endsWith('.sqlite')
+    ? resolve(workspaceOrDbPath)
+    : join(resolve(workspaceOrDbPath), '.alpacawork', 'alpacawork.sqlite');
+  if (!existsSync(dbPath)) {
+    return { kind: 'missing', userVersion: null, migrationsCount: 0, latestMigration: null, message: `Control database not found at ${dbPath}` };
+  }
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 1000 });
+  try {
+    const userVersion = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+    const hasTable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='__drizzle_migrations'").get();
+    if (!hasTable) {
+      return { kind: 'unknown', userVersion, migrationsCount: 0, latestMigration: null, message: 'Database has no __drizzle_migrations table' };
+    }
+    const rows = db.prepare('SELECT name FROM __drizzle_migrations ORDER BY id').all().map(row => String(row.name));
+    const latestMigration = rows.at(-1) ?? null;
+
+    if (userVersion === CONTROL_0_1_15_USER_VERSION
+        && rows.length === CONTROL_0_1_15_MIGRATIONS.length
+        && rows.every((name, i) => name === CONTROL_0_1_15_MIGRATIONS[i])) {
+      return { kind: '0.1.15', userVersion, migrationsCount: rows.length, latestMigration, message: 'Control database matches 0.1.15 schema' };
+    }
+    if (userVersion > CONTROL_0_1_15_USER_VERSION
+        || (rows.length === 1 && !CONTROL_0_1_15_MIGRATIONS.includes(rows[0]!) && rows[0]! > CONTROL_0_1_15_MIGRATIONS[CONTROL_0_1_15_MIGRATIONS.length - 1]!)) {
+      return { kind: '0.2.0_or_newer', userVersion, migrationsCount: rows.length, latestMigration, message: `Control database is already v0.2.0 or newer (user_version=${userVersion})` };
+    }
+    const isPrefix = rows.length < CONTROL_0_1_15_MIGRATIONS.length
+      && rows.every((name, i) => name === CONTROL_0_1_15_MIGRATIONS[i]);
+    if (isPrefix || (userVersion > 0 && userVersion < CONTROL_0_1_15_USER_VERSION)) {
+      return {
+        kind: '0.1.older',
+        userVersion,
+        migrationsCount: rows.length,
+        latestMigration,
+        message: `Control database is older than 0.1.15 (${rows.length}/${CONTROL_0_1_15_MIGRATIONS.length} migrations, user_version=${userVersion}). Upgrade to 0.1.15 first using the normal update before migrating to 0.2.0.`,
+      };
+    }
+    return {
+      kind: 'unknown',
+      userVersion,
+      migrationsCount: rows.length,
+      latestMigration,
+      message: `Unrecognized control database history (${rows.length} migrations, latest=${latestMigration ?? 'none'}, user_version=${userVersion})`,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+function parseMajorMinor(version: string): { major: number; minor: number } | null {
+  const match = /^v?(\d+)\.(\d+)\.\d+/.exec(version.trim());
+  if (!match) return null;
+  return { major: Number(match[1]), minor: Number(match[2]) };
+}
+
+export function isVersionV02OrNewer(version: string): boolean {
+  const parsed = parseMajorMinor(version);
+  return parsed !== null && (parsed.major > 0 || parsed.minor >= 2);
+}
+
+export function isVersionV01(version: string): boolean {
+  const parsed = parseMajorMinor(version);
+  return parsed !== null && parsed.major === 0 && parsed.minor === 1;
+}
+
+/** Fail closed: a corrupt verify marker throws rather than silently enabling writes. */
+export function readVerifyMarker(workspace: string): MigrationVerifyMarker | null {
+  const path = verifyMarkerPath(workspace);
+  if (!existsSync(path)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (cause) {
+    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration verification marker at ${path}`, undefined, { cause });
+  }
+  if (!parsed || typeof parsed !== 'object' || (parsed as { version?: unknown }).version !== 1
+      || typeof (parsed as { migrationId?: unknown }).migrationId !== 'string') {
+    throw new Problem(PROBLEM_CODE.conflict, `Invalid migration verification marker at ${path}`);
+  }
+  return parsed as MigrationVerifyMarker;
+}
+
+export function isMigrationVerifying(workspace: string): boolean {
+  return readVerifyMarker(workspace) !== null;
+}
+
+export function writeVerifyMarker(workspace: string, marker: MigrationVerifyMarker): void {
+  platform.files.writePrivate(verifyMarkerPath(workspace), JSON.stringify(marker, null, 2) + '\n');
+}
+
+export function removeVerifyMarker(workspace: string): void {
+  rmSync(verifyMarkerPath(workspace), { force: true });
+}
+
+export function readMigrationJournal(workspaceOrPath: string): MigrationJournal | null {
+  const path = workspaceOrPath.endsWith('.migration-0.2.0.json')
+    ? resolve(workspaceOrPath)
+    : migrationJournalPath(workspaceOrPath);
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<MigrationJournal>;
+    if (!parsed || parsed.version !== 1 || typeof parsed.migrationId !== 'string' || typeof parsed.phase !== 'string') {
+      throw new Problem(PROBLEM_CODE.conflict, `Invalid migration journal at ${path}`);
+    }
+    return parsed as MigrationJournal;
+  } catch (error) {
+    if (error instanceof Problem) throw error;
+    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration journal at ${path}`, undefined, { cause: error });
+  }
+}
+
+export function writeMigrationJournal(workspaceOrPath: string, journal: MigrationJournal): void {
+  const path = workspaceOrPath.endsWith('.migration-0.2.0.json')
+    ? resolve(workspaceOrPath)
+    : migrationJournalPath(workspaceOrPath);
+  platform.files.writePrivate(path, JSON.stringify({ ...journal, updatedAt: new Date().toISOString() }, null, 2) + '\n');
+}
+
+export function removeMigrationJournal(workspaceOrPath: string): void {
+  const path = workspaceOrPath.endsWith('.migration-0.2.0.json')
+    ? resolve(workspaceOrPath)
+    : migrationJournalPath(workspaceOrPath);
+  rmSync(path, { force: true });
+}
+
+/**
+ * Single authoritative transition out of verification mode into normal writable operation.
+ * Called by BOTH POST /api/migration/open (UI "Start using" button and CLI migrate open against a live server)
+ * and offline `alpacawork migrate open`.
+ */
+export function commitMigrationOpen(workspace: string): { opened: true; openedAt: string } {
+  const full = resolve(workspace);
+  const marker = readVerifyMarker(full);
+  const journalPath = marker?.journalPath ?? migrationJournalPath(full);
+  const journal = readMigrationJournal(journalPath);
+  if (!marker && journal?.phase !== 'verifying') {
+    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode');
+  }
+  const openedAt = new Date().toISOString();
+  if (journal) {
+    writeMigrationJournal(journalPath, { ...journal, phase: 'opened', openedAt, updatedAt: openedAt, lastError: undefined });
+  }
+  removeVerifyMarker(full);
+  return { opened: true, openedAt };
+}

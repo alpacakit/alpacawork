@@ -34,7 +34,7 @@ const sameSet = <T,>(a: ReadonlySet<T>, b: ReadonlySet<T>) => a.size === b.size 
 const sameShelved = (a: WorkspaceData["shelved"], b: WorkspaceData["shelved"]) =>
   a.length === b.length && a.every((item, i) => item.task === b[i]?.task && item.lifecycle === b[i]?.lifecycle);
 const sameInfo = (a: WorkspaceInfo, b: WorkspaceInfo) =>
-  a.root === b.root && a.rev === b.rev && a.writable === b.writable && a.checkpointAt === b.checkpointAt &&
+  a.root === b.root && a.rev === b.rev && a.writable === b.writable && (a.migrationVerify === true) === (b.migrationVerify === true) && a.checkpointAt === b.checkpointAt &&
   a.automationsVersion === b.automationsVersion &&
   a.attachmentBytes === b.attachmentBytes &&
   a.runs === b.runs && sameItems(a.staleIds, b.staleIds) && sameItems(a.home, b.home) &&

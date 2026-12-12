@@ -1,4 +1,5 @@
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sameCliVersion } from '@alpacawork/core/package-version';
 import { main } from './cli.js';
 
 export { main };
@@ -7,5 +8,6 @@ export { main };
 if (import.meta.main) {
   const runCli = process.env.ALPACAWORK_RUN_CLI;
   const redirect = runCli && pathToFileURL(runCli).href;
-  process.exitCode = redirect && redirect !== import.meta.url ? await (await import(redirect)).main() : await main();
+  const shouldRedirect = !!runCli && redirect !== import.meta.url && sameCliVersion(runCli, fileURLToPath(import.meta.url));
+  process.exitCode = shouldRedirect ? await (await import(redirect!)).main() : await main();
 }

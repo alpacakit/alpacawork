@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { BarRoom } from "@/features/chrome/Bar";
+import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -106,12 +107,14 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
         data-page
         data-inbox
         data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
-        className="flex h-dvh overflow-hidden"
+        className="flex h-dvh flex-col overflow-hidden"
       >
         {before}
         <BarRoom />
         {progress}
+        {ready && <div className="px-3 has-[[data-workspace-notice]]:pb-2"><WorkspaceNotice /></div>}
 
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {ready && <TenantRail />}
 
         <main
@@ -173,6 +176,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
             </>
           )}
         </main>
+        </div>
 
         {dialogs}
         {ready && <CoordinatorCard column={coordinatorColumn} />}

@@ -1,2 +1,2 @@
 /** Host-neutral launcher facts, bundled without a separately installed core package. */
-export { readPackageVersion } from '@alpacawork/core/package-version';
+export { cliPackageVersion, readPackageVersion, sameCliVersion } from '@alpacawork/core/package-version';

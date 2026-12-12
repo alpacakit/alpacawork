@@ -115,6 +115,7 @@ import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput }
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
 import { RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
+import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; automationJudge?: AutomationJudgeTransport; hostSource?: HostSource; environmentFile?: EnvironmentFile;
@@ -274,8 +275,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseRecords = keepControlTables(root);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
-  const bootstrap = new ControlStore(root); bootstrap.close();
-  const walRestored = restoreControlWal(root);
+  let migrationVerifying = isMigrationVerifying(root);
+  const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
+  const walRestored = migrationVerifying ? false : restoreControlWal(root);
   const initial = readControlEnvironment(root);
   if (initial.errors.some(error => error.path !== '.alpacawork/alpacawork.sqlite'))
     throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace requires repair or explicit migration before serve', { errors: initial.errors },
@@ -290,6 +292,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } finally { existingRuns?.close(); }
   }
   root = initial.root;
+  migrationVerifying = isMigrationVerifying(root);
   const coordinator = new CoordinatorConversation(root, () => republish('coordinator'));
   // Reading predates recovery: an unfinished Run that ends during startup is new, unread information.
   await coordinator.seedSeen();
@@ -298,14 +301,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // A committed reply is safe to clean; a mismatch must remain available for review.
   const runReviews = new RunReviewState();
   let startupRunsReadable = true;
-  if (!initial.errors.length) {
+  if (!initial.errors.length && !migrationVerifying) {
     const existing = RunStore.openReadable(root, { busyTimeoutMs: 0 });
     try { for (const run of existing?.read() ?? []) runReviews.cleanup(existing!, run); }
     catch (error) { startupRunsReadable = false; console.error('Startup Run review could not be read', error); }
     finally { existing?.close(); }
   }
   // Push needs a contact for VAPID (RFC 8292); Apple rejects localhost, so the tailnet name is used when there is one.
-  const push = await PushStore.open(root, { subject: `https://${publicHost ?? 'localhost'}`, sender: options.pushSender });
+  const push = await PushStore.open(root, { subject: `https://${publicHost ?? 'localhost'}`, sender: options.pushSender, readOnly: migrationVerifying });
   startupCleanup.push(() => push.close());
   const telemetry = new TelemetryService(root);
   const presence = new Presence(() => performance.now(), () => telemetry.mark({ kind: 'activity' }));
@@ -468,11 +471,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } catch (error) { console.error('Coordinator projection could not be read', error); }
     publishedPresence = presence.status(latestSettings);
     return { person: { ...personRevisions }, presence: publishedPresence, host: hostNotice, coordinatorWork,
+      migrationVerify: migrationVerifying,
       errors: [...fileFaults.values(), ...runReviews.issues, ...(settleError ? [{ code: PROBLEM_CODE.readFailed,
         path: '.alpacawork/runs', message: settleError, reason: faultReason(new Error(settleError)) }] : [])] };
   }
   function queuePushObservation() {
-    if (observingPush || lifecycle.state !== 'accepting' || !settingsReadable || !pushPending.size) return;
+    if (migrationVerifying || observingPush || lifecycle.state !== 'accepting' || !settingsReadable || !pushPending.size) return;
     observingPush = lifecycle.run(async () => {
       const frame = projection.current;
       if (!frame || frame.records.environment().errors.length) return;
@@ -498,7 +502,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
-      if (full || work.through > work.after || work.tasks.size) routing.enqueue(work, full);
+      if (!migrationVerifying && (full || work.through > work.after || work.tasks.size)) routing.enqueue(work, full);
       const ids = full ? new Set([...frame.records.taskIds(), ...previous?.records.taskIds() ?? []])
         : new Set([...(frame.patch?.tasks.upsert.map(row => row.id) ?? []), ...(frame.patch?.tasks.remove ?? []), ...work.tasks]);
       for (const id of ids) {
@@ -631,7 +635,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (scopeOf(c.req.raw).claim.program &&
         !automationProgramCommands.some(id => id === command?.id))
       throw new Problem(PROBLEM_CODE.forbidden, 'This operation is outside the automation program grant');
-    const mutation = !['GET','HEAD','OPTIONS'].includes(c.req.method) && url.pathname !== '/api/runtime/quiesce';
+    const isMigrationOpen = c.req.method === 'POST' && url.pathname === '/api/migration/open';
+    const isReadOnlyMethod = ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
+    if (migrationVerifying && !isReadOnlyMethod && url.pathname !== '/api/runtime/quiesce' && !isMigrationOpen) {
+      throw new Problem(PROBLEM_CODE.conflict, 'Workspace is in migration verification mode; writes are disabled until opened', undefined,
+        { reason: { kind: 'migration_verifying' } });
+    }
+    const mutation = !isReadOnlyMethod && url.pathname !== '/api/runtime/quiesce' && !isMigrationOpen;
     if (mutation) {
       lifecycle.admit();
       // Resolve credentials without session-import side effects before the common restore gate.
@@ -997,13 +1007,25 @@ export async function startServer(root: string, port: number, options: ServerOpt
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(inspectExecution(runStore()), 200, jsonHeaders);
   });
+  api.post('/api/migration/open', async c => {
+    authorizeRead(callerOf(c.req.raw), SCREEN);
+    const opened = await orderedWrite(() => {
+      const result = commitMigrationOpen(root);
+      migrationVerifying = false;
+      activateWritableServices();
+      republish('migration-verify');
+      return result;
+    });
+    return c.json(opened, 200, jsonHeaders);
+  });
   api.get('/api/runtime/readiness', async c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     // Invalid settings must not commit a release switch. Keep serve available for diagnostics and repair.
     let configReadable = !(await readServerSettings(root)).error;
     try { readVoiceSettings(root); } catch { configReadable = false; }
     const execution = inspectExecution(runStore());
-    return c.json({ state: lifecycle.state, configReadable, generation, newRunLaunches:lifecycle.state==='accepting'&&releaseAdmission(root)==='accepting'?'enabled':'paused',
+    return c.json({ state: lifecycle.state, configReadable, generation, migrationVerify: migrationVerifying,
+      newRunLaunches: !migrationVerifying && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting' ? 'enabled' : 'paused',
       ...execution, pending: execution.contractUsers.length }, configReadable ? 200 : 503, jsonHeaders);
   });
   api.get('/api/runtime/diagnostics', c => {
@@ -1057,6 +1079,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (req.headers.origin !== undefined && req.headers.origin !== origin)
         throw new Problem(PROBLEM_CODE.forbidden, 'Cross-origin request rejected', undefined, { reason: { kind: 'cross_origin_request_rejected' } });
       if (isHookIngressPath(url.pathname)) {
+        if (migrationVerifying) {
+          throw new Problem(PROBLEM_CODE.conflict, 'Workspace is in migration verification mode; writes are disabled until opened', undefined,
+            { reason: { kind: 'migration_verifying' } });
+        }
         await handleHook(req, res, url.pathname, {
           read: readControl, ingress: automationIngress, generation: () => restoreId(root),
           admit: () => {
@@ -1094,7 +1120,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         }
         // Choose the first screen language on navigation, before the page reads the settings.
         const language = req.headers['accept-language'];
-        if (language && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting') {
+        if (!migrationVerifying && language && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting') {
           try {
             const revision = await lifecycle.run(() => personSettings.initializeLanguage(language));
             if (revision) {
@@ -1165,6 +1191,54 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
   let starting = true;
+  let startupRecoveryDone = false;
+  let writableServicesStarted = false;
+  let serverBaseUrl = '';
+  function runStartupRecovery() {
+    if (startupRecoveryDone) return;
+    startupRecoveryDone = true;
+    restoreControlWal(root);
+    // Publish persisted stop intent before listening, routing or new launch.
+    publishWorkspaceIdentity(runStore());
+    if (startupRunsReadable) {
+      importLocalStops(runStore());
+      stopDelivery.gate();
+      new RunEventImporter(runStore()).pass();
+    }
+    context.installBuiltins?.();
+  }
+  function activateWritableServices() {
+    if (writableServicesStarted) return;
+    writableServicesStarted = true;
+    runStartupRecovery();
+    stopUpdates = monitorUpdates(root, error => console.error('Update discovery needs attention', error));
+    stopTelemetry = monitorTelemetry(telemetry);
+    context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
+      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
+    });
+    context.bundleRuntime.start();
+    automationEngine = new BundleEngine(root, work => orderedWrite(() => {
+      lifecycle.admit();
+      return work();
+    }), () => context.bundleRuntime?.kick());
+    automationEngine.start(changes.log);
+    host.start();
+    stopAnalysisTally = startTallyJob(root, tallySince, changes.log, (batch, written) => {
+      analysis.updateTallies(batch.map(({ id, tally }) => [id, tally]));
+      for (const id of written) newTallies.add(id);
+      if (written.length) changes.log.append(written.map(id => ({ kind: 'tally', id })));
+      if (lifecycle.state !== 'accepting') return;
+      void retryBusy(() => orderedWrite(() => {
+        const control = new ControlStore(root);
+        try { control.write(db => saveRunSkills(db, batch, tallySince)); }
+        finally { control.close(); }
+        automationEngine?.tallied();
+      }), settleAbort.signal).catch(error => {
+        if (lifecycle.state === 'accepting') console.error('Run skill usage could not be saved', faultReason(error));
+      });
+    });
+    stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
+  }
   function close(): Promise<void> {
     return (closing ??= (async () => {
       let drainFault: unknown;
@@ -1209,16 +1283,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   try {
     startupCleanup.length = 0; // close() now owns every allocated serving resource.
-    // Publish persisted stop intent before listening, routing or new launch.
-    publishWorkspaceIdentity(runStore());
-    if (startupRunsReadable) {
-      importLocalStops(runStore());
-      stopDelivery.gate();
-      new RunEventImporter(runStore()).pass();
-    }
+    if (!migrationVerifying) runStartupRecovery();
     // The first index includes registration's repair demand. A failed attempt proceeds with the existing poll path.
     await watcher.initialized;
-    context.installBuiltins?.();
     await projection.start();
     await new Promise<void>((done, reject) => {
       server.once('error', reject);
@@ -1231,35 +1298,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (typeof address !== 'object' || !address) throw new Error('No listener address');
     readThread = await startReadThread({ root, port, publicHost: publicHost ?? null, backendPort: address.port, answers: walRestored });
     const base = `http://127.0.0.1:${readThread.port}`;
+    serverBaseUrl = base;
     const publicUrl = publicHost === undefined ? null : `https://${publicHost}/`;
     const connection = connectionFile(root, base, publicUrl, generation);
-    stopUpdates=monitorUpdates(root,error=>console.error('Update discovery needs attention',error));
-    stopTelemetry=monitorTelemetry(telemetry);
-    context.bundleRuntime = new BundleRuntime(root, base, ordered, {
-      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
-    });
-    context.bundleRuntime.start();
-    automationEngine = new BundleEngine(root, work => orderedWrite(() => {
-      lifecycle.admit();
-      return work();
-    }), () => context.bundleRuntime?.kick());
-    automationEngine.start(changes.log);
-    host.start();
-    stopAnalysisTally = startTallyJob(root, tallySince, changes.log, (batch, written) => {
-      analysis.updateTallies(batch.map(({ id, tally }) => [id, tally]));
-      for (const id of written) newTallies.add(id);
-      if (written.length) changes.log.append(written.map(id => ({ kind: 'tally', id })));
-      if (lifecycle.state !== 'accepting') return;
-      void retryBusy(() => orderedWrite(() => {
-        const control = new ControlStore(root);
-        try { control.write(db => saveRunSkills(db, batch, tallySince)); }
-        finally { control.close(); }
-        automationEngine?.tallied();
-      }), settleAbort.signal).catch(error => {
-        if (lifecycle.state === 'accepting') console.error('Run skill usage could not be saved', faultReason(error));
-      });
-    });
-    stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
+    if (!migrationVerifying) activateWritableServices();
     let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now();
     let auditing: Promise<void> | undefined;
     loopDelay?.enable();
@@ -1267,6 +1309,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const now = Date.now();
       if (lifecycle.state !== 'accepting') return;
       projection.checkCalendar(now);
+      if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
       const executionDue = executionPrompt || !settling && new RunEventImporter(runStore()).hasPublishedTail();
       if (!settling && (settleDue || executionDue)) {
@@ -1316,6 +1359,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           if (!pushNoticesError) console.error('Push notice state could not be read', error);
           pushNoticesError = true;
         });
+      }
       const beat = now - lastHeartbeat >= INDEX_HEARTBEAT_MS;
       if (beat) lastHeartbeat = now;
       for (const subscriber of streams) {
