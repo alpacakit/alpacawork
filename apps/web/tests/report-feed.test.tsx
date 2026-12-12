@@ -1658,7 +1658,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
   // Its words stand in as the work's box's do (16px, 12px on a phone), its mark still on the rail.
-  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-flash:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-lit:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
   for (const _ of [0, 1]) {
     expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
     fireEvent.click(head(report));
