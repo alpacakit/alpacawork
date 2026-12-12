@@ -4,12 +4,17 @@ import { readManifest } from './package-closure.js';
 import { JOURNAL_VERSION, newJournalVersion, loadJournal, type SwitchJournal } from './journal.js';
 import { UPDATE_RECORD_VERSION } from './update-record.js';
 import { completeSkillsReceiptSchema } from '@alpacawork/core/installed-skills';
-import { installationVersion } from '../installation/store.js';
+import { installationRecordMigrations, installationVersion } from '../installation/store.js';
 const one = (version: number) => ({ read: [version], write: version, migrate: [] });
+/** Older versions this record can still read are exactly those its migration list translates. */
+const migrating = (version: number, migrations: ReadonlyArray<{ from: number; to: number }>) => ({
+  read: [version, ...migrations.map(migration => migration.from)],
+  write: version, migrate: migrations.map(({ from, to }) => ({ from, to })),
+});
 const UPDATE_HANDOFF_VERSION = 1 as const;
 export function updateCapabilities() {
   return { handoff: UPDATE_HANDOFF_VERSION, records: {
-    update: one(UPDATE_RECORD_VERSION), installation: one(installationVersion),
+    update: one(UPDATE_RECORD_VERSION), installation: migrating(installationVersion, installationRecordMigrations),
     receipt: one(completeSkillsReceiptSchema.shape.version.value), journal: one(JOURNAL_VERSION),
   } };
 }

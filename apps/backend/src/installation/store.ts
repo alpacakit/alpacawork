@@ -12,6 +12,15 @@ const absolute = z.string().refine(value => {
   try { absolutePath(value); return true; } catch { return false; }
 }, 'Expected an absolute path');
 export const installationVersion = 5 as const;
+/** Older record shapes, each translated one version forward before validation; a new shape adds one entry. */
+export const installationRecordMigrations: ReadonlyArray<{
+  from: number; to: number; apply(record: Record<string, unknown>): Record<string, unknown>;
+}> = [
+  { from: 4, to: 5, apply(record) {
+    const { uid, ...rest } = record;
+    return typeof uid === 'number' && Number.isInteger(uid) && uid >= 0 ? { ...rest, owner: String(uid), version: 5 } : record;
+  } },
+];
 const serviceSettingsSchema = z.object({ name: z.string().min(1), port: z.number().int().min(1).max(65535),
   publicHost: z.string().regex(PUBLIC_HOST_PATTERN).nullable(), environmentPath: z.string(), mcp: z.literal(true).optional() }).strict();
 const installationSchema = z.object({
@@ -26,8 +35,24 @@ export function installationPath(env: Readonly<Record<string, string | undefined
   return absolutePath(join(userConfigDirectory(env), 'installation.json'));
 }
 const RECORD_REPAIR = 'Stop serve before changing it; see skills/alpacawork/references/troubleshoot.md#installation-record';
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Reading never writes: a migrated record is returned in memory and the next existing writer saves the current shape. */
+function currentShape(raw: unknown): unknown {
+  let record = raw;
+  while (isRecord(record) && typeof record.version === 'number' && record.version < installationVersion) {
+    const version = record.version;
+    const step = installationRecordMigrations.find(migration => migration.from === version);
+    if (!step) return record;
+    const next = step.apply(record);
+    // A step that cannot translate the record leaves it for the schema to refuse.
+    if (!isRecord(next) || next.version !== step.to) return next;
+    record = next;
+  }
+  return record;
+}
 function parse(data: Buffer): Installation {
-  try { return installationSchema.parse(JSON.parse(data.toString('utf8'))); }
+  try { return installationSchema.parse(currentShape(JSON.parse(data.toString('utf8')))); }
   catch (cause) { throw new Problem(PROBLEM_CODE.invalidInput, `Invalid installation record; inspect it before selecting a workspace. ${RECORD_REPAIR}`, undefined,
     { cause, reason: { kind: 'installation_record_invalid' } }); }
 }

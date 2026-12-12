@@ -151,7 +151,7 @@ test('managed service requires the same custom-config record despite another HOM
   evidence({ kind: 'missing-record-real-cli', status: cli.status, signal: cli.signal, stdout: cli.stdout, stderr: cli.stderr }); assert.equal(cli.status, 1, cli.stderr); assert(!existsSync(join(h.workspace, '.alpacawork/connection.json')));
   writeFileSync(h.store.path, saved, { mode: 0o600 }); const value = JSON.parse(saved.toString()); value.releases = h.root; writeFileSync(h.store.path, JSON.stringify(value), { mode: 0o600 }); assert.throws(() => managedInstallation(env), /missing or differs/);
   writeFileSync(h.store.path, saved, { mode: 0o600 }); assert.throws(() => managedInstallation({ ...env, HOME: h.root }), /missing or differs/);
-  value.releases = h.releases; value.uid = process.getuid!() + 1; writeFileSync(h.store.path, JSON.stringify(value), { mode: 0o600 }); assert.throws(() => managedInstallation(env), (error: { reason?: { cause?: { kind?: string } } }) => {
+  value.releases = h.releases; value.owner = String(process.getuid!() + 1); writeFileSync(h.store.path, JSON.stringify(value), { mode: 0o600 }); assert.throws(() => managedInstallation(env), (error: { reason?: { cause?: { kind?: string } } }) => {
     assert.equal(error.reason?.cause?.kind, 'installation_user_mismatch'); return true;
   }); writeFileSync(h.store.path, saved, { mode: 0o600 });
 });

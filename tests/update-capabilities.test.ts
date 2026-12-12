@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { updateCapabilities, assertUpdateHandoff, UpdateCompatibilityError } from '../apps/backend/test-dist/release/update-capabilities.js';
+import { updateCapabilitiesSchema } from '../apps/backend/test-dist/release/npm-records.js';
 test('handoff checks each record, accepts declared migrations and preserves unknown target records', t => {
   const root = mkdtempSync(join(tmpdir(), 'update-capabilities-'));
   t.after(() => rmSync(root, {recursive:true, force:true}));
@@ -33,4 +34,13 @@ test('handoff checks each record, accepts declared migrations and preserves unkn
   put({}); assert.throws(() => assertUpdateHandoff(root, place), UpdateCompatibilityError);
   writeFileSync(join(root, 'switch.json'), JSON.stringify({version:3})); put(current);
   assert.throws(() => assertUpdateHandoff(root, place), /Unsupported switch journal/);
+});
+test('a version 4 installation record can hand off to this version', () => {
+  const current = updateCapabilitiesSchema.parse(updateCapabilities());
+  const installation = current.records.installation, older = 4;
+  // The 0.1.15 handoff rule: a target reads the older record, or migrates it to the version it writes.
+  assert.ok(installation.read.includes(older), 'the target must read installation version 4');
+  assert.ok(installation.write === older || installation.migrate.some(migration => migration.from === older && migration.to === installation.write),
+    'the target must migrate installation version 4 to the version it writes');
+  assert.deepEqual(installation.migrate, [{ from: 4, to: 5 }]);
 });
