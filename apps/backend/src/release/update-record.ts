@@ -4,6 +4,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { hasCode, platform } from '@alpacawork/core';
+import { hostTarget } from '@alpacawork/core/host-target';
 import { loadJournal, terminal, recovering, type SwitchJournal } from './journal.js';
 import { candidateSchema, packageFactsSchema, idSchema, reject, stable, type NpmCandidate } from './npm-records.js';
 import { namesSchema, pathSchema } from '../installation/skill-write-contract.js';
@@ -30,6 +31,12 @@ const updateRecordSchema = z.object({ version: z.literal(UPDATE_RECORD_VERSION),
 export type UpdateRecord = z.infer<typeof updateRecordSchema>;
 const updateRecordPath = (releases: string) => join(releases, '.updates', 'state.json');
 export const updateTarget = (releases: string, op: UpdateOperation) => releasePath(releases, {source:op.candidate.facts.source, edition:op.candidate.edition});
+/** A pending record names only the target this host runs; the package's full list stays with acquisition. */
+export function recordCandidate<T extends NpmCandidate | PreparedCandidate>(candidate: T): T {
+  const target = hostTarget();
+  if (!target || !candidate.facts.targets.includes(target)) return candidate;
+  return { ...candidate, facts: { ...candidate.facts, targets: [target] } };
+}
 export function readUpdateRecord(releases: string): UpdateRecord {
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(updateRecordPath(releases), 'utf8')); }
@@ -39,9 +46,10 @@ export function readUpdateRecord(releases: string): UpdateRecord {
   return parsed.data;
 }
 export function saveUpdateRecord(releases: string, state: UpdateRecord): void {
-  updateRecordSchema.parse(state);
+  const saved = state.operation ? { ...state, operation: { ...state.operation, candidate: recordCandidate(state.operation.candidate) } } : state;
+  updateRecordSchema.parse(saved);
   mkdirSync(join(releases, '.updates'), { recursive: true });
-  atomicJson(updateRecordPath(releases), state);
+  atomicJson(updateRecordPath(releases), saved);
 }
 export function controllerAlive(operation: Pick<UpdateOperation, 'controller'>): boolean {
   const c = operation.controller;
