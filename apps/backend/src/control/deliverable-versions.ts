@@ -14,7 +14,36 @@ export type PreparedBlob = ReturnType<typeof prepareBlob>;
 type PreparedPart = Exclude<VersionPart, { kind: 'file' }> | (Omit<Extract<VersionPart, { kind: 'file' }>, 'bytes'> & { blob: PreparedBlob });
 export type PreparedVersion = Omit<VersionInput, 'parts'> & { parts?: readonly PreparedPart[] };
 
+const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
+const validLabel = (label: string) => typeof label === 'string' && !!label && !/[\s()<>\[\]#@=:,]/u.test(label);
+
+export function validatePartSelection(parts: readonly (VersionPart | PreparedPart)[], drop: readonly string[] = []) {
+  const labels = new Set<string>();
+  for (const label of drop) {
+    if (!validLabel(label) || labels.has(label)) throw invalid('Invalid or duplicate drop label');
+    labels.add(label);
+  }
+  const wholePaths = new Set<string>();
+  for (const part of parts) {
+    if (part.role !== 'whole' && part.role !== 'change') throw invalid('Unknown part role');
+    if (!validLabel(part.label) || labels.has(part.label)) throw invalid('Invalid or duplicate part label');
+    labels.add(part.label);
+    if (part.kind === 'file') {
+      if (!validTaskFileName(part.path) || (part.role === 'whole' && wholePaths.has(part.path)))
+        throw invalid('Invalid or repeated whole file path');
+      if (part.role === 'whole') wholePaths.add(part.path);
+      if (part.source && part.role !== 'change') throw invalid('A crop must be a change part');
+    }
+    if (part.kind === 'commit' && (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(part.ref) || !part.repo))
+      throw invalid('A commit needs its full hash and repository');
+    if ((part.kind === 'pr' || part.kind === 'url') && !/^https?:$/.test(URL.parse(part.ref)?.protocol ?? ''))
+      throw invalid('An HTTP or HTTPS URL is required');
+  }
+}
+
 export function prepareVersion(root: string, input: VersionInput): PreparedVersion {
+  validatePartSelection(input.parts ?? [], input.drop);
+  if (input.addresses?.some(reference => !/^C?[1-9]\d*$/.test(reference))) throw invalid('Invalid NG reference');
   const limit = input.parts?.some(part => part.kind === 'file') ? attachmentLimit(root) : 0;
   return { ...input, parts: input.parts?.map(part => {
     if (part.kind !== 'file') return part;
@@ -22,8 +51,6 @@ export function prepareVersion(root: string, input: VersionInput): PreparedVersi
     return { ...descriptor, blob: prepareBlob(root, bytes, limit) };
   }) };
 }
-const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
-const validLabel = (label: string) => typeof label === 'string' && !!label && !/[\s()<>\[\]#@=:,]/u.test(label);
 const contentColumns = ['kind','blob','path','ref','repo','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;
 
 export function partsOf(db: DatabaseSync, version: number) {
@@ -46,11 +73,9 @@ export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersi
   const incoming = new Map<string, PreparedPart>();
   const dropped = new Set(input.drop ?? []);
   for (const label of dropped) {
-    if (!validLabel(label) || previous.get(label)?.role !== 'whole') throw invalid('Unknown whole part to drop');
+    if (previous.get(label)?.role !== 'whole') throw invalid('Unknown whole part to drop');
   }
   for (const part of input.parts ?? []) {
-    if (part.role !== 'whole' && part.role !== 'change') throw invalid('Unknown part role');
-    if (!validLabel(part.label) || incoming.has(part.label) || dropped.has(part.label)) throw invalid('Invalid or duplicate part label');
     if (part.role === 'change' && previous.get(part.label)?.role === 'whole')
       throw invalid('A change cannot replace a whole part with the same label');
     incoming.set(part.label, part);
@@ -65,24 +90,19 @@ export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersi
     for (const { label, ordinal, part, prior } of entries) {
       if ((part?.role ?? prior?.role) !== role) continue;
       const path = part ? (part.kind === 'file' ? part.path : null) : prior?.path;
-      if (typeof path === 'string') {
-        if (!validTaskFileName(path) || role === 'whole' && paths.has(path)) throw invalid('Invalid or repeated whole file path');
-        if (role === 'whole') paths.add(path);
+      if (role === 'whole' && typeof path === 'string') {
+        if (paths.has(path)) throw invalid('Invalid or repeated whole file path');
+        paths.add(path);
       }
       let partId = prior?.part_id;
       if (part) {
         const source = part.kind === 'file' ? part.source : undefined;
-        if (source && role !== 'change') throw invalid('A crop must be a change part');
         if (source?.versionId !== undefined && source.versionId !== version) {
           const sourceTask = db.prepare(`SELECT t.external_id FROM deliverable_versions v JOIN deliverables d ON d.id=v.deliverable_id
             JOIN tasks t ON t.id=d.task_id WHERE v.id=?`).get(source.versionId);
           if (!sourceTask) throw invalid('The source version does not exist');
           authorizeTask(String(sourceTask.external_id));
         }
-        if (part.kind === 'commit' && (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(part.ref) || !part.repo))
-          throw invalid('A commit needs its full hash and repository');
-        if ((part.kind === 'pr' || part.kind === 'url') && !/^https?:$/.test(URL.parse(part.ref)?.protocol ?? ''))
-          throw invalid('An HTTP or HTTPS URL is required');
         const values = [part.kind, part.kind === 'file' ? registerBlob(db, part.blob, at) : null,
           path ?? null, part.kind === 'file' ? null : part.ref, part.kind === 'commit' ? part.repo : null,
           source ? source.versionId ?? version : null, source?.label ?? null, ...(source?.area ?? [null,null,null,null])];
@@ -102,7 +122,6 @@ export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersi
   const addressed = new Set<number>();
   for (const reference of input.addresses ?? []) {
     const local = /^C[1-9]\d*$/.test(reference);
-    if (!local && !/^[1-9]\d*$/.test(reference)) throw invalid('Invalid NG reference');
     const event = local ? db.prepare(`SELECT e.seq,t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id
       JOIN checklist_events e ON e.task_id=t.id WHERE d.id=? AND e.item=? AND e.kind='ng' ORDER BY e.seq DESC LIMIT 1`)
       .get(id, Number(reference.slice(1))) : db.prepare(`SELECT e.seq,t.external_id FROM checklist_events e JOIN tasks t

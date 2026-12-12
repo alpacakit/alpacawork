@@ -50,8 +50,17 @@ export function prepareBlob(root: string, data: Uint8Array, limit: number): Prep
   ensureDirectory(base);
   ensureDirectory(shard);
   const path = join(shard, digest);
-  let published = false;
-  if (!lstatSync(path, { throwIfNoEntry: false })) {
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (existing && !existing.isFile()) throw new Error('Invalid blob file');
+  let replace = false;
+  if (existing) {
+    try { verifiedBytes(path, digest, data.length); }
+    catch (error) {
+      if (!(error instanceof CorruptBlob)) throw error;
+      replace = true;
+    }
+  }
+  if (!existing || replace) {
     const fs = statfsSync(shard), available = fs.bavail * fs.bsize;
     if (available < data.length) throw new Problem(PROBLEM_CODE.ioFailure, 'Insufficient disk space for file', { available });
     const temporary = join(shard, 'tmp-' + randomUUID());
@@ -60,11 +69,16 @@ export function prepareBlob(root: string, data: Uint8Array, limit: number): Prep
       try { platform.user.restrictPrivate(temporary); writeFileSync(fd, data); platform.files.syncFile(fd); }
       finally { closeSync(fd); }
       const { stat } = verifiedBytes(temporary, digest, data.length);
-      try { publishVerified(temporary, path, stat); published = true; }
-      catch (error) { if (!hasCode(error, 'EEXIST')) throw error; }
+      if (replace) renameSync(temporary, path);
+      else {
+        try { publishVerified(temporary, path, stat); }
+        catch (error) {
+          if (!hasCode(error, 'EEXIST')) throw error;
+          verifiedBytes(path, digest, data.length);
+        }
+      }
     } finally { try { unlinkSync(temporary); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; } }
   }
-  if (!published) verifiedBytes(path, digest, data.length);
   platform.files.syncDirectory(shard);
   const blob = Object.freeze({ digest, bytes: data.length });
   prepared.add(blob);
@@ -115,19 +129,19 @@ export function copySnapshotBlobs(db: DatabaseSync, from: string, to: string) {
     const prefix = digest.slice(0, 2), source = join(from, prefix), target = join(to, prefix);
     if (!lstatSync(from).isDirectory() || !lstatSync(source).isDirectory()) throw new Error('Invalid snapshot blob directory');
     const origin = join(source, digest), destination = join(target, digest);
-    const bytes = Number(row.bytes), stat = lstatSync(origin);
-    if (!stat.isFile() || stat.size !== bytes) throw new CorruptBlob('Unexpected snapshot blob type or size');
+    const bytes = Number(row.bytes), stat = lstatSync(origin, { throwIfNoEntry: false });
     let verified: Buffer | undefined;
     ensureDirectory(to);
     ensureDirectory(target);
     const existing = lstatSync(destination, { throwIfNoEntry: false });
     if (existing) {
       if (!existing.isFile()) throw new Error('Invalid snapshot blob target');
-      if (existing.dev === stat.dev && existing.ino === stat.ino) continue;
-      verified = verifiedBytes(origin, digest, bytes).data;
+      if (existing.size === bytes && existing.dev === stat?.dev && existing.ino === stat.ino) continue;
       try { verifiedBytes(destination, digest, bytes); continue; }
       catch (error) { if (!(error instanceof CorruptBlob)) throw error; }
     }
+    if (!stat?.isFile() || stat.size !== bytes) throw new CorruptBlob('Unexpected snapshot blob type or size');
+    if (existing) verified = verifiedBytes(origin, digest, bytes).data;
     const publishTo = existing ? join(target, 'tmp-' + randomUUID()) : destination;
     try {
       publishVerified(origin, publishTo, stat);

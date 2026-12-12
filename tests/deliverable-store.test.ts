@@ -2,13 +2,13 @@ import { prepareVersion, type VersionInput } from '@alpacawork/backend/test-dist
 import type { DeliverableMutation } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { blobDirectory, cleanBlobDirectory } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
+import { blobDirectory, cleanBlobDirectory, prepareBlob } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
 import { readDeliverable, readDeliverableFile, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { restoreGroupMember, snapshotGroup } from '@alpacawork/backend/test-dist/release/recovery-data.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -51,7 +51,7 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
     await assert.rejects(addPart([{ ...first, label: 'bad label' }]), /label/);
     await assert.rejects(addPart([{ ...first, role: 'change' }]), error => error instanceof Problem && error.code === PROBLEM_CODE.invalidInput);
     await assert.rejects(addPart([{ ...first, bytes: undefined!, digest: digestBytes(first.bytes) } as typeof first]), /content/);
-    await assert.rejects(addPart([file('preview', 'abandoned'), file('duplicate', 'other')]), /path/);
+    await assert.rejects(addPart([file('duplicate', 'abandoned')]), /path/);
     assert.equal(store.connection.prepare('SELECT 1 FROM blobs WHERE digest=?').get(digestBytes('abandoned')), undefined);
     const orphan = blobPath(blobDirectory(root), 'abandoned');
     assert(existsSync(orphan));
@@ -86,6 +86,24 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
   assert.equal(statSync(live).ino, restored);
   rmSync(backup);
   writeFileSync(backup, 'wrong', { mode: 0o600 });
-  assert.throws(() => restoreGroupMember(root, snapshot, 'control'), /digest mismatch/);
+  restoreGroupMember(root, snapshot, 'control');
   assert.equal(readFileSync(live, 'utf8'), 'first');
+  writeFileSync(live, 'stale');
+  assert.throws(() => restoreGroupMember(root, snapshot, 'control'), /digest mismatch/);
+  assert.equal(readFileSync(live, 'utf8'), 'stale');
+});
+
+test('resending a file repairs its corrupt blob without changing other links', t => {
+  const root = mkdtempSync(join(tmpdir(), 'deliverable-repair-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const data = Buffer.from('sample');
+  mkdirSync(join(root, '.alpacawork'));
+  const { digest } = prepareBlob(root, data, data.length);
+  const path = join(blobDirectory(root), digest.slice(0, 2), digest);
+  const backup = join(root, 'backup');
+  linkSync(path, backup);
+  writeFileSync(path, 'broken');
+  prepareBlob(root, data, data.length);
+  assert.deepEqual(readFileSync(path), data);
+  assert.equal(readFileSync(backup, 'utf8'), 'broken');
 });

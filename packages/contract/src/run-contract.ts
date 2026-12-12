@@ -9,13 +9,13 @@ import { runAvailabilitySchema } from './run-failure.js';
 import { answerFileSchema } from './coordinator-files.js';
 import { absolutePathSchema } from './paths.js';
 
-/** Run IDs are numbered in creation order; every list of runs sorts by this number. */
 export function runIdOf(number: number | bigint): RunId;
 export function runIdOf(number: unknown): RunId | null;
 export function runIdOf(number: unknown): RunId | null {
   return number == null ? null : runIdSchema.parse('R' + number);
 }
 
+/** Run IDs are numbered in creation order; every list of runs sorts by this number. */
 export const runNumber = (id: RunId): number => Number(id.slice(1));
 export const compareRunIds = (a: { id: RunId }, b: { id: RunId }): number => runNumber(a.id) - runNumber(b.id);
 /** Raw logs and temporary launch files belonging to one Run. */

@@ -4,7 +4,7 @@ import { touch } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 import { declareDeliverable } from './deliverables.js';
 import { owner } from './deliverable-reads.js';
-import { appendVersion, type PreparedBlob } from './deliverable-versions.js';
+import { appendVersion, validatePartSelection, type PreparedBlob } from './deliverable-versions.js';
 import type { evidenceInput } from '@alpacawork/contract';
 import type { z } from 'zod';
 
@@ -64,6 +64,7 @@ export function recordVerdictVersions(db: DatabaseSync, caller: Caller, task: st
       label: entry.label, path: entry.path, blob: entry.blob,
       source: entry.source && { versionId: resolveVersion(entry.source.version).version, label: entry.source.label, area: entry.source.area },
     }));
+    validatePartSelection(parts);
     const added = appendVersion(db, id, { parts }, run, at, readTask);
     const version = db.prepare('SELECT id FROM deliverable_versions WHERE deliverable_id=? AND number=?').get(id, added.number)!;
     link.run(seq, version.id!, 'evidence');
