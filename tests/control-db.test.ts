@@ -184,7 +184,7 @@ test('Run witness update cannot move a Run to another Task placement or request'
     assert.throws(() => db.prepare('UPDATE runs SET record=? WHERE id=?')
       .run(requestChange, first.id), /run ownership is immutable/);
     assert.equal(db.prepare('SELECT record FROM runs WHERE id=?').get(first.id)!.record, first.record);
-    db.prepare("UPDATE runs SET record=json_set(record,'$.state','running') WHERE id=?").run(first.id);
+    db.prepare("UPDATE runs SET record=json_set(record,'$.state','running','$.started_at',?) WHERE id=?").run(new Date().toISOString(), first.id);
     assert.equal(db.prepare('SELECT state FROM runs WHERE id=?').get(first.id)!.state, 'running');
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { control.close(); }

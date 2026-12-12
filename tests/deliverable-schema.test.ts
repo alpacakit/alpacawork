@@ -8,11 +8,14 @@ import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scr
 
 test('a dropped deliverable releases its name and keeps its previous versions fixed', t => {
   const temp = mkdtempSync(join(tmpdir(), 'deliverable-schema-'));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
   const original = createOriginal({ ...profiles.small, seed: 'deliverable-schema' }, join(temp, 'cache')).root;
   const root = join(temp, 'workspace');
   copyWorkspace(original, root);
-  t.after(() => { removeWorkspace(root); removeWorkspace(original); });
+  t.after(() => {
+    removeWorkspace(root);
+    removeWorkspace(original);
+    rmSync(temp, { recursive: true });
+  });
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
   try {
     const task = db.prepare("SELECT id FROM tasks WHERE kind='task' LIMIT 1").get()!.id;
