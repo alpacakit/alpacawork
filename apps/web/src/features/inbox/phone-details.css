@@ -27,7 +27,7 @@
   top: calc(var(--reader-head-over, 0px) - var(--reader-header-h, 0px) - 0.5rem);
   transition: top var(--motion-base) var(--ease-out);
   z-index: 2;
-  background: var(--lit);
+  background: var(--inbox-here);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -43,27 +43,40 @@
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
 }
 
-/* Unified single-row tab strip: History, Task details, and opened item tabs share one active pill language. */
+/* Unified single-row tab strip: History, Task details, and opened item tabs share the desktop tab pill language. */
 [data-phone-details] [data-phone-tabbar] {
   min-height: var(--inbox-bar-h);
-  gap: var(--inbox-sp-1);
+  gap: 0;
   margin-inline: calc(-1 * var(--inbox-sp-3));
-  padding-inline: var(--inbox-sp-3);
+  padding-inline: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-padding-inline: var(--inbox-sp-3);
+  scroll-padding-inline: var(--inbox-sp-6);
 }
 
-[data-phone-details] [data-phone-tabbar] [data-tab-marker] {
-  border-radius: var(--inbox-r-sm);
-  background: var(--inbox-tint);
+[data-phone-details] [data-phone-tabbar-inner] {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-gap-seg);
+  min-height: var(--inbox-bar-h);
+  padding-inline: var(--inbox-sp-3);
+  width: 100%;
+  min-width: 0;
+}
+
+[data-phone-details] [data-phone-tabbar-inner][data-has-items] {
+  width: max-content;
+  min-width: 100%;
 }
 
 [data-phone-details] [data-phone-tab] {
   flex: none;
   height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-2);
-  border-radius: var(--inbox-r-sm);
+  border-radius: var(--inbox-r-row);
+  background: transparent;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   color: var(--inbox-ink-2);
@@ -71,45 +84,53 @@
 }
 
 [data-phone-details] [data-phone-tab][aria-current="page"] {
+  --soft: var(--inbox-ink-2);
+  background: var(--inbox-tint);
   color: var(--inbox-ink);
-  font-weight: var(--inbox-fw-strong);
+  font-weight: var(--inbox-fw-medium);
 }
 
 [data-phone-tab-sep] {
   flex: none;
   width: var(--inbox-hair);
   height: var(--inbox-sp-4);
-  margin-inline: var(--inbox-sp-0);
-  background: var(--inbox-line-strong);
+  margin-inline: var(--inbox-sp-1);
+  background: var(--inbox-line);
 }
 
 [data-phone-item-tabs] {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--inbox-sp-1);
+  gap: var(--inbox-gap-seg);
 }
 
 [data-phone-item-tabs] [data-inbox-tab] {
   flex: none;
   height: var(--inbox-ctrl-h);
-  max-inline-size: 11.5rem;
-  border-radius: var(--inbox-r-sm);
+  max-inline-size: 8.5rem;
+  border-radius: var(--inbox-r-row);
+  background: transparent;
   color: var(--inbox-ink-2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   white-space: nowrap;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 
 [data-phone-item-tabs] [data-inbox-tab][data-active] {
+  --soft: var(--inbox-ink-2);
+  max-inline-size: 12.5rem;
+  background: var(--inbox-tint);
   color: var(--inbox-ink);
-  font-weight: var(--inbox-fw-strong);
+  font-weight: var(--inbox-fw-medium);
 }
 
 [data-phone-item-tabs] [data-inbox-tab] [role="tab"] {
   position: relative;
   height: 100%;
   padding-inline: var(--inbox-sp-2) var(--inbox-sp-1);
+  border-radius: inherit;
   color: inherit;
   font: inherit;
   white-space: nowrap;
@@ -130,9 +151,10 @@
 
 [data-phone-item-tabs] [data-inbox-tab-close] {
   position: relative;
-  width: var(--inbox-ctrl-sm-h);
+  width: var(--inbox-chip-h);
   height: 100%;
-  border-radius: var(--inbox-r-sm);
+  margin-inline-end: var(--inbox-sp-1);
+  border-radius: var(--inbox-r-row);
   color: var(--inbox-ink-3);
 }
 
@@ -204,7 +226,7 @@
   color: var(--sent-back);
 }
 
-[data-phone-figures] [data-tone="done"],
+/* Match desktop right strip and History tally: only the icon takes --done while the text stays neutral. */
 [data-phone-figures] [data-tone="done"] svg {
   color: var(--done);
 }
@@ -244,6 +266,18 @@
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 
+[data-phone-details] button[data-inbox-widget][data-active] {
+  --soft: var(--inbox-ink-2);
+}
+
+[data-phone-details] button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
+  color: var(--inbox-ink-2);
+}
+
+[data-phone-details] button[data-inbox-widget][data-active]::before {
+  background: var(--inbox-tint);
+}
+
 [data-phone-details] [data-widget-caption] {
   margin-bottom: var(--inbox-sp-1);
 }
@@ -260,8 +294,23 @@
   font-weight: var(--inbox-fw-strong);
 }
 
+/* Rows share the desktop pill radius (--inbox-r-row) and selected tint language. */
 [data-phone-details] [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
-  border-radius: var(--inbox-r-sm);
+  border-radius: var(--inbox-r-row);
+}
+
+[data-phone-details] [data-widget-right] [data-inbox-scan-row][data-active] {
+  --soft: var(--inbox-ink-2);
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+
+[data-phone-details] [data-widget-right] [data-inbox-scan-row][data-active] [data-widget-row-title] {
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-phone-details] [data-widget-right] [data-inbox-scan-row][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
+  color: var(--inbox-ink-2);
 }
 
 [data-phone-details] [data-widget-right] [data-widget-static-row] {
@@ -289,17 +338,29 @@
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row] {
-  border-radius: var(--inbox-r-sm);
+  border-radius: var(--inbox-r-row);
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
   height: var(--inbox-bar-h);
-  border-radius: var(--inbox-r-sm);
+  border-radius: var(--inbox-r-row);
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-go] {
   gap: var(--inbox-sp-2);
   padding-inline-end: var(--inbox-row-inset);
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row][data-family-here] [data-family-id] {
+  color: var(--inbox-ink-2);
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:active) {
+  background: var(--inbox-press);
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:active) {
+  background: var(--inbox-tint-strong);
 }
 
 [data-phone-details] [data-widget-empty] {
@@ -334,37 +395,63 @@
   color: var(--inbox-ink-3);
 }
 
-/* Interactive states (default · hover · active · focus-visible · disabled) */
+/* Interactive states (default · hover · active · focus-visible · disabled), matching desktop system.css. */
 [data-phone-details] button {
   cursor: pointer;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 
-[data-phone-details] button:disabled {
+[data-phone-details] button:not([data-inbox-icon-button]):disabled {
   cursor: default;
   color: var(--inbox-ink-3);
 }
 
 @media (hover: hover) {
-  [data-phone-details] :is([data-phone-summary], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab-close], [data-inbox-icon-button]):not(:disabled):hover {
+  [data-phone-details] [data-phone-tab]:not([aria-current="page"]):hover,
+  [data-phone-item-tabs] [data-inbox-tab]:not([data-active]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+  [data-phone-details] [data-phone-summary]:hover,
+  [data-phone-item-tabs] [data-inbox-tab-close]:hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+  [data-phone-details] :is([data-inbox-scan-row]:not([data-active]), [data-widget-more]):not(:disabled):hover {
     background: var(--inbox-hover);
   }
-  [data-phone-details] :is([data-inbox-widget="stats"], [data-inbox-widget="context"], [data-phone-link]):not(:disabled):hover::before {
+  [data-phone-details] :is([data-inbox-widget="stats"]:not([data-active]), [data-inbox-widget="context"]:not([data-active]), [data-phone-link]):not(:disabled):hover::before {
     background: var(--inbox-hover);
   }
 }
 
-[data-phone-details] :is([data-phone-summary], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab-close], [data-inbox-icon-button]):not(:disabled):active {
+[data-phone-details] [data-phone-tab]:not([aria-current="page"]):active,
+[data-phone-item-tabs] [data-inbox-tab]:not([data-active]):has([role="tab"]:active),
+[data-phone-details] :is([data-phone-summary], [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-tab-close]):not(:disabled):active {
   background: var(--inbox-press);
 }
 
-[data-phone-details] :is([data-inbox-widget="stats"], [data-inbox-widget="context"], [data-phone-link]):not(:disabled):active::before {
+[data-phone-details] [data-phone-tab][aria-current="page"]:active,
+[data-phone-item-tabs] [data-inbox-tab][data-active]:has([role="tab"]:active),
+[data-phone-details] [data-inbox-scan-row][data-active]:not(:disabled):active {
+  background: var(--inbox-tint-strong);
+}
+
+[data-phone-details] :is([data-inbox-widget="stats"]:not([data-active]), [data-inbox-widget="context"]:not([data-active]), [data-phone-link]):not(:disabled):active::before {
   background: var(--inbox-press);
 }
 
-[data-phone-details] button:focus-visible {
+[data-phone-details] button[data-inbox-widget][data-active]:not(:disabled):active::before {
+  background: var(--inbox-tint-strong);
+}
+
+:root[data-input="keyboard"] [data-phone-details] :is(button, a, [role="tab"]):focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: calc(-1 * var(--inbox-ring));
+}
+
+html:not([data-input="keyboard"]) [data-phone-details] :is(button, a, [role="tab"]):focus-visible {
+  outline: none;
 }
 
 /* Opened item body (file preview or checklist detail) */
@@ -384,6 +471,8 @@
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
   border-radius: var(--inbox-r-sm);
+  background: transparent;
+  color: var(--inbox-ink-2);
 }
 
 [data-phone-item] [data-inbox-icon-button]::after {
@@ -392,8 +481,29 @@
   inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
 }
 
+@media (hover: hover) {
+  [data-phone-item] [data-inbox-icon-button]:not([aria-pressed="true"]):not(:disabled):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+
+[data-phone-item] [data-inbox-icon-button]:not([aria-pressed="true"]):not(:disabled):active {
+  background: var(--inbox-press);
+}
+
 [data-phone-item] [data-inbox-icon-button][aria-pressed="true"] {
-  background: var(--inbox-selected);
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+
+[data-phone-item] [data-inbox-icon-button][aria-pressed="true"]:not(:disabled):active {
+  background: var(--inbox-tint-strong);
+}
+
+[data-phone-item] [data-inbox-icon-button]:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 [data-phone-item] [data-inbox-check-status] {
@@ -415,16 +525,67 @@
   gap: var(--inbox-sp-3);
 }
 
-/* Compact phones (360px and below): tighten tab horizontal padding slightly so labelled summaries fit cleanly on one line. */
+/* Stats page opened inside the phone sheet: match desktop center.css segmented switch and muted hierarchy. */
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button {
+  height: var(--inbox-ctrl-sm-h);
+  padding-inline: var(--inbox-sp-2);
+  border: 0;
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+
+@media (hover: hover) {
+  [data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button:not([aria-current="true"]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button:not([aria-current="true"]):active {
+  background: var(--inbox-press);
+}
+
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button[aria-current="true"] {
+  background: var(--inbox-selected);
+  color: var(--inbox-ink);
+  font-weight: var(--inbox-fw-medium);
+}
+
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] [role="group"] button[aria-current="true"]:active {
+  background: var(--inbox-tint-strong);
+}
+
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] [data-tab-marker] {
+  display: none;
+}
+
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] h3 {
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-lead);
+  line-height: var(--inbox-lh-lead);
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-phone] [data-reader-mode="sheet"] [data-run-stats] :is([data-stats-total] dt, [data-stats-total] p, [data-stats-model-meta]) {
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+
+/* Compact phones (360px and below): keep both open item tabs readable side by side. */
 @media (width < 375px) {
   [data-phone-details] [data-phone-tab] {
     padding-inline: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
   }
-  [data-phone-details] [data-phone-tabbar] {
-    gap: var(--inbox-sp-0);
-  }
   [data-phone-item-tabs] [data-inbox-tab] {
-    max-inline-size: 10rem;
+    max-inline-size: 7.5rem;
+  }
+  [data-phone-item-tabs] [data-inbox-tab][data-active] {
+    max-inline-size: 11rem;
   }
 }
 
