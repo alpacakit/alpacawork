@@ -91,15 +91,21 @@ test('each bridge reads its agent\'s own report of the fill', () => {
   assert.deepEqual(grokContext({ input_tokens: 10, cache_read_input_tokens: 200, cache_creation_input_tokens: 0, output_tokens: 5 }), { usedTokens: 215, compacted: false });
 });
 
-test('the shared conversation boundary uses the first whole token at either enabled limit', () => {
-  const policy = { tokens: 300_000, percent: 50 };
-  assert.deepEqual(conversationBoundary(policy, 1_000_000), { tokens: 300_000, source: 'tokens', reached: null });
+test('the shared conversation boundary applies the floor, its window cap, and token/percent limits in one formula', () => {
+  const policy = { tokens: 300_000, percent: 50, floorTokens: 200_000, floorPercent: 80 };
+  assert.deepEqual(conversationBoundary(policy, 258_400, 199_999), { tokens: 200_000, source: 'tokens', reached: false });
+  assert.deepEqual(conversationBoundary(policy, 258_400, 200_000), { tokens: 200_000, source: 'tokens', reached: true });
+  assert.deepEqual(conversationBoundary(policy, 200_000), { tokens: 160_000, source: 'percent', reached: null });
   assert.deepEqual(conversationBoundary(policy, 475_000, 237_499), { tokens: 237_500, source: 'percent', reached: false });
   assert.deepEqual(conversationBoundary(policy, 475_000, 237_500), { tokens: 237_500, source: 'percent', reached: true });
+  assert.deepEqual(conversationBoundary(policy, 512_000), { tokens: 256_000, source: 'percent', reached: null });
+  assert.deepEqual(conversationBoundary(policy, 1_000_000), { tokens: 300_000, source: 'tokens', reached: null });
   assert.deepEqual(conversationBoundary(policy, null, 300_000), { tokens: 300_000, source: 'tokens', reached: true });
-  assert.equal(conversationBoundary({ tokens: 0, percent: 50 }, 201)?.tokens, 101);
-  assert.equal(conversationBoundary({ tokens: 0, percent: 50 }, null), null);
-  assert.equal(conversationBoundary({ tokens: 0, percent: 0 }, 475_000), null);
+  assert.deepEqual(conversationBoundary({ ...policy, floorTokens: 0 }, 258_400), { tokens: 129_200, source: 'percent', reached: null });
+  assert.deepEqual(conversationBoundary({ ...policy, percent: 0 }, 258_400), { tokens: 300_000, source: 'tokens', reached: null });
+  assert.equal(conversationBoundary({ tokens: 0, percent: 50, floorTokens: 0, floorPercent: 80 }, 201)?.tokens, 101);
+  assert.equal(conversationBoundary({ tokens: 0, percent: 50, floorTokens: 200_000, floorPercent: 80 }, null), null);
+  assert.equal(conversationBoundary({ tokens: 0, percent: 0, floorTokens: 200_000, floorPercent: 80 }, 475_000), null);
 });
 
 test('a model\'s window: what a person wrote, else what its agent reported, else what ships', () => {

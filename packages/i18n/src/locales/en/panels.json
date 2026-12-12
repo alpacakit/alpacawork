@@ -519,6 +519,8 @@
         "attachment_mib": "Max size per attachment (MiB)",
         "automatic_per_placement": "Max automatic requests to one agent on a task",
         "children_per_run": "Max requests per run",
+        "context_compaction_floor_percent": "Max context window share for compaction floor (%)",
+        "context_compaction_floor_tokens": "Conversation compaction floor (tokens)",
         "context_compaction_percent": "Conversation compaction threshold (%)",
         "context_compaction_tokens": "Conversation compaction threshold (tokens)",
         "coordinator_attachment_days": "Coordinator file retention (days)",

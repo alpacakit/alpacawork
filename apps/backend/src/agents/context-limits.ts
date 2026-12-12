@@ -29,7 +29,12 @@ export function contextLimitsFor(root: string, run: Pick<ReadRunRecord, 'agent' 
 
 export function conversationBoundaryPolicy(settings: AgentsSettingsResult): ConversationBoundaryPolicy {
   const limits = settings.ok ? settings.config.limits : DEFAULT_LIMITS;
-  return { tokens: limits.context_compaction_tokens, percent: limits.context_compaction_percent };
+  return {
+    tokens: limits.context_compaction_tokens,
+    percent: limits.context_compaction_percent,
+    floorTokens: limits.context_compaction_floor_tokens,
+    floorPercent: limits.context_compaction_floor_percent,
+  };
 }
 
 /** A working Run's activity for the screen: its fill with its model's window. */

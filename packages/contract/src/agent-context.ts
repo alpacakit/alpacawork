@@ -89,18 +89,28 @@ export function contextPercent(context: ContextUsage): number | null {
   return usedTokens === null || windowTokens === null ? null : Math.min(100, usedTokens / windowTokens * 100);
 }
 
+const percent = z.number().int().min(0).max(100);
 export const conversationBoundaryPolicySchema = z.strictObject({
-  tokens, percent: z.number().int().min(0).max(100),
+  tokens, percent, floorTokens: tokens, floorPercent: percent,
 });
 export type ConversationBoundaryPolicy = z.infer<typeof conversationBoundaryPolicySchema>;
 
-/** The first whole token at either enabled limit, or no boundary when neither can be measured. */
+/**
+ * The first whole token at the compaction boundary, or null when neither main limit can be measured.
+ * Formula: min(tokens, max(window * percent, min(floorTokens, window * floorPercent))).
+ * `source` reports whether a token count (`tokens` or `floorTokens`) or a window percentage (`percent` or
+ * `floorPercent`) decided the boundary.
+ */
 export function conversationBoundary(policy: ConversationBoundaryPolicy, windowTokens: number | null, usedTokens: number | null = null) {
   const cap = policy.tokens || Infinity;
   const share = windowTokens !== null && policy.percent > 0 ? Math.ceil(windowTokens * policy.percent / 100) : Infinity;
-  const tokens = Math.min(cap, share);
-  return tokens === Infinity ? null : { tokens, source: cap <= share ? 'tokens' as const : 'percent' as const,
-    reached: usedTokens === null ? null : usedTokens >= tokens };
+  const floorCap = windowTokens !== null ? Math.ceil(windowTokens * policy.floorPercent / 100) : 0;
+  const floor = Math.min(policy.floorTokens, floorCap);
+  const windowBound = Math.max(share, floor);
+  const boundary = Math.min(cap, windowBound);
+  if (boundary === Infinity) return null;
+  const source = cap <= windowBound || (floor > share && policy.floorTokens <= floorCap) ? 'tokens' as const : 'percent' as const;
+  return { tokens: boundary, source, reached: usedTokens === null ? null : usedTokens >= boundary };
 }
 
 /** The disjoint counters of one model call summed; null when one is missing. */
