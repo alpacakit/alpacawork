@@ -1,5 +1,7 @@
+import { attachmentLimit } from './agents-settings.js';
+import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
-import { readChecklist, writeChecklist } from './control/checklist-commands.js';
+import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { bundleCommands } from './automations/bundle-commands.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
@@ -83,6 +85,9 @@ export interface Context {
    */
   caller?: () => Caller;
   cliTransport?: boolean;
+  uploads?: readonly Uint8Array[];
+  preparedVersion?: import('./control/deliverable-versions.js').PreparedVersion;
+  evidenceBlobs?: readonly ReturnType<typeof prepareBlob>[];
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
   serve?: (root: string, port: number, options: { publicHost?: string; timing?: boolean; mcp?: boolean }) => Promise<void>;
@@ -350,6 +355,7 @@ export type ServerCommand<Input, C extends Context = Context> = {
   act?: (input: Input, reading: WriteReading) => WriteAct;
   limit?: number;
   journaled?: true;
+  uploads?: (input: Input) => number;
   /** Network checks happen after authorization and before the ordered write. */
   prepareWrite?: (root: string, input: Input, context: C) => Promise<Partial<C>>;
   replayFromRun?: true;
@@ -358,7 +364,7 @@ export type ServerCommand<Input, C extends Context = Context> = {
   inputEvidence?: (query: (name: string) => string | undefined) => { replyTo?: string };
   readThread?: (input: Input) => boolean;
 };
-type LocalCommands = Exclude<JsonCommandName, `checklist/${string}` | `task/checklist/${string}` | `analysis/${string}` | `settings/${string}` | `snippet/${string}` | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
+type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checklist/${string}` | `task/checklist/${string}` | `analysis/${string}` | `settings/${string}` | `snippet/${string}` | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
 
 function lifecycleCommand(action: 'archive' | 'delete' | 'restore'): ServerCommand<CommandInput<'task/archive'>> {
   return {
@@ -410,18 +416,31 @@ function catalogCommand<Name extends CatalogCommandName>(_name: Name, registers:
   };
 }
 
+function checklistCaller(context: Context) {
+  const caller = requireCaller(context);
+  if (caller.kind !== 'run') throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can write its checklist');
+  return caller;
+}
+
 function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/exclude' | 'task/checklist/reopen' | 'task/checklist/ok'
   | 'task/checklist/ng' | 'task/checklist/test'>(name: Name): ServerCommand<CommandInput<Name>> {
   const kind = name.slice('task/checklist/'.length) as Parameters<typeof writeChecklist>[2]['kind'];
   return {
+    prepareWrite: kind === 'ok' || kind === 'ng' ? async (root, _, context) => {
+      if (!context.uploads?.length) return {};
+      const limit = attachmentLimit(root);
+      return { evidenceBlobs: context.uploads.map(bytes => prepareBlob(root, bytes, limit)) };
+    } : undefined,
+    uploads: kind === 'ok' || kind === 'ng' ? input => 'evidence' in input ? input.evidence?.length ?? 0 : 0 : undefined,
     act: (input, { caller }) => ({
       action: { name: kind === 'add' || kind === 'exclude' || kind === 'reopen' ? 'checklist.manage' : 'checklist.result' },
       task: reportedTask(input, caller),
     }),
     run: (root, { task, ...input }, context) => {
-      const caller = requireCaller(context);
-      if (caller.kind !== 'run') throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can write its checklist');
-      return writeChecklist(root, reportedTask({ task }, caller), { kind, input } as Parameters<typeof writeChecklist>[2],
+      const caller = checklistCaller(context);
+      const change = 'evidence' in input && Array.isArray(input.evidence)
+        ? { ...input, evidence: input.evidence.map((part, i) => ({ ...part, blob: context.evidenceBlobs![i]! })) } : input;
+      return writeChecklist(root, reportedTask({ task }, caller), { kind, input: change } as Parameters<typeof writeChecklist>[2],
         requireActor(context), caller, operationId(context), !context.cliTransport);
     },
     replayFromRun: true,
@@ -450,6 +469,14 @@ export const checklistCommands = {
       return readChecklist(db, task, input.item, caller);
     });
   } },
+  'task/checklist/link': {
+    replayFromRun: true,
+    act: (input, { caller }) => ({ action: { name: 'checklist.manage' }, task: reportedTask(input, caller) }),
+    run: (root, input, context) => {
+      const caller = checklistCaller(context);
+      return writeChecklistLink(root, reportedTask(input, caller), input, caller);
+    },
+  },
   'task/checklist/add': checklistCommand('task/checklist/add'),
   'task/checklist/exclude': checklistCommand('task/checklist/exclude'),
   'task/checklist/reopen': checklistCommand('task/checklist/reopen'),

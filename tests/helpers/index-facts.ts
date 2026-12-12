@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import type { ControlTreeDTO } from '@alpacawork/contract/control';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { ControlStore, touch, type ChangeKey } from '@alpacawork/db';
@@ -87,7 +88,7 @@ export function materializeIndexFacts(root: string, facts: IndexAuthorities): vo
         submitted_at,delivery_state,about_run_id,head_run_id) VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?)`)
         .run(id, task, seat, byId.get(task)!.hash, request?.mode ?? 'new', request?.body ?? 'Fixture execution',
           request?.purpose ?? 'instruction', JSON.stringify(request?.author ?? { kind: 'human' }), at,
-          request?.deliveryState ?? 'recorded_unconfirmed', request?.aboutRunId ?? null, request?.aboutRunId ?? null);
+          request?.deliveryState ?? 'recorded_unconfirmed', request?.aboutRunId ? runNumber(request.aboutRunId) : null, request?.aboutRunId ? runNumber(request.aboutRunId) : null);
       requests.set(id, { task, placement: seat }); keys.push({ kind: 'request', id });
     };
     for (const request of facts.requests) putRequest(request.id, request.taskId,

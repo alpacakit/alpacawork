@@ -1,3 +1,4 @@
+import { deliverableId, evidenceInput, versionRef } from './deliverables.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
@@ -72,7 +73,9 @@ export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdS
 export const checklistExcludeInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
 export const checklistReopenInput = z.strictObject({ ...item, because });
 const pinned = { version, generation: revision };
-export const checklistOkInput = z.strictObject({ ...item, because, note: text, ...pinned });
+export const checklistLinkInput = z.strictObject({ ...item, deliverable: deliverableId, remove: z.boolean().optional() });
+export const checklistOkInput = z.strictObject({ ...item, saw: z.array(versionRef).optional(),
+  evidence: z.array(evidenceInput).optional(), because, note: text, ...pinned });
 export const checklistNgInput = checklistOkInput;
 export const testArgvSchema = z.tuple([z.string().min(1).max(8000)], z.string().max(8000));
 export const trialSchema = z.strictObject({
@@ -153,6 +156,7 @@ export const checklistSubmissionSchema = z.strictObject({
 });
 
 export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: checklistItemSchema,
+  deliverables: z.array(deliverableId), verdictVersions: z.array(z.strictObject({ seq: version, role: z.enum(['subject', 'evidence']), version: versionRef })),
   events: z.array(checklistEventSchema), review: checklistPinSchema.nullable() });
 const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),

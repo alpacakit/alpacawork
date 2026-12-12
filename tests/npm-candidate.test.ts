@@ -495,7 +495,7 @@ test('schema metadata delegates control reader/history validation to DB without 
     writeFileSync(file, source.replace("'./npm-records.js'", JSON.stringify('./' + mutatedRecords.split('/').pop())));
     const mutated = await import(pathToFileURL(file).href);
     for (const schema of [
-      { ...manifest.alpacawork.schema, control: { ...currentControl, version: '16' } },
+      { ...manifest.alpacawork.schema, control: { ...currentControl, version: String(current.version) } },
       { ...manifest.alpacawork.schema, control: { ...currentControl, history: 'invalid' } },
       { ...manifest.alpacawork.schema, host: [{ name: 'baseline', hash: 'bad' }] },
       { ...manifest.alpacawork.schema, control: { ...currentControl, history: undefined } },

@@ -1,3 +1,4 @@
+import { prepareParts, encodeParts, exportFiles } from './deliverables.js';
 import { z } from 'zod';
 import { checklistIdSchema, checklistTestInput, testArgvSchema } from '@alpacawork/contract';
 import { runChecklistTest } from './checklist-test.js';
@@ -105,7 +106,9 @@ function sendWorkingDirectory(headers: Headers): void {
   headers.set('X-Alpacawork-Cwd', encodeURIComponent(here));
 }
 
-const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
+const commandPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
+  'deliverable/add': { key: 'id' }, 'deliverable/get': { key: 'id' }, 'deliverable/export': { key: 'id' },
+  'deliverable/update': { key: 'id' }, 'deliverable/drop': { key: 'id' }, 'task/checklist/link': { key: 'deliverable' },
   'checklist/get': { key: 'check' }, 'checklist/set': { key: 'check' }, 'checklist/delete': { key: 'check' },
   'checklist/folder/set': { key: 'path' }, 'checklist/promote': { key: 'checks', variadic: true },
   'checklist/follow': { key: 'check' }, 'checklist/unfollow': { key: 'check' },
@@ -139,9 +142,9 @@ async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unkn
   return { ...testInput, ...pin, ...execution };
 }
 
-type CommandContext = { origin: string; options: Record<string, unknown>; opId?: string };
+type CommandContext = { uploads?: Uint8Array[]; origin: string; options: Record<string, unknown>; opId?: string };
 
-async function execute(spec: RemoteCommand, input: Record<string, unknown>, { origin, options, opId }: CommandContext): Promise<unknown> {
+async function execute(spec: RemoteCommand, input: Record<string, unknown>, { origin, options, opId, uploads }: CommandContext): Promise<unknown> {
   const headers = actorHeaders(process.env);
   if (process.env.ALPACAWORK_PROGRAM_TOKEN !== undefined) {
     const expected = process.env.ALPACAWORK_SERVER;
@@ -156,6 +159,11 @@ async function execute(spec: RemoteCommand, input: Record<string, unknown>, { or
   const send = (path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input: Record<string, unknown> | Uint8Array | undefined) =>
     opId ? writeAttempt(prepareRequest(origin, path, method, input, headers), opId, origin, undefined, undefined, pinRestore)
       : request(origin, path, method, input, headers);
+  if (uploads?.length) return send(spec.path, spec.method, encodeParts(input, uploads, headers));
+  if (spec.id === 'deliverable/export') {
+    if (typeof options.to !== 'string' || !options.to) throw new Problem(PROBLEM_CODE.invalidInput, 'Provide --to');
+    return exportFiles(await send(spec.path, spec.method, input), options.to, origin, headers);
+  }
   if (spec.file) {
     const { method, body, response } = spec.file;
     if (body === 'bytes') {
@@ -259,7 +267,7 @@ const serverOrderHelp = 'Selection order: --server, ALPACAWORK_SERVER, client.js
 async function runMain(args: string[], installedServer?: string): Promise<number> {
   const program = new Command().name('alpacawork').description('Task tree and agent runs over HTTP')
     .exitOverride().allowExcessArguments(false).enablePositionalOptions()
-    .addHelpText('after', '\n' + accessHelpPointer + '\n\n' + cwdRuleHelp + '\n\n' + exitCodeHelp + '\n\n' + cliWriteHelp + '\n\nLocal commands:\n  alpacawork deploy <from>  Install or update from path[#ref] or npm:name[@version]\n  alpacawork setup          Install or repair this server; run again to change its port, public host or Node.js path\n  alpacawork skills update  Update only the distributed skills\n  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n  alpacawork telemetry      This PC\'s usage reporting: status, show or off\n  alpacawork start          Start this server\n  alpacawork stop           Stop this server\n  alpacawork restart        Restart this server\n  alpacawork status         Show whether this server is running and its URL\n  alpacawork --version      Show the version');
+    .addHelpText('after', '\n' + accessHelpPointer + '\n\n' + cwdRuleHelp + '\n\n' + exitCodeHelp + '\n\n' + cliWriteHelp + '\n\nLocal commands:\n  alpacawork deploy <from>  Install or update from path[#ref] or npm:name[@version]\n  alpacawork migrate <verb> Migrate a 0.1.15 workspace to 0.2.0 (plan, copy, verify, switch, open, back, remove-old)\n  alpacawork setup          Install or repair this server; run again to change its port, public host or Node.js path\n  alpacawork skills update  Update only the distributed skills\n  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n  alpacawork telemetry      This PC\'s usage reporting: status, show or off\n  alpacawork start          Start this server\n  alpacawork stop           Stop this server\n  alpacawork restart        Restart this server\n  alpacawork status         Show whether this server is running and its URL\n  alpacawork --version      Show the version');
   program.option('--server <url>', 'Use this server for one command (overrides environment and saved server)');
   program.hook('preAction', (_command, active) => {
     if (process.env.ALPACAWORK_PROGRAM_TOKEN === undefined) return;
@@ -274,12 +282,14 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     .exitOverride().allowExcessArguments(false)
     .option('--run', 'Use this Run’s credential from the environment')
     .action(async ({ run }: { run?: boolean }) => relayMcp((await selectedServer()).server, run === true));
-  // Local removal delegates to the backend, which owns installation records and deletion policy.
-  program.command('uninstall', { hidden: true }).helpOption(false).allowUnknownOption().allowExcessArguments()
-    .action(async () => {
-      const backend = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/backend/dist/backend.js')).href);
-      await backend.main(args);
-    });
+  // Local removal and migration delegate to the backend, which owns installation records, migration state and deletion policy.
+  for (const localCommand of ['uninstall', 'migrate']) {
+    program.command(localCommand, { hidden: true }).helpOption(false).allowUnknownOption().allowExcessArguments()
+      .action(async () => {
+        const backend = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/backend/dist/backend.js')).href);
+        await backend.main(args);
+      });
+  }
   const server = program.command('server').description('Show or change this client\'s HTTP server')
     .addHelpText('after', '\n' + serverOrderHelp);
   server.command('show').description('Show the selected server and where it came from')
@@ -331,7 +341,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     const group = groups.get(words.slice(0, -1).join('/'))!;
     const command = group.command(words.at(-1)!).description(spec.description).allowExcessArguments(false);
     const writes = spec.kind === 'write';
-    const positional = checkPositionals[spec.id];
+    const positional = commandPositionals[spec.id];
     if (positional) {
       const name = positional.key + (positional.variadic ? '...' : '');
       command.argument(`[${name}]`);
@@ -386,11 +396,12 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       const values = await inputFor(cliOptions, options);
       if (typeof options.dir === 'string' && (spec.id === 'automation/new' || spec.id === 'automation/save' || spec.id === 'automation/preview'))
         values.files = await readAutomationBundle(options.dir);
+      const uploads = await prepareParts(spec.id, options, values);
       const pinsCheck = spec.id === 'task/checklist/test' || spec.id === 'task/checklist/ok' || spec.id === 'task/checklist/ng';
       const parsed = pinsCheck ? null : spec.parse(values);
       const { server: origin } = await selectedServer();
       const input = parsed ?? spec.parse(await prepareCheckWrite(spec, values, testArgv, origin));
-      let result = await spec.handler(input, { origin, options, opId });
+      let result = await spec.handler(input, { origin, options, opId, uploads });
       if (spec.id === 'automation/pull' && typeof options.dir === 'string') {
         const pulled = parseInput(automationPullResultSchema, result);
         result = { digest: pulled.digest, ...await writeAutomationBundle(options.dir, pulled.files, pulled.declarations) };

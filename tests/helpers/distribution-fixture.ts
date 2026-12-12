@@ -38,10 +38,10 @@ export function distributionFixture(t: TestContext) {
   const built = join(root, 'built'), releases = join(root, 'releases'); mkdirSync(built); mkdirSync(releases);
   pkg('built', 'fixture', { engines: { node: '>=24.16.0' } });
   put('built/SOURCE', source + '\n'); put('built/FORMAT', 'a'.repeat(64) + '\n');
-  put('built/SCHEMA.json', '{"control":{"version":16,"migrations":[]},"host":[]}\n');
+  put('built/SCHEMA.json', '{"control":{"version":17,"migrations":[]},"host":[]}\n');
   cpSync(resolve('apps/backend/dist'), join(built, 'apps/backend/dist'), { recursive: true });
   put('built/apps/backend/dist/storage-format.js', `console.log(${'"' + 'a'.repeat(64) + '"'});`);
-  put('built/apps/backend/dist/schema-manifest.js', 'console.log(JSON.stringify({control:{version:16,migrations:[]},host:[]}));');
+  put('built/apps/backend/dist/schema-manifest.js', 'console.log(JSON.stringify({control:{version:17,migrations:[]},host:[]}));');
   put('built/apps/backend/dist/release/update-capabilities.js', 'console.log(' + JSON.stringify(JSON.stringify(updateCapabilities())) + ');');
   put('built/apps/backend/public/index.html', '<script type="module" src="/assets/app.js"></script>');
   put('built/apps/backend/public/assets/app.js', '// fixture'); put('built/apps/backend/public/assets/mermaid.js', '// fixture');

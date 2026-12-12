@@ -17,7 +17,7 @@ const MEASURES: Record<ListValue, Measure> = {
   lead: { name: "def.leadName", format: duration },
   submits: { name: "until.submits", format: "times" },
   questions: { name: "until.questions", format: "questions" },
-  prs: { name: "until.prs", format: "prs" },
+  deliverablePrs: { name: "until.deliverablePrs", format: "prs" },
   you: { name: "time.you", format: duration },
   ai: { name: "time.ai", format: duration },
   other: { name: "time.other", format: duration },
@@ -51,7 +51,7 @@ export function listTitle(list: ListPlace): string {
     return word(analysisWaitKinds.some(kind => kind === list.value) ? `time.${list.value}` : `waitAges.${list.value}`);
   }
   if (list.value === "questions") return word("until.questionsList");
-  if (list.value === "prs") return word("until.prsList");
+  if (list.value === "deliverablePrs") return word("until.deliverablePrsList");
   const measure = list.set === "used" && measureOf(list);
   if (measure) return word("list.usedTitle", { name: word(measure.name) });
   return word({ passed: "tasks.passed", reworked: "tasks.reworked", stopped: "tasks.stopped", accepted: "tasks.accepted", finished: "tasks.finished", used: "usage.tasks" }[list.set]);

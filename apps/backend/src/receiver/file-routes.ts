@@ -3,10 +3,9 @@
  * file.write before its bytes are read, and again by the grant it returns in the transaction that reserves the write)
  * and invalidates caches. A route takes only its own query parameters.
  */
-import { BYTE_HEADERS, fileBytesResponse, fileOpenedResponse, fileRequestOptions, SANDBOX, fileResponsePlan } from './file-response.js';
+import { BYTE_HEADERS, fileBytesResponse, fileOpenedResponse, fileRequestOptions, SANDBOX, streamOpenedFile } from './file-response.js';
 import type { Mutate } from './lifecycle.js';
 import type { Hono } from 'hono';
-import { closeSync, readSync } from 'node:fs';
 import { fileKind, fileStreams } from '@alpacawork/contract';
 import { byteBinding } from '@alpacawork/contract/commands';
 import { taskIdSchema } from '@alpacawork/contract';
@@ -89,24 +88,7 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
     // Media and explicit original downloads stream at any size; the attachment limit bounds documents read whole.
     if (fileStreams(name) || download === '1') {
       const { fd, size, revision } = await openTaskFile(root, task, name);
-      const { start, end, status, hasBody, headers } = fileResponsePlan(name, size, { ...request, revision, supportsRanges: true });
-      if (!hasBody) { closeSync(fd); return c.body(null, status, headers); }
-      let position = start, closed = false;
-      const close = () => { if (!closed) { closed = true; closeSync(fd); } };
-      const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          try {
-            const bytes = Buffer.allocUnsafe(Math.min(64 * 1024, end - position + 1));
-            const count = readSync(fd, bytes, 0, bytes.length, position);
-            position += count;
-            const finished = !count || position > end;
-            if (count) controller.enqueue(bytes.subarray(0, count));
-            if (finished) { close(); controller.close(); }
-          } catch (error) { close(); controller.error(error); }
-        },
-        cancel: close,
-      });
-      return new Response(stream, { status, headers });
+      return streamOpenedFile(name, fd, size, { ...request, revision });
     }
     const limit = attachmentLimit(root);
     try {

@@ -163,6 +163,8 @@ export interface RecordsChange {
    * written from it) are its owners here.
    */
   readonly owners: ReadonlySet<TaskId>;
+  /** Owners of changed deliverables, whose contents are read separately from the Task bundle. */
+  readonly deliverableOwners?: ReadonlySet<TaskId>;
 }
 /**
  * The records serve keeps. `load` reads everything in one read transaction (startup, resynchronization); `advance`

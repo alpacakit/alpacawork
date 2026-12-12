@@ -19,7 +19,17 @@ const operationKeys = (r: Row, db: DatabaseSync): ChangeKey[] => {
 const destinationKeys = (r: Row, db: DatabaseSync): ChangeKey[] => db.prepare(
   'SELECT external_id FROM automations WHERE project_task_id=? AND deleted=0',
 ).all(r.project_task_id!).map(row => ({ kind: 'automation', id: String(row.external_id) }));
+const deliverableKey = (id: SQLOutputValue): ChangeKey => ({ kind: 'deliverable', id: String(id) });
+const versionKey = (r: Row, db: DatabaseSync) => deliverableKey(db.prepare(
+  'SELECT deliverable_id FROM deliverable_versions WHERE id=?',
+).get(r.version_id!)!.deliverable_id!);
 const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKey[]> = {
+  deliverables: r => deliverableKey(r.id!),
+  deliverable_versions: r => deliverableKey(r.deliverable_id!),
+  deliverable_checks: r => deliverableKey(r.deliverable_id!),
+  version_parts: versionKey,
+  verdict_versions: versionKey,
+  version_addresses: versionKey,
   automations: r => ({ kind: 'automation', id: String(r.external_id) }),
   automation_versions: (r, db) => automationKey(db, r.automation_id!),
   automation_destinations: destinationKeys,

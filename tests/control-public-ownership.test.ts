@@ -107,7 +107,7 @@ test('every public control entry rejects modified standard history before writes
   for (const mode of ['inspect', 'migrate']) { const result = maintenance(root, mode); assert.notEqual(result.status, 0); }
 });
 
-test('normal16 and fresh common creation use the same public history contract', t => {
+test('existing and fresh control databases use the same public history contract', t => {
   const root = workspace(t);
   for (const open of Object.values(publicEntries(db, root))) open();
   const fresh = join(root, 'fresh'); mkdirSync(join(fresh, '.alpacawork'), {recursive:true});

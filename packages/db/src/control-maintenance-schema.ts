@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTROL_VERSION } from './control-migrations.js';
 import { databaseMigrationHistory } from './migrate.js';
-import { validateMigrationEvidence } from './control-migration-snapshot.js';
 
 function controlSchemaRows(db: DatabaseSync) {
   return db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all()
@@ -16,7 +15,6 @@ export function controlSchemaFingerprint(db: DatabaseSync): string {
 }
 export function validateMaintenanceControlSchema(db: DatabaseSync): number {
   if (!databaseMigrationHistory(db, 'control').length) throw new Error('Existing control database has no migration history');
-  validateMigrationEvidence(db);
   if (db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok' || db.prepare('PRAGMA foreign_key_check').get())
     throw new Error('Control database integrity check failed');
   return CONTROL_VERSION;

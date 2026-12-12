@@ -10,9 +10,6 @@ import { PROBLEM_CODE, Problem, type ProblemReason } from '@alpacawork/core';
 export const MIGRATIONS_TABLE = '__drizzle_migrations';
 export type DatabaseKind = 'control' | 'host';
 export type MigrationIdentity = { name: string; hash: string };
-/** SQL invokes stopped inspection and transformation inside the standard migrator's
- * transaction, before the history receipt commits. */
-export type DataMigration = (name: string, db: DatabaseSync) => void;
 function unavailable(message: string, reason: ProblemReason): never {
   throw new Problem(PROBLEM_CODE.databaseUnavailable, message + '; existing database is preserved', undefined, { reason });
 }
@@ -34,7 +31,10 @@ function packaged(kind: DatabaseKind) {
       i > 0 && m.name <= migrations[i - 1]!.name)) throw new Error('Invalid packaged migration order/name');
   packagedByKind.set(kind, migrations); return migrations;
 }
+export type PackagedMigrationFile = MigrationIdentity & { folderMillis: number; sql: string[] };
 export const packagedMigrations = (kind: DatabaseKind): MigrationIdentity[] => packaged(kind).map(({ name, hash }) => ({ name, hash }));
+export const packagedMigrationFiles = (kind: DatabaseKind): PackagedMigrationFile[] =>
+  packaged(kind).map(({ name, hash, folderMillis, sql }) => ({ name, hash, folderMillis, sql: [...sql] }));
 export function parseMigrationHistory(input: unknown): MigrationIdentity[] {
   if (!Array.isArray(input) || input.some(row => !row || typeof row !== 'object' ||
       Object.keys(row).sort().join(',') !== 'hash,name' || typeof row.name !== 'string' || !/^\d{14}_[a-zA-Z0-9_-]+$/.test(row.name) ||
@@ -56,7 +56,6 @@ export function standardMigrationHistorySQL(kind: DatabaseKind): string {
   if (cached) return cached;
   const scratch = new DatabaseSync(':memory:');
   try {
-    scratch.function('alpacawork_data_migration', (_name) => 0); // Empty schema derivation has no application data.
     migrate(drizzle({ client: scratch }), { migrationsFolder: migrationsFolder(kind) });
     const sql = String(scratch.prepare('SELECT sql FROM sqlite_schema WHERE name=?').get(MIGRATIONS_TABLE)!.sql);
     historyDefinitions.set(kind, sql); return sql;
@@ -88,26 +87,14 @@ export function assertCurrentMigrations(raw: DatabaseSync, kind: DatabaseKind): 
   if (kind === 'control') assertControlReaderHistory(raw);
   if (history.length !== packaged(kind).length) throw new ExplicitMigrationRequired(kind);
 }
-export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind, dataMigration?: DataMigration): void {
+export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind): void {
   try {
     const raw = db.$client, migrations = packaged(kind), history = databaseMigrationHistory(raw, kind);
     if (history.length === migrations.length) return;
     if (!history.length && (raw.prepare('PRAGMA user_version').get()?.user_version !== 0 ||
         raw.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND name != ? LIMIT 1").get(MIGRATIONS_TABLE)))
       unavailable('Unsupported database schema', { kind: 'database_schema_unsupported' });
-    raw.function('alpacawork_data_migration', (name) => {
-      if (!history.length) return 0; // Fresh database: schema only; no saved config or history to transform.
-      if (!dataMigration) throw new ExplicitMigrationRequired(kind);
-      dataMigration(String(name), raw); return 0;
-    });
-    // SQLite requires foreign keys off while rebuilding a referenced table. The rebuilding migration checks
-    // every foreign key before its transaction commits, and this connection restores enforcement on either exit.
-    const rebuildsTables = kind === 'control' && migrations.slice(history.length)
-      .some(migration => migration.name === '20261122000000_request_attempts' || migration.name === '20261210000001_global_automations');
-    const foreignKeys = rebuildsTables && raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys === 1;
-    if (foreignKeys) raw.exec('PRAGMA foreign_keys=OFF');
-    try { migrate(db, { migrationsFolder: migrationsFolder(kind) }); }
-    finally { if (foreignKeys) raw.exec('PRAGMA foreign_keys=ON'); }
+    migrate(db, { migrationsFolder: migrationsFolder(kind) });
     assertCurrentMigrations(raw, kind);
   } catch (error) {
     // A data step's own refusal says why; the migrator wraps it in its failed query.

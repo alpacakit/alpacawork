@@ -137,7 +137,10 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     { label: 'Change how this project verifies a check it follows', action: { name: 'check.manage' } }],
   'checklist.unfollow': [{ label: 'Stop following a global check', action: { name: 'check.manage' } }],
   'checklist.delete': [{ label: 'Delete a check', action: { name: 'check.manage' } }],
-  ...Object.fromEntries(['add', 'exclude', 'reopen'].map(name =>
+  'deliverable.get': read, 'deliverable.export': read,
+  ...Object.fromEntries(['declare', 'add', 'update', 'drop'].map(name =>
+    ['deliverable.' + name, [{ label: 'Write a task deliverable', action: { name: 'deliverable.write' } }]])),
+  ...Object.fromEntries(['add', 'exclude', 'reopen', 'link'].map(name =>
     ['task checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
   ...Object.fromEntries(['ok', 'ng', 'test'].map(name =>
     ['task checklist.' + name, [{ label: 'Send a result', action: { name: 'checklist.result' } }]])),

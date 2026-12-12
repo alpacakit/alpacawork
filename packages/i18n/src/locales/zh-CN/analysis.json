@@ -162,8 +162,8 @@
     "perFinishedText": "该区间的用量 ÷ 该区间结束的任务数。包含进行中的任务，所以按日会有波动",
     "perTaskName": "每个",
     "perTaskText": "该区间的合计 ÷ 该区间验收的任务数。不足 10 个的区间画成空心点",
-    "prName": "相关 PR",
-    "prText": "验收任务中出现的 PR，同一个 PR 只计 1 次",
+    "prName": "交付物 PR",
+    "prText": "关联到验收任务交付物的 PR，同一个 PR 只计 1 次",
     "questionsText": "从委托到结束 AI 向你提出的问题数，包括撤回的问题",
     "runName": "运行时间",
     "runText": "AI 运行时长的合计。同时运行的部分各自相加",
@@ -355,9 +355,9 @@
     "tokenWords": "no"
   },
   "until": {
+    "deliverablePrs": "交付物 PR",
+    "deliverablePrsList": "有交付物 PR",
     "lead": "耗时（中位数）",
-    "prs": "相关 PR",
-    "prsList": "有相关 PR",
     "questions": "向你提出的问题",
     "questionsList": "有提问",
     "submits": "提交确认次数"

@@ -602,6 +602,8 @@ const indexFields = {
   profiles: controlTreeSchema.shape.profiles,
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,
   errors: controlTreeSchema.shape.errors, writable: z.boolean(),
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
   /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */
@@ -807,6 +809,7 @@ export const fieldUseResultSchema = taskWriteResultSchema;
 /** `task new --plan-file` returns the heads of the sibling Tasks it created. */
 export const taskPlanResultSchema = z.object({ tasks: z.array(controlTaskHeadSchema).min(1) }).strict();
 export const taskReportResultSchema = taskWriteResultSchema.extend({
+  unversionedDeliverables: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   checklist: checklistSubmissionSchema.optional(),
   ignoredTrigger: z.literal(true).optional(), ignoredDecision: z.literal(true).optional(),
   outcome: z.discriminatedUnion('kind', [

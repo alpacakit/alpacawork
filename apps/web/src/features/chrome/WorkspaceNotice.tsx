@@ -1,10 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { notify, shouldNotifyFailure } from "@/lib/notify";
 import { readProblemText } from "@/data/client";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import type { IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { useReadState, useWorkspaceInfo } from "@/data/queries";
-import { resources } from "@/data/resources";
+import { api, resources } from "@/data/resources";
 import { useConnection } from "@/data/connection";
 import type { WorkspaceInfo } from "@/data/types";
 import { minutesSince } from "@/domain/time";
@@ -33,24 +36,61 @@ export function WorkspaceNotice() {
       : t("notice.hostDisk", { value: formatGigabytes(host.diskFreeBytes, i18n.language) })),
     t("notice.hostMinutes", { count: Math.max(1, minutesSince(host.since, Date.now()) ?? 1) }),
   ].join(" · ");
-  const info = useWorkspaceInfo(useShallow(({ root, errors, staleIds, writable, host }) => ({ root, errors, staleIds, writable, host })));
+  const info = useWorkspaceInfo(useShallow(({ root, errors, staleIds, writable, migrationVerify, host }) => ({ root, errors, staleIds, writable, migrationVerify, host })));
   useReloadFailureToast(info.root);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (!info.migrationVerify) setConfirmOpen(false);
+  }, [info.migrationVerify]);
   const diagnostics = () => useDialogStore.getState().open("diagnostics");
+  const openMigration = async () => {
+    if (opening) return;
+    setOpening(true);
+    try {
+      await api.runWithin("migration/open", z.object({ opened: z.literal(true), openedAt: z.string() }), {}, 20_000);
+      setConfirmOpen(false);
+    } catch (error) {
+      notify.failure(error, { about: "start using migrated workspace" });
+    } finally {
+      setOpening(false);
+    }
+  };
   // A file that cannot be read is told by its name: it is what to fix. While one cannot be read the server sends no
   // task and holds every write back, so the tasks on screen are the ones read before (`staleIds`), or none at all.
   const read = info.errors.length === 1 ? t("notice.unreadableOne", { path: info.errors[0]!.path || readProblemText(info.errors[0]!) }) : t("notice.unreadableMany", { count: info.errors.length });
   const readDetail = info.staleIds.length ? t("notice.shownFromBefore") : "";
-  const notice: { icon: IconName | undefined; blocking: boolean; title: string; detail: string; action: string; onAction: () => void } | null =
-    info.errors.length ? { icon: "file", blocking: !info.writable, title: read, detail: readDetail, action: t("notice.diagnostics"), onAction: diagnostics }
+  const notice: { icon: IconName | undefined; blocking: boolean; title: string; detail: string; action: string; onAction: () => unknown; migrationVerify?: boolean } | null =
+    info.migrationVerify ? { icon: undefined, blocking: true, title: t("notice.migrationVerifying"), detail: t("notice.migrationVerifyingDetail"), action: t("notice.migrationOpen"), onAction: () => setConfirmOpen(true), migrationVerify: true }
+    : info.errors.length ? { icon: "file", blocking: !info.writable, title: read, detail: readDetail, action: t("notice.diagnostics"), onAction: diagnostics }
     : !info.writable ? { icon: undefined, blocking: true, title: t("notice.readOnly"), detail: "", action: t("notice.diagnostics"), onAction: diagnostics }
     : info.host ? { icon: undefined, blocking: false, title: t("notice.hostTight"), detail: hostDetail(info.host),
       action: t("notice.hostOpen"), onAction: () => useDialogStore.getState().open("settings", { tab: "host" }) }
     : null;
   if (!notice) return null;
 
-  return <Message data-workspace-notice data-blocking={notice.blocking || undefined} live size="band" tone="caution"
-    icon={notice.icon} className="mt-2" title={notice.title} description={notice.detail || undefined}
-    action={{ label: notice.action, run: notice.onAction }} />;
+  return <>
+    <Message data-workspace-notice data-blocking={notice.blocking || undefined} data-migration-verify={notice.migrationVerify || undefined} live size="band" tone="caution"
+      icon={notice.icon} className="mt-2" title={notice.title} description={notice.detail || undefined}
+      action={{ label: notice.action, run: notice.onAction }} />
+    {info.migrationVerify && (
+      <Dialog open={confirmOpen} onOpenChange={(next) => { if (!opening) setConfirmOpen(next); }}>
+        <DialogContent data-migration-open-confirm-dialog>
+          <DialogHeading title={t("notice.migrationOpenConfirmTitle")} description={t("notice.migrationOpenConfirmBody")} />
+          <DialogBody>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline" disabled={opening}>{t("notice.migrationOpenCancel")}</Button>
+              </DialogClose>
+              <Button data-migration-open-confirm disabled={opening} onClick={openMigration}>
+                {t("notice.migrationOpen")}
+              </Button>
+            </DialogFooter>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    )}
+  </>;
 }
 
 /** A read again of the person's own state that failed while its last value stays in use: a toast with a way to try again. */

@@ -157,7 +157,7 @@ test('switch resume preserves complete public image validation, including missin
   const journal = join(f.releases, 'switch.json');
   mkdirSync(join(f.root, '.alpacawork'), { mode: 0o700 });
   saveJournal(place, { version: 4, skillsWriteStarted: false, opId: 'fixture-operation', workspace: f.root, old: null,
-    target: f.image, previous: null, phase: 'prepared', schema: 16 });
+    target: f.image, previous: null, phase: 'prepared', schema: 17 });
   const recorded = readFileSync(journal), distribution = join(f.image, 'DISTRIBUTION.json'), bytes = readFileSync(distribution);
   const target = { release: f.image, prepare: async () => { throw Error('resume must not build'); } };
   rmSync(distribution);

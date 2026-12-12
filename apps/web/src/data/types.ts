@@ -93,6 +93,8 @@ export type WorkspaceInfo = {
   root: string;
   rev: number;
   writable: boolean;
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: boolean;
   errors: ProjectedIndexDTO["errors"];
   /** Tasks kept from an earlier snapshot because the latest one could not read them. */
   staleIds: string[];

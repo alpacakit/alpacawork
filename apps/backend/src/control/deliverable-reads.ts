@@ -1,0 +1,195 @@
+import { isUtf8 } from 'node:buffer';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import { fileKind } from '@alpacawork/contract';
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
+import { acceptsDiffInput, DIFF_LIMITS, REPORT_DIFF_COMMANDS, REPORT_DIFF_SECONDS } from '@alpacawork/contract/report-diff';
+import type { RuntimeRunRecord } from '@alpacawork/contract/run';
+import { reconcileRunUsage, runUsageEvidenceSchema } from '@alpacawork/contract/usage-observations';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import type { ControlStore } from '@alpacawork/db';
+import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
+import { readTallyScope } from '../analysis/tally-scope.js';
+import { authorize, type Caller } from './authorize.js';
+import { readDeliverableFile } from './deliverable-blobs.js';
+import { taskDeliverableSummaries } from './deliverable-summaries.js';
+import { partsOf } from './deliverable-versions.js';
+
+export function owner(db: DatabaseSync, id: number) {
+  const row = db.prepare('SELECT t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Deliverable does not exist');
+  return String(row.external_id);
+}
+
+function checkRead(db: DatabaseSync, caller: Caller, id: number) {
+  authorize(db, caller, { name: 'task.read' }, { task: owner(db, id), quote: null });
+}
+
+export function listDeliverables(store: ControlStore, caller: Caller, task: string, includeChecks = false) {
+  return store.read(db => {
+    authorize(db, caller, { name: 'task.read' }, { task, quote: null });
+    return taskDeliverableSummaries(db, task, includeChecks);
+  });
+}
+
+function positive(value: number) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected a positive integer');
+  return value;
+}
+
+function versionOf(db: DatabaseSync, id: number, number?: number) {
+  const row = number === undefined
+    ? db.prepare('SELECT * FROM deliverable_versions WHERE deliverable_id=? ORDER BY number DESC LIMIT 1').get(id)
+    : db.prepare('SELECT * FROM deliverable_versions WHERE deliverable_id=? AND number=?').get(id, positive(number));
+  if (!row && number !== undefined) throw new Problem(PROBLEM_CODE.notFound, 'Version does not exist');
+  return row ?? null;
+}
+
+const eventFields = 'e.seq,t.external_id AS task,e.item,e.kind,e.at,e.run_id,e.because,e.detail';
+function verdicts(db: DatabaseSync, versions: number[]) {
+  const byVersion = new Map<number, Record<string, SQLOutputValue>[]>();
+  if (!versions.length) return byVersion;
+  const rows = db.prepare(`SELECT v.version_id,v.role,${eventFields} FROM verdict_versions v
+    JOIN checklist_events e ON e.seq=v.event_seq JOIN tasks t ON t.id=e.task_id
+    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+  for (const row of rows) {
+    const id = Number(row.version_id);
+    const group = byVersion.get(id) ?? [];
+    const { version_id, ...event } = row;
+    group.push(event);
+    byVersion.set(id, group);
+  }
+  return byVersion;
+}
+
+/** Usage and elapsed time belong to the entire Run, including any other versions it produced. */
+export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: number) {
+  const row = db.prepare(`SELECT r.record,u.evidence,c.state AS compaction,
+    (SELECT count(*) FROM deliverable_versions WHERE run_id=r.id) AS versions
+    FROM runs r LEFT JOIN run_usage_observations u ON u.run_no=r.id
+    LEFT JOIN compactions c ON c.run_no=r.id WHERE r.id=?`).get(runId);
+  if (!row) return null;
+  const run = JSON.parse(String(row.record)) as RuntimeRunRecord;
+  const tally = run.role === 'coordinator' ? null : readRunSummaryFacts(root, run, readTallyScope(root)).tally;
+  const evidence = row.evidence === null ? { observations: [], issues: ['no_observations' as const] }
+    : runUsageEvidenceSchema.parse(JSON.parse(String(row.evidence)));
+  return { id: run.id, agent: run.agent, launch: launchModelAndEffort(run.launch), observedModel: tally?.model ?? null,
+    skills: tally ? Object.keys(tally.skills).sort() : null, started_at: run.started_at, ended_at: run.ended_at,
+    usage: reconcileRunUsage(evidence, run.usage), usageIssues: evidence.issues, versionCount: Number(row.versions),
+    compactions: run.compactions ?? [], compactionState: row.compaction, newConversation: run.newConversation ?? null };
+}
+
+export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {
+  return store.read(db => {
+    checkRead(db, caller, id);
+    const deliverable = db.prepare(`SELECT d.id,t.external_id AS task_id,d.name,d.note,e.item AS for_item,
+      d.created_at,d.created_run,d.dropped_at,d.drop_reason FROM deliverables d JOIN tasks t ON t.id=d.task_id
+      LEFT JOIN checklist_events e ON e.seq=d.for_item WHERE d.id=?`).get(id)!;
+    const version = versionOf(db, id, number);
+    if (!version) return { deliverable, latest: null, version, parts: [], preceding: null, following: null,
+      verdicts: [], addresses: [], run: null };
+    const key = Number(version.id), n = Number(version.number);
+    const neighbor = (direction: 'preceding' | 'following') => {
+      const order = direction === 'preceding' ? '<? ORDER BY number DESC' : '>? ORDER BY number ASC';
+      const row = db.prepare(`SELECT number FROM deliverable_versions WHERE deliverable_id=? AND number${order} LIMIT 1`).get(id, n);
+      return row ? Number(row.number) : null;
+    };
+    const latest = number === undefined ? n : Number(db.prepare(
+      'SELECT max(number) AS n FROM deliverable_versions WHERE deliverable_id=?').get(id)!.n);
+    const base = version.based_on === null ? null : db.prepare(
+      'SELECT number FROM deliverable_versions WHERE id=?').get(version.based_on!)!.number;
+    return { deliverable, latest, version: { number: n, based_on: base, created_at: version.created_at,
+      source: version.source, change: version.change, run_id: version.run_id }, parts: partsOf(db, key), preceding: neighbor('preceding'), following: neighbor('following'),
+      verdicts: verdicts(db, [key]).get(key) ?? [], addresses: db.prepare(`SELECT ${eventFields} FROM version_addresses a
+        JOIN checklist_events e ON e.seq=a.event_seq JOIN tasks t ON t.id=e.task_id WHERE a.version_id=? ORDER BY a.event_seq`).all(key),
+      run: version.run_id === null ? null : deliverableRunMetadata(store.root, db, Number(version.run_id)) };
+  });
+}
+
+type VersionPage = { before?: number; limit?: number; only?: 'marked'; selected?: number };
+
+export function listDeliverableVersions(store: ControlStore, caller: Caller, id: number, options: VersionPage = {}) {
+  return store.read(db => {
+    checkRead(db, caller, id);
+    const { before, only, selected, limit = 50 } = options;
+    if (only !== undefined && only !== 'marked') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
+    const args = [id];
+    let filter = '';
+    if (before !== undefined) {
+      filter += ' AND v.number<?';
+      args.push(positive(before));
+    }
+    if (only === 'marked') {
+      filter += ' AND (v.change IS NOT NULL OR EXISTS (SELECT 1 FROM verdict_versions WHERE version_id=v.id))';
+    }
+    const rows = db.prepare(`SELECT v.* FROM deliverable_versions v WHERE v.deliverable_id=?${filter}
+      ORDER BY v.number DESC LIMIT ?`).all(...args, Math.min(positive(limit), 50));
+    if (only === 'marked') {
+      const pins = db.prepare(`SELECT * FROM deliverable_versions WHERE deliverable_id=?
+        AND number IN (1,?,(SELECT max(number) FROM deliverable_versions WHERE deliverable_id=?))`)
+        .all(id, selected === undefined ? 0 : positive(selected), id);
+      const present = new Set(rows.map(row => row.number));
+      rows.push(...pins.filter(row => !present.has(row.number)));
+      rows.sort((a, b) => Number(b.number) - Number(a.number));
+    }
+    const events = verdicts(db, rows.map(row => Number(row.id)));
+    return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
+      source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+      change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
+  });
+}
+
+type Part = ReturnType<typeof partsOf>[number];
+function textCandidate(part: Part) {
+  if (part.kind !== 'file') return false;
+  const kind = fileKind(String(part.path));
+  return kind === null || kind === 'diff';
+}
+
+function unifiedDiff(left: Buffer, right: Buffer) {
+  for (const bytes of [left, right]) {
+    if (bytes.includes(0) || !isUtf8(bytes)) return null;
+    const text = bytes.toString();
+    if (text.length > DIFF_LIMITS.sourceUnits || !acceptsDiffInput(text)) return null;
+  }
+  // Only fixed names reach the tool. Keep the temporary input private and outside the workspace.
+  const cwd = mkdtempSync(join(tmpdir(), 'deliverable-diff-'));
+  try {
+    writeFileSync(join(cwd, 'before'), left, { mode: 0o600 });
+    const result = spawnSync('diff', ['-u', '-L', 'before', '-L', 'after', 'before', '-'], {
+      cwd, input: right, encoding: 'utf8', maxBuffer: DIFF_LIMITS.inputBytes,
+      timeout: REPORT_DIFF_SECONDS * 1000 / REPORT_DIFF_COMMANDS,
+    });
+    return !result.error && result.status === 1 && acceptsDiffInput(result.stdout) ? result.stdout : null;
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+}
+
+export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number) {
+  const pairs = store.read(db => {
+    checkRead(db, caller, id);
+    const parts = (n: number) => {
+      const version = versionOf(db, id, positive(n))!;
+      return new Map(partsOf(db, Number(version.id)).map(part => [String(part.label), part]));
+    };
+    const left = parts(from), right = parts(to);
+    const size = db.prepare('SELECT bytes FROM blobs WHERE digest=?');
+    const fits = (part: Part) => Number(size.get(String(part.blob))?.bytes) <= DIFF_LIMITS.inputBytes;
+    return [...new Set([...left.keys(), ...right.keys()])].map(label => {
+      const a = left.get(label) ?? null, b = right.get(label) ?? null;
+      const compare = a && b && a.blob !== b.blob && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);
+      return { label, from: a, to: b, compare };
+    });
+  });
+  // Versions are immutable. Release the read transaction before verifying bytes and running diff.
+  let remaining = REPORT_DIFF_COMMANDS;
+  const parts = pairs.map(({ compare, ...pair }) => {
+    const diff = compare && remaining-- > 0 ? unifiedDiff(
+      readDeliverableFile(store, caller, id, from, pair.label),
+      readDeliverableFile(store, caller, id, to, pair.label)) : null;
+    return { ...pair, diff };
+  });
+  return { id, from, to, parts };
+}

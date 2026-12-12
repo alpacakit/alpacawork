@@ -7,20 +7,6 @@
     "status": "touch"
   },
   {
-    "file": "packages/db/src/control-migration-snapshot.ts",
-    "sql": "INSERT INTO control_migration_evidence(source_id,table_name,source_rowid,cells) VALUES (?,?,?,?)",
-    "table": "control_migration_evidence",
-    "line": 22,
-    "status": "maintenance"
-  },
-  {
-    "file": "packages/db/src/control-migration-snapshot.ts",
-    "sql": "INSERT INTO control_migration_sources(id,metadata,evidence_digest) VALUES (?,?,?)",
-    "table": "control_migration_sources",
-    "line": 28,
-    "status": "maintenance"
-  },
-  {
     "file": "packages/db/src/control.ts",
     "sql": "INSERT INTO cli_operations(op_id,operation,fingerprint,status,response_json,committed_at) VALUES (?,?,?,?,?,?)",
     "table": "cli_operations",
@@ -103,20 +89,6 @@
     "table": "runs",
     "line": 347,
     "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/agents/migration-storage.ts",
-    "sql": "UPDATE cli_operations SET status=?,response_json=?",
-    "table": "cli_operations",
-    "line": 151,
-    "status": "maintenance"
-  },
-  {
-    "file": "apps/backend/src/agents/migration-storage.ts",
-    "sql": "UPDATE file_operations SET result_json=? WHERE result_json IS NOT NULL",
-    "table": "file_operations",
-    "line": 152,
-    "status": "maintenance"
   },
   {
     "file": "apps/backend/src/analysis/run-skills.ts",
@@ -514,6 +486,7 @@
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING",
     "table": "automation_bundles",
+    "line": 192,
     "status": "unobserved"
   },
   {
@@ -664,18 +637,81 @@
     "status": "unobserved"
   },
   {
-    "file": "apps/backend/src/control/checklist-migration.ts",
-    "sql": "INSERT INTO task_value_versions(task_id,field_id,replaced_at,value) VALUES (?,'conditions',?,?)",
-    "table": "task_value_versions",
-    "line": 46,
-    "status": "maintenance"
+    "file": "apps/backend/src/control/deliverable-blobs.ts",
+    "sql": "INSERT INTO blobs(digest,bytes,stored_at) VALUES(?,?,?) ON CONFLICT(digest) DO NOTHING",
+    "table": "blobs",
+    "line": 54,
+    "status": "unobserved"
   },
   {
-    "file": "apps/backend/src/control/checklist-migration.ts",
-    "sql": "DELETE FROM task_values WHERE field_id='conditions'; DELETE FROM project_fields WHERE field_id='conditions'; DELETE FROM field_defs WHERE id='conditions';",
-    "table": "task_values",
-    "line": 64,
-    "status": "maintenance"
+    "file": "apps/backend/src/control/deliverable-checks.ts",
+    "sql": "DELETE FROM deliverable_checks WHERE item_seq=? AND deliverable_id=?",
+    "table": "deliverable_checks",
+    "line": 16,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-checks.ts",
+    "sql": "INSERT INTO deliverable_checks(item_seq,deliverable_id,linked_at,linked_run) VALUES(?,?,?,?) ON CONFLICT(item_seq,deliverable_id) DO NOTHING",
+    "table": "deliverable_checks",
+    "line": 17,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-checks.ts",
+    "sql": "INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,?)",
+    "table": "verdict_versions",
+    "line": 44,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id,change) VALUES(?,?,?,?,?,?,?)",
+    "table": "deliverable_versions",
+    "line": 31,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,?,?,?,?)",
+    "table": "version_parts",
+    "line": 50,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO deliverable_parts(kind,blob,path,ref,repo,source_version_id,source_label,area_x,area_y,area_w,area_h) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    "table": "deliverable_parts",
+    "line": 72,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO version_addresses(version_id,event_seq) VALUES(?,?)",
+    "table": "version_addresses",
+    "line": 114,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverables.ts",
+    "sql": "INSERT INTO deliverables(task_id,name,note,for_item,created_at,created_run) SELECT id,?,?,?,?,? FROM tasks WHERE external_id=? AND kind='task'",
+    "table": "deliverables",
+    "line": 45,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverables.ts",
+    "sql": "UPDATE deliverables SET dropped_at=?,drop_reason=? WHERE id=? AND dropped_at IS NULL",
+    "table": "deliverables",
+    "line": 51,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/deliverables.ts",
+    "sql": "UPDATE deliverables SET name=coalesce(?,name),note=coalesce(?,note), dropped_at=CASE WHEN ? THEN NULL ELSE dropped_at END,drop_reason=CASE WHEN ? THEN NULL ELSE drop_reason END WHERE id=?",
+    "table": "deliverables",
+    "line": 63,
+    "status": "touch"
   },
   {
     "file": "apps/backend/src/control/dependencies.ts",
@@ -732,13 +768,6 @@
     "table": "file_operations",
     "line": 466,
     "status": "unobserved"
-  },
-  {
-    "file": "apps/backend/src/control/placement-adapters-migration.ts",
-    "sql": "UPDATE task_log SET entry = json_set(entry, '$.launchAdapter', ?) WHERE id = ?",
-    "table": "task_log",
-    "line": 18,
-    "status": "maintenance"
   },
   {
     "file": "apps/backend/src/control/placement-commands.ts",
@@ -916,13 +945,6 @@
     "status": "touch"
   },
   {
-    "file": "apps/backend/src/control/task-values-migration.ts",
-    "sql": "INSERT INTO task_values(task_id,field_id,value) VALUES (?,?,?)",
-    "table": "task_values",
-    "line": 232,
-    "status": "maintenance"
-  },
-  {
     "file": "apps/backend/src/control/task-values-store.ts",
     "sql": "INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET definition=excluded.definition, updated_at=excluded.updated_at",
     "table": "field_defs",
@@ -1075,13 +1097,6 @@
     "table": "coordinator_resets",
     "line": 61,
     "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/maintenance.ts",
-    "sql": "UPDATE field_defs SET definition=json_set(definition,'$.direction',json('true')) WHERE id IN (SELECT value FROM json_each(?)) AND json_type(definition,'$.direction') IS NULL",
-    "table": "field_defs",
-    "line": 20,
-    "status": "maintenance"
   },
   {
     "file": "apps/backend/src/runs/compactions.ts",

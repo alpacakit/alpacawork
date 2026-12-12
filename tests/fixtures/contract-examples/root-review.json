@@ -299,8 +299,6 @@
         "remaining",
         "left_running",
         "conditions",
-        "artifact",
-        "pr",
         "decide",
         "notes"
       ],
