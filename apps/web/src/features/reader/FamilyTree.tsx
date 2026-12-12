@@ -145,7 +145,9 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     redraw((n) => n + 1);
   };
 
-  const step = narrow && standing ? wideStep : narrow ? 14 : wideStep, mark = narrow && standing ? 32 : narrow ? 40 : 28;
+  const step = narrow && !standing ? 14 : wideStep;
+  let mark = 28;
+  if (narrow) mark = standing ? 32 : 40;
   const depthOf = (id: string) => pathTo(id, index).length - 1;
   const branch = (task: Task): ReactNode => {
     const depth = depthOf(task.id), indent = Math.min(depth, FAMILY_INDENT_CAP);

@@ -232,8 +232,9 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await page.goForward();
     await expectContext(page, 'T111');
 
-    // The reader's Back and browser Forward also restore the tabs in the two entries.
-    await back(page);
+    // Returning from Context to History (browser Back on phone where same-task header Back is hidden; reader Back on desktop) and browser Forward restore the tabs.
+    if (phone) await page.goBack();
+    else await back(page);
     await expectHistory(page, 'T111');
     await page.goForward();
     await expectContext(page, 'T111');

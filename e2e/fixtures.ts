@@ -169,14 +169,26 @@ export async function openFile(page: Page, runtime: Runtime, task: string, path:
 
 /** Diagnostics remain reachable without a permanent status footer. */
 /**
- * Context, as a person opens it: its tab under the title, after History, opens the reader's Context page
- * (the task's facts and body, at every width), which the head's Back comes back from.
+ * Context, as a person opens it: on a phone sheet via Task details -> Context; on desktop via the right column -> Context.
  */
 export async function openAbout(reader: Locator) {
-  const page = reader.locator("[data-task-about]").first();
-  if (!await page.count()) await reader.locator('[data-reader-entry="about"]').click();
-  await expect(page).toBeVisible();
-  await settleMotion(reader.page(), reader);
+  const page = reader.page();
+  const about = page.locator("[data-task-about]:visible").first();
+  if (!await about.count()) {
+    if (await reader.locator("[data-phone-switch]").count()) {
+      const details = reader.locator("[data-phone-switch]");
+      if (await details.getAttribute("aria-current") !== "page") await details.click();
+      await reader.locator('[data-inbox-widget="context"]').click();
+    } else if (await page.locator("[data-inbox-right]").count()) {
+      const widget = page.locator('[data-inbox-widget="context"]');
+      if (!await widget.isVisible()) await page.locator("[data-inbox-right]").hover();
+      await widget.click();
+    } else {
+      await reader.locator('[data-reader-entry="about"]').click();
+    }
+  }
+  await expect(about).toBeVisible();
+  await settleMotion(page, reader);
 }
 
 /** Read up a little to bring a phone's folded reading header back before pressing its controls. */

@@ -24,11 +24,12 @@ import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;
 
-export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }: Pick<OpenTaskData, "deliverables"> & {
+export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab, onAfterClose }: Pick<OpenTaskData, "deliverables"> & {
   task: OpenTask;
   tabs: InboxTab[];
   checklist: TaskChecklistView | undefined;
   activeTab: InboxTab | null;
+  onAfterClose?: () => void;
 }) {
   const { t } = useTranslation("ui");
   // Fast map of check items by ID for tab titles & status icons.
@@ -84,7 +85,7 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
           tip={shown.kind === "file" ? shown.path : name}
           active={isActive}
           onPick={() => activateInboxTab(task.id, shown)}
-          onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
+          onClose={() => { closeInboxTab(task.id, shown.id, activeTab?.id ?? null); onAfterClose?.(); }}
         />
       );
     })}

@@ -89,6 +89,20 @@ test("the phone opens details over the list, lets the reader reach files and res
     expect(within(reader()).getByRole("tab", { name: "notes.md" }).getAttribute("aria-selected")).toBe("true");
     // The tab row leads back to History, so the sheet's head offers no Back for a step inside the task.
     expect(within(reader()).queryByRole("button", { name: "Back" })).toBeNull();
+    // Escape dismisses only the opened item, keeping the phone sheet open and returning focus to the active tab.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    expect(useViewStore.getState().reader.open).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
+    // Closing an opened item via its tab × restores focus to the active tab.
+    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    const closeTab = within(reader()).getByRole("button", { name: "Close notes.md" });
+    closeTab.focus();
+    fireEvent.click(closeTab);
+    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(document.activeElement).toBe(title("T1")));
   } finally { narrow.restore(); }

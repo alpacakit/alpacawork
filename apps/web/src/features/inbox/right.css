@@ -247,14 +247,6 @@
   color: var(--inbox-ink);
 }
 
-[data-inbox] [data-inbox-scan-row][data-active] [data-widget-row-title] {
-  font-weight: var(--inbox-fw-strong);
-}
-
-[data-inbox] :is([data-inbox-scan-row][data-active], button[data-inbox-widget][data-active]) [data-widget-meta] {
-  color: var(--inbox-ink-2);
-}
-
 :is([data-inbox], [data-phone-details]) [data-widget-right] [data-widget-more] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);

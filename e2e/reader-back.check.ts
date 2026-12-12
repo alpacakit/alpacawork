@@ -66,17 +66,18 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       await link.click();
       await expect.poll(() => param(page, "view")).toBe("T113/docs/steps.md");
       // Read down the file, then return to the same place in Context.
-      const viewer = page.locator(phone ? "[data-viewer]" : "[data-inbox-file-scroll]");
+      const viewer = page.locator("[data-inbox-file-scroll]");
       await expect(viewer.getByText("End of steps.", { exact: true })).toBeAttached();
-      await (phone ? viewer.locator("[data-viewer-scroll]") : viewer).evaluate(element => element.scrollTo(0, 900));
+      await viewer.evaluate(element => element.scrollTo(0, 900));
       await page.goBack();
       await expect.poll(() => param(page, "view")).toBeNull();
       await expect(viewer).toHaveCount(0);
       await expect.poll(() => param(page, "tab")).toBe("about");
       await expect.poll(() => scroll(page)).toBe(before);
       expect(await inView(link)).toBe(true);
-      // Context itself is a step: its Back goes on to the reports.
-      await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
+      // On desktop, Context offers header Back to History; on a phone sheet, the tab row returns to History while header Back is reserved for cross-task steps.
+      if (phone) await expect(page.locator('[data-reader-entry="task"]:visible')).toHaveCount(1);
+      else await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
 
       const reference = content(page).locator('[data-task-reference="T114"]').first();
       const atReference = await readTo(page, reference);

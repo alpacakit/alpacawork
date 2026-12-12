@@ -21,7 +21,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerShows, readerStartsWithHeading, useViewStore } from "@/state/view-store";
+import { readerOpenedByPress, readerShows, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
@@ -52,8 +52,6 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadingLine } from "@/features/chrome/ProgressLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
-import { PhoneDetails } from "../inbox/PhoneDetails";
-import { tabFromView } from "../inbox/state";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
@@ -76,18 +74,28 @@ function LiveReaderPeople({ id, children }: { id: string; children: ReactNode })
 /** Which surrounding reader chrome is active: full window, history-only column, or hidden background history mount. */
 export type ReaderChrome = "full" | "history" | "background";
 
-export function Reader({ mode, chrome = "full" }: {
-  mode: ReaderMode; chrome?: ReaderChrome;
+/** Optional inline details/item surface mounted under the reader title (used by the phone sheet). */
+export type ReaderInline = {
+  /** Non-null while an inline details or opened-item view replaces History inside the reader. */
+  place: string | null;
+  /** True while the active inline item renders the URL's view target in place of UrlViewer. */
+  handlesUrlView: boolean;
+  /** Renders the inline tab row and body under the task title. */
+  render: (task: Task, pane: ReaderPane) => ReactNode;
+};
+
+export function Reader({ mode, chrome = "full", inline }: {
+  mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline;
 }) {
   const automation = useViewStore((state) => state.automation?.id ?? null);
   const whole = useViewStore((state) => state.reader.whole === true);
   // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
   if (automation) return <ReaderFrame sheet={mode === "sheet"} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>;
-  return <TaskReader mode={mode} chrome={chrome} />;
+  return <TaskReader mode={mode} chrome={chrome} inline={inline} />;
 }
 
-function TaskReader({ mode, chrome }: {
-  mode: ReaderMode; chrome: ReaderChrome;
+function TaskReader({ mode, chrome, inline }: {
+  mode: ReaderMode; chrome: ReaderChrome; inline?: ReaderInline;
 }) {
   const tabs = chrome === "full";
   const showUrlViewer = chrome !== "background";
@@ -151,24 +159,17 @@ function TaskReader({ mode, chrome }: {
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
-  const [detailsFor, setDetailsFor] = useState<string | null>(null);
-  const target = useViewStore(state => sheet ? state.view : null);
-  const phoneTab = useMemo(() => sheet ? tabFromView(task?.id, pane, target) : null, [sheet, task?.id, pane, target]);
-  useEffect(() => {
-    if (detailsFor && (!open || selected !== detailsFor || phoneTab || pane !== "task")) setDetailsFor(null);
-  }, [detailsFor, open, selected, phoneTab, pane]);
-  const detailsOpen = sheet && !!detailsFor && detailsFor === selected && !phoneTab && pane === "task";
-  const phoneItem = phoneTab && phoneTab.kind !== "page" ? phoneTab : null;
-  const phonePlace = detailsOpen ? "details" : phoneItem ? target : null;
+  const inlinePlace = inline?.place ?? null;
+  const handlesUrlView = inline?.handlesUrlView ?? false;
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && sheet,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
-  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
+  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open && !inlinePlace, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
   useLayoutEffect(() => {
-    if (!sheet) return;
+    if (!inlinePlace) return;
     content.current?.scrollTo(0, 0);
     resetHeader();
-  }, [sheet, phonePlace, resetHeader]);
+  }, [inlinePlace, resetHeader]);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
   useReaderReportPosition(content, open ? `${task!.id}/${pane}` : null, placing, rebaseHeader);
   useWheelBack(box, open);
@@ -193,7 +194,7 @@ function TaskReader({ mode, chrome }: {
   // Whether a finger may carry this card sideways (ReaderSwipe): its content then leaves the browser only up and down and
   // pinching. Declared here, on the content that lasts from card to card, so moving on to the next card, or an update
   // of this one, never lets go of it and takes it back: each change of it restyles all the content holds.
-  const swipeable = !completed && !phonePlace && pane === 'task' && task.state !== 'held';
+  const swipeable = !completed && !inlinePlace && pane === 'task' && task.state !== 'held';
   const wide = looksWide(shownPath);
   const header = <ReaderHeader task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ruled={scrolled} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
@@ -228,18 +229,14 @@ function TaskReader({ mode, chrome }: {
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+        onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!inlinePlace) noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {sheet ? <PhoneDetails task={task} pane={pane} open={detailsOpen} activeTab={phoneTab}
-            onChange={show => {
-              setDetailsFor(show ? task.id : null);
-              if (pane !== "task" || phoneTab) useViewStore.getState().setReaderPane("task");
-            }} /> : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
-          <ReaderPanelSlot />{!phonePlace && notes}
+          {inline ? inline.render(task, pane) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
+          <ReaderPanelSlot />{!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
-        <div hidden={!!phonePlace} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+        <div hidden={!!inlinePlace} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible")}>
         <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
@@ -263,7 +260,7 @@ function TaskReader({ mode, chrome }: {
         </div>
         <SheetScrollRoom />
       </div>
-      {showUrlViewer && !phoneItem && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
+      {showUrlViewer && !handlesUrlView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
       </div>
       </div>
       {!completed && <HoldKey task={task} />}

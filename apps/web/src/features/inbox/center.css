@@ -9,7 +9,7 @@
 [data-inbox] [data-inbox-tab="checklist"] {
   max-inline-size: var(--inbox-check-tab-max);
 }
-[data-inbox] [data-inbox-tab] [role="tab"] {
+:is([data-inbox], [data-phone]) [data-inbox-tab] [role="tab"] {
   color: inherit;
   font: inherit;
   border-radius: inherit;

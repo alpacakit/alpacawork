@@ -460,46 +460,36 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 
 /* Role: row (left list rows, right-column rows, "n more", the links of the left column). */
-[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] li[data-row],
+:is([data-inbox], [data-phone]) :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   border-radius: var(--inbox-r-row);
+}
+:is([data-inbox], [data-phone]) :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):hover {
-  background: var(--inbox-hover);
+@media (hover: hover) {
+  :is([data-inbox], [data-phone]) :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):hover {
+    background: var(--inbox-hover);
+  }
 }
 /* Selected: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash; press is --inbox-tint-strong. */
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
+:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
   --soft: var(--inbox-ink-2);
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
-  color: var(--inbox-ink-2);
-}
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):active {
-  background: var(--inbox-press);
-}
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):active {
-  background: var(--inbox-tint-strong);
-}
-/* Phone task list selected row: share the desktop selected tint and strong title without breaking full-width row dividers. */
-[data-phone] [data-inbox-task-list="phone"] li[data-row] {
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
-}
-[data-phone] [data-inbox-task-list="phone"] li[data-row][data-picked] {
-  --soft: var(--inbox-ink-2);
-  background: var(--inbox-tint);
-  color: var(--inbox-ink);
-}
-[data-phone] [data-inbox-task-list="phone"] li[data-row][data-picked] [data-row-title] {
+:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-row-title], [data-widget-row-title]) {
   font-weight: var(--inbox-fw-strong);
 }
-[data-phone] [data-inbox-task-list="phone"] li[data-row]:not([data-picked]):active {
+:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
+  color: var(--inbox-ink-2);
+}
+:is([data-inbox], [data-phone]) :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
   background: var(--inbox-press);
 }
-[data-phone] [data-inbox-task-list="phone"] li[data-row][data-picked]:active {
+:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
 
@@ -515,13 +505,13 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton]) + :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
   border-top: var(--inbox-hair) solid var(--inbox-line);
 }
-/* A section that is itself a button (stats, context) answers like a row: its wash is a row-shaped box inside the section,
+/* A section that is itself a button (stats, context, phone files link) answers like a row: its wash is a row-shaped box inside the section,
    so every hover and selection in the column has one shape. */
-[data-inbox] button[data-inbox-widget] {
+:is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]) {
   position: relative;
   isolation: isolate;
 }
-[data-inbox] button[data-inbox-widget]::before {
+:is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link])::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -529,26 +519,28 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   border-radius: var(--inbox-r-sm);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] button[data-inbox-widget]:not([data-active]):hover::before {
-  background: var(--inbox-hover);
+@media (hover: hover) {
+  :is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):hover::before {
+    background: var(--inbox-hover);
+  }
 }
-[data-inbox] button[data-inbox-widget][data-active] {
+:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active] {
   --soft: var(--inbox-ink-2);
 }
-[data-inbox] button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
+:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] button[data-inbox-widget][data-active]::before {
+:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active]::before {
   background: var(--inbox-tint);
 }
-[data-inbox] button[data-inbox-widget]:not([data-active]):active::before {
+:is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
   background: var(--inbox-press);
 }
-[data-inbox] button[data-inbox-widget][data-active]:active::before {
+:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active]:not(:disabled):active::before {
   background: var(--inbox-tint-strong);
 }
 /* Section heading: left list and right column share it. */
-[data-inbox] :is([data-inbox-task-list] [data-section] h2, [data-widget-caption-name]) {
+:is([data-inbox], [data-phone-details]) :is([data-inbox-task-list] [data-section] h2, [data-widget-caption-name]) {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   font-weight: var(--inbox-fw-strong);
@@ -557,7 +549,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 
 /* Role: tab. A quiet pill in the header row; the open one carries the tint. */
-[data-inbox] [data-inbox-tab] {
+:is([data-inbox], [data-phone]) [data-inbox-tab] {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   border: 0;
@@ -568,23 +560,25 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   line-height: var(--inbox-lh-ui);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-tab]:not([data-active]):hover {
-  background: var(--inbox-hover);
-  color: var(--inbox-ink);
+@media (hover: hover) {
+  :is([data-inbox], [data-phone]) [data-inbox-tab]:not([data-active]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
 }
-[data-inbox] [data-inbox-tab][data-active] {
+:is([data-inbox], [data-phone]) [data-inbox-tab][data-active] {
   --soft: var(--inbox-ink-2);
   background: var(--inbox-tint);
   color: var(--inbox-ink);
   font-weight: var(--inbox-fw-medium);
 }
-[data-inbox] [data-inbox-tab][data-active] [data-inbox-tab-close] {
+:is([data-inbox], [data-phone]) [data-inbox-tab][data-active] [data-inbox-tab-close] {
   color: var(--inbox-ink-2);
 }
-[data-inbox] [data-inbox-tab]:not([data-active]):active {
+:is([data-inbox], [data-phone]) [data-inbox-tab]:not([data-active]):not(:has([data-inbox-tab-close]:active)):active {
   background: var(--inbox-press);
 }
-[data-inbox] [data-inbox-tab][data-active]:active {
+:is([data-inbox], [data-phone]) [data-inbox-tab][data-active]:not(:has([data-inbox-tab-close]:active)):active {
   background: var(--inbox-tint-strong);
 }
 
@@ -602,7 +596,8 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
    Dark    the same roles; the tokens change, not the rules. */
 
 /* Role: icon button. */
-[data-inbox] :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)) {
+:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)),
+[data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]) {
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
   border: 0;
@@ -615,22 +610,27 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 [data-inbox] [data-inbox-views] [data-inbox-icon-button]:not(:where([data-inbox-history-host] *)) {
   border-radius: var(--inbox-r-row);
 }
-[data-inbox] :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):hover {
-  background: var(--inbox-hover);
-  color: var(--inbox-ink);
+@media (hover: hover) {
+  :is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):hover,
+  [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
 }
-[data-inbox] :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):active {
+:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):active,
+[data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):active {
   background: var(--inbox-press);
 }
-[data-inbox] :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-history-host] *)):disabled {
+:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-history-host] *)):disabled,
+[data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):disabled {
   opacity: 0.35;
   cursor: default;
 }
-[data-inbox] [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)) {
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)) {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
-[data-inbox] [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)):not(:disabled):active {
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
 [data-inbox] [data-inbox-tabbar] [data-inbox-tab-close]:not(:where([data-inbox-history-host] *)) {
@@ -726,10 +726,10 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
 }
 
 /* Role: chip / pill. */
-[data-inbox] :is([data-inbox-fresh-badge], [data-inbox-check-status]) {
+:is([data-inbox], [data-phone]) :is([data-inbox-fresh-badge], [data-inbox-check-status]) {
   border-radius: var(--inbox-r-full);
 }
-[data-inbox] :is([data-inbox-fresh-badge], [data-inbox-check-status], [data-coordinator-pill]) {
+:is([data-inbox], [data-phone]) :is([data-inbox-fresh-badge], [data-inbox-check-status], [data-coordinator-pill]) {
   white-space: nowrap;
 }
 [data-inbox] [data-inbox-fresh-badge] {
@@ -742,7 +742,7 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-medium);
 }
-[data-inbox] [data-inbox-check-status] {
+:is([data-inbox], [data-phone]) [data-inbox-check-status] {
   height: var(--inbox-chip-h);
   padding-inline: var(--inbox-sp-2);
   background: var(--inbox-fill);
@@ -809,23 +809,23 @@ html:has([data-page]) [data-inbox-title-tip] {
 }
 
 /* Focus ring: instant, never animated, shown only during keyboard input (fields keep their ring always). */
-:root[data-input="keyboard"] [data-inbox] :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 :root[data-input="keyboard"]:has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-inbox-back-inbox]):focus-visible {
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]):has([data-inbox-line-open]:focus-visible) {
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(li[data-row], [data-inbox-scan-row]):has([data-inbox-line-open]:focus-visible) {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: calc(-1 * var(--inbox-ring));
 }
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
   outline: none;
 }
-html:not([data-input="keyboard"]) [data-inbox] :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
+html:not([data-input="keyboard"]) :is([data-inbox], [data-phone-details]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 html:not([data-input="keyboard"]):has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: none;
 }

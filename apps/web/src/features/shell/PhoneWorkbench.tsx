@@ -13,6 +13,7 @@ import { NarrowSearchRow } from "@/features/chrome/SearchField";
 import { SearchResults } from "@/features/chrome/SearchResults";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
+import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { Reader, readerBox } from "@/features/reader/Reader";
 import { PhoneTaskList } from "@/features/tree/PhoneTaskList";
 import { barVars, useBar, useBarAutoHide } from "@/state/bar";
@@ -62,7 +63,8 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
 }
 
 const PhoneReader = memo(function PhoneReader() {
-  return <Reader mode="sheet" />;
+  const inline = usePhoneReaderInline();
+  return <Reader mode="sheet" inline={inline} />;
 });
 
 const PhoneFace = memo(function PhoneFace() {
