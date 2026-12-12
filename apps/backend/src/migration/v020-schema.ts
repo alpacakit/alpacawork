@@ -21,6 +21,7 @@ export type TargetBaselineSchema = {
   sql: string;
   hash: string;
   folderMillis: number;
+  expectedUserVersion: number;
   fromPackagedMigrations: boolean;
   tableStatements: string[];
   seedStatements: string[];
@@ -68,12 +69,27 @@ function splitBaselineStatements(sql: string): {
   return { tableStatements, seedStatements, postDataStatements };
 }
 
+function parseExpectedUserVersion(sql: string): number {
+  let version: number | null = null;
+  for (const match of sql.matchAll(/PRAGMA\s+user_version\s*=\s*(\d+)/gi)) {
+    version = Number(match[1]);
+  }
+  if (version === null || !Number.isInteger(version) || version <= 0) {
+    throw new Error('v0.2.0 baseline SQL must set a positive PRAGMA user_version');
+  }
+  return version;
+}
+
 function hasAllIntegerRunIdColumns(sql: string): boolean {
   return /\bhead_run_id\s+INTEGER\b/i.test(sql)
     && /\babout_run_id\s+INTEGER\b/i.test(sql)
     && /\bboundary_run_id\s+INTEGER\b/i.test(sql)
     && /\bactor_run_id\s+INTEGER\b/i.test(sql)
     && /\bsubject_run_id\s+INTEGER\b/i.test(sql);
+}
+
+function hasRetiredMigrationEvidenceTables(sql: string): boolean {
+  return /\bCREATE\s+TABLE\s+"?control_migration_(?:sources|evidence)"?\b/i.test(sql);
 }
 
 function resolvePackagedControlDrizzleDir(): string | null {
@@ -119,13 +135,14 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
       const sqlFile = join(drizzleDir, packaged.name, 'migration.sql');
       if (existsSync(sqlFile)) {
         const sql = readFileSync(sqlFile, 'utf8');
-        if (hasAllIntegerRunIdColumns(sql)) {
+        if (hasAllIntegerRunIdColumns(sql) && !hasRetiredMigrationEvidenceTables(sql)) {
           const split = splitBaselineStatements(sql);
           cachedSchema = {
             name: packaged.name,
             sql,
             hash: packaged.hash,
             folderMillis: parseFolderMillis(packaged.name),
+            expectedUserVersion: parseExpectedUserVersion(sql),
             fromPackagedMigrations: true,
             ...split,
           };
@@ -143,6 +160,7 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
     sql,
     hash,
     folderMillis: parseFolderMillis(V020_BASELINE_NAME),
+    expectedUserVersion: parseExpectedUserVersion(sql),
     fromPackagedMigrations: false,
     ...split,
   };

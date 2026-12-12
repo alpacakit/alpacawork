@@ -21,7 +21,6 @@ import { basename, join, posix, relative, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { CONTROL_0_1_15_USER_VERSION } from './state.js';
 import {
   emptyTransformSummary,
   RUN_ID_INTEGER_COLUMNS,
@@ -36,6 +35,8 @@ import { loadV020BaselineSchema, recordV020MigrationHistory } from './v020-schem
 
 const REMOVED_LEGACY_FIELDS = new Set(['artifact', 'pr']);
 const SKIPPED_DERIVED_TABLES = new Set(['__drizzle_migrations', 'analysis_run_skills']);
+/** Legacy 0.1.x-only migration evidence tables retired in v0.2.0 (progress lives in the tool's own journal). */
+const SKIPPED_RETIRED_TABLES = new Set(['control_migration_sources', 'control_migration_evidence']);
 
 const DELIVERABLE_TABLES = [
   'deliverables',
@@ -527,7 +528,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
     try {
       // Phase B1: copy all unchanged canonical tables verbatim (including workspace_identity).
       for (const table of sourceTables) {
-        if (SKIPPED_DERIVED_TABLES.has(table) || specialTables.has(table)) continue;
+        if (SKIPPED_DERIVED_TABLES.has(table) || SKIPPED_RETIRED_TABLES.has(table) || specialTables.has(table)) continue;
         if (!targetTables.has(table)) {
           throw new Problem(
             PROBLEM_CODE.conflict,
@@ -757,7 +758,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       `);
 
       const legacyTasks = source.prepare(`
-        SELECT DISTINCT t.id, t.external_id, t.updated_at
+        SELECT DISTINCT t.id, t.external_id, t.kind, t.updated_at
         FROM task_values v
         JOIN tasks t ON t.id = v.task_id
         WHERE v.field_id IN ('artifact', 'pr')
@@ -771,7 +772,28 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       for (const taskRow of legacyTasks) {
         const taskId = String(taskRow.id);
         const externalId = String(taskRow.external_id);
+        const taskKind = String(taskRow.kind);
         const taskUpdatedAt = String(taskRow.updated_at);
+        if (taskKind !== 'task') {
+          for (const field of ['artifact', 'pr'] as const) {
+            const fieldRow = getTaskFieldValue.get(taskId, field) as { value?: string } | undefined;
+            if (!fieldRow?.value) continue;
+            for (const rawLine of parseFieldLines(fieldRow.value)) {
+              const reason = 'Deliverables belong only to tasks, not projects; value left unconverted';
+              summary.unconvertedRows.push({ taskId: externalId, field, raw: rawLine, reason });
+              summary.deliverableMappings.push({
+                taskId: externalId,
+                field,
+                raw: rawLine,
+                outcome: 'unconverted',
+                deliverableId: null,
+                parts: [],
+                note: reason,
+              });
+            }
+          }
+          continue;
+        }
         const usedNames = new Set<string>();
         const importedPrUrls = new Set<string>();
 
@@ -1115,13 +1137,19 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
       }
     }
 
-    // 2. Baseline history and user_version.
+    // 2. Baseline history, user_version, and absence of retired 0.1.x migration evidence tables.
+    const schema = loadV020BaselineSchema();
+    for (const retired of SKIPPED_RETIRED_TABLES) {
+      if (existingTables.has(retired)) {
+        failures.push(`Retired 0.1.x table must not exist in v0.2.0 database: ${retired}`);
+      }
+    }
     const userVersion = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
-    if (userVersion !== CONTROL_0_1_15_USER_VERSION) {
-      failures.push(`Expected PRAGMA user_version=${CONTROL_0_1_15_USER_VERSION}, got ${userVersion}`);
+    if (userVersion !== schema.expectedUserVersion) {
+      failures.push(`Expected PRAGMA user_version=${schema.expectedUserVersion}, got ${userVersion}`);
     }
     const migrations = db.prepare('SELECT name FROM "__drizzle_migrations" ORDER BY id').all().map(r => String(r.name));
-    if (migrations.length !== 1 || migrations[0] !== loadV020BaselineSchema().name) {
+    if (migrations.length !== 1 || migrations[0] !== schema.name) {
       failures.push(`Unexpected __drizzle_migrations history: ${JSON.stringify(migrations)}`);
     }
 

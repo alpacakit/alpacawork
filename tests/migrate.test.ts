@@ -595,9 +595,14 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     db.prepare('INSERT INTO checklist_events (seq, task_id, item, kind, at, run_id, because, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(4, 'task-1', 2, 'ok', now, 'R1', 'Verified', JSON.stringify({}));
 
-    // Derived table row that must NOT be migrated.
+    // Derived table row and retired 0.1.x migration evidence rows that must NOT be migrated.
+    // Insert evidence before sealing with control_migration_sources (0.1.15 trigger enforces sealed snapshots).
     db.prepare('INSERT INTO analysis_run_skills (run_id, parser_version, state, names, observed_at) VALUES (?, ?, ?, ?, ?)')
       .run(1, 1, 'complete', JSON.stringify(['dontspaghettimycode']), 123456);
+    db.prepare('INSERT INTO control_migration_evidence (source_id, table_name, source_rowid, cells) VALUES (?, ?, ?, ?)')
+      .run('legacy-src-1', 'tasks', '1', JSON.stringify({ id: 'task-1' }));
+    db.prepare('INSERT INTO control_migration_sources (id, metadata, evidence_digest) VALUES (?, ?, ?)')
+      .run('legacy-src-1', JSON.stringify({ migratedAt: now }), '0'.repeat(64));
 
     // Legacy field_defs and project_fields.
     db.prepare('INSERT INTO field_defs (id, definition, updated_at) VALUES (?, ?, ?)')
@@ -738,8 +743,13 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id IN ('artifact', 'pr')").get()!.n), 0);
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id = 'goal'").get()!.n), 1);
 
-    // Derived table omitted & workspace_identity preserved.
+    // Derived table omitted, retired 0.1.x migration evidence tables dropped, user_version=17, and workspace_identity preserved.
     assert.equal(Number(nextDb.prepare('SELECT count(*) AS n FROM analysis_run_skills').get()!.n), 0);
+    assert.equal(
+      Number(nextDb.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('control_migration_sources','control_migration_evidence')").get()!.n),
+      0,
+    );
+    assert.equal(Number(nextDb.prepare('PRAGMA user_version').get()!.user_version), 17);
     assert.equal(String(nextDb.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id), wsIdentity);
   } finally {
     nextDb.close();
