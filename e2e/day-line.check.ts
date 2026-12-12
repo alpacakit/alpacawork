@@ -1,12 +1,19 @@
+import { commandPost } from './command-post.ts';
 import { test, expect, open, settleMotion } from './fixtures.ts';
 
-test.use({ locale: 'ja-JP', viewport: { width: 900, height: 700 } });
+test.use({ locale: 'ja-JP', isolated: true, viewport: { width: 900, height: 700 } });
 
 test("a day's line in the narrowest title column keeps its name on one line and its words inside the line", async ({ page, runtime }) => {
   await page.addInitScript(() => {
     localStorage.setItem('alpacawork.inbox.leftWidth', '240');
     localStorage.setItem('alpacawork.homeSections', '{"review/earlier":true}');
   });
+  const settings = `${runtime.origin}/api/commands/settings`;
+  const { revision } = await (await page.request.get(`${settings}/get`)).json();
+  const language = await commandPost(page.request, `${settings}/set`, {
+    data: { key: 'language', value: 'ja', expectedRevision: revision },
+  });
+  expect(language.ok(), await language.text()).toBe(true);
   await open(page, runtime, '?agent=1');
   const list = page.locator('[data-inbox-left]');
   const lines = list.locator('[data-inbox-day-line]');
