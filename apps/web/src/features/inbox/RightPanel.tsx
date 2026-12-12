@@ -34,6 +34,7 @@ import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
+import type { RightPlacement } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxCheck,
@@ -309,13 +310,13 @@ function FreshMark() {
   );
 }
 
-export function InboxRightPanel() {
+export function InboxRightPanel({ placement }: { placement: RightPlacement }) {
   const data = useSideTaskData();
   const { t } = useTranslation("ui");
   return data.task ? (
-    <TaskRightPanel data={{ ...data, task: data.task }} />
+    <TaskRightPanel placement={placement} data={{ ...data, task: data.task }} />
   ) : (
-    <RightPanel widgets={[]}>
+    <RightPanel placement={placement} widgets={[]}>
       {() => <p data-widget-empty className="m-0">{t("inbox.nothingChosen")}</p>}
     </RightPanel>
   );
@@ -330,7 +331,7 @@ type ReadySnapshot = {
   checklist: TaskChecklistView | undefined;
 };
 
-function TaskRightPanel({ data }: { data: OpenTaskData }) {
+function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
   const { task, detail, index, lists } = data;
   const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
@@ -347,6 +348,7 @@ function TaskRightPanel({ data }: { data: OpenTaskData }) {
 
   return (
     <RightPanel
+      placement={placement}
       arrivalsTask={shown?.task}
       widgets={shown?.widgets ?? []}
       busy={holding}
@@ -377,25 +379,28 @@ function TaskRightPanel({ data }: { data: OpenTaskData }) {
 }
 
 function RightPanel({
+  placement,
   arrivalsTask,
   widgets,
   busy = false,
   children,
 }: {
+  placement: RightPlacement;
   arrivalsTask?: Task;
   widgets: Widget[];
   busy?: boolean;
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
   const { t } = useTranslation("ui");
-  const interaction = useRightPeek();
+  const interaction = useRightPeek(placement === "pinned");
   const { mode, pinned, peek, instant } = interaction;
   const arrivals = useArrivals(arrivalsTask, widgets, pinned || peek);
   const label = t("inbox.side");
   // One press handler for the pin for as long as the column stands, so the pin is not drawn again with each task.
   const togglePin = useRef(interaction.togglePin);
   togglePin.current = interaction.togglePin;
-  const onPin = useCallback(() => togglePin.current(), []);
+  const pin = useCallback(() => togglePin.current(), []);
+  const onPin = placement === "compact" ? undefined : pin;
   return (
     <div
       data-inbox-right={mode}
@@ -425,7 +430,7 @@ function RightPanel({
       >
         <header data-inbox-right-head>
           <h2 data-inbox-right-title>{label}</h2>
-          <PinButton pinned={pinned} onClick={onPin} />
+          {onPin && <PinButton pinned={pinned} onClick={onPin} />}
         </header>
         <div data-widget-right aria-busy={busy || undefined} inert={busy}>
           {(pinned || peek) && children(arrivals)}
@@ -512,13 +517,13 @@ function RightStrip({
   fresh: (key: InboxSectionKey) => boolean;
   peek: boolean;
   busy: boolean;
-  onPin: () => void;
+  onPin?: () => void;
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useTranslation("ui");
   return (
     <section data-inbox-right-strip aria-label={label}>
-      <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />
+      {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
       <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
         {widgets.map((card) => {
           const buttonLabel = stripButtonLabel(card, t);

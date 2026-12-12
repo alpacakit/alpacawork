@@ -1,18 +1,18 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { canFitDock, fitReaderWidth, MIN_WORKSPACE_WIDTH, readerWidth } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
-import { railPin, rightPin } from "./preferences";
+import { railPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
 import { useChatMaximize } from "./chat-height";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
-import { ColumnEdge, FaceWindowEdge, useColumnWidths } from "./column-width";
+import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./column-width";
 import { TenantRail } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 import "./system.css";
@@ -28,7 +28,6 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const analysisLayerOpen = !readerOpen && !!analysis && analysisSurfaces(analysis).length > 0;
   const windowOpen = readerOpen || automationOpen || analysisLayerOpen;
   const face = useViewStore(faceOf);
-  const rightPinned = useDeviceValue(rightPin);
   const railPinned = useDeviceValue(railPin);
   const savedReaderWidth = useDeviceValue(readerWidth);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -38,29 +37,13 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const chatSlotRef = useRef<HTMLDivElement>(null);
   const faceStageRef = useRef<HTMLDivElement>(null);
   const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
-  const [faceStageWidth, setFaceStageWidth] = useState(0);
   const chatMaximize = useChatMaximize(regionReady, { column: leftRef, slot: chatSlotRef });
   const coordinatorColumn = useMemo<CoordinatorColumn>(
     () => ({ host: pageRef, main: mainRef, input: inputSlotRef, chat: chatSlotRef, ready: regionReady, maximize: chatMaximize }),
     [regionReady, chatMaximize],
   );
-  const columnWidths = useColumnWidths();
-
-  useLayoutEffect(() => {
-    if (!regionReady || face === "use") return;
-    const stage = faceStageRef.current;
-    if (!stage) return;
-    const measure = () => setFaceStageWidth(stage.getBoundingClientRect().width);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      setFaceStageWidth(width && width > 0 ? width : stage.getBoundingClientRect().width);
-    });
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [regionReady, face]);
-
+  const { placement, style: columnWidths } = useColumnWidths(mainRef);
+  const faceStageWidth = useStageWidth(faceStageRef, regionReady && face !== "use");
   const faceSplit = canFitDock(faceStageWidth) && !readerFull;
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
@@ -100,9 +83,9 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                   <InboxCenterWorkspace />
                 </div>
                 {readerOpen && (
-                  <div data-inbox-col data-inbox-side={rightPinned ? "pinned" : "strip"} className="flex min-h-0 min-w-0 flex-col">
-                    {rightPinned && <ColumnEdge column="right" />}
-                    <InboxRightPanel />
+                  <div data-inbox-col data-inbox-side={placement === "pinned" ? "pinned" : "strip"} className="flex min-h-0 min-w-0 flex-col">
+                    {placement === "pinned" && <ColumnEdge column="right" />}
+                    <InboxRightPanel placement={placement} />
                   </div>
                 )}
               </>

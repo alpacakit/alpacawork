@@ -106,15 +106,12 @@ html:has([data-phone], [data-inbox]) {
      While the rail stays out of the way the default list takes the width the rail gave up, so its border with the
      middle stands where it stood and only the list (and the conversation in it) grows.
      The list holds the conversation, so its border goes as far as the other two columns' least widths allow: the
-     side column gives way to its least, then the middle to --inbox-mid-min (about 60% of a 1440 window). */
+     side column gives way to its least, then becomes a strip when the stage cannot fit a docked reader. */
   --inbox-left-w: calc(clamp(300px, calc(75vw - 580px), 520px) + var(--inbox-rail-w) - var(--inbox-rail-flow));
   --inbox-left-min: 240px;
-  --inbox-left-max: calc(var(--inbox-room) - var(--inbox-right-min) - var(--inbox-mid-min));
   --inbox-right-w: clamp(200px, 22vw, 360px);
   --inbox-right-min: 200px;
   --inbox-right-max: min(520px, 30vw);
-  --inbox-mid-min: 360px;       /* the middle column: History stays readable at a phone's width; only a border the person moved takes it this far (the defaults leave it 470 or more from 1024 wide) */
-  --inbox-room: calc(100vw - var(--inbox-rail-flow) - var(--inbox-gutter)); /* what the three columns share */
   --inbox-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
   --inbox-chat-min-h: 320px;    /* least height the chat panel opens with */
   --inbox-chat-edge-h: 10px;    /* the band that takes the chat panel's top edge */
@@ -312,15 +309,11 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   background: var(--inbox-ground);
 }
 [data-page][data-inbox] main#main {
-  /* Resolved here, not with the tokens: the person's widths are written on this element.
-     What a column asks for (its own least and most), then what it gets: no more than the other column and the
-     middle's least leave, so neither a default nor a drag takes the middle under --inbox-mid-min. The side column gives
-     way first, then the list, and the middle only when both stand at their least. The list is measured against the
-     side column whether or not that column is pinned, so pinning never moves the list. */
-  --inbox-left-ask: clamp(var(--inbox-left-min), var(--inbox-left-w), max(var(--inbox-left-min), var(--inbox-left-max)));
-  --inbox-right-ask: clamp(var(--inbox-right-min), var(--inbox-right-w), max(var(--inbox-right-min), var(--inbox-right-max)));
-  --inbox-right-track: max(var(--inbox-right-min), min(var(--inbox-right-ask), calc(var(--inbox-room) - var(--inbox-left-ask) - var(--inbox-mid-min))));
-  --inbox-left-track: max(var(--inbox-left-min), min(var(--inbox-left-ask), calc(var(--inbox-room) - var(--inbox-right-track) - var(--inbox-mid-min))));
+  /* A compact stage reserves just the strip. Otherwise leave room to pin without moving the list. */
+  --inbox-left-max: calc(var(--inbox-room) - var(--inbox-side-min) - var(--inbox-mid-min));
+  --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
+  --inbox-right-room: calc(var(--inbox-room) - var(--inbox-left-track) - var(--inbox-mid-min));
+  --inbox-right-track: clamp(var(--inbox-right-min), var(--inbox-right-w), min(var(--inbox-right-max), var(--inbox-right-room)));
   --inbox-cols: var(--inbox-left-track) minmax(0, 1fr);
   gap: 0;
   padding: 0;

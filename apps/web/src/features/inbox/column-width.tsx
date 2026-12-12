@@ -1,8 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
-import { fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
-import { pixels } from "./preferences";
+import { canFitDock, fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
+import { pixels, rightPin } from "./preferences";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 
 /**
@@ -30,14 +30,41 @@ function keep(column: Column, width: number | null) {
   else WIDTH[column].set(width);
 }
 
-/** The widths the person chose, as the style of <main>; a column they never moved has no entry and takes the default. */
-export function useColumnWidths(): CSSProperties {
+/** The space shared by the columns excludes the rail and the outer padding. */
+export function useStageWidth(ref: RefObject<HTMLElement | null>, present = true) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const stage = ref.current;
+    if (!present || !stage) return;
+    const style = getComputedStyle(stage);
+    setWidth(stage.getBoundingClientRect().width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0));
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [ref, present]);
+  return width;
+}
+
+export type RightPlacement = "pinned" | "strip" | "compact";
+
+/** Grid and panel share one placement. Narrowing the window leaves the saved pin and widths alone. */
+export function useColumnWidths(main: RefObject<HTMLElement | null>) {
+  const room = useStageWidth(main);
+  const pinned = useDeviceValue(rightPin);
+  const placement: RightPlacement = canFitDock(room) ? (pinned ? "pinned" : "strip") : "compact";
   const left = useDeviceValue(WIDTH.left);
   const right = useDeviceValue(WIDTH.right);
-  const style: Record<string, string> = {};
+  const style: Record<string, string> = {
+    "--inbox-room": `${room}px`,
+    "--inbox-mid-min": `${READER_MIN_WIDTH}px`,
+    "--inbox-side-min": placement === "compact" ? "var(--inbox-strip-w)" : "var(--inbox-right-min)",
+  };
   if (left !== null) style[VARIABLE.left] = `${left}px`;
   if (right !== null) style[VARIABLE.right] = `${right}px`;
-  return style as CSSProperties;
+  return { placement, style: style as CSSProperties };
 }
 
 /** The column a border resizes: the edge's own column for the right border, the list for the left one. */
