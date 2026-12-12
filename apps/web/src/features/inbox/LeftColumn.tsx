@@ -13,6 +13,7 @@ import { ProjectMenu } from "@/features/chrome/ProjectMenu";
 import { SearchField } from "@/features/chrome/SearchField";
 import { SearchResults } from "@/features/chrome/SearchResults";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { dismissSearch } from "@/features/chrome/search-ref";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
 import { ColumnEdge } from "./column-width";
@@ -97,14 +98,7 @@ function SearchLine() {
   useEffect(() => {
     ref.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
   }, []);
-  const close = () => {
-    const view = useViewStore.getState();
-    if (faceOf(view) === "automations") {
-      view.closeSearch();
-      return;
-    }
-    if (isSearchShown(view)) view.toggleSearch();
-  };
+  const close = () => dismissSearch("tasks");
   return (
     <div
       ref={ref}

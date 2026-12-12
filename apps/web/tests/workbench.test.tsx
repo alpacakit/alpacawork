@@ -89,3 +89,15 @@ test("the phone opens details over the list, lets the reader reach files and res
     await waitFor(() => expect(document.activeElement).toBe(title("T1")));
   } finally { narrow.restore(); }
 });
+
+test("Escape inside search leaves the current task open", () => {
+  const { container } = mount();
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  fireEvent.click(container.querySelector("[data-search-toggle]")!);
+  const input = container.querySelector<HTMLInputElement>("[data-search-input]")!;
+  fireEvent.change(input, { target: { value: "pending" } });
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(container.querySelector("[data-search-input]")).toBeNull();
+  expect(useViewStore.getState().selected).toBe("T1");
+  expect(reader()).toBeTruthy();
+});
