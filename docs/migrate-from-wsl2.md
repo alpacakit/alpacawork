@@ -1,6 +1,6 @@
 # Move alpacawork from WSL2 to Windows
 
-Move an existing WSL2 alpacawork installation (0.1.15) to native Windows (requires alpacawork 0.2.0 or later on npm). Your WSL2 server stops during the move after running work finishes. Tasks, history, and files move to Windows; past AI conversations start fresh on Windows. Nothing on WSL2 is removed until Windows is verified working and you approve each item.
+Move an existing WSL2 alpacawork installation (0.1.15; if on an older 0.1.x, update WSL2 to 0.1.15 first using its normal update) to native Windows (requires alpacawork 0.2.0 or later on npm). Your WSL2 server stops during the move after running work finishes. Tasks, history, and files move to Windows; past AI conversations start fresh on Windows. Nothing on WSL2 is removed until Windows is verified working and you approve each item.
 
 ## Before you start
 
@@ -9,7 +9,7 @@ Move an existing WSL2 alpacawork installation (0.1.15) to native Windows (requir
 
 ## How to run it
 
-Copy the block below unchanged into your current alpacawork chat, or directly into an AI CLI opened on Windows outside alpacawork. If you start in your current alpacawork chat, the AI saves what must survive and gives you a handoff summary (or file path); open an AI CLI on Windows outside alpacawork and paste this same block together with that summary.
+Copy the block below unchanged into your current alpacawork chat, or directly into an AI CLI opened on Windows outside alpacawork. If you start in your current alpacawork chat, the AI saves what must survive and gives you a handoff summary (or Windows file path); open an AI CLI on Windows outside alpacawork and paste this same block together with that summary.
 
 ```text
 Move this user's alpacawork installation from WSL2 (0.1.15) to native Windows (0.2.0 or later). Follow every rule and phase in order. Do not skip checks.
@@ -18,92 +18,95 @@ Move this user's alpacawork installation from WSL2 (0.1.15) to native Windows (0
 
 1. Language: Talk to the user in their language. Put technical choices into plain words when asking for input.
 2. Never delete early: Do not delete anything on WSL2 (installation, npm package, data folder, moved repos, Tailscale rule, or distribution) until Windows is verified working and the user explicitly approves each item. Never run `wsl --unregister` unless the user explicitly asks to delete the entire distribution and confirms it erases all other files inside it too.
-3. Separate backup and untouched source: Never modify, rename, or move files inside the WSL2 data folder `<wsl-workspace>`. Copy it to a new, empty backup folder first, then to a new, empty Windows working folder. Never edit the backup.
+3. Separate backup and untouched source: Never modify, add, rename, or move files inside the WSL2 data folder `<wsl-workspace>`. Copy it to a new, empty backup folder first, then to a new, empty Windows working folder. Never edit the backup.
 4. No bulk find-and-replace: Never run bulk find-and-replace on SQLite databases or JSON records. Update only active configuration and project `cwd` values through the steps below.
 5. Protect secrets: Never print secrets from `env`, `run-credential.key`, `push.json`, `config.yaml`, or AI/MCP configs (`~/.claude.json`, `.mcp.json`, Codex `config.toml`, etc.) into chat, handoff summaries, or the state note. Never copy OpenCode's `opencode.db` raw into an unprotected folder (it stores API keys and OAuth tokens); export text only, or store a copy only in a user-approved private-DACL folder.
-6. Gate every phase: Pass every check of a phase before recording it done or advancing. If a check fails, stop, explain what failed and what is preserved, and ask the user (or roll back as in Phase 5).
+6. Gate every phase: Pass every check of a phase before recording it done or advancing. If a check fails, stop, explain what failed and what is preserved, and ask the user (or roll back using Phase 5 step 4 — before Windows `setup` creates a service, only restore WSL2's start/autostart state).
 7. Shell and permissions: Ask the user before running commands outside a harness sandbox. On Windows, run as the ordinary target user (not elevated) for copying and `alpacawork setup`. In PowerShell, use `alpacawork.cmd` if `alpacawork.ps1` is blocked by execution policy. Effective Windows config dir is `$env:XDG_CONFIG_HOME\alpacawork` if `XDG_CONFIG_HOME` is set, else `$env:USERPROFILE\.config\alpacawork` (`<win-config>` below).
 8. WSL2 command hygiene: Run WSL2 commands via `wsl.exe -d <distro> -u <user> -- bash -lc '...'`. Detect actual Windows drive mounts from `/proc/mounts` (`drvfs`/`9p`) or `wslpath` rather than assuming `/mnt/`. Confirm `command -v node npm alpacawork` and `npm root -g` resolve to Linux paths (not on a Windows mount) before running WSL2 `alpacawork` or `npm`.
 
 ## Where to start or resume
 
 Check your environment and whether `$env:USERPROFILE\.alpacawork-migration-state.txt` already exists on Windows:
-- If the state note exists and `completed_phase` is not `6`: read it, confirm with the user, re-verify its paths/status on disk, and resume from the first incomplete step (if `phase5_restart_pending=true`, resume Phase 5's post-logon checks; never treat a phase as done unless its completion mark is set).
+- If the state note exists and `completed_phase` is not `6`: read it, confirm with the user, re-verify its paths/status on disk, and resume from the first incomplete step (if `phase5_restart_pending=true`, resume Phase 5's post-logon checks; never treat a phase as done unless its completion mark is set). If an earlier interrupted run left `<backup-folder>` or `<working-folder>` partly filled, do not silently reuse it — ask the user for approval to empty it (or pick a new empty folder) and redo the copy from scratch.
 - Inside an alpacawork Run/coordinator chat (`ALPACAWORK_RUN` or `ALPACAWORK_RUN_CLI` is set, or chatting inside WSL2 alpacawork) or a WSL2 terminal: run Phase 1 only, then hand off to a native Windows AI CLI outside alpacawork (a Run cannot stop alpacawork, and Windows `setup` needs the target user's native Windows shell, `PATH`, SID, and logon session).
 - Inside a native Windows AI CLI (outside alpacawork): if given a Phase 1 handoff summary/file, verify its key facts against WSL2 via `wsl.exe`; otherwise run Phase 1 from Windows via `wsl.exe`, then continue through Phases 2-6.
 
 ---
 
-## Phase 1: Inventory WSL2 and save what must survive
+## Phase 1: Inventory WSL2, scan filenames, and save what must survive (read-only on `<wsl-workspace>`)
 
 1. Locate the WSL2 installation and `<wsl-workspace>` first:
    - On Windows, decode UTF-16 output from `wsl.exe -l -q` (e.g. `[Console]::OutputEncoding = [Text.Encoding]::Unicode; wsl.exe -l -q`). Check non-system Linux users (`/etc/passwd` UID >= 1000 or `/home/*`) for `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json` or running `alpacawork` processes. If multiple exist, ask the user which to move.
    - Determine real `<wsl-workspace>`: from `installation.json` if present; else from the running server's command line/cwd (`ps -ef` / `/proc/<pid>/cmdline`); else ask the user if stopped with no record.
 2. Pin and verify the WSL2 server if running:
-   - Record whether WSL2 alpacawork is currently running or already stopped.
+   - Record WSL2 **running state** (`running` or `stopped`) separately from **autostart state** below.
    - If running: read `<wsl-workspace>/.alpacawork/connection.json` (or `installation.json` `service.port`) for `<wsl-url>`, call `GET <wsl-url>/api/identity` (run `curl` inside WSL2 if Windows loopback cannot reach it), and confirm `root` = real `<wsl-workspace>`. Pass `--server <wsl-url>` on all WSL2 HTTP CLI commands (`task`, `run`, `snippet`, `workspace url`).
 3. Record these facts (read-only):
-   - WSL distro, Linux user, `$HOME`, real Linux paths of `node`, `npm`, `alpacawork`, `npm root -g`, and `alpacawork --version`.
-   - From `installation.json` (`service` and `releases` may be `null`; if the file is absent, UUID will be read from `alpacawork.sqlite` in Phase 3): `workspace`, `releases`, `workspaceIdentity`, `service.name`/`port`/`publicHost`/`mcp`, effective `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
-   - Exact WSL2 start mode for stop and rollback: systemd user session available (`systemctl --user show-environment`) and unit enabled state (`systemctl --user is-enabled <service-name>`), OR manual (`service: null` / non-systemd: record exact command line and PID), OR already stopped.
+   - WSL distro, Linux user, `$HOME`, real Linux paths of `node`, `npm`, `alpacawork`, `npm root -g`, and `alpacawork --version`. If version is older than `0.1.15`, STOP and ask the user to update WSL2 to `0.1.15` first via normal update (Settings or `alpacawork deploy npm:alpacawork@0.1.15`) before migrating.
+   - From `installation.json` (`service` and `releases` may be `null`; if absent, UUID is read from `alpacawork.sqlite` in Phase 3): `workspace`, `releases`, `workspaceIdentity`, `service.name`/`port`/`publicHost`/`mcp`, effective `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
+   - WSL2 **autostart state** (recorded independently of whether it is currently running): systemd user session available (`systemctl --user show-environment`) and unit enabled state (`systemctl --user is-enabled <service-name>`), OR manual (`service: null` / non-systemd: record exact command line and PID if running), OR none.
    - Size (`du -sh <wsl-workspace>`), and whether WSL2 config dir has `env` (names only), `client.json`, or `telemetry.json`.
-   - Projects and `cwd`: read `projects` in `<wsl-workspace>/config.yaml` and (if running) paginate `alpacawork --server <wsl-url> task list --kind project --state all --all` (following `--cursor`). Classify each `cwd` via real WSL mounts (`wslpath -w` / `/proc/mounts`) as already on Windows, Linux-only (record branch, `HEAD`, `git status`, untracked files, `git worktree list`), `""`, or omitted (inherited).
+   - Projects and `cwd`: read `projects` in `<wsl-workspace>/config.yaml` and (if running) paginate `alpacawork --server <wsl-url> task list --kind project --state all --all` (following `--cursor`). Classify each `cwd` via real WSL mounts (`wslpath -w` / `/proc/mounts`) as already on Windows, Linux-only (record all local branches, `HEAD`, `git status`, untracked files, unpushed commits, `git stash list`, submodules, local hooks/config, `git worktree list`), `""`, or omitted (inherited).
    - `<wsl-workspace>/config.yaml`: `agents.*` (`command`, `options.start`, `options.resume`, `params`, `env` variable names), `aiStack`, `coordinatorAiStack`, `limits`, `voice`/`jev`.
-   - Active Runs and updates (check even if server is stopped): if running, `alpacawork --server <wsl-url> run list` and `GET <wsl-url>/api/runtime/preflight`; always check `pgrep -af alpacawork`, `<releases>/.updates/state.json`, and `<releases>/switch.json` (also check `<wsl-workspace>/.alpacawork/release-location.json` if `releases` is unknown).
+   - Active Runs and updates (check even if stopped): if running, `alpacawork --server <wsl-url> run list` and `GET <wsl-url>/api/runtime/preflight`; always check `pgrep -af alpacawork`, `<releases>/.updates/state.json`, and `<releases>/switch.json` (also check `<wsl-workspace>/.alpacawork/release-location.json` if `releases` is unknown).
    - Skills (`~/.agents/skills` and `~/.claude/skills`), AI CLIs, MCP configs, Tailscale Serve (`tailscale serve status --json` on Windows and WSL2), `push.json`, clients (`alpacawork server show`, `ALPACAWORK_SERVER`), and snippets/active policies referencing WSL paths.
-4. Help the user save what must survive:
-   - Conversations: save summaries of active tasks or coordinator chat to a new markdown file inside `<wsl-workspace>` (do not edit other tasks from inside a Run). If the user wants raw past AI transcripts kept for reading, note their WSL2 paths (obey Rule 5 for OpenCode).
+4. Read-only filename and symlink scan of `<wsl-workspace>` (before stopping WSL2):
+   - Check for case-only collisions, Windows reserved base names with or without extensions (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, superscripts `¹²³`, `CONIN$`, `CONOUT$`), forbidden characters `< > : " / \ | ? *` or `\x00-\x1f`, trailing spaces/dots, and symlinks.
+   - If any are found, stop right here (WSL2 is untouched and still in its original state), list them, and ask whether to abort migration or keep `<wsl-workspace>` intact while agreeing how to handle those paths in the copied tree / an external archive.
+5. Help the user save what must survive:
+   - Conversations: save summaries of active tasks or coordinator chat to a markdown file **outside** `<wsl-workspace>` (and outside `<backup-folder>`/`<working-folder>`, e.g. `$env:USERPROFILE\alpacawork-migration-notes\` via `wslpath -u`, or a user-only folder outside `<wsl-workspace>`). If the user wants raw past AI transcripts kept for reading, note their WSL2 paths and agree on a dedicated Windows archive folder outside both data folders (private user-only DACL; obey Rule 5 for OpenCode).
    - Browser drafts: stored in `sessionStorage`; ask the user to save unsent drafts in their original browser tab before closing it.
-   - Linux-only repositories: agree with the user how each Linux-only repo will move to Windows (clone + transfer uncommitted/untracked files and needed worktrees, or full copy).
-5. Phase 1 check and handoff:
+   - Linux-only repositories: agree on each repo's Windows destination folder (outside `<working-folder>`/`<backup-folder>`) and transfer method (full copy preserves all branches, stashes, unpushed commits, submodules, hooks, and worktrees; clone requires transferring those explicitly). Actual transfer and verification happen in Phase 3 after stopping WSL2 Runs.
+6. Phase 1 check and handoff:
    - If `switch.json` has a non-terminal `phase` (not `committed`, `aborted`, or `recovered`) or `.updates/state.json` has `operation.phase` in `fetching`/`staged`, stop and finish or cancel it in WSL2 first.
    - Confirm all facts above are recorded and the user confirms drafts, summaries, and repo transfer plans are ready.
-   - If inside alpacawork or WSL2: write a secret-free handoff summary to a file if reachable (e.g. a Windows path or `~/alpacawork-migration-handoff.txt`) and print a concise summary in chat. Ask the user to open an AI CLI on native Windows (outside alpacawork) and paste this block with the summary/file path. Stop so this Run finishes cleanly.
+   - If inside alpacawork or WSL2: prefer writing a secret-free handoff summary to a Windows path (e.g. `$env:USERPROFILE\alpacawork-migration-handoff.txt` via `wslpath -u`; if Windows mounts are unreachable, print it in chat or give the `\\wsl$\<distro>\...` path). Ask the user to open an AI CLI on native Windows (outside alpacawork) and paste this block with the summary/file path. Stop so this Run finishes cleanly.
    - If already on native Windows: continue to Phase 2.
 
 ---
 
-## Phase 2: Prepare native Windows, move Linux repos, and back up skills
+## Phase 2: Prepare native Windows and back up skills
 
 1. Windows Node.js, alpacawork 0.2.0, and AI CLIs:
    - Confirm native Windows Node.js >= 24.16.0 (`node -v`, Windows path) and no conflicting `<win-config>\installation.json` (if one exists, stop and ask).
-   - Install `npm install -g alpacawork@0.2.0` (or latest `0.2.x` if published) and verify `alpacawork --version` >= 0.2.0.
+   - Install `npm install -g alpacawork@0.2.0` (or latest `0.2.x` if published) and verify `alpacawork --version` >= 0.2.0. If `0.2.0` or later is not yet on npm (or install resolves an older version), STOP and tell the user — do not proceed.
    - Verify needed Windows AI CLIs (`Get-Command claude, codex, gh, grok, agy, pi, opencode` or explicit `C:\...`; Copilot is bundled and uses `gh auth login`), have the user sign in on Windows (AI CLIs and Git/SSH), and confirm the shell `PATH` for `setup`.
 2. Choose folders, verify separation, and set private DACLs:
-   - Confirm with the user `<working-folder>` (default `$env:USERPROFILE\alpacawork`) and `<backup-folder>` (e.g. `$env:USERPROFILE\alpacawork-wsl2-backup-<YYYYMMDD>`): BOTH must be new or empty, on local non-synced NTFS (no UNC, network drive, OneDrive/cloud sync, symlink, or junction), with non-nested real paths across `<wsl-workspace>`, `<backup-folder>`, and `<working-folder>`, and free space > 2x `<wsl-workspace>` plus moved repos.
-   - Create both as real directories owned by the current user, read `<SID>` via `whoami /user`, run:
+   - Confirm with the user `<working-folder>` (default `$env:USERPROFILE\alpacawork`) and `<backup-folder>` (e.g. `$env:USERPROFILE\alpacawork-wsl2-backup-<YYYYMMDD>`): BOTH must be new or empty (if partly filled from an interrupted run, ask approval to empty or pick a fresh empty folder before continuing), on local non-synced NTFS (no UNC, network drive, OneDrive/cloud sync, symlink, or junction), with non-nested real paths across `<wsl-workspace>`, `<backup-folder>`, and `<working-folder>`, and free space > 2x `<wsl-workspace>` plus moved repos.
+   - Create both (plus any agreed raw-transcript archive folder) as real directories owned by the current user, read `<SID>` via `whoami /user`, run:
      icacls "<folder>" /inheritance:r /grant:r "*<SID>:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
      Verify via `Get-Acl -LiteralPath "<folder>"` and `icacls "<folder>"` that owner is `<SID>` and ONLY `<SID>` and `S-1-5-18` (`SYSTEM`) have ACEs (remove any unexpected explicit SIDs with `icacls ... /remove`).
-3. Move and verify Linux-only project repositories:
-   - For each Linux-only repo from Phase 1, move code, uncommitted changes, untracked files, and needed worktrees to its agreed Windows folder (outside `<working-folder>`) using the agreed method, and verify branch, `HEAD`, working tree/untracked files, and worktrees match WSL2.
-   - For projects already on a Windows drive, verify the Windows path points to the exact same files as the real WSL mount.
-4. Back up skills whole (BOTH WSL2 and Windows) before `setup` or `uninstall`:
+3. Back up skills whole (BOTH WSL2 and Windows) before `setup` or `uninstall`:
    - Copy WSL2 `~/.agents/skills` and `~/.claude/skills` whole (following links, if they exist) AND any existing Windows `$env:USERPROFILE\.agents\skills` and `$env:USERPROFILE\.claude\skills` into separate private-DACL backup folders on Windows (e.g. `$env:USERPROFILE\alpacawork-skills-backup-<YYYYMMDD>\wsl2\` and `\windows\`) so neither Windows `setup --yes` / `skills update` nor WSL2 `uninstall` can overwrite or lose local edits or custom skills.
-5. Phase 2 check, then save state note:
-   - Verify steps 1-4 all passed. ONLY AFTER all pass, write `$env:USERPROFILE\.alpacawork-migration-state.txt` (no secrets) with: distro, Linux user, `<wsl-workspace>`, WSL service name, original WSL start mode (systemd enabled/disabled, manual command, or already stopped), `workspaceIdentity` (or `pending_from_db`), `<working-folder>`, `<backup-folder>`, skills backup paths, moved repo map, and `completed_phase=2`.
+4. Phase 2 check, then save state note:
+   - Verify steps 1-3 all passed. ONLY AFTER all pass, write `$env:USERPROFILE\.alpacawork-migration-state.txt` (no secrets) with: distro, Linux user, `<wsl-workspace>`, WSL service name, original WSL running state (`running`/`stopped`), original WSL autostart state (`systemd enabled`/`systemd disabled`/`manual <cmd>`/`none`), `workspaceIdentity` (or `pending_from_db`), `<working-folder>`, `<backup-folder>`, skills backup paths, planned repo destination map, and `completed_phase=2`.
 
 ---
 
-## Phase 3: Stop WSL2 cleanly, copy, verify, and prepare working copy
+## Phase 3: Stop WSL2 cleanly, copy data and repos, verify, and prepare working copy
 
-1. Drain and stop WSL2 alpacawork:
-   - Ask the user not to send new requests or start updates in WSL2 until cutover finishes.
+1. Drain, stop, and prevent WSL2 auto-restart:
+   - Ask the user not to send new requests, start updates, or edit Linux-only project repos in WSL2 until cutover finishes.
    - If running: re-verify `GET <wsl-url>/api/runtime/preflight` (`unfinishedRuns`, `contractUsers`, `runtimeUsers` empty; `unpublishedStops` = `0`), `.updates/state.json` (no `fetching`/`staged`), and `switch.json` (terminal if present). Stop according to Phase 1:
-     - Systemd: `alpacawork stop` then `systemctl --user disable --now <service-name>` (prevents WSL restarting it during copy; if `wsl.exe` cannot reach the user bus, set `XDG_RUNTIME_DIR=/run/user/$(id -u)` or have the user run it in their WSL terminal).
+     - Systemd: run `alpacawork stop`; if the unit was enabled, also run `systemctl --user disable --now <service-name>` (if `wsl.exe` cannot reach the user bus, set `XDG_RUNTIME_DIR=/run/user/$(id -u)` or have the user run it in their WSL terminal).
      - Manual: right before stopping, re-verify the PID still belongs to the exact `alpacawork` server process for `<wsl-workspace>`, then `kill -TERM <pid>` and wait for exit.
-   - Even if already stopped: confirm no `alpacawork` or Run process is alive (`pgrep -af alpacawork`, plus `fuser`/`lsof` on SQLite DBs), and verify `.updates/state.json` / `switch.json` show no unfinished update/recovery. Preserve any `-wal`/`-shm`/`-journal` files with their DB.
-2. Pre-copy scan in `<wsl-workspace>` (read-only; NEVER modify `<wsl-workspace>`):
-   - Check for case-only collisions, Windows reserved base names with or without extensions (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, superscripts `¹²³`, `CONIN$`, `CONOUT$`), forbidden characters `< > : " / \ | ? *` or `\x00-\x1f`, trailing spaces/dots, and symlinks.
-   - If any are found, stop and list them. Do NOT rename or move files inside `<wsl-workspace>` (mutating the original breaks relative DB/attachment references on rollback); ask the user whether to abort migration or keep `<wsl-workspace>` intact while deciding how to handle those paths in the copied tree / external archive.
-3. Copy to `<backup-folder>` first, then to `<working-folder>` (no POSIX ACLs):
+   - Even if already stopped: if a systemd unit exists and is enabled, disable it (`systemctl --user disable <service-name>`) so WSL cannot restart it during copy or verification. Always confirm no `alpacawork` or Run process is alive (`pgrep -af alpacawork`, plus `fuser`/`lsof` on SQLite DBs), and verify `.updates/state.json` / `switch.json` show no unfinished update/recovery. Preserve any `-wal`/`-shm`/`-journal` files with their DB.
+   - Quick delta check: confirm no new incompatible filenames/symlinks appeared in `<wsl-workspace>` since Phase 1's scan (if any appeared, stop and ask or roll back WSL2 per Phase 5 step 4).
+2. Copy data folder to `<backup-folder>` first, then to `<working-folder>` (no POSIX ACLs):
    - If `\\wsl$` reads cleanly as `<user>`, run:
      robocopy "\\wsl$\<distro><wsl-workspace>" "<backup-folder>" /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:2
-   - If `\\wsl$` cannot read private files (non-default WSL user), copy from inside WSL2 as `<user>` to `wslpath -u "<backup-folder>"` with `pipefail`:
-     wsl.exe -d <distro> -u <user> -- bash -lc 'set -euo pipefail; tar -C "<wsl-workspace>" -cf - . | tar -C "<win-backup-in-wsl>" --no-same-owner --no-same-permissions -xf -'
+   - If `\\wsl$` cannot read private files (non-default WSL user), set `<backup-in-wsl>` = `wslpath -u "<backup-folder>"` and copy from inside WSL2 as `<user>` with `pipefail`:
+     wsl.exe -d <distro> -u <user> -- bash -lc 'set -euo pipefail; tar -C "<wsl-workspace>" -cf - . | tar -C "<backup-in-wsl>" --no-same-owner --no-same-permissions -xf -'
    - Copy `<backup-folder>` to `<working-folder>`:
      robocopy "<backup-folder>" "<working-folder>" /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:2
-   - Check `robocopy` exit code strictly: only `0` or `1` passes (`>= 2` stops). Export/copy any user-requested raw transcripts per Rule 5.
-4. Verify full copy integrity and SQLite state:
+   - Check `robocopy` exit code strictly: only `0` or `1` passes (`>= 2` stops; on failure before Windows `setup`, roll back WSL2 per Phase 5 step 4 or ask to empty partial copy and retry).
+   - If the user requested raw past transcripts, export/copy them ONLY to the dedicated private-DACL Windows archive folder created in Phase 2 (never into `<backup-folder>` or `<working-folder>`, obeying Rule 5 for OpenCode).
+3. Move and verify Linux-only project repositories (now that WSL2 Runs and writes are stopped):
+   - For each Linux-only repo, transfer code, all local branches, unpushed commits, stashes, uncommitted changes, untracked files, submodules, local hooks/config, and needed worktrees to its agreed Windows folder (outside `<working-folder>`/`<backup-folder>`).
+   - Handle Windows line endings and long paths explicitly: set `git config core.longpaths true` if needed, and agree on `core.autocrlf` (keep `core.autocrlf=false` during copy/comparison or normalize line endings when comparing so CRLF conversion does not mask real diffs). Verify all local branches, `HEAD`s, unpushed commits, stashes, working tree/untracked files, submodules, local hooks, and worktrees match WSL2.
+   - For projects already on a Windows drive, verify the Windows path points to the exact same files as the real WSL mount.
+4. Verify full data-folder copy integrity and SQLite state:
    - Compare the complete relative-path + SHA-256 manifest of every file (including hidden files and SQLite `-wal`/`-shm`/`-journal`) across `<wsl-workspace>`, `<backup-folder>`, and `<working-folder>` (if `\\wsl$` cannot read `<wsl-workspace>`, compute its manifest inside WSL2 as `<user>`). Every path and hash must match.
    - Copy `.alpacawork\alpacawork.sqlite` (with companions) and `host.sqlite` (if present, with companions) to a temp throwaway dir, run Node 24's `node:sqlite` (`DatabaseSync`) on the throwaway copy ONLY (never open `<backup-folder>` or `<working-folder>` directly), then delete the temp dir:
      - `alpacawork.sqlite`: `PRAGMA integrity_check` = `ok`; `PRAGMA foreign_key_check` = 0 rows; `SELECT id FROM workspace_identity WHERE singleton = 1` matches Phase 1's `workspaceIdentity` (or records it now if `installation.json` was absent); `SELECT id, source_path, destination_path, state FROM file_operations WHERE state <> 'published'` = 0 rows; `SELECT id, state FROM runs WHERE state IS NULL OR state NOT IN ('succeeded','failed','cancelled','joined')` = 0 rows.
@@ -113,27 +116,26 @@ Check your environment and whether `$env:USERPROFILE\.alpacawork-migration-state
    - Remove `<working-folder>\.alpacawork\release-location.json`, `connection.json`, and stale workspace locks (`writer.lock`, `lock`, `alpacawork.sqlite.lock` — NOT per-Run `manager.lock` under `.alpacawork\runs\`) if present.
    - In `<working-folder>\config.yaml`: remove any Linux `agents.<name>.command` (`/...`) to resolve from Windows `PATH`, or set it to the verified absolute Windows executable path (`C:\...`); review `options.start`, `options.resume`, `params`, `voice`, `jev` for Linux paths. Save UTF-8 without BOM.
    - If WSL2 had `env` and those variables are needed on Windows, recreate `<win-config>\env` (user writes secrets directly), apply private DACL (`icacls "<win-config>\env" /inheritance:r /grant:r "*<SID>:F" "*S-1-5-18:F"`), and verify owner + exact ACEs (if edited after `setup`, run `alpacawork restart`).
-6. Phase 3 check: verify steps 1-5 passed (and `release-location.json`/`connection.json` remain in `<backup-folder>` if they existed in WSL2), then update the state note with `workspaceIdentity` and `completed_phase=3`.
+6. Phase 3 check: verify steps 1-5 passed (and `release-location.json`/`connection.json` remain in `<backup-folder>` if they existed in WSL2), then update the state note with `workspaceIdentity`, final moved repo map, and `completed_phase=3`.
 
 ---
 
 ## Phase 4: Set up alpacawork 0.2.0 on Windows and configure
 
 1. Run Windows `setup` against `<working-folder>`:
-   - Check flags from Phase 1 (`--port <port>` if keeping prior port and it is free; `--public-host <host>` if used).
-   - Funnel privacy check (use here for `--mcp on` AND again after any Tailscale Serve change): inspect `tailscale serve status --json` across top-level AND `Foreground` sessions, match every enabled `AllowFunnel` `host:port` key to its `Web` (`Handlers.*.Proxy`) and `TCP` (`TCPForward`) target ports, and confirm none forwards to local `<port>`. If `status --json` fails, cannot be parsed, or has an unrecognized target, treat exposure as unknown (NOT private) and do NOT pass `--confirm-private-tailnet` until the user verifies privacy on the host.
-   - Run: `alpacawork setup --workspace "<working-folder>" --no-open --yes` (plus applicable flags).
-   - Verify `setup` accepted `<working-folder>` as existing and printed `<win-url>` (`http://127.0.0.1:<port>`). Check `alpacawork server show` and `$env:ALPACAWORK_SERVER` (run `alpacawork server unset` if `client.json` points elsewhere; ask the user before clearing a stale `ALPACAWORK_SERVER`). Pass `--server <win-url>` ONLY on HTTP CLI commands (`task`, `run`, `config`, `snippet`, `workspace url`), NOT on local commands (`setup`, `status`, `start`, `stop`, `restart`, `skills update`, `telemetry`, `uninstall`, `server`).
-   - Confirm `alpacawork status` reports running, `alpacawork --server <win-url> workspace url` returns `"status":"serving"`, `<win-config>\installation.json` has `workspace` = `<working-folder>` and `workspaceIdentity` = UUID, and `GET <win-url>/api/identity` `root` = `<working-folder>`. On failure, read the setup log and `<win-config>\services\` logs; do not touch `<backup-folder>` or WSL2.
+   - Build flags from Phase 1: `--workspace "<working-folder>" --no-open --yes`, plus `--port <port>` (if keeping prior port and free), `--public-host <host>` (if used), and `--mcp on` (if Phase 1 recorded `service.mcp: true` or manual `--mcp`).
+   - Funnel privacy check (required before `--mcp on` AND again after any Tailscale Serve change): inspect `tailscale serve status --json` across top-level AND `Foreground` sessions, match every enabled `AllowFunnel` `host:port` key to its `Web` (`Handlers.*.Proxy`) and `TCP` (`TCPForward`) target ports, and confirm none forwards to local `<port>`. If `status --json` fails, cannot be parsed, or has an unrecognized target, treat exposure as unknown (NOT private): `setup --mcp on` refuses unless `--confirm-private-tailnet` is added — pass `--confirm-private-tailnet` ONLY after the user manually verifies on the host that `/mcp` is reachable solely inside their private tailnet.
+   - Run `alpacawork setup ...`. Verify `setup` accepted `<working-folder>` as existing and printed `<win-url>` (`http://127.0.0.1:<port>`). Check `alpacawork server show` and `$env:ALPACAWORK_SERVER` (run `alpacawork server unset` if `client.json` points elsewhere; ask before clearing a stale `ALPACAWORK_SERVER`). Pass `--server <win-url>` ONLY on HTTP CLI commands (`task`, `agent`, `run`, `config`, `snippet`, `workspace url`), NOT on local commands (`setup`, `status`, `start`, `stop`, `restart`, `skills update`, `telemetry`, `uninstall`, `server`).
+   - Confirm `alpacawork status` reports running, `alpacawork --server <win-url> workspace url` returns `"status":"serving"`, `<win-config>\installation.json` has `workspace` = `<working-folder>` and `workspaceIdentity` = UUID, and `GET <win-url>/api/identity` `root` = `<working-folder>`. On failure, read the setup log and `<win-config>\services\` logs and follow Phase 5 step 4 (do not touch `<backup-folder>` or WSL2).
 2. Restore skills on Windows:
-   - Run `alpacawork skills update` if the user had `alpacawork-betterquality` (installs `alpacawork` and `alpacawork-betterquality`; opt-in `alpacawork-modelpickoptimizer` is turned on in Settings on Windows).
-   - Restore user-created skills (and help reconcile any backed-up managed-skill edits or pre-existing Windows skills) from the Phase 2 skills backup to `$env:USERPROFILE\.agents\skills\` (and `$env:USERPROFILE\.claude\skills\` for Claude Code). For Antigravity (`agy`), add an object `{"path": "<absolute-path-to-USERPROFILE-.agents-skills>"}` to the `entries` array in `$env:USERPROFILE\.gemini\config\skills.json`.
+   - If the user used `alpacawork-betterquality` on WSL2 and it is not installed yet, run `alpacawork skills update` (places `alpacawork` and `alpacawork-betterquality`; opt-in `alpacawork-modelpickoptimizer` is enabled in Settings on Windows).
+   - Restore user-created skills from the Phase 2 skills backup to `$env:USERPROFILE\.agents\skills\` (and `$env:USERPROFILE\.claude\skills\` for Claude Code); if the user had custom edits in managed skills or pre-existing Windows skills, diff them against the fresh copies and ask which edits to re-apply. For Antigravity (`agy`), add `{"path": "<absolute-path-to-USERPROFILE-.agents-skills>"}` to `entries` in `$env:USERPROFILE\.gemini\config\skills.json`.
 3. Verify AI agents and MCP:
    - Run `alpacawork --server <win-url> config inspect`: `claude`/`codex`/`copilot` require `status` = `ready` (`copilot` is bundled and returns `command: null`); `grok`/`agy`/`pi`/`opencode` have no sign-in check and return `status` = `unknown` with `issue: null` when working.
-   - To check an explicit Windows executable path (`C:\...`), run `alpacawork --server <win-url> config inspect --adapter <adapter> --command "<C:\...\exe>"` (availability and version only). To save agent edits while serving, check `alpacawork config set -h`, read `alpacawork --server <win-url> config get`, and run `alpacawork --server <win-url> config set --config ... --agents ... --expected-config-hash ...`.
+   - To check an explicit Windows executable path (`C:\...`), run `alpacawork --server <win-url> config inspect --adapter <adapter> --command "<C:\...\exe>"`. To save agent edits while serving, read `alpacawork config set -h` and `alpacawork --server <win-url> config get`, then run `alpacawork --server <win-url> config set` with the required hash and payload flags.
    - Review Windows MCP configs (`$env:USERPROFILE\.claude.json`, `.mcp.json`, Codex `config.toml`) for WSL paths or missing auth.
 4. Update active project `cwd` values:
-   - For each active project with a path `cwd`, confirm its moved/shared Windows repo from Phase 2 step 3 is in place (outside `<working-folder>`), read `task.hash` via `alpacawork --server <win-url> task get --task <project-ID>`, and run:
+   - For each active project with a path `cwd`, confirm its moved/shared Windows repo from Phase 3 is in place (outside `<working-folder>`), read `task.hash` via `alpacawork --server <win-url> task get --task <project-ID>`, and run:
      alpacawork --server <win-url> task update --task <project-ID> --cwd "<C:\path\to\repo>" --expected-task-hash <hash>
      (Archived projects reject `task update`; note their old `cwd` for the user. Preserve intentional `""` and inherited entries.)
    - Verify saved `cwd` values in `<working-folder>\config.yaml` `projects` (or the UI; `task get` does not return `cwd`).
@@ -150,19 +152,27 @@ Keep WSL2 alpacawork stopped throughout.
 
 1. Data and UI check: confirm `GET <win-url>/api/identity` `root` = `<working-folder>`, `installation.json` `workspaceIdentity` = UUID, and spot-check tasks, history, attachments, snippets, moved repos, and browser UI with the user.
 2. Live AI check (new conversation):
-   - Task Runs: never send a test request to an existing work task (it records a request and can invalidate an active review). Create or use a dedicated test task agreed with the user (with a placement):
-     - Completion/log/result check: run `alpacawork --server <win-url> task request --task <test-task-ID> --instruction-file <abs-path-or-minus> --new-conversation` with a short read-only prompt and confirm logs and result arrive.
-     - Stop check: separately start a short Run on that test task and verify `alpacawork --server <win-url> run stop --run <run-ID>` stops it cleanly.
+   - Task Runs: never send a test request to an existing work task (it records a request and can invalidate an active review). Create or use a dedicated test task agreed with the user that has a responsible (owner) placement (`--agent` is omitted; check `alpacawork task new -h` and `alpacawork agent assign -h` if creating one):
+     - Read `task.hash` and the owner placement's `agents[].revision` via `alpacawork --server <win-url> task get --task <test-task-ID>`.
+     - Completion/log/result check: run `alpacawork --server <win-url> task request --task <test-task-ID> --instruction-file <abs-path-or-minus> --new-conversation --expected-task-hash <hash> --expected-placement-revision <rev>` with a short read-only prompt and confirm logs and result arrive.
+     - Stop check: re-read `task.hash` and `revision` via `task get`, start a separate short Run on that test task, and verify `alpacawork --server <win-url> run stop --run <run-ID>` stops it cleanly.
+     - After verification, ask whether to archive or delete the test task if created solely for this test.
    - Coordinator-only: have the user reset the coordinator conversation in the UI, send a short read-only question, and verify the reply.
 3. Service, connectivity, and post-logon auto-start check:
    - Run `alpacawork restart`; verify `alpacawork status` reports running and `alpacawork --server <win-url> workspace url` returns `"status":"serving"`.
    - Verify Tailscale / phone / remote MCP / notifications if used (while WSL2 is stopped).
    - Save `phase5_restart_pending=true` and the passed check flags in the state note (do NOT write `completed_phase=5` yet). Ask the user to sign out and back in (or reboot) to verify auto-start, then resume in a new AI session.
    - After resuming and verifying auto-start (and every Phase 5 check above passed): clear `phase5_restart_pending` and save `completed_phase=5` in the state note. If the user defers the reboot test, keep WSL2 and backups intact and stop before Phase 6.
-4. Rollback (if verification fails and cannot be fixed cleanly):
-   - Stop Windows server (`alpacawork stop`), find its exact scheduled task name via `schtasks /Query` (e.g. `<service-name>-<SID>`), and disable it (`schtasks /Change /TN "<actual-task-name>" /DISABLE`). Do NOT run Windows `alpacawork uninstall` automatically (it removes managed skills and state; only run it if the user explicitly approves removing Windows completely). Note: a disabled task causes a conflict in alpacawork — re-enable it (`schtasks /Change /TN "<actual-task-name>" /ENABLE`) if resuming Windows later.
+4. Rollback (if Phase 3, 4, or 5 fails and cannot be fixed cleanly):
+   - **If Windows `setup` has NOT created a Windows service yet (Phase 3 or early Phase 4)**: skip the Windows service steps below and only restore WSL2's Phase 1 state.
+   - **If Windows `setup` HAS run**: stop Windows server (`alpacawork stop`), find its exact scheduled task name via `schtasks /Query` (e.g. `<service-name>-<SID>`), and disable it (`schtasks /Change /TN "<actual-task-name>" /DISABLE`). Do NOT run Windows `alpacawork uninstall` automatically (it removes managed skills and state; run it only if the user explicitly approves removing Windows completely). Note: a disabled task causes alpacawork's own service check (`setup`/`start`/`status`) to report a registration conflict — re-enable it (`schtasks /Change /TN "<actual-task-name>" /ENABLE`) before resuming Windows later.
    - Never copy the migrated Windows SQLite DB back to WSL2 (0.1.15 rejects newer migration history).
-   - Restore WSL2 to its exact Phase 1 state: systemd originally enabled -> `systemctl --user enable --now <service-name>`; systemd originally disabled -> `systemctl --user start <service-name>`; manual -> original Phase 1 command; originally stopped -> leave stopped.
+   - Restore WSL2 using Phase 1's recorded **running state** and **autostart state**:
+     - systemd originally running & enabled -> `systemctl --user enable --now <service-name>`
+     - systemd originally stopped & enabled -> `systemctl --user enable <service-name>` (without `--now`)
+     - systemd originally running & disabled -> `systemctl --user start <service-name>`
+     - manual originally running -> original Phase 1 command
+     - originally stopped & disabled / none -> leave stopped and disabled.
    - Restore Tailscale Serve and client URLs if changed. Keep `<working-folder>` separately if any writes happened on Windows. Report and stop.
 
 ---
@@ -171,14 +181,16 @@ Keep WSL2 alpacawork stopped throughout.
 
 1. Confirm `completed_phase=5` (every Phase 5 check passed), then present each item and wait for explicit approval on each:
    a. WSL2 alpacawork installation: interactive `alpacawork uninstall` prints its actual remove/keep list (service, releases, effective XDG config/state, managed skills) and waits for Enter (any other key cancels), followed by `npm uninstall -g alpacawork` in WSL2.
-   b. WSL2 old data folder `<wsl-workspace>` (after re-verifying path, UUID, mount safety, and zero post-copy changes below).
+   b. WSL2 old data folder `<wsl-workspace>` (verified against `<backup-folder>` before and after `uninstall`).
    c. Any WSL2 Linux-only project repos that were moved and verified on Windows.
    d. Any old WSL2 Tailscale Serve rule (only if Windows Serve is verified).
    e. Optional: Windows `<backup-folder>`, skills backups, and `$env:USERPROFILE\.alpacawork-migration-state.txt` (recommend keeping backups for a few days).
    f. ONLY if explicitly requested by the user: `wsl --unregister <distro>` (erases everything else in `<distro>`).
 2. Execute only approved items, in order:
-   - (a) Ask the user to run `alpacawork uninstall` interactively in WSL2 so they review the actual remove/keep list before pressing Enter (only run `--yes` if they explicitly ask you after you have shown every exact path it removes). If `uninstall` refuses, STOP and do NOT run `npm uninstall -g alpacawork`. Run `npm uninstall -g alpacawork` with Linux `npm` only after `uninstall` succeeds (or approved manual cleanup completes) and verify no Linux `alpacawork` remains.
-   - (b) Only if approved: re-verify `<wsl-workspace>` real path is not on a Windows mount, has no sub-mounts or unrelated user files, is not `$HOME`, matches the migrated `workspace_identity` UUID (on a throwaway DB copy), and has no files added or modified since the Phase 3 copy (manifest matches `<backup-folder>`), then run `rm -rf -- "<wsl-workspace>"` and verify it is gone.
-   - (c)-(f) Execute only approved items (for `wsl --unregister <distro>`, confirm afterward with `wsl -l -q`).
+   - **Pre-uninstall check (if (b) is approved)**: BEFORE running `alpacawork uninstall`, verify `<wsl-workspace>` real path is not on a Windows mount, has no sub-mounts or unrelated user files, is not `$HOME`, matches the migrated `workspace_identity` UUID (on a throwaway DB copy), and has a 100% manifest match with `<backup-folder>` (zero post-copy changes).
+   - **(a)** Ask the user to run `alpacawork uninstall` interactively in WSL2 so they review the actual remove/keep list before pressing Enter (only run `--yes` if they explicitly ask you after you have shown every exact path it removes). If `uninstall` refuses, STOP and do NOT run `npm uninstall -g alpacawork`. Run `npm uninstall -g alpacawork` with Linux `npm` only after `uninstall` succeeds (or approved manual cleanup completes) and verify no Linux `alpacawork` remains.
+   - **(b)** Only if approved: re-check `<wsl-workspace>` against `<backup-folder>`, allowing ONLY `.alpacawork/release-location.json` if removed by `uninstall`, and confirm every remaining file/hash still matches before running `rm -rf -- "<wsl-workspace>"` and verifying it is gone.
+   - **(c) and (f)** Right before deleting any WSL2 repo (c) or running `wsl --unregister <distro>` (f), re-verify zero diff against the Windows repo copy across all local branches, `HEAD`s, unpushed commits, stashes, working tree/untracked files, submodules, local hooks, and worktrees (using Phase 3's `core.autocrlf`/`core.longpaths` handling). Then execute only approved items (for `wsl --unregister <distro>`, confirm afterward with `wsl -l -q`).
+   - **(d) and (e)** Execute only approved items.
 3. Final check: confirm Windows `alpacawork status` reports running and `alpacawork --server <win-url> workspace url` returns `"status":"serving"`. Mark `completed_phase=6` in the state note (or remove it if approved). Give a concise final summary: Windows URL, `<working-folder>`, backup status, what was removed, and any remaining reminders.
 ```
