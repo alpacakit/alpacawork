@@ -355,19 +355,25 @@ test("opening analysis from the inbox navigation does not open the coordinator c
   }
 });
 
+function renderDesktop(data: ReturnType<typeof screenData>) {
+  return render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <TooltipProvider>
+          <InboxWorkbench ready regionReady progress={null} dialogs={null} guide={null} />
+        </TooltipProvider>
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+}
+
 test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
     expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
@@ -392,13 +398,7 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   readerWidth.set(600);
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const wide = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const wide = renderDesktop(data);
   try {
     act(() => useViewStore.getState().openAutomation("A2"));
     const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
@@ -428,13 +428,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("analysis");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
     const base = useViewStore.getState().analysis!;
@@ -471,13 +465,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
   });
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("analysis");
-  const wide = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const wide = renderDesktop(data);
   try {
     const base = useViewStore.getState().analysis!;
     act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
@@ -503,13 +491,7 @@ test("clicking a task in the left list while on analysis or automations switches
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
     expect(row).toBeTruthy();
@@ -547,13 +529,7 @@ test("clicking a left task from automations with a filter word clears the query 
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
   useViewStore.getState().setQuery("Morning");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     expect(useViewStore.getState().query).toBe("Morning");
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
@@ -580,13 +556,7 @@ test("automations face keeps automation search in the filter row while the left 
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
-  const view = render(
-    <TestWorkspace data={data}>
-      <ListNavigationProvider>
-        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
-      </ListNavigationProvider>
-    </TestWorkspace>,
-  );
+  const view = renderDesktop(data);
   try {
     const autoSearch = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
     expect(autoSearch).toBeTruthy();

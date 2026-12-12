@@ -1,3 +1,4 @@
+import { createRef } from "react";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
@@ -159,7 +160,7 @@ function mountSearch(query = '') {
     const visible = this.matches('[data-search-toggle]') || this.matches("[data-search-input]");
     return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
   });
-  return render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn /></TestWorkspace>);
+  return render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn ready columnRef={createRef()} inputSlotRef={createRef()} chatSlotRef={createRef()} /></TestWorkspace>);
 }
 const visibleSearch = () => document.querySelector<HTMLInputElement>("[data-search-input]")!;
 

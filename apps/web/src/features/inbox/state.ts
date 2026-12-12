@@ -72,7 +72,6 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
   return null;
 }
 
-
 type InboxState = {
   listMode: InboxListMode;
   setListMode: (next: InboxListMode) => void;
