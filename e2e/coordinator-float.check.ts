@@ -119,6 +119,16 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   const head = page.locator('[data-coordinator-panel] [data-coordinator-panel-head]');
   await expect(head.locator('[data-coordinator-maximize]')).toBeVisible();
   await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
+
+  // Reading a task hides the inbox list on a phone. The conversation must still have a usable sheet.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${runtime.origin}/?layout=inbox&task=T111`);
+  await expect(page.locator('aside[data-reader-mode]')).toBeVisible();
+  await openCoordinator(page);
+  const fold = phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]');
+  await expect(fold).toBeInViewport();
+  await fold.click();
+  await expect(phone).toHaveCount(0);
 });
 
 // The folded row's pill and the open conversation's fold button take each other's place: the focus on the one pressed

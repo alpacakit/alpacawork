@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -67,13 +68,17 @@ function CardLayer({ place, project, part, waitFrom }: {
  * page as the reader does; on a phone it is a sheet from the bottom. × closes every layer; the list's way back and Back
  * close one.
  */
-export function AnalysisLayers({ place, project, days, mode, canDock }: {
+export function AnalysisLayers({ place, project, days, mode, canDock, windowHost, windowOverlay = false }: {
   place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null; mode: ReaderMode; canDock: boolean;
+  windowHost?: Element | null; windowOverlay?: boolean;
 }) {
   const { t } = useTranslation("analysis");
   const narrow = useNarrow();
+  const embedded = mode === "embedded";
   const cardOpen = !!place.card;
-  const phoneCard = narrow && cardOpen;
+  const phoneCard = !embedded && narrow && cardOpen;
+  const dockedInStage = mode === "docked" || (embedded && !windowOverlay);
+  const overlayInStage = mode === "overlay" || (embedded && windowOverlay);
   const room = Math.round(useScreenHeight() * 0.88);
   const surface = useRef<HTMLElement | null>(null);
   const [surfaceBox, setSurfaceBox] = useState<HTMLElement | null>(null);
@@ -99,12 +104,13 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
   }, [depth, reading]);
   // A layer that opens takes the focus on its first control; back from a task to its list, the reader gives the focus
   // back to the row that opened it (its returnTo), as every window gives the focus back to what opened it.
+  const rendered = depth > 0 && (!embedded || !!windowHost);
   const shown = useRef(false);
   useEffect(() => {
     const first = !shown.current;
-    shown.current = depth > 0;
-    if (depth > 0 && (first || mode !== "docked")) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
-  }, [place.list, place.card, phoneCard]);
+    shown.current = rendered;
+    if (rendered && (first || !dockedInStage)) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
+  }, [place.list, place.card, phoneCard, rendered, dockedInStage]);
   // As every window does: what had the focus when the first layer opened gets it back when the last one closes (a
   // chart and its legend give it back to themselves, ChartGroup).
   const opener = useRef<Element[]>([]), open = depth > 0;
@@ -134,7 +140,7 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
       </div>
   </>;
   // Under the reader the layers keep their place (and the list its scroll), out of sight and reach.
-  return <div className={reading ? "hidden" : "contents"}>
+  const layer = <div className={reading ? "hidden" : "contents"}>
     <PointerTip root={surfaceBox} />
     {phoneCard
       ? <PhoneSheet ref={setSurface} role="dialog" aria-label={label} label={t("card.resize")}
@@ -142,14 +148,16 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
           className="z-(--layer-reader) animate-sheet rounded-t-pane border-t-hairline border-lit-line bg-lit shadow-float">
           {contents}
         </PhoneSheet>
-      : <aside ref={setSurface} role="dialog" data-analysis-panel={narrow ? undefined : mode} data-window={narrow ? undefined : ""} aria-label={label}
-          onKeyDown={mode === "overlay" ? keepFocusInside : undefined}
-          className={narrow ? "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"
+      : <aside ref={setSurface} role="dialog" data-analysis-panel={embedded ? mode : narrow ? undefined : mode} data-window={embedded || !narrow ? "" : undefined} aria-label={label}
+          onKeyDown={overlayInStage ? keepFocusInside : undefined}
+          className={embedded ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-lit"
+            : narrow ? "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"
             : cn(windowBox(mode === "overlay" ? "overlay" : "docked"), "animate-side")}>
           {canDock && <WindowWidthHandle label={t("list.resize")} />}
           {contents}
         </aside>}
   </div>;
+  return embedded ? (windowHost ? createPortal(layer, windowHost) : null) : layer;
 }
 
 function LayerBody({ place, project, days, content: { part, attempt, retry } }: {

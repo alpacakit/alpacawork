@@ -1,0 +1,640 @@
+@reference "../../styles.css";
+
+/* ════════ left.css ════════ */
+
+/* Rail: part of the ground. Top padding matches the sheet's gutter so the first tile aligns with every header row. */
+[data-inbox] [data-inbox-rail] {
+  position: relative;
+  width: var(--inbox-rail-flow);
+  flex: none;
+  background: transparent;
+  border: 0;
+}
+[data-inbox] [data-inbox-rail-body] {
+  width: var(--inbox-rail-w);
+  padding-block: var(--inbox-gutter);
+}
+/* The pin is for where the rail can step aside (below); elsewhere the rail always stands. */
+[data-inbox] [data-inbox-rail-pin] {
+  display: none;
+}
+[data-inbox] [data-inbox-rail-pin][aria-pressed="true"] {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+/* The rail out of the way: its place in the row is the frame gap at the window's start edge, where the pointer calls
+   it. It comes out over the list once the pointer has rested there, and stays while the pointer is on it, while the
+   keyboard's focus is in it (its buttons stay in the tab order while it is away) and while its menu is open. */
+@media (hover: hover) and (min-width: 701px) {
+  [data-inbox] [data-inbox-rail-pin] {
+    display: flex;
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] {
+    z-index: var(--layer-project-rail);
+  }
+  /* What says the rail is there: a short bar in the gap, on the header row's line; in the colour of "your turn" when
+     another project waits on the person. */
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]::before {
+    content: "";
+    position: absolute;
+    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-sp-6)) / 2);
+    inset-inline-start: calc((var(--inbox-gutter) - var(--inbox-sp-1)) / 2);
+    width: var(--inbox-sp-1);
+    height: var(--inbox-sp-6);
+    border-radius: var(--inbox-r-full);
+    background: var(--inbox-line-strong);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting]::before {
+    background: var(--turn);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body] {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    background: var(--inbox-ground);
+    border-inline-end: var(--inbox-hair) solid var(--inbox-line);
+    translate: -100% 0;
+    transition:
+      translate var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out),
+      box-shadow var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body] {
+    translate: 0 0;
+    @apply shadow-float;
+    transition:
+      translate var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in),
+      box-shadow var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
+  }
+  /* The keyboard and the open menu do not wait. */
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body] {
+    transition-delay: 0ms;
+  }
+  /* Nothing of the conversation stands over the rail when it comes out. Main raises the row over the input (the way
+     into the folded conversation) above everything it floats across; here that row has its own place in the column,
+     so it stands on the conversation's layer, under the rail as the conversation, its top edge and the input do. */
+  [data-page][data-inbox][data-inbox-rail-mode="hover"] [data-coordinator-fold-area] {
+    z-index: var(--layer-coordinator);
+  }
+}
+[data-inbox] [data-inbox-rail-projects] {
+  padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+}
+/* The last button stands on the composer's tool row, not on a gap of its own. */
+[data-inbox] [data-inbox-rail-foot] {
+  padding-block-end: calc(var(--inbox-col-pad) + var(--inbox-composer-inset));
+}
+[data-inbox] [data-inbox-rail] [data-inbox-rail-marker] {
+  position: absolute;
+  inset-inline-start: calc(var(--inbox-sp-1) * -1);
+  width: var(--inbox-sp-0);
+  height: var(--inbox-sp-5);
+}
+[data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
+  position: absolute;
+  inset-block-start: calc(var(--inbox-sp-0) * -1);
+  inset-inline-end: calc(var(--inbox-sp-0) * -1);
+  width: var(--inbox-sp-2);
+  height: var(--inbox-sp-2);
+  outline: var(--inbox-ring) solid var(--inbox-ground);
+}
+[data-inbox] [data-inbox-presence-dot] {
+  position: absolute;
+  inset-block-end: var(--inbox-sp-1);
+  inset-inline-end: var(--inbox-sp-1);
+  width: var(--inbox-sp-2);
+  height: var(--inbox-sp-2);
+  outline: var(--inbox-ring) solid var(--inbox-ground);
+}
+[data-inbox] [data-inbox-rail] button {
+  border-radius: var(--inbox-r-sm);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox] [data-inbox-rail] button:hover {
+  background: var(--inbox-hover);
+}
+[data-inbox] [data-inbox-settings][aria-expanded="true"],
+[data-inbox] [data-inbox-rail-add]:hover {
+  background: var(--inbox-hover);
+  color: var(--inbox-ink);
+}
+[data-inbox] [data-inbox-rail] [data-rail-project][aria-pressed="true"] {
+  background: var(--inbox-selected);
+}
+[data-inbox] [data-inbox-rail] [data-project-tile] {
+  border-radius: var(--inbox-r-sm);
+  @apply shadow-none;
+}
+
+/* The list's pane. Rows, conversation and input share one inset from its edges. */
+[data-inbox] [data-inbox-left] {
+  gap: var(--inbox-sp-1);
+  padding: 0 var(--inbox-col-pad) var(--inbox-col-pad);
+}
+/* Measuring box for the coordinator panel floating over the list, standing on the input. Its height is the person's
+   once they pull its top edge or press the head's ↗↙ (--inbox-chat-h, chat-height.tsx), held between the least and the
+   tallest: the column's whole height over the input, its header row included. Until then it opens at a share of the
+   room under the header row. The width stays the column's. */
+[data-inbox] [data-inbox-left] > [data-chat-slot="chat"] {
+  position: absolute;
+  inset-inline: var(--inbox-col-pad);
+  --inbox-chat-bottom: calc(var(--coordinator-slot-input-height, var(--inbox-input-fallback)) + var(--inbox-col-pad) + var(--inbox-sp-2));
+  --inbox-chat-tallest: calc(100% - var(--inbox-chat-bottom));
+  --inbox-chat-room: calc(var(--inbox-chat-tallest) - var(--inbox-bar-h) - var(--inbox-sp-1));
+  --inbox-chat-first: max(min(var(--inbox-chat-room), var(--inbox-chat-min-h)), calc(var(--inbox-chat-room) * var(--inbox-chat-share)));
+  --inbox-chat-asked: var(--inbox-chat-h, var(--inbox-chat-first));
+  bottom: var(--inbox-chat-bottom);
+  height: clamp(min(var(--inbox-chat-tallest), var(--inbox-chat-least-h)), var(--inbox-chat-asked), var(--inbox-chat-tallest));
+  pointer-events: none;
+}
+/* The handle on the open conversation's top edge (chat-height.tsx): a short bar centred on the edge, clear of the
+   panel's corners. It stands with the input, under the rail when that comes out over the column. */
+[data-inbox] [data-inbox-chat-edge] {
+  position: fixed;
+  left: calc(var(--coordinator-slot-chat-left) + var(--inbox-r-md));
+  width: max(0px, calc(var(--coordinator-slot-chat-width) - var(--inbox-r-md) * 2));
+  top: max(var(--inbox-sp-1), calc(var(--coordinator-slot-chat-top) - var(--inbox-chat-edge-h) / 2));
+  height: var(--inbox-chat-edge-h);
+  z-index: var(--layer-coordinator-input);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+[data-inbox] [data-inbox-chat-edge-bar] {
+  width: var(--inbox-chat-edge-bar-w);
+  height: 3px;
+  border-radius: var(--inbox-r-full);
+  background: var(--inbox-line-strong);
+  transition:
+    width var(--inbox-dur) var(--inbox-ease-out),
+    background-color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox] [data-inbox-chat-edge]:is(:hover, :focus-visible, [data-held]) [data-inbox-chat-edge-bar] {
+  width: var(--inbox-chat-edge-bar-w-near);
+  background: var(--inbox-ink-2);
+}
+/* Moved into its own window, the conversation has left the column: there is no edge to take. */
+[data-inbox]:not(:has([data-coordinator-panel])) [data-inbox-chat-edge] {
+  display: none;
+}
+/* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
+[data-inbox]:has([data-inbox-chat-edge][data-held]) {
+  cursor: ns-resize;
+  user-select: none;
+}
+/* At a phone's width the conversation has no edge to pull, so a height kept on this device in a wider window does
+   not apply either. */
+@media (max-width: 700px) {
+  [data-inbox] [data-inbox-chat-edge] {
+    display: none;
+  }
+  [data-inbox] [data-inbox-left] > [data-chat-slot="chat"] {
+    --inbox-chat-asked: var(--inbox-chat-first);
+  }
+}
+/* While the chat panel is open, pad the list scroller so its last rows can scroll above the panel. */
+[data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-list-scroll] {
+  padding-bottom: var(--coordinator-slot-chat-height);
+}
+/* The header and the search line reach the pane's edges, so their hairline meets the middle's. */
+[data-inbox] :is([data-inbox-left-head], [data-inbox-search]) {
+  margin-inline: calc(-1 * var(--inbox-col-pad));
+  padding-inline: var(--inbox-col-pad);
+}
+/* The project's name starts on the rows' text line and is the pane's heading: a step above a row's title. */
+[data-inbox] [data-inbox-left-head] {
+  container: inbox-list-head / inline-size;
+  --inbox-project-pad: var(--inbox-sp-2);
+  padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
+  gap: var(--inbox-sp-1);
+}
+[data-inbox] [data-inbox-left-head] [data-project-trigger] {
+  margin: 0;
+  height: var(--inbox-ctrl-h);
+  max-width: 100%;
+  padding-inline: var(--inbox-project-pad);
+  border-radius: var(--inbox-r-sm);
+  font-size: var(--inbox-fs-lead);
+  line-height: var(--inbox-lh-lead);
+  font-weight: var(--inbox-fw-strong);
+  letter-spacing: 0;
+  color: var(--inbox-ink);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox] [data-inbox-left-head] [data-project-trigger]:hover {
+  background: var(--inbox-hover);
+}
+[data-inbox] [data-inbox-views] {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  gap: var(--inbox-gap-seg);
+}
+[data-inbox] [data-inbox-view-count] {
+  position: absolute;
+  inset-block-start: calc(var(--inbox-sp-0) * -1);
+  inset-inline-end: calc(var(--inbox-sp-0) * -1);
+  height: var(--inbox-sp-4);
+  min-width: var(--inbox-sp-4);
+  padding-inline: var(--inbox-sp-1);
+  border-radius: var(--inbox-r-full);
+  font-size: var(--inbox-fs-micro);
+  line-height: var(--inbox-lh-micro);
+  font-weight: var(--inbox-fw-strong);
+  background: var(--turn);
+  color: var(--inbox-on-status);
+  outline: var(--inbox-ring) solid var(--inbox-here);
+}
+
+/* Search line: the field's look is in system.css; the input only drops its own chrome. */
+[data-inbox] [data-inbox-search] [data-search-input] {
+  height: 100%;
+  padding-inline: 0;
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox] [data-inbox-search] [data-search-input]:focus-visible {
+  outline: none;
+}
+[data-inbox] [data-inbox-search] [data-search-input]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* ── The task list ──
+   Four levels, each written one way and told apart by its form, not by its words:
+   1 section  — a hairline between sections; square in the margin, name (ui, strong), count, fold; figures at the end
+   2 day      — name (meta, medium) and count at the start, date at the end, in the column of the rows' times
+   3 row      — a task's line (body); the open one is the tinted pill
+   4 row end  — why it waits and for how long (meta); the time stands in one column to the row's end
+   Everything that is words starts on the text line (--spacing-list-text) and ends on the row's end inset; only the
+   marks that say "new" or name a section's colour hang before that line. */
+[data-inbox] [data-inbox-task-list] [data-inbox-list-scroll] {
+  padding-block-start: var(--inbox-sp-1);
+}
+/* Level 1. Between two sections, and before the list's last line: a step of space and one hairline over the words. */
+[data-inbox] [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
+  margin-block-start: var(--inbox-list-gap-section);
+}
+[data-inbox] [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer])::before {
+  content: "";
+  display: block;
+  height: var(--inbox-hair);
+  margin-inline: var(--spacing-list-text) var(--inbox-row-inset);
+  margin-block-end: var(--inbox-sp-1);
+  background: var(--inbox-line);
+}
+[data-inbox] [data-inbox-task-list] [data-section] {
+  border: 0;
+}
+[data-inbox] [data-inbox-task-list] [data-section] h2 {
+  min-height: var(--inbox-row-h);
+  align-items: center;
+}
+/* SectionHead does not yet expose a hook for its count: the number after the name, in the fold button or bare. */
+[data-inbox] [data-inbox-task-list] [data-section] h2 > :is(button[aria-expanded] > span, span:first-child) > .tabular-nums {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-medium);
+  color: var(--inbox-ink-2);
+}
+/* The press of a heading, of the fold of earlier days and of the list's last line: one chip, its words on the text line. */
+[data-inbox] [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]) {
+  height: var(--inbox-chip-h);
+  min-height: 0;
+  border-radius: var(--inbox-r-sm);
+  padding-block: 0;
+  padding-inline: var(--inbox-sp-1);
+  margin-inline: calc(var(--inbox-sp-1) * -1);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox] [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):hover {
+  background: var(--inbox-hover);
+  text-decoration: none;
+}
+[data-inbox] [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):active {
+  background: var(--inbox-press);
+}
+[data-inbox] [data-inbox-task-list] [data-section] h2 button[aria-expanded] * {
+  transition-property: none;
+}
+/* The folded In progress heading's figure: a square for each working agent, ending on the rows' end inset. */
+[data-inbox] [data-inbox-running-marks] > :last-child {
+  align-items: center;
+  gap: var(--inbox-sp-1);
+}
+[data-inbox] [data-inbox-running-mark] {
+  width: var(--inbox-mark);
+  height: var(--inbox-mark);
+  border-radius: var(--inbox-r-mark);
+}
+[data-inbox] [data-inbox-running-mark="running"] {
+  background: var(--working);
+}
+[data-inbox] [data-inbox-running-mark="queued"] {
+  border: var(--inbox-hair) solid var(--working);
+}
+/* A count beside a name that is not a section's: quiet. */
+[data-inbox] [data-inbox-count] {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-regular);
+  color: var(--inbox-ink-3);
+}
+
+/* Level 2. A day's line; after a day's rows it stands a step off them, so a day and its rows read as one block. */
+[data-inbox] [data-inbox-day-line] {
+  min-height: var(--inbox-ctrl-sm-h);
+  padding-inline-end: var(--inbox-row-inset);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-regular);
+  letter-spacing: 0;
+  color: var(--inbox-ink-3);
+}
+[data-inbox] [data-inbox-day-line] h3 {
+  font: inherit;
+}
+[data-inbox] ul + [data-inbox-day-line] {
+  margin-block-start: var(--inbox-list-gap-day);
+}
+[data-inbox] [data-inbox-day-name] {
+  color: var(--inbox-ink-2);
+  font-weight: var(--inbox-fw-medium);
+}
+/* The date ends on the rows' end inset: a full-width closing bracket is set half-width, so its empty half does not
+   hold the date off that line. */
+[data-inbox] [data-inbox-day-date] {
+  font-feature-settings: "halt";
+}
+
+/* The list's last line: the way to the other tasks. It stays in view at the foot of a list longer than its pane, on
+   the pane's own ground, and stands after the last section otherwise. The scroller ends with it (no padding under it,
+   where rows would show again; its own foot leaves room for the focus ring). */
+[data-inbox] [data-inbox-other-footer] {
+  display: block;
+  position: sticky;
+  inset-block-end: 0;
+  z-index: var(--inbox-z-list-foot);
+  padding-inline-start: var(--spacing-list-text);
+  padding-block-end: var(--inbox-sp-1);
+  background: var(--inbox-here);
+}
+/* While the conversation covers the list's foot, the last line is where the list ends, under the conversation: pinned
+   it would stand a row above the conversation, with rows showing between the two. */
+[data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-other-footer] {
+  position: static;
+}
+[data-inbox] [data-inbox-section] + [data-inbox-other-footer]::before {
+  margin-inline-start: 0;
+}
+[data-inbox] [data-inbox-open-other] {
+  margin-block: calc((var(--inbox-row-h) - var(--inbox-chip-h)) / 2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  font-weight: var(--inbox-fw-medium);
+  color: var(--inbox-ink-2);
+}
+[data-inbox] [data-inbox-open-other] svg {
+  color: var(--inbox-ink-3);
+}
+
+/* The other tasks' list: the way back at the start of its first line, the list's name and count at its end. */
+[data-inbox] [data-inbox-other-bar] {
+  height: var(--inbox-row-h);
+  padding: 0 var(--inbox-row-inset) 0 0;
+  border: 0;
+}
+[data-inbox] [data-inbox-back-inbox] {
+  height: var(--inbox-row-h);
+  padding-inline: var(--inbox-list-lead) var(--inbox-row-inset);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  font-weight: var(--inbox-fw-regular);
+  color: var(--inbox-ink-2);
+}
+[data-inbox] [data-inbox-list-name] {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-medium);
+  color: var(--inbox-ink-2);
+}
+
+/* Rows: the role draws the row; here are its height and the parts of its line. */
+[data-inbox] [data-inbox-task-list] li[data-row] {
+  margin-inline: 0;
+  height: var(--inbox-list-row-h);
+}
+[data-inbox] [data-inbox-row-body] {
+  padding-inline-end: var(--inbox-row-inset);
+}
+[data-inbox] [data-inbox-row-id] {
+  min-inline-size: var(--inbox-id-min);
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-picked] [data-inbox-row-id] {
+  color: var(--inbox-ink-2);
+}
+[data-inbox] [data-inbox-row-title] {
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+  font-weight: var(--inbox-fw-regular);
+}
+[data-inbox] [data-picked] [data-inbox-row-title] {
+  font-weight: var(--inbox-fw-strong);
+}
+[data-inbox] [data-inbox-task-list] li[data-row] [data-row-end] {
+  color: var(--inbox-ink-2);
+}
+[data-inbox] [data-inbox-task-list] [data-row-end] :is([data-row-progress], [data-row-status]) {
+  color: var(--inbox-ink-3);
+}
+[data-inbox] [data-inbox-task-list] li[data-row][data-picked] [data-row-end] :is([data-row-progress], [data-row-status], time) {
+  color: var(--inbox-ink-2);
+}
+/* The row end's parts give way by RowStatus's weights. Where the reason or the awaited badge is the only part that can
+   give way, its small weight adds up to less than one: it would give up only that share and push the children's count
+   and the age past the row. There it takes a whole weight, so the count and the age always stay inside. */
+[data-inbox] [data-inbox-task-list] [data-row-end]:not(:has([data-row-note], [data-row-waited])) > :is([data-row-kind], :has(> [data-row-awaited])) {
+  flex-shrink: 1;
+}
+
+/* A narrow list (its rows under 344 wide): the title comes first. The reason's words leave the line and its mark, the
+   children's count and the age stay; the words are still read out with the row. The project's name steps down to a
+   row's size, as on a phone (the header's own box is the rows' width less its insets, hence 334). */
+[data-inbox] [data-inbox-task-list] {
+  container: inbox-list / inline-size;
+}
+/* Level 4, where the reasons' words are on the line: the row's time stands in one column to the row's end, so the words
+   before it end on one line. A narrow list has no words to line up and gives that width to the title. */
+@container inbox-list (inline-size >= 344px) {
+  [data-inbox] [data-inbox-task-list] [data-row-end] > [data-row-status] {
+    min-inline-size: var(--inbox-time-col);
+    text-align: end;
+  }
+}
+@container inbox-list (inline-size < 344px) {
+  [data-inbox] [data-row-end] :is([data-row-kind]:not([data-row-cause]), [data-row-cause] > :first-child) {
+    position: absolute;
+    width: var(--inbox-hair);
+    height: var(--inbox-hair);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container inbox-list-head (inline-size < 334px) {
+  [data-inbox] [data-inbox-left-head] [data-project-trigger] {
+    font-size: var(--inbox-fs-body);
+    line-height: var(--inbox-lh-body);
+  }
+}
+
+/* The bar above the input and the composer. */
+[data-page][data-inbox] {
+  & [data-coordinator-fold-row] {
+    height: var(--inbox-ctrl-h);
+  }
+  /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
+  & [data-coordinator-panel]:not([data-coordinator-phone]) > div {
+    border-radius: var(--inbox-r-md);
+    @apply shadow-float;
+  }
+  & [data-coordinator-fold-area] button {
+    height: var(--inbox-ctrl-h);
+    border-radius: var(--inbox-r-sm);
+    @apply shadow-none;
+    white-space: nowrap;
+    font-size: var(--inbox-fs-ui);
+    line-height: var(--inbox-lh-ui);
+  }
+  & [data-coordinator-fold-area] [data-coordinator-pill] {
+    height: var(--inbox-ctrl-h);
+    /* Its mark stands on the rows' mark line. */
+    padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
+    border: 0;
+    border-radius: var(--inbox-r-sm);
+    background: transparent;
+    color: var(--inbox-ink-2);
+    @apply shadow-none;
+  }
+  & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
+    background: var(--inbox-hover);
+  }
+  & [data-task-action-slot] {
+    gap: var(--inbox-sp-1);
+  }
+  /* The task actions stand in the folded row and in the conversation's end row; both look the same. */
+  & [data-task-action-slot] button {
+    height: var(--inbox-ctrl-h);
+    border: 0;
+    border-radius: var(--inbox-r-sm);
+    @apply shadow-none;
+    background: transparent;
+    color: var(--inbox-ink-2);
+    padding-inline: var(--inbox-sp-3);
+    white-space: nowrap;
+    font-size: var(--inbox-fs-ui);
+    line-height: var(--inbox-lh-ui);
+  }
+  & [data-task-action-slot] button:not(:disabled):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+  & [data-task-action-slot] [data-auto-swipe][aria-pressed="true"] {
+    background: var(--inbox-tint);
+    color: var(--inbox-ink);
+  }
+  & [data-task-action-slot] [data-auto-swipe][aria-pressed="true"]:hover {
+    background: var(--inbox-tint);
+    color: var(--inbox-ink);
+  }
+  & [data-task-action-slot] [data-auto-swipe][aria-pressed="true"]:active {
+    background: var(--inbox-tint-strong);
+  }
+  /* A task action that is its mark alone (main's markTool, where the row has no room for words) is a square, as every
+     icon button is. */
+  & [data-task-action-slot] button.w-9 {
+    width: var(--inbox-ctrl-h);
+    padding-inline: 0;
+  }
+  /* Done closes the task: an outline button, the one framed thing in the row, so it is told apart from the quiet
+     actions beside it without a second filled block next to the send button (system.css, "Buttons"). */
+  & [data-task-action-slot] button[data-task-done] {
+    background: var(--inbox-raised);
+    border: var(--inbox-hair) solid var(--inbox-line-strong);
+    color: var(--inbox-ink);
+    font-weight: var(--inbox-fw-medium);
+    transition: background-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
+  }
+  & [data-task-action-slot] button[data-task-done]:not(.w-9) {
+    width: auto;
+  }
+  & [data-task-action-slot] button[data-task-done]:not(:disabled):hover {
+    background: color-mix(in oklab, var(--inbox-raised), var(--inbox-ink) 5%);
+    color: var(--inbox-ink);
+  }
+  & [data-task-action-slot] button[data-task-done]:not(:disabled):active {
+    transform: translateY(var(--inbox-hair));
+  }
+  & [data-task-action-slot] button[data-task-done][data-accepted] {
+    border-color: var(--done);
+    color: var(--done);
+    opacity: 1;
+  }
+  & [data-coordinator-card] [data-composer-frame] [data-label-editor] {
+    font-size: var(--inbox-fs-body);
+    line-height: var(--inbox-lh-body);
+  }
+  & [data-coordinator-card] [data-composer-frame] [data-placeholder] {
+    color: var(--inbox-ink-3);
+  }
+  & [data-coordinator-card] [data-composer-frame] :is([data-frame-ground] button:not([data-ask-send]), [data-coordinator-status]) {
+    border-radius: var(--inbox-r-sm);
+  }
+  & [data-coordinator-card] [data-composer-frame] [data-ask-send] {
+    border-radius: var(--inbox-r-sm);
+    background: var(--inbox-accent);
+    border-color: transparent;
+    color: var(--inbox-on-accent);
+    transition: background-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
+  }
+  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:not(:disabled):hover {
+    background: var(--inbox-accent-hover);
+    color: var(--inbox-on-accent);
+  }
+  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:not(:disabled):active {
+    transform: translateY(var(--inbox-hair));
+  }
+  /* Nothing to send yet: no fill, so the filled button means "this will be sent". */
+  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:disabled {
+    background: transparent;
+    color: var(--inbox-ink-3);
+    opacity: 1;
+  }
+}
+
+/* The folded composer's write button fills the sheet; it takes no corner of its own. */
+[data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
+  border-radius: var(--inbox-r-sm);
+}
+
+@media (max-width: 700px) {
+  [data-inbox] [data-inbox-left-head] {
+    --inbox-project-pad: var(--inbox-sp-1);
+  }
+  [data-inbox] [data-inbox-left-head] [data-project-trigger] {
+    font-size: var(--inbox-fs-body);
+    line-height: var(--inbox-lh-body);
+  }
+  /* The band the input stands on is the list's pane. */
+  [data-inbox] [data-coordinator-card] {
+    --foot-ground: var(--inbox-inbox);
+    padding-inline: 0;
+  }
+}

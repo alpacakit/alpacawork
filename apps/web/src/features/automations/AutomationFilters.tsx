@@ -5,6 +5,7 @@ import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Seg } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
+import { SearchField } from "@/features/chrome/SearchField";
 import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -54,8 +55,8 @@ export function isFiltering(place: AutomationsPlace, query: string) {
   return !!(place.trigger || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
-export function AutomationFilters({ place, facts, query, runs, count }: {
-  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined;
+export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false }: {
+  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean;
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
@@ -126,18 +127,25 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
     {filtering && !!count && <button type="button" data-automation-clear-filters className="cursor-pointer rounded-sm underline underline-offset-2 hover:text-ink"
       onClick={clearAutomationFilters}>{t("list.clearFilters")}</button>}
   </div>;
-  return <div data-automation-filters className="mb-2 flex min-w-0 items-center gap-x-2.5 border-b border-rule pb-2.5 narrow:flex-col narrow:items-stretch narrow:gap-y-1.5">
+  const search = inlineSearch && (
+    <SearchField
+      scope="automations"
+      compact
+      className="h-7 w-44 min-w-32 shrink gap-1.5 border-rule bg-surface px-2 narrow:w-full"
+    />
+  );
+  return <div data-automation-filters className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-rule pb-2.5 narrow:flex-col narrow:items-stretch narrow:gap-y-1.5">
     <div className="flex flex-none items-center justify-between">
       <Seg label={t("list.views")} value={isRuns ? "runs" : "list"}
         items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
       {narrow && summary}
     </div>
-    <div ref={setStrip} data-more={more} className="min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5">
+    <div ref={setStrip} data-more={more} className={cn("min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5", inlineSearch && "not-narrow:min-w-56")}>
       <div className="flex w-max items-center gap-1.5 py-0.5">
         {trigger}{!narrow && refinement}{condition}{action}{result}
       </div>
     </div>
-    {narrow ? (refinement || schedule) && <div className="flex min-w-0 items-center gap-1.5">{refinement}{schedule}</div>
-      : <>{schedule}{summary}</>}
+    {narrow ? (refinement || schedule || search) && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{refinement}{schedule}{search}</div>
+      : <>{schedule}{search}{summary}</>}
   </div>;
 }

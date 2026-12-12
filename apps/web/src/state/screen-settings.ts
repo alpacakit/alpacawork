@@ -9,8 +9,10 @@ const STRIP_OPTIONS = ["off", "on"] as const;
  */
 export const READER_MIN_WIDTH = 420;
 /** The reader starts beside the list only when the narrowest reader leaves 480px. */
-const MIN_WORKSPACE_WIDTH = 480;
+export const MIN_WORKSPACE_WIDTH = 480;
 export const MIN_DOCK_VIEWPORT_WIDTH = READER_MIN_WIDTH + MIN_WORKSPACE_WIDTH;
+/** One rule for whether a window fits beside its list or overlays it instead. */
+export const canFitDock = (room: number) => room >= MIN_DOCK_VIEWPORT_WIDTH;
 const MIN_VISIBLE_LIST_WIDTH = 144;
 /** How far in from the screen's edge at `side` the strip a phone keeps there reaches (surfaces.css `--screen-*`), in pixels. */
 export const screenEdge = (side: "top" | "right" | "foot" | "left") =>

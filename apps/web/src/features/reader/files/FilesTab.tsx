@@ -6,7 +6,7 @@ import { Message } from "@/components/ui/message";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
 import type { TaskDetail } from "@/data/types";
 import {
-  WORK_FOLDER, baseName, folderOf, folderSheet, isMedia, listFolder, mediaKind, visibleFileMedia,
+  WORK_FOLDER, baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
   type ListedFile, type MediaSet, type TaskFile,
 } from "@/domain/task-files";
 import { viewerAddress } from "@/domain/viewer-target";
@@ -21,7 +21,7 @@ import { DiffTitle } from "../diff/commits";
 import { UrlImageSlider, useOpenUrlImage } from "../ImageSlider";
 import { AudioTile, VideoPoster } from "../TaskMedia";
 import { fileMediaSlide, taskMediaSource } from "./file-media";
-import { useFileShelves } from "./file-shelves";
+import { useFileShelves, useShelfSheet } from "./file-shelves";
 
 /**
  * The Files tab as a review sheet. The deliverables (fileShelves) are on one page in the order a reviewer reads them:
@@ -46,14 +46,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const shelves = useFileShelves(task)!;
-  const top = useMemo(() => listFolder("", shelves.deliverables).folders.filter(item => item.path !== WORK_FOLDER), [shelves]);
-  const sheet = useMemo(() => folderSheet(shelves, folder), [shelves, folder]);
-  const inView = sheet.files;
-  // The chip lit is the shelf shown: work files, or the deliverables' top folder where it has a chip.
-  const chip = sheet.work ? WORK_FOLDER : top.find(item => folder.startsWith(item.path))?.path ?? "";
-  // The listed files of this sheet lead it, each once; the rest follow as documents and media sets.
-  const listed = useMemo(() => shelves.listed.filter(item => inView.includes(item.file)), [shelves, inView]);
-  const rest = useMemo(() => inView.filter(file => !listed.some(item => item.file === file)), [inView, listed]);
+  const { top, chip, inView, listed, rest } = useShelfSheet(shelves, folder);
   const documents = useMemo(() => rest.filter(file => !isMedia(file.name)), [rest]);
   const sets = useMemo(() => visibleFileMedia(rest), [rest]);
   const slides = useMemo(() => {
@@ -200,7 +193,7 @@ function WrittenAt({ at }: { at: string }) {
 }
 
 /** A picture of a file, or a quiet placeholder when it cannot be shown here. */
-function Thumb({ task, file, className }: { task: TaskDetail; file: TaskFile; className?: string }) {
+export function Thumb({ task, file, className }: { task: TaskDetail; file: TaskFile; className?: string }) {
   if (file.readable === false)
     return <span className={cn("grid place-items-center text-muted", className)}><Icon name="image" className="size-5" /></span>;
   const kind = mediaKind(file.name);

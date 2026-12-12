@@ -107,14 +107,20 @@ type Reading = { renderProse: (text: string) => ReactNode; onFollow: (id: string
 function useViewerRead(target: FileViewerTarget, { renderProse, onFollow }: Reading) {
   // Where it is read from is the only difference before the pages: a Task's file, or a file of its code locations.
   const fromTask = useTaskFile(target, target.where === "task"), fromCode = useCodeFile(target, target.where === "code");
-  const { text, failure, range, file, letters, original } = target.where === "task" ? fromTask : fromCode;
+  const read = target.where === "task" ? fromTask : fromCode;
+  const { text, failure, range, file } = read;
   const doc = useMemo(() => target.reads === "diff" ? typeof text === "string" ? diffDocument(text, target.path, renderProse) : null
     : text !== undefined ? fileDocument(target.path, text, file && { ...file, onFollow }) : null, [text, target, renderProse, file, onFollow]);
   // What the head offers of the file itself, the same rule wherever it is read from: a file's letters to copy (a diff
   // has its own copies: its command and its pages' paths), and its original to save.
-  const takes: Takes = { text: target.reads === "file" ? letters : null,
+  return { doc, failure, range, takes: fileTakes(target, read) };
+}
+
+type TaskReadTarget = { owner: string; path: string; reads: FileViewerTarget["reads"] | "media" };
+
+export function fileTakes(target: TaskReadTarget, { letters, original }: Read): Takes {
+  return { text: target.reads === "file" ? letters : null,
     save: original ? { href: originalUrl(original), name: fileName(target.path) } : null };
-  return { doc, failure, range, takes };
 }
 
 /**
@@ -135,7 +141,7 @@ type Read = { text: string | null | undefined; failure: ReactNode | null; range:
   /** Its letters as read, however it is drawn (null: none read); and its address where it is there to save (null: it is not). */
   letters: string | null; original: string | null };
 
-function useTaskFile(target: FileViewerTarget, enabled: boolean): Read {
+export function useTaskFile(target: TaskReadTarget, enabled: boolean): Read {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const maxBytes = useAttachmentBytes();
@@ -144,9 +150,9 @@ function useTaskFile(target: FileViewerTarget, enabled: boolean): Read {
   const [listing] = useListedFiles(root, [{ owner: target.owner, path: target.path, enabled }]);
   const task = view.data?.task, files = listed.data?.files;
   const file = listing?.state === "found" ? listing.file : undefined;
-  const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && file.size <= FILE_READ_BYTES;
+  const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && (target.reads === "media" || file.size <= FILE_READ_BYTES);
   const range = useDiffNaming(target.owner, target.reads === "diff" ? file : undefined);
-  const fromText = target.reads === "diff" || drawnFromText(fileReading(target.path));
+  const fromText = target.reads === "diff" || (target.reads === "file" && drawnFromText(fileReading(target.path)));
   // A diff is read as its text; a file as it is, its bytes said to be no text where they are not (fileText): its one
   // read of bytes, a table's too. Its words are asked for as it opens, up to what its drawing reads (drawnBytes): past
   // that (a table too large to draw) this asks for none, so none are copied, until its lines are read (a computer's
@@ -370,7 +376,7 @@ const PHONE_MARK = "text-muted no-underline hover:text-ink active:bg-press";
  * The file itself, from the head (Takes): its text copied as read, and its original saved. A computer's say their
  * words on the row of how it is read; a phone's are marks beside the ×, named by their label.
  */
-function HeadTakes({ takes: { text, save }, words }: { takes: Takes; words: boolean }) {
+export function HeadTakes({ takes: { text, save }, words }: { takes: Takes; words: boolean }) {
   const { t } = useTranslation("reader");
   const { t: tu } = useTranslation("ui");
   const [copied, copy] = useCopy(() => textClip(text ?? ""));

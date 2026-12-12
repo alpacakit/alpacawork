@@ -20,9 +20,9 @@ export function useGlobalShortcuts() {
     if (inComposer) leaveComposer();
     else if (view.reader.open || view.automation) closeReaderStep();
     else if (view.selected) view.closeDetail();
-    else if (isSearchShown(view)) {
+    else if (isSearchShown(view) || event.target instanceof Element && !!event.target.closest("[data-search-input]")) {
       cancelPendingSearch();
-      view.toggleSearch();
+      if (isSearchShown(view)) view.toggleSearch();
       requestAnimationFrame(() => {
         const toggle = document.querySelector<HTMLElement>("[data-search-toggle]");
         if (toggle?.getClientRects().length) toggle.focus();
@@ -55,7 +55,12 @@ export function useGlobalShortcuts() {
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
         countUse('key.search');
-        const focusSearch = () => { flushSync(() => useViewStore.getState().openSearch()); focusSearchInput(); };
+        const focusSearch = () => {
+          const focused = focusSearchInput();
+          if (focused?.dataset.searchScope === "automations") return;
+          flushSync(() => useViewStore.getState().openSearch());
+          focusSearchInput();
+        };
         // A diff or a file read in the list's place gives it back first: the search stands over the list.
         if (useViewStore.getState().view && !dialogs.dialog) {
           // Its closing is a step back in history: focus the search once it is gone and has handed its focus back.

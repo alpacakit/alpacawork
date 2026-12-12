@@ -265,7 +265,7 @@ export function ChecklistTimeline({
                   selected and copied, while the button alone picks the round. */}
               {/* A result stands on a ground of its own, so the rounds read apart from the folds and changes between
                   them; the one shown is edged and a step deeper. */}
-              <div className={`group/tlrow flex min-w-0 flex-col rounded-md border ${
+              <div data-check-result-card className={`group/tlrow flex min-w-0 flex-col rounded-md border ${
                 chosen ? "border-lit-line bg-row-picked" : "border-transparent bg-row-hover hover:bg-row-picked"
               }`}>
                 <button

@@ -68,9 +68,11 @@
   --reading-column: 48rem;
   /* The answered card's copy, leaving over the reader that already shows the next one (NextQuestion). */
   --layer-flying-card: 21;
+  --layer-inbox-peek: 22;
   --layer-coordinator: 25;
   /* The coordinator's input, one over its conversation, so the conversation's shadow passes under it. */
   --layer-coordinator-input: 26;
+  --layer-project-rail: 27;
   --layer-card: 30;
   --layer-edit-surface: 50;
   /* The answer crosses the folded controls above the coordinator input. */

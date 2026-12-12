@@ -495,5 +495,88 @@
     "taskUpdate": "Task update",
     "tool": "Tool",
     "web": "Web search"
+  },
+  "inbox": {
+    "railLabel": "Projects and settings",
+    "railPin": {
+      "pin": "Keep beside the list",
+      "unpin": "Unpin"
+    },
+    "allProjects": "All projects",
+    "settings": "Settings",
+    "notifySection": "Notifications",
+    "notifySettings": "Notification settings…",
+    "howItWorks": "How it works",
+    "projectSettings": "Project settings…",
+    "allSettings": "All settings…",
+    "view": {
+      "inbox": "Tasks",
+      "analysis": "Analysis",
+      "automations": "Automations"
+    },
+    "runningFolded": "Expand {{count}} running",
+    "others": "Other {{count}}",
+    "backToInbox": "Back to inbox",
+    "otherHeading": "Other tasks",
+    "searchOpen": "Search",
+    "searchClose": "Close search",
+    "right": {
+      "ok": "OK {{n}}",
+      "ng": "NG {{n}}"
+    },
+    "newBadge": "New",
+    "tabs": {
+      "label": "Center tabs",
+      "history": "History",
+      "historyUpdated": "New in History",
+      "close": "Close {{name}}",
+      "waitingQuestion": "Question",
+      "checklistTab": "Check detail",
+      "prevItem": "Previous check",
+      "nextItem": "Next check",
+      "itemIndex": "{{current}} / {{total}}",
+      "emptyCheck": "Check item not found"
+    },
+    "page": {
+      "stats": "Stats",
+      "context": "Context"
+    },
+    "rightPin": {
+      "pin": "Keep open",
+      "unpin": "Unpin"
+    },
+    "emptyHint": "Open a task from the list on the left. Use the input at bottom-left to message the coordinator anytime.",
+    "chatHeightEdge": "Resize the conversation's height",
+    "columnEdge": {
+      "left": "Resize the list",
+      "right": "Resize the details"
+    },
+    "widgets": {
+      "card": {
+        "running": "Running",
+        "checklist": "Checks",
+        "artifacts": "Deliverables",
+        "automations": "Automations",
+        "stats": "Figures",
+        "context": "Context"
+      },
+      "more": "{{n}} more",
+      "okMore": "OK {{n}}",
+      "collapse": "Show less",
+      "children": "Subtasks {{done}}/{{n}} done",
+      "noRecord": "Not recorded",
+      "nothing": "No materials yet",
+      "role": {
+        "waitsFor": "Waits on",
+        "waiter": "Next",
+        "done": "Before"
+      }
+    },
+    "side": "Task details",
+    "history": "History",
+    "nothingChosen": "No task selected",
+    "none": "None",
+    "emptyTitle": "Select a task to view its history",
+    "runningNoActivity": "Working on task"
   }
 }

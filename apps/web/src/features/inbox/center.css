@@ -1,0 +1,200 @@
+/* Tabs */
+[data-inbox] [data-inbox-tabbar] {
+  gap: var(--inbox-gap-seg);
+  padding-inline: var(--inbox-sp-3);
+}
+[data-inbox] [data-inbox-tab] {
+  max-inline-size: var(--inbox-file-tab-max);
+}
+[data-inbox] [data-inbox-tab="checklist"] {
+  max-inline-size: var(--inbox-check-tab-max);
+}
+[data-inbox] [data-inbox-tab] [role="tab"] {
+  color: inherit;
+  font: inherit;
+  border-radius: inherit;
+}
+@media (hover: hover) {
+  [data-inbox] [data-inbox-tab] [data-inbox-tab-close] {
+    opacity: 0;
+    transition-property: background-color, color, opacity;
+  }
+  [data-inbox] [data-inbox-tab]:is([data-active], :hover, :focus-within) [data-inbox-tab-close] {
+    opacity: 1;
+  }
+}
+
+/* Context and viewer bars */
+[data-inbox] :is([data-inbox-context-strip], [data-inbox-subbar]) {
+  height: var(--inbox-subbar-h);
+  padding-inline: var(--inbox-pad-read);
+  border-bottom: var(--inbox-hair) solid var(--inbox-line);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] :is([data-inbox-context-strip], [data-inbox-subbar]) [data-inbox-icon-button] {
+  width: var(--inbox-ctrl-sm-h);
+  height: var(--inbox-ctrl-sm-h);
+}
+
+/* Reader heading */
+[data-inbox] [data-inbox-history-host] [data-reader-header] header {
+  padding: var(--inbox-sp-2) var(--inbox-pad-read) 0;
+}
+[data-inbox] [data-inbox-history-host] [data-reader-head-row] {
+  margin-inline: calc(var(--inbox-sp-2) * -1);
+  padding-inline-end: 0;
+}
+[data-inbox] [data-inbox-history-host] [data-reader-content] {
+  padding-inline: var(--inbox-pad-read);
+}
+[data-inbox] [data-inbox-history-host] [data-head-title] {
+  margin-inline: calc(-1 * var(--inbox-pad-read));
+  padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
+  border-bottom: var(--inbox-hair) solid var(--inbox-line);
+}
+
+/* File and checklist reading surfaces */
+[data-inbox] :is([data-inbox-file-scroll], [data-widget-page]) [data-markdown-body] {
+  font-size: var(--inbox-fs-read);
+  line-height: var(--inbox-lh-read);
+}
+/* Use the same reading inset for every file format. */
+[data-inbox] [data-inbox-center-pane] [data-inbox-file-scroll] > div {
+  padding: var(--inbox-sp-4) var(--inbox-pad-read);
+}
+[data-inbox] [data-inbox-file-scroll] [data-markdown-body] :is(td, th) {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  padding: var(--inbox-sp-1) var(--inbox-sp-3);
+}
+[data-inbox] [data-inbox-file-scroll] [data-markdown-body] thead :is(td, th),
+[data-inbox] [data-inbox-file-scroll] [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {
+  background: var(--inbox-fill);
+  font-weight: var(--inbox-fw-medium);
+}
+[data-inbox] [data-inbox-file-scroll] [data-html-frame] {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-md);
+  background: transparent;
+}
+[data-inbox] :is([data-inbox-check-body], [data-widget-page]) {
+  padding: var(--inbox-sp-5) var(--inbox-pad-read);
+}
+[data-inbox] [data-inbox-check-body] [data-check-said="page"] {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-md);
+  gap: var(--inbox-sp-2);
+  padding: var(--inbox-sp-3) var(--inbox-sp-4);
+}
+[data-inbox] [data-inbox-check-body] [data-check-said="page"] [data-check-said-head] {
+  align-items: center;
+  column-gap: var(--inbox-sp-2);
+  row-gap: var(--inbox-sp-1);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-check-body] [data-check-said="page"] [data-check-said-icon] {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+}
+[data-inbox] [data-inbox-check-body] [data-check-notes="page"] {
+  gap: var(--inbox-sp-2);
+  border-top: 0;
+  padding-top: 0;
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] {
+  column-gap: var(--inbox-sp-5);
+  row-gap: var(--inbox-sp-2);
+  border-top: var(--inbox-hair) solid var(--inbox-line);
+  padding-top: var(--inbox-sp-4);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-how] {
+  gap: var(--inbox-sp-1);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-source] {
+  gap: var(--inbox-sp-0);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-note] {
+  color: var(--inbox-ink-2);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-code] {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-sm);
+  background: var(--inbox-fill);
+  padding: var(--inbox-sp-1) var(--inbox-sp-2);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-source-btn] {
+  margin-inline: calc(var(--inbox-sp-1) * -1);
+  padding-inline: var(--inbox-sp-1);
+  border-radius: var(--inbox-r-sm);
+  text-underline-offset: var(--inbox-sp-0);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-source-btn]:hover {
+  background: var(--inbox-hover);
+}
+[data-inbox] [data-inbox-check-body] [data-check-timeline] {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-center-pane] [data-inbox-check-body] [data-check-row="result"] [data-check-result-card] {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-md);
+  background: transparent;
+}
+[data-inbox] [data-inbox-center-pane] [data-inbox-check-body] [data-check-row="result"][data-check-selected] [data-check-result-card] {
+  border: 0;
+  background: var(--inbox-fill);
+}
+
+/* Stats and context */
+[data-inbox] [data-widget-page] {
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+}
+/* TaskStats uses the shared Seg control for the task and subtree views. */
+[data-inbox] [data-widget-page] [data-run-stats] [role="group"] button {
+  height: var(--inbox-ctrl-sm-h);
+  padding-inline: var(--inbox-sp-2);
+  border: 0;
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+
+  &:not([aria-current="true"]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+  &[aria-current="true"] {
+    background: var(--inbox-selected);
+    color: var(--inbox-ink);
+    font-weight: var(--inbox-fw-medium);
+  }
+}
+[data-inbox] [data-widget-page] [data-run-stats] [data-tab-marker] {
+  display: none;
+}
+[data-inbox] [data-widget-page] [data-run-stats] h3 {
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-lead);
+  line-height: var(--inbox-lh-lead);
+  font-weight: var(--inbox-fw-strong);
+}
+[data-inbox] [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates]) {
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-center-pane] [data-run-stats] [data-stats-model-meta] {
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}

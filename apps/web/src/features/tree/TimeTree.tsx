@@ -1,7 +1,5 @@
+import { type Listed, type HomeRow, listedTask, progressOf, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks } from "./listed-tasks";
 import { countPageOpened } from '@/features/telemetry/count';
-import { isDatedRead } from '@/data/read-model';
-import type { ReadAssessment } from '@/data/read-model';
-import { rowTask } from '@/data/map';
 import { type Busy } from "@alpacawork/contract";
 import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
@@ -9,11 +7,10 @@ import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutE
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
 import { useTranslation } from "react-i18next";
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { isFinished } from "@alpacawork/contract/branch";
 import { HOME_SECTIONS, homeRowAt, userTurn } from "@alpacawork/contract";
 import { turnKind } from "@/features/guide/guide-definition";
-import type { TaskProjectedPageDTO, TaskPageRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
+import type { TaskTimelineLaneDTO } from "@alpacawork/contract/control";
 import { StateIcon } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
 import { Icon } from "@/components/ui/icon";
@@ -21,18 +18,15 @@ import { TextMark } from "@/components/ui/text-mark";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import { SentArc } from "./SentArc";
-import { useClosedCounts, useListPlace, useHomeList, usePeople, useIsTaskRead, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
-import { resources } from "@/data/resources";
-import { usePageSentinel } from "@/data/page-sentinel";
-import type { Task, WorkspaceInfo } from "@/data/types";
+import { useClosedCounts, useListPlace, useHomeList, usePeople, useIsTaskRead, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import type { Task } from "@/data/types";
 import type { BelowRun, TaskHistory } from "@/domain/time-history";
 import { belowOf, chronologyKey, newTimeProjectionHeld, projectTimePeople, timeHistories, timeHistoryBases, type HeldBase, type HeldHistory } from "./time-people";
-import { pageRow } from "@/data/read-model";
-import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
+import { descendants, pathTo, type TaskIndex } from "@/domain/tasks";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { finishWordsFor, useFinishWords } from "@/features/people/labels";
 import { TaskRowLines } from "./RowLines";
-import { HEAD_PRESS, SECTION_MARK, SectionHead } from "./SectionHead";
+import { HEAD_PRESS, SectionHead } from "./SectionHead";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { MadeByMark } from "./MadeByMark";
@@ -50,12 +44,11 @@ import { useListWidth } from "@/lib/use-list-width";
 import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, pastWidth, ProbeRule, ROW_GROUND, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
 import { ShelvedRow } from "./ShelvedRow";
-import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
+import { type PageRead, type ReadView } from "./PageReadFailure";
 import { Welcome } from "./Welcome";
-import { scrollMotion, useListMotion, useTint } from "@/lib/motion";
+import { useListMotion, useTint } from "@/lib/motion";
 import { sameDrawingSource, type DrawingSource } from "@/lib/drawing";
 import { useWorkspaceSelector } from "@/data/workspace-store";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useConnection } from "@/data/connection";
 import { PullMark, usePullToRefresh } from "./pull-refresh";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
@@ -65,7 +58,6 @@ import { foldOf, foldsOpen, isOpen, OLD_DAYS, SECTION_START, sectionDays, sectio
 import { useOfflineShown } from "@/data/reach";
 import { useListEntrance } from "./list-entrance";
 import { ROW_CONTROLS } from "./row-press";
-
 
 /** The flat home list and its time strips. */
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -107,7 +99,7 @@ function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
 }
 /** In progress, Needs attention, Awaiting review, Waiting, Not started, On hold and Done: the home list's sections, in the order they are drawn. */
 type HomeSection = (typeof HOME_SECTIONS)[number];
-type HomeRow = WorkspaceInfo["home"][number];
+
 /**
  * `lifted`: a task shown on its own row away from its parent; its row starts with the way up to it. `row`: the home
  * list's row it is drawn for (the request it is listed under, its summary); null on a row of Done's pages the home list does not hold.
@@ -134,7 +126,7 @@ type Earlier = NonNullable<SectionDays<Listed>["earlier"]> & { open: boolean; pa
 /** `open` and `hidden` as sectionFold says. `count` is the server's. `nodes`: its rows right under its heading, of a section
  *  not divided by day; `days` and `earlier`: those of an open one that is (sectionDays). */
 type Section = { section: HomeSection; count: number; open: boolean; hidden: number | null; nodes: Node[]; days: Part[]; earlier: Earlier | null; workingTops: Task[] | null };
-type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
+
 const partNodes = (section: Section) =>
   [...section.nodes, ...[...section.days, ...section.earlier?.parts ?? []].flatMap((part) => part.nodes)];
 /** The least the time strip is drawn at: under it, a list too narrow for its titles cuts them instead. */
@@ -196,39 +188,16 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // A scope holding no Task at all (one asked by an agent included) says how work starts in the list's place
   // (useListPlace).
   const place = useListPlace(), welcome = place === "welcome";
-  const finishedOptions = resources.finished(root, null, project);
-  const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
-  const finishedRead = useReadState(finishedOptions.queryKey);
-  const finishedRows = usePageTasks(finished.data, finishedRead.assessment), finishedDated = isDatedRead(finishedRead.assessment);
-  const finishedPageIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (finished.data) for (const page of finished.data.pages) for (const row of page.rows) ids.add(row.id);
-    return ids;
-  }, [finished.data]);
-  const finishedSentinel = useRef<HTMLDivElement>(null);
+  const { bySection, finished, finishedRead } = useListedTasks(root, project, doneOpen, home, index);
   const box = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-  usePageSentinel(finishedSentinel, finished, box);
   // Rows outside the vertical viewport keep their space, but have no time drawing to recompute
   // for each zoom. Keep one small screen margin so ordinary scrolling reveals a finished strip.
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
   // Automations whose run failed wait for a look among the tasks that do (one row each, ahead of them).
   const attention = useHomeAttention();
   const { tree, sections, listed, daysBySection, lanes } = useMemo(() => {
-    // Each Task the home list lists has its own row, in its section, in the order the server lists them.
-    const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
-    for (const row of home.rows) {
-      const task = index.byId.get(row.taskId);
-      if (task) listed[row.section].push({ task, row });
-    }
-    // The home list's rows are of work not finished: Done lists what its loaded pages list, in their order.
-    // A list kept as of an earlier time draws its own rows; a row the workspace holds is drawn as it holds it, and one it
-    // does not hold yet (a page is current a render before the index holds its rows) as its page does, so none blinks.
-    for (const id of finishedPageIds) {
-      const held = finishedDated ? undefined : index.byId.get(id), own = finishedRows?.get(id);
-      if (held) listed.done.push({ task: held, row: null });
-      else if (own) listed.done.push({ task: own, row: null, dated: true });
-    }
+    const listed = bySection;
     const daysBySection = new Map(HOME_SECTIONS.map((section) => [section, sectionDays(section, listed[section],
       ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
@@ -259,7 +228,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     const lanes = sections.flatMap(({ nodes, days, earlier }) =>
       [...nodes, ...[...days.map(({ day }) => day), ...earlier?.days ?? []].flatMap(({ rows }) => rows)].map(({ task }) => task.id)).join();
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, listed, daysBySection, lanes };
-  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today, attention]);
+  }, [place, welcome, index, home, stored, opened, more, closedCounts, bySection, today, attention]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -332,14 +301,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     rowNodes={rowNodes} visibleIds={visibleIds} lanes={lanes} empty={sections.length === 0} entering={entering} welcome={welcome}>
     <RevealReaderRow index={index} listed={listed} daysBySection={daysBySection} opened={opened} setOpened={setOpened} setMore={setMore} />
     <ListSections sections={sections} visibleRows={visibleRows} drawing={drawing} index={index}
-      finished={finished} finishedRead={finishedRead} finishedSentinel={finishedSentinel} setOpened={setOpened} setMore={setMore} />
+      finished={finished} finishedRead={finishedRead} scrollRoot={box} setOpened={setOpened} setMore={setMore} />
   </ListTimeline>;
 }
 
 /** Sections and labels need column widths, while their time strips also need the moving axis. */
-function ListSections({ sections, visibleRows, drawing, index, finished, finishedRead, finishedSentinel, setOpened, setMore }: {
+function ListSections({ sections, visibleRows, drawing, index, finished, finishedRead, scrollRoot, setOpened, setMore }: {
   sections: Section[]; visibleRows: ReadonlySet<string> | null; drawing: DrawingSource; index: TaskIndex;
-  finished: PageRead; finishedRead: ReadView; finishedSentinel: RefObject<HTMLDivElement | null>;
+  finished: PageRead; finishedRead: ReadView; scrollRoot: RefObject<HTMLDivElement | null>;
   setOpened: Dispatch<SetStateAction<ReadonlySet<string>>>; setMore: Dispatch<SetStateAction<ReadonlySet<HomeSection>>>;
 }) {
   const { t } = useTranslation("tree");
@@ -368,7 +337,7 @@ function ListSections({ sections, visibleRows, drawing, index, finished, finishe
           <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
         </Fragment>)}
       </>}
-      {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
+      {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} root={scrollRoot} style={frozen(shared)} /></div>}
       {section.hidden !== null && <SectionLine shared={shared} data={{ "data-group-more": section.section, "data-motion-key": `more:${section.section}` }}>
         <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
           className={LINE_PRESS}>{section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
@@ -597,44 +566,12 @@ const Rows = memo(function Rows({ nodes, shared, visibleRows }: { nodes: Node[];
   </ol>;
 });
 
-function PageTail({ page, read, sentinel, shared }: { page: PageRead; read: ReadView; sentinel: RefObject<HTMLDivElement | null>; shared: Shared }) {
-  return <div ref={sentinel} data-page-tail style={frozen(shared)} className="sticky left-0 min-h-2 text-xs text-muted">
-    {(page.isPending && page.isFetching || page.isFetchingNextPage) && <RegionSkeleton shape="rows" />}
-    <PageReadFailure page={page} read={read} />
-  </div>;
-}
-
-/**
- * A page list's rows as its own Query holds them, while that list may be shown: what draws a list that is no longer the
- * latest (read-model: an active obsolete read, display without project), or a row the index does not hold yet. They keep
- * their acquired rows and never join the workspace's rows, counts, chronology or what is read (serverReadFacts projects
- * current lists alone).
- */
-const datedTasks = new WeakMap<TaskPageRowDTO, Task>();
-function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, assessment: ReadAssessment): ReadonlyMap<string, Task> | null {
-  const { display } = assessment;
-  return useMemo(() => {
-    if (!data || !display) return null;
-    const rows = new Map<string, Task>();
-    for (const page of data.pages) for (const row of page.rows) {
-      let task = datedTasks.get(row);
-      if (!task) { task = rowTask(pageRow(row)); datedTasks.set(row, task); }
-      rows.set(row.id, task);
-    }
-    return rows;
-  }, [data, display]);
-}
-
-/** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-const TASK_SECTION_MARK = { error: SECTION_MARK.error, review: SECTION_MARK.review, awaited: SECTION_MARK.muted, held: SECTION_MARK.muted,
-  doing: SECTION_MARK.working, todo: SECTION_MARK.todo, done: SECTION_MARK.done } satisfies Record<HomeSection, string>;
-
 /**
  * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
  */
 function TaskSectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
-  const name = { doing: t("home.running"), error: t("home.error"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section.section];
+  const name = sectionName(t, section.section);
   const tops = section.workingTops;
   const compact = shared.lane < SPEED_LANE;
   return <SectionHead id={section.section} first={first} name={name} count={section.count}
@@ -716,12 +653,6 @@ function DayLine({ section, day, shared }: { section: HomeSection; day: Day<List
   </SectionLine>;
 }
 
-/** The full section's rows that no other row in it already summarizes, whether their rows are visible or folded. */
-function sectionTops(rows: readonly Listed[], index: TaskIndex) {
-  const ids = new Set(rows.map(({ task }) => task.id));
-  return rows.filter(({ task }) => !pathTo(task.id, index).some(({ id }) => id !== task.id && ids.has(id))).map(listedTask);
-}
-
 /**
  * The title column's edge on a computer: one line down the whole list, through the headings and the "N more" lines as
  * through the rows, so the titles and the time read as two panes. A phone's rows lie across the strips and have none.
@@ -770,12 +701,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
   const look = useTaskLook(task);
   // The title column and strip have the same height; a wide row is always WIDE_ROW.
   const level = narrow ? NARROW_STRIP_LEVEL : WIDE_STRIP_LEVEL;
-  // A home row's summary is the server's: its children finished of all. A row without a home summary uses the index's child
-  // counts.
-  const summary = node.row?.summary ?? null;
-  const hasChildren = childrenOf(task.id, index).length > 0
-    || ((index.childCounts?.[task.id]?.live ?? 0) + (index.childCounts?.[task.id]?.finished ?? 0) > 0);
-  const progress = summary ? summary.total > 0 ? summary : null : hasChildren ? childProgress(task.id, index) : null;
+  const progress = progressOf(node, index);
   // A computer's row takes one ground under its title and its time: the picked row's, or a thinner one while pointed at.
   const selected = useViewStore(state => state.reader.open && state.selected === task.id);
   const picked = !narrow && selected;
@@ -876,9 +802,6 @@ function pressOutsideControls(event: MouseEvent<HTMLElement>): boolean {
   return event.currentTarget.contains(target) && !target.closest(ROW_CONTROLS)
     && window.getSelection()?.isCollapsed !== false;
 }
-
-/** A node's task as its row in the home list is drawn: with the section the row is listed in. */
-const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
 
 /** A row's end words on its strip: none on an Awaiting review row (saysRuns), whose icon says the review. */
 const stripFinish = (node: Node, finish: FinishWords | null) => saysRuns(listedTask(node)) ? finish : null;
@@ -1006,7 +929,6 @@ export function edgeOf(task: Task, own: TaskHistory, { hands, waits }: ReturnTyp
   return turn && turn.at < seen.from ? { side: "left", kind: "turn", turn }
     : { side: "left", kind: "quiet", at: last, go: [Math.max(start, last - 3_600_000), last] };
 }
-
 
 /**
  * The edge's note, with the state icon the title column uses, on the row's ground so the line under it does not run through.
