@@ -177,8 +177,7 @@ function taskRecords(db: DatabaseSync, taskUuid: string): TaskView['records'] {
     if (kind === 'question' && record.decide)
       body = [record.description, questionText(record.decide as FieldItem[])].filter(Boolean).join('\n\n');
     const { shortened, truncated } = bounded(typeof body === 'string' ? body : record.description ?? '', 16_384);
-    return [{ at: new Date(record.at).toISOString(), by, kind, title: record.title ?? '', description: shortened,
-      ...(truncated ? { truncated: true } : {}) }];
+    return [{ at: new Date(record.at).toISOString(), by, kind, title: record.title ?? '', description: shortened, truncated }];
   });
 }
 
@@ -208,7 +207,7 @@ function findTask(db: DatabaseSync, ctx: BundleOperationContext, { task }: Input
   const row = scopedTask(db, ctx, 'tasks.get', task);
   return { id: task, title: String(row.title), userRequested: Boolean(row.user_requested),
     state: String(row.base_state) as TaskView['state'], origin: publicOrigin(row.origin),
-    records: taskRecords(db, String(row.id)), skills: taskSkills(db, task) };
+    records: taskRecords(db, String(row.id)), skills: taskSkills(db, task), preview: false };
 }
 
 function findTasks(db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.list'>, at: Date) {
@@ -288,7 +287,7 @@ function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOp
       .run(created.task.id, JSON.stringify(input.data), at.toISOString());
     touch(db, { kind: 'task', id: created.task.id });
   }
-  return { value: { id: created.task.id }, task: created.task.id, request: created.firstRequestId,
+  return { value: { id: created.task.id, preview: false }, task: created.task.id, request: created.firstRequestId,
     urgent: !trial && !!created.firstRequestId && !!input.urgent };
 }
 
@@ -311,12 +310,12 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
         comment(tx, { actor: operationActor(ctx), runId: null, taskId: input.task, opId: record.id,
           expectedTaskHash: task.hash, title: input.title, description: input.description });
       }
-      return { value: { at: record.at.toISOString(), ...(record.replaced ? { preview: true } : {}) } };
+      return { value: { at: record.at.toISOString(), preview: record.replaced } };
     }
     case 'disable':
       if (!record.replaced) bundleLifecycle(db, root, readBundleAutomation(db, ctx.automation!.id),
         { kind: 'disabled' }, operationActor(ctx), record.at);
-      return { value: record.replaced ? { preview: true } : {} };
+      return { value: { preview: record.replaced } };
   }
 }
 
@@ -533,7 +532,7 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
   let lastEvidence: unknown = null;
   try {
     if (record.replaced) {
-      const result = { status: null, body: null, preview: true };
+      const result = { preview: true as const, status: null, body: null };
       withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value: result }));
       return result;
     }
@@ -562,8 +561,11 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
         lastEvidence = { status: outcome.status, body: outcome.body === null ? null
           : bounded(scrubDestination(outcome.body, destination, url), HTTP_RESPONSE_BYTES).shortened };
         if (outcome.status !== 429 && outcome.status < 500) {
-          const value = { status: outcome.status, body: outcome.body === null ? null
-            : bounded(scrubDestination(outcome.body, destination, url, false), HTTP_BODY_BYTES).shortened };
+          const responseBody = outcome.body === null ? null
+            : bounded(scrubDestination(outcome.body, destination, url, false), HTTP_BODY_BYTES).shortened;
+          const value = name === 'send'
+            ? { preview: false as const, status: outcome.status, body: responseBody }
+            : { status: outcome.status, body: responseBody };
           withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value, evidence: lastEvidence }));
           return value;
         }

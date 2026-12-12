@@ -129,7 +129,8 @@ test('shared automation reads show only execution evidence from the caller’s p
       const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
       const run = enqueueBundleRun(db, a, a.latest, {
         kind: 'task.state_changed', ref: String(number), at: recordedAt, manual: false, from: 'doing', to: 'done',
-        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '', description: 'Event content',
+        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+        description: 'Event content', descriptionTruncated: false,
       }, 'live', time);
       settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
         ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }

@@ -30,7 +30,7 @@ export function programTaskEvent(on: ProgramAutomationOn, source: TaskEvent): Ta
   const text = wordsPrefix(source.description, 65_536);
   const common = {
     ref: source.key, at: source.at, manual: false, title: source.title, description: text.text,
-    ...(text.truncated ? { descriptionTruncated: true as const } : {}),
+    descriptionTruncated: text.truncated,
     task: { id: source.fields['task.id']!, title: source.fields['task.title']!, state: source.fields['task.state'],
       userRequested: source.userRequested, origin: source.origin },
   };

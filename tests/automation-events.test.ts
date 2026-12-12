@@ -158,6 +158,7 @@ test('Run lifecycle and instructions enter the same ordered stream and can be tr
       limits: { perDay: 5 } };
     const candidates = bundleEventCandidates(db, flow.root, config, flow.project, null, now);
     assert.deepEqual(candidates.map(event => event.ref), [parent.runId + '.stopped', failed.runId + '.failed']);
+    assert.equal(candidates.every(event => event.kind === 'run.state_changed' && event.descriptionTruncated === false), true);
     assert.deepEqual(bundleEventChoice(db, flow.root, config, flow.project, null, { event: candidates[1]!.ref }, now), candidates[1]);
     assert.deepEqual(readTaskEventReference(db, 'P999', candidates[1]!.ref), []);
   });
