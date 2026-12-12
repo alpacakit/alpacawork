@@ -54,7 +54,6 @@
   },
   "home": {
     "awaited": "待機中",
-    "error": "対応待ち",
     "finished": "完了",
     "held": "保留",
     "less": "たたむ",

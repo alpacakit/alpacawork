@@ -17,7 +17,8 @@ import { dismissSearch } from "@/features/chrome/search-ref";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
 import { ColumnEdge } from "./column-width";
-import { HomeTaskList, useWaitingCount } from "./HomeTaskList";
+import { useWaitingCount } from "@/features/tree/listed-tasks";
+import { HomeTaskList } from "./HomeTaskList";
 import { pickInboxTarget, type InboxNavTarget, useInboxStore } from "./state";
 import { IconTip } from "./ui/tooltip";
 

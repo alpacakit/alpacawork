@@ -1,15 +1,14 @@
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import { type Listed, type HomeRow, openListedTask, useListedRow, waitingAt, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks } from "@/features/tree/listed-tasks";
+import { type Listed, type HomeRow, openListedTask, useListedRow, waitingAt, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
-import { useHomeList } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { type TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
-import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
+import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import { MadeByMark } from "@/features/tree/MadeByMark";
 import { ROW_CONTROLS } from "@/features/tree/row-press";
@@ -25,13 +24,6 @@ import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
 import { IconTip } from "./ui/tooltip";
-import { latestFirst } from "./waiting";
-
-/** How many things wait for the person: the count on the group's heading and on the view's button. */
-export function useWaitingCount() {
-  const { counts } = useHomeList();
-  return counts.error + counts.review + useHomeAttention();
-}
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
@@ -73,11 +65,11 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, today, openSections, toggleSection, bySection, finished, finishedRead } =
-    useListedTasks({ mode, show: setListMode });
+    useListedTasks({ layout: "inbox", mode, show: setListMode });
   const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
-  const waiting = useMemo(() => latestFirst([bySection.error, bySection.review], waitingAt), [bySection.error, bySection.review]);
+  const waiting = bySection.review;
   const waitingDays = useMemo(() => sectionDays(waiting, waitingAt, today), [waiting, today]);
 
   const visibleOthers = useMemo(() => (["awaited", "todo", "held", "done"] as const)

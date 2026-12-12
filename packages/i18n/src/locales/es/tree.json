@@ -54,7 +54,6 @@
   },
   "home": {
     "awaited": "En espera",
-    "error": "Requiere atención",
     "finished": "Completadas",
     "held": "En pausa",
     "less": "Mostrar menos",

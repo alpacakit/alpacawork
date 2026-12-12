@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
@@ -23,7 +24,7 @@ import { restorableHeight } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
 import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
-import { latestFirst } from "@/features/inbox/waiting";
+import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
@@ -589,4 +590,32 @@ test("automations face keeps automation search in the filter row while the left 
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
   }
+});
+
+test("switching tasks does not repaint the list frame but still reveals a folded section", () => {
+  startI18n();
+  foldsOpen.remove();
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1" }), dto({ id: "T2" }), dto({ id: "T3" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([]));
+  const drawn = vi.fn();
+  const view = render(
+    <TestWorkspace data={data}>
+      <TooltipProvider>
+        <Profiler id="list" onRender={drawn}><HomeTaskList mode="inbox" /></Profiler>
+      </TooltipProvider>
+    </TestWorkspace>
+  );
+  // Neither task has a visible row, so a commit would come from the frame.
+  const show = (id: string) => act(() => useViewStore.getState().openTask(id, { reader: true }));
+  show("T2");
+  drawn.mockClear();
+  show("T3");
+  expect(drawn).not.toHaveBeenCalled();
+  show("T1");
+  expect(view.container.querySelector('[data-row="T1"][data-picked]')).toBeTruthy();
+  view.unmount();
+  useViewStore.setState(useViewStore.getInitialState());
 });

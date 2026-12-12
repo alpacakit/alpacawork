@@ -1,17 +1,17 @@
 import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { HOME_SECTIONS } from "@alpacawork/contract";
+import { shownInReader, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
 import { useTaskLook } from "@/components/ui/tone";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { pathTo, type TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
-import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
+import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { cn } from "@/lib/utils";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
-import { PageTail, sectionName, sectionTops, TASK_SECTION_MARK, openListedTask, useListedRow, useListedTasks, waitingAt, type Listed } from "./listed-tasks";
+import { LIST_SECTIONS, useWaitingCount, PageTail, sectionName, sectionTops, TASK_SECTION_MARK, openListedTask, useListedRow, useListedTasks, waitingAt, type Listed } from "./listed-tasks";
 import { PullMark, usePullToRefresh } from "./pull-refresh";
 import { TaskRowLines } from "./RowLines";
 import { sectionDays, useDayWords, type Day } from "./section-fold";
@@ -23,25 +23,28 @@ const FIRST_WORKING = 4;
 
 export function PhoneTaskList() {
   const { t } = useTranslation("tree");
-  const { home, index, closedCounts, selected, today, bySection, openSections, toggleSection, finished, finishedRead } = useListedTasks();
+  const { home, index, closedCounts, today, bySection, openSections, toggleSection, finished, finishedRead } = useListedTasks({ layout: "phone" });
   const scroll = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLDivElement>(null);
   const offline = useOfflineShown();
   usePullToRefresh(scroll, sheet, mark, !offline, () => useConnection.getState().refresh());
 
-  const attention = useHomeAttention();
+  const waiting = useWaitingCount();
   const [more, setMore] = useState(false);
   const working = bySection.doing;
   const tops = useMemo(() => sectionTops(working, index), [working, index]);
-  const belowFold = working.findIndex(({ task }) => task.id === selected) >= FIRST_WORKING;
-  useLayoutEffect(() => { if (belowFold) setMore(true); }, [selected, belowFold]);
+  const belowFold = useViewStore(state => {
+    const id = shownInReader(state);
+    return !!id && working.findIndex(({ task }) => task.id === id) >= FIRST_WORKING;
+  });
+  useLayoutEffect(() => { if (belowFold) setMore(true); }, [belowFold]);
 
   // The pager follows exactly the groups on screen, including the two independent folds inside sections.
   const days = useMemo(() => sectionDays(bySection.review, waitingAt, today), [bySection.review, today]);
   const sections = useMemo(() => {
-    const counts = { ...home.counts, error: home.counts.error + attention, done: closedCounts.finished };
-    return HOME_SECTIONS.flatMap(id => {
+    const counts = { ...home.counts, review: waiting, done: closedCounts.finished };
+    return LIST_SECTIONS.flatMap(id => {
       const count = counts[id];
       if (!count && id !== "review" && !(id === "done" && closedCounts.shelved)) return [];
       const open = openSections[id];
@@ -50,7 +53,7 @@ export function PhoneTaskList() {
       const earlier = openSections["review/earlier"] ? groups?.earlier?.days : undefined;
       return [{ id, count, open, rows, groups, earlier }];
     });
-  }, [home.counts, attention, closedCounts, openSections, bySection, more, working, days]);
+  }, [home.counts, waiting, closedCounts, openSections, bySection, more, working, days]);
   const navigation = useMemo(() => {
     const nodes = sections.flatMap(({ rows, groups, earlier }) =>
       groups ? [...groups.days, ...(earlier ?? [])].flatMap(day => day.rows) : rows);
@@ -72,7 +75,7 @@ export function PhoneTaskList() {
           {id === "doing" && <span className="ml-auto flex min-w-0 shrink items-baseline pr-1.5"><HeadingAgents tops={tops} narrow /></span>}
         </SectionHead>
         {open && <>
-          {id === "error" && <AutomationAttentionRows width={{ width: "100%" }} edge={false} />}
+          {id === "review" && <AutomationAttentionRows width={{ width: "100%" }} edge={false} />}
           {rowsOf(rows)}
           {id === "doing" && count > FIRST_WORKING && <button type="button" data-group-more={id} aria-expanded={more}
             onClick={() => setMore(!more)} className="flex min-h-11 w-full items-center border-b border-rule pl-list-text text-sm text-muted">

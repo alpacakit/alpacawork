@@ -54,7 +54,6 @@
   },
   "home": {
     "awaited": "等待中",
-    "error": "需要处理",
     "finished": "已完成",
     "held": "已搁置",
     "less": "收起",
