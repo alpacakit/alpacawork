@@ -361,13 +361,13 @@
   overflow: visible;
 }
 
-[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row] {
-  border-radius: var(--inbox-r-row);
+/* The tree has no scroll of its own here, so its root row moves with the sheet instead of sticking over its children. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-head] {
+  position: relative;
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
   height: var(--inbox-bar-h);
-  border-radius: var(--inbox-r-row);
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-go] {

@@ -77,13 +77,31 @@ test("the phone opens details over the list, lets the reader reach files and res
   const narrow = narrowScreen(true);
   try {
     useViewStore.getState().openReader("T1");
-    mount();
+    mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+      files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+      home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
     expect(title("T1")).toBeTruthy();
     expect(reader().dataset.readerMode).toBe("sheet");
-    fireEvent.click(within(reader()).getByRole("button", { name: /^Files/ }));
-    expect(new URLSearchParams(location.search).get("tab")).toBe("files");
+    // The sheet's tab row leads to the task's details, whose rows open its files beside History.
+    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    expect(within(reader()).getByRole("tab", { name: "notes.md" }).getAttribute("aria-selected")).toBe("true");
+    // The tab row leads back to History, so the sheet's head offers no Back for a step inside the task.
+    expect(within(reader()).queryByRole("button", { name: "Back" })).toBeNull();
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(document.activeElement).toBe(title("T1")));
+  } finally { narrow.restore(); }
+});
+
+test("the phone's sheet offers Back after following to another task", () => {
+  const narrow = narrowScreen(true);
+  try {
+    useViewStore.getState().openTask("T11", { reader: true });
+    mount();
+    fireEvent.click(within(within(reader()).getByRole("navigation")).getByRole("button", { name: /Task one$/ }));
+    expect(useViewStore.getState().selected).toBe("T1");
+    expect(within(reader()).getByRole("button", { name: "Back" })).toBeTruthy();
   } finally { narrow.restore(); }
 });
 

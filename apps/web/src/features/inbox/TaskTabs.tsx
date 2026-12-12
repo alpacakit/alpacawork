@@ -74,42 +74,63 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
           break;
         }
       }
-      const path = shown.kind === "file" ? shown.path : undefined;
-      const closeLabel = t("inbox.tabs.close", { name });
       return (
-        <div
+        <ItemTab
           key={shown.id}
-          data-inbox-tab={shown.kind}
-          data-active={isActive || undefined}
-          className="relative flex min-w-0 items-center"
-        >
-          <IconTip label={path ?? name}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => activateInboxTab(task.id, shown)}
-              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
-            >
-              <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />
-              <span className="min-w-0 truncate">{name}</span>
-            </button>
-          </IconTip>
-          <IconTip label={closeLabel}>
-            <button
-              type="button"
-              data-inbox-tab-close
-              aria-label={closeLabel}
-              onClick={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
-              className="flex flex-none cursor-pointer items-center justify-center"
-            >
-              <Icon name="close" className="size-(--inbox-sp-3)" />
-            </button>
-          </IconTip>
-        </div>
+          kind={shown.kind}
+          icon={icon}
+          tone={tone}
+          name={name}
+          tip={shown.kind === "file" ? shown.path : name}
+          active={isActive}
+          onPick={() => activateInboxTab(task.id, shown)}
+          onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
+        />
       );
     })}
   </>;
+}
+
+/** One opened item's tab: its face shows the item, its × closes it. */
+export function ItemTab({ kind, icon, tone = "text-muted", name, tip = name, active, onPick, onClose }: {
+  kind: string;
+  icon: IconName;
+  tone?: string;
+  name: string;
+  tip?: string;
+  active: boolean;
+  onPick?: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation("ui");
+  const closeLabel = t("inbox.tabs.close", { name });
+  return (
+    <div data-inbox-tab={kind} data-active={active || undefined} className="relative flex min-w-0 items-center">
+      <IconTip label={tip}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={active}
+          onClick={onPick}
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
+        >
+          <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />
+          <span className="min-w-0 truncate">{name}</span>
+        </button>
+      </IconTip>
+      <IconTip label={closeLabel}>
+        <button
+          type="button"
+          data-inbox-tab-close
+          aria-label={closeLabel}
+          onClick={onClose}
+          className="flex flex-none cursor-pointer items-center justify-center"
+        >
+          <Icon name="close" className="size-(--inbox-sp-3)" />
+        </button>
+      </IconTip>
+    </div>
+  );
 }
 
 export function OpenTaskTabBody({

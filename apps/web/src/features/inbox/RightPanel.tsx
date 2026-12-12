@@ -249,7 +249,7 @@ export function useWidgets({ task, detail, index, lists, deliverables }: OpenTas
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
-  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist, lastCheck };
+  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist };
 }
 
 /**
@@ -492,20 +492,15 @@ export function stripButtonLabel(card: Pick<Widget, "key" | "brief" | "progress"
   const title = cardLabel(card.key, t);
   const children = childrenWords(card, t);
   if (children) return `${title} ${children}`;
-  if (!card.brief) return title;
-  return `${title} ${stripFigure(card, t)}`;
-}
-
-function stripFigure(card: Pick<Widget, "key" | "brief">, t: Words) {
   const { brief } = card;
-  if (!brief) return "";
+  if (!brief) return title;
   if (card.key === "checklist") {
     const ok = t("inbox.right.ok", { n: brief.value });
     return brief.ng
-      ? `${ok} · ${t("inbox.right.ng", { n: brief.ng })}`
-      : ok;
+      ? `${title} ${ok} · ${t("inbox.right.ng", { n: brief.ng })}`
+      : `${title} ${ok}`;
   }
-  return brief.value;
+  return `${title} ${brief.value}`;
 }
 
 function RightStrip({
@@ -1123,7 +1118,7 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
 }
 
 /** Work time and tokens at a glance; the whole card opens the full stats in the middle. */
-export function StatsCard({
+function StatsCard({
   taskId,
   active,
   showChevron,

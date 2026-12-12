@@ -56,8 +56,12 @@ export const ReaderHeader = memo(function ReaderHeader({ task, mode, onFollow, w
   // A walk through the waiting questions goes on by itself: going back to the question before is not this Back.
   // Over the analysis face, Back goes back to it (and its list) from any pane.
   const overAnalysis = useViewStore(state => state.analysis !== null);
-  // The phone sheet keeps its own tab bar and close button, so a header Back button is redundant and shifts the task ID.
-  const back = mode !== "sheet" && (!!behind && behind !== "list" && !(walking && behind.task !== task.id) || pane !== "task" || overAnalysis);
+  // A step inside this task (another tab, a file) is led back by the tab row on a phone's sheet, so Back stands there
+  // only for a step from another task or from analysis.
+  const stepped = !!behind && behind !== "list";
+  const fromOther = stepped && behind.task !== task.id && !walking;
+  const within = stepped && behind.task === task.id || pane !== "task";
+  const back = fromOther || overAnalysis || mode !== "sheet" && within;
   return (
     // On a phone's sheet the header moves the sheet as its grip does.
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader ${ruled ? "border-rule" : "border-transparent"}`}>

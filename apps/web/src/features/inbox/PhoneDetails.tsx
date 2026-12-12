@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
@@ -9,20 +9,18 @@ import { useScrollMore } from "@/lib/scroll-more";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import { TurnWordsScope } from "../reader/turns/task-facts";
-import { OpenItemTabs, OpenTaskTabBody } from "./TaskTabs";
+import { ItemTab, OpenItemTabs, OpenTaskTabBody } from "./TaskTabs";
 import { stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
-
-type Page = Exclude<ReaderPane, "task">;
 
 export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   task: Task; pane: ReaderPane; open: boolean; activeTab: InboxTab | null; onChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
-  const names = { files: reader("entries.files"), stats: t("inbox.widgets.card.stats"), about: reader("entries.context") };
+  const filesName = reader("entries.files");
   const data = { ...useSideTaskData(), task };
   const { widgets, checklist, loading } = useWidgets(data);
   const tabs = useTaskTabs(task.id);
@@ -91,11 +89,6 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       : stripButtonLabel(card, t),
   ).join(" · ");
 
-  const pageLink = (page: Page, icon: IconName) =>
-    <button type="button" data-phone-link data-reader-entry={page} onClick={() => useViewStore.getState().setReaderPane(page)}>
-      <Icon name={icon} /><span>{names[page]}</span><Icon name="right" />
-    </button>;
-
   const renderSummaryItem = (entry: (typeof summaryItems)[number]) => {
     const { card, brief } = entry;
     switch (card.key) {
@@ -153,26 +146,8 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
               <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
                 <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
                 {pane === "files" && (
-                  <div data-inbox-tab="files" data-active="" className="relative flex min-w-0 items-center">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={true}
-                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
-                    >
-                      <Icon name="folder" className="size-(--inbox-list-icon) text-muted" />
-                      <span className="min-w-0 truncate">{names.files}</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-inbox-tab-close
-                      aria-label={t("inbox.tabs.close", { name: names.files })}
-                      onClick={() => useViewStore.getState().setReaderPane("task")}
-                      className="flex flex-none cursor-pointer items-center justify-center"
-                    >
-                      <Icon name="close" className="size-(--inbox-sp-3)" />
-                    </button>
-                  </div>
+                  <ItemTab kind="files" icon="folder" name={filesName} active
+                    onClose={() => useViewStore.getState().setReaderPane("task")} />
                 )}
               </div>
             </div>
@@ -214,7 +189,11 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
         ) : (
           <>
             <Widgets {...data} widgets={widgets} checklist={checklist} arrived={() => false} phone />
-            {!files && !!data.detail?.files.length && pageLink("files", "folder")}
+            {!files && !!data.detail?.files.length && (
+              <button type="button" data-phone-link data-reader-entry="files" onClick={() => useViewStore.getState().setReaderPane("files")}>
+                <Icon name="folder" /><span>{filesName}</span><Icon name="right" />
+              </button>
+            )}
           </>
         )}
       </div>
