@@ -151,7 +151,7 @@ test('managed service requires the same custom-config record despite another HOM
   evidence({ kind: 'missing-record-real-cli', status: cli.status, signal: cli.signal, stdout: cli.stdout, stderr: cli.stderr }); assert.equal(cli.status, 1, cli.stderr); assert(!existsSync(join(h.workspace, '.alpacawork/connection.json')));
   writeFileSync(h.store.path, saved, { mode: 0o600 }); const value = JSON.parse(saved.toString()); value.releases = h.root; writeFileSync(h.store.path, JSON.stringify(value), { mode: 0o600 }); assert.throws(() => managedInstallation(env), /missing or differs/);
   writeFileSync(h.store.path, saved, { mode: 0o600 }); assert.throws(() => managedInstallation({ ...env, HOME: h.root }), /missing or differs/);
-  value.releases = h.releases; value.uid = process.getuid!() + 1; writeFileSync(h.store.path, JSON.stringify(value), { mode: 0o600 }); assert.throws(() => managedInstallation(env), (error: { reason?: { cause?: { kind?: string } } }) => {
+  value.releases = h.releases; value.owner = 'another-owner'; writeFileSync(h.store.path, JSON.stringify(value), { mode: 0o600 }); assert.throws(() => managedInstallation(env), (error: { reason?: { cause?: { kind?: string } } }) => {
     assert.equal(error.reason?.cause?.kind, 'installation_user_mismatch'); return true;
   }); writeFileSync(h.store.path, saved, { mode: 0o600 });
 });
@@ -261,10 +261,18 @@ test(`initial ${phase} resume preserves a foreign ${link}`, { skip: process.plat
   try { await assert.rejects(switchTo(h.place, h.target), /durable phase interrupt/); }
   finally { fs.renameSync = rename; syncBuiltinESMExports(); }
   assert(interrupted); const journal = readFileSync(join(h.releases, 'switch.json')), before = hash(join(h.workspace, '.alpacawork/alpacawork.sqlite'));
-  const foreign = join(h.releases, 'foreign'); mkdirSync(foreign); symlinkSync(foreign, join(h.releases, link));
-  await assert.rejects(switchTo(h.place, h.target), /links disagree/);
-  assert.equal(linkTarget(h.releases, link), foreign); assert.deepEqual(readFileSync(join(h.releases, 'switch.json')), journal);
-  assert.equal(hash(join(h.workspace, '.alpacawork/alpacawork.sqlite')), before);
+  const foreign = join(h.releases, 'foreign'), path = join(h.releases, link);
+  mkdirSync(foreign);
+  // Managed links hold a bare name. A hand-made absolute link fails validation before journal comparison.
+  for (const [target, refusal] of [['foreign', /links disagree/], [foreign, /Invalid release name/]] as const) {
+    symlinkSync(target, path);
+    await assert.rejects(switchTo(h.place, h.target), refusal);
+    assert.equal(readlinkSync(path), target);
+    assert.equal(linkTarget(h.releases, link === 'current' ? 'previous' : 'current'), null);
+    assert.deepEqual(readFileSync(join(h.releases, 'switch.json')), journal);
+    assert.equal(hash(join(h.workspace, '.alpacawork/alpacawork.sqlite')), before);
+    rmSync(path);
+  }
 });
 test('initial current rename before journal save resumes the same selected generation', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, async t => {
   const h = await fixture(t), rename = fs.renameSync; let interrupted = false;
