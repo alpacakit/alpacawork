@@ -1,7 +1,7 @@
 /** The conversation's height dragged by hand next to the task sheet's, the same finger path on both,
  * on the isolated e2e serve. A phone (390, touch): the conversation sheet's grip and the task sheet's grip, each pulled
  * down, up and down again slowly, flicked up, and pulled down to rest. A computer (1440, mouse): the conversation's far
- * edge pulled the same way, and its left side across, with the reader closed and docked open (a computer's reader has no height to drag).
+ * edge pulled the same way, and its left side across, with the reader closed and open (a computer's reader has no height to drag).
  * node --import ./e2e/guard-loader.mjs e2e/perf/height-drag-motion.ts <output.json> [--throttle 4] [--rounds 2] [--film] [--widths 390,1440] [--turns 12]
  * The conversation is 12 answered turns (--turns); the task T111 has as much text. The instrument is motion-probe.ts; each
  * run also records the drawn height and the page's foot room (--coordinator-dock) before and after, so a run whose hand
@@ -165,15 +165,13 @@ try {
           await page.locator('li[data-row]').first().waitFor();
           await page.waitForTimeout(600);
         } else {
-          const panel = '[data-coordinator-panel]', far = '[data-frame-edge="far"]';
+          const panel = '[data-coordinator-panel]', far = '[data-inbox-chat-edge]';
           // Each drag starts from the first height (a double press on the far edge gives it back).
           const first = async () => { await page.locator(far).first().dblclick(); await page.waitForTimeout(600); };
           await openConversation(); await first();
           await run(`chat-height-drag-${round}`, 500, panel, async () => mouse(page, await center(page, far), PATH));
-          // The left side pulled out and back the same way (its width).
-          await run(`chat-width-drag-${round}`, 500, panel, async () => mouse(page, await center(page, '[data-frame-edge="left"]'), PATH.map(d => -d), 150, true));
           await page.goto(`${runtime.origin}/?agent=1&task=T111`);
-          await page.locator('[data-window-width]').first().waitFor();
+          await page.locator('[data-reader-mode=embedded]').first().waitFor();
           await openConversation(); await first();
           await run(`chat-height-drag-reader-${round}`, 500, panel, async () => mouse(page, await center(page, far), PATH));
           await fold();

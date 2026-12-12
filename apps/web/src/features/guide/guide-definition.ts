@@ -36,7 +36,6 @@ export const PARTS = {
   /** The open questions in the detail, in their box: each one's number, what it asks and its choices. */
   asked: "[data-waiting-report-actions]",
   /** The detail while it lies over the page (over the list, or taking the whole screen), not beside the list. */
-  detailOver: 'aside[data-reader-mode]:not([data-reader-mode="docked"])',
   /** Done, which accepts a report, once it can be pressed. */
   finish: "[data-task-done]:not(:disabled)",
   /** Change state in the detail, where a Task (and the AI on it) is stopped. */
@@ -222,7 +221,7 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.stop", { stop: t("forms:reportForm.stopTitle") }) },
   { id: "question", phase: "task", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
-  { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detailOver", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
+  { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
   { id: "send-answer", phase: "task", turn: true, part: "send", clear: ["input", "detail"], side: "top", align: "end",
     repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead, completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",

@@ -42,13 +42,6 @@
            during fetches): a read that ends while they come in is hardly seen, and what it read is drawn at once
            (Loadable holds nothing). What a panel reads for the first time is one wait with one placeholder; once data
            arrives it renders immediately without an extra competing fade.
-   Panel   the reader and the diff beside it. The reader comes in from its side, shift-far over base, ease-out, solid by
-           halfway, moving only transform and opacity (lib/motion.ts appear); the diff rises into place as the conversation does (arise: shift-far and
-           a little smaller), over slow, starting fast/2 after the reader starts to move, so the reader leads into the
-           room it leaves. Going, a still copy goes the way it came over base: the reader out to its side, ease-in;
-           the diff sinks (lib/motion.ts leave). Making room, a panel moves to its other place over slow, ease-move,
-           by transform alone and laid out once (lib/motion.ts moveAcross): the reader moves left as the diff opens
-           beside it and back as it closes. The list under them stays seen while the reader moves over it (data-panel-moving).
    Closing is not animated: what the person dismissed goes at once (but a grown surface folds back into its button,
            a surface that rose sinks, and a panel goes back the way it came).
    Switching tasks or tabs in an already-open reader updates the live reader directly without cloning the previous DOM
@@ -83,7 +76,6 @@
      out a theme curve no class names. */
   --ease-stamp: cubic-bezier(0.3, 1.35, 0.5, 1);
   --ease-fling: cubic-bezier(0.3, 0.3, 0.8, 0.6);
-  /* A panel's move across the screen (lib/motion.ts moveAcross): also only script reads it. */
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.2, 0, 0, 1);
@@ -133,10 +125,6 @@
   /* Backwards only: once grown, a bar is no longer animated, and the browser stops keeping each as a layer of its own. */
   --animate-bar: motion-bar var(--motion-slow) var(--ease-out) backwards;
   @keyframes motion-bar { from { scale: 1 0; } }
-  /* The analysis's window: comes in from the side it stands on, as the reader does. Backwards only: still moved once
-     in, it would hold its edge, fixed outside it (docked-window.tsx), as its own child and clip it away. */
-  --animate-side: motion-side var(--motion-slow) var(--ease-out) backwards;
-  @keyframes motion-side { from { opacity: 0; translate: var(--motion-shift-far) 0; } }
   /* The time left before a share card's post opens: a bar running down to nothing at an even pace (its length is set
      where it is used). */
   --animate-lead: motion-lead linear forwards;

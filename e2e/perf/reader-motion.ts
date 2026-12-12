@@ -14,7 +14,6 @@ const { values: args, positionals } = parseArgs({ allowPositionals: true, option
   slow: { type: 'string' }, counts: { type: 'boolean' },
   extra: { type: 'boolean' }, stall: { type: 'boolean' },
   reports: { type: 'boolean' },
-  overlay: { type: 'boolean' },
 } });
 const output = resolve(positionals[0] ?? '/tmp/reader-motion.json');
 mkdirSync(dirname(output), { recursive: true });
@@ -92,17 +91,6 @@ try {
       const opened = async () => await reader.count() === 1;
       const disclosure = () => reader.getByRole('button', { name: 'Reader measurement 11', exact: false }).first();
       for (let round = 0; round < Number(args.rounds); round++) {
-        if (args.overlay) {
-          if (width < 700) throw Error('Overlay entry is the desktop case; use --widths 1440');
-          await show();
-          if (await reader.getAttribute('data-reader-mode') !== 'overlay') {
-            await click('[data-reader-grow]'); await page.waitForTimeout(400);
-          }
-          await close(); await page.waitForTimeout(500);
-          await run(`overlay-press-open-${round}`, () => click('[data-read="T113"]'), async () => await reader.getAttribute('data-reader-mode') === 'overlay');
-          await run(`overlay-press-close-${round}`, close, async () => !await reader.count());
-          continue;
-        }
         if (args.reports) {
           await show();
           if (await disclosure().getAttribute('aria-expanded') === 'true') {
@@ -145,10 +133,6 @@ try {
         await run(`reader-open-${round}`, () => click('[data-read="T113"]'), opened);
         await run(`reader-close-${round}`, close, async () => !await reader.count());
         await show();
-        if (width > 700) {
-          await run(`overlay-open-${round}`, () => click('[data-reader-grow]'), async () => await reader.getAttribute('data-reader-mode') === 'overlay');
-          await run(`overlay-close-${round}`, () => click('[data-reader-grow]'), async () => await reader.getAttribute('data-reader-mode') === 'docked');
-        }
         if (await disclosure().getAttribute('aria-expanded') === 'true') { await disclosure().evaluate((el: HTMLElement) => el.click()); await page.waitForTimeout(350); }
         await disclosure().evaluate(el => el.scrollIntoView({ block: 'center' }));
         await page.waitForTimeout(500);

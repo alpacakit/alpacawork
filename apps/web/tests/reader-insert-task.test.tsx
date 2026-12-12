@@ -16,7 +16,7 @@ for (const writable of [true, false]) test(`the head's insert mark is ${writable
   const data = screenData(tree({ writable, tasks: [dto({ id: "T11", path: "tasks/T11", title: "Build the column" })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T11", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   const insert = within(document.querySelector<HTMLElement>(".reader-header")!).getByRole("button", { name: i18n.t("reader:readerHeader.insert", { id: "T11" }) });
   expect((insert as HTMLButtonElement).disabled).toBe(!writable);
 });
@@ -25,7 +25,7 @@ for (const writable of [true, false]) test(`the automation window's insert mark 
   const data = screenData(tree({ writable, tasks: [] }));
   seedAutomations(data, listOf([automation({ id: "A1", name: "Daily digest" })]));
   useViewStore.setState(useViewStore.getInitialState());
-  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="docked" canDock /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" /></TestWorkspace>);
   const insert = within(document.querySelector<HTMLElement>("[data-automation-id]")!).getByRole("button", { name: i18n.t("reader:readerHeader.insert", { id: "A1" }) });
   expect((insert as HTMLButtonElement).disabled).toBe(!writable);
 });

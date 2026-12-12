@@ -2,11 +2,9 @@ import { startTime } from '@/features/telemetry/count';
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { viewerTarget } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
-import { fitReaderWidth, readerWidth } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisValues, type AnalysisPlace } from "@/features/analysis/place";
@@ -132,8 +130,6 @@ type ViewState = {
   toggleSearch: () => void;
   /** Full/partial mode is projected from the URL; the partial width belongs to the device cell. */
   readerFull: boolean;
-  setReaderFull: (full: boolean) => void;
-  setReaderWidth: (width: number | "full" | null) => void;
   setQuery: (query: string, options?: { leaveFace?: boolean }) => void;
   clearSearch: () => void;
   select: (id: string) => void;
@@ -230,9 +226,6 @@ export const shownInReader = ({ reader, selected }: Pick<ViewState, "reader" | "
 /** What the reader shows: its task, or the address it waits for. */
 export const readerShows = (state: Pick<ViewState, "reader" | "selected">) => shownInReader(state) ?? awaitedTask(state);
 
-/** Only files and diffs reserve space beside the desktop reader. */
-export const fileViewerOpen = ({ view }: Pick<ViewState, "view">) =>
-  view !== null && viewerTarget(view)?.kind === "file";
 
 /** A search edit made before the first URL navigation takes precedence over that URL (`queryEditedBeforeNavigation`). */
 const queryEdit = (state: Pick<ViewState, "navigationReady" | "queryEditedBeforeNavigation">) =>
@@ -296,14 +289,6 @@ export const useViewStore = create<ViewState>((set, get) => ({
     ? { searchOpen: false, query: "", ...queryEdit(state) }
     : { searchOpen: true })),
   readerFull: false,
-  setReaderFull: intent((readerFull) => set({ readerFull })),
-  setReaderWidth: (requested) => {
-    if (requested !== "full") {
-      if (requested === null) readerWidth.remove();
-      else if (Number.isFinite(requested)) readerWidth.set(Math.round(fitReaderWidth(requested, innerWidth)));
-    }
-    get().setReaderFull(requested === "full");
-  },
   // On analysis (or when explicitly searching tasks), a non-empty query moves to the task list; on automations it filters the current view.
   setQuery: intent((query, options) => set((state) => ({
     ...query && (state.analysis || options?.leaveFace && state.automations)

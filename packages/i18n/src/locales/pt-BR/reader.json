@@ -293,8 +293,6 @@
     "back": "Voltar",
     "close": "Fechar detalhes",
     "closeShort": "Fechar",
-    "dock": "Restaurar a largura dos detalhes",
-    "full": "Mostrar detalhes em tela cheia",
     "insert": "Adicionar {{id}} ao campo de mensagem",
     "inserted": "{{id}} foi para o campo de mensagem",
     "next": "Próxima tarefa",

@@ -153,11 +153,10 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   expect(url().get('task')).toBe('T112');
-  // On a computer, side by side, a new document stands on its new side with its old one filled; the diff runs to
-  // the screen's foot right of the reader, which has moved to the screen's left, and the coordinator stays left of it.
+  // The diff opens inside the reader, with enough room for split prose.
   await page.setViewportSize({ width: 1600, height: 1000 });
   await summary.locator('[data-diff-open]').first().click();
-  await expect(viewer).toHaveAttribute('data-viewer-place', 'page');
+  await expect(viewer).toHaveAttribute('data-viewer', 'diff');
   await settleMotion(page);
   // Unchosen, it is side by side by its frame's width, one answer for the whole diff: its documents read by their
   // lines stay side by side as they were read by their words (this frame is wide enough for documents, not for code).
@@ -172,8 +171,8 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await expect(viewer.locator('[data-side-rows]').first()).toBeVisible();
   await viewer.getByRole('button', { name: '整形' }).click();
   const [readerBox, viewerBox] = [await reader.boundingBox(), await viewer.boundingBox()];
-  expect(readerBox!.x).toBeLessThan(viewerBox!.x);
-  expect(readerBox!.x + readerBox!.width).toBeLessThanOrEqual(viewerBox!.x);
+  expect(viewerBox!.x).toBeGreaterThanOrEqual(readerBox!.x);
+  expect(viewerBox!.x + viewerBox!.width).toBeLessThanOrEqual(readerBox!.x + readerBox!.width);
   // A heading pressed opens or closes its page where it stands: what is read is not scrolled to it.
   const setupHead = viewer.locator('[data-page="catalog/plants/guide.md"] [data-page-toggle]');
   const where = () => Promise.all([viewer.locator('[data-viewer-scroll]').evaluate(frame => frame.scrollTop),
@@ -190,10 +189,8 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await expect(setup.locator(':scope > *').nth(1)).toContainText('架空の図鑑の読み方');
   const rect = async (selector: string) => page.locator(selector).first().evaluate(element => { const b = element.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
   expect((await rect('[data-diff-viewer]')).bottom).toBe((await rect('aside[data-reader-mode]:visible')).bottom);
-  // What stands over the foot (the coordinator's input, the task's actions over it) stands left of the diff, over the reader.
   const coordinator = await page.evaluate(() => Math.max(...[...document.querySelectorAll('[data-coordinator-card] [data-composer-frame], [data-coordinator-fold-row] > *')]
     .map(element => element.getBoundingClientRect()).filter(box => box.height > 0).map(box => box.right)));
-  expect(coordinator).toBeGreaterThan(readerBox!.x);
   expect(coordinator).toBeLessThanOrEqual(viewerBox!.x);
   // One above the other, a document stands in the middle of its page at the reader's column, and a table wider than the
   // column reaches on to the page's right edge from the words' left.

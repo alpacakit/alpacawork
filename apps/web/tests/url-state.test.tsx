@@ -94,9 +94,6 @@ test("the embedded reader ignores URL width and preserves the device split width
   expect(new URL(location.href).searchParams.get("agent")).toBe("1");
   expect(new URL(location.href).searchParams.get("event")).toBe("log:test");
   expect(readerWidth.get()).toBe(976);
-  act(() => useViewStore.getState().setReaderFull(true));
-  act(() => useViewStore.getState().setReaderFull(false));
-  expect(readerWidth.get()).toBe(976);
 });
 
 test("an unknown rule tab is repaired in place", () => {
@@ -242,19 +239,4 @@ test("an image inside the Task files/ folder keeps its actual relative name", ()
   render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   expect(useViewStore.getState().image).toBe("files/pic.png");
   expect(useViewStore.getState().filePath).toEqual({ taskId: "T1", path: "files/" });
-});
-
-test("reader width saves its displayed limits and reset clears the preference", () => {
-  mount();
-  for (const [viewport, requested, expected] of [[1440, -100, 420], [1440, 5000, 1284], [2560, 5000, 2292], [1024, 5000, 868], [900, 5000, 744], [701, 5000, 545]] as const) {
-    vi.stubGlobal("innerWidth", viewport);
-    act(() => useViewStore.getState().setReaderWidth(requested));
-    expect(readerWidth.get()).toBe(expected);
-    expect(new URL(location.href).searchParams.get("width")).toBeNull();
-    expect(localStorage.getItem("alpacawork.screen.width")).toBe(String(expected));
-  }
-  act(() => useViewStore.getState().setReaderWidth(null));
-  expect(readerWidth.get()).toBeNull();
-  expect(new URL(location.href).searchParams.get("width")).toBeNull();
-  expect(localStorage.getItem("alpacawork.screen.width")).toBeNull();
 });

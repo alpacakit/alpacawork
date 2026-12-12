@@ -74,7 +74,7 @@ const event = () => new URL(location.href).searchParams.get("event");
 
 async function openAt(url: string, data = feed()) {
   history.replaceState(null, "", url);
-  const view = render(<TestWorkspace data={data}><UrlSync /><Reader mode="docked" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><UrlSync /><Reader mode="embedded" /></TestWorkspace>);
   await act(async () => { await Promise.resolve(); });
   act(() => vi.advanceTimersByTime(250));
   return view;

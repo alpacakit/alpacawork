@@ -122,7 +122,7 @@ test("the reader shows the ball's reason and the actions available for that turn
     const data = screenData(tree({ tasks: [taskFixture({ state: "doing", userRequested: true, ball })],
       home: homeFixture([{ taskId: "T1", section: "review" }]) }));
     useViewStore.getState().openTask("T1", { reader: true });
-    render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
     const reason = document.querySelector<HTMLElement>("[data-head-title] [data-turn-reason]")!;
     const buttons = [...reason.querySelectorAll("[data-turn-action]")].map((button) => button.textContent);
     expect(buttons).toEqual(moves);
@@ -133,7 +133,7 @@ test("the reader shows the ball's reason and the actions available for that turn
   const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", userRequested: true, ball: userBall("review", "L2", at, { aboutRunId: "R1" }) })],
     home: homeFixture([{ taskId: "T1", section: "review" }]) }));
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelector("[data-turn-reason]")).toBeNull();
 });
 

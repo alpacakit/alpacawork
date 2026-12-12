@@ -208,7 +208,7 @@ test("a ✔ the coordinator did not carry out (refused for an older version) bri
     home: homeFixture([{ taskId: "T1", section: "review" }, { taskId: "T2", section: "review" }]) });
   const data = screenData(value);
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  const { reports, finish } = withInput(data, <Reader mode="docked" />, true);
+  const { reports, finish } = withInput(data, <Reader mode="embedded" />, true);
   fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
   // Serve holds it: its card leaves, and the reader is on the next question.
   await waitFor(() => expect(useViewStore.getState().selected).toBe("T2"));
@@ -398,7 +398,7 @@ test.each(["offline", "read-only"])("%s blocks sending and the inline frame refu
   useConnection.setState({ offline: reason === "offline" });
   const task = data.tasks[0]!;
   useViewStore.getState().openReader(task.id);
-  const { view, fetcher } = withInput(data, <Reader mode="docked" />);
+  const { view, fetcher } = withInput(data, <Reader mode="embedded" />);
   // The reader's direct ✔ shares the workspace's write availability.
   const names = ["Mark this task done"];
   const buttons = screen.getAllByRole("button").filter((button) => names.includes(button.textContent?.trim() ?? "") || names.includes(button.getAttribute("aria-label") ?? ""));
@@ -506,7 +506,7 @@ test('Done needs a displayed row and is absent for ended tasks even with a stale
 test('a submitted reader turn disables its state form while another Task remains actionable', async()=>{
  const data=screenData(tree({tasks:[awaiting('T1'),awaiting('T2')],home:homeFixture([{taskId:'T1',section:'review'},{taskId:'T2',section:'review'}])}));
  act(()=>useViewStore.getState().openTask('T1',{reader:true}));
- const {reports}=withInput(data,<Reader mode="docked"/>);
+ const {reports}=withInput(data,<Reader mode="embedded"/>);
  fireEvent.click(screen.getByRole('button',{name:'Mark this task done'}));
  await waitFor(()=>expect(useViewStore.getState().selected).toBe('T2'));
  await waitFor(()=>expect(reports).toHaveLength(1));

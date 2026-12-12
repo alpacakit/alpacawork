@@ -2,7 +2,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { RegionSkeleton } from "../src/components/ui/skeleton";
-import { appear, stillCopy } from "../src/lib/motion";
+import { stillCopy } from "../src/lib/motion";
 import { Reader } from "../src/features/reader/Reader";
 import { queryClient } from "../src/data/query-client";
 import { indexKey } from "../src/data/resources";
@@ -30,34 +30,6 @@ test("RegionSkeleton applies animate-placeholder once on its container rather th
   expect(root!.hasAttribute("data-placeholder-at")).toBe(true);
   expect(root!.style.getPropertyValue("--placeholder-at")).toMatch(/^-?\d+ms$/);
   expect(root!.querySelectorAll(".animate-placeholder")).toHaveLength(0);
-});
-
-test("appear animates only transform and opacity over --motion-base, and opacity alone under reduced motion", () => {
-  document.documentElement.style.setProperty("--motion-base", "200ms");
-  document.documentElement.style.setProperty("--motion-shift-far", "16px");
-  const run = (reduced: boolean) => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
-    const panel = document.createElement("aside");
-    document.body.append(panel);
-    const animate = vi.fn();
-    panel.animate = animate as unknown as typeof panel.animate;
-    appear(panel, "right");
-    return animate.mock.calls[0] as [Keyframe[], KeyframeAnimationOptions];
-  };
-
-  const [normalFrames, normalOptions] = run(false);
-  expect(normalOptions.duration).toBe(200);
-  for (const frame of normalFrames) {
-    for (const key of Object.keys(frame)) expect(["opacity", "transform", "offset"]).toContain(key);
-  }
-  expect(normalFrames[0]!.transform).toBe("translate3d(16px, 0, 0)");
-  expect(normalFrames.at(-1)!.transform).toBe("none");
-
-  const [reducedFrames] = run(true);
-  for (const frame of reducedFrames) {
-    expect(frame.transform).toBeUndefined();
-    expect(frame.opacity).toBeDefined();
-  }
 });
 
 test("stillCopy preserves scroll through display:contents, skips hidden subtrees, and strips non-styled ids/data-*", () => {
@@ -110,7 +82,7 @@ test("switching tasks in an open Reader does not create a data-still-copy overla
   queryClient.setQueryData(indexKey, indexOf(value));
 
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelectorAll("[data-still-copy]")).toHaveLength(0);
 
   act(() => useViewStore.getState().openTask("T2", { reader: true, pane: "task" }));

@@ -32,7 +32,7 @@ test("a search row keeps the condition and opens its detail beside the list", ()
 test("an ancestor opens through Reader.follow and the path ends in the current task ID", () => {
   pointerCanHover();
   useViewStore.getState().openTask(child.id, { reader: true });
-  render(<TestWorkspace data={data()}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data()}><Reader mode="embedded" /></TestWorkspace>);
   const path = screen.getByRole("navigation", { name: /task path|Task path/i });
   expect(path.querySelector("[data-reader-task-id]")?.textContent).toBe("T12");
   fireEvent.click(within(path).getByRole("button", { name: /Parent$/ }));
@@ -43,7 +43,7 @@ test("an ancestor opens through Reader.follow and the path ends in the current t
 
 test("where the pointer cannot hover, an ancestor's press follows it without its card", () => {
   useViewStore.getState().openTask(child.id, { reader: true });
-  render(<TestWorkspace data={data()}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data()}><Reader mode="embedded" /></TestWorkspace>);
   const path = screen.getByRole("navigation", { name: /task path|Task path/i });
   fireEvent.click(within(path).getByRole("button", { name: /Parent$/ }));
   expect(useViewStore.getState()).toMatchObject({ selected: parent.id, reader: { open: true } });

@@ -24,7 +24,7 @@ const open = (profiles = tree().profiles) => {
   const data = screenData(tree({ tasks: [dto({ title: "Title" })], profiles }));
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
   // The conversation's row over the input, where the reader draws its task actions.
-  return render(<TestWorkspace data={data}><TaskActionSlot /><Reader mode="docked" /></TestWorkspace>);
+  return render(<TestWorkspace data={data}><TaskActionSlot /><Reader mode="embedded" /></TestWorkspace>);
 };
 
 test("History keeps its reading surface on an unplaced task; person and placement tabs are absent", async () => {
@@ -46,7 +46,7 @@ test("History and Context with shipped fields open without fetching definitions 
     vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).includes("/api/commands/field/list")
       ? readFields() : fetchElsewhere(url, init));
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="docked" /></TestWorkspace>);
+    render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
 
     await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
     expect(readFields).not.toHaveBeenCalled();

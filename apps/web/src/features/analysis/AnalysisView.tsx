@@ -31,8 +31,8 @@ function zoneName(zone: string) {
  * the look (tasks, or the AI's use) and the span of days at the top, then the look. Every number opens the tasks
  * behind it in a window beside the page, or over it where there is no room (`AnalysisLayers`).
  */
-export function AnalysisView({ place, mode, canDock, windowHost, windowOverlay }: {
-  place: AnalysisPlace; mode: ReaderMode; canDock: boolean; windowHost?: Element | null; windowOverlay?: boolean;
+export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
+  place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean;
 }) {
   const { t } = useTranslation("analysis");
   useAnalysisFreshness();
@@ -107,7 +107,7 @@ export function AnalysisView({ place, mode, canDock, windowHost, windowOverlay }
             series={series} />}</>}
     </ReadPart>
     </div></ListScroll>
-    <AnalysisLayers place={place} project={project} days={days} mode={mode} canDock={canDock} windowHost={windowHost} windowOverlay={windowOverlay} />
+    <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
     <PointerTip root={root} />
   </>;
 }

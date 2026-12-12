@@ -60,7 +60,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
 }
 
 const PhoneReader = memo(function PhoneReader() {
-  return <Reader mode="sheet" canDock={false} />;
+  return <Reader mode="sheet" />;
 });
 
 const PhoneFace = memo(function PhoneFace() {
@@ -74,7 +74,7 @@ const PhoneFace = memo(function PhoneFace() {
   if (automations) return <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
     <BarRoom /><AutomationsFace place={automations} />
   </div>;
-  if (analysis) return <AnalysisView place={analysis} mode="sheet" canDock={false} />;
+  if (analysis) return <AnalysisView place={analysis} mode="sheet" />;
   if (place === "search") return <ListScroll><SearchResults /></ListScroll>;
   if (place === "no-projects" || place === "welcome") return <ListScroll><ListPlaceholder place={place} /></ListScroll>;
   return <PhoneTaskList />;

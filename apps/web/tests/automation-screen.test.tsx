@@ -56,7 +56,7 @@ const unread = { state: "fix" as const, findings: [{ level: "must" as const, fil
 
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
-  render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
 
 test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
   const data = screenData();
@@ -649,7 +649,7 @@ test("a message trigger names the senders the configuration allows, not only the
     }) });
     seedAutomations(data, listOf([item]));
     useViewStore.setState({ automation: { id, pane: "about" } });
-    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
     const line = document.querySelector('[data-automation-stage="start"] p')?.textContent ?? "";
     // One named sender keeps that sender's own words; every other case must name each sender it takes.
     if (one.is === null) for (const word of one.has) expect(line, one.name).toContain(word);
@@ -671,7 +671,7 @@ test("automation list and detail window display cumulative calls, execution time
   expect(text("[data-automation-row='A2'] [data-automation-row-stats]")).toBe("—");
   unmount();
 
-  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="docked" canDock /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" /></TestWorkspace>);
   expect(text("[data-automation-stat='calls']")).toBe("12 runs");
   expect(text("[data-automation-stat='duration']")).toBe("3 min");
   expect(text("[data-automation-stat='tokens']")).toBe("125k");

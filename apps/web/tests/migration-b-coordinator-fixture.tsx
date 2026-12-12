@@ -58,6 +58,6 @@ export function transport() {
 }
 export async function mountCoordinator(reader = false) {
   await readConversationThroughOwner(conversation);
-  return render(<TestWorkspace data={screenData(value())}><>{reader && <Reader mode="docked" />}<CoordinatorCard /></></TestWorkspace>);
+  return render(<TestWorkspace data={screenData(value())}><>{reader && <Reader mode="embedded" />}<CoordinatorCard /></></TestWorkspace>);
 }
 export const openTask = (id: string) => act(() => useViewStore.getState().openTask(id, { reader: true }));

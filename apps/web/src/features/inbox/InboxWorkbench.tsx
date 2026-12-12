@@ -4,7 +4,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { canFitDock, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
+import { canFitDock, fitReaderWidth, MIN_WORKSPACE_WIDTH, readerWidth } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin, rightPin } from "./preferences";
@@ -66,13 +66,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const faceSplit = canFitDock(faceStageWidth) && !readerFull;
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
-  const maxFaceWindowWidth = Math.max(READER_MIN_WIDTH, faceStageWidth - MIN_WORKSPACE_WIDTH);
-  const faceWindowWidth = Math.round(
-    Math.min(
-      fitReaderWidth(savedReaderWidth, faceStageWidth || MIN_DOCK_VIEWPORT_WIDTH),
-      maxFaceWindowWidth,
-    ),
-  );
+  const faceWindowWidth = fitReaderWidth(savedReaderWidth, faceStageWidth);
   const faceStageStyle = useMemo<CSSProperties>(
     () => ({
       "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
@@ -149,7 +143,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                     data-inbox-face-pane
                     className={faceStageMode === "split" ? "relative flex min-h-0 min-w-0 flex-col" : "flex min-h-0 min-w-0 flex-col"}
                   >
-                    {faceStageMode === "split" && <FaceWindowEdge maxWidth={maxFaceWindowWidth} />}
+                    {faceStageMode === "split" && <FaceWindowEdge room={faceStageWidth} />}
                     {(readerOpen || automationOpen) && <InboxReader keepTabs />}
                   </div>
                 )}

@@ -61,8 +61,6 @@
      edit, a dialog or sheet, a menu, an image) comes over it, so nothing opened is drawn under it while it takes the
      presses. Esc closes in the same order (ESCAPE_LAYER, lib/escape-layer.ts). */
   --layer-bar: 16;
-  /* A diff or a file read in the list's place (UrlViewer): over the bar it hides, under the reader beside it. */
-  --layer-view: 18;
   --layer-reader: 20;
   /* The reader's column at its widest, for every pane: about 50 characters of Japanese a line at the reading size. */
   --reading-column: 48rem;

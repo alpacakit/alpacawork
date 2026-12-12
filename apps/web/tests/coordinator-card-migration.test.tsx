@@ -52,7 +52,7 @@ beforeEach(async () => {
   await readConversationThroughOwner(current, root);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); });
-const mount = () => render(<TestWorkspace data={data()}><Reader mode="docked" /><CoordinatorCard /><Toaster /></TestWorkspace>);
+const mount = () => render(<TestWorkspace data={data()}><Reader mode="embedded" /><CoordinatorCard /><Toaster /></TestWorkspace>);
 async function write() {
   fireEvent.click(document.querySelector('[data-coordinator-write]')!);
   await waitFor(() => expect(field()).toBeTruthy());

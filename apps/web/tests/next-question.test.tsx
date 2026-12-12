@@ -118,7 +118,7 @@ function serve() {
   });
   setConversationState({ conversation: { id: 'c1', turns: [], admitted: {}, cancelled: [], nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false }, open: false, expanded: false, error: null });
 }
-const contents = <><Recovery /><TaskActionSlot /><Reader mode="docked" /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /><Toaster /></>;
+const contents = <><Recovery /><TaskActionSlot /><Reader mode="embedded" /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /><Toaster /></>;
 let shownData: ReturnType<typeof screenOf>;
 function show(tasks: TaskFixture[], open: string) {
   serve();
@@ -270,7 +270,7 @@ test.each([
   shownData = screenOf([...tasks]);
   useViewStore.setState({ navigationReady: true });
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  render(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader mode="docked" /><CoordinatorCard /><Draft /><Toaster /></TestWorkspace>);
+  render(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader mode="embedded" /><CoordinatorCard /><Draft /><Toaster /></TestWorkspace>);
   const labels = () => inlines(input!.doc).flatMap(node => node.type === "taskLabel" ? [node.attrs.id] : []);
   await waitFor(() => expect(labels()).toEqual(["T1"]));
   // Words typed and taken away again: the draft is the person's, holding the label alone.

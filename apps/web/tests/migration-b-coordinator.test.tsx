@@ -92,7 +92,7 @@ for (const mode of ['aligned', 'named-completion'] as const) test(`reader select
     if (String(url) === '/api/coordinator/messages') posts.push(JSON.parse(String(init?.body)));
     return json(conversation);
   });
-  render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /><Reader mode="docked" /><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /><Reader mode="embedded" /><CoordinatorCard /></TestWorkspace>);
   const mark = document.querySelector<HTMLElement>('[data-row="T112"] [data-read="T112"]')!;
   expect(mark).toBeTruthy(); fireEvent.click(mark);
   const question = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-question="1"]'); expect(found).toBeTruthy(); return found!; });

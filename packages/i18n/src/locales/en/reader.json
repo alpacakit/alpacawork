@@ -278,8 +278,6 @@
     "back": "Back",
     "close": "Close details",
     "closeShort": "Close",
-    "dock": "Restore details width",
-    "full": "Show details full screen",
     "insert": "Add {{id}} to the input box",
     "inserted": "Added {{id}} to the input box",
     "next": "Next task",

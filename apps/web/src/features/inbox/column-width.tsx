@@ -1,8 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
-import { READER_MIN_WIDTH } from "@/state/screen-settings";
-import { useViewStore } from "@/state/view-store";
+import { fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
 import { pixels } from "./preferences";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 
@@ -105,15 +104,12 @@ export function ColumnEdge({ column }: { column: Column }) {
   );
 }
 
-/**
- * The divider of a side-by-side window on the analysis/automations stage: resizes the same `readerWidth`
- * preference main's `WindowWidthHandle` owns, clamped so the face keeps `MIN_WORKSPACE_WIDTH`.
- */
-export function FaceWindowEdge({ maxWidth }: { maxWidth: number }) {
+/** Resize the window within the space left by the face. */
+export function FaceWindowEdge({ room }: { room: number }) {
   const { t } = useTranslation("reader");
   const start = useRef(0);
   const heldRef = useRef<{ main: HTMLElement; stage: HTMLElement | null; edge: HTMLElement } | null>(null);
-  const clamp = (width: number) => Math.round(Math.max(READER_MIN_WIDTH, Math.min(maxWidth, width)));
+  const clamp = (width: number) => fitReaderWidth(width, room);
   const drawn = (edge: HTMLElement) => Math.round(columnOf(edge)?.getBoundingClientRect().width ?? 0);
   const stageOf = (edge: HTMLElement) => edge.closest<HTMLElement>("[data-inbox-face-stage]");
   useEffect(() => () => {
@@ -142,7 +138,7 @@ export function FaceWindowEdge({ maxWidth }: { maxWidth: number }) {
         if (!active.edge.isConnected) return;
         const width = drawn(active.edge);
         if (width !== start.current && width >= READER_MIN_WIDTH) {
-          useViewStore.getState().setReaderWidth(width);
+          readerWidth.set(width);
         } else if (active.stage && start.current >= READER_MIN_WIDTH) {
           active.stage.style.setProperty("--face-window-w", `${start.current}px`);
         }
@@ -153,9 +149,9 @@ export function FaceWindowEdge({ maxWidth }: { maxWidth: number }) {
       onStep={(step, edge) => {
         const from = drawn(edge);
         const next = clamp(from - step * 24);
-        if (next !== from) useViewStore.getState().setReaderWidth(next);
+        if (next !== from) readerWidth.set(next);
       }}
-      onReset={() => useViewStore.getState().setReaderWidth(null)}
+      onReset={() => readerWidth.remove()}
     />
   );
 }

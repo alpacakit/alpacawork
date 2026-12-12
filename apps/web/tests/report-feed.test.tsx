@@ -861,7 +861,7 @@ test("the working row heads the report column with the responsible person's time
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
   useDialogStore.setState({ dialog: null });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector("[data-working-row]")).not.toBeNull());
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   // The top of the column, above every report; the input's line no longer repeats it.
@@ -1284,7 +1284,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   const data = screenData(tree({ tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "b.md", size: 8, revision: "rev2", at }] })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   const header = document.querySelector<HTMLElement>(".reader-header")!;
   expect(within(header).queryByRole("button", { name: /Context|Files/ })).toBeNull();
   const content = document.querySelector<HTMLElement>("[data-reader-content]")!;
@@ -1323,7 +1323,7 @@ test("the reading column owns the title; the working row shows progress without 
   const data = screenData(tree({ tasks: [task], placements: [placement], runs: [run("R1", { state: "running", endedAt: null })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   const header = document.querySelector<HTMLElement>(".reader-header")!;
   const content = document.querySelector<HTMLElement>("[data-reader-content]")!;
   expect(within(content).getByText(task.title)).toBeTruthy();
@@ -1720,6 +1720,6 @@ test("while the next AI works, the report feed explains its takeover with the pr
       availability: { cause: "model_limit" } }),
   ] }));
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
 });

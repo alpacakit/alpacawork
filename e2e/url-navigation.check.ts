@@ -8,26 +8,10 @@ const reader = (page: Page) => page.getByRole("complementary", { name: "Full tex
 const taskParam = (page: Page) => new URL(page.url()).searchParams.get("task");
 const widthParam = (page: Page) => new URL(page.url()).searchParams.get("width");
 
-test("a full detail URL opens across the desktop and follows browser navigation", async ({ page, runtime }) => {
+test("a full detail URL keeps the desktop columns and the phone sheet", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, "?task=T111&width=full");
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "overlay");
-  expect((await reader(page).boundingBox())?.width).toBe(1440);
-  await reader(page).getByRole("button", { name: "Restore details width" }).click();
-  await expect.poll(() => widthParam(page)).toBeNull();
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "docked");
-  await reader(page).locator("[data-window-width]").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => widthParam(page)).toBeNull();
-  await reader(page).getByRole("button", { name: "Show details full screen" }).click();
-  await expect.poll(() => widthParam(page)).toBe("full");
-  await page.evaluate(() => localStorage.removeItem("alpacawork.screen.width"));
-  await page.goto(`${runtime.origin}/?task=T111`);
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "docked");
-  await page.goBack();
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "overlay");
-  await page.goForward();
-  await expect(reader(page)).toHaveAttribute("data-reader-mode", "docked");
+  await expect(reader(page)).toHaveAttribute("data-reader-mode", "embedded");
   await page.goto(`${runtime.origin}/?width=full`);
   await expect(reader(page)).toHaveCount(0);
   await expect.poll(() => widthParam(page)).toBeNull();
@@ -35,7 +19,6 @@ test("a full detail URL opens across the desktop and follows browser navigation"
   await page.goto(`${runtime.origin}/?task=T111&width=full`);
   // A phone's reader is its sheet whatever width the URL names.
   await expect(reader(page)).toHaveAttribute("data-reader-mode", "sheet");
-  await expect(reader(page).getByRole("button", { name: "Restore details width" })).toHaveCount(0);
 });
 
 for (const width of [1440]) {

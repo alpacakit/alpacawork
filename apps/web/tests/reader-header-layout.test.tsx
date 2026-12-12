@@ -26,7 +26,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const dataFor = (parent = 'T2') => screenData(tree({ tasks: [dto({ id: 'T1', parentId: parent }), dto({ id: 'T2' }), dto({ id: 'T3' })] }));
 function Head({ data, ruled = false }: { data: ReturnType<typeof dataFor>; ruled?: boolean }) {
   return <I18nextProvider i18n={i18n}><TestWorkspace data={data}><ReaderHeader task={data.tasks.find(task => task.id === 'T1')!} mode="sheet"
-    canDock={false} onFollow={() => {}} walking={false} pane="task" ruled={ruled} /></TestWorkspace></I18nextProvider>;
+    onFollow={() => {}} walking={false} pane="task" ruled={ruled} /></TestWorkspace></I18nextProvider>;
 }
 
 test('a reader state commit keeps its path observer and does not measure unchanged steps', () => {

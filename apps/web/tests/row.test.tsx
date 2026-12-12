@@ -80,7 +80,7 @@ test("a closed scope update removes old rows from current projection; the shown 
   };
   const before = { ...indexOf(value), tasks: [] };
   queryClient.setQueryData(indexKey, before);
-  const view = render(<TestWorkspace data={first}><HomeTaskList mode="other" /><Reader mode="docked" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={first}><HomeTaskList mode="other" /><Reader mode="embedded" /></TestWorkspace>);
   fireEvent.click(view.container.querySelector<HTMLElement>('[data-section="done"] button')!);
   act(() => useViewStore.getState().openReader("T1"));
   await waitFor(() => expect(view.container.querySelector('[data-reader-task-id]')?.textContent).toBe("T1"));
@@ -101,7 +101,7 @@ test("a closed scope update removes old rows from current projection; the shown 
     tasks: mapped.tasks.map(task => taskDetail(task, taskView, [])!),
     shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView, [])! })),
     people: indexPeople(projected), info: { ...first.info, rev: after.rev, counts: after.counts }, seed: () => {} };
-  view.rerender(<TestWorkspace data={next}><HomeTaskList mode="other" /><Reader mode="docked" /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={next}><HomeTaskList mode="other" /><Reader mode="embedded" /></TestWorkspace>);
   // Not a current fact any more; the open Done list draws it from its own Query, as of its time.
   expect(projected.tasks.some(task => task.id === "T1")).toBe(false);
   expect(view.container.querySelector<HTMLElement>('[data-row="T1"]')!.dataset.dated).toBe("true");

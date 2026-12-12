@@ -4,7 +4,7 @@ import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { useState } from "react";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
 import { startI18n,i18n } from "@alpacawork/i18n";
-import { Reader,readerBox } from "../src/features/reader/Reader";
+import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { indexTasks } from "../src/domain/tasks";
@@ -54,7 +54,7 @@ const family = [
 ];
 const open = (id: string, data = screenData(tree({ tasks: family }))) => {
   act(() => useViewStore.getState().openTask(id, { reader: true, pane: "task" }));
-  return render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  return render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
 };
 const entry = () => screen.getByRole("button", { name: /Task tree/ });
 const panel = () => screen.getByRole("list", { name: "Task tree of Root work" });
@@ -226,8 +226,6 @@ test("on a computer the panel stands beside the reader, over the list, from unde
   expect(surface.closest("aside[data-reader-mode]")).toBeNull();
   // Its edge and shadow are the reader window's: the same hairline in lit-line, the same float (a 1px edge in a browser
   // drawing hairlines at 1px would not show in its computed style, so the definitions are compared).
-  const edge = (classes: string) => classes.split(/\s+/).filter((name) => /^(border|shadow|rounded)/.test(name)).sort();
-  expect(edge(surface.className)).toEqual(edge(readerBox("docked")));
 });
 
 test("reading on in the reader leaves the panel beside it where it opened, under the entry", async () => {
@@ -262,8 +260,6 @@ test("with no room beside the reader, the panel stands under the entry inside th
   expect(surface.closest("[data-head-title]")).not.toBeNull();
   // In the reader's own flow: the window's edge line, and no shadow (it lies in its place, not over anything). It stands
   // inside the reader's pane, so its corner steps down from the pane's: rounded-lg, not rounded-pane.
-  const edge = (classes: string) => classes.split(/\s+/).filter((name) => /^border/.test(name)).sort();
-  expect(edge(surface.className)).toEqual(edge(readerBox("docked")));
   expect(surface.className.split(/\s+/)).toContain("rounded-lg");
   expect(surface.className).not.toMatch(/shadow/);
   expect(entry().compareDocumentPosition(surface) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -352,7 +348,7 @@ test("a branch with only finished children has its fold mark, and opening it rea
     T2: { live: 1, finished: 0, states: { ...states, done: 0, todo: 1 }, runningBelow: 0, below: 1 },
     T3: { live: 0, finished: 2, states, runningBelow: 0, below: 2 } } }));
   act(() => useViewStore.getState().openTask("T2", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(entry().getAttribute("aria-label")).toBe("Task tree 5 tasks");
   fireEvent.click(entry());
   await waitFor(() => panel());
@@ -377,7 +373,7 @@ function openRelations(started = false) {
     T7: relationOrder([relation("T2", "todo"), relation("T4")]), T8: relationOrder([relation("T2", "todo")]) },
     balls: { T6: userBall("question", "L6", at, { questionId: "11111111-1111-4111-8111-111111111111" }) } }));
   act(() => useViewStore.getState().openTask("T2", { reader: true, pane: "task" }));
-  return render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  return render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
 }
 const relationEntry = (kind: string) => document.querySelector<HTMLButtonElement>(`[data-reader-panel-entry="${kind}"]`)!;
 const relatedPanel = () => document.querySelector<HTMLElement>("[data-reader-panel]")!;
