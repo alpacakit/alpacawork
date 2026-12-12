@@ -23,7 +23,7 @@ import {
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
   bundleDestinationReadiness, bundleHookChange, bundleLifecycle, bundleProject, bundleRunnableVersion, bundleTrialSettings,
-  bundleVersion, bundleVersionConfig, bundleVersionDestinations, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
+  bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
   type BundleAutomation,
 } from './bundle-store.js';
@@ -328,7 +328,7 @@ export const bundleCommands = {
         const project = (automation ? automation.project : input.under) ?? readScope;
         if (readScope !== null && project !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
         if (project !== null) bundleProject(db, project);
-        const version = prepared || bundleVersion(db, automation!.uuid, automation!.latest);
+        const version = prepared || bundleRunnableVersion(db, automation!.uuid, automation!.latest);
         const now = new Date();
         const byClock = automationEvents[version.config.on.event].candidates === 'next';
         const events = bundleEventCandidates(db, root, version.config, project, automation, now);
@@ -344,8 +344,8 @@ export const bundleCommands = {
     act: () => ({ action: { name: 'automation.try' }, task: null }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
-      const config = input.event !== undefined || input.syntheticEvent !== undefined ? bundleVersionConfig(db, automation.uuid, automation.latest) : undefined;
-      const destinations = config ? config.uses?.destinations ?? [] : bundleVersionDestinations(db, automation.uuid, automation.latest);
+      const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
+      const destinations = version.config.uses?.destinations ?? [];
       const missingDestinations = automation.projectUuid === null ? destinations
         : bundleDestinationReadiness(db, root, automation.projectUuid, destinations).missingDestinations;
       if (missingDestinations.length)
@@ -357,7 +357,8 @@ export const bundleCommands = {
         automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }));
       if (selected.state !== 'done' || selected.should_run === 0) throw new Problem(PROBLEM_CODE.conflict, 'Choose an event that passed its preview');
       const stored = automationEventSchema.parse(JSON.parse(String(selected.event)));
-      const event = config ? bundleEventChoice(db, root, config, automation.project, automation, input, now) : stored;
+      const event = input.event !== undefined || input.syntheticEvent !== undefined
+        ? bundleEventChoice(db, root, version.config, automation.project, automation, input, now) : stored;
       if (!event || !isDeepStrictEqual(event, stored)) throw new Problem(PROBLEM_CODE.conflict, 'Event changed; run the preview again');
       if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND mode='trial' AND state IN ('waiting','running')").get(automation.uuid))
         throw new Problem(PROBLEM_CODE.conflict, 'An automation trial is already running');
@@ -370,7 +371,7 @@ export const bundleCommands = {
     act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it');
-      const version = bundleVersion(db, automation.uuid, automation.live);
+      const version = bundleRunnableVersion(db, automation.uuid, automation.live);
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file');
       const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now));

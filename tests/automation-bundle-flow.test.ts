@@ -575,3 +575,24 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(after.lastRun, null);
     assert.equal(taskCount(), Number(before) + 1);
   });
+
+test('preview and trial reject versions saved with an older SDK contract', async t => {
+  const f = await fixture(t);
+  const saved = await f.create('Outdated SDK', summaryBundle(schedule, 'Ran'));
+  const trial = automationTrialPreviewResultSchema.parse(await f.request('preview', {
+    automation: saved.id, trial: true, version: saved.latest.digest,
+  }));
+  assert.ok(trial.preview);
+  bundleNowWrite(f.root, db => {
+    db.prepare('UPDATE automation_bundles SET contract_version=1 WHERE digest=?').run(saved.latest.digest);
+  });
+  for (const [command, input] of [
+    ['preview', { automation: saved.id, run: true }],
+    ['preview', { automation: saved.id, trial: true, version: saved.latest.digest }],
+    ['try', { automation: saved.id, previewHash: trial.preview.hash }],
+  ] as const) {
+    const response = await f.send(command, input);
+    assert.equal(response.status, 409, `${command} should reject an older SDK version`);
+    assert.match(await response.text(), /Save with the current SDK/);
+  }
+});

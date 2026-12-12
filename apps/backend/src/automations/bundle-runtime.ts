@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProgramCaller } from './program-credentials.js';
 import { setTimeout as pause } from 'node:timers/promises';
-import { AUTOMATION_SDK_CONTRACT_VERSION, automationOperations, automationProgramPreviewSchema, automationTrialPreviewSchema, type AutomationProgramPreview,
+import { automationOperations, automationProgramPreviewSchema, automationTrialPreviewSchema, type AutomationProgramPreview,
   type AutomationTrialPreview, type ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
 import { hasCode, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { restoreId } from '../release/journal.js';
 import type { TaskActor } from '@alpacawork/raw';
 import {
-  bundleLifecycle, bundleProject, bundleVersion, readBundleAutomation,
+  bundleLifecycle, bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation,
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
@@ -287,8 +287,8 @@ export class BundleRuntime {
         || [...this.previewAbort.values()].some(x => x.automation === automation.uuid)
         || db.prepare('SELECT 1 FROM automation_previews WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL').get(automation.uuid)) continue;
       const version = bundleVersion(db, key.uuid, String(candidate.digest));
-      if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) {
-        settleBundleRun(db, automation, key.number, now, { state: 'skipped', kind: 'program_contract_changed', reason: 'Save with the current SDK' });
+      if (!isCurrentAutomationContract(version.contractVersion)) {
+        settleBundleRun(db, automation, key.number, now, { state: 'skipped', kind: 'program_contract_changed', reason: CONTRACT_CHANGED_MESSAGE });
         continue;
       }
       const refusal = candidate.mode === 'live' ? bundleLimit(db, automation, version.config, now) : null;

@@ -52,11 +52,11 @@ const origin = namedSchema('AutomationOrigin', z.strictObject({
 }).describe('Automation and run that created a task.'), 'output');
 const task = namedSchema('EventTask', z.strictObject({
   id: taskIdSchema.describe('Task ID (for example, T12).'),
-  title: z.string().describe('Task title.'),
-  state: state.describe('Base state of the task at the time of the event.'),
+  title: z.string().describe('Current title of the task when the event was read.'),
+  state: state.describe('Base state of the task when the event occurred, or its current base state if absent from history.'),
   userRequested: z.boolean().describe('Whether the task was requested directly by the user.'),
   origin: origin.nullable().describe('Automation that created the task, or null for non-automated tasks.'),
-}).describe('Task metadata snapshot at the time the event occurred.'), 'output');
+}).describe('Task metadata for the event (title is read at event-read time; state falls back to current state if absent from history).'), 'output');
 const taskHead = namedSchema('TaskListItem', z.strictObject({
   id: z.string().describe('Task ID (for example, T12).'),
   title: z.string().describe('Task title.'),
@@ -69,7 +69,7 @@ const eventBase = z.strictObject({
   manual: z.boolean().describe('True for manual test runs and previews; false for live triggers.'),
 });
 const words = {
-  task: task.describe('Task snapshot at the time of the event.'),
+  task: task.describe('Task metadata for the event.'),
   title: z.string().describe('Log entry title, falling back to the task title when absent.'),
   description: bytes(65_536).describe('Event description text, truncated to 65,536 UTF-8 bytes.'),
   descriptionTruncated: z.boolean().describe('Whether description was truncated at 65,536 UTF-8 bytes.'),
@@ -186,7 +186,7 @@ const signalItem = namedSchema('SignalItem', z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp when this signal was received.'),
   by: signalSender.describe('Who sent this signal.'),
   key: z.string().max(512).nullable().describe('Caller-supplied idempotency key, or null if none was sent.'),
-  data: jsonBytes(AUTOMATION_SIGNAL_DATA_BYTES).describe('JSON payload delivered with this signal (up to 64 KiB, max depth 8).'),
+  data: jsonBytes(AUTOMATION_SIGNAL_DATA_BYTES).describe('JSON value delivered with this signal (up to 64 KiB; incoming deliveries also enforce max nesting depth 8).'),
 }).describe('One signal delivery included in a signal event batch.'), 'output');
 
 const taskMessageCommon = eventBase.extend({
@@ -194,7 +194,7 @@ const taskMessageCommon = eventBase.extend({
   at: date.describe('ISO 8601 UTC timestamp when the message was recorded.'),
   kind: z.literal('task.message').describe('Trigger event kind identifier.'),
   ...words,
-  task: task.describe('Task snapshot at the time of the message.'),
+  task: task.describe('Task metadata for the message event.'),
   description: bytes(65_536)
     .describe('Message body (answer, request, question with options, or report), truncated to 65,536 UTF-8 bytes.'),
 });
@@ -207,7 +207,7 @@ export const automationEvents = {
         .describe('Five-field cron expression (minute, hour, day of month, month, day of week) in the automation timezone.'),
     }),
     eventBase.extend({
-      ref: text(256).describe('Scheduled ISO 8601 UTC timestamp, or written-<at> for a synthetic test event.'),
+      ref: text(256).describe('Scheduled ISO 8601 UTC timestamp (written-<at> when synthesized in the UI; caller-supplied ref in CLI --event-file).'),
       kind: z.literal('schedule').describe('Trigger event kind identifier.'),
       scheduledAt: date.describe('ISO 8601 UTC timestamp for which this run was scheduled.'),
     }).describe('Occurs when a scheduled cron time is reached.'),
@@ -228,7 +228,7 @@ export const automationEvents = {
       at: date.describe('ISO 8601 UTC timestamp when the state change was recorded.'),
       kind: z.literal('task.state_changed').describe('Trigger event kind identifier.'),
       ...words,
-      task: task.describe('Task snapshot at the time of the state change.'),
+      task: task.describe('Task metadata for the state-change event.'),
       description: bytes(65_536).describe('Log entry description text, truncated to 65,536 UTF-8 bytes.'),
       from: state.describe('Base state before the transition.'),
       to: state.describe('Base state after the transition.'),
@@ -283,8 +283,8 @@ export const automationEvents = {
       at: date.describe('ISO 8601 UTC timestamp when the run state changed.'),
       kind: z.literal('run.state_changed').describe('Trigger event kind identifier.'),
       ...words,
-      task: task.describe('Task snapshot at the time of the run state change.'),
-      title: z.string().describe('Instruction title when running, or the first line of the final reply (up to 120 characters) when ended.'),
+      task: task.describe('Task metadata for the run state-change event.'),
+      title: z.string().describe('Instruction title (or first line of the request body up to 120 characters) when running, or the first line of the final reply (up to 120 characters, empty if absent) when ended.'),
       description: bytes(65_536)
         .describe('Request body when running, or the final reply text when ended (empty if unavailable), truncated to 65,536 UTF-8 bytes.'),
       to: runState.describe('New run state that triggered this event.'),
@@ -306,7 +306,7 @@ export const automationEvents = {
     'signal',
     z.undefined().optional(),
     eventBase.extend({
-      ref: text(256).describe('UUID of the first signal accepted into this batch, or written-<at> for a synthetic test event.'),
+      ref: text(256).describe('UUID of the first signal accepted into this batch (written-<at> when synthesized in the UI; caller-supplied ref in CLI --event-file).'),
       at: date.describe('ISO 8601 UTC timestamp of the batch event.'),
       kind: z.literal('signal').describe('Trigger event kind identifier.'),
       count: positive.describe('Total number of signals coalesced into this batch.'),
@@ -376,7 +376,7 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   cooldownMinutes: z.number().int().min(0).max(1440).optional()
     .describe('Minimum minutes between live runs (0 to 1440; defaults to 0).'),
   waitForPrevious: z.boolean().optional()
-    .describe('Whether to wait while a requested task from the previous live run is still unfinished (defaults to true).'),
+    .describe('Whether to wait while a task requested by the previous live run is held or in todo, doing, or error (defaults to true; unheld waiting tasks do not block).'),
   until: z.iso.date().optional()
     .describe('Inclusive stop date in YYYY-MM-DD evaluated in the automation timezone (defaults to no end date).'),
   timeoutMinutes: z.number().int().min(1).max(60).optional()
@@ -389,7 +389,7 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
 const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
   ai: z.record(name, ai).optional().describe('Named AI configurations available to ai.ask and tasks.create (defaults to none).'),
   destinations: z.array(declaredName).refine(names => new Set(names).size === names.length, 'Use each destination once')
-    .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none).'),
+    .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none; can be saved in drafts before configuring destinations, required before enabling).'),
 }).describe('External AI models and HTTP destinations declared for the automation.'), 'input');
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema.describe('Trigger event and filter conditions.'),
@@ -483,11 +483,11 @@ const recordNamedInput = (name: unknown, input: RecordedInput) => ({ target: { n
 export const automationOperations = {
   'tasks.get': {
     input: z.strictObject({
-      taskId: name.describe('ID of the task to read (must belong to this project, or a preview task ID during preview).'),
+      taskId: name.describe('ID of the task to read (within the scoped project or workspace for global non-task automations, or a preview task ID during preview).'),
     }).describe('Input for tasks.get.'),
     output: sdkTask, phase: 'both', write: false, grant: 'project',
     record: recordTaskInput,
-    description: 'Read one task and its recent records in this project.',
+    description: 'Read one task and its recent records within scope.',
   },
   'tasks.list': {
     input: z.strictObject({
@@ -499,20 +499,20 @@ export const automationOperations = {
       limit: positive.max(100).optional().describe('Maximum number of active tasks to return (1 to 100; defaults to 20).'),
     }).describe('Filter options for tasks.list.'),
     output: z.strictObject({
-      tasks: z.array(taskHead).describe('Matching active tasks in this project, ordered newest first.'),
+      tasks: z.array(taskHead).describe('Matching active tasks within scope, ordered newest first.'),
     }).describe('List of matching active tasks returned by tasks.list.'),
     phase: 'both', write: false, grant: 'project',
     record: recordInput,
-    description: 'Read recent tasks in this project, newest first. Today uses the automation’s timezone. The default limit is 20.',
+    description: 'Read recent active tasks within scope, newest first. Today uses the automation’s timezone. The default limit is 20.',
   },
   'ai.ask': {
     input: z.strictObject({
       ai: name.describe('Name of a Claude AI declared in config.uses.ai with non-null model and effort.'),
-      prompt: bytes(4096).describe('Instruction for the AI (up to 4,096 UTF-8 bytes; prompt and data combined up to 16 KiB).'),
+      prompt: bytes(4096).describe('Instruction for the AI (up to 4,096 UTF-8 bytes; JSON of prompt and data combined up to 16 KiB).'),
       data: jsonBytes(16_384).optional()
-        .describe('Optional JSON reference material treated as data, not instructions (up to 16 KiB; defaults to none).'),
+        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 16 KiB; defaults to none).'),
       schema: automationJson.optional()
-        .describe('JSON Schema for a validated reply (pass a context.z Zod schema directly to context.ai.ask; defaults to plain text).'),
+        .describe('Optional context.z Zod schema for a validated JSON reply (defaults to a plain text string).'),
     }).describe('Input for ai.ask.'),
     output: automationJson.describe('Validated JSON value or string returned by ai.ask.'), phase: 'both', write: false, grant: 'ai',
     record: ({ ai }: RecordedInput) => recordNamedInput(ai, { ai }),
@@ -532,7 +532,7 @@ export const automationOperations = {
     }).describe('Created task reference returned by tasks.create.'),
     phase: 'run', write: true, grant: 'create',
     record: ({ data: _data, ...input }: RecordedInput) => recordInput(input),
-    description: 'Create a task in this project. Set request: false to make a task without starting an AI.',
+    description: 'Create a task in the scoped project (rejected in global automations without a task event). Set request: false to make a task without starting an AI.',
   },
   'tasks.comment': {
     input: z.strictObject({
@@ -557,7 +557,7 @@ export const automationOperations = {
     output: destinationSendResponse, phase: 'run', write: true, grant: 'destinations',
     record: ({ to, method, body }: RecordedInput) => recordNamedInput(to, { to, method: method ?? 'POST', body: body ?? null }),
     description: 'Send JSON to a declared destination. Check the returned status for HTTP success. Responses below 500 except 429 return their status. ' +
-      'Exhausted retries for 429 or 5xx and unconfirmed delivery throw AlpacaworkError. Preview records the request and returns a null status.',
+      'Exhausted retries for 429 or 5xx and unconfirmed delivery throw AlpacaworkError. Preview records the request and returns preview: true with null status and body.',
   },
   'automation.disable': {
     input: z.strictObject({}),
@@ -584,7 +584,7 @@ export const automationTriggerResultSchema = z.strictObject({
 export const automationRunResultSchema = z.strictObject({
   summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
   report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
-  notify: z.boolean().optional().describe('Whether to notify the user on completion (defaults to false).'),
+  notify: z.boolean().optional().describe('Whether to notify the user on completion in live runs (defaults to false; ignored in trials and previews).'),
 }).describe('Outcome returned by run().');
 
 export const automationDeclarationDocs = {

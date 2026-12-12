@@ -42,7 +42,7 @@ const indentLines = (text, prefix) => text.split('\n').map(line => line ? prefix
 
 // The contract uses the structural JSON Schema vocabulary below. Constraints such as byte sizes
 // and cross-field refinements are preserved by runtime Zod validation rather than exported as types.
-function schemaTypes(name, contract, io = 'output', exported = true) {
+function schemaTypes(name, contract, io = 'output', exported = true, fieldTypes = {}) {
   const schema = z.toJSONSchema(contract, {
     io,
     unrepresentable: 'any',
@@ -71,7 +71,8 @@ function schemaTypes(name, contract, io = 'output', exported = true) {
   function renderField(key, property, required, level) {
     const pad = '  '.repeat(level);
     const doc = docComment(property.description, pad);
-    return doc + pad + formatKey(key) + (required ? ': ' : '?: ') + type(property, level) + ';';
+    const valueType = level === 1 && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : type(property, level);
+    return doc + pad + formatKey(key) + (required ? ': ' : '?: ') + valueType + ';';
   }
 
   function renderObject(properties, requiredList, additionalProperties, level) {
@@ -199,7 +200,8 @@ function programDeclaration() {
     schemaTypes('TriggerResult', automationTriggerResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
-      ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input')]),
+      ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
+        name === 'ai.ask' ? { schema: 'z.ZodType' } : undefined)]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),
     docComment(automationDeclarationDocs.AutomationOperation) + 'export type AutomationOperation = ' +

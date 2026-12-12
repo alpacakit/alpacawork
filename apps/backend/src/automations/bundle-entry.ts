@@ -51,7 +51,8 @@ function buildContext(
     preview: meta.preview,
     ...(phase === 'run' ? { triggerData: meta.triggerData ?? null } : {}),
   };
-  for (const operation of Object.keys(automationOperations) as AutomationOperation[]) {
+  for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
+    if (definition.phase !== 'both' && definition.phase !== phase) continue;
     const call = async (input: unknown = {}) => {
       if (operation === 'ai.ask' && input && typeof input === 'object' && 'schema' in input && input.schema !== undefined) {
         const { schema, ...rest } = input;

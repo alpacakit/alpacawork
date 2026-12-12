@@ -209,18 +209,6 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
     review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
 }
 
-export function bundleVersionConfig(db: DatabaseSync, uuid: string, digest: string): SavedVersion['config'] {
-  const row = db.prepare('SELECT config FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
-  return JSON.parse(String(row.config));
-}
-
-export function bundleVersionDestinations(db: DatabaseSync, uuid: string, digest: string): string[] {
-  const row = db.prepare("SELECT config -> '$.uses.destinations' AS names FROM automation_versions WHERE automation_id=? AND digest=?").get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
-  return typeof row.names === 'string' ? JSON.parse(row.names) : [];
-}
-
 export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: string) {
   const row = db.prepare(`SELECT config -> '$.on' AS event,config ->> '$.timezone' AS timezone,
     config ->> '$.limits.perDay' AS per_day,parts,direct_fetch,
@@ -237,10 +225,22 @@ export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: stri
   return { config, directEffects };
 }
 
+export const CONTRACT_CHANGED_MESSAGE = 'Save with the current SDK';
+
+/** Whether a saved version's SDK contract matches the current runtime. */
+export function isCurrentAutomationContract(contractVersion: number): boolean {
+  return contractVersion === AUTOMATION_SDK_CONTRACT_VERSION;
+}
+
+export function assertCurrentAutomationContract(contractVersion: number): void {
+  if (!isCurrentAutomationContract(contractVersion)) throw new Problem(PROBLEM_CODE.conflict, CONTRACT_CHANGED_MESSAGE);
+}
+
 export function bundleRunnableVersion(db: DatabaseSync, uuid: string, digest: string): RunnableAutomationVersion {
-  const row = db.prepare(`SELECT v.config,b.files FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
+  const row = db.prepare(`SELECT v.config,b.files,b.contract_version FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
     WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  assertCurrentAutomationContract(Number(row.contract_version));
   return { digest, config: JSON.parse(String(row.config)), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
 }
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
@@ -438,7 +438,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
   switch (command.kind) {
     case 'enabled': {
       const version = bundleVersion(db, automation.uuid, automation.latest);
-      if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) throw new Problem(PROBLEM_CODE.conflict, 'Save with the current SDK');
+      assertCurrentAutomationContract(version.contractVersion);
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
       if (automation.builtin && version.savedBy.kind === 'system') {

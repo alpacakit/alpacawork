@@ -157,14 +157,14 @@ test('the SDK confines names and writes to the current grant and revokes it when
     const credential = join(f.root, 'synthetic-operation-credential.json');
     const automation = await f.enable('Check operation grants', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
 import { writeFile } from 'node:fs/promises';
-/** Try an undeclared AI and a write before the action. */
+/** Try an undeclared AI and check writes are absent from trigger context. */
 export async function trigger(_event, context) {
-  const refusals = [];
+  const checks = [];
   try { await context.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
-  catch (error) { refusals.push(error.code); }
-  try { await context.tasks.create({ title: 'Blocked during trigger', request: false }); }
-  catch (error) { refusals.push(error.code); }
-  return { run: true, reason: refusals.join(',') };
+  catch (error) { checks.push(error.code); }
+  checks.push(String(context.tasks.create), String(context.tasks.comment),
+    String(context.destinations.send), String(context.automation));
+  return { run: true, reason: checks.join(',') };
 }
 /** Lend the synthetic credential to the test while the action is active. */
 export async function run(_event, context) {
@@ -183,7 +183,7 @@ export async function run(_event, context) {
     const headers = { Authorization: `Alpacawork-Program ${token}`, 'X-Alpacawork-Client': 'cli',
       [CONTRACT_HEADER]: String(CLI_CONTRACT), [RESTORE_HEADER]: restoreId };
     const active = await f.readRun(automation, number);
-    assert.equal(active.run.trigger?.reason, 'forbidden,forbidden');
+    assert.equal(active.run.trigger?.reason, 'forbidden,undefined,undefined,undefined,undefined');
     assert.deepEqual(f.aiCalls, []);
     const list = await f.json(f.post('operate', { operation: 'tasks.list', input: {} }, headers));
     assert.ok(Array.isArray(list.tasks));
