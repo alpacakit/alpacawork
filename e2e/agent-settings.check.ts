@@ -124,9 +124,9 @@ test.describe('AI stack controls on a phone', () => {
       agents: {
         claude: { enabled: false },
         pi: { enabled: true },
-        codex: { enabled: true, params: { model: ['gpt-6.2-astra', longModel] } },
+        codex: { enabled: true, params: { model: ['gpt-6.3-astra', longModel] } },
       },
-      aiStack: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.2-astra' } }],
+      aiStack: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.3-astra' } }],
       coordinatorAiStack: [{ agent: 'codex', values: { model: longModel } }],
     }));
     await open(page, runtime);
@@ -154,7 +154,7 @@ test.describe('AI stack controls on a phone', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(320);
     await page.touchscreen.tap(box.x + box.width - 8, box.y + box.height / 2);
     await expect(model).toBeFocused();
-    await model.selectOption('gpt-6.2-astra');
-    await expect(choice.getByText('gpt-6.2-astra', { exact: true }).filter({ visible: true })).toBeVisible();
+    await model.selectOption('gpt-6.3-astra');
+    await expect(choice.getByText('gpt-6.3-astra', { exact: true }).filter({ visible: true })).toBeVisible();
   });
 });

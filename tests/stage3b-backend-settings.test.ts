@@ -59,9 +59,9 @@ test('a new conversation recovers when a placement initial value was removed', (
     (error: any) => error.reason?.kind === 'selection_required' && error.reason.problems[0]?.recovery === 'new_conversation');
   const reset = initialPlacementValues(log, 'p1', [], 'new');
   assert.equal(reset, undefined);
-  const recovered = launchSnapshot(config, 'codex', 'start', '/bin', { model: 'gpt-6.2-astra' }, reset === undefined ? undefined : { values: reset });
+  const recovered = launchSnapshot(config, 'codex', 'start', '/bin', { model: 'gpt-6.3-astra' }, reset === undefined ? undefined : { values: reset });
   assert.ok(recovered.ok);
-  assert.equal(recovered.launch.values.model, 'gpt-6.2-astra');
+  assert.equal(recovered.launch.values.model, 'gpt-6.3-astra');
   assert.equal(Object.hasOwn(recovered.launch.values, 'extra'), false);
   assert.deepEqual(initialPlacementValues(log, 'p1', []), { extra: 'old-extra' });
   assert.throws(() => launchSnapshot(config, 'codex', 'resume', '/bin', {}, first.launch),

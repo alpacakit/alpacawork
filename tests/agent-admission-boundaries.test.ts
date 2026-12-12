@@ -62,7 +62,7 @@ for (const [name, prepare] of [['agent', prepareAgentLaunch], ['coordinator', pr
   });
   test(`resume (${name}): retain actual previous values/null and refuse the wrong adapter`, () => {
     const compiled = compiledCodex();
-    const previous = { adapter: 'codex' as const, values: { model: 'gpt-6.2-astra', effort: 'low', fast: null } };
+    const previous = { adapter: 'codex' as const, values: { model: 'gpt-6.3-astra', effort: 'low', fast: null } };
     assert.deepEqual(prepare(compiled, { mode: 'resume', path, previous }).launch.values, previous.values);
     assert.equal(prepare(compiled, { mode: 'resume', path, previous: { adapter: 'codex', values: { fast: null } } }).launch.values.fast, null);
     assert.throws(() => prepare(compiled, { mode: 'resume', path, previous: { adapter: 'claude', values: {} } }),
