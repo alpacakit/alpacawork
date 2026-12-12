@@ -13,7 +13,9 @@ import { readTableCounts, sha256File } from './copy.js';
 import { runMigratePlan } from './plan.js';
 import { readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
 import { copyManifestPath, migrationReportPath, nextWorkspacePath, priorValuesStagingDir } from './state.js';
-import { passthroughDataTransform, RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
+import { v020DataTransform } from './transform-v020.js';
+import { RUN_ID_INTEGER_COLUMNS, type CopyManifest, type MigrateDataTransform } from './types.js';
+import { isPackagedControlSchemaV020 } from './v020-schema.js';
 
 export type VerifyCheckResult = {
   name: string;
@@ -68,27 +70,70 @@ export function verifyBlobs(nextWorkspace: string): { checked: number; failures:
   return { checked, failures };
 }
 
-function readSampleTasksThroughStore(nextWorkspace: string, limit = 50): { sampled: number; failures: string[] } {
+function readSampleTasksFromDb(db: DatabaseSync, limit: number): number {
+  let sampled = 0;
+  const hasDeliverables = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='deliverables'").get();
+  const rows = db.prepare('SELECT id, external_id, title, kind, state FROM tasks ORDER BY number LIMIT ?').all(limit);
+  for (const row of rows) {
+    const id = String(row.id);
+    db.prepare('SELECT field_id, value FROM task_values WHERE task_id = ?').all(id);
+    db.prepare('SELECT id, kind, at FROM task_log WHERE task_id = ? ORDER BY ordinal DESC LIMIT 10').all(id);
+    db.prepare('SELECT seq, item, kind, run_id FROM checklist_events WHERE task_id = ? ORDER BY seq LIMIT 20').all(id);
+    if (hasDeliverables) {
+      const deliverables = db.prepare('SELECT id, name, note, for_item, created_at FROM deliverables WHERE task_id = ? ORDER BY id').all(id);
+      for (const deliv of deliverables) {
+        const versions = db.prepare('SELECT id, number, source, run_id, change FROM deliverable_versions WHERE deliverable_id = ? ORDER BY number').all(Number(deliv.id));
+        for (const ver of versions) {
+          db.prepare(`
+            SELECT vp.label, vp.role, vp.ordinal, dp.kind, dp.blob, dp.path, dp.ref, dp.repo
+            FROM version_parts vp
+            JOIN deliverable_parts dp ON dp.id = vp.part_id
+            WHERE vp.version_id = ?
+            ORDER BY vp.ordinal
+          `).all(Number(ver.id));
+        }
+      }
+    }
+    sampled++;
+  }
+  return sampled;
+}
+
+function readSampleTasksThroughStore(
+  nextWorkspace: string,
+  targetDbPath: string,
+  transformImplemented: boolean,
+  limit = 50,
+): { sampled: number; failures: string[]; via: 'ControlStore' | 'sqlite_v020_readonly' } {
   const failures: string[] = [];
   let sampled = 0;
-  const store = new ControlStore(nextWorkspace, { busyTimeoutMs: 1_000 }, true);
-  try {
-    store.read(db => {
-      const rows = db.prepare('SELECT id, external_id, title, kind, state FROM tasks ORDER BY number LIMIT ?').all(limit);
-      for (const row of rows) {
-        const id = String(row.id);
-        db.prepare('SELECT field_id, value FROM task_values WHERE task_id = ?').all(id);
-        db.prepare('SELECT id, kind, at FROM task_log WHERE task_id = ? ORDER BY ordinal DESC LIMIT 10').all(id);
-        db.prepare('SELECT seq, item, kind FROM checklist_events WHERE task_id = ? ORDER BY seq LIMIT 20').all(id);
-        sampled++;
-      }
-    });
-  } catch (error) {
-    failures.push(`ControlStore read path failed: ${error instanceof Error ? error.message : String(error)}`);
-  } finally {
-    store.close();
+
+  // Use ControlStore whenever packaged migrations match the target DB schema.
+  // When running on the migration branch before the store branch updates packaged migrations to 0.2.0,
+  // verify the transformed 0.2.0 schema directly via read-only SQLite queries.
+  if (!transformImplemented || isPackagedControlSchemaV020()) {
+    const store = new ControlStore(nextWorkspace, { busyTimeoutMs: 1_000 }, true);
+    try {
+      store.read(db => {
+        sampled = readSampleTasksFromDb(db, limit);
+      });
+    } catch (error) {
+      failures.push(`ControlStore read path failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      store.close();
+    }
+    return { sampled, failures, via: 'ControlStore' };
   }
-  return { sampled, failures };
+
+  const db = new DatabaseSync(targetDbPath, { readOnly: true, timeout: 2_000 });
+  try {
+    sampled = readSampleTasksFromDb(db, limit);
+  } catch (error) {
+    failures.push(`v0.2.0 sample read failed: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    db.close();
+  }
+  return { sampled, failures, via: 'sqlite_v020_readonly' };
 }
 
 export async function runMigrateVerify(options: {
@@ -97,7 +142,7 @@ export async function runMigrateVerify(options: {
   env?: NodeJS.ProcessEnv;
   transform?: MigrateDataTransform;
 } = {}): Promise<MigrateVerifyResult> {
-  const transform = options.transform ?? passthroughDataTransform;
+  const transform = options.transform ?? v020DataTransform;
   const resolved = resolveMigrationTarget(options);
   const workspace = resolve(resolved.workspace);
   const nextWorkspace = nextWorkspacePath(workspace);
@@ -221,13 +266,13 @@ export async function runMigrateVerify(options: {
   });
   failures.push(...stagedFailures, ...blobResult.failures);
 
-  // 5. Sample up to 50 tasks via real ControlStore read path
-  const sample = readSampleTasksThroughStore(nextWorkspace, 50);
+  // 5. Sample up to 50 tasks (and their migrated deliverables) via read path
+  const sample = readSampleTasksThroughStore(nextWorkspace, targetDbPath, manifest.transformImplemented, 50);
   const sampleOk = sample.failures.length === 0;
   checks.push({
     name: 'control_store_sample_read',
     ok: sampleOk,
-    detail: sampleOk ? `Read ${sample.sampled} task(s) via ControlStore` : sample.failures.join('; '),
+    detail: sampleOk ? `Read ${sample.sampled} task(s) via ${sample.via}` : sample.failures.join('; '),
   });
   failures.push(...sample.failures);
 
@@ -277,10 +322,54 @@ export async function runMigrateVerify(options: {
     `- Failed copies: ${manifest.transformSummary.failedCopies.length}`,
   ];
 
+  const escCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const mappings = manifest.transformSummary.deliverableMappings ?? [];
+  if (mappings.length) {
+    reportLines.push(
+      '',
+      '### Deliverable Mappings (Traceability)',
+      '',
+      '| Task | Field | Outcome | Deliverable | Parts | Source Line | Note |',
+      '|---|---|---|---|---|---|---|',
+      ...mappings.map(m =>
+        `| ${escCell(m.taskId)} | ${m.field} | ${m.outcome} | ${m.deliverableId ?? '—'} | ${escCell(m.parts.join(', ') || '—')} | \`${escCell(m.raw)}\` | ${escCell(m.note)} |`,
+      ),
+    );
+  }
+  if (manifest.transformSummary.priorValueFiles.length) {
+    reportLines.push(
+      '',
+      '### Staged Prior-Value Documents',
+      '',
+      '| Task | Staged File | Placed on Open |',
+      '|---|---|---|',
+      ...manifest.transformSummary.priorValueFiles.map(taskId =>
+        `| ${taskId} | \`.alpacawork/migration/0.1-deliverables/${taskId}.md\` | \`tasks/${taskId}/migration/0.1-deliverables.md\` |`,
+      ),
+    );
+  }
+  if (manifest.transformSummary.schemaChanges.length) {
+    reportLines.push('', '### Schema Field Changes', '');
+    for (const change of manifest.transformSummary.schemaChanges) {
+      reportLines.push(`- **${change.scope}** (removed: ${change.removedFields.join(', ')}): ${change.note}`);
+    }
+  }
   if (manifest.transformSummary.unconvertedRows.length) {
     reportLines.push('', '### Unconverted Rows', '');
     for (const row of manifest.transformSummary.unconvertedRows) {
       reportLines.push(`- ${row.taskId} (${row.field}): \`${row.raw}\` — ${row.reason}`);
+    }
+  }
+  if (manifest.transformSummary.missingSourceFiles.length) {
+    reportLines.push('', '### Already-Missing Source Files', '');
+    for (const item of manifest.transformSummary.missingSourceFiles) {
+      reportLines.push(`- ${item.taskId}: \`${item.path}\` (from \`${item.raw}\`)`);
+    }
+  }
+  if (manifest.transformSummary.failedCopies.length) {
+    reportLines.push('', '### Failed File Copies', '');
+    for (const item of manifest.transformSummary.failedCopies) {
+      reportLines.push(`- ${item.taskId}: \`${item.path}\` — ${item.error}`);
     }
   }
   if (failures.length) {

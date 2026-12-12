@@ -1,0 +1,1224 @@
+/**
+ * Single authoritative Owner for transforming a backed-up v0.1.15 control database into the
+ * v0.2.0 schema (deliverable entities, content-addressed blobs, integer Run IDs, `excluded`
+ * checklist events, removed `artifact`/`pr` fields, and staged prior-value documents).
+ *
+ * Operates strictly inside the migration tool: never used by the v0.2.0 runtime server.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join, posix, relative, resolve } from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { inlineLinks } from '@alpacawork/contract/report-media';
+import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { CONTROL_0_1_15_USER_VERSION } from './state.js';
+import {
+  emptyTransformSummary,
+  RUN_ID_INTEGER_COLUMNS,
+  type DeliverableMapping,
+  type MigrateDataTransform,
+  type RunIdIntegerColumn,
+  type TransformContext,
+  type TransformSummary,
+  type TransformVerifyContext,
+} from './types.js';
+import { loadV020BaselineSchema, recordV020MigrationHistory } from './v020-schema.js';
+
+const REMOVED_LEGACY_FIELDS = new Set(['artifact', 'pr']);
+const SKIPPED_DERIVED_TABLES = new Set(['__drizzle_migrations', 'analysis_run_skills']);
+
+const DELIVERABLE_TABLES = [
+  'deliverables',
+  'deliverable_versions',
+  'blobs',
+  'deliverable_parts',
+  'version_parts',
+  'verdict_versions',
+  'version_addresses',
+  'deliverable_checks',
+] as const;
+
+const FORBIDDEN_LABEL_CHARS = /[\s()<>[\]#@=:,]+/g;
+
+const GITHUB_PR_RE = /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:\/.*|\?.*|#.*)?$/i;
+const GITLAB_MR_RE = /^(https?:\/\/[^/\s]+\/.+?)\/-\/merge_requests\/([1-9]\d*)(?:\/.*|\?.*|#.*)?$/i;
+const GITHUB_COMMIT_RE = /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)\/commit\/([0-9a-f]{40})(?:\/.*|\?.*|#.*)?$/i;
+const GITLAB_COMMIT_RE = /^(https?:\/\/[^/\s]+\/.+?)\/-\/commit\/([0-9a-f]{40})(?:\/.*|\?.*|#.*)?$/i;
+const HTTP_URL_RE = /^https?:\/\/\S+$/i;
+const BARE_URL_SCAN_RE = /https?:\/\/[^\s<>)\]]+/gi;
+
+type RawRef = {
+  target: string;
+  label: string | null;
+};
+
+type ParsedPrRef = {
+  kind: 'pr';
+  url: string;
+  number: string;
+};
+
+type ParsedCommitRef = {
+  kind: 'commit';
+  sha: string;
+  repo: string;
+};
+
+type ParsedUrlRef = {
+  kind: 'url';
+  url: string;
+};
+
+type ParsedFileRef = {
+  kind: 'file';
+  rawTarget: string;
+  label: string | null;
+};
+
+type ClassifiedRef = (ParsedPrRef | ParsedCommitRef | ParsedUrlRef | ParsedFileRef) & {
+  labelHint: string | null;
+};
+
+type StoredPartSpec =
+  | { kind: 'file'; blob: string; path: string; label: string }
+  | { kind: 'pr'; ref: string; label: string }
+  | { kind: 'commit'; ref: string; repo: string; label: string }
+  | { kind: 'url'; ref: string; label: string };
+
+function sha256Buffer(data: Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+function tableColumns(db: DatabaseSync, table: string): string[] {
+  // PRAGMA table_xinfo reports `hidden = 0` for ordinary writable columns (excludes generated virtual/stored columns).
+  return db
+    .prepare(`PRAGMA table_xinfo("${table}")`)
+    .all()
+    .filter(col => Number(col.hidden) === 0)
+    .map(col => String(col.name));
+}
+
+function listUserTables(db: DatabaseSync): string[] {
+  return db
+    .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map(row => String(row.name));
+}
+
+function parseRunIdValue(
+  raw: unknown,
+  column: RunIdIntegerColumn,
+  validRunIds: ReadonlySet<number>,
+): number | null {
+  if (raw === null || raw === undefined) return null;
+  let parsed: number;
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) {
+    parsed = raw;
+  } else if (typeof raw === 'string') {
+    const match = /^R([1-9]\d*)$/.exec(raw.trim());
+    if (!match) {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot convert ${column} value ${JSON.stringify(raw)} to an integer Run ID`,
+      );
+    }
+    parsed = Number(match[1]);
+  } else {
+    throw new Problem(
+      PROBLEM_CODE.conflict,
+      `Unexpected type for ${column}: ${typeof raw}`,
+    );
+  }
+  if (!validRunIds.has(parsed)) {
+    throw new Problem(
+      PROBLEM_CODE.conflict,
+      `${column} references R${parsed}, which does not exist in runs(id)`,
+    );
+  }
+  return parsed;
+}
+
+function normalizePrUrl(target: string): ParsedPrRef | null {
+  const gh = GITHUB_PR_RE.exec(target);
+  if (gh) {
+    return {
+      kind: 'pr',
+      url: `https://github.com/${gh[1]!.toLowerCase()}/${gh[2]!.toLowerCase()}/pull/${gh[3]}`,
+      number: gh[3]!,
+    };
+  }
+  const gl = GITLAB_MR_RE.exec(target);
+  if (gl) {
+    return {
+      kind: 'pr',
+      url: `${gl[1]}/-/merge_requests/${gl[2]}`,
+      number: gl[2]!,
+    };
+  }
+  return null;
+}
+
+function normalizeCommitUrl(target: string): ParsedCommitRef | null {
+  const gh = GITHUB_COMMIT_RE.exec(target);
+  if (gh) {
+    return {
+      kind: 'commit',
+      sha: gh[3]!.toLowerCase(),
+      repo: `https://github.com/${gh[1]!.toLowerCase()}/${gh[2]!.toLowerCase()}`,
+    };
+  }
+  const gl = GITLAB_COMMIT_RE.exec(target);
+  if (gl) {
+    return {
+      kind: 'commit',
+      sha: gl[2]!.toLowerCase(),
+      repo: gl[1]!,
+    };
+  }
+  return null;
+}
+
+function stripTrailingPunctuation(url: string): string {
+  return url.replace(/[.,;:!?]+$/, '');
+}
+
+function extractLineRefs(line: string): RawRef[] {
+  const refs: RawRef[] = [];
+  const seenTargets = new Set<string>();
+
+  for (const link of inlineLinks(line)) {
+    const href = link.href.trim();
+    if (!href || seenTargets.has(href)) continue;
+    seenTargets.add(href);
+    const label = link.label.trim() || null;
+    refs.push({ target: href, label });
+  }
+
+  // Also capture any bare http(s) URLs not already inside Markdown links.
+  for (const match of line.matchAll(BARE_URL_SCAN_RE)) {
+    const url = stripTrailingPunctuation(match[0]!);
+    if (!url || seenTargets.has(url)) continue;
+    seenTargets.add(url);
+    refs.push({ target: url, label: null });
+  }
+
+  if (refs.length > 0) return refs;
+
+  // No Markdown link or bare URL: inspect leading token before ` — ` if it looks like a file path.
+  const head = line.trim().split(/\s+—\s+/, 1)[0]?.trim() ?? '';
+  if (!head) return [];
+  const looksLikePath = !/\s/.test(head) && (
+    head.includes('/') || head.includes('\\') || /\.[a-z0-9]{1,8}$/i.test(head)
+  );
+  if (looksLikePath) {
+    return [{ target: head, label: null }];
+  }
+  return [];
+}
+
+function classifyRef(ref: RawRef): ClassifiedRef {
+  const trimmed = ref.target.trim();
+  const pr = normalizePrUrl(trimmed);
+  if (pr) return { ...pr, labelHint: ref.label };
+  const commit = normalizeCommitUrl(trimmed);
+  if (commit) return { ...commit, labelHint: ref.label };
+  if (HTTP_URL_RE.test(trimmed)) return { kind: 'url', url: trimmed, labelHint: ref.label };
+  return { kind: 'file', rawTarget: trimmed, label: ref.label, labelHint: ref.label };
+}
+
+function sanitizeDeliverableName(raw: string, usedNames: Set<string>): string {
+  const collapsed = raw.replace(/\s+/g, ' ').trim();
+  const base = (collapsed || 'Deliverable').slice(0, 120);
+  if (!usedNames.has(base)) {
+    usedNames.add(base);
+    return base;
+  }
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const candidate = `${base.slice(0, 120 - suffix.length).trimEnd()}${suffix}`;
+    if (!usedNames.has(candidate)) {
+      usedNames.add(candidate);
+      return candidate;
+    }
+  }
+}
+
+function sanitizePartLabel(raw: string | null, fallback: string, usedLabels: Set<string>): string {
+  const clean = (raw ?? '')
+    .replace(FORBIDDEN_LABEL_CHARS, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  const base = clean || fallback;
+  if (!usedLabels.has(base)) {
+    usedLabels.add(base);
+    return base;
+  }
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`;
+    const candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+    if (!usedLabels.has(candidate)) {
+      usedLabels.add(candidate);
+      return candidate;
+    }
+  }
+}
+
+function deriveDeliverableNameFromArtifactLine(line: string, refs: readonly RawRef[]): string {
+  for (const ref of refs) {
+    if (ref.label) return ref.label;
+  }
+  const beforeDash = line.trim().split(/\s+—\s+/, 1)[0]?.trim() ?? '';
+  if (beforeDash && !HTTP_URL_RE.test(beforeDash)) {
+    return beforeDash;
+  }
+  const first = refs[0];
+  if (first) {
+    const pr = normalizePrUrl(first.target);
+    if (pr) return `PR #${pr.number}`;
+    const commit = normalizeCommitUrl(first.target);
+    if (commit) return `Commit ${commit.sha.slice(0, 7)}`;
+    if (HTTP_URL_RE.test(first.target)) {
+      try {
+        const parsed = new URL(first.target);
+        const tail = parsed.pathname.split('/').filter(Boolean).at(-1);
+        return tail ? `${parsed.hostname}/${tail}` : parsed.hostname;
+      } catch {
+        return first.target;
+      }
+    }
+    return basename(first.target) || first.target;
+  }
+  return line.trim();
+}
+
+function resolveTaskFolderFile(
+  sourceWorkspace: string,
+  externalId: string,
+  rawTarget: string,
+): { ok: true; absPath: string; relPosixPath: string } | { ok: false; reason: string } {
+  // Reject non-file URI schemes such as mailto:, data:, file://.
+  if (!platform.paths.isAbsolute(rawTarget) && /^[a-z][a-z\d+.-]*:/i.test(rawTarget)) {
+    return { ok: false, reason: `Unsupported URI scheme in link: ${rawTarget}` };
+  }
+
+  let decoded = rawTarget;
+  try {
+    decoded = decodeURIComponent(rawTarget);
+  } catch {
+    decoded = rawTarget;
+  }
+  const withoutHashOrQuery = decoded.split(/[?#]/, 1)[0]!.trim();
+  if (!withoutHashOrQuery) {
+    return { ok: false, reason: 'Empty file reference' };
+  }
+  if (platform.paths.isAbsolute(withoutHashOrQuery) || /^[a-z]:[\\/]/i.test(withoutHashOrQuery)) {
+    return { ok: false, reason: 'Absolute path outside task folder is not converted to a deliverable part' };
+  }
+
+  const normalizedSlashes = withoutHashOrQuery.replace(/\\/g, '/').replace(/^\.\//, '');
+  const taskPrefix = `tasks/${externalId}/`;
+  const relativeInsideTask = normalizedSlashes.startsWith(taskPrefix)
+    ? normalizedSlashes.slice(taskPrefix.length)
+    : normalizedSlashes;
+
+  const taskDir = resolve(sourceWorkspace, 'tasks', externalId);
+  const absPath = resolve(taskDir, relativeInsideTask);
+  if (platform.paths.same(taskDir, absPath) || !platform.paths.contains(taskDir, absPath)) {
+    return { ok: false, reason: 'Path escapes the task folder and is not converted to a deliverable part' };
+  }
+
+  const relPosixPath = relative(taskDir, absPath).split('\\').join('/');
+  if (!relPosixPath || relPosixPath === '.' || relPosixPath.startsWith('..')) {
+    return { ok: false, reason: 'Path escapes the task folder and is not converted to a deliverable part' };
+  }
+  return { ok: true, absPath, relPosixPath: posix.normalize(relPosixPath) };
+}
+
+function storeBlobContent(targetWorkspace: string, data: Buffer): { digest: string; bytes: number } {
+  const digest = sha256Buffer(data);
+  const prefix = digest.slice(0, 2);
+  const dir = join(targetWorkspace, '.alpacawork', 'blobs', prefix);
+  const dest = join(dir, digest);
+
+  // Reuse existing content-addressed blob by digest without rewriting (fast rebuild on `migrate switch`).
+  if (existsSync(dest)) {
+    const existing = readFileSync(dest);
+    if (existing.length === data.length && sha256Buffer(existing) === digest) {
+      return { digest, bytes: data.length };
+    }
+  }
+
+  mkdirSync(dir, { recursive: true });
+  const temp = join(dir, `.tmp-${digest}-${randomUUID()}`);
+  try {
+    writeFileSync(temp, data);
+    renameSync(temp, dest);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+  return { digest, bytes: data.length };
+}
+
+function parseFieldLines(rawJson: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return [];
+  }
+  if (Array.isArray(parsed)) {
+    return parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map(item => item.trim())
+      .filter(Boolean);
+  }
+  if (typeof parsed === 'string') {
+    return parsed
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function formatDateOnly(iso: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(iso.trim());
+  return match ? match[1]! : iso.trim();
+}
+
+function buildPriorValueMarkdown(
+  externalId: string,
+  rows: ReadonlyArray<{
+    id: number;
+    fieldId: string;
+    replacedAt: string;
+    value: string | null;
+    changeLogId: string | null;
+  }>,
+): string {
+  const lines: string[] = [
+    `# Prior 0.1 deliverable field values for ${externalId}`,
+    '',
+    'Exported during the v0.1.15 -> v0.2.0 migration from `task_value_versions` (`artifact` and `pr` fields).',
+    'These historical snapshots are preserved as reference notes rather than fabricated deliverable versions.',
+    '',
+  ];
+  rows.forEach((row, index) => {
+    lines.push(
+      `## ${index + 1}. \`${row.fieldId}\` (version #${row.id})`,
+      '',
+      `- Field: \`${row.fieldId}\``,
+      `- Order: ${index + 1} (source row id: ${row.id})`,
+      `- Replaced at: ${row.replacedAt}`,
+      `- Change log ID: ${row.changeLogId ?? '(none)'}`,
+      '',
+      '```json',
+      row.value ?? 'null',
+      '```',
+      '',
+    );
+  });
+  return lines.join('\n');
+}
+
+function copyTableRowsVerbatim(source: DatabaseSync, target: DatabaseSync, table: string): number {
+  const srcCols = tableColumns(source, table);
+  const dstCols = new Set(tableColumns(target, table));
+  const common = srcCols.filter(col => dstCols.has(col));
+  if (common.length === 0) return 0;
+
+  const colSql = common.map(c => `"${c}"`).join(', ');
+  const placeholders = common.map(() => '?').join(', ');
+  const insert = target.prepare(`INSERT INTO "${table}" (${colSql}) VALUES (${placeholders})`);
+  let count = 0;
+  for (const row of source.prepare(`SELECT ${colSql} FROM "${table}"`).iterate()) {
+    const record = row as Record<string, SQLInputValue>;
+    insert.run(...common.map(col => record[col] ?? null));
+    count++;
+  }
+  return count;
+}
+
+function copyTableWithTransform(
+  source: DatabaseSync,
+  target: DatabaseSync,
+  table: string,
+  transformRow: (row: Record<string, SQLInputValue>) => Record<string, SQLInputValue> | null,
+): number {
+  const srcCols = tableColumns(source, table);
+  const dstCols = new Set(tableColumns(target, table));
+  const common = srcCols.filter(col => dstCols.has(col));
+  if (common.length === 0) return 0;
+
+  const colSql = common.map(c => `"${c}"`).join(', ');
+  const placeholders = common.map(() => '?').join(', ');
+  const insert = target.prepare(`INSERT INTO "${table}" (${colSql}) VALUES (${placeholders})`);
+  let count = 0;
+  for (const row of source.prepare(`SELECT ${colSql} FROM "${table}"`).iterate()) {
+    const transformed = transformRow({ ...(row as Record<string, SQLInputValue>) });
+    if (!transformed) continue;
+    insert.run(...common.map(col => transformed[col] ?? null));
+    count++;
+  }
+  return count;
+}
+
+function incrementRunIdCount(summary: TransformSummary, col: RunIdIntegerColumn): void {
+  summary.runIdColumnsConverted[col] = (summary.runIdColumnsConverted[col] ?? 0) + 1;
+}
+
+function transformDatabaseV015ToV020(context: TransformContext): TransformSummary {
+  const summary = emptyTransformSummary();
+  for (const col of RUN_ID_INTEGER_COLUMNS) {
+    summary.runIdColumnsConverted[col] = 0;
+  }
+
+  const schema = loadV020BaselineSchema();
+  const migratedAt = new Date().toISOString();
+  const sourceDbPath = context.targetDbPath;
+  const tempTargetDbPath = `${context.targetDbPath}.v020.tmp`;
+
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    rmSync(`${tempTargetDbPath}${suffix}`, { force: true });
+  }
+
+  const source = new DatabaseSync(sourceDbPath, { readOnly: true, timeout: 5_000 });
+  const target = new DatabaseSync(tempTargetDbPath, { timeout: 5_000 });
+  let succeeded = false;
+
+  try {
+    target.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = OFF;');
+
+    // Phase A: create all v0.2.0 tables without triggers or indexes yet.
+    for (const stmt of schema.tableStatements) {
+      target.exec(stmt);
+    }
+
+    const sourceTables = listUserTables(source);
+    const targetTables = new Set(listUserTables(target));
+    const validRunIds = new Set<number>(
+      source.prepare('SELECT id FROM runs').all().map(r => Number(r.id)),
+    );
+
+    const specialTables = new Set([
+      'requests',
+      'returns',
+      'result_decisions',
+      'check_catalog_events',
+      'checklist_events',
+      'field_defs',
+      'project_fields',
+      'task_values',
+      'task_value_versions',
+    ]);
+
+    target.exec('BEGIN');
+    try {
+      // Phase B1: copy all unchanged canonical tables verbatim (including workspace_identity).
+      for (const table of sourceTables) {
+        if (SKIPPED_DERIVED_TABLES.has(table) || specialTables.has(table)) continue;
+        if (!targetTables.has(table)) {
+          throw new Problem(
+            PROBLEM_CODE.conflict,
+            `Source 0.1.15 database contains table "${table}" which has no target in v0.2.0`,
+          );
+        }
+        copyTableRowsVerbatim(source, target, table);
+      }
+
+      // Ensure singleton seed tables are populated if somehow empty in source (preserving source rows when present).
+      for (const seedStmt of schema.seedStatements) {
+        const match = /^INSERT\s+INTO\s+"?([a-zA-Z0-9_]+)"?\b/i.exec(seedStmt);
+        const table = match?.[1];
+        if (!table) continue;
+        const count = Number(target.prepare(`SELECT count(*) AS n FROM "${table}"`).get()!.n);
+        if (count === 0) target.exec(seedStmt);
+      }
+
+      // Phase B2: copy tables requiring Run ID integer conversion and/or enum updates.
+      copyTableWithTransform(source, target, 'requests', row => {
+        if (row.head_run_id !== null && row.head_run_id !== undefined) {
+          row.head_run_id = parseRunIdValue(row.head_run_id, 'requests.head_run_id', validRunIds);
+          incrementRunIdCount(summary, 'requests.head_run_id');
+        }
+        if (row.about_run_id !== null && row.about_run_id !== undefined) {
+          row.about_run_id = parseRunIdValue(row.about_run_id, 'requests.about_run_id', validRunIds);
+          incrementRunIdCount(summary, 'requests.about_run_id');
+        }
+        return row;
+      });
+
+      copyTableWithTransform(source, target, 'returns', row => {
+        if (row.boundary_run_id !== null && row.boundary_run_id !== undefined) {
+          row.boundary_run_id = parseRunIdValue(row.boundary_run_id, 'returns.boundary_run_id', validRunIds);
+          incrementRunIdCount(summary, 'returns.boundary_run_id');
+        }
+        return row;
+      });
+
+      copyTableWithTransform(source, target, 'result_decisions', row => {
+        if (row.actor_run_id !== null && row.actor_run_id !== undefined) {
+          row.actor_run_id = parseRunIdValue(row.actor_run_id, 'result_decisions.actor_run_id', validRunIds);
+          incrementRunIdCount(summary, 'result_decisions.actor_run_id');
+        }
+        if (row.subject_run_id !== null && row.subject_run_id !== undefined) {
+          row.subject_run_id = parseRunIdValue(row.subject_run_id, 'result_decisions.subject_run_id', validRunIds);
+          incrementRunIdCount(summary, 'result_decisions.subject_run_id');
+        }
+        return row;
+      });
+
+      copyTableWithTransform(source, target, 'check_catalog_events', row => {
+        if (row.run_id !== null && row.run_id !== undefined) {
+          row.run_id = parseRunIdValue(row.run_id, 'check_catalog_events.run_id', validRunIds);
+          incrementRunIdCount(summary, 'check_catalog_events.run_id');
+        }
+        return row;
+      });
+
+      copyTableWithTransform(source, target, 'checklist_events', row => {
+        if (row.run_id !== null && row.run_id !== undefined) {
+          row.run_id = parseRunIdValue(row.run_id, 'checklist_events.run_id', validRunIds);
+          incrementRunIdCount(summary, 'checklist_events.run_id');
+        }
+        if (row.kind === 'dropped') {
+          row.kind = 'excluded';
+          summary.checklistEventsUpdated++;
+        }
+        return row;
+      });
+
+      // Phase B3: remove `artifact` and `pr` from field_defs, project_fields, task_values, task_value_versions.
+      const droppedCompositeFields = new Set<string>();
+      copyTableWithTransform(source, target, 'field_defs', row => {
+        const id = String(row.id);
+        if (REMOVED_LEGACY_FIELDS.has(id)) {
+          summary.schemaChanges.push({
+            scope: `field_defs.${id}`,
+            removedFields: [id],
+            note: `Removed legacy field override "${id}"`,
+          });
+          return null;
+        }
+        try {
+          const def = JSON.parse(String(row.definition)) as {
+            type?: unknown;
+            members?: unknown;
+          };
+          if (def.type === 'schema' && Array.isArray(def.members)) {
+            const removed = def.members.filter((m): m is string => typeof m === 'string' && REMOVED_LEGACY_FIELDS.has(m));
+            if (removed.length > 0) {
+              const remaining = def.members.filter((m): m is string => typeof m === 'string' && !REMOVED_LEGACY_FIELDS.has(m));
+              if (remaining.length === 0) {
+                droppedCompositeFields.add(id);
+                summary.schemaChanges.push({
+                  scope: `field_defs.${id}`,
+                  removedFields: removed,
+                  note: `Removed composite schema field "${id}" because all of its members were legacy artifact/pr fields`,
+                });
+                return null;
+              }
+              def.members = remaining;
+              row.definition = JSON.stringify(def);
+              summary.schemaChanges.push({
+                scope: `field_defs.${id}.members`,
+                removedFields: removed,
+                note: `Stripped [${removed.join(', ')}] from composite field "${id}" members`,
+              });
+            }
+          }
+        } catch {
+          // Leave non-JSON or unexpected definitions intact if not artifact/pr.
+        }
+        return row;
+      });
+
+      // Compact project_fields positions per project after removing artifact/pr and dropped composite fields.
+      const projectFieldRows = source
+        .prepare('SELECT project_task_id, position, field_id FROM project_fields ORDER BY project_task_id, position')
+        .all();
+      const insertProjectField = target.prepare(
+        'INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)',
+      );
+      const nextPositionByProject = new Map<string, number>();
+      const removedByProject = new Map<string, string[]>();
+      for (const row of projectFieldRows) {
+        const projectId = String(row.project_task_id);
+        const fieldId = String(row.field_id);
+        if (REMOVED_LEGACY_FIELDS.has(fieldId) || droppedCompositeFields.has(fieldId)) {
+          const list = removedByProject.get(projectId) ?? [];
+          list.push(fieldId);
+          removedByProject.set(projectId, list);
+          continue;
+        }
+        const pos = nextPositionByProject.get(projectId) ?? 0;
+        insertProjectField.run(projectId, pos, fieldId);
+        nextPositionByProject.set(projectId, pos + 1);
+      }
+      for (const [projectId, removed] of removedByProject) {
+        const ext = source.prepare('SELECT external_id FROM tasks WHERE id = ?').get(projectId);
+        summary.schemaChanges.push({
+          scope: `project_fields.${ext ? String(ext.external_id) : projectId}`,
+          removedFields: removed,
+          note: `Removed [${removed.join(', ')}] from project schema and compacted field positions`,
+        });
+      }
+
+      // Copy non-legacy task_values verbatim (skip artifact/pr).
+      copyTableWithTransform(source, target, 'task_values', row => {
+        if (REMOVED_LEGACY_FIELDS.has(String(row.field_id))) return null;
+        return row;
+      });
+
+      // Copy non-legacy task_value_versions verbatim; export artifact/pr prior values to staged markdown docs.
+      copyTableWithTransform(source, target, 'task_value_versions', row => {
+        if (REMOVED_LEGACY_FIELDS.has(String(row.field_id))) return null;
+        return row;
+      });
+
+      const priorRows = source.prepare(`
+        SELECT v.id, t.external_id, v.field_id, v.replaced_at, v.value, v.change_log_id
+        FROM task_value_versions v
+        JOIN tasks t ON t.id = v.task_id
+        WHERE v.field_id IN ('artifact', 'pr')
+        ORDER BY t.number, v.field_id, v.id
+      `).all();
+
+      const priorByTask = new Map<string, Array<{
+        id: number;
+        fieldId: string;
+        replacedAt: string;
+        value: string | null;
+        changeLogId: string | null;
+      }>>();
+      for (const row of priorRows) {
+        const externalId = String(row.external_id);
+        const list = priorByTask.get(externalId) ?? [];
+        list.push({
+          id: Number(row.id),
+          fieldId: String(row.field_id),
+          replacedAt: String(row.replaced_at),
+          value: row.value === null ? null : String(row.value),
+          changeLogId: row.change_log_id === null ? null : String(row.change_log_id),
+        });
+        priorByTask.set(externalId, list);
+      }
+
+      mkdirSync(context.stagingPriorValuesDir, { recursive: true });
+      for (const [externalId, rows] of priorByTask) {
+        const md = buildPriorValueMarkdown(externalId, rows);
+        platform.files.writePrivate(join(context.stagingPriorValuesDir, `${externalId}.md`), md);
+        summary.priorValueFiles.push(externalId);
+      }
+
+      // Phase B4: convert current `artifact` and `pr` values into Deliverable entities.
+      const lastUpdatedByTaskField = new Map<string, string>();
+      for (const row of source.prepare(`
+        SELECT task_id, field_id, max(replaced_at) AS last_at
+        FROM task_value_versions
+        WHERE field_id IN ('artifact', 'pr')
+        GROUP BY task_id, field_id
+      `).all()) {
+        if (row.last_at !== null) {
+          lastUpdatedByTaskField.set(`${row.task_id}:${row.field_id}`, String(row.last_at));
+        }
+      }
+
+      const insertDeliverable = target.prepare(`
+        INSERT INTO deliverables (task_id, name, note, for_item, created_at, created_run, dropped_at, drop_reason)
+        VALUES (?, ?, ?, NULL, ?, NULL, NULL, NULL)
+      `);
+      const insertVersion = target.prepare(`
+        INSERT INTO deliverable_versions (deliverable_id, number, based_on, created_at, source, run_id, change)
+        VALUES (?, 1, NULL, ?, 'import', NULL, NULL)
+      `);
+      const insertBlob = target.prepare(`
+        INSERT OR IGNORE INTO blobs (digest, bytes, stored_at)
+        VALUES (?, ?, ?)
+      `);
+      const insertPart = target.prepare(`
+        INSERT INTO deliverable_parts (kind, blob, path, ref, repo, source_version_id, source_label, area_x, area_y, area_w, area_h)
+        VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL)
+      `);
+      const insertVersionPart = target.prepare(`
+        INSERT INTO version_parts (version_id, role, label, ordinal, part_id)
+        VALUES (?, 'whole', ?, ?, ?)
+      `);
+
+      const legacyTasks = source.prepare(`
+        SELECT DISTINCT t.id, t.external_id, t.updated_at
+        FROM task_values v
+        JOIN tasks t ON t.id = v.task_id
+        WHERE v.field_id IN ('artifact', 'pr')
+        ORDER BY t.number
+      `).all();
+
+      const getTaskFieldValue = source.prepare(
+        'SELECT value FROM task_values WHERE task_id = ? AND field_id = ?',
+      );
+
+      for (const taskRow of legacyTasks) {
+        const taskId = String(taskRow.id);
+        const externalId = String(taskRow.external_id);
+        const taskUpdatedAt = String(taskRow.updated_at);
+        const usedNames = new Set<string>();
+        const importedPrUrls = new Set<string>();
+
+        // 1. Convert `artifact` lines first so `pr` deduplication sees PRs already linked from `artifact`.
+        const artifactRow = getTaskFieldValue.get(taskId, 'artifact') as { value?: string } | undefined;
+        if (artifactRow?.value) {
+          const lastAt = formatDateOnly(lastUpdatedByTaskField.get(`${taskId}:artifact`) ?? taskUpdatedAt);
+          const provenance = `Imported from 0.1 artifact field (last updated ${lastAt})`;
+          const lines = parseFieldLines(artifactRow.value);
+
+          for (const rawLine of lines) {
+            const rawRefs = extractLineRefs(rawLine);
+            const name = sanitizeDeliverableName(deriveDeliverableNameFromArtifactLine(rawLine, rawRefs), usedNames);
+            const usedLabels = new Set<string>();
+            const usedFilePaths = new Set<string>();
+            const parts: StoredPartSpec[] = [];
+            let keepRawInNote = false;
+            let rowOutcome: DeliverableMapping['outcome'] = 'deliverable';
+            const notesForMapping: string[] = [];
+
+            if (rawRefs.length === 0) {
+              keepRawInNote = true;
+              rowOutcome = 'unconverted';
+              const reason = 'Line has no convertible file or URL link';
+              summary.unconvertedRows.push({ taskId: externalId, field: 'artifact', raw: rawLine, reason });
+              notesForMapping.push(reason);
+            } else {
+              for (const rawRef of rawRefs) {
+                const classified = classifyRef(rawRef);
+                if (classified.kind === 'pr') {
+                  importedPrUrls.add(classified.url);
+                  const label = sanitizePartLabel(classified.labelHint, `pr-${classified.number}`, usedLabels);
+                  parts.push({ kind: 'pr', ref: classified.url, label });
+                } else if (classified.kind === 'commit') {
+                  const label = sanitizePartLabel(classified.labelHint, `commit-${classified.sha.slice(0, 7)}`, usedLabels);
+                  parts.push({ kind: 'commit', ref: classified.sha, repo: classified.repo, label });
+                } else if (classified.kind === 'url') {
+                  let hostFallback = 'url';
+                  try { hostFallback = new URL(classified.url).hostname; } catch { /* keep fallback */ }
+                  const label = sanitizePartLabel(classified.labelHint, hostFallback, usedLabels);
+                  parts.push({ kind: 'url', ref: classified.url, label });
+                } else {
+                  const resolvedFile = resolveTaskFolderFile(context.sourceWorkspace, externalId, classified.rawTarget);
+                  if (!resolvedFile.ok) {
+                    keepRawInNote = true;
+                    if (rowOutcome === 'deliverable') rowOutcome = 'unconverted';
+                    summary.unconvertedRows.push({
+                      taskId: externalId,
+                      field: 'artifact',
+                      raw: rawLine,
+                      reason: resolvedFile.reason,
+                    });
+                    notesForMapping.push(resolvedFile.reason);
+                    continue;
+                  }
+
+                  let lstat;
+                  try {
+                    lstat = lstatSync(resolvedFile.absPath);
+                  } catch (error) {
+                    const code = (error as NodeJS.ErrnoException).code;
+                    if (code === 'ENOENT') {
+                      keepRawInNote = true;
+                      if (rowOutcome === 'deliverable') rowOutcome = 'missing_file';
+                      summary.missingSourceFiles.push({
+                        taskId: externalId,
+                        path: resolvedFile.relPosixPath,
+                        raw: rawLine,
+                      });
+                      notesForMapping.push(`Missing source file: ${resolvedFile.relPosixPath}`);
+                      continue;
+                    }
+                    keepRawInNote = true;
+                    rowOutcome = 'failed_copy';
+                    const message = error instanceof Error ? error.message : String(error);
+                    summary.failedCopies.push({
+                      taskId: externalId,
+                      path: resolvedFile.relPosixPath,
+                      raw: rawLine,
+                      error: message,
+                    });
+                    notesForMapping.push(`Failed stat: ${message}`);
+                    continue;
+                  }
+
+                  // Resolve symlinks and verify target stays inside the task folder.
+                  let effectivePath = resolvedFile.absPath;
+                  let isDir = lstat.isDirectory();
+                  let isRegularFile = lstat.isFile();
+                  if (lstat.isSymbolicLink()) {
+                    try {
+                      const realTaskDir = realpathSync(resolve(context.sourceWorkspace, 'tasks', externalId));
+                      const realTarget = realpathSync(resolvedFile.absPath);
+                      if (!platform.paths.contains(realTaskDir, realTarget) || platform.paths.same(realTaskDir, realTarget)) {
+                        keepRawInNote = true;
+                        if (rowOutcome === 'deliverable') rowOutcome = 'unconverted';
+                        const reason = 'Symlink escapes the task folder and is not converted to a deliverable part';
+                        summary.unconvertedRows.push({ taskId: externalId, field: 'artifact', raw: rawLine, reason });
+                        notesForMapping.push(reason);
+                        continue;
+                      }
+                      effectivePath = realTarget;
+                      const realStat = statSync(realTarget);
+                      isDir = realStat.isDirectory();
+                      isRegularFile = realStat.isFile();
+                    } catch (error) {
+                      const code = (error as NodeJS.ErrnoException).code;
+                      if (code === 'ENOENT') {
+                        keepRawInNote = true;
+                        if (rowOutcome === 'deliverable') rowOutcome = 'missing_file';
+                        summary.missingSourceFiles.push({
+                          taskId: externalId,
+                          path: resolvedFile.relPosixPath,
+                          raw: rawLine,
+                        });
+                        notesForMapping.push(`Broken symlink: ${resolvedFile.relPosixPath}`);
+                        continue;
+                      }
+                      keepRawInNote = true;
+                      rowOutcome = 'failed_copy';
+                      const message = error instanceof Error ? error.message : String(error);
+                      summary.failedCopies.push({
+                        taskId: externalId,
+                        path: resolvedFile.relPosixPath,
+                        raw: rawLine,
+                        error: message,
+                      });
+                      notesForMapping.push(`Failed symlink resolution: ${message}`);
+                      continue;
+                    }
+                  }
+
+                  if (isDir) {
+                    keepRawInNote = true;
+                    if (rowOutcome === 'deliverable') rowOutcome = 'unconverted';
+                    const reason = 'Directory link is not converted to a deliverable part';
+                    summary.unconvertedRows.push({ taskId: externalId, field: 'artifact', raw: rawLine, reason });
+                    notesForMapping.push(reason);
+                    continue;
+                  }
+                  if (!isRegularFile) {
+                    keepRawInNote = true;
+                    if (rowOutcome === 'deliverable') rowOutcome = 'unconverted';
+                    const reason = 'Non-regular file is not converted to a deliverable part';
+                    summary.unconvertedRows.push({ taskId: externalId, field: 'artifact', raw: rawLine, reason });
+                    notesForMapping.push(reason);
+                    continue;
+                  }
+
+                  if (usedFilePaths.has(resolvedFile.relPosixPath)) {
+                    continue;
+                  }
+
+                  try {
+                    const data = readFileSync(effectivePath);
+                    const stored = storeBlobContent(context.targetWorkspace, data);
+                    insertBlob.run(stored.digest, stored.bytes, migratedAt);
+                    usedFilePaths.add(resolvedFile.relPosixPath);
+                    const fileFallback = basename(resolvedFile.relPosixPath) || 'file';
+                    const label = sanitizePartLabel(classified.labelHint, fileFallback, usedLabels);
+                    parts.push({ kind: 'file', blob: stored.digest, path: resolvedFile.relPosixPath, label });
+                  } catch (error) {
+                    keepRawInNote = true;
+                    rowOutcome = 'failed_copy';
+                    const message = error instanceof Error ? error.message : String(error);
+                    summary.failedCopies.push({
+                      taskId: externalId,
+                      path: resolvedFile.relPosixPath,
+                      raw: rawLine,
+                      error: message,
+                    });
+                    notesForMapping.push(`Failed file copy: ${message}`);
+                  }
+                }
+              }
+            }
+
+            const note = keepRawInNote ? `${provenance}\nOriginal: ${rawLine}` : provenance;
+            const deliverableId = Number(insertDeliverable.run(taskId, name, note, migratedAt).lastInsertRowid);
+            const versionId = Number(insertVersion.run(deliverableId, migratedAt).lastInsertRowid);
+            summary.deliverablesCreated++;
+            summary.versionsCreated++;
+
+            const partDescriptions: string[] = [];
+            parts.forEach((part, ordinal) => {
+              let partId: number;
+              if (part.kind === 'file') {
+                partId = Number(insertPart.run('file', part.blob, part.path, null, null).lastInsertRowid);
+                partDescriptions.push(`file:${part.label}=${part.path} (${part.blob.slice(0, 12)})`);
+              } else if (part.kind === 'commit') {
+                partId = Number(insertPart.run('commit', null, null, part.ref, part.repo).lastInsertRowid);
+                partDescriptions.push(`commit:${part.label}=${part.repo}@${part.ref.slice(0, 12)}`);
+              } else {
+                partId = Number(insertPart.run(part.kind, null, null, part.ref, null).lastInsertRowid);
+                partDescriptions.push(`${part.kind}:${part.label}=${part.ref}`);
+              }
+              insertVersionPart.run(versionId, part.label, ordinal, partId);
+              summary.partsCreated++;
+            });
+
+            summary.deliverableMappings.push({
+              taskId: externalId,
+              field: 'artifact',
+              raw: rawLine,
+              outcome: parts.length > 0 && rowOutcome !== 'failed_copy' ? 'deliverable' : rowOutcome,
+              deliverableId: `D${deliverableId}`,
+              parts: partDescriptions,
+              note: notesForMapping.join('; ') || provenance,
+            });
+          }
+        }
+
+        // 2. Convert `pr` lines, skipping PR URLs already attached to a deliverable on the same task.
+        const prRow = getTaskFieldValue.get(taskId, 'pr') as { value?: string } | undefined;
+        if (prRow?.value) {
+          const lastAt = formatDateOnly(lastUpdatedByTaskField.get(`${taskId}:pr`) ?? taskUpdatedAt);
+          const provenance = `Imported from 0.1 pr field (last updated ${lastAt})`;
+          const lines = parseFieldLines(prRow.value);
+
+          for (const rawLine of lines) {
+            const rawRefs = extractLineRefs(rawLine);
+            const prRef = rawRefs.map(r => normalizePrUrl(r.target)).find((p): p is ParsedPrRef => p !== null);
+
+            if (!prRef) {
+              const name = sanitizeDeliverableName(rawLine, usedNames);
+              const reason = 'PR line does not contain a recognized GitHub/GitLab pull request URL';
+              const note = `${provenance}\nOriginal: ${rawLine}`;
+              const deliverableId = Number(insertDeliverable.run(taskId, name, note, migratedAt).lastInsertRowid);
+              insertVersion.run(deliverableId, migratedAt);
+              summary.deliverablesCreated++;
+              summary.versionsCreated++;
+              summary.unconvertedRows.push({ taskId: externalId, field: 'pr', raw: rawLine, reason });
+              summary.deliverableMappings.push({
+                taskId: externalId,
+                field: 'pr',
+                raw: rawLine,
+                outcome: 'unconverted',
+                deliverableId: `D${deliverableId}`,
+                parts: [],
+                note: reason,
+              });
+              continue;
+            }
+
+            if (importedPrUrls.has(prRef.url)) {
+              summary.deliverableMappings.push({
+                taskId: externalId,
+                field: 'pr',
+                raw: rawLine,
+                outcome: 'deduplicated_pr',
+                deliverableId: null,
+                parts: [`pr:${prRef.url}`],
+                note: 'Already present as a PR part on an imported deliverable for this task',
+              });
+              continue;
+            }
+
+            importedPrUrls.add(prRef.url);
+            const name = sanitizeDeliverableName(`PR #${prRef.number}`, usedNames);
+            const deliverableId = Number(insertDeliverable.run(taskId, name, provenance, migratedAt).lastInsertRowid);
+            const versionId = Number(insertVersion.run(deliverableId, migratedAt).lastInsertRowid);
+            const partId = Number(insertPart.run('pr', null, null, prRef.url, null).lastInsertRowid);
+            insertVersionPart.run(versionId, 'pr', 0, partId);
+            summary.deliverablesCreated++;
+            summary.versionsCreated++;
+            summary.partsCreated++;
+            summary.deliverableMappings.push({
+              taskId: externalId,
+              field: 'pr',
+              raw: rawLine,
+              outcome: 'deliverable',
+              deliverableId: `D${deliverableId}`,
+              parts: [`pr:pr=${prRef.url}`],
+              note: provenance,
+            });
+          }
+        }
+      }
+
+      target.exec('COMMIT');
+    } catch (error) {
+      target.exec('ROLLBACK');
+      throw error;
+    }
+
+    // Phase C: apply views, indexes, triggers, and PRAGMA user_version.
+    for (const stmt of schema.postDataStatements) {
+      target.exec(stmt);
+    }
+
+    // Phase D: write standard Drizzle migration history for the single v0.2.0 baseline.
+    recordV020MigrationHistory(target, schema, migratedAt);
+
+    // Phase E: enforce foreign keys, verify integrity, and flush WAL cleanly before atomic swap.
+    target.exec('PRAGMA foreign_keys = ON;');
+    const fkViolations = target.prepare('PRAGMA foreign_key_check').all();
+    if (fkViolations.length > 0) {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Transformed v0.2.0 database failed PRAGMA foreign_key_check (${fkViolations.length} violation(s)): ${JSON.stringify(fkViolations.slice(0, 5))}`,
+      );
+    }
+    const integrity = target.prepare('PRAGMA integrity_check').all().map(r => String(r.integrity_check));
+    if (integrity.length !== 1 || integrity[0] !== 'ok') {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Transformed v0.2.0 database failed PRAGMA integrity_check: ${integrity.join('; ')}`,
+      );
+    }
+    target.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    succeeded = true;
+  } finally {
+    source.close();
+    target.close();
+    if (!succeeded) {
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        rmSync(`${tempTargetDbPath}${suffix}`, { force: true });
+      }
+    }
+  }
+
+  // Atomically replace targetDbPath with the freshly built v0.2.0 SQLite database.
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    rmSync(`${sourceDbPath}${suffix}`, { force: true });
+    rmSync(`${tempTargetDbPath}${suffix}`, { force: true });
+  }
+  renameSync(tempTargetDbPath, sourceDbPath);
+
+  return summary;
+}
+
+function verifyTransformedV020Database(context: TransformVerifyContext): { ok: boolean; failures: string[] } {
+  const failures: string[] = [];
+  const db = new DatabaseSync(context.targetDbPath, { readOnly: true, timeout: 2_000 });
+  try {
+    // 1. All 8 deliverable tables exist.
+    const existingTables = new Set(listUserTables(db));
+    for (const table of DELIVERABLE_TABLES) {
+      if (!existingTables.has(table)) {
+        failures.push(`Missing v0.2.0 table: ${table}`);
+      }
+    }
+
+    // 2. Baseline history and user_version.
+    const userVersion = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+    if (userVersion !== CONTROL_0_1_15_USER_VERSION) {
+      failures.push(`Expected PRAGMA user_version=${CONTROL_0_1_15_USER_VERSION}, got ${userVersion}`);
+    }
+    const migrations = db.prepare('SELECT name FROM "__drizzle_migrations" ORDER BY id').all().map(r => String(r.name));
+    if (migrations.length !== 1 || migrations[0] !== loadV020BaselineSchema().name) {
+      failures.push(`Unexpected __drizzle_migrations history: ${JSON.stringify(migrations)}`);
+    }
+
+    // 3. Zero 'dropped' rows remain in checklist_events.
+    const droppedCount = Number(db.prepare("SELECT count(*) AS n FROM checklist_events WHERE kind = 'dropped'").get()!.n);
+    if (droppedCount > 0) {
+      failures.push(`checklist_events still contains ${droppedCount} legacy 'dropped' row(s)`);
+    }
+
+    // 4. Zero legacy artifact/pr entries remain in field_defs, project_fields, task_values, task_value_versions.
+    for (const [table, col] of [
+      ['field_defs', 'id'],
+      ['project_fields', 'field_id'],
+      ['task_values', 'field_id'],
+      ['task_value_versions', 'field_id'],
+    ] as const) {
+      const n = Number(db.prepare(`SELECT count(*) AS n FROM "${table}" WHERE "${col}" IN ('artifact', 'pr')`).get()!.n);
+      if (n > 0) {
+        failures.push(`${table} still contains ${n} legacy artifact/pr row(s)`);
+      }
+    }
+
+    // 5. All 7 Run ID columns contain only NULL or integer values (no lingering 'R...' strings).
+    for (const spec of RUN_ID_INTEGER_COLUMNS) {
+      const [table, col] = spec.split('.') as [string, string];
+      const bad = Number(
+        db.prepare(`SELECT count(*) AS n FROM "${table}" WHERE "${col}" IS NOT NULL AND typeof("${col}") <> 'integer'`).get()!.n,
+      );
+      if (bad > 0) {
+        failures.push(`${spec} contains ${bad} non-integer Run ID value(s)`);
+      }
+    }
+
+    // 6. Imported deliverable_versions invariant: source='import', run_id IS NULL, change IS NULL.
+    if (existingTables.has('deliverable_versions')) {
+      const invalidVersions = Number(
+        db.prepare("SELECT count(*) AS n FROM deliverable_versions WHERE source <> 'import' OR run_id IS NOT NULL OR change IS NOT NULL").get()!.n,
+      );
+      if (invalidVersions > 0) {
+        failures.push(`deliverable_versions has ${invalidVersions} imported row(s) violating source='import', run_id IS NULL, change IS NULL`);
+      }
+    }
+
+    // 7. Count consistency with TransformSummary.
+    if (existingTables.has('deliverables')) {
+      const deliverablesCount = Number(db.prepare('SELECT count(*) AS n FROM deliverables').get()!.n);
+      if (deliverablesCount !== context.summary.deliverablesCreated) {
+        failures.push(`deliverables count mismatch: DB=${deliverablesCount}, summary=${context.summary.deliverablesCreated}`);
+      }
+    }
+    if (existingTables.has('deliverable_versions')) {
+      const versionsCount = Number(db.prepare('SELECT count(*) AS n FROM deliverable_versions').get()!.n);
+      if (versionsCount !== context.summary.versionsCreated) {
+        failures.push(`deliverable_versions count mismatch: DB=${versionsCount}, summary=${context.summary.versionsCreated}`);
+      }
+    }
+    if (existingTables.has('version_parts')) {
+      const partsCount = Number(db.prepare('SELECT count(*) AS n FROM version_parts').get()!.n);
+      if (partsCount !== context.summary.partsCreated) {
+        failures.push(`version_parts count mismatch: DB=${partsCount}, summary=${context.summary.partsCreated}`);
+      }
+    }
+
+    // 8. Every blobs table row matches an actual content-addressed file on disk.
+    if (existingTables.has('blobs')) {
+      for (const row of db.prepare('SELECT digest, bytes FROM blobs').all()) {
+        const digest = String(row.digest);
+        const bytes = Number(row.bytes);
+        const blobPath = join(context.targetWorkspace, '.alpacawork', 'blobs', digest.slice(0, 2), digest);
+        if (!existsSync(blobPath)) {
+          failures.push(`Blob file missing on disk for digest ${digest}: ${blobPath}`);
+          continue;
+        }
+        const data = readFileSync(blobPath);
+        if (data.length !== bytes || sha256Buffer(data) !== digest) {
+          failures.push(`Blob content/size mismatch for digest ${digest} at ${blobPath}`);
+        }
+      }
+    }
+
+    // 9. Rebuildable derived tables are not migrated.
+    if (existingTables.has('analysis_run_skills')) {
+      const derivedRows = Number(db.prepare('SELECT count(*) AS n FROM analysis_run_skills').get()!.n);
+      if (derivedRows > 0) {
+        failures.push(`analysis_run_skills should be omitted on migration, found ${derivedRows} row(s)`);
+      }
+    }
+  } finally {
+    db.close();
+  }
+
+  return { ok: failures.length === 0, failures };
+}
+
+export const v020DataTransform: MigrateDataTransform = {
+  id: 'v0.1.15-to-v0.2.0',
+  implemented: true,
+  transform: transformDatabaseV015ToV020,
+  verify: verifyTransformedV020Database,
+};

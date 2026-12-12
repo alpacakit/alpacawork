@@ -30,12 +30,12 @@ import {
   writeMigrationJournal,
   writeVerifyMarker,
 } from './state.js';
-import {
-  passthroughDataTransform,
-  type CopyManifest,
-  type MigrateDataTransform,
-  type MigrationJournal,
-  type MigrationPhase,
+import { v020DataTransform } from './transform-v020.js';
+import type {
+  CopyManifest,
+  MigrateDataTransform,
+  MigrationJournal,
+  MigrationPhase,
 } from './types.js';
 import { verifyBlobs, verifyWorkspaceIdentityRows } from './verify.js';
 
@@ -406,7 +406,7 @@ export async function runMigrateSwitch(options: {
   assertNotInsideRun(env, 'switch');
 
   const say = options.say ?? (() => {});
-  const transform = options.transform ?? passthroughDataTransform;
+  const transform = options.transform ?? v020DataTransform;
   const runtime = options.runtime ?? defaultSwitchRuntime(env);
   const resolved = resolveMigrationTarget({ workspace: options.workspace, cwd: options.cwd, env });
   const workspace = resolve(resolved.workspace);

@@ -20,7 +20,8 @@ import {
   priorValuesStagingDir,
   readMigrationJournal,
 } from './state.js';
-import { passthroughDataTransform, type CopyManifest, type MigrateDataTransform } from './types.js';
+import { v020DataTransform } from './transform-v020.js';
+import type { CopyManifest, MigrateDataTransform } from './types.js';
 
 export const CORE_COUNT_TABLES = [
   'tasks',
@@ -34,6 +35,11 @@ export const CORE_COUNT_TABLES = [
   'project_fields',
   'task_values',
   'task_value_versions',
+  'deliverables',
+  'deliverable_versions',
+  'deliverable_parts',
+  'version_parts',
+  'blobs',
 ] as const;
 
 export function sha256File(path: string): string {
@@ -191,7 +197,7 @@ export async function runMigrateCopy(options: {
   say?: (line: string) => void;
 } = {}): Promise<MigrateCopyResult> {
   const say = options.say ?? (() => {});
-  const transform = options.transform ?? passthroughDataTransform;
+  const transform = options.transform ?? v020DataTransform;
   const resolved = resolveMigrationTarget(options);
   const workspace = resolve(resolved.workspace);
 

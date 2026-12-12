@@ -102,6 +102,16 @@ export type SchemaFieldChange = {
   note: string;
 };
 
+export type DeliverableMapping = {
+  taskId: string;
+  field: 'artifact' | 'pr';
+  raw: string;
+  outcome: 'deliverable' | 'deduplicated_pr' | 'unconverted' | 'missing_file' | 'failed_copy';
+  deliverableId: string | null;
+  parts: string[];
+  note: string;
+};
+
 /**
  * Canonical list of columns whose 0.1.x TEXT Run IDs ('R123') are converted to
  * `INTEGER REFERENCES runs(id)` in the 0.2.0 schema.
@@ -111,7 +121,7 @@ export const RUN_ID_INTEGER_COLUMNS = [
   'check_catalog_events.run_id',
   'requests.head_run_id',
   'requests.about_run_id',
-  'requests.boundary_run_id',
+  'returns.boundary_run_id',
   'result_decisions.actor_run_id',
   'result_decisions.subject_run_id',
 ] as const;
@@ -129,6 +139,7 @@ export type TransformSummary = {
   checklistEventsUpdated: number;
   runIdColumnsConverted: Partial<Record<RunIdIntegerColumn, number>>;
   schemaChanges: SchemaFieldChange[];
+  deliverableMappings: DeliverableMapping[];
 };
 
 export type TransformContext = {
@@ -177,6 +188,7 @@ export const emptyTransformSummary = (): TransformSummary => ({
   checklistEventsUpdated: 0,
   runIdColumnsConverted: {},
   schemaChanges: [],
+  deliverableMappings: [],
 });
 
 export const passthroughDataTransform: MigrateDataTransform = {

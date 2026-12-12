@@ -82,6 +82,7 @@ export const RECREATED_DATA_ENTRIES: ReadonlySet<string> = new Set([
   'runtime',
   'migration',
   'migration-verify.json',
+  'blobs',
 ]);
 
 export const KNOWN_MOVED_DATA_ENTRIES: ReadonlySet<string> = new Set([
@@ -93,7 +94,6 @@ export const KNOWN_MOVED_DATA_ENTRIES: ReadonlySet<string> = new Set([
   'push',
   'push.json',
   'telemetry',
-  'blobs',
   'first-run.json',
   'notices.json',
   'settings.json',

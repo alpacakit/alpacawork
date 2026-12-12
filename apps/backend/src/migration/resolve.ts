@@ -9,7 +9,7 @@ import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { appRoot } from '../app-paths.js';
 import { absolutePath } from '../installation/files.js';
 import { serviceDefinition } from '../installation/setup.js';
-import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '../installation/store.js';
+import { InstallationStore, installationPath, installationVersion, type Installation } from '../installation/store.js';
 import { linkTarget, releasePath } from '../release/layout.js';
 import { selectWorkspace } from '../workspace.js';
 import type { InstallationTransition } from './types.js';
@@ -109,12 +109,9 @@ export function planInstallationTransition(
   targetReleaseOverride?: string | null,
 ): InstallationTransition {
   const workspace = resolve(resolved.workspace);
-  let workspaceIdentity: string | null = null;
-  try {
-    workspaceIdentity = readWorkspaceIdentity(workspace);
-  } catch {
-    workspaceIdentity = resolved.installation?.workspaceIdentity ?? null;
-  }
+  const identityRows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
+  const dbIdentity = identityRows[0] && typeof identityRows[0].id === 'string' ? identityRows[0].id : null;
+  const workspaceIdentity = dbIdentity ?? resolved.installation?.workspaceIdentity ?? null;
 
   const before = resolved.installation;
   const beforeRelease = resolved.currentRelease;
