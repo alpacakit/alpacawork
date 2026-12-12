@@ -95,22 +95,30 @@ export const conversationBoundaryPolicySchema = z.strictObject({
 });
 export type ConversationBoundaryPolicy = z.infer<typeof conversationBoundaryPolicySchema>;
 
+type BoundaryTerm = { tokens: number; source: 'tokens' | 'percent' };
+
+const smallerTerm = (primary: BoundaryTerm | null, secondary: BoundaryTerm | null): BoundaryTerm | null =>
+  primary && secondary ? (primary.tokens <= secondary.tokens ? primary : secondary) : primary ?? secondary;
+
+const largerTerm = (primary: BoundaryTerm | null, secondary: BoundaryTerm | null): BoundaryTerm | null =>
+  primary && secondary ? (primary.tokens >= secondary.tokens ? primary : secondary) : primary ?? secondary;
+
 /**
- * The first whole token at the compaction boundary, or null when neither main limit can be measured.
+ * The first whole token at the compaction boundary, or null when no enabled limit can be measured.
  * Formula: min(tokens, max(window * percent, min(floorTokens, window * floorPercent))).
- * `source` reports whether a token count (`tokens` or `floorTokens`) or a window percentage (`percent` or
- * `floorPercent`) decided the boundary.
+ * Each enabled term keeps its own unit (`tokens` or `percent`); ties prefer `tokens` in `min` and `percent` in `max`.
  */
 export function conversationBoundary(policy: ConversationBoundaryPolicy, windowTokens: number | null, usedTokens: number | null = null) {
-  const cap = policy.tokens || Infinity;
-  const share = windowTokens !== null && policy.percent > 0 ? Math.ceil(windowTokens * policy.percent / 100) : Infinity;
-  const floorCap = windowTokens !== null ? Math.ceil(windowTokens * policy.floorPercent / 100) : 0;
-  const floor = Math.min(policy.floorTokens, floorCap);
-  const windowBound = Math.max(share, floor);
-  const boundary = Math.min(cap, windowBound);
-  if (boundary === Infinity) return null;
-  const source = cap <= windowBound || (floor > share && policy.floorTokens <= floorCap) ? 'tokens' as const : 'percent' as const;
-  return { tokens: boundary, source, reached: usedTokens === null ? null : usedTokens >= boundary };
+  const cap: BoundaryTerm | null = policy.tokens > 0 ? { tokens: policy.tokens, source: 'tokens' } : null;
+  const share: BoundaryTerm | null = windowTokens !== null && policy.percent > 0
+    ? { tokens: Math.ceil(windowTokens * policy.percent / 100), source: 'percent' } : null;
+  const floor: BoundaryTerm | null = windowTokens !== null && policy.floorTokens > 0 && policy.floorPercent > 0
+    ? smallerTerm(
+      { tokens: policy.floorTokens, source: 'tokens' },
+      { tokens: Math.ceil(windowTokens * policy.floorPercent / 100), source: 'percent' },
+    ) : null;
+  const boundary = smallerTerm(cap, largerTerm(share, floor));
+  return boundary === null ? null : { ...boundary, reached: usedTokens === null ? null : usedTokens >= boundary.tokens };
 }
 
 /** The disjoint counters of one model call summed; null when one is missing. */

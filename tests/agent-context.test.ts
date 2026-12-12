@@ -102,10 +102,11 @@ test('the shared conversation boundary applies the floor, its window cap, and to
   assert.deepEqual(conversationBoundary(policy, 1_000_000), { tokens: 300_000, source: 'tokens', reached: null });
   assert.deepEqual(conversationBoundary(policy, null, 300_000), { tokens: 300_000, source: 'tokens', reached: true });
   assert.deepEqual(conversationBoundary({ ...policy, floorTokens: 0 }, 258_400), { tokens: 129_200, source: 'percent', reached: null });
-  assert.deepEqual(conversationBoundary({ ...policy, percent: 0 }, 258_400), { tokens: 300_000, source: 'tokens', reached: null });
+  assert.deepEqual(conversationBoundary({ ...policy, percent: 0 }, 258_400), { tokens: 200_000, source: 'tokens', reached: null });
+  assert.deepEqual(conversationBoundary({ ...policy, percent: 0, floorTokens: 0 }, 258_400), { tokens: 300_000, source: 'tokens', reached: null });
   assert.equal(conversationBoundary({ tokens: 0, percent: 50, floorTokens: 0, floorPercent: 80 }, 201)?.tokens, 101);
   assert.equal(conversationBoundary({ tokens: 0, percent: 50, floorTokens: 200_000, floorPercent: 80 }, null), null);
-  assert.equal(conversationBoundary({ tokens: 0, percent: 0, floorTokens: 200_000, floorPercent: 80 }, 475_000), null);
+  assert.equal(conversationBoundary({ tokens: 0, percent: 0, floorTokens: 0, floorPercent: 80 }, 475_000), null);
 });
 
 test('a model\'s window: what a person wrote, else what its agent reported, else what ships', () => {

@@ -468,7 +468,7 @@ test('a completion publication fault is classified separately and records its ca
 });
 
 test('the coordinator resets at the shared threshold even when the provider would compact earlier', async t => {
-  const h = await fixture(t, false, 'limits: {context_compaction_tokens: 300000, context_compaction_percent: 0}\n');
+  const h = await fixture(t, false, 'limits: {context_compaction_tokens: 300000, context_compaction_percent: 0, context_compaction_floor_tokens: 0}\n');
   const conversationId = (await h.get()).id;
   const send = async (used: number) => {
     const id = crypto.randomUUID();
