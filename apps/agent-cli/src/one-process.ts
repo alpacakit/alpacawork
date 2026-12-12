@@ -1,3 +1,4 @@
+import { stopProvider } from './provider-process.js';
 /** An agent that takes one instruction per process: later instructions wait, then resume its conversation in a new one. */
 import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
 import type { RunAvailability } from '@alpacawork/contract/run-failure';
@@ -62,7 +63,7 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
   failed(): boolean { return this.lastFailed; }
   close(): void {
     this.closing = true;
-    this.active?.child.kill('SIGTERM');
+    if (this.active) stopProvider(this.active.child);
     for (const purpose of [this.active?.purpose, ...this.queued])
       if (purpose?.kind === 'compaction') purpose.settle({ compacted: false, message: `${this.shape.name} is closed` });
     this.queued = [];
@@ -117,7 +118,7 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
       catch (error) {
         // Nothing more it says counts; its exit ends the turn with what it said before.
         turn.broken = error instanceof Error ? error.message : String(error);
-        child.kill('SIGTERM');
+        stopProvider(child);
       }
     });
     const line = this.stdinLine(purpose);

@@ -1,15 +1,18 @@
 /** Which launcher opens the screen on each host, and when the URL is printed instead. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { browserLauncher, openBrowser } from '../packages/cli-kit/src/browser.ts';
+import { openBrowser } from '../packages/cli-kit/src/browser.ts';
+
+import { browserCommand } from '@alpacawork/core';
 
 test('each host gets its own launcher; a Linux without a desktop gets none', () => {
-  assert.equal(browserLauncher({}, 'darwin')?.command, 'open');
-  assert.equal(browserLauncher({ DISPLAY: ':0' }, 'linux')?.command, 'xdg-open');
-  assert.equal(browserLauncher({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux')?.command, 'xdg-open');
-  assert.deepEqual(browserLauncher({ WSL_DISTRO_NAME: 'Ubuntu' }, 'linux'), { command: 'rundll32.exe', args: ['url.dll,FileProtocolHandler'] });
-  assert.equal(browserLauncher({}, 'linux'), null);
-  assert.equal(browserLauncher({}, 'win32'), null);
+  const url = 'http://127.0.0.1:5499/';
+  assert.equal(browserCommand(url, {}, 'darwin')?.command, 'open');
+  assert.equal(browserCommand(url, { DISPLAY: ':0' }, 'linux')?.command, 'xdg-open');
+  assert.equal(browserCommand(url, { WAYLAND_DISPLAY: 'wayland-0' }, 'linux')?.command, 'xdg-open');
+  const wsl = browserCommand(url, { WSL_DISTRO_NAME: 'Ubuntu' }, 'linux');
+  assert.deepEqual([wsl?.command, ...wsl?.args ?? []], ['rundll32.exe', 'url.dll,FileProtocolHandler', url]);
+  assert.equal(browserCommand(url, {}, 'linux'), null);
 });
 
 test('over SSH or when the launcher fails, no browser is reported as opened', async () => {

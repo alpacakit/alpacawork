@@ -5,6 +5,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./host-target": {
+      "types": "./dist/platform/targets.d.ts",
+      "default": "./dist/platform/targets.js"
+    },
     "./ui-language": {
       "types": "./dist/ui-language.d.ts",
       "default": "./dist/ui-language.js"
@@ -43,7 +47,7 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.json"
+    "build": "rm -rf dist && tsc -p tsconfig.json && vite build --config vite.windows.config.ts"
   },
   "dependencies": {
     "@alpacakit/channels": "0.2.0-beta.6",

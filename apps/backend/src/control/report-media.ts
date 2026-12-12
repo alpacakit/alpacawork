@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 /** Reject invalid or broken media references before any report-like log is committed. */
 import { openSync, readSync, closeSync, realpathSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';

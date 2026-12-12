@@ -1,6 +1,6 @@
 /** Public setup uses the same installation, skill writer and switch as managed updates; uninstall is its way out. */
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParameter, optional } from '@alpacakit/channels';
-import { bindCliOptions, withCliHelp, withCliOutput } from '@alpacawork/cli-kit';
+import { bindCliOptions, CLI_EXIT_CODE, defaultPolicy, withCliHelp, withCliOutput, type CliPolicy } from '@alpacawork/cli-kit';
 import { existsSync } from 'node:fs';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText } from '@alpacawork/i18n/server';
@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { setupLog, setupResult, openSetupBrowser, readSetupAgentReadiness } from './setup-output.js';
 import type { Context } from '../entries.js';
-import { runSetup } from './public-setup.js';
+import { runSetup, type InstallationResult } from './public-setup.js';
 import { runUninstall } from './uninstall.js';
 
 const entry = defineEntry({ name: 'setup', parameters: [defineParameter({ name: 'releases',
@@ -23,9 +23,7 @@ const entry = defineEntry({ name: 'setup', parameters: [defineParameter({ name: 
   defineParameter({ name: 'yes', description: 'Skip confirmation and apply setup', codec: codecs.boolean(), requirement: optional() }),
   defineParameter({ name: 'no-open', description: 'Do not open a browser after setup', codec: codecs.boolean(), requirement: optional() }),
 ], project: ({ values }) => values });
-export const setupNode = defineEntryNode({ name: 'setup',
-  description: 'Confirm installation, install managed skills and start the local server. On an installed PC, run it again to approve a changed port, public host, MCP setting or Node.js path; the service then also takes this terminal PATH',
-  endpoints: [withCliOutput(defineEntryEndpoint(entry, { channels: [bindCliOptions(entry.parameters, { yes: ['-y', '--yes'] })], handler: async (values: { releases?: string; port?: string; 'public-host'?: string; mcp?: string; 'confirm-private-tailnet'?: boolean; lang?: string; yes?: boolean; 'no-open'?: boolean }, context: Context) => {
+const setupEndpoint = withCliOutput(defineEntryEndpoint(entry, { channels: [bindCliOptions(entry.parameters, { yes: ['-y', '--yes'] })], handler: async (values: { releases?: string; port?: string; 'public-host'?: string; mcp?: string; 'confirm-private-tailnet'?: boolean; lang?: string; yes?: boolean; 'no-open'?: boolean }, context: Context) => {
     if (!context.cli) throw new Error('Setup requires a local CLI');
     const language = values.lang === undefined ? undefined : canonicalLanguageTag(values.lang);
     if (language === null) throw new Problem(PROBLEM_CODE.invalidInput, '--lang must be a BCP 47 language tag');
@@ -49,7 +47,15 @@ export const setupNode = defineEntryNode({ name: 'setup',
     const summary = setupResult(result, (await readiness) ?? [], locale, browserOpened);
     if (summary) process.stdout.write(summary + '\n');
     return result;
-  } }), () => null)] });
+  } }), () => null);
+const setupPolicy: CliPolicy = {
+  ...defaultPolicy, exitCode: result => (result as InstallationResult).installed ? CLI_EXIT_CODE.success : CLI_EXIT_CODE.failure,
+};
+export const setupCommandPolicy = [setupEndpoint.handler, setupPolicy] as const;
+export const setupNode = defineEntryNode({ name: 'setup',
+  description: 'Confirm installation, install managed skills and start the local server. On an installed PC, run it again to approve a changed port, public host, MCP setting or Node.js path; the service then also takes this terminal PATH',
+  endpoints: [setupEndpoint],
+});
 
 const uninstall = defineEntry({ name: 'uninstall', parameters: [
   defineParameter({ name: 'yes', description: 'Skip confirmation and uninstall', codec: codecs.boolean(), requirement: optional() }),

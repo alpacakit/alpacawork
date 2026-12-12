@@ -27,7 +27,7 @@ export type RuntimeIO = {
 
 type Pending = { contentDigest: string; transferStarted: boolean; admitted: boolean;
   outcome: 'taken' | 'not_sent' | 'uncertain' | null };
-export function run(create: (io: RuntimeIO) => Runtime): void {
+export function run(create: (io: RuntimeIO) => Runtime, stopping?: AbortSignal): void {
   let finishing = false, stdinOpen = true, received = 0;
   let work: Promise<void> = Promise.resolve();
   let runtime: Runtime;
@@ -82,14 +82,17 @@ export function run(create: (io: RuntimeIO) => Runtime): void {
     });
   };
   runtime = create({ emit, started, idle: () => idle(), fatal });
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => {
+  function stop(signal: 'SIGTERM' | 'SIGINT' | 'SIGHUP'): void {
     const stopped = close(`Agent stopped by ${signal}`);
     process.stdin.destroy();
     const code = 128 + (signal === 'SIGINT' ? 2 : signal === 'SIGHUP' ? 1 : 15);
     process.exitCode = code;
     void stopped.catch(error => process.stderr.write(`alpacawork-agent: cleanup failed: ${String(error)}\n`))
       .then(() => process.stdout.write('', () => process.exit(code)));
-  });
+  }
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => stop(signal));
+  if (stopping?.aborted) { stop('SIGTERM'); return; }
+  stopping?.addEventListener('abort', () => stop('SIGTERM'), { once: true });
   // Read before start: an instruction seen before a failed start is provably not sent. Only this chain calls deliver.
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   let buffered = '';

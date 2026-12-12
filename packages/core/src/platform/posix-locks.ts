@@ -1,22 +1,19 @@
 /** Descriptor operations shared by the selected host ABI. No domain or path policy belongs here. */
-import { platform } from './platform/index.js';
 import { createRequire } from 'node:module';
 import { getSystemErrorName } from 'node:util';
-import { PROBLEM_CODE, Problem, hasCode } from './errors.js';
-const abi = platform.posix;
-// Static external imports run before the bundled host selection can reject Windows.
-const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
-const libc = koffi.load(abi.libc);
-export function isSandboxed(): boolean {
-  try { return platform.isSandboxed(libc); }
-  catch { throw new Problem(PROBLEM_CODE.unavailable, 'Cannot determine whether the caller is sandboxed', undefined,
-    { reason: { kind: 'cannot_determine_whether_caller_sandboxed' } }); }
+import { hasCode } from '../errors.js';
+const require = createRequire(import.meta.url);
+export function posixLibc(): import('koffi').LibraryHandle {
+  return libc ??= (require('koffi') as typeof import('koffi')).load(
+    process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
 }
-const flockNative = libc.func('int flock(int fd, int operation)');
+let libc: import('koffi').LibraryHandle | undefined;
+let native: ((fd: number, operation: number) => number) | undefined;
+const flockNative = (fd: number, operation: number) => (native ??= posixLibc().func('int flock(int fd, int operation)'))(fd, operation);
 /** `flock` operations shared by Darwin and Linux `<sys/file.h>`. */
 const LOCK_SH = 1, LOCK_EX = 2, LOCK_NB = 4, LOCK_UN = 8;
 function ioError(operation: string): NodeJS.ErrnoException {
-  const errno = koffi.errno(),
+  const errno = (require('koffi') as typeof import('koffi')).errno(),
     code = getSystemErrorName(-errno);
   return Object.assign(new Error(`${operation}: ${code}`), { code, errno: -errno, syscall: operation });
 }
@@ -24,8 +21,6 @@ function checked(result: number, operation: string): number {
   if (result < 0) throw ioError(operation);
   return result;
 }
-/** Creation mode used by DB files. */
-export const FILE_MODE = 0o600;
 /** Takes the exclusive lock without waiting; false when another holder has it. */
 export function tryLock(fd: number): boolean {
   try {

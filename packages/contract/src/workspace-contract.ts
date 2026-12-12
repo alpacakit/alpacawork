@@ -12,7 +12,7 @@ export type Folders = z.infer<typeof foldersSchema>;
 /** A single folder name, before asking the disk; the caller trims it first. */
 export function folderNameProblem(name: string): "empty" | "slash" | "dots" | "long" | null {
   if (!name) return "empty";
-  if (/[/\u0000]/.test(name)) return "slash";
+  if (/[/\\\u0000]/.test(name)) return "slash";
   if (name === "." || name === "..") return "dots";
   if (new TextEncoder().encode(name).length > 255) return "long";
   return null;

@@ -1,9 +1,8 @@
+import { readProvider, startProvider } from './provider-process.js';
 /** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
-import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -74,7 +73,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (this.conversation) args.push('--conversation', this.conversation);
     // An `AGENTS.md`: Antigravity reads the one in a folder it is given into its system instructions.
     if (this.options.instructions) args.push('--add-dir', dirname(this.options.instructions));
-    const child = spawn(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = startProvider(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     if (purpose.kind === 'compaction') child.stdin.end();
     return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,
       startedTools: new Set(), completedSteps: new Set() };
@@ -202,10 +201,10 @@ export async function agyLimits(command: string): Promise<LimitsReport> {
   const folder = await mkdtemp(join(tmpdir(), 'alpacawork-agy-limits-')).catch(() => null);
   const log = folder && join(folder, 'agy.log');
   try {
-    const { stdout } = await promisify(execFile)(command, [
+    const stdout = await readProvider(command, [
       ...(log ? ['--log-file', log] : []),
       '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
-    ], { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    ], { timeout: LIMITS_CALL_MS });
     return agyLimitsReport(stdout, log ? await readFile(log, 'utf8').catch(() => '') : '');
   } finally { if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {}); }
 }

@@ -39,15 +39,15 @@ for (const existing of [false, true]) test(`service identity for ${existing ? 'e
   assert.throws(() => f.read(), /record is missing.*setup/);
   const definition = await inspectInstallationService(f.releases, f.workspace, f.env, 'selected.service'); assert.equal(hash(f.store.path), recordBefore, 'preview is read-only');
   await recordInstallationService(f.releases, f.workspace, definition, f.env);
-  const got = f.read(); assert.deepEqual(got.definition, definition); assert.equal(got.installation.version, 4);
+  const got = f.read(); assert.deepEqual(got.definition, definition); assert.equal(got.installation.version, 5);
   assert.equal(got.installation.service.name, 'selected.service'); assert(got.port > 0 && got.port <= 65535); assert.equal(got.definition.args.at(-1), String(got.port)); assert.equal(got.installation.releases, realpathSync(f.releases));
-  assert.equal(got.installation.nodeExecutable, realpathSync(process.execPath)); assert.equal(got.installation.version, 4);
+  assert.equal(got.installation.nodeExecutable, realpathSync(process.execPath)); assert.equal(got.installation.version, 5);
   assert.equal(hash(db), before); assert.deepEqual(installationService(f.releases, f.workspace, 'selected.service', f.env), definition);
   assert.throws(() => installationService(f.releases, f.workspace, 'other.service', f.env), /name differs/);
   assert.deepEqual(await inspectInstallationService(f.releases, f.workspace, f.env), definition, 'resume keeps its original service name');
   await assert.rejects(f.approve('another.service'), /differs/);
 });
-for (const version of [1, 2, 3, 99]) test(`old or unknown installation version ${version} is preserved and refused`, async t => {
+for (const version of [1, 2, 3, 4, 99]) test(`old or unknown installation version ${version} is preserved and refused`, async t => {
   const f = await fixture(t, true), old = { ...f.store.read()!, version };
   writeFileSync(f.store.path, JSON.stringify(old)); const before = hash(f.store.path);
   assert.throws(() => f.store.read(), /Invalid installation record/);
@@ -106,7 +106,7 @@ test('service read rejects workspace, canonical releases, Node and definition bi
   const f = await fixture(t); await f.approve(); const saved = readFileSync(f.store.path, 'utf8');
   assert.throws(() => f.read({ workspace: f.root }), /differs/); assert.throws(() => f.read({ releases: f.root }), /differs/);
   const variants = [
-    (v: any) => v.uid = process.getuid!() + 1,
+    (v: any) => v.owner = 'another-owner',
     (v: any) => v.service.workspace = f.root,
     (v: any) => v.service.releases = f.root,
     (v: any) => v.nodeExecutable = '/usr/bin/other-node',

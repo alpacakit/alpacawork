@@ -1,4 +1,5 @@
 export * from './fields.js';
+export * from './paths.js';
 export * from './markdown-embeds.js';
 export * from './file-formats.js';
 export * from './report-media.js';

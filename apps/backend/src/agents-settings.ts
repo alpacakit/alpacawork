@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { z } from 'zod';
-import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReason } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReason, platform } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import type { AgentLaunch } from '@alpacawork/contract/agent-launch';
 import type { RunRecord } from '@alpacawork/contract/run';
@@ -182,7 +182,7 @@ function bindCommand(launch: RunRecord['launch'], setting: AgentSetting): Execut
 export function validateAgentSelection(config: AgentsSettings, key: string, selected: Selection) {
   return admission(() => {
     const compiled = compileAgentSetting(key, config.agents[key]);
-    prepareAgentLaunch(compiled, { mode: 'start', path: process.env.PATH || '/bin', explicit: selected });
+    prepareAgentLaunch(compiled, { mode: 'start', path: platform.commands.path(process.env) || platform.commands.defaultPath(), explicit: selected });
     return compiled.adapter;
   });
 }

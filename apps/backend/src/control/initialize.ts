@@ -5,6 +5,7 @@ import { initialFirstRun, canonicalLanguageTag, newProjectColor } from '@alpacaw
 import { defaultUiLocale, matchUiLocale } from '@alpacawork/core/ui-language';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
 import { initialAgentsTemplate } from '../agents-settings.js';
 import type { DetectedSetupAgent } from '../installation/setup-ai.js';
 import { FileWriter } from '../raw/storage.js';
@@ -23,7 +24,7 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
           meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME,
             { kind: 'project', userRequested: false, actor: { kind: 'human' } }) })));
       writer.createFile(writer.root, CONFIG_FILE, Buffer.from(initialAgentsTemplate(detected)));
-      writer.createFile(writer.meta, controlDatabasePath(writer.root).split('/').at(-1)!, image);
+      writer.createFile(writer.meta, basename(controlDatabasePath(writer.root)), image);
       if (options.firstRun !== false) writer.createFile(writer.meta, FIRST_RUN_FILE, Buffer.from(JSON.stringify({
         version: 1, revision: randomUUID(), value: initialFirstRun(id),
       })));

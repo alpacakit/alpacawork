@@ -1,5 +1,5 @@
 /** Counts only the consented half-open interval. No content or user-defined agent name leaves here. */
-import { release } from 'node:os';
+import { platform } from '@alpacawork/core';
 import type { DatabaseSync } from 'node:sqlite';
 import { openControlDatabase } from '@alpacawork/db';
 import { countBucket, dayRange, sizeBucket, dayReportSchema, telemetryEventKey, telemetryEventOf, TELEMETRY_FAILURES, TELEMETRY_MAX_COUNT,
@@ -15,10 +15,10 @@ export type Envelope = Pick<DayReport, 'schema' | 'id' | 'day' | 'version' | 'os
 export function envelope(day: string, id: string): Envelope {
   const root = thisRelease();
   if (!root) throw new Error('Telemetry requires a release');
-  const os = process.platform === 'darwin' ? 'darwin' : /microsoft/i.test(release()) ? 'wsl' : 'linux';
-  if (!['linux', 'darwin'].includes(process.platform) || !['x64', 'arm64'].includes(process.arch)) throw new Error('Unsupported telemetry platform');
-  return { schema: 2, id, day, version: readManifest(root).version, os,
-    arch: process.arch as 'x64' | 'arm64', node: Number(process.versions.node.split('.')[0]) };
+  const host = platform.telemetry;
+  if (!host) throw new Error('Unsupported telemetry platform');
+  return { schema: 2, id, day, version: readManifest(root).version, ...host,
+    node: Number(process.versions.node.split('.')[0]) };
 }
 /** A Run's profile as the built-in agent it runs on, by the current settings; any other name is `other`. */
 export type AgentOf = (profile: string) => TelemetryAgent;
@@ -113,7 +113,7 @@ export function buildDayReport(input: { db: DatabaseSync; consent: Consent; day:
     agents: [...new Set(runs.map(row => input.agentOf(String(row.agent))))] });
 }
 export function reportFromWorkspace(root: string, consent: Consent, day: string, marks: DayMarks, makeEnvelope = envelope, from?: number): DayReport | null {
-  if (!consent.id) return null;
+  if (!consent.id || !platform.telemetry) return null;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 }, true);
   try { return buildDayReport({ db, consent, day, marks, envelope: makeEnvelope(day, consent.id), agentOf: agentOfSettings(root), from }); }
   finally { db.close(); }

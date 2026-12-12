@@ -1,19 +1,19 @@
 import { realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, relative, sep } from 'node:path';
-import { Problem, PROBLEM_CODE, workingDirectoryIssue, type ProblemReason } from '@alpacawork/core';
+import { join } from 'node:path';
+import { Problem, PROBLEM_CODE, platform, workingDirectoryIssue, type ProblemReason } from '@alpacawork/core';
+import { isHomeRelativePath } from '@alpacawork/contract/paths';
 
 /** A path a person wrote: `~` and `~/…` are under home; anything else is as written. */
-export const underHome = (written: string) => written === '~' || written.startsWith('~/') ? join(homedir(), written.slice(1)) : written;
+export const underHome = (written: string) =>
+  written === '~' ? platform.user.home() : isHomeRelativePath(written) ? join(platform.user.home(), written.slice(2)) : written;
 
 /** Whether a path is below the workspace; callers resolve symlinks before deciding. */
 function insideWorkspace(base: string, path: string): boolean {
-  const child = relative(base, path);
-  return child !== '' && child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child);
+  return platform.paths.contains(base, path) && !platform.paths.same(base, path);
 }
 
 /** Creation also excludes the workspace itself, before mkdir can answer EEXIST. */
-export const workspaceContains = (base: string, path: string) => relative(base, path) === '' || insideWorkspace(base, path);
+export const workspaceContains = (base: string, path: string) => platform.paths.contains(base, path);
 
 /** Where a Run may start: an existing absolute directory outside the data directory. */
 export function launchDirectory(root: string, written: string, field = 'cwd'): string {
@@ -21,7 +21,7 @@ export function launchDirectory(root: string, written: string, field = 'cwd'): s
   const invalid = (code: 'absolute_path' | 'missing_directory' | 'not_directory' | 'inside_workspace', message: string, reason: ProblemReason): never => {
     throw new Problem(PROBLEM_CODE.invalidInput, message, undefined, { reason: reason, issues: [{ path: field, code, message }] });
   };
-  if (!isAbsolute(cwd)) return invalid('absolute_path', 'cwd must be an absolute path', { kind: 'cwd_must_absolute_path' });
+  if (!platform.paths.isAbsolute(cwd)) return invalid('absolute_path', 'cwd must be an absolute path', { kind: 'cwd_must_absolute_path' });
   let resolved: string;
   try {
     const issue = workingDirectoryIssue(cwd);
@@ -39,7 +39,7 @@ export function launchDirectory(root: string, written: string, field = 'cwd'): s
 
 /** A provider session can resume only in the same directory it originally used. */
 export function canResumeInDirectory(root: string, cwd: string): boolean {
-  try { return launchDirectory(root, cwd) === cwd || cwd === root; }
+  try { return platform.paths.same(launchDirectory(root, cwd), cwd) || platform.paths.same(cwd, root); }
   catch (error) {
     if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.invalidInput) throw error;
     return false;

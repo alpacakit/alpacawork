@@ -1,9 +1,9 @@
-import * as syncFs from 'node:fs';
 /** Filesystem boundary shared by assembly and validation. No links or shared inodes in a package. */
 import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, chmodSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { platform } from '@alpacawork/core';
 
 export const digest = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 export function regular(path: string): void {
@@ -52,15 +52,17 @@ export function verifyDistributionInventory(root: string): ReturnType<typeof inv
 
 /** Persist an unpublished complete tree before its one-time rename. Never follows links or shares an inode. */
 export function syncDirectory(path: string): void {
-  const fd = syncFs.openSync(path, syncFs.constants.O_RDONLY | syncFs.constants.O_DIRECTORY | syncFs.constants.O_NOFOLLOW);
-  try { syncFs.fsyncSync(fd); } finally { syncFs.closeSync(fd); }
+  const stat = lstatSync(path);
+  if (!stat.isDirectory()) {
+    throw Object.assign(new Error(`Not a directory: ${path}`), { code: stat.isSymbolicLink() ? 'ELOOP' : 'ENOTDIR' });
+  }
+  platform.files.syncDirectory(path);
 }
 export function syncTree(path: string): void {
   for (const name of readdirSync(path)) {
     const file = join(path, name);
     if (lstatSync(file).isDirectory()) syncTree(file);
-    else { regular(file); const fd = syncFs.openSync(file, syncFs.constants.O_RDONLY | syncFs.constants.O_NOFOLLOW);
-      try { syncFs.fsyncSync(fd); } finally { syncFs.closeSync(fd); } }
+    else { regular(file); platform.files.syncFilePath(file); }
   }
   syncDirectory(path);
 }

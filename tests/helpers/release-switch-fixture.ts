@@ -41,7 +41,7 @@ export function setup(t:TestContext,formats:Record<string,string>,future:readonl
  const recordPath=installationPath(process.env),nodeExecutable=realpathSync(process.execPath);
  mkdirSync(join(home,'.config/alpacawork'),{recursive:true});
  const identity=workspaceIdentity(workspace);
- writeFileSync(recordPath,JSON.stringify({version:4,home,nodeExecutable,uid:process.getuid!(),releases,workspace,workspaceIdentity:identity,
+ writeFileSync(recordPath,JSON.stringify({version:5,home,nodeExecutable,owner:String(process.getuid!()),releases,workspace,workspaceIdentity:identity,
   service:{port:5499,name:'alpacawork-test.service',publicHost:null,environmentPath:servicePath(process.env)}}));
  t.after(()=>{for(const[key,value]of Object.entries(originalEnvironment))if(value===undefined)delete process.env[key];else process.env[key]=value;});
 

@@ -44,7 +44,8 @@ export type Limits = { [K in keyof typeof DEFAULT_LIMITS]: number };
 export const DEFAULT_PROJECT_NAME = 'alpacawork';
 /** The part of config.yaml a config/set writes besides the agents block. */
 export const configEditSchema = z.object({
-  limits: z.object(limitsShape).strict(), aiStack: aiStackSchema.optional(), coordinatorAiStack: aiStackSchema.optional(),
+  limits: z.object(limitsShape).strict(),
+  aiStack: aiStackSchema.optional(), coordinatorAiStack: aiStackSchema.optional(),
   /* jev: jevSettingsSchema.optional() */
 }).strict();
 
@@ -154,6 +155,7 @@ export const serverSettingsSchema = z.object({
   // jev: jevFormSettingsSchema, // Initial release.
   hash: digestSchema.nullable(),
   limits: z.object(limitsShape).strict(),
+  commandTimeoutUnavailable: z.literal(true).optional(),
   /** The `agents:` block of config.yaml as written, comments included. */
   agentsText: z.string(),
   /** Effective values at the time of the read or save. */

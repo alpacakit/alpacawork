@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, accessSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { userStateDirectory } from '@alpacawork/cli-kit';
-import { resolveExecutable } from '@alpacawork/core';
+import { platform, resolveExecutable } from '@alpacawork/core';
 import { defaultUiLocale, type UiLocale } from '@alpacawork/core/ui-language';
 import { probe } from '../probe.js';
 import { claudeUsage } from './claude.js';
@@ -15,15 +15,17 @@ const baseNames = new Set(['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'TZ', 'TMP
   'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', ...authNames]);
 
 function environment() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => baseNames.has(name) || name.startsWith('LC_')));
+  const source = platform.commands.childEnvironment(process.env);
+  const filtered = Object.fromEntries(Object.entries(source).filter(([name]) => baseNames.has(name) || name.startsWith('LC_')));
+  const env = platform.commands.childEnvironment(filtered, source);
   if (env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = resolve(env.CLAUDE_CONFIG_DIR);
   return env;
 }
 
 function supportsUnmanagedJudge(env: NodeJS.ProcessEnv) {
-  const system = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code';
-  const personal = env.CLAUDE_CONFIG_DIR ?? join(env.HOME ?? homedir(), '.claude');
-  return [system, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
+  const personal = env.CLAUDE_CONFIG_DIR ?? join(platform.user.home(env), '.claude');
+  const managed = platform.paths.managedAgentConfigPaths('claude', env);
+  return [...managed, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
 }
 
 function absent(path: string) {
@@ -58,18 +60,19 @@ const unsafeProfiles = new Set<string>();
 
 function executableIdentity(path: string, env: NodeJS.ProcessEnv) {
   const file = statSync(path);
-  return JSON.stringify([path, file.ino, file.size, file.mtimeMs, env.CLAUDE_CONFIG_DIR ?? env.HOME]);
+  return JSON.stringify([path, file.ino, file.size, file.mtimeMs, env.CLAUDE_CONFIG_DIR ?? platform.user.home(env)]);
 }
 
 export function judgeClaudeExecutable(): string | null {
   const env = environment();
   if (!supportsUnmanagedJudge(env)) return null;
   try {
-    const path = resolveExecutable('claude', undefined, process.env.PATH ?? '');
+    const path = resolveExecutable('claude', undefined, platform.commands.path(process.env));
     const fingerprint = executableIdentity(path, env);
     if (!maySendInput(profileMarker(fingerprint, env))) return null;
     if (lastVersion?.fingerprint !== fingerprint) {
-      const output = execFileSync(path, ['--version'], { env, encoding: 'utf8', timeout: 1000, maxBuffer: 4096,
+      const { command, args, ...plan } = platform.commands.plan(path, ['--version'], env);
+      const output = execFileSync(command, args, { ...plan, encoding: 'utf8', timeout: 1000, maxBuffer: 4096,
         stdio: ['ignore', 'pipe', 'ignore'] });
       const version = /^(\d+)\.(\d+)\.(\d+)\b/.exec(output.trim())?.slice(1).map(Number);
       const [major = 0, minor = 0, patch = 0] = version ?? [];

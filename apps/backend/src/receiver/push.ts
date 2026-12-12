@@ -12,11 +12,10 @@ import { deliveryRetryDelay } from './delivery-retry.js';
  */
 import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import { FILE_MODE, hasCode, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
+import { hasCode, platform, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { endpointAllowed, pushPayloadSchema, pushSubscriptionSchema, userTurn, type Ball, type PushDevice, type PushPayload, type PushSubscriptionInput, type SettingValues } from '@alpacawork/contract';
 import { noticeStateSchema } from '@alpacawork/contract';
@@ -182,12 +181,7 @@ function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly 
 /** Replace one complete push snapshot atomically; the store serializes calls. */
 export type PushFileWriter = (file: string, contents: string) => Promise<void>;
 const replacePushFile: PushFileWriter = async (file, contents) => {
-  const temporary = `${file}.${process.pid}.tmp`;
-  try {
-    const fd = await open(temporary, 'wx', FILE_MODE);
-    try { await fd.writeFile(contents); await fd.sync(); } finally { await fd.close(); }
-    await rename(temporary, file);
-  } finally { await rm(temporary, { force: true }); }
+  platform.files.writePrivate(file, contents);
 };
 
 export class PushStore {

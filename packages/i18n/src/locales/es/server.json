@@ -100,6 +100,7 @@
     "setup": "Ejecuta alpacawork setup para instalar el servidor local.",
     "starting": "Iniciando alpacawork.",
     "stopped": "alpacawork está detenido.",
+    "restartLimit": "alpacawork se detuvo tras {{restarts}} reinicios automáticos. Último código de salida: {{exitCode}}. Registro: {{log}}",
     "unavailable": "El gestor de servicios del usuario no está disponible.",
     "workspace": "Este comando usa el servidor instalado. Omite --workspace."
   },

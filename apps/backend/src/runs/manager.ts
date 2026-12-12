@@ -1,8 +1,8 @@
 /** Observes one invocation. No control DB, settings, credential key, scheduler or reply routing is reachable here. */
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { fstatSync,lstatSync } from 'node:fs';
-import { bootIdentity, digestBytes, platform, processIdentity, publishImmutable } from '@alpacawork/core';
+import { lstatSync } from 'node:fs';
+import { digestBytes, groupIdentity, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import type { LaunchSnapshot, RunCommand } from '@alpacawork/contract/run-protocol';
 import { AgentCommandUnavailable, launchAgent, runScope } from './launch-agent.js';
@@ -29,12 +29,11 @@ function localStop(root: string, launch: LaunchSnapshot): string | null {
   }
   return null;
 }
-export async function manageRun(root: string, id: string, attempt: string): Promise<void> {
-  await observeRun(root, id, attempt);
+export async function manageRun(root: string, id: string, attempt: string, stop?: AbortSignal): Promise<void> {
+  await observeRun(root, id, attempt, stop);
 }
-async function observeRun(root: string, id: string, attempt: string): Promise<void> {
-  // fd 3's ownership starts before this entry. It must never be inherited by the agent.
-  if (!fstatSync(3).isFile()) throw new Error('Manager lock fd 3 is missing');
+async function observeRun(root: string, id: string, attempt: string, externalStop?: AbortSignal): Promise<void> {
+  await platform.run.receiveManagerLock();
   const snapshot = readLaunch(root, id, attempt), identity = identityOf(snapshot);
   // Serve reserves a coordinator's turn, and only it, without a Run credential; this process reads no Run record.
   const coordinator = snapshot.credential === null;
@@ -57,7 +56,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
   let nextCommand = 1;
   const observeStop = (commands: RunCommand[]) => {
     const stop = commands.find(c => c.type === 'stop'), local = localStop(root, snapshot);
-    if (cause === null && (stop || local)) {
+    if (cause === null && (stop || local || externalStop?.aborted)) {
       cause = 'stopped'; journal.append('stop_observed', { reason: cause, commandId: stop?.commandId ?? local });
     }
     for (const command of commands) if (command.type === 'cancel-input' && command.inputId) cancelled.add(command.inputId);
@@ -125,8 +124,9 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     attemptInput(inputId, instructionRunId, text);
     if (!open.write(instructionRunId, text, inputId, compaction)) notSent(inputId);
   };
+  const { group } = launched;
   try {
-    journal.append('started', processIdentity(child.pid!));
+    journal.append('started', groupIdentity({ ...group, scope: platform.run.scope(group.pid) }, own.bootId));
     // The compaction the launch carries goes with the initial input, the only one no turn can be running before.
     transfer(channel, snapshot.initialInputId, id, snapshot.prompt, snapshot.compaction ?? null);
     let session = snapshot.invocation.session?.id ?? null, finished = false;
@@ -141,7 +141,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
       }
     };
     // A launch recorded before command limits has none to watch, as when it was recorded.
-    const commands = coordinator && snapshot.commandSeconds != null ? new CommandWatch(child.pid!, snapshot.commandSeconds, runScope(root, id, own.scope), journal) : null;
+    const commands = coordinator && platform.run.supportsCommandTimeout && snapshot.commandSeconds != null ? new CommandWatch(child.pid!, snapshot.commandSeconds, runScope(root, id, own.scope), journal) : null;
     const tick = () => {
       const scan = readCommands(spool, identity);
       // Stop and cancellation bypass normal sequence and provider receipt waits.
@@ -151,7 +151,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
       }
       if (cause && !termination) {
         journal.append('termination_started', { pid: child.pid! });
-        termination = terminateAgent(child.pid!);
+        termination = terminateAgent(group);
         // Attach immediately; await below retains and propagates failure.
         void termination.catch(() => undefined);
       }
@@ -185,13 +185,13 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     tick(); closeChannel(); takeReceipts();
     if (termination) await termination;
     // A process can leave children behind on natural exit; completion requires the entire group to end.
-    const groupLeft = platform.run.signalGroup(child.pid!, 0);
+    const groupLeft = platform.run.groupAlive(group);
     if (groupLeft) {
-      journal.append('termination_started', { pid: child.pid! }); await terminateAgent(child.pid!);
+      journal.append('termination_started', { pid: child.pid! }); await terminateAgent(group);
     }
     groupSettled = true;
     // Nothing this Run started outlives it, including commands that left the agent's group but stayed in its unit.
-    const unitLeft = await platform.run.stopUnitOthers(); unitSettled = true;
+    const unitLeft = await platform.run.cleanupManagerScope(); unitSettled = true;
     journal.append('exited', exit);
     for (const [inputId, state] of observedInputs) if (state === 'attempted') {
       journal.append('input_uncertain', { inputId, receipt: { evidence: 'process_ended_without_receipt' } });
@@ -212,9 +212,9 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     try { closeChannel(); } catch (error) { cleanupErrors.push(error); }
     if (!groupSettled) try {
       if (termination) await termination;
-      else await terminateAgent(child.pid!);
+      else await terminateAgent(group);
     } catch (error) { cleanupErrors.push(error); }
-    if (!unitSettled) try { await platform.run.stopUnitOthers(); }
+    if (!unitSettled) try { await platform.run.cleanupManagerScope(); }
     catch (error) { cleanupErrors.push(error); }
     if (failed) finishActivity('failed');
     if (cleanupErrors.length) {

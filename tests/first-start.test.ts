@@ -108,7 +108,7 @@ for(let n=0;n<300;n++){if(!live())process.exit(0);Atomics.wait(new Int32Array(ne
     child.once('close', (code, signal) => { if (code !== 0) failedStarts++; events.push({ pid: owned.pid, code, signal, stdout, stderr }); });
     return true;
   };
-  platform.service = { observe: () => ({ state, running: running(), registrationStarts }), register: () => { if (!['absent', 'matching'].includes(state)) return false; state = 'matching'; return !registrationStarts || start(); },
+  platform.service = { ...actual, observe: () => ({ state, running: running(), registrationStarts }), register: () => { if (!['absent', 'matching'].includes(state)) return false; state = 'matching'; return !registrationStarts || start(); },
     unregister: () => { if (state !== 'matching' || !stop()) return false; state = 'absent'; return true; }, known: () => state === 'matching', stop, start, restart: start, restarts: () => failedStarts };
   const place = { releases, workspace, service: definition.name, say: (line: string) => events.push({ line }) };
   t.after(async () => {

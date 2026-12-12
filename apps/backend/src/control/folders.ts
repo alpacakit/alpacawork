@@ -6,8 +6,7 @@
  */
 import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdir, realpath, readdir, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PROBLEM_CODE, Problem, parseInput, platform, type FolderDialog, type ProblemReason } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { chooseFolderInput, makeFolderInput, type ChosenFolder, type Folders, type MadeFolder } from '@alpacawork/contract';
@@ -32,7 +31,12 @@ export async function makeFolder(root: string, input: { path: string; name: stri
     const message = `Cannot make folder ${name} in ${parent}: ${code}`;
     return invalid(code, message, undefined, field);
   };
-  if (!isAbsolute(parent)) reject('absolute_path');
+  if (!platform.paths.validName(name)) {
+    throw new Problem(PROBLEM_CODE.invalidInput,
+      `${name} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
+      undefined, { reason: { kind: 'file_name_not_allowed_on_host', path: name } });
+  }
+  if (!platform.paths.isAbsolute(parent)) reject('absolute_path');
   try {
     const destination = join(await realpath(parent), name);
     if (workspaceContains(await realpath(root), destination)) reject('inside_workspace');
@@ -66,9 +70,9 @@ async function startFolder(root: string, home: string): Promise<string> {
 }
 
 export async function listFolders(root: string, input: { path?: string; prefix?: string; hidden?: boolean }): Promise<Folders> {
-  const home = homedir();
+  const home = platform.user.home();
   const written = input.path || await startFolder(root, home);
-  if (!isAbsolute(underHome(written))) invalid('absolute_path', 'path must be an absolute path', { kind: 'path_must_absolute_path' });
+  if (!platform.paths.isAbsolute(underHome(written))) invalid('absolute_path', 'path must be an absolute path', { kind: 'path_must_absolute_path' });
   const path = resolve(underHome(written));
   let entries;
   try {
@@ -85,7 +89,7 @@ export async function listFolders(root: string, input: { path?: string; prefix?:
   const folders = (await Promise.all(named.map(async entry =>
     entry.isDirectory() || entry.isSymbolicLink() && await isFolder(join(path, entry.name)) ? [entry.name] : [])))
     .flat().sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-  return { path, parent: path === '/' ? null : dirname(path), home,
+  return { path, parent: dirname(path) === path ? null : dirname(path), home,
     folders: folders.slice(0, MAX_FOLDERS), truncated: folders.length > MAX_FOLDERS };
 }
 
@@ -104,17 +108,18 @@ export async function chooseFolder(root: string, input: { path?: string; title: 
   const { path: written, title } = parseInput(chooseFolderInput, input);
   if (!at.local) throw new Problem(PROBLEM_CODE.forbidden, 'This PC\'s folder chooser opens only for a screen opened on this PC', undefined,
     { reason: { kind: 'folder_chooser_only_on_this_pc' } });
-  const typed = written && isAbsolute(underHome(written)) ? resolve(underHome(written)) : null;
-  const start = typed && await isFolder(typed) ? typed : await startFolder(root, homedir());
+  const typed = written && platform.paths.isAbsolute(underHome(written)) ? resolve(underHome(written)) : null;
+  const start = typed && await isFolder(typed) ? typed : await startFolder(root, platform.user.home());
   const command = dialog(start, title);
   if (!command) throw new Problem(PROBLEM_CODE.unavailable, 'This PC has no folder chooser to show', undefined,
     { reason: { kind: 'folder_chooser_unavailable' } });
+  const plan = platform.commands.plan(command.command, command.args);
   shown?.kill();
   return new Promise((done, fail) => {
-    const child = execFile(command.command, command.args, { timeout: DIALOG_MS, signal: at.signal, encoding: 'utf8' }, (error, stdout, stderr) => {
+    const child = execFile(plan.command, plan.args, { ...plan, timeout: DIALOG_MS, signal: at.signal, encoding: 'utf8' }, (error, stdout, stderr) => {
       if (shown === child) shown = null;
       const chosen = stdout.replace(/\r?\n$/, '');
-      if (!error && chosen) return done({ path: chosen.length > 1 ? chosen.replace(/\/+$/, '') : chosen });
+      if (!error && chosen) return done({ path: dirname(chosen) === chosen ? chosen : chosen.replace(/[/\\]+$/, '') });
       // Cancelled, closed by another, timed out or the screen gone: nothing chosen.
       if (!error || child.killed || error.name === 'AbortError'
         || command.cancelled(typeof error.code === 'number' ? error.code : null, stderr)) return done({ path: null });

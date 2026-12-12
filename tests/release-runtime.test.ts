@@ -90,7 +90,8 @@ else event({type:'result',session_id:session,is_error:false,result:'synthetic re
     const conversationId = coordinator ? new CoordinatorConversation(workspace).read().id : '';
     const run = store.write(tx => {
       if (coordinator) {
-        tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'synthetic coordinator', submittedAt, deliveryState: 'queued' });
+        tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'synthetic coordinator', coordinatorInput: { text: 'synthetic coordinator', language: '' },
+          submittedAt, deliveryState: 'queued' });
         return tx.createCoordinatorRun({ conversationId, requestId, agent: 'fake', resumes, session,
           cwd: workspace, launch: selected.launch, message: { context: null, attachments: [], intent: null } }, 'synthetic coordinator');
       }
@@ -112,9 +113,10 @@ else event({type:'result',session_id:session,is_error:false,result:'synthetic re
   const scheduler = await import(pathToFileURL(join(f.image, 'apps/backend/test-dist/runs/scheduler.js')).href);
   const core = await import(pathToFileURL(join(f.image, 'node_modules/@alpacawork/core/dist/index.js')).href);
   // Capture only the managers this scheduler starts; this fake spawn never creates a service or scope.
-  core.platform.run.spawnDetached = (command: string, args: string[], options: object) => {
-    assert.equal(command, process.execPath); assert.equal((options as any).stdio.length, 4, 'manager only inherits fd3');
-    const child = spawn(command, args, { ...options, detached: true }); children.push(child); return child;
+  core.platform.run.transferManagerLock = async (command: string, args: string[], options: object, lock: number) => {
+    assert.equal(command, process.execPath);
+    const child = spawn(command, args, { ...options, detached: true, stdio: [...(options as any).stdio, lock] });
+    children.push(child); await once(child, 'spawn'); return child;
   };
   const closeStore = () => { const index = stores.indexOf(store); if (index >= 0) { stores.splice(index, 1); store.close(); } };
   return { root, workspace, store, task, create, f, scheduler, children, gate, receipt, closeStore, servers };
@@ -383,7 +385,7 @@ test('old Task and credential-free coordinator CLIs continue across two committe
   const owner = JSON.parse(readFileSync(h.receipt + '.' + taskRun.id, 'utf8'));
   const direct = JSON.parse(readFileSync(h.receipt + '.coordinator', 'utf8'));
   assert.equal(direct.env.ALPACAWORK_RUN, undefined); assert.equal(direct.env.ALPACAWORK_RUN_TOKEN, undefined);
-  assert.equal(owner.prompt, 'synthetic work'); assert.equal(direct.prompt, 'synthetic coordinator');
+  assert.equal(owner.prompt, 'synthetic work'); assert.match(direct.prompt, /\n\nsynthetic coordinator$/);
   assert.equal(direct.fd4, false); assert.equal(attemptOf(h.store, coordinator.id)?.credential, null);
   const file = join(h.workspace, 'tasks', h.task.id, 'work', 'synthetic.bin'); mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const bytes = Buffer.from([0, 255, 13, 10]); writeFileSync(file, bytes);

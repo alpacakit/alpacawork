@@ -1937,6 +1937,20 @@
   },
   {
     "reason": {
+      "kind": "file_name_case_collision",
+      "path": "tasks/T1/report.md"
+    },
+    "en": "tasks/T1/report.md conflicts with an existing file or folder whose name differs only in letter case. Choose a different name"
+  },
+  {
+    "reason": {
+      "kind": "file_name_not_allowed_on_host",
+      "path": "tasks/T1/CON.md"
+    },
+    "en": "tasks/T1/CON.md uses a name this PC does not allow (characters < > : \" | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name"
+  },
+  {
+    "reason": {
       "kind": "expected_file_digest_differs"
     },
     "en": "The expected file digest does not match"
@@ -2233,6 +2247,34 @@
       "path": "/tmp/設置 space"
     },
     "en": "/tmp/設置 space is already initialized. Start it with workspace serve"
+  },
+  {
+    "reason": {
+      "kind": "workspace_location_unc",
+      "path": "\\\\server\\share\\alpacawork"
+    },
+    "en": "\\\\server\\share\\alpacawork is on a network location (such as a shared folder or mapped network drive). Choose a folder on a local drive of this PC"
+  },
+  {
+    "reason": {
+      "kind": "workspace_location_synced_folder",
+      "path": "C:\\Users\\demo\\OneDrive\\alpacawork"
+    },
+    "en": "C:\\Users\\demo\\OneDrive\\alpacawork is inside a folder synced by OneDrive or similar cloud storage. Choose a local folder that is not synced (for example, C:\\Users\\<name>\\alpacawork)"
+  },
+  {
+    "reason": {
+      "kind": "workspace_location_unsupported_filesystem",
+      "path": "E:\\alpacawork"
+    },
+    "en": "E:\\alpacawork is on a drive format that does not support alpacawork's workspace files. Choose a folder on an NTFS drive, such as the drive where Windows is installed (usually C:)"
+  },
+  {
+    "reason": {
+      "kind": "workspace_root_permissions_failed",
+      "path": "C:\\Users\\demo\\alpacawork"
+    },
+    "en": "Could not set owner-only permissions on C:\\Users\\demo\\alpacawork. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own"
   },
   {
     "reason": {

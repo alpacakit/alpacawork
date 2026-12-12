@@ -14,6 +14,14 @@ test('another workspace, malformed Task folder and prefix collisions remain copy
   for (const address of ['tasks/T218', 'T218/files', 'alp/T218']) expect(taskIdAtAddress(address)).toBeNull();
 });
 
+test('file URLs distinguish local drive paths from UNC paths', () => {
+  expect(localTarget('file:///C:/workspace/tasks/T218/a.png', null, 'C:/workspace'))
+    .toEqual({ kind: 'task', id: 'T218', path: 'a.png' });
+  expect(localTarget('file:///workspace/tasks/T218/a.png', null, '/workspace'))
+    .toEqual({ kind: 'task', id: 'T218', path: 'a.png' });
+  expect(localTarget('file:////workspace/tasks/T218/a.png', null, '/workspace')).toBeNull();
+});
+
 test('a local path retains the first exact file, including a folder path with its own file entry', () => {
   const files = ['notes/child.txt', 'notes', 'notes', 'notes/'].map((name, index) => ({
     name, size: index, revision: `rev${index}`, at: '2026-11-04T00:00:00Z',

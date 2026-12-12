@@ -486,6 +486,7 @@
       "aiNote": "保存后，AI 设置的更改将应用于此服务器的所有用户。",
       "attachmentHint": "{{min}}–{{max}} · 默认 {{value}} · 从下一个附件起生效",
       "checkSave": "确认保存结果",
+      "commandSecondsUnavailable": "此服务器不支持单条命令的时间限制",
       "commandSecondsHint": "停止运行超过此时间的命令。不影响负责人和成员的运行 · 默认 {{value}}",
       "defaultHint": "默认 {{value}}",
       "diagnostics": "加载与连接状态…",
@@ -599,6 +600,7 @@
       "edition": "当前是诊断版，因此未发送。",
       "env": "使用数据已被环境变量停用，因此未发送。",
       "fixture": "正在使用测试数据，因此未发送。",
+      "unsupported_host": "此操作系统不支持发送使用数据。",
       "invalid_state": "无法读取使用数据的设置文件，因此未发送。",
       "source": "alpacawork 正从源码运行，因此未发送。",
       "test": "测试运行期间不发送。"

@@ -1,11 +1,11 @@
 /** One policy for stopping test-owned POSIX groups, including macOS exit races. */
 import { setTimeout as delay } from 'node:timers/promises';
-import { posixRun, processRows, isLiveProcess as isLive } from '../../packages/core/dist/platform/posix-process.js';
+import { signalGroup, processRows, isLiveProcess as isLive } from '../../packages/core/dist/platform/posix-process.js';
 export { isLive, processRows };
 
 export function killGroup(pgid: number) {
   if (!Number.isSafeInteger(pgid) || pgid <= 1) throw new Error(`Invalid test process group: ${pgid}`);
-  posixRun.signalGroup(pgid, 'SIGKILL');
+  signalGroup(pgid, 'SIGKILL');
 }
 
 /** A bridge owns its detached group; zombies/exiting members have stopped executing. */

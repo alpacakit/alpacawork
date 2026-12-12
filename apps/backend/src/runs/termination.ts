@@ -1,4 +1,5 @@
-import { isLiveProcess, platform, processGroupState, processRows, watchProcessGroup } from '@alpacawork/core';
+import { platform, processGroupState, watchProcessGroup } from '@alpacawork/core';
+import type { ProcessGroup } from '@alpacawork/core';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** One TERM→grace→KILL sequence, advanced by the caller's observations; each signal is due once. */
@@ -15,31 +16,39 @@ export class TerminationSequence {
 }
 
 /** Group authority and post-KILL confirmation belong to the group caller, not to the signal sequence. */
-async function terminateGroup(pid: number, observe: () => ReturnType<typeof processGroupState>, graceMs = 10_000): Promise<boolean> {
-  const sequence = new TerminationSequence(graceMs);
-  for (;;) {
-    const state = observe();
-    if (state === 'gone') return true;
-    if (state === 'unknown') return false;
-    const now = performance.now(), signal = sequence.next(now);
-    if (signal) platform.run.signalGroup(pid, signal);
-    if (sequence.killedAt !== null && now - sequence.killedAt >= 10_000)
-      throw new Error(`Agent process group ${pid} remains after SIGKILL`);
-    await delay(100);
-  }
+async function terminateGroup(group: ProcessGroup, observe: () => ReturnType<typeof processGroupState>, graceMs = 10_000): Promise<boolean> {
+  const initial = observe();
+  if (initial !== 'owned') return initial === 'gone';
+  const requested = platform.run.requestStop(group);
+  if (requested === 'gone') return true;
+  const wait = async (duration: number) => {
+    const deadline = performance.now() + duration;
+    let state = observe();
+    while (state === 'owned' && performance.now() < deadline) {
+      await delay(100);
+      state = observe();
+    }
+    return state;
+  };
+  const beforeForce = requested === 'requested' ? await wait(graceMs) : observe();
+  if (beforeForce !== 'owned') return beforeForce === 'gone';
+  platform.run.forceStop(group);
+  const afterForce = await wait(10_000);
+  if (afterForce === 'owned') throw new Error(`Agent process group ${group.pid} remains after forced stop`);
+  return afterForce === 'gone';
 }
 
 /** The manager owns its child handle and observes its group throughout shutdown. */
-export async function terminateAgent(pid: number): Promise<void> {
-  await terminateGroup(pid, () => platform.run.signalGroup(pid, 0) ? 'owned' : 'gone');
+export async function terminateAgent(group: ProcessGroup): Promise<void> {
+  await terminateGroup(group, () => platform.run.groupAlive(group) ? 'owned' : 'gone');
 }
 
 /** Recovery needs an incarnation witness; leader loss never authorizes a reused group. */
 export function terminateRecordedGroup(identity: Parameters<typeof processGroupState>[0], graceMs?: number): Promise<boolean> {
   const observe = watchProcessGroup(identity);
-  return terminateGroup(identity.group, () => {
+  return terminateGroup({ ...identity, pid: identity.group }, () => {
     const state = observe();
     // POSIX may retain group IDs while an external reaper still holds zombies.
-    return state !== 'gone' && !processRows().some(row => row.pgid === identity.group && isLiveProcess(row)) ? 'gone' : state;
+    return state !== 'gone' && !platform.run.groupProcesses({ ...identity, pid: identity.group }).length ? 'gone' : state;
   }, graceMs);
 }

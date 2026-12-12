@@ -61,7 +61,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
   };
   const skill = join(f.home, '.agents/skills/alpacawork'); mkdirSync(skill, { recursive: true, mode: 0o700 });
   writeFileSync(join(skill, 'SKILL.md'), 'my edited original', { mode: 0o600 });
-  const cancelled = await f.run('cancel', ['setup']); assert.equal(cancelled.status, 0, cancelled.transcript);
+  const cancelled = await f.run('cancel', ['setup']); assert.notEqual(cancelled.status, 0, cancelled.transcript);
   assert(cancelled.transcript.includes(skill.replace(f.home, '~')));
   assert.doesNotMatch(cancelled.transcript, /cannot be recovered|別の場所へ写して|chmod/);
   assert.equal(readFileSync(join(skill, 'SKILL.md'), 'utf8'), 'my edited original'); assert.equal(existsSync(join(f.home, '.config')), false);
@@ -71,7 +71,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
   assert.match(failed.transcript, /systemctl --user status alpacawork.service/); assert.match(failed.transcript, /journalctl --user -u alpacawork.service -n 50 --no-pager/);
   assert.match(failed.transcript, /同じ alpacawork setup を実行し直して/);
   const recordPath = join(f.home, '.config/alpacawork/installation.json'), saved = JSON.parse(readFileSync(recordPath, 'utf8')), port = saved.service.port;
-  assert(port > 0 && port <= 65535); assert.equal(saved.version, 4); assert.equal(serviceDefinition(saved, recordPath).args.at(-1), String(port));
+  assert(port > 0 && port <= 65535); assert.equal(saved.version, 5); assert.equal(serviceDefinition(saved, recordPath).args.at(-1), String(port));
   const skillOperation = f.journal().request.operationId; rmSync(join(f.home, 'fail-start'));
   const blocker = createServer((_request, response) => response.end('other process'));
   await new Promise<void>((done, reject) => { blocker.once('error', reject); blocker.listen(port, '127.0.0.1', done); });
@@ -214,7 +214,7 @@ test('startup diagnostics use the recorded service name and do not invent launch
     const stoppedLinux = s.owner.serviceStartupAdvice('selected.service', language, 'linux', new (requireSwitch.ServiceStartRequired)('selected.service'));
     assert(stoppedLinux.split('\n').includes('systemctl --user start selected.service'));
     assert(!stoppedLinux.includes('systemctl --user restart'));
-    assert.match(stoppedLinux, ja ? /起動後、同じ alpacawork setup を実行して確認/ : /Then run the same alpacawork setup to check/);
+    assert.match(stoppedLinux, ja ? /起動後、同じ alpacawork setup を実行して確認/ : /Then run the same alpacawork setup (?:command )?to check/);
     const mac = s.owner.serviceStartupAdvice('selected.service', language, 'darwin'); assert(mac.includes(`launchctl print gui/${process.getuid!()}/selected.service`)); assert(mac.includes('log show --last 10m')); assert.match(mac, ja ? /ログファイルが設定されていません/ : /does not configure stdout\/stderr log files/);
     assert(!mac.includes('backend.log')); const stopped = new (requireSwitch.ServiceStartRequired)('selected.service'); const stoppedMac = s.owner.serviceStartupAdvice('selected.service', language, 'darwin', stopped); assert(stoppedMac.split('\n').includes(`launchctl kickstart gui/${process.getuid!()}/selected.service`)); assert(stoppedMac.split('\n').includes(`launchctl print gui/${process.getuid!()}/selected.service`)); assert(stoppedMac.split('\n').some(line => line.startsWith('log show --last 10m --style compact --predicate ')));  assert(!stoppedMac.includes('kickstart -k')); assert(!mac.includes('kickstart')); assert(!linux.includes('systemctl --user start '));
   }

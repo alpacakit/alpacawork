@@ -99,16 +99,20 @@ function trialOperations(db: DatabaseSync, previewId: string) {
 /** Each content address is immutable. Publish the ESM tree only after every file is written. */
 export async function materializeBundle(root: string, version: Pick<RunnableAutomationVersion, 'digest' | 'files'>): Promise<string> {
   const parent = join(root, '.automations'), destination = join(parent, version.digest), entry = join(destination, 'main.ts');
+  const completeBundle = async () => (await lstat(destination)).isDirectory() && (await lstat(entry)).isFile();
   try {
-    if ((await lstat(destination)).isDirectory() && (await lstat(entry)).isFile()) return entry;
+    if (await completeBundle()) return entry;
     throw new Error('The automation bundle cache has an unexpected entry');
   } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(parent, '.bundle-'));
   const directories = new Set([scratch]);
+  const files: string[] = [];
   let published = false;
   try {
-    await writeFile(join(scratch, 'package.json'), '{"type":"module"}\n', { mode: 0o400, flag: 'wx' });
+    const manifest = join(scratch, 'package.json');
+    await writeFile(manifest, '{"type":"module"}\n', { mode: 0o400, flag: 'wx' });
+    files.push(manifest);
     for (const { path, source } of version.files) {
       const parts = path.split('/'), file = parts.pop()!;
       let directory = scratch;
@@ -118,15 +122,23 @@ export async function materializeBundle(root: string, version: Pick<RunnableAuto
         await mkdir(directory, { mode: 0o700 });
         directories.add(directory);
       }
-      await writeFile(join(directory, file), source, { mode: 0o400, flag: 'wx' });
+      const target = join(directory, file);
+      await writeFile(target, source, { mode: 0o400, flag: 'wx' });
+      files.push(target);
     }
     for (const directory of directories) await chmod(directory, 0o500);
     try { await rename(scratch, destination); published = true; }
-    catch (error) { if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY')) throw error; }
+    catch (error) {
+      // Windows can map a refused directory replacement to EPERM or EACCES. A concurrent publisher
+      // must have installed a complete bundle at this content address before we can reuse it.
+      const conflict = ['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].some(code => hasCode(error, code));
+      if (!conflict || !await completeBundle().catch(() => false)) throw error;
+    }
     return entry;
   } finally {
     if (!published) {
-      for (const directory of directories) await chmod(directory, 0o700);
+      for (const directory of directories) await chmod(directory, 0o700).catch(() => {});
+      for (const file of files) await chmod(file, 0o600).catch(() => {});
       await rm(scratch, { recursive: true, force: true });
     }
   }

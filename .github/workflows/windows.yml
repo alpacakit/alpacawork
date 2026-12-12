@@ -1,0 +1,58 @@
+name: Windows host
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-entries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Build the production entry points
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --package-import-method=copy
+          pnpm build
+          node scripts/testing/windows/pack-fixtures.mjs "${RUNNER_TEMP}/windows-packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-host-backend
+          path: apps/backend/dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-host-packages
+          path: ${{ runner.temp }}/windows-packages
+
+  platform:
+    needs: build-entries
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-host-backend
+          path: apps/backend/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-host-packages
+          path: ${{ runner.temp }}/windows-packages
+      - name: Test the Windows adapter and installed package
+        shell: powershell
+        run: .\scripts\testing\windows\runner.ps1 -Packages "${{ runner.temp }}\windows-packages"

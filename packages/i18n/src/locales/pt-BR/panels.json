@@ -502,6 +502,7 @@
       "aiNote": "Ao salvar, as alterações de IA são aplicadas a todos que usam este servidor.",
       "attachmentHint": "{{min}}–{{max}} · padrão {{value}} · vale a partir do próximo anexo",
       "checkSave": "Verificar o salvamento",
+      "commandSecondsUnavailable": "Os limites de tempo por comando não estão disponíveis neste servidor",
       "commandSecondsHint": "Os comandos que passam desse tempo são interrompidos. As execuções de responsável e de membro não são afetadas · padrão {{value}}",
       "defaultHint": "Padrão {{value}}",
       "diagnostics": "Status de carregamento e conexão…",
@@ -615,6 +616,7 @@
       "edition": "Nada é enviado porque esta é uma edição de diagnóstico.",
       "env": "Nada é enviado porque os dados de uso estão desativados por uma variável de ambiente.",
       "fixture": "Nada é enviado porque dados de teste estão em uso.",
+      "unsupported_host": "Os dados de uso não estão disponíveis neste sistema operacional.",
       "invalid_state": "Nada é enviado porque não foi possível ler o arquivo de configurações dos dados de uso.",
       "source": "Nada é enviado porque o alpacawork está sendo executado a partir do código-fonte.",
       "test": "Nada é enviado durante a execução de testes."

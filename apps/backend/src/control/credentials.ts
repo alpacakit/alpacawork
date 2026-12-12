@@ -1,8 +1,8 @@
 /** A Run receives a scoped token from its manager; CLI input cannot choose an actor. Who calls is resolveCaller's alone. */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { closeSync, constants, fstatSync, fsyncSync, openSync, readFileSync, writeSync, linkSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, writeSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { hasCode, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { isDigest, type TaskActor } from '@alpacawork/raw';
 import { runIdSchema } from '@alpacawork/contract/fields';
 import { RunStore } from '@alpacawork/runs';
@@ -12,7 +12,7 @@ import { resolveProgramCredential } from '../automations/program-credentials.js'
 
 const FILE = 'run-credential.key';
 function openKey(path: string, allowMissing: boolean): number | null {
-  try { return openSync(path, constants.O_RDONLY); }
+  try { return platform.files.openNoFollow(path, constants.O_RDONLY); }
   catch (error) {
     if (allowMissing && hasCode(error, 'ENOENT')) return null;
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential key is unavailable', undefined, { reason: { kind: 'run_credential_key_unavailable' } });
@@ -23,11 +23,10 @@ function key(root: string, create: boolean): Buffer {
   const folder = join(root, '.alpacawork'), path = join(folder, FILE);
   let fd = openKey(path, create);
   if (fd === null) {
-    const generated = randomBytes(32), temporary = `.${FILE}.${randomUUID()}`;
-    const directory = openSync(folder, constants.O_RDONLY | constants.O_DIRECTORY);
+    const generated = randomBytes(32), temporaryPath = join(folder, `.${FILE}.${randomUUID()}`);
     let created = -1, ownsTemporary = false;
     try {
-      created = openSync(join(folder, temporary), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+      created = openSync(temporaryPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
       ownsTemporary = true;
       let offset = 0;
       while (offset < generated.length) {
@@ -35,12 +34,15 @@ function key(root: string, create: boolean): Buffer {
         if (count === 0) throw new Error('Run credential key write made no progress');
         offset += count;
       }
-      fsyncSync(created);
+      platform.files.syncFile(created);
+      closeSync(created);
+      created = -1;
+      platform.user.restrictPrivate(temporaryPath);
       try {
-        linkSync(join(folder, temporary), path);
-        unlinkSync(join(folder, temporary));
+        platform.files.publish(temporaryPath, path);
+        unlinkSync(temporaryPath);
         ownsTemporary = false;
-        fsyncSync(directory);
+        platform.files.syncDirectory(folder);
       } catch (cause) {
         if (!hasCode(cause, 'EEXIST')) throw cause;
         // Another creator published first; always read and validate its key.
@@ -48,8 +50,9 @@ function key(root: string, create: boolean): Buffer {
     } finally {
       try { if (created >= 0) closeSync(created); }
       finally {
-        try { if (ownsTemporary) unlinkSync(join(folder, temporary)); }
-        finally { closeSync(directory); }
+        if (ownsTemporary) {
+          try { unlinkSync(temporaryPath); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+        }
       }
     }
     fd = openKey(path, false)!;

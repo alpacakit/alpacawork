@@ -7,7 +7,7 @@ import { recoveryAccessHelp } from '../release/maintenance-authorization.js';
 import { operationReadHelp } from '@alpacawork/contract/access-boundaries';
 import { deployNode } from '../installation/deploy-entry.js';
 import { serviceCommandNodes, serviceCommandPolicies } from '../installation/service-commands.js';
-import { setupNode, uninstallNode } from '../installation/entries.js';
+import { setupCommandPolicy, setupNode, uninstallNode } from '../installation/entries.js';
 import { releaseNode } from '../release/entries.js';
 import { telemetryNode } from '../telemetry/entries.js';
 
@@ -28,4 +28,4 @@ export const { tree, workspaceTree } = defineCliRoot(
 
 for (const endpoint of deployNode.endpoints ?? []) withCliHelp(endpoint, () => [accessHelp('deploy')]);
 
-export const policyFor = policyIndex(serviceCommandPolicies);
+export const policyFor = policyIndex([...serviceCommandPolicies, setupCommandPolicy]);

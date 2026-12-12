@@ -5,6 +5,7 @@ import { selectionSchema } from './agent-settings.js';
 import { z } from 'zod';
 import { projectColorSchema } from '@alpacawork/raw/project-settings';
 import { coordinatorMessageSetShape } from './coordinator-contract.js';
+import { isAbsolutePath, isHomeRelativePath } from './paths.js';
 import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
@@ -28,7 +29,7 @@ const parent = z.union([taskIdSchema, z.literal('none')]);
 const issue = (context: z.RefinementCtx, path: string, code: string, message: string) =>
   context.addIssue({ code: 'custom', path: [path], message, params: { kind: code } });
 /** This PC's code location for a project Task: absolute, or from home (`~`, `~/…`); `''` turns it off. */
-const projectCwd = z.string().trim().refine(value => value === '' || value.startsWith('/') || value === '~' || value.startsWith('~/'),
+const projectCwd = z.string().trim().refine(value => value === '' || isAbsolutePath(value) || isHomeRelativePath(value),
   { message: 'cwd must be an absolute path', params: { kind: 'absolute_path' } });
 /** Input-only rules supply both validation issues and the command's help. */
 type Keys<Value> = readonly [keyof Value & string, ...(keyof Value & string)[]];
@@ -338,7 +339,7 @@ export const configSetInput = configSetShape.transform((value, context) => {
 });
 export type ConfigSetValues = z.output<typeof configSetInput>;
 export const validTaskFileName = (name: string): boolean =>
-  !!name && !name.startsWith('/') && name.split('/').every(part =>
+  !!name && !name.includes('\\') && !isAbsolutePath(name) && name.split('/').every(part =>
     !!part && part !== '.' && part !== '..' && !part.includes('\0'));
 export const taskFileInput = z.object({ task: taskIdSchema,
   name: nonempty.refine(validTaskFileName, 'Invalid task file path') });

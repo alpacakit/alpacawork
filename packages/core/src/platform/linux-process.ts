@@ -4,7 +4,7 @@ import { basename, delimiter, isAbsolute, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hasCode } from '../errors.js';
 import type { RunProcess, HostAdapter } from './types.js';
-import { posixRun, processDescendants } from './posix-process.js';
+import { posixRun, processDescendants, spawnInheritedManager, spawnDetached, captureGroup } from './posix-process.js';
 
 /**
  * systemd stops every process in a service's cgroup with the service. A process given a `unit` therefore starts
@@ -101,17 +101,33 @@ function groupMembers(mount: string, group: string): number[] {
 
 let clockTicks: number | undefined;
 
-export const linuxRun: HostAdapter['run'] = {
-  spawnDetached(command: string, args: readonly string[], options: SpawnOptions, unit?: string) {
+function detachInUnit(command: string, args: readonly string[], options: SpawnOptions, unit?: string) {
     const env = options.env ?? process.env;
     // A command that cannot start keeps spawn's own error: systemd-run would turn it into an exit status.
     const path = unit === undefined ? null : executable(command, env, String(options.cwd ?? process.cwd()));
-    if (path === null || !userScopes(env)) return posixRun.spawnDetached(command, args, options);
+    if (path === null || !userScopes(env)) return spawnDetached(command, args, options);
     // systemd adds INVOCATION_ID to what it starts; the process gets the caller's environment and its unit's name.
     return spawn('systemd-run', ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, '--',
       '/usr/bin/env', '-u', 'INVOCATION_ID', `${UNIT}=${unit}`, path, ...args], { ...options, detached: true });
+  }
+
+export const linuxRun: HostAdapter['run'] = {
+  supportsCommandTimeout: true,
+  signalCommand: posixRun.signalCommand,
+  spawnGroup(command, args, options, entry) {
+    if (entry.withinParent) return posixRun.spawnGroup.call(this, command, args, options, entry);
+    return captureGroup(detachInUnit(command, args, options, entry.unit), this.started);
   },
-  signalGroup: posixRun.signalGroup,
+  groupAlive: posixRun.groupAlive,
+  runExternalCommand: posixRun.runExternalCommand,
+  requestStop: posixRun.requestStop,
+  forceStop: posixRun.forceStop,
+  enterGroup: posixRun.enterGroup,
+  transferManagerLock(command, args, options, lock, unit) {
+    return spawnInheritedManager(detachInUnit, command, args, options, lock, unit);
+  },
+  receiveManagerLock: posixRun.receiveManagerLock,
+  groupProcesses: posixRun.groupProcesses,
   commandProcesses(root, scope) {
     clockTicks ??= Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 }).trim());
     if (!(clockTicks > 0)) throw new Error('Invalid host clock tick rate');
@@ -133,7 +149,7 @@ export const linuxRun: HostAdapter['run'] = {
     return [...new Set(groupMembers(mount, group))]
       .filter(pid => pid !== process.pid || pid === root).flatMap(readProcess);
   },
-  async stopUnitOthers(recorded) {
+  async cleanupManagerScope(recorded) {
     const own = groupOf(readFileSync('/proc/self/cgroup', 'utf8'));
     const unit = recorded === undefined ? process.env[UNIT] : undefined;
     const group = recorded === undefined ? own : groupOf(recorded.scope);

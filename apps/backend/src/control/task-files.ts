@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import { closeSync, fstatSync, readFileSync, openSync, constants } from 'node:fs';
+import { closeSync, fstatSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { Problem, PROBLEM_CODE, hasCode } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { FileWriter, fileRevision, type OpenedFile } from '../raw/storage.js';
@@ -9,10 +9,9 @@ import { requirePublished, FileJournal, fileDigest, isReserved, reservedPaths, t
 import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 
 function parts(name: string): string[] {
-  const segments = name.split('/');
   if (!validTaskFileName(name))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid task file path', undefined, { reason: { kind: 'invalid_task_file_path' } });
-  return segments;
+  return name.split('/');
 }
 
 type File = { name: string; size: number; revision: string; at: string; readable?: false };
@@ -113,7 +112,7 @@ export function visitTaskFiles(writer: FileWriter, folders: readonly string[], s
         if (entry.type === 4 || requiredDirectory) {
           visit(join(directory, entry.name), childPath, childOwners);
         } else {
-          fd = openSync(join(directory, entry.name), constants.O_RDONLY | constants.O_NONBLOCK);
+          fd = platform.files.openReadOnly(join(directory, entry.name));
           const stat = fstatSync(fd);
           if (stat.isDirectory()) {
             if (descend()) visit(join(directory, entry.name), childPath, childOwners);
@@ -199,13 +198,18 @@ function fitName(stem: string, suffix: string): string {
 /** A display name becomes one safe component; its extension survives the 100-byte cap. */
 export function attachmentFileName(raw: string): string {
   let name = raw.split(/[\\/]/).at(-1)!.replace(/[\x00-\x1f\x7f/\\]/g, '_').replace(/^\./, '_') || 'file';
+  name = platform.paths.safeName(name) || 'file';
   if (Buffer.byteLength(name) > 100) {
     const dot = name.lastIndexOf('.');
     const extension = dot > 0 ? name.slice(dot) : '';
     const suffix = Buffer.byteLength(extension) < 100 ? extension : '';
     name = fitName(name.slice(0, suffix ? dot : undefined), suffix);
+    name = platform.paths.safeName(name) || 'file';
+    // Truncation can expose a reserved name. The correction adds an underscore that may exceed the byte cap.
+    if (Buffer.byteLength(name) > 100) name = fitName(name.slice(0, suffix ? -suffix.length : undefined), suffix);
   }
-  if (!validAttachmentName(name)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });
+  if (!validAttachmentName(name) || !platform.paths.validName(name))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });
   return name;
 }
 
@@ -239,7 +243,7 @@ export function verifyRequestAttachments(writer: FileWriter, id: string,
     }
     for (const name of names) {
       if (!validAttachmentName(name)) throw new Problem(PROBLEM_CODE.conflict, 'Attached file is missing', undefined, { reason: { kind: 'attached_file_missing' } });
-      const fd = openSync(join(directory, name), constants.O_RDONLY | constants.O_NONBLOCK);
+      const fd = platform.files.openReadOnly(join(directory, name));
       try {
         const stat = fstatSync(fd);
         if (!stat.isFile()) throw new Problem(PROBLEM_CODE.conflict, 'Attached file is missing', undefined, { reason: { kind: 'attached_file_missing' } });
@@ -272,7 +276,7 @@ function attachmentFiles(root: string, id: string, requestId: string, like?: Buf
     try { directory = writer.directory(folder); }
     catch (error) { if (hasCode(error, 'ENOENT')) return []; throw error; }
     return writer.entries(directory).filter(entry => entry.type === 8).map(entry => {
-      const fd = openSync(join(directory, entry.name), constants.O_RDONLY | constants.O_NONBLOCK);
+      const fd = platform.files.openReadOnly(join(directory, entry.name));
       try {
         const stat = fstatSync(fd);
         writer.regular(fd, stat);
@@ -302,8 +306,8 @@ export async function saveTaskAttachment(root: string, id: string,
   const files = attachmentFiles(root, id, requestId, bytes);
   let chosen = files.find(file => file.same)?.name ?? name;
   let collision = 2;
-  while (files.some(file => file.name === chosen && !file.same)) chosen = collisionName(name, collision++);
-  const existing = files.find(file => file.name === chosen);
+  while (files.some(file => platform.paths.sameName(file.name, chosen) && !file.same)) chosen = collisionName(name, collision++);
+  const existing = files.find(file => platform.paths.sameName(file.name, chosen));
   const result = { path: `attachments/${requestId}/${chosen}`,
     absolutePath: taskFileRoute(id, `attachments/${requestId}/${chosen}`), size: bytes.length };
   const outcome = journal.putTaskFile({ task: id, name: result.path, opId, bytes,

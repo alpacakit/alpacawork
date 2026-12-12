@@ -36,6 +36,8 @@ export function runServiceCommand(action: ServiceAction, env: NodeJS.ProcessEnv,
     const observed = service.observe(definition);
     if (observed.state === 'unavailable') return refused(t('server:serviceCommands.unavailable'));
     if (observed.state === 'conflict') return refused(t('server:serviceCommands.conflict'));
+    if (action === 'status' && observed.failure)
+      return refused(t('server:serviceCommands.restartLimit', observed.failure));
     if (action === 'status') return success(observed.running
       ? t('server:serviceCommands.running', { url: `http://127.0.0.1:${settings.port}` })
       : t('server:serviceCommands.stopped'));

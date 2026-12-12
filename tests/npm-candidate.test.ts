@@ -16,6 +16,7 @@ import { observeNpmCandidate as observeActual, stageConfirmedNpmCandidate as sta
 import type { CandidateResult, NpmCandidate, HumanConfirmedNpmCandidate } from '../apps/backend/src/release/npm-candidate.ts';
 const observeNpmCandidate: typeof import('../apps/backend/src/release/npm-candidate.ts').observeNpmCandidate = observeActual;
 const stageConfirmedNpmCandidate: typeof import('../apps/backend/src/release/npm-candidate.ts').stageConfirmedNpmCandidate = stageActual;
+import { runNpmProcess } from '../apps/backend/test-dist/release/npm-process.js';
 import { downloadNpmTarball } from '../apps/backend/test-dist/release/npm-download.js';
 import { extractNpmArchive } from '../apps/backend/test-dist/release/npm-archive.js';
 import { validateRelease } from '../apps/backend/test-dist/release/edition.js';
@@ -386,7 +387,7 @@ test('download adapter file cap and escaped pipe holders are bounded without cla
   let ids: number[] = [];
   try {
     const start = Date.now();
-    const result = await downloadNpmTarball({...f.registry, npmCli: script}, candidate, output, controller.signal, 1024*1024);
+    const result = await runNpmProcess({ ...f.registry, npmCli: script, args: [], cwd: output, signal: controller.signal, maxStdoutBytes: 1024 * 1024 });
     ids = JSON.parse(readFileSync(pidFile, 'utf8')); assert.equal(result.ok, false);
     if (result.ok === false) assert.equal(result.kind, 'cleanup_failed');
     assert(Date.now() - start < 1500); process.kill(ids[1]!, 0);
@@ -397,19 +398,20 @@ test('download adapter file cap and escaped pipe holders are bounded without cla
     for (const pid of ids) try { process.kill(pid, 'SIGKILL'); } catch {}
   }
   const capped = join(f.root, 'capped-download'); mkdirSync(capped);
-  // The actual managed npm writes into a file-limited process, rather than an unbounded parent polling race.
+  // The download stops as bytes arrive and removes the unpublished file.
   const result = await downloadNpmTarball(f.registry, candidate, capped, new AbortController().signal, 1024);
-  assert.equal(result.ok, false);
+  assert.deepEqual(result, { ok: false, kind: 'download_limit' });
+  assert(!existsSync(join(capped, 'verified.tgz')));
 }, Buffer.alloc(4096, 120)));
 
 test('candidate deadline preserves cleanup_failed when an escaped npm pipe cannot be proven stopped', { timeout: 12000 }, async t => {
   // Exercise the real deadline/pipe timers after the fault is ready, without spending
   // two whole deadlines inside one wall-clock test budget (including real npm setup).
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const phase of ['metadata', 'download']) await fixture(t, async f => {
+  await fixture(t, async f => {
     const candidate = success(await f.observe()), pidFile = join(f.root, 'deadline-pids.json'), script = join(f.root, 'deadline-npm.cjs');
     writeFileSync(script, `setTimeout(()=>process.exit(124),10000);const fs=require('node:fs'),cp=require('node:child_process'),args=process.argv.slice(2);
-      if(${JSON.stringify(phase)}==='metadata'?args.includes('view'):args.includes('noproxy')){
+      if(args.includes('view')){
         const child=cp.spawn(process.execPath,['-e','setTimeout(()=>process.exit(124),10000);setInterval(()=>{},1000)'],{detached:true,stdio:['ignore',1,2]});
         fs.writeFileSync(${JSON.stringify(pidFile + '.tmp')},JSON.stringify([process.pid,child.pid]));
         fs.renameSync(${JSON.stringify(pidFile + '.tmp')},${JSON.stringify(pidFile)});child.unref();setInterval(()=>{},1000);
@@ -430,7 +432,7 @@ test('candidate deadline preserves cleanup_failed when an escaped npm pipe canno
       ids = JSON.parse(readFileSync(pidFile, 'utf8'));
       failure(result, 'cleanup_failed'); assert(Date.now() - start < 4500); f.checkClean(); process.kill(ids[1]!, 0);
       assert.equal(f.tarRequests(), 0);
-      events.push({ deadlineWithEscapedPipe: { phase, result, elapsedMs: Date.now()-start, ids, escapedAliveBeforeHarnessCleanup: true } });
+      events.push({ deadlineWithEscapedPipe: { result, elapsedMs: Date.now()-start, ids, escapedAliveBeforeHarnessCleanup: true } });
     } finally {
       watcher.close();
       if (!ids.length && existsSync(pidFile)) ids = JSON.parse(readFileSync(pidFile, 'utf8'));
@@ -514,36 +516,15 @@ test('schema metadata delegates control reader/history validation to DB without 
 test('managed npm cleanup uses the platform process-group Owner and reports signal faults', {timeout: 10000}, async t => fixture(t, async f => {
   const { platform } = await import('@alpacawork/core');
   const { runNpmProcess } = await import('../apps/backend/test-dist/release/npm-process.js');
-  const signal = platform.run.signalGroup, calls: number[] = [];
+  const signal = platform.run.forceStop, calls: number[] = [];
   const script = join(f.root, 'exit.cjs'); writeFileSync(script, 'process.stdout.write("{}");');
   try {
-    platform.run.signalGroup = (pid, value) => { calls.push(pid); return signal(pid, value); };
+    platform.run.forceStop = group => { calls.push(group.pid); return signal.call(platform.run, group); };
     const request = { nodeExecutable: process.execPath, npmCli: script, args: [], cwd: f.root, environment: {}, maxStdoutBytes: 1024 };
     assert.equal((await runNpmProcess(request)).ok, true); assert(calls.length > 0);
-    platform.run.signalGroup = () => { throw Error('synthetic signal fault'); };
+    platform.run.forceStop = () => { throw Error('synthetic signal fault'); };
     const result = await runNpmProcess(request); assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.kind, 'cleanup_failed');
     events.push({ platformSignalOwner: { calls, result } });
-  } finally { platform.run.signalGroup = signal; }
+  } finally { platform.run.forceStop = signal; }
 }));
-
-test('managed npm accepts bytes below the file cap; restoring the wrong shell unit rejects the same download', {timeout: 15000}, async t => fixture(t, async f => {
-  const candidate = success(await f.observe()), folder = resolve('apps/backend/test-dist/release');
-  const processSource = readFileSync(join(folder, 'npm-process.js'), 'utf8');
-  const marker = 'Math.floor(request.maxFileBytes / 512)'; assert(processSource.includes(marker));
-  const processFile = join(folder, `npm-process-units-${process.pid}.js`), downloadFile = join(folder, `npm-download-units-${process.pid}.js`);
-  try {
-    writeFileSync(processFile, processSource.replace(marker, 'Math.floor(request.maxFileBytes / 1024)'));
-    writeFileSync(downloadFile, readFileSync(join(folder, 'npm-download.js'), 'utf8')
-      .replace("'./npm-process.js'", JSON.stringify('./' + processFile.split('/').at(-1))));
-    const mutated = await import(pathToFileURL(downloadFile).href);
-    const normal = join(f.root, 'normal-units'), wrong = join(f.root, 'wrong-units'); mkdirSync(normal); mkdirSync(wrong);
-    const signal = new AbortController().signal;
-    const accepted = await downloadNpmTarball(f.registry, candidate, normal, signal, 1024 * 1024);
-    const refused = await mutated.downloadNpmTarball(f.registry, candidate, wrong, signal, 1024 * 1024);
-    events.push({fileLimitUnits: {bytes: 768 * 1024, maxBytes: 1024 * 1024, accepted, wrongUnits: refused}}); saveEvidence();
-    assert.equal(accepted.ok, true, JSON.stringify(accepted));
-    if (accepted.ok) assert.equal(accepted.bytes, 768 * 1024);
-    assert.equal(refused.ok, false, JSON.stringify(refused));
-  } finally { rmSync(processFile, {force: true}); rmSync(downloadFile, {force: true}); }
-}, Buffer.alloc(768 * 1024, 120)));

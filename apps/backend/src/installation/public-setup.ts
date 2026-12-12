@@ -5,15 +5,15 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { applyDeployArtifact } from './deploy.js';
 import { randomUUID } from 'node:crypto';
 import { InstalledSkillsStore } from '@alpacawork/core/installed-skills';
-import { realpathSync, statSync, lstatSync, mkdirSync, existsSync } from 'node:fs';
+import { statSync, lstatSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runMaintenance } from '../release/maintenance-process.js';
 import { backendEntry, appRoot } from '../app-paths.js';
-import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, type ServiceDefinition } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition } from '@alpacawork/core';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
-import { inspectWorkspace, selectWorkspace, validateSetupLocations, userHome, workspaceArgument, type WorkspaceRequest } from '../workspace.js';
+import { canonicalWorkspacePath, inspectWorkspace, selectWorkspace, validateSetupLocations, userHome, workspaceArgument, type WorkspaceRequest } from '../workspace.js';
 import { holdReleases, releasePath, linkTarget } from '../release/layout.js';
 import { publishSelfRelease } from '../release/build.js';
 import { assertUpdateHandoff } from '../release/update-capabilities.js';
@@ -21,8 +21,8 @@ import { saveJournal, loadJournal, terminal as ended, recovering } from '../rele
 import { parseTargets } from '../release/package-closure.js';
 import { absolutePath, assertProductDirectory } from './files.js';
 import { InstallationStore, installationPath } from './store.js';
-import { initializeInstallation, registerInstallation, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
-import { skillLinkConflicts, confirmInstallation, displayInstallationPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
+import { initializeInstallation, registerInstallation, validateInstallationPath, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
+import { skillLinkConflicts, confirmInstallation, displayInstallationPath, displaySetupPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
 import { completeSetup, finishSetupSkills, newSetupSkills, readSetupSkills, saveSetupSkills } from './setup-skills.js';
 import { detectSetupAgents } from './setup-ai.js';
@@ -47,15 +47,16 @@ export function inspectSetup(request: SetupRequest) {
   const record = store.read();
   const selected = selectWorkspace({ ...request, record, intent: 'setup' });
   const existing = inspectWorkspace(selected.root).state === 'initialized';
-  const releases = workspaceArgument(request.releases ?? record?.releases ?? defaultReleases(userHome(request.env)), request.cwd, userHome(request.env));
+  const releases = canonicalWorkspacePath(workspaceArgument(request.releases ?? record?.releases ?? defaultReleases(userHome(request.env)), request.cwd, userHome(request.env)));
   validateSetupLocations(selected.root, releases, existing);
   assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
   // Apply the installation Owner's host rules to every prospective write location before confirmation.
-  for (const path of [userHome(request.env), store.path, selected.root, releases]) validateNewWorkspace(path, request.env);
+  validateNewWorkspace(selected.root, request.env);
+  for (const path of [userHome(request.env), store.path, releases]) validateInstallationPath(path, request.env);
   if (existsSync(releases) && !statSync(releases).isDirectory()) throw new Error('Releases path must be a directory');
   if (record && record.releases !== null && record.releases !== releases)
     throw new Problem(PROBLEM_CODE.conflict, `Requested releases ${releases} differs from recorded releases ${record.releases}; use the recorded releases path ${record.releases}, then run setup again`);
-  const source = absolutePath(realpathSync(appRoot(import.meta.url)));
+  const source = absolutePath(platform.paths.normalize(appRoot(import.meta.url)));
   const facts = request.artifact?.facts ?? readPackageVersion(source);
   return { workspace: selected.root, releases, existing, facts, installation: record };
 }
@@ -67,17 +68,19 @@ export function confirmSetup(plan: SetupPlan,
   return confirmInstallation({ ...observations, showReleases: options.showReleases, workspace: plan.workspace, releases: plan.releases, existing: plan.existing, application:{current:plan.installation?.releases ? importCurrent(plan.releases) : null,target:plan.facts.version} }, terminal, options);
 }
 
-const serviceManager = () => process.platform === 'darwin' ? 'launchd' : 'systemd --user';
 export function serviceDescription(definition: ServiceDefinition, t: ReturnType<typeof serverText>): string {
   const host = servicePublicHost(definition);
-  return t('server:setup.service.summary', { name: definition.name, manager: serviceManager(), port: servicePort(definition) }) +
+  return t('server:setup.service.summary', { name: definition.name, manager: platform.service.manager, port: servicePort(definition) }) +
     (host ? t('server:setup.service.publicHost', { host }) : '');
 }
 /** Setup changes only a registration it can read as its own or as absent. */
 function observeService(definition: ServiceDefinition) {
   const observation = platform.service.observe(definition);
-  if (observation.state === 'unavailable') throw new Error('User service manager is unavailable. Start your user service manager/session, then run setup again. On WSL2, enable systemd and restart WSL first.');
-  if (observation.state === 'conflict') throw new Error(`User service definition conflicts with this installation. Inspect the existing ${definition.name} definition and use its recorded HOME, workspace and releases before running setup again. If its definition file no longer exists, the manager still holds the removed one: reload it first (systemd: systemctl --user daemon-reload).`);
+  const advice = platform.service.setupAdvice;
+  if (observation.state === 'unavailable')
+    throw new Error('User service manager is unavailable. Start your user service manager/session, then run setup again.' + (advice?.unavailable ?? ''));
+  if (observation.state === 'conflict')
+    throw new Error(`User service definition conflicts with this installation. Inspect the existing ${definition.name} definition and use its recorded HOME, workspace and releases before running setup again.` + (advice?.conflict ?? ''));
   return observation;
 }
 /** Every caller but setup's re-approval uses a recorded service as recorded, and is told the fix when it names another. */
@@ -188,12 +191,12 @@ async function reapproveService(plan: SetupPlan, request: SetupRequest, say: (li
 function startFailure(cause: unknown, releases: string, service: string, language: ServerLocale, say: (line: string) => void, wayBack = ''): never {
   const reason = redactSecrets(cause instanceof Error ? cause.message : String(cause)), t = serverText(language);
   const advice = redactSecrets(setupFailureAdvice(cause, releases));
-  say(`${t('server:setup.startFailure.keep')}\n${t('server:setup.startFailure.reason', { reason: reason.replace(/\s*[\r\n]+\s*/g, ' ') })}${advice === reason ? '' : `\n${advice}`}\n${serviceStartupAdvice(service, language, process.platform, cause)}${wayBack}`);
+  say(`${t('server:setup.startFailure.keep')}\n${t('server:setup.startFailure.reason', { reason: reason.replace(/\s*[\r\n]+\s*/g, ' ') })}${advice === reason ? '' : `\n${advice}`}\n${serviceStartupAdvice(service, language, undefined, cause)}${wayBack}`);
   throw new Error('Setup did not complete', { cause });
 }
-function overwriteLines(request: SkillWriteRequest, root: string, t: ServerText): string[] {
+function overwriteLines(request: SkillWriteRequest, root: string, home: string, t: ServerText): string[] {
   return request.intent.place.filter(name => lstatSync(join(root, name), { throwIfNoEntry: false }) !== undefined)
-    .map(name => t('server:setup.overwriteSkill', { path: displayInstallationPath(join(root, name)) }));
+    .map(name => t('server:setup.overwriteSkill', { path: displaySetupPath(join(root, name), home) }));
 }
 function assertTerminal(terminal?: InstallationTerminal, yes = false): void {
   if (!yes && (!(terminal?.input ?? process.stdin).isTTY || !(terminal?.output ?? process.stdout).isTTY))
@@ -252,7 +255,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     skills: [
       { name: 'alpacawork', destination: join(root, 'alpacawork'), action: alreadyComplete ? 'keep' : statSync(join(root, 'alpacawork'), { throwIfNoEntry: false }) ? 'replace' : 'install' },
       ...(receipt?.state === 'complete' ? receipt.skills : []).filter(s => s.name !== 'alpacawork').map(s => ({ name: s.name, destination: join(root, s.name), action: 'keep' as const })),
-    ], overwrite: alreadyComplete ? [] : overwriteLines(writeRequest, root, t), resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
+    ], overwrite: alreadyComplete ? [] : overwriteLines(writeRequest, root, platform.user.home(terminal?.env ?? request.env), t), resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
   if (!approval.approved) return { installed: false, reason: approval.reason };
   if (!plan.existing) applyEnvironmentFile(agentEnvironment.env);
   const prepared = await prepareSetup(request, plan, say, agentEnvironment);
@@ -296,14 +299,12 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
   } finally { prepared.unlock(); }
 }
 /** Commands follow the real adapters: systemd journals; launchd has no stdout/stderr file configured. */
-export function serviceStartupAdvice(name: string, language: ServerLocale, host: string = process.platform, failure?: unknown): string {
-  const commands = host === 'darwin'
-    ? `launchctl print gui/${process.getuid!()}/${name}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND eventMessage CONTAINS "${name}"'`
-    : `systemctl --user status ${name}\njournalctl --user -u ${name} -n 50 --no-pager`;
-  const stoppedService = failure instanceof ServiceStartRequired ? failure.service : undefined;
-  const start = stoppedService ? host === 'darwin' ? `launchctl kickstart gui/${process.getuid!()}/${stoppedService}` : `systemctl --user start ${stoppedService}` : null;
+export function serviceStartupAdvice(name: string, language: ServerLocale, host?: string, failure?: unknown): string {
+  const service = serviceForHost(host);
+  const guidance = service.guidance(name);
+  const start = failure instanceof ServiceStartRequired ? service.guidance(failure.service).start : null;
   const t = serverText(language);
-  return `${t('server:setup.startup.check')}\n${commands}\n${host === 'darwin' ? t('server:setup.startup.launchdLogs') + '\n' : ''}` +
+  return `${t('server:setup.startup.check')}\n${guidance.inspect}\n${guidance.startupNote ? t('server:setup.startup.launchdLogs') + '\n' : ''}` +
     (start ? t('server:setup.startup.startSaved', { command: start }) : t('server:setup.startup.rerun'));
 }
 
@@ -316,8 +317,12 @@ export async function prepareSetup(request: SetupRequest, approved: SetupPlan, s
   let releases = plan.releases, unlock: (() => void) | undefined;
   try {
     // Public setup reaches write preparation only after its one confirmation.
-    assertProductDirectory(releases, userHome(request.env)); mkdirSync(releases, { recursive: true, mode: 0o700 });
-    releases = realpathSync(releases);
+    assertProductDirectory(releases, userHome(request.env));
+    platform.user.createPrivateDirectory(releases);
+    releases = platform.paths.normalize(releases);
+    if (!platform.paths.same(plan.releases, releases))
+      throw new Problem(PROBLEM_CODE.conflict, 'Releases path changed after confirmation; inspect and confirm it again');
+    platform.user.restrictPrivate(releases, { directory: true });
     let release: string;
     if (request.artifact) {
       release = await request.artifact.publish(releases, say);

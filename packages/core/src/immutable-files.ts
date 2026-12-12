@@ -2,9 +2,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { withResources } from './resource-scope.js';
 /** Write-once messages: publication keeps existing records and readers see complete bytes. */
 import { randomUUID, createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, fsyncSync, openSync, readSync, writeSync, mkdirSync, linkSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, writeSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { hasCode } from './errors.js';
+import { platform } from './platform/index.js';
 
 export const digestBytes = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 const scratchPrefix = 'tmp-';
@@ -45,25 +46,26 @@ function publish(path: string, name: string, bytes: Buffer, limit: number, equal
   const temporary = join(path, scratchPrefix + randomUUID());
   try { withResources(resources => {
     mkdirSync(path, { recursive: true, mode: 0o700 });
-    const parent = openSync(dirname(path), constants.O_RDONLY | constants.O_DIRECTORY);
-    try { fsyncSync(parent); } finally { closeSync(parent); }
-    const dir = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY); resources.defer(() => closeSync(dir));
+    platform.files.syncDirectory(dirname(path));
     const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     resources.defer(() => { try { unlinkSync(temporary); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; } });
     withResources(file => {
       file.defer(() => closeSync(fd));
       let offset = 0;
       while (offset < bytes.length) { const n = writeSync(fd, bytes, offset); if (!n) throw new Error('No write progress'); offset += n; }
-      fsyncSync(fd);
+      platform.files.syncFile(fd);
     });
-    try { linkSync(temporary, join(path, name)); }
+    try { platform.files.publish(temporary, join(path, name)); }
     catch (error) { if (!hasCode(error, 'EEXIST')) throw error; }
     unlinkSync(temporary);
-    const destination = openSync(join(path, name), constants.O_RDONLY); resources.defer(() => closeSync(destination));
-    if (fstatSync(destination).size > limit) throw new ImmutableConflict(path, name);
-    if (!equal(readImmutableFd(destination, limit))) throw new ImmutableConflict(path, name);
-    fsyncSync(destination);
-    fsyncSync(dir);
+    withResources(read => {
+      const destination = openSync(join(path, name), constants.O_RDONLY);
+      read.defer(() => closeSync(destination));
+      if (fstatSync(destination).size > limit) throw new ImmutableConflict(path, name);
+      if (!equal(readImmutableFd(destination, limit))) throw new ImmutableConflict(path, name);
+    });
+    platform.files.syncFilePath(join(path, name));
+    platform.files.syncDirectory(path);
   }); } catch (error) {
     if (error instanceof ImmutableConflict) throw error;
     throw new ImmutableSaveUnconfirmed(path, name, error);

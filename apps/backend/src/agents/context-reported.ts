@@ -3,9 +3,10 @@
  * profile of that kind. Apart from the settings, so a Run's manager can keep a report without reading them
  * (agents/context-limits reads all three sources).
  */
-import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { platform } from '@alpacawork/core';
 import { modelContextSchema, modelKey, type ContextUpdate, type ModelContext } from '@alpacawork/contract/agent-context';
 import { META_DIRECTORY } from '@alpacawork/raw';
 
@@ -33,7 +34,5 @@ export function recordReportedContext(root: string, adapter: string, model: stri
   const next: ModelContext = { ...before, window: update.windowTokens };
   if (next.window === before.window) return;
   const value = { ...all, [adapter]: { ...all[adapter], [key]: next } };
-  const path = file(root), temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, JSON.stringify(value));
-  renameSync(temporary, path);
+  platform.files.writePrivate(file(root), JSON.stringify(value));
 }
