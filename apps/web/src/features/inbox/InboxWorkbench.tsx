@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { BarRoom } from "@/features/chrome/Bar";
+import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { canFitDock, MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH } from "@/state/screen-settings";
@@ -39,7 +40,9 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const readerOpen = useViewStore((state) => state.reader.open);
   const readerFull = useViewStore((state) => state.readerFull);
   const automationOpen = useViewStore((state) => state.automation !== null);
-  const windowOpen = readerOpen || automationOpen;
+  const analysis = useViewStore((state) => state.analysis);
+  const analysisLayerOpen = !readerOpen && !!analysis && analysisSurfaces(analysis).length > 0;
+  const windowOpen = readerOpen || automationOpen || analysisLayerOpen;
   const face = useViewStore(faceOf);
   const rightPinned = useDeviceValue(rightPin);
   const railPinned = useDeviceValue(railPin);
@@ -50,6 +53,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const inputSlotRef = useRef<HTMLDivElement>(null);
   const chatSlotRef = useRef<HTMLDivElement>(null);
   const faceStageRef = useRef<HTMLDivElement>(null);
+  const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
   const [faceStageWidth, setFaceStageWidth] = useState(0);
   const chatMaximize = useChatMaximize(regionReady, { column: leftRef, slot: chatSlotRef });
   const coordinatorColumn = useMemo<CoordinatorColumn>(
@@ -136,11 +140,11 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
                     aria-hidden={faceOverlay || undefined}
                     className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
                   >
-                    <FaceColumn />
+                    <FaceColumn windowHost={faceWindowEl} windowOverlay={faceOverlay} />
                   </div>
                   {windowOpen && (
-                    <div data-inbox-face-window data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
-                      <InboxReader keepTabs />
+                    <div ref={setFaceWindowEl} data-inbox-face-window data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
+                      {(readerOpen || automationOpen) && <InboxReader keepTabs />}
                     </div>
                   )}
                 </div>
