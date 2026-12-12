@@ -4,7 +4,7 @@ import { BarRoom } from "@/features/chrome/Bar";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { canFitDock, MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH } from "@/state/screen-settings";
+import { canFitDock, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin, rightPin } from "./preferences";
@@ -14,18 +14,13 @@ import { InboxCenterWorkspace } from "./CenterWorkspace";
 import { useChatMaximize } from "./chat-height";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
-import { ColumnEdge, useColumnWidths } from "./column-width";
+import { ColumnEdge, FaceWindowEdge, useColumnWidths } from "./column-width";
 import { TenantRail } from "./TenantRail";
 import { TooltipProvider } from "./ui/tooltip";
 import "./system.css";
 import "./left.css";
 import "./center.css";
 import "./right.css";
-
-const FACE_STAGE_BOUNDS = {
-  "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
-  "--face-window-min": `${READER_MIN_WIDTH}px`,
-} as CSSProperties;
 
 export type WorkbenchParts = {
   ready: boolean;
@@ -46,6 +41,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const face = useViewStore(faceOf);
   const rightPinned = useDeviceValue(rightPin);
   const railPinned = useDeviceValue(railPin);
+  const savedReaderWidth = useDeviceValue(readerWidth);
   const regionReady = ready && navigationReady;
   const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -80,6 +76,20 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const faceSplit = canFitDock(faceStageWidth) && !readerFull;
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
+  const maxFaceWindowWidth = Math.max(READER_MIN_WIDTH, faceStageWidth - MIN_WORKSPACE_WIDTH);
+  const faceWindowWidth = Math.round(
+    Math.min(
+      fitReaderWidth(savedReaderWidth, faceStageWidth || MIN_DOCK_VIEWPORT_WIDTH),
+      maxFaceWindowWidth,
+    ),
+  );
+  const faceStageStyle = useMemo<CSSProperties>(
+    () => ({
+      "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
+      "--face-window-w": `${faceWindowWidth}px`,
+    }) as CSSProperties,
+    [faceWindowWidth],
+  );
 
   const initialized = useRef(false);
   useEffect(() => {
@@ -131,7 +141,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
                   ref={faceStageRef}
                   data-inbox-col
                   data-inbox-face-stage={faceStageMode ?? ""}
-                  style={FACE_STAGE_BOUNDS}
+                  style={faceStageStyle}
                   className="flex min-h-0 min-w-0 flex-col"
                 >
                   <div
@@ -143,7 +153,13 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
                     <FaceColumn windowHost={faceWindowEl} windowOverlay={faceOverlay} />
                   </div>
                   {windowOpen && (
-                    <div ref={setFaceWindowEl} data-inbox-face-window data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
+                    <div
+                      ref={setFaceWindowEl}
+                      data-inbox-face-window
+                      data-inbox-face-pane
+                      className={faceStageMode === "split" ? "relative flex min-h-0 min-w-0 flex-col" : "flex min-h-0 min-w-0 flex-col"}
+                    >
+                      {faceStageMode === "split" && <FaceWindowEdge maxWidth={maxFaceWindowWidth} />}
                       {(readerOpen || automationOpen) && <InboxReader keepTabs />}
                     </div>
                   )}

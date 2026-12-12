@@ -1,7 +1,7 @@
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { MIN_DOCK_VIEWPORT_WIDTH } from "@/state/screen-settings";
+import { fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
   closeInboxTab,
@@ -384,9 +384,10 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   }
 
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-inbox-face-stage") ? MIN_DOCK_VIEWPORT_WIDTH : 0;
+    const width = this.hasAttribute("data-inbox-face-stage") ? 1200 : 0;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
   });
+  readerWidth.set(600);
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
   const wide = render(
@@ -398,11 +399,20 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   );
   try {
     act(() => useViewStore.getState().openAutomation("A2"));
-    expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
+    const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
+    expect(stage).toBeTruthy();
+    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("600px");
     expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
     expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
+
+    const edge = wide.container.querySelector<HTMLElement>("[data-face-window-edge]");
+    expect(edge).toBeTruthy();
+    fireEvent.doubleClick(edge!);
+    expect(readerWidth.get()).toBeNull();
+    expect(stage?.style.getPropertyValue("--face-window-w")).toBe(`${Math.round(fitReaderWidth(null, 1200))}px`);
   } finally {
     rectSpy.mockRestore();
+    readerWidth.remove();
     wide.unmount();
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());

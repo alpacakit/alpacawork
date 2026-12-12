@@ -399,7 +399,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
    When a window opens on these faces, the stage splits side by side above MIN_DOCK_VIEWPORT_WIDTH or overlays the face. */
 [data-inbox] [data-inbox-face-stage="split"] {
   display: grid;
-  grid-template-columns: minmax(var(--face-list-min), 1fr) minmax(var(--face-window-min), 44%);
+  grid-template-columns: minmax(var(--face-list-min), 1fr) var(--face-window-w);
   grid-template-rows: minmax(0, 1fr);
 }
 [data-inbox] [data-inbox-face-stage="split"] > [data-inbox-face-window] {
