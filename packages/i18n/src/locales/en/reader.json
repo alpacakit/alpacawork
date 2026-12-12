@@ -1,19 +1,24 @@
 {
   "deliverable": {
-    "launchModel": "Launch model",
-    "tokenCounts": "Total · observed · unallocated tokens",
-    "runVersions": "Versions in this run",
     "import": "Imported version",
     "person": "Added by a person",
     "whole": "Whole",
     "change": "Changes",
     "compare": "Compare",
-    "production": "Production details",
+    "production": "AI author",
     "open": "Open",
-    "latest": "Latest @{{n}}",
-    "added": "Added in this version",
-    "removed": "Removed in this version",
-    "noVersion": "No versions yet"
+    "latest": "Latest is version {{n}}",
+    "added": "Added in version {{n}}",
+    "removed": "Removed in version {{n}}",
+    "noVersion": "No versions yet",
+    "list": "Deliverables",
+    "version": "Version {{n}}",
+    "current": "Version {{n}} (latest)",
+    "range": "Before: version {{from}} → Now: version {{to}}",
+    "model": "Model",
+    "effort": "Effort",
+    "elapsed": "Elapsed time",
+    "tokens": "Tokens"
   },
   "answer": {
     "chosen": "Chosen",

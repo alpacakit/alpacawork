@@ -7,7 +7,7 @@ import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import type { Task, TaskDetail } from "@/data/types";
 import { relatedListsOf } from "./related-lists";
 import { panelEntry, toggleReaderPanel, useReaderPanel, type ReaderPanelKind } from "./reader-panel";
-import { useTaskDeliverables } from "./DeliverableFrame";
+import { useFileShelves } from "./files/file-shelves";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { useReaderIndex } from "@/data/queries";
 
@@ -68,8 +68,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
     entries.observe(box, { childList: true });
     return () => { entries.disconnect(); observer.disconnect(); };
   }, []);
-  // Count the deliverables on the sheet.
-  const deliverableCount = useTaskDeliverables(detail?.id).data?.length ?? 0;
+  const fileCount = useFileShelves(detail)?.folder.length ?? 0;
   const mounted = useRef(false);
   useLayoutEffect(() => {
     const first = !mounted.current;
@@ -87,7 +86,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
         so it gives that room back to keep the same space beside its word. */}
     <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
-    <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined} />
+    <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={fileCount ? t("entries.count", { count: fileCount }) : undefined} />
     <PaneEntry pane="stats" shown={pane} icon="activity" label={t("entries.stats")} />
     <RelatedEntries task={task} />
   </div>;
