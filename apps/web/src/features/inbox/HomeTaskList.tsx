@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { homeRowAt } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
-import { usePrefetch } from "@/data/prefetch";
 import { useClosedCounts, useHomeList, useIsTaskRead, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { dayAge, dayHeading } from "@/domain/day-clock";
@@ -395,7 +394,6 @@ const TodayTaskRow = memo(function TodayTaskRow({
   // The row itself reads whether it is the open task, so opening another draws the two rows that change and no other.
   const selected = useViewStore((state) => shownInReader(state) === rawTask.id);
   const readHere = useIsTaskRead(task.id);
-  const prefetch = usePrefetch(task.id);
   const endId = useId();
   const timeId = useId();
   const titleRef = useRef<HTMLButtonElement>(null);
@@ -450,7 +448,6 @@ const TodayTaskRow = memo(function TodayTaskRow({
             data-read={task.id}
             aria-current={selected || undefined}
             aria-describedby={timeApart ? `${endId} ${timeId}` : endId}
-            {...prefetch}
             onClick={() => openInboxTask(task.id)}
           />
         </div>
