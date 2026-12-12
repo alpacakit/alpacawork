@@ -75,6 +75,27 @@ test("the path in the full text's header follows the ancestor and offers a retur
   expect(history.state.behind).toMatchObject({ task: "T11", pane: "task" });
 });
 
+test("a work file can be opened from the right column with just one deliverable", async () => {
+  useViewStore.getState().openReader("T1");
+  const at = "2026-09-24T09:00:00Z";
+  mount(screenData(tree({
+    tasks: [dto({ hash: "a".repeat(64), files: [
+      { name: "report.md", size: 8, revision: "r", at },
+      { name: "work/log.txt", size: 8, revision: "w", at },
+    ] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  })));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Deliverables 1" }));
+  const artifacts = within(await screen.findByRole("region", { name: "Deliverables" }));
+  fireEvent.click(artifacts.getByRole("button", { name: "1 more" }));
+  fireEvent.click(artifacts.getByRole("button", { name: /^Work files\s*1$/ }));
+  fireEvent.click(artifacts.getByRole("button", { name: /^log\.txt/ }));
+
+  expect(screen.getByRole("tab", { name: "log.txt", selected: true })).toBeTruthy();
+  expect(new URLSearchParams(location.search).get("view")).toBe("T1/work/log.txt");
+});
+
 test("the phone opens details over the list, lets the reader reach files and restores title focus on close", async () => {
   const narrow = narrowScreen(true);
   try {

@@ -12,7 +12,7 @@ import { turnResources } from "@/data/turns";
 import type { Task, TaskDetail } from "@/data/types";
 import { agentModelName } from "@/domain/agent-label";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
-import { WORK_FOLDER, baseName, folderOf, isMedia, type TaskFile } from "@/domain/task-files";
+import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { childProgress, type TaskIndex } from "@/domain/tasks";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
@@ -24,7 +24,7 @@ import { FamilyTree } from "@/features/reader/FamilyTree";
 import { liveRuns } from "@/domain/working";
 import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
-import { useFileShelves, useShelfSheet } from "@/features/reader/files/file-shelves";
+import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
@@ -325,6 +325,7 @@ export function InboxRightPanel({ placement }: { placement: RightPlacement }) {
 type ReadySnapshot = {
   task: Task;
   detail: TaskDetail | undefined;
+  shelves: FileShelves | undefined;
   index: TaskIndex;
   lists: Lists;
   widgets: Widget[];
@@ -332,13 +333,13 @@ type ReadySnapshot = {
 };
 
 function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
-  const { task, detail, index, lists } = data;
+  const { task, detail, shelves, index, lists } = data;
   const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses.
   const waited = useWaited(loading);
-  const ready = useMemo(() => loading ? null : { task, detail, index, lists, widgets, checklist },
-    [loading, task, detail, index, lists, widgets, checklist]);
+  const ready = useMemo(() => loading ? null : { task, detail, shelves, index, lists, widgets, checklist },
+    [loading, task, detail, shelves, index, lists, widgets, checklist]);
   const [held, setHeld] = useState<ReadySnapshot | null>(null);
   useLayoutEffect(() => {
     if (ready || waited) setHeld(ready);
@@ -366,6 +367,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
             key={shown.task.id}
             task={shown.task}
             detail={shown.detail}
+            shelves={shown.shelves}
             index={shown.index}
             lists={shown.lists}
             widgets={shown.widgets}
@@ -563,6 +565,7 @@ export function Widgets({
   phone,
   task,
   detail,
+  shelves,
   index,
   lists,
   widgets,
@@ -571,6 +574,7 @@ export function Widgets({
 }: {
   task: Task;
   detail: TaskDetail | undefined;
+  shelves: FileShelves | undefined;
   index: TaskIndex;
   lists: Lists;
   widgets: Widget[];
@@ -679,6 +683,9 @@ export function Widgets({
             </button>
           );
         }
+        const artifactFiles = card.key === "artifacts" && detail && shelves ? { task: detail, shelves } : null;
+        // Count hidden deliverables as usual, or work files when they are the only reason to expand.
+        const moreCount = card.rest.length || (artifactFiles?.shelves.work.length ?? 0);
         const moreKey = `${card.key}:more`;
         const okKey = `${card.key}:ok`;
         const moreOpen = !!expanded[moreKey];
@@ -689,7 +696,7 @@ export function Widgets({
           <section key={card.key} data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
             <Caption icon={card.icon} label={label} count={card.count} />
             {card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
-            {card.key === "artifacts" && detail && card.rest.length > 0 ? (
+            {artifactFiles && moreCount > 0 ? (
               <>
                 <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                   <ul className="m-0 flex list-none flex-col p-0">
@@ -698,7 +705,7 @@ export function Widgets({
                 </DisclosureBody>
                 <DisclosureBody open={moreOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                   <ArtifactsScanList
-                    task={detail}
+                    {...artifactFiles}
                     activePath={activeFile}
                     openPaths={openPaths}
                     arrived={(name) => arrived(card.key, name)}
@@ -711,7 +718,7 @@ export function Widgets({
                 <ul className="m-0 flex list-none flex-col p-0">
                   {card.rows.map((item) => row(card, item))}
                 </ul>
-                {card.rest.length > 0 && (
+                {moreCount > 0 && (
                   <DisclosureBody open={moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                     <ul className="m-0 flex list-none flex-col p-0">
                       <Grouped card={card} items={card.rest} row={row} />
@@ -720,9 +727,9 @@ export function Widgets({
                 )}
               </>
             )}
-            {card.rest.length > 0 && (
+            {moreCount > 0 && (
               <MoreLine
-                label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: card.rest.length })}
+                label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
                 open={moreOpen}
                 fresh={!moreOpen && restFresh}
                 onClick={() => toggle(moreKey)}
@@ -755,12 +762,14 @@ export function Widgets({
  */
 function ArtifactsScanList({
   task,
+  shelves,
   activePath,
   openPaths,
   arrived,
   onOpenFile,
 }: {
   task: TaskDetail;
+  shelves: FileShelves;
   activePath: string | null;
   openPaths: ReadonlySet<string>;
   arrived: (name: string) => boolean;
@@ -768,7 +777,6 @@ function ArtifactsScanList({
 }) {
   const { t } = useTranslation("reader");
   const [folder, setFolder] = useState("");
-  const shelves = useFileShelves(task)!;
   const { top, chip, inView, listed, rest } = useShelfSheet(shelves, folder);
   const relative = (name: string) => (name.startsWith(folder) ? name.slice(folder.length) : name);
 
