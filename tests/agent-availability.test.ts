@@ -55,7 +55,8 @@ test('admission fixes native and bridge paths including restart; a missing expli
   assert.equal(launchArgv({ launch: { ...saved, argv: [...commandPrefix('codex', literal), '-o', '{result}'] }, session: null }, f.root)[3], literal);
 });
 test('configuration rejects relative paths, arguments and bundled commands independently of editable options', () => {
-  for (const [id, command] of [['codex', 'relative'], ['codex', '/bin/codex --help'], ['copilot', '/bin/copilot']] as const)
+  assert.throws(() => parseAgentsSettings('agents:\n  codex:\n    command: relative\n'), /absolute executable path/);
+  for (const [id, command] of [['codex', '/bin/codex --help'], ['copilot', '/bin/copilot']] as const)
     assert.equal(agentSettingSchemaFor(id).safeParse({ ...defaultAgentSetting(id), command }).success, false);
   assert.equal(agentSettingSchemaFor('codex').safeParse({ ...defaultAgentSetting('codex'), command: '/path with spaces/codex' }).success, true);
   assert.equal(agentSettingSchemaFor('codex').safeParse({ ...defaultAgentSetting('codex'), options: { base: optionsBase('codex'),

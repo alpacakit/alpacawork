@@ -52,7 +52,7 @@ function invalid(error: unknown): Problem {
 export function parseAgentsSettings(text: string): AgentsSettings {
   try {
     const { values } = parseConfig(text);
-    const checked = checkAgentsConfigText(text);
+    const checked = checkAgentsConfigText(text, platform.paths.isAbsolute);
     if (checked.agents === null) throw new Problem(PROBLEM_CODE.invalidSettings, checked.issues.map(issue =>
       `${issue.line === null ? '?' : issue.line}: ${issue.path}: ${issue.message}`).join('; '), undefined,
       { reason: { kind: 'config_invalid', path: CONFIG_FILE, issues: checked.issues.map(issue => ({
