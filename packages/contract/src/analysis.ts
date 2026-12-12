@@ -37,7 +37,7 @@ export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is Analys
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
 export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'waitingForUser', 'used']);
-export const analysisTaskValues = ['lead', 'submits', 'questions', 'deliverablePrs', 'mentionedPrs', 'you', 'ai', 'other'] as const;
+export const analysisTaskValues = ['lead', 'submits', 'questions', 'deliverablePrs', 'you', 'ai', 'other'] as const;
 export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
 /** Values for the judged set. Stops include holds. */
 export const analysisJudgmentValues = ['answers', 'accepts', 'sendBacks', 'stops'] as const;
@@ -282,7 +282,7 @@ const clues = {
 };
 const roundSum = z.strictObject({ ms: count, tokens: count });
 export const analysisAcceptedTotalsSchema = z.strictObject({
-  leadMedianMs: measurement.nullable(), submits: count, questions: count, deliverablePrs: count, mentionedPrs: count, time: times, ...clues,
+  leadMedianMs: measurement.nullable(), submits: count, questions: count, deliverablePrs: count, time: times, ...clues,
   /**
    * Accepted tasks with no question to the user besides those asking to take a result (`noQuestions`), and of those,
    * the ones accepted without rework (`passedNoQuestions`).
@@ -393,7 +393,7 @@ export const analysisUnitValuesSchema = z.strictObject({
    */
   rounds: z.array(z.strictObject({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }), ms: count, tokens: count })),
   models: z.array(z.strictObject({ ...group, model, launches: count, runMs: count, output: count })),
-  deliverablePrs: z.array(z.string()), mentionedPrs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
+  deliverablePrs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
 });
 
 export type AnalysisDay = z.infer<typeof analysisDaySchema>;

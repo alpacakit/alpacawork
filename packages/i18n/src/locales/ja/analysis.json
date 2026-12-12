@@ -358,8 +358,6 @@
     "deliverablePrs": "成果物の PR",
     "deliverablePrsList": "成果物の PR がある",
     "lead": "かかった時間（中央値）",
-    "mentionedPrs": "言及された PR",
-    "mentionedPrsList": "言及された PR がある",
     "questions": "あなたへの問い",
     "questionsList": "問いがあった",
     "submits": "確認に出した回数"

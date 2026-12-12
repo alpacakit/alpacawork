@@ -701,9 +701,9 @@
   },
   {
     "file": "apps/backend/src/control/deliverables.ts",
-    "sql": "UPDATE deliverables SET dropped_at=?,drop_reason=? WHERE id=?",
+    "sql": "UPDATE deliverables SET dropped_at=?,drop_reason=? WHERE id=? AND dropped_at IS NULL",
     "table": "deliverables",
-    "line": 60,
+    "line": 51,
     "status": "touch"
   },
   {

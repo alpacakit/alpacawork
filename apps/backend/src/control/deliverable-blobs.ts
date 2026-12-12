@@ -115,14 +115,17 @@ export function copySnapshotBlobs(db: DatabaseSync, from: string, to: string) {
     const prefix = digest.slice(0, 2), source = join(from, prefix), target = join(to, prefix);
     if (!lstatSync(from).isDirectory() || !lstatSync(source).isDirectory()) throw new Error('Invalid snapshot blob directory');
     const origin = join(source, digest), destination = join(target, digest);
-    const { data, stat } = verifiedBytes(origin, digest, Number(row.bytes));
+    const bytes = Number(row.bytes), stat = lstatSync(origin);
+    if (!stat.isFile() || stat.size !== bytes) throw new CorruptBlob('Unexpected snapshot blob type or size');
+    let verified: Buffer | undefined;
     ensureDirectory(to);
     ensureDirectory(target);
     const existing = lstatSync(destination, { throwIfNoEntry: false });
     if (existing) {
       if (!existing.isFile()) throw new Error('Invalid snapshot blob target');
       if (existing.dev === stat.dev && existing.ino === stat.ino) continue;
-      try { verifiedBytes(destination, digest, data.length); continue; }
+      verified = verifiedBytes(origin, digest, bytes).data;
+      try { verifiedBytes(destination, digest, bytes); continue; }
       catch (error) { if (!(error instanceof CorruptBlob)) throw error; }
     }
     const publishTo = existing ? join(target, 'tmp-' + randomUUID()) : destination;
@@ -130,8 +133,8 @@ export function copySnapshotBlobs(db: DatabaseSync, from: string, to: string) {
       publishVerified(origin, publishTo, stat);
     } catch (error) {
       if (!hasCode(error, 'EXDEV')) throw error;
-      platform.files.writePrivate(destination, data);
-      verifiedBytes(destination, digest, data.length);
+      platform.files.writePrivate(destination, verified ?? verifiedBytes(origin, digest, bytes).data);
+      verifiedBytes(destination, digest, bytes);
       continue;
     }
     if (existing) {

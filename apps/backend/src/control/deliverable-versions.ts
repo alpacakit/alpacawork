@@ -12,7 +12,7 @@ export type VersionPart = { label: string; role: 'whole' | 'change' } & (
 export type VersionInput = { parts?: readonly VersionPart[]; drop?: readonly string[]; basedOn?: number; change?: string; addresses?: readonly string[] };
 export type PreparedBlob = ReturnType<typeof prepareBlob>;
 type PreparedPart = Exclude<VersionPart, { kind: 'file' }> | (Omit<Extract<VersionPart, { kind: 'file' }>, 'bytes'> & { blob: PreparedBlob });
-type PreparedVersion = Omit<VersionInput, 'parts'> & { parts?: readonly PreparedPart[] };
+export type PreparedVersion = Omit<VersionInput, 'parts'> & { parts?: readonly PreparedPart[] };
 
 export function prepareVersion(root: string, input: VersionInput): PreparedVersion {
   const limit = input.parts?.some(part => part.kind === 'file') ? attachmentLimit(root) : 0;

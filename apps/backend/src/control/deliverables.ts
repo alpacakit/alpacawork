@@ -6,14 +6,14 @@ import { runNumber } from '@alpacawork/contract/run';
 import { touch, type ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 export { readDeliverableFile } from './deliverable-blobs.js';
-import { appendVersion, prepareVersion, type VersionInput } from './deliverable-versions.js';
+import { appendVersion, type PreparedVersion } from './deliverable-versions.js';
 import { operationFingerprint } from './task-transition.js';
 
 type Declaration = { task: string; name: string; note?: string; forItem?: number };
 type Target = { id: number } | Declaration;
-type Mutation =
+export type DeliverableMutation<Version = PreparedVersion> =
   | ({ kind: 'declare' } & Declaration)
-  | ({ kind: 'add'; target: Target } & VersionInput)
+  | ({ kind: 'add'; target: Target } & Version)
   | { kind: 'update'; id: number; name?: string; note?: string; restore?: boolean }
   | { kind: 'drop'; id: number; reason: string };
 
@@ -24,7 +24,7 @@ export function declareDeliverable(db: DatabaseSync, declaration: Declaration, a
 }
 
 /** The operation receipt, declarations, version and blob rows commit on the same connection. */
-export async function writeDeliverable(store: ControlStore, caller: Caller, opId: string, input: Mutation) {
+export async function writeDeliverable(store: ControlStore, caller: Caller, opId: string, input: DeliverableMutation) {
   const db = store.connection;
   const target = input.kind === 'add' ? input.target : input;
   const run = caller.kind === 'run' || caller.kind === 'coordinator' && caller.source === 'screen' ? runNumber(caller.runId) : null;
@@ -35,8 +35,7 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
       throw new Problem(PROBLEM_CODE.invalidInput, 'A deliverable belongs to a task');
   };
   store.read(checkPermission);
-  const prepared = input.kind === 'add' ? prepareVersion(store.root, input) : undefined;
-  const receipt = { opId, operation: 'deliverable.' + input.kind, fingerprint: operationFingerprint([caller, prepared ?? input]) };
+  const receipt = { opId, operation: 'deliverable.' + input.kind, fingerprint: operationFingerprint([caller, input]) };
   try {
     return await store.writeOperationAsync(receipt, () => {
       const at = new Date().toISOString();
@@ -45,11 +44,13 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
       switch (input.kind) {
         case 'declare': break;
         case 'add':
-          body = appendVersion(db, id, prepared!, run, at, task => authorize(db, caller, { name: 'task.read' }, { task, quote: null }));
+          body = appendVersion(db, id, input, run, at, task => authorize(db, caller, { name: 'task.read' }, { task, quote: null }));
           break;
         case 'drop':
           if (!input.reason.trim()) throw new Problem(PROBLEM_CODE.invalidInput, 'A drop reason is required');
-          db.prepare('UPDATE deliverables SET dropped_at=?,drop_reason=? WHERE id=?').run(at, input.reason, id);
+          const dropped = db.prepare('UPDATE deliverables SET dropped_at=?,drop_reason=? WHERE id=? AND dropped_at IS NULL')
+            .run(at, input.reason, id);
+          if (!dropped.changes) return { status: 200, body };
           break;
         case 'update':
           db.prepare(`UPDATE deliverables SET name=coalesce(?,name),note=coalesce(?,note),
@@ -61,7 +62,9 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
       return { status: 200, body };
     }, checkPermission);
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'errcode' in error && error.errcode === 2067)
+    if (error instanceof Error && 'errcode' in error && error.errcode === 2067 &&
+        ['deliverables.task_id, deliverables.name', 'deliverables.for_item, deliverables.name']
+          .some(columns => error.message === 'UNIQUE constraint failed: ' + columns))
       throw new Problem(PROBLEM_CODE.conflict, 'An active deliverable has that name. Choose another name to create or restore it.');
     throw error;
   }

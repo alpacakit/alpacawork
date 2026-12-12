@@ -1,10 +1,11 @@
+import { runIdOf } from '@alpacawork/contract/run';
 /** The shared immutable history at one SQLite read point. Uncommitted rows never enter the kept history. */
 import type { DatabaseSync } from 'node:sqlite';
 import { deepFreeze, storedJsonDecoder } from '@alpacawork/core';
 import { KeptTable, keptOf, controlRoot } from '@alpacawork/db';
 import { startsEstimateRound } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason } from '@alpacawork/raw';
-import { projectDecisions, runIdOf } from './result-decisions.js';
+import { projectDecisions } from './result-decisions.js';
 import { storedTaskLogSchema, type TaskLog } from '@alpacawork/raw/task-log-schema';
 
 /** Durable position shared by the event cursor and the activation boundary. */

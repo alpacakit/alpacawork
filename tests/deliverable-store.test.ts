@@ -1,3 +1,5 @@
+import { prepareVersion, type VersionInput } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
+import type { DeliverableMutation } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -20,8 +22,9 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
   const store = new ControlStore(root);
   const human = { kind: 'human' } as const;
   const task = String(store.connection.prepare("SELECT external_id FROM tasks WHERE kind='task' LIMIT 1").get()!.external_id);
-  type Mutation = Parameters<typeof writeDeliverable>[3];
-  const write = (mutation: Mutation, op = randomUUID()) => writeDeliverable(store, human, op, mutation);
+  type Mutation = DeliverableMutation<VersionInput>;
+  const write = async (mutation: Mutation, op = randomUUID()) => writeDeliverable(store, human, op, mutation.kind === 'add'
+    ? { ...mutation, ...prepareVersion(root, mutation) } : mutation);
   const file = (label: string, bytes: string) => ({ kind: 'file', role: 'whole', label, path: 'view.png', bytes: Buffer.from(bytes) } as const);
   const snapshot = join(temp, 'backup'), first = file('preview', 'first');
   const blobPath = (base: string, content: string) => {
@@ -55,6 +58,9 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
     store.write(db => cleanBlobDirectory(root, db));
     assert.equal(existsSync(orphan), false);
     await write({ kind: 'drop', id, reason: 'Replaced' });
+    const archived = readDeliverable(store, human, id).deliverable;
+    await write({ kind: 'drop', id, reason: 'Second request' });
+    assert.deepEqual(readDeliverable(store, human, id).deliverable, archived);
     await assert.rejects(addPart([]), /dropped/);
     await write({ kind: 'declare', task, name: 'Preview' });
     await assert.rejects(write({ kind: 'update', id, restore: true }),

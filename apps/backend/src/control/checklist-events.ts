@@ -4,8 +4,7 @@ import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
 import type { z } from 'zod';
-import { runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
-import { runIdOf } from './result-decisions.js';
+import { runIdOf, runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
 
 type ChecklistEvent = z.output<typeof checklistEventSchema>;
 type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;

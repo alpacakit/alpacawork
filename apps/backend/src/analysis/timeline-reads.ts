@@ -11,14 +11,14 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { requestHeading } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
-import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
+import { runIdOf, RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import { analysisStepsMissingSchema, type AnalysisDeliverable, type AnalysisEvidence } from '@alpacawork/contract/analysis';
 import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { needsCause, type TaskBaseState } from '@alpacawork/raw';
 import { taskLogs } from '../control/task-history.js';
-import { decisionAt, decisionsOf, runIdOf } from '../control/result-decisions.js';
+import { decisionAt, decisionsOf } from '../control/result-decisions.js';
 import { answerNotices, answerReceipts, resultAnswers } from '../control/recorded-verdicts.js';
 import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
@@ -184,7 +184,7 @@ function traceDeliverables(db: DatabaseSync, tasks: readonly string[]): Analysis
         number,
         at: iso(Date.parse(String(row.created_at))),
         source: String(row.source) as AnalysisDeliverable['versions'][number]['source'],
-        run: row.run_id === null ? null : `R${Number(row.run_id)}`,
+        run: runIdOf(row.run_id),
       });
     }
   }

@@ -21,7 +21,7 @@ export type Unit = {
   judgments: Judgment[];
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
   asked: UserQuestion[]; answers: number; workers: number; children: number;
-  deliverablePrs: Set<string>; mentionedPrs: Set<string>;
+  deliverablePrs: Set<string>;
   firstOwner: ModelRun | null; launches: readonly FactLaunch[]; wasteByTask: ReadonlyMap<string, Waste>;
   /**
    * The user's instructions to the unit or any Task under it, after the request itself (answers and send-backs are not
@@ -157,42 +157,19 @@ async function deliverablePrLinks(db: DatabaseSync, nodes: readonly TaskNode[], 
   return new Map(nodes.map(node => [node.id, found.get(node.internal) ?? new Set<string>()]));
 }
 
-/** Pull requests mentioned in task value text. */
-async function valuesLinks(db: DatabaseSync, nodes: readonly TaskNode[], slices: Slices) {
-  const found = new Map<string, string[]>();
-  if (nodes.length) {
-    for (const row of db.prepare(`SELECT task_id,value FROM task_values
-      WHERE task_id IN (SELECT value FROM json_each(?)) AND instr(lower(value),'github.com/')>0`)
-      .iterate(JSON.stringify(nodes.map(node => node.internal)))) {
-      const key = String(row.task_id), values = found.get(key) ?? [];
-      values.push(...textLeaves(JSON.parse(String(row.value)))); found.set(key, values);
-      if (slices.due) await slices.pause();
-    }
-  }
-  return new Map(nodes.map(node => [node.id, prLinks(found.get(node.internal) ?? [])]));
-}
-
-function* textLeaves(value: unknown): Generator<string> {
-  if (typeof value === 'string') yield value;
-  else if (value && typeof value === 'object') for (const item of Object.values(value)) yield* textLeaves(item);
-}
-
 function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<string, TaskLog[]>,
-  values: ReadonlyMap<string, ReadonlySet<string>>, deliverablePrsByTask: ReadonlyMap<string, ReadonlySet<string>>,
+  deliverablePrsByTask: ReadonlyMap<string, ReadonlySet<string>>,
   firstOwner: RunEvidence | null, launches: readonly FactLaunch[],
   wasteByTask: ReadonlyMap<string, Waste>, memberIds: readonly string[]): Unit {
   const log = logs.get(node.id) ?? [];
   const ownQuestions = userQuestions(log), childQuestions: UserQuestion[] = [], judgments: Judgment[] = [];
-  const deliverablePrs = new Set<string>(), mentionedPrs = new Set<string>();
+  const deliverablePrs = new Set<string>();
   for (const id of ids) {
     const history = logs.get(id) ?? [];
     const questions = id === node.id ? ownQuestions : userQuestions(history);
     if (id !== node.id) childQuestions.push(...questions);
     for (const judgment of userJudgments(history, questions)) judgments.push(judgment);
     for (const link of deliverablePrsByTask.get(id) ?? []) deliverablePrs.add(link);
-    for (const link of values.get(id) ?? []) mentionedPrs.add(link);
-    const reports = history.filter(entry => entry.kind === 'reported').flatMap(entry => [entry.title ?? '', entry.description ?? '']);
-    for (const link of prLinks(reports)) mentionedPrs.add(link);
   }
   const instructions = laterInstructions(log, ids.map(id => logs.get(id) ?? []));
   const outcome = taskOutcome(log, node.state, node.created, [...ownQuestions, ...childQuestions]);
@@ -205,7 +182,7 @@ function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<str
   for (const entry of log) if (entry.placementEffect === 'member' && entry.placementId) workers.add(entry.placementId);
   return { node, outcome, log, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1,
-    deliverablePrs, mentionedPrs, firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
+    deliverablePrs, firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
 }
 
 // Wait segments depend on history alone, so unchanged unit facts keep them across scopes, zones and reads.
@@ -283,18 +260,17 @@ const HISTORY_SLICE = 500;
 
 export const isAnalysisFactChange = ({ kind }: ChangeKey) =>
   kind === 'task' || kind === 'decision' || kind === 'run' || kind === 'placement' ||
-  kind === 'task_value' || kind === 'deliverable' || kind === 'request' || kind === 'dialogue';
+  kind === 'deliverable' || kind === 'request' || kind === 'dialogue';
 
 /**
  * A single serve owns this reader. Its journal cursor only advances after a full committed read. A read after changes
- * reads again only what they name (the Tasks, values, Runs and placements changed) and counts again only the units
+ * reads again only what they name (the Tasks, Runs and placements changed) and counts again only the units
  * whose Tasks or Runs those are; the rest is kept as it was counted.
  */
 export class FactsCache {
   private data?: AnalysisFacts;
   private tree?: ReturnType<typeof ancestry>;
   private logs = new Map<string, TaskLog[]>();
-  private values = new Map<string, ReadonlySet<string>>();
   private deliverablePrs = new Map<string, ReadonlySet<string>>();
   /** Each Run's launch (null before it is witnessed), each Task's launches, and each Task's first owner Run. */
   private runs = new Map<string, FactLaunch | null>();
@@ -406,12 +382,11 @@ export class FactsCache {
       changedTasks.add(String(row.task_id));
     const runIds = new Set(keys.filter(key => key.kind === 'run').map(key => key.id));
     const placementIds = keys.filter(key => key.kind === 'placement').map(key => key.id);
-    const valuesIds = new Set(keys.filter(key => key.kind === 'task_value').map(key => (JSON.parse(key.id) as [string])[0]));
     const deliverableIds = keys.filter(key => key.kind === 'deliverable').map(key => Number(key.id)).filter(Number.isFinite);
     const messaged = keys.some(key => key.kind === 'request' || key.kind === 'dialogue');
     const previous = this.data, taskIds = new Set(changedTasks);
     if (full) {
-      for (const kept of [this.logs, this.values, this.deliverablePrs, this.runs, this.runsByTask, this.firstOwners, this.sessions, this.sessionOf, this.firstOf, this.acts]) kept.clear();
+      for (const kept of [this.logs, this.deliverablePrs, this.runs, this.runsByTask, this.firstOwners, this.sessions, this.sessionOf, this.firstOf, this.acts]) kept.clear();
       this.first = new Set();
     }
     let nodes = previous?.nodes ?? new Map<string, TaskNode>();
@@ -450,10 +425,6 @@ export class FactsCache {
       }
     }
     if (acted || !this.activity) this.activity = activityOf(new Map(this.acts), new Map(this.messages));
-    if (full || valuesIds.size)
-      for (const [id, links] of await valuesLinks(db, full ? tasks : [...nodes.values()].filter(node => node.kind === 'task' && valuesIds.has(node.internal)), slices)) {
-        this.values.set(id, links); taskIds.add(id);
-      }
     if (full || deliverableIds.length) {
       const deliverableTaskIds = full ? undefined : new Set(
         db.prepare('SELECT DISTINCT task_id FROM deliverables WHERE id IN (SELECT value FROM json_each(?))')
@@ -518,7 +489,7 @@ export class FactsCache {
         if (waste) wasteByTask.set(task, waste);
         for (const launch of runs.values()) launches.push(launch);
       }
-      units.set(id, unitFacts(node, group, this.logs, this.values, this.deliverablePrs, this.firstOwners.get(id) ?? null,
+      units.set(id, unitFacts(node, group, this.logs, this.deliverablePrs, this.firstOwners.get(id) ?? null,
         launches, wasteByTask, workers.get(id) ?? []));
       if (slices.due) await slices.pause();
     }
