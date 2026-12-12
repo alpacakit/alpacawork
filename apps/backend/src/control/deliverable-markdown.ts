@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { deliverableReference, mapDeliverableLinks } from '@alpacawork/contract/report-media';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { projectIdOf } from './authorize.js';
 
 /** Resolve references against the same transaction as the text being saved. */
 export function resolveDeliverableText(db: DatabaseSync, task: string, text: string, pin = true): string {
@@ -9,8 +10,9 @@ export function resolveDeliverableText(db: DatabaseSync, task: string, text: str
     const ref = deliverableReference(href);
     if (!ref) throw invalid('Invalid deliverable reference: ' + href);
     const id = Number(ref.id.slice(1));
-    const visible = db.prepare(`SELECT d.id FROM deliverables d JOIN tasks owner ON owner.id=d.task_id
-      JOIN tasks reader ON reader.external_id=? WHERE d.id=? AND (owner.id=reader.id OR owner.project_task_id=coalesce(reader.project_task_id,reader.id))`).get(task,id);
+    const visible = db.prepare(`SELECT 1 FROM deliverables d JOIN tasks owner ON owner.id=d.task_id
+      JOIN tasks reader ON reader.external_id=?
+      WHERE d.id=? AND ${projectIdOf('owner')}=${projectIdOf('reader')}`).get(task, id);
     if (!visible) throw invalid('Deliverable is unavailable: ' + ref.id);
     const version = (n?: number) => n ? db.prepare('SELECT id,number FROM deliverable_versions WHERE deliverable_id=? AND number=?').get(id,n)
       : db.prepare('SELECT id,number FROM deliverable_versions WHERE deliverable_id=? ORDER BY number DESC LIMIT 1').get(id);
@@ -32,6 +34,15 @@ export function resolveMarkdownFields<T>(value: T, rewrite: (s: string) => strin
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v]) =>
     [k, resolveMarkdownFields(v, rewrite)])) as T;
   return value;
+}
+
+/** Unchanged fields retain their saved references when another value is edited. */
+export function validateChangedTaskValues(db: DatabaseSync, task: string, previous: Record<string, unknown>,
+  next: Record<string, unknown>) {
+  for (const [field, value] of Object.entries(next)) {
+    if (JSON.stringify(previous[field]) !== JSON.stringify(value))
+      resolveMarkdownFields(value, text => resolveDeliverableText(db, task, text, false));
+  }
 }
 
 /** Replay uses the originally accepted versions even if newer versions now exist. */

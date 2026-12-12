@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "Historial de versiones",
-    "older": "Cargar versiones anteriores",
+    "older": "Mostrar versiones anteriores",
     "import": "Importada en la migración",
     "person": "Añadida manualmente",
     "whole": "Completo",
@@ -174,7 +174,8 @@
     "removed": "Archivo eliminado: {{name}}",
     "unavailable": "No se pudo mostrar el archivo: {{name}}",
     "videos": "Videos",
-    "work": "Archivos de trabajo"
+    "work": "Archivos de trabajo",
+    "otherFiles": "Otros archivos"
   },
   "frontMatter": {
     "invalid": "No se pudo interpretar el YAML inicial. Se muestra el código fuente tal cual.",

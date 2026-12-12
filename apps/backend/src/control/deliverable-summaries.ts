@@ -1,6 +1,12 @@
 import { fileKind } from '@alpacawork/contract';
 import type { DatabaseSync } from 'node:sqlite';
 
+export const visibleTaskDeliverable = 'd.for_item IS NULL AND d.dropped_at IS NULL';
+
+export function isThumbnailPart(row: Record<string, unknown>) {
+  return row.kind === 'file' && typeof row.path === 'string' && fileKind(row.path) === 'image';
+}
+
 /** Read the named parts of the latest snapshot; neither prompts nor lists need its file contents. */
 export function taskDeliverableSummaries(db: DatabaseSync, task: string, includeChecks = false) {
   const rows = db.prepare(`SELECT d.id,d.name,d.note,e.item AS for_item,d.dropped_at,v.number,v.change,
@@ -10,7 +16,7 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, include
       WHERE deliverable_id=d.id ORDER BY number DESC LIMIT 1)
     LEFT JOIN version_parts vp ON vp.version_id=v.id AND vp.role='whole'
     LEFT JOIN deliverable_parts p ON p.id=vp.part_id
-    WHERE t.external_id=? ${includeChecks ? '' : 'AND d.for_item IS NULL'} ORDER BY d.id,vp.ordinal`).all(task);
+    WHERE t.external_id=? ${includeChecks ? '' : `AND ${visibleTaskDeliverable}`} ORDER BY updated_at DESC,d.id DESC,vp.ordinal`).all(task);
   type Summary = { id: number; name: string; note: string; for_item: number | null; dropped_at: string | null;
     updated_at: string; latest: number | null; change: string | null; thumbnail: string | null; labels: string[]; parts: { label: string; description: string }[] };
   const summaries = new Map<number, Summary>();
@@ -27,7 +33,7 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, include
       const label = String(row.label);
       const pr = row.kind === 'pr' && /\/(?:pull|merge_requests)\/(\d+)\/?$/.exec(String(row.ref));
       const description = row.kind === 'commit' ? label + ' ' + String(row.ref).slice(0, 7) : pr ? label + ' #' + pr[1] : label;
-      if (!summary.thumbnail && row.kind === 'file' && fileKind(String(row.path)) === 'image') summary.thumbnail = label;
+      if (!summary.thumbnail && isThumbnailPart(row)) summary.thumbnail = label;
       summary.labels.push(label);
       summary.parts.push({ label, description });
     }
@@ -36,7 +42,7 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, include
 }
 
 export function activeDeliverableLines(db: DatabaseSync, task: string) {
-  return taskDeliverableSummaries(db, task).filter(item => item.dropped_at === null).map(item => {
+  return taskDeliverableSummaries(db, task).map(item => {
     const parts = item.parts.slice(0, 8).map(part => part.description);
     if (item.parts.length > parts.length) parts.push('and ' + (item.parts.length - parts.length) + ' more');
     const version = item.latest === null ? '' : ' — @' + item.latest + (parts.length ? ' (' + parts.join(', ') + ')' : '');

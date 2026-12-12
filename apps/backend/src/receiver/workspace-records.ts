@@ -1,3 +1,4 @@
+import { visibleTaskDeliverable } from '../control/deliverable-summaries.js';
 /**
  * Immutable control facts and their reverse relations, advanced from the records a committed write named.
  *
@@ -374,7 +375,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     yield;
     if (read.has('deliverableCount')) {
       const row = db.prepare(`SELECT count(*) AS count FROM deliverables d JOIN tasks t ON t.id=d.task_id
-        WHERE t.external_id=? AND d.for_item IS NULL`).get(id)!;
+        WHERE t.external_id=? AND ${visibleTaskDeliverable}`).get(id)!;
       put('deliverableCount', Number(row.count));
     }
     if (read.has('files')) put('files', structuredClone(this.observations.files?.(id) ?? []));

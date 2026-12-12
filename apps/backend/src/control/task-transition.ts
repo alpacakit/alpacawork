@@ -1,4 +1,4 @@
-import { resolveDeliverableText, resolveMarkdownFields } from './deliverable-markdown.js';
+import { validateChangedTaskValues, resolveDeliverableText, resolveMarkdownFields } from './deliverable-markdown.js';
 import { captureChecklistSubmission } from './checklist-events.js';
 import { autoAdoptChildren } from './result-decisions.js';
 import { touch } from '@alpacawork/db';
@@ -363,7 +363,7 @@ export class TaskTransition {
         if (entry.decide) entry.decide = resolveMarkdownFields(entry.decide, pin);
       }
       if (change.texts) change.texts = new Map(Array.from(change.texts, ([id, text]) => [id, pin(text)]));
-      if (change.values) resolveMarkdownFields(change.values, text => resolveDeliverableText(db, change.task.id, text, false));
+      if (change.values) validateChangedTaskValues(db, change.task.id, change.task.values, change.values);
       change.meta.version = change.task.meta.version + 1n;
     }
     saveChanges(read, changes, next, after, cause);

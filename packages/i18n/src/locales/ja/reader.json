@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "版の履歴",
-    "older": "前の版を読み込む",
+    "older": "さらに前の版を表示",
     "import": "移行で取り込んだ版",
     "person": "手動で追加した版",
     "whole": "全体",
@@ -148,7 +148,8 @@
     "removed": "ファイルは削除済み: {{name}}",
     "unavailable": "ファイルを表示できません: {{name}}",
     "videos": "動画",
-    "work": "作業ファイル"
+    "work": "作業ファイル",
+    "otherFiles": "成果物以外のファイル"
   },
   "frontMatter": {
     "invalid": "冒頭のYAMLを解析できませんでした。原文をそのまま表示します。",

@@ -1284,7 +1284,7 @@ test("an unavailable responsible seat asks to check both placement and launch se
 test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked; each opens as a step Back comes back from", async () => {
   await inEnglish();
   const title = "The task's own title";
-  const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "b.md", size: 8, revision: "rev2", at }] })] }));
+  const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "work/b.md", size: 8, revision: "rev2", at }] })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);

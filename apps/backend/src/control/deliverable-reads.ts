@@ -15,7 +15,7 @@ import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
-import { taskDeliverableSummaries } from './deliverable-summaries.js';
+import { isThumbnailPart, taskDeliverableSummaries } from './deliverable-summaries.js';
 import { partsOf } from './deliverable-versions.js';
 
 export function owner(db: DatabaseSync, id: number) {
@@ -139,13 +139,13 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     const ids = rows.map(row => Number(row.id));
     const events = verdicts(db, ids);
     const thumbnails = new Map<number, string>();
-    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path FROM version_parts vp
+    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
       JOIN deliverable_parts p ON p.id=vp.part_id
-      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole' AND p.kind='file'
+      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole'
       ORDER BY vp.version_id,vp.ordinal`).all(...ids);
     for (const part of parts) {
       const key = Number(part.version_id);
-      if (!thumbnails.has(key) && fileKind(String(part.path)) === 'image') thumbnails.set(key, String(part.label));
+      if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
     }
     return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
       thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),

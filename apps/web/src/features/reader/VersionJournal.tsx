@@ -43,13 +43,13 @@ export function VersionJournal({ id, task, selected, onSelect }: { id: string; t
       </button>
       {active === day.key && <ol className="m-0 mb-2 list-none border-l border-rule pl-2">{day.rows.map(row => <li key={row.number}>
         <button type="button" aria-pressed={selected === row.number} onClick={() => onSelect(row.number)}
-          className={cn("flex min-h-11 w-full items-center gap-2 border-l-2 p-1.5 text-left hover:bg-hover",
+          className={cn("flex min-h-11 w-full items-center gap-2 border-l-2 p-1.5 text-left [@media(hover:hover)]:hover:bg-hover",
             selected === row.number ? "border-ink bg-hover" : "border-transparent")}>
           <VersionThumb id={id} version={row.number} label={row.thumbnail} /><span className="min-w-0">
             <span className="flex items-baseline gap-2 text-sm"><b>{t("deliverable.version", { n: row.number })}</b><time className="text-xs text-muted">{formatClock(row.created_at)}</time></span>
             <span className="block truncate text-xs text-muted" title={row.change ?? undefined}>{row.change}</span></span>
         </button></li>)}</ol>}
     </div>)}
-    {history.hasNextPage && <Button variant="quiet" className="min-h-11" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>{t("deliverable.older")}</Button>}
+    {history.hasNextPage && <Button variant="quiet" size="touch" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>{t("deliverable.older")}</Button>}
   </aside>;
 }

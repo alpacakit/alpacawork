@@ -14,9 +14,8 @@ const file = (name: string) => ({ name, size: 8, revision: "r", at: "2026-10-03T
 const sheet = (names: string[], path = "") => {
   const data = screenData(tree({ tasks: [dto()] }));
   const files = names.map(file);
-  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
   render(<TestWorkspace data={data}><ReaderEntries task={data.tasks[0]!} detail={task} pane="task" /><FilesTab task={task} path={path} /></TestWorkspace>);
-  openFiles();
 };
 function openFiles() {
   const toggle = document.querySelector<HTMLButtonElement>("[data-files-disclosure]")!;
@@ -64,7 +63,7 @@ test("every picture shows the time it was written, a set's versions too", () => 
   const data = screenData(tree({ tasks: [dto()] }));
   const at = (name: string, minute: number) => ({ ...file(name), at: `2026-10-03T00:${String(minute).padStart(2, "0")}:00.000Z` });
   const files = [at("shots/card-light.png", 1), at("shots/card-dark.png", 2), at("shots/a.png", 3)];
-  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
   render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   openFiles();
   expect(new Set([...document.querySelectorAll("section li time")].map(time => time.getAttribute("datetime"))))
@@ -85,7 +84,7 @@ test("an image over the attachment limit opens like any other, and a sound plays
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   const data = screenData(tree({ tasks: [dto()], attachmentBytes: 1024 * 1024 }));
   const files = [{ ...file("swipe.gif"), size: 5 * 1024 * 1024 }, { ...file("voice.m4a"), size: 5 * 1024 * 1024 }];
-  const task = { ...data.tasks[0]!, body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const task = { ...data.tasks[0]!, body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
   render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   openFiles();
   expect(screen.getByText(i18n.t("reader:files.media"))).toBeTruthy();
