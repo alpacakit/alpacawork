@@ -18,7 +18,7 @@ import { Reader } from "../src/features/reader/Reader";
 import { EmptyDeck } from "../src/features/reader/NextQuestion";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
-import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
+import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useInputDraft } from "../src/features/coordinator/editor/draft";
 import { inlines } from "../src/features/coordinator/editor/document";
 import { useConversation } from "../src/features/coordinator/coordinator";
@@ -270,7 +270,7 @@ test.each([
   shownData = screenOf([...tasks]);
   useViewStore.setState({ navigationReady: true });
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  render(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader mode="embedded" /><CoordinatorCard /><Draft /><Toaster /></TestWorkspace>);
+  render(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader mode="embedded" /><TestCoordinatorCard /><Draft /><Toaster /></TestWorkspace>);
   const labels = () => inlines(input!.doc).flatMap(node => node.type === "taskLabel" ? [node.attrs.id] : []);
   await waitFor(() => expect(labels()).toEqual(["T1"]));
   // Words typed and taken away again: the draft is the person's, holding the label alone.

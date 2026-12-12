@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { snapshotJson, setConversationState, SERVED, serving, servedJson, messageJson, served, type FixtureTurn } from './conversation-fixture';
 import { TestWorkspace, screenData, tree } from './fixtures';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { ShownConversationProvider } from '../src/features/coordinator/shown';
 import { WaitingRows, useWaiting, rowControl } from '../src/features/coordinator/CoordinatorQueue';
 import { useConversation } from '../src/features/coordinator/coordinator';
@@ -67,7 +67,7 @@ test('clear replaces the confirmed button and admits one POST in the same event'
   const pending = deferred<Response>();
   const fetcher = vi.fn((url: string) => url === '/api/coordinator/clear' ? pending.promise : Promise.resolve(response(conversation())));
   vi.stubGlobal('fetch', fetcher);
-  render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   const clear = openClear();
   fireEvent.click(clear);
   act(() => { clear.click(); clear.click(); });
@@ -213,7 +213,7 @@ for (const changed of [false, true]) test(`clear failure after one read: changed
   const pending = deferred<Response>(), failure = vi.spyOn(notify, 'error');
   const after = changed ? { ...conversation([]), id: 'new-conversation' } : conversation();
   const fetcher = vi.fn((url: string) => url.endsWith('/clear') ? pending.promise : Promise.resolve(response(after)));
-  vi.stubGlobal('fetch', fetcher); render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  vi.stubGlobal('fetch', fetcher); render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   const clear = openClear(); fireEvent.click(clear);
   act(() => { clear.click(); clear.click(); });
   await act(async () => { pending.resolve(new Response('', { status: 503 })); });
@@ -228,7 +228,7 @@ for (const changed of [false, true]) test(`clear failure after one read: changed
 test('the central sender waits for clear, and never posts an old conversation after it changes', async () => {
   const pending = deferred<Response>();
   const fetcher = vi.fn((url: string) => url.endsWith('/clear') ? pending.promise : Promise.resolve(response(conversation())));
-  vi.stubGlobal('fetch', fetcher); render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  vi.stubGlobal('fetch', fetcher); render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   const clear = openClear(); fireEvent.click(clear); fireEvent.click(clear);
   const sending = useConversation.getState().ask({ conversationId: cid, id: 'reader-request', text: 'Reader send', attachments: [] });
   const result = expect(sending).rejects.toThrow('changed');
@@ -292,7 +292,7 @@ test(`${action} reports its own outcome after one ${read} check`, async () => {
     : new Response('', { status: 503 })));
   vi.stubGlobal('fetch', fetcher);
   if (action === 'clear') {
-    render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+    render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
     const clear = openClear();
     fireEvent.click(clear); fireEvent.click(clear);
   } else { mount(); fireEvent.click(screen.getByRole('button', { name: '今すぐ送る' })); }
@@ -309,7 +309,7 @@ test.each(['send-now', 'withdraw', 'clear'] as const)('keyboard focus stays at %
   const pending = deferred<Response>();
   const fetcher = vi.fn((url: string) => url === '/api/coordinator' ? Promise.resolve(response(conversation())) : pending.promise);
   vi.stubGlobal('fetch', fetcher);
-  if (action === 'clear') render(<TestWorkspace><CoordinatorCard /></TestWorkspace>); else mount();
+  if (action === 'clear') render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>); else mount();
   const selector = action === 'clear' ? '[data-coordinator-clear]' : action === 'withdraw' ? '[data-coordinator-withdraw]' : '[data-coordinator-send-now]';
   const button = action === 'clear' ? openClear() : document.querySelector<HTMLButtonElement>(selector)!;
   if (action === 'clear') fireEvent.click(button);
@@ -407,7 +407,7 @@ test(`withdrawal uses the common recovery rule (${read})`, async () => {
   const fetcher = vi.fn((url: string, init?: RequestInit) => Promise.resolve(url.endsWith('/withdraw') || read === 'lost' ? new Response('', { status: 503 })
     : new Response(servedJson(url, init, conversation(read === 'absent' ? [work] : [work, queued])))));
   vi.stubGlobal('fetch', fetcher);
-  if (read === 'queued') render(<TestWorkspace><CoordinatorCard /></TestWorkspace>); else mount();
+  if (read === 'queued') render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>); else mount();
   fireEvent.click(screen.getByRole('button', { name: '取り消す' }));
   await waitFor(() => expect(document.querySelector('[data-coordinator-row-control=withdrawing]')).toBeNull());
   const outcome = read === 'queued' ? '取り消せませんでした。' : '取り消せたか分かりません。';
@@ -447,7 +447,7 @@ test('the last queue removal focuses the queue itself', async () => {
 test('clear success focuses the input', async () => {
   const pending = deferred<Response>();
   vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/clear') ? pending.promise : Promise.resolve(response({ ...conversation([]), id: 'current' }))));
-  render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   const clear = openClear();
   fireEvent.click(clear); clear.focus(); fireEvent.click(clear, { detail: 0 });
   await act(async () => { pending.resolve(response({ ...conversation([]), id: 'current' })); });

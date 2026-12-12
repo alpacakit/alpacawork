@@ -1,4 +1,4 @@
-import { Profiler } from "react";
+import { createRef, Profiler } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
@@ -14,13 +14,13 @@ import {
   useInboxStore,
 } from "@/features/inbox/state";
 import { queryClient } from "@/data/query-client";
-import { act,fireEvent,render } from "@testing-library/react";
+import { act,fireEvent,render,within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
-import { restorableHeight } from "@/features/inbox/chat-height";
+import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
 import { useRightPeek } from "@/features/inbox/right-peek";
 import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
@@ -201,6 +201,37 @@ test("restoring a maximized conversation skips heights that would still fill the
   expect(restorableHeight(500, { ...room, tallest: 520 })).toBeNull();
   expect(restorableHeight(100, { least: 120, tallest: 125 })).toBeNull();
   expect(restorableHeight(null, room)).toBeNull();
+});
+
+test("double-clicking the conversation height edge returns it to the first height", () => {
+  startI18n();
+  const column = createRef<HTMLDivElement>(), slot = createRef<HTMLDivElement>();
+  const key = "alpacawork.inbox.chatHeight";
+  const variable = "--inbox-chat-h";
+  function ConversationColumn() {
+    const style = useChatHeightStyle();
+    return <div ref={column} style={style}>
+      <div ref={slot} style={{ bottom: 100 }} />
+      <ChatHeightEdge columnRef={column} slotRef={slot} />
+    </div>;
+  }
+
+  localStorage.setItem(key, "420");
+  const view = render(<ConversationColumn />);
+  try {
+    column.current!.getBoundingClientRect = () => new DOMRect(0, 0, 300, 900);
+    slot.current!.getBoundingClientRect = () => new DOMRect(0, 380, 300, 420);
+    expect(column.current!.style.getPropertyValue(variable)).toBe("420px");
+
+    fireEvent.doubleClick(within(view.container).getByRole("separator"));
+
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(column.current!.style.getPropertyValue(variable)).toBe("");
+  } finally {
+    view.unmount();
+    localStorage.removeItem(key);
+    localStorage.removeItem("alpacawork.inbox.chatHeightSmaller");
+  }
 });
 
 test("what waits for the person is one list, latest first, whichever kind each row is", () => {

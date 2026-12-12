@@ -388,7 +388,6 @@
       "times": "{{n}}回",
       "working": "が作業中"
     },
-    "sendBack": "差し戻しを書く",
     "sentBody": "エージェントに送った本文",
     "working": {
       "others_other": "ほか{{count}}人",

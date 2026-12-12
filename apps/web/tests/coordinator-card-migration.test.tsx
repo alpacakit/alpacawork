@@ -6,7 +6,7 @@ import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { Toaster } from '../src/components/ui/toaster';
 import { notify, useToasts } from '../src/lib/notify';
 import { Reader } from '../src/features/reader/Reader';
@@ -52,27 +52,30 @@ beforeEach(async () => {
   await readConversationThroughOwner(current, root);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); });
-const mount = () => render(<TestWorkspace data={data()}><Reader mode="embedded" /><CoordinatorCard /><Toaster /></TestWorkspace>);
+const mount = () => render(<TestWorkspace data={data()}><Reader mode="embedded" /><TestCoordinatorCard /><Toaster /></TestWorkspace>);
 async function write() {
   fireEvent.click(document.querySelector('[data-coordinator-write]')!);
   await waitFor(() => expect(field()).toBeTruthy());
 }
 
-test('unsent words return from the folded capsule; an unanswered send remains in the conversation for resend', async () => {
-  mount(); await write(); input('Draft to send later');
-  fireEvent.keyDown(document, { key: 'Escape' });
-  await waitFor(() => expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft to send later'));
-  expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft');
-  await write(); expect(field().textContent).toContain('Draft to send later');
-  fireEvent.click(document.querySelector('[data-ask-send]')!);
-  await waitFor(() => expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain("Couldn't confirm whether it arrived"));
-  fireEvent.click(document.querySelector('[data-coordinator-pill]')!);
-  await waitFor(() => expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later'));
-  expect(field().textContent).toBe(''); expect(posted).toHaveLength(1);
-  input('Next unsent words');
-  expect(field().textContent).toBe('Next unsent words');
-  expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later');
-  expect(posted[0]).toMatchObject({ text: 'Draft to send later', conversationId: cid });
+test('unsent words return from the folded capsule on a phone; an unanswered send remains in the conversation for resend', async () => {
+  const narrow = narrowScreen(true);
+  try {
+    mount(); await write(); input('Draft to send later');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft to send later'));
+    expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft');
+    await write(); expect(field().textContent).toContain('Draft to send later');
+    fireEvent.click(document.querySelector('[data-ask-send]')!);
+    await waitFor(() => expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain("Couldn't confirm whether it arrived"));
+    fireEvent.click(document.querySelector('[data-coordinator-pill]')!);
+    await waitFor(() => expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later'));
+    expect(field().textContent).toBe(''); expect(posted).toHaveLength(1);
+    input('Next unsent words');
+    expect(field().textContent).toBe('Next unsent words');
+    expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later');
+    expect(posted[0]).toMatchObject({ text: 'Draft to send later', conversationId: cid });
+  } finally { narrow.restore(); }
 });
 
 test('Done disappears with the actual reader and stays absent while a working task is read or written about', async () => {
@@ -146,7 +149,7 @@ async function tapOn(target: Element) {
   await act(() => new Promise(resolve => setTimeout(resolve, 0)));
 }
 
-// One rule (foot.ts goesDownByItself): on a phone a tap on the list or a report, and a message sent, take the
+// On a phone a tap on the list or a report, and a message sent, take the
 // coordinator one step down; on a computer it stays as it is.
 for (const phone of [false, true]) test(`a tap away and a send take the coordinator down on a phone only; phone=${phone}`, async () => {
   const narrow = narrowScreen(phone), animations = Element.prototype.getAnimations;

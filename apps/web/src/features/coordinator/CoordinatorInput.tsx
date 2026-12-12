@@ -349,8 +349,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
             {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
             {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}
-          {/* The row's ground: on a computer it moves the coordinator (frame-hand.tsx). */}
-          <span className={cn("min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none", !own && !narrow && "cursor-grab touch-none")} />
+          <span className="min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none" />
           {/* What the send goes to (the coordinator's AI and usage) stands beside it, whatever its width: it takes the room it
               needs before the ground does (grow-9), and keeps at least a finger's width beside the send (basis-22): narrower
               than that, the two go to the next line together. */}

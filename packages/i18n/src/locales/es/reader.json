@@ -421,7 +421,6 @@
       "times": "×{{n}}",
       "working": "está trabajando"
     },
-    "sendBack": "Devolver…",
     "sentBody": "Texto enviado al agente",
     "working": {
       "others_one": "+{{count}} más",

@@ -404,7 +404,6 @@
       "times": "×{{n}}",
       "working": "is working"
     },
-    "sendBack": "Send back…",
     "sentBody": "Body sent to the agent",
     "working": {
       "others_one": "+{{count}} more",

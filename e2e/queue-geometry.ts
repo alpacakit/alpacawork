@@ -19,7 +19,6 @@ export async function queueGeometry(page: Page) {
       top: box.top, headBottom: head?.getBoundingClientRect().bottom ?? area.getBoundingClientRect().top,
       bottom: box.bottom, inputTop: input.getBoundingClientRect().top,
       areaHeight: area.clientHeight, anchor: Number.parseFloat(style.getPropertyValue('--queue-anchor')),
-      minBottom: Number.parseFloat(style.getPropertyValue('--queue-min-bottom')),
       usedBottom: bottom, maxHeight: style.maxHeight, desired,
       anchorDifference: fold.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom,
     };
@@ -28,8 +27,7 @@ export async function queueGeometry(page: Page) {
 
 /**
  * The rows' own scroller and what the room above the queue keeps in reach. `rows` are measured where they are now; a row
- * is whole when its box lies inside the list's visible part. `reserve` is the served --queue-top, recorded only: the
- * check holds main's head room as its own number. `needed` is what the rows and fold take, `given` the queue's height.
+ * is whole when its box lies inside the list's visible part. `needed` is what the rows and fold take, `given` the queue's height.
  */
 export async function queueRows(page: Page) {
   return page.locator('[data-coordinator-queue-over]').evaluate((over: HTMLElement) => {
@@ -37,8 +35,6 @@ export async function queueRows(page: Page) {
     const list = over.querySelector<HTMLElement>('ol')!, fold = over.querySelector<HTMLElement>('[data-coordinator-queue-fold]')!;
     const input = doc.querySelector<HTMLElement>('[data-one-input]')!;
     const seen = list.getBoundingClientRect(), areaBox = area.getBoundingClientRect(), box = over.getBoundingClientRect();
-    const top = view.getComputedStyle(over).getPropertyValue('--queue-top').trim();
-    const reserve = Number.parseFloat(top) * (top.endsWith('rem') ? Number.parseFloat(view.getComputedStyle(doc.documentElement).fontSize) : 1);
     const hits = (element: Element) => {
       const rect = element.getBoundingClientRect();
       return element.contains(doc.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
@@ -56,7 +52,7 @@ export async function queueRows(page: Page) {
       scrollable: list.scrollHeight > list.clientHeight + 1, overflowY: view.getComputedStyle(list).overflowY,
       listTop: seen.top, listBottom: seen.bottom, rows,
       foldWhole: fold.getBoundingClientRect().top >= box.top - 0.5 && fold.getBoundingClientRect().bottom <= box.bottom + 0.5, foldHit: hits(fold),
-      reserve, areaTop: areaBox.top, top: box.top, bottom: box.bottom, inputTop: input.getBoundingClientRect().top,
+      areaTop: areaBox.top, top: box.top, bottom: box.bottom, inputTop: input.getBoundingClientRect().top,
       needed: list.scrollHeight + fold.parentElement!.offsetHeight, given: box.height,
       headPressReachesConversation: !!inHead && !over.contains(inHead) && area.contains(inHead),
       headTarget: inHead ? `${inHead.tagName.toLowerCase()}${[...inHead.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}]`).join('')}` : null,

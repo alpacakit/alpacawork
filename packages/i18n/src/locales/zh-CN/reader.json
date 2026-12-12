@@ -388,7 +388,6 @@
       "times": "×{{n}}",
       "working": "正在工作"
     },
-    "sendBack": "退回…",
     "sentBody": "发给智能体的正文",
     "working": {
       "others_other": "还有 {{count}} 个",

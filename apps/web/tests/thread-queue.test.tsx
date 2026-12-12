@@ -15,24 +15,24 @@ beforeEach(() => { count = 1; setConversationState({ expanded: false }); });
 afterEach(cleanup);
 
 test('the last message leaving ends the disclosure; new waiting starts closed', () => {
-  const view = render(<ThreadQueue />);
+  const view = render(<FoldedQueue />);
   fireEvent.click(view.getByRole('button'), { detail: 1 });
   expect(view.queryByRole('dialog')).not.toBeNull();
-  count = 0; view.rerender(<ThreadQueue />);
+  count = 0; view.rerender(<FoldedQueue />);
   expect(view.queryByRole('dialog')).toBeNull();
   expect(view.queryByRole('button')).toBeNull();
-  count = 1; view.rerender(<ThreadQueue />);
+  count = 1; view.rerender(<FoldedQueue />);
   expect(view.getByRole('button').getAttribute('aria-expanded')).toBe('false');
   expect(view.queryByRole('dialog')).toBeNull();
 });
 
 test('nonempty updates keep a queue open, and manual closing stays closed', () => {
-  const view = render(<ThreadQueue />);
+  const view = render(<FoldedQueue />);
   fireEvent.click(view.getByRole('button'));
-  count = 2; view.rerender(<ThreadQueue />);
+  count = 2; view.rerender(<FoldedQueue />);
   expect(view.queryByRole('dialog')).not.toBeNull();
   fireEvent.click(view.container.querySelector('[data-coordinator-queue-fold]')!);
-  count = 1; view.rerender(<ThreadQueue />);
+  count = 1; view.rerender(<FoldedQueue />);
   expect(view.queryByRole('dialog')).toBeNull();
   expect(view.getByRole('button').getAttribute('aria-expanded')).toBe('false');
 });

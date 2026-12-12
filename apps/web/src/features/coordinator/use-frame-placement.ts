@@ -6,7 +6,6 @@ import { leastHeight } from "./foot";
 import { conversationExtent } from "./PhoneSheet";
 
 export const BETWEEN = 8;
-export const ceilingOf = (narrow: boolean, bar: number) => narrow ? 8 + bar : 12;
 
 /**
  * What stands at the foot as the coordinator's input, of the two that take each other's place reshaped: its one line,
@@ -40,13 +39,12 @@ export type CoordinatorColumn = {
 };
 
 /** Measures the coordinator surfaces and positions them over the desktop slots or the phone's foot. */
-export function useFramePlacement({ column, surfaces, open, expanded, own, narrow, bar }: {
+export function useFramePlacement({ column, surfaces, open, expanded, own, ceiling }: {
   column?: CoordinatorColumn;
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
-  open: boolean; expanded: boolean; own: Window | null; narrow: boolean; bar: number;
+  open: boolean; expanded: boolean; own: Window | null; ceiling: number;
 }) {
   const { card, panel, entrance } = surfaces;
-  const inColumn = !!column && !narrow;
   // The selected task or automation.
   const selectedTask = useViewStore((state) => column ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
@@ -69,7 +67,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
     if (expanded) { arise(panel.current); return; }
     if (!shown) return;
     // Phone sheets depart with the same inert copy as the task sheet.
-    if (narrow) { setShown(false); return; }
+    if (!column) { setShown(false); return; }
     // Not cancelled here: opened again on the way, `arise` takes it over from where it is drawn (a cancelled sink never
     // takes the conversation away).
     const move = sink(panel.current);
@@ -100,13 +98,12 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
     // The row has a CSS height of its own. Its used height is still readable with display:none, keeping
     // hidden controls out of both hit testing and the reader's calculations of what covers its choices.
     const noticeHeight = notice ? notice.getBoundingClientRect().height || Number.parseFloat(getComputedStyle(notice).height) || 0 : 0;
-    const surfaceCeiling = ceilingOf(narrow, bar);
     const noticeRoom = noticeHeight ? noticeHeight + BETWEEN : 0;
     const fitInput = (space: number) => {
       const editor = element.querySelector<HTMLElement>("[data-label-editor]");
       if (cappedEditor.current !== editor) cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = editor;
-      const least = editor ? leastHeight(element, editor, part => watch.current?.observe(part)) : narrow ? 0 : element.scrollHeight;
+      const least = editor ? leastHeight(element, editor, part => watch.current?.observe(part)) : column ? element.scrollHeight : 0;
       const inputRoom = Math.min(space, Math.max(least, space - Math.max(head + BETWEEN, noticeRoom)));
       const maxHeight = `${inputRoom}px`;
       if (element.style.maxHeight !== maxHeight) element.style.maxHeight = maxHeight;
@@ -117,7 +114,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
     };
 
     // The slots reserve the composer and conversation's space in the desktop layout.
-    if (inColumn && column) {
+    if (column) {
       const host = column.host.current, inputSlot = column.input.current, chatSlot = column.chat.current;
       setLength(root, "--coordinator-dock", 0);
       if (!host || !inputSlot || !chatSlot) return;
@@ -128,7 +125,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
         top: "",
         bottom: `${innerHeight - initialInput.bottom}px`,
       });
-      fitInput(Math.max(0, initialInput.bottom - surfaceCeiling));
+      fitInput(Math.max(0, initialInput.bottom - ceiling));
       const cardHeight = Math.ceil(element.getBoundingClientRect().height);
       if (cardHeight > 0) setLength(host.style, "--coordinator-slot-input-height", cardHeight);
       // Read slots after updating --coordinator-slot-input-height so input and chat settle in the same layout pass.
@@ -166,15 +163,15 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
     }
     Object.assign(element.style, { left: "", width: "", top: "", bottom: "" });
     const bottom = Number.parseFloat(getComputedStyle(element).bottom) || 0;
-    fitInput(Math.max(0, innerHeight - surfaceCeiling - bottom));
+    fitInput(Math.max(0, innerHeight - ceiling - bottom));
     const surface = footSurface(element);
     shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
     const box = element.getBoundingClientRect();
     const inputBox = laidOutAcross(surface?.element ?? element);
     const foot = Math.max(0, Math.round(innerHeight - box.top));
     const panelBottom = foot + BETWEEN;
-    const room = Math.max(0, innerHeight - surfaceCeiling - panelBottom);
-    if (narrow) setFootSize(was => was.height === foot && was.room === room ? was : { height: foot, room });
+    const room = Math.max(0, innerHeight - ceiling - panelBottom);
+    setFootSize(was => was.height === foot && was.room === room ? was : { height: foot, room });
     // Reserve room at the phone sheet's resting height, so dragging it never restyles the page behind it.
     const sheet = panel.current;
     const over = expanded ? panelBottom + (Number(sheet?.dataset.sheetRest) || 0) : 0;
@@ -208,7 +205,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
     const moved = after !== before && !(Math.abs(Number.parseFloat(after) - Number.parseFloat(before)) <= 2);
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
-  }, [footState, sheetKept, own, narrow, bar, selectedTask, shown, column?.ready]);
+  }, [footState, sheetKept, own, ceiling, selectedTask, shown, column?.ready]);
   // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
   // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
@@ -228,7 +225,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
       placeFoot();
     });
     observer.observe(element); if (panel.current) observer.observe(panel.current); observer.observe(viewportBox);
-    if (inColumn && column) {
+    if (column) {
       for (const target of [column.host.current, column.main.current, column.input.current, column.chat.current]) {
         if (target) observer.observe(target);
       }
@@ -251,7 +248,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, narro
       window.visualViewport?.removeEventListener("resize", viewportResized);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
-  }, [own, shown, expanded, narrow, selectedTask, bar, inColumn, column?.ready]);
+  }, [own, shown, expanded, selectedTask, ceiling, column?.ready]);
   useEffect(() => () => {
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
     document.documentElement.style.removeProperty("--coordinator-dock");
