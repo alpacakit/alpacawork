@@ -94,12 +94,12 @@ export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerR
 /** Proceed with a synthetic delivery. */
 export function trigger() { return { run: true, reason: 'Accepted' }; }
 /** Record a synthetic delivery. */
-export async function run({ event, sdk, abortSignal }) {
+export async function run(event, context) {
   if (event.items.some(item => item.data?.hold)) {
-    if (!abortSignal.aborted) await new Promise(resolve => abortSignal.addEventListener('abort', resolve, { once: true }));
+    if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
     return { summary: 'Released' };
   }
-  await sdk.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
+  await context.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
   return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
 }
 ` }];

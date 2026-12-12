@@ -39,14 +39,23 @@ function programResult<Schema extends z.ZodType>(phase: BundlePhase, schema: Sch
   return parsed.data;
 }
 
-function sdk(phase: BundlePhase, operate: (phase: BundlePhase, name: AutomationOperation, input: unknown) => Promise<unknown>) {
+function buildContext(
+  phase: BundlePhase,
+  operate: (phase: BundlePhase, name: AutomationOperation, input: unknown) => Promise<unknown>,
+  meta: { preview: boolean; abortSignal: AbortSignal; triggerData?: unknown },
+) {
   const groups: Record<string, Record<string, (input?: unknown) => Promise<unknown>>> = {};
-  const methods: Record<string, unknown> = { z };
+  const members: Record<string, unknown> = {
+    z,
+    abortSignal: meta.abortSignal,
+    preview: meta.preview,
+    ...(phase === 'run' ? { triggerData: meta.triggerData ?? null } : {}),
+  };
   for (const operation of Object.keys(automationOperations) as AutomationOperation[]) {
     const call = async (input: unknown = {}) => {
       if (operation === 'ai.ask' && input && typeof input === 'object' && 'schema' in input && input.schema !== undefined) {
         const { schema, ...rest } = input;
-        if (!(schema instanceof z.ZodType)) throw new AlpacaworkError('invalid', operation, 'Use a schema created with sdk.z');
+        if (!(schema instanceof z.ZodType)) throw new AlpacaworkError('invalid', operation, 'Use a schema created with context.z');
         let encoded;
         try { encoded = z.toJSONSchema(schema); }
         catch { throw new AlpacaworkError('invalid', operation, 'Use a schema that can be represented as JSON'); }
@@ -60,8 +69,8 @@ function sdk(phase: BundlePhase, operate: (phase: BundlePhase, name: AutomationO
     if (!group || !method) throw new Error(`Automation operations must use group.method form: ${operation}`);
     (groups[group] ??= {})[method] = call;
   }
-  for (const [group, members] of Object.entries(groups)) methods[group] = Object.freeze(members);
-  return Object.freeze(methods);
+  for (const [group, groupMembers] of Object.entries(groups)) members[group] = Object.freeze(groupMembers);
+  return Object.freeze(members);
 }
 
 type BundleWorkerInput = { launch: BundleLaunch; programStarted: Int32Array };
@@ -102,14 +111,14 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
 
   let trigger: BundleOutcome['trigger'] = null;
   let outcome: BundleOutcome;
-  const base = { event: launch.event, preview: launch.preview, abortSignal: controller.signal };
+  const meta = { preview: launch.preview, abortSignal: controller.signal };
   try {
     // An uncaught program error may have no stack. Mark the boundary before entering user code.
     Atomics.store(programStarted, 0, 1);
     const entry = await import(/* @vite-ignore */ pathToFileURL(launch.entry).href);
     controller.signal.throwIfAborted();
     if (typeof entry.trigger === 'function') {
-      const output: unknown = await entry.trigger({ ...base, sdk: sdk('trigger', operate) });
+      const output: unknown = await entry.trigger(launch.event, buildContext('trigger', operate, meta));
       trigger = programResult('trigger', automationTriggerResultSchema, output);
     }
     if (trigger?.run === false) outcome = { state: 'skipped', trigger, reason: trigger.reason, result: null, error: null };
@@ -122,7 +131,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
         phase = 'run';
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
-        const output: unknown = await entry.run({ ...base, triggerData: trigger?.data ?? null, sdk: sdk('run', operate) });
+        const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, triggerData: trigger?.data ?? null }));
         const result = programResult('run', automationRunResultSchema, output);
         outcome = { state: 'done', trigger, result, error: null };
       }

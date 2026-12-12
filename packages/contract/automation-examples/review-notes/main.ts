@@ -1,4 +1,4 @@
-import type { Config, RunInput, RunResult } from 'alpacawork';
+import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'send_back' } },
@@ -14,15 +14,15 @@ const notebook = 'Skill review notes';
  *
  * @returns The notebook task identifier.
  */
-export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
-  const source = await sdk.tasks.get({ taskId: event.task.id });
-  const found = await sdk.tasks.list({ createdByThis: true, title: notebook });
-  const target = found.tasks[0] ?? await sdk.tasks.create({ title: notebook, request: false });
+export const run: RunHandler<typeof config> = async (event, context) => {
+  const source = await context.tasks.get({ taskId: event.task.id });
+  const found = await context.tasks.list({ createdByThis: true, title: notebook });
+  const target = found.tasks[0] ?? await context.tasks.create({ title: notebook, request: false });
   const skills = source.skills?.names.join(', ').slice(0, 400) || 'Unavailable';
-  await sdk.tasks.comment({
+  await context.tasks.comment({
     taskId: target.id,
     title: `Review note for ${source.id}`,
     description: [event.description.slice(0, 3000), `Skills: ${skills}`].join('\n\n'),
   });
   return { summary: `Added a review note to ${target.id}.` };
-}
+};

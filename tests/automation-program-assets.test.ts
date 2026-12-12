@@ -11,6 +11,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
+import { analyzeAutomationBundle } from '@alpacawork/backend/test-dist/automations/bundle-source.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 
@@ -33,17 +34,26 @@ test('the distributed examples and built-in program pass the save checks', t => 
   });
   assert.deepEqual(prepared.map(({ config }) => config.on.event).sort(), kinds);
 
-  const mainFiles = (['en', 'ja'] as const).map(locale => {
-    const { files } = instructionLessons(locale);
-    const preparedBuiltin = prepareAutomationVersion(root, files);
-    assert.equal(preparedBuiltin.config.on.event, 'task.message');
-    assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
-    assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
-    const dir = join(root, locale);
+  const exampleMainFiles = automationExamples.map(({ name, files }) => {
+    const dir = join(root, 'example-' + name);
     mkdirSync(dir);
     for (const { path, source } of files) writeFileSync(join(dir, path), source);
     return join(dir, 'main.ts');
   });
+  const mainFiles = [
+    ...exampleMainFiles,
+    ...(['en', 'ja'] as const).map(locale => {
+      const { files } = instructionLessons(locale);
+      const preparedBuiltin = prepareAutomationVersion(root, files);
+      assert.equal(preparedBuiltin.config.on.event, 'task.message');
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
+      const dir = join(root, locale);
+      mkdirSync(dir);
+      for (const { path, source } of files) writeFileSync(join(dir, path), source);
+      return join(dir, 'main.ts');
+    }),
+  ];
   writeFileSync(join(root, 'package.json'), '{"type":"module"}');
   for (const index of [0, 1] as const) {
     const { path, source } = automationDeclarations[index];
@@ -99,4 +109,41 @@ test('values received by automation programs have no optional fields', () => {
     visit(z.toJSONSchema(contract, { io: 'output', unrepresentable: 'any' }), label, new Set());
   }
   assert.deepEqual(optional, []);
+});
+
+test('static analysis reads ai.ask and tasks.create uses from the second handler argument', () => {
+  const analyzed = analyzeAutomationBundle([{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };
+    /** Judge incoming signal. */
+    export const trigger = async (_event, ctx) => {
+      await ctx.ai.ask({ ai: 'judge', prompt: 'Check' });
+      return { run: true, reason: 'ok' };
+    };
+    /** Run follow-up action. */
+    export async function run(_event, { ai: model, tasks }) {
+      await model.ask({ ai: 'reviewer', prompt: 'Review' });
+      await tasks.create({ title: 'Work', ai: 'worker', instruction: 'Do it' });
+      await tasks.create({ title: 'Memo', ai: 'ignored', request: false });
+      return { summary: 'done' };
+    }
+  ` }]);
+  assert.deepEqual(analyzed.aiUses, {
+    judge: ['trigger.ai.ask'],
+    reviewer: ['run.ai.ask'],
+    worker: ['tasks.create'],
+  });
+  assert.equal(analyzed.docs.trigger?.summary, 'Judge incoming signal.');
+  assert.equal(analyzed.docs.run.summary, 'Run follow-up action.');
+
+  const shadowed = analyzeAutomationBundle([{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };
+    /** Shadow the context name. */
+    export const run = async (_event, ctx) => {
+      const inner = () => { const ctx = { ai: { ask() {} } }; ctx.ai.ask({ ai: 'hidden', prompt: 'x' }); };
+      inner();
+      await ctx.ai.ask({ ai: 'judge', prompt: 'Check' });
+      return { summary: 'done' };
+    };
+  ` }]);
+  assert.deepEqual(shadowed.aiUses, {});
 });

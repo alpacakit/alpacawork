@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { z } from 'zod';
 import {
-  AUTOMATION_DECLARATION_PATHS, automationConfigSchema, automationEvents, automationOperationErrorCodes,
-  automationOperations, automationRunResultSchema, automationSdkDocs, automationSdkNamedTypes,
-  automationSdkTypeName, automationTriggerResultSchema,
+  AUTOMATION_DECLARATION_PATHS, automationConfigSchema, automationDeclarationDocs, automationDeclarationNamedTypes,
+  automationDeclarationTypeName, automationEvents, automationOperationErrorCodes, automationOperations,
+  automationRunResultSchema, automationTriggerResultSchema,
 } from '../dist/automation-program.js';
 
 // Put Zod's public declaration graph in private ambient modules. Type-only imports from the
@@ -48,7 +48,7 @@ function schemaTypes(name, contract, io = 'output', exported = true) {
     unrepresentable: 'any',
     override: ({ zodSchema, jsonSchema }) => {
       if (zodSchema instanceof z.ZodUndefined) jsonSchema.not = {};
-      const refName = automationSdkTypeName(zodSchema);
+      const refName = automationDeclarationTypeName(zodSchema);
       if (refName && refName !== name) {
         const description = jsonSchema.description;
         for (const key of Object.keys(jsonSchema)) delete jsonSchema[key];
@@ -139,8 +139,8 @@ function hasNoInput(contract) {
   return schema.type === 'object' && schema.additionalProperties === false && Object.keys(schema.properties ?? {}).length === 0;
 }
 
-function methods(phase) {
-  const members = new Map([['z', docComment(automationSdkDocs.sdk.z, '  ') + '  readonly z: typeof z;']]);
+function contextMembers(phase, extraFields) {
+  const members = new Map([['z', docComment(automationDeclarationDocs.context.z, '  ') + '  readonly z: typeof z;']]);
   const groups = new Map();
   for (const [name, operation] of Object.entries(automationOperations)) {
     if (operation.phase !== 'both' && operation.phase !== phase) continue;
@@ -167,9 +167,12 @@ function methods(phase) {
     group.push(doc + signature);
     groups.set(groupName, group);
   }
-  const groupDocs = automationSdkDocs.sdk.groups[phase];
+  const groupDocs = automationDeclarationDocs.context.groups[phase];
   for (const [name, group] of groups) {
     members.set(name, docComment(groupDocs[name], '  ') + '  readonly ' + name + ': {\n' + group.join('\n') + '\n  };');
+  }
+  for (const [key, [fieldType, fieldDoc]] of Object.entries(extraFields)) {
+    members.set(key, docComment(fieldDoc, '  ') + '  readonly ' + key + ': ' + fieldType + ';');
   }
   return [...members.values()].join('\n');
 }
@@ -181,17 +184,17 @@ function renderInterface(header, doc, fields) {
   return docComment(doc) + 'export interface ' + header + ' {\n' + body + '\n}';
 }
 
-function sdkDeclaration() {
+function programDeclaration() {
   const events = Object.entries(automationEvents);
   const operations = Object.entries(automationOperations);
   const body = [
     'import { z } from "alpacawork-zod/classic/index";',
     // Give satisfies a literal-preserving string context without changing what strings are valid.
     'type DeclaredName = "" | (string & Record<never, never>);',
-    ...automationSdkNamedTypes.map(({ name, schema, io }) => schemaTypes(name, schema, io)),
+    ...automationDeclarationNamedTypes.map(({ name, schema, io }) => schemaTypes(name, schema, io)),
     schemaTypes('Config', automationConfigSchema, 'input'),
     ...events.map(([name, row]) => schemaTypes(typeName(name) + 'Event', row.event)),
-    docComment(automationSdkDocs.AutomationEvent) + 'export type AutomationEvent = ' +
+    docComment(automationDeclarationDocs.AutomationEvent) + 'export type AutomationEvent = ' +
       events.map(([name]) => typeName(name) + 'Event').join(' | ') + ';',
     schemaTypes('TriggerResult', automationTriggerResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
@@ -199,35 +202,34 @@ function sdkDeclaration() {
       ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input')]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),
-    docComment(automationSdkDocs.AutomationOperation) + 'export type AutomationOperation = ' +
+    docComment(automationDeclarationDocs.AutomationOperation) + 'export type AutomationOperation = ' +
       operations.map(([name]) => JSON.stringify(name)).join(' | ') + ';',
-    docComment(automationSdkDocs.AutomationErrorCode) + 'export type AutomationErrorCode = ' +
+    docComment(automationDeclarationDocs.AutomationErrorCode) + 'export type AutomationErrorCode = ' +
       automationOperationErrorCodes.map(code => JSON.stringify(code)).join(' | ') + ';',
-    renderInterface('AlpacaworkError extends Error', automationSdkDocs.AlpacaworkError.description, {
-      'readonly code': ['AutomationErrorCode', automationSdkDocs.AlpacaworkError.fields.code],
-      'readonly operation': ['AutomationOperation', automationSdkDocs.AlpacaworkError.fields.operation],
+    renderInterface('AlpacaworkError extends Error', automationDeclarationDocs.AlpacaworkError.description, {
+      'readonly code': ['AutomationErrorCode', automationDeclarationDocs.AlpacaworkError.fields.code],
+      'readonly operation': ['AutomationOperation', automationDeclarationDocs.AlpacaworkError.fields.operation],
     }),
     'type AiName<C extends Config> = Config extends C ? string : C extends { uses: { ai: infer A } } ? Extract<keyof A, string> : never;',
     'type DestinationName<C extends Config> = Config extends C ? string : C extends { uses: { destinations: readonly (infer N)[] } } ? N : never;',
     'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? AiName<C> : K extends "to" ? DestinationName<C> : T[K] };',
-    'type EventFor<C extends Config> = Extract<AutomationEvent, { kind: C["on"]["event"] }>;',
-    docComment(automationSdkDocs.TriggerSdk) + 'export interface TriggerSdk<C extends Config = Config> {\n' +
-      methods('trigger') + '\n}',
-    docComment(automationSdkDocs.RunSdk) + 'export interface RunSdk<C extends Config = Config> {\n' +
-      methods('run') + '\n}',
-    renderInterface('TriggerInput<C extends Config = Config>', automationSdkDocs.TriggerInput.description, {
-      event: ['EventFor<C>', automationSdkDocs.TriggerInput.fields.event],
-      sdk: ['TriggerSdk<C>', automationSdkDocs.TriggerInput.fields.sdk],
-      abortSignal: ['AbortSignal', automationSdkDocs.TriggerInput.fields.abortSignal],
-      preview: ['boolean', automationSdkDocs.TriggerInput.fields.preview],
-    }),
-    renderInterface('RunInput<C extends Config = Config>', automationSdkDocs.RunInput.description, {
-      event: ['EventFor<C>', automationSdkDocs.RunInput.fields.event],
-      triggerData: ['Json', automationSdkDocs.RunInput.fields.triggerData],
-      sdk: ['RunSdk<C>', automationSdkDocs.RunInput.fields.sdk],
-      abortSignal: ['AbortSignal', automationSdkDocs.RunInput.fields.abortSignal],
-      preview: ['boolean', automationSdkDocs.RunInput.fields.preview],
-    }),
+    docComment(automationDeclarationDocs.EventFor) +
+      'export type EventFor<C extends Config = Config> = Extract<AutomationEvent, { kind: C["on"]["event"] }>;',
+    docComment(automationDeclarationDocs.TriggerContext) + 'export interface TriggerContext<C extends Config = Config> {\n' +
+      contextMembers('trigger', {
+        abortSignal: ['AbortSignal', automationDeclarationDocs.context.triggerFields.abortSignal],
+        preview: ['boolean', automationDeclarationDocs.context.triggerFields.preview],
+      }) + '\n}',
+    docComment(automationDeclarationDocs.RunContext) + 'export interface RunContext<C extends Config = Config> {\n' +
+      contextMembers('run', {
+        triggerData: ['Json', automationDeclarationDocs.context.runFields.triggerData],
+        abortSignal: ['AbortSignal', automationDeclarationDocs.context.runFields.abortSignal],
+        preview: ['boolean', automationDeclarationDocs.context.runFields.preview],
+      }) + '\n}',
+    docComment(automationDeclarationDocs.TriggerHandler) +
+      'export type TriggerHandler<C extends Config = Config> = (event: EventFor<C>, context: TriggerContext<C>) => TriggerResult | Promise<TriggerResult>;',
+    docComment(automationDeclarationDocs.RunHandler) +
+      'export type RunHandler<C extends Config = Config> = (event: EventFor<C>, context: RunContext<C>) => RunResult | Promise<RunResult>;',
   ].map(block => indentLines(block, '  ')).join('\n\n');
   return ('declare module "alpacawork" {\n' + body + '\n}\n').replace(/[ \t]+$/gm, '');
 }
@@ -237,10 +239,10 @@ const examples = readdirSync(root, { withFileTypes: true }).filter(entry => entr
   const folder = new URL(name + '/', root);
   return { name, files: readdirSync(folder).sort().map(path => ({ path, source: readFileSync(new URL(path, folder), 'utf8') })) };
 });
-const [sdkPath, zodPath] = AUTOMATION_DECLARATION_PATHS;
+const [declarationPath, zodPath] = AUTOMATION_DECLARATION_PATHS;
 const declarations = [
-  { path: sdkPath, source: '/// <reference path="./' + zodPath + '" />\n' +
-    '// Generated from the alpacawork automation contract.\n' + sdkDeclaration() },
+  { path: declarationPath, source: '/// <reference path="./' + zodPath + '" />\n' +
+    '// Generated from the alpacawork automation contract.\n' + programDeclaration() },
   { path: zodPath, source: bundledZod() + '\n' },
 ];
 writeFileSync(new URL('../dist/automation-program-assets.js', import.meta.url),

@@ -15,17 +15,17 @@ export const AUTOMATION_DECLARATION_PATHS = ['alpacawork.d.ts', 'alpacawork-zod.
 export const AUTOMATION_SDK_CONTRACT_VERSION = 2;
 export const AUTOMATION_DESTINATION_MAX_CHARS = 8192;
 
-const sdkTypeRegistry = z.registry<{ typeName: string }>();
-const registeredSdkNamedTypes: { name: string; schema: z.ZodType; io: 'input' | 'output' }[] = [];
+const declarationTypeRegistry = z.registry<{ typeName: string }>();
+const registeredDeclarationNamedTypes: { name: string; schema: z.ZodType; io: 'input' | 'output' }[] = [];
 function namedSchema<T extends z.ZodType>(typeName: string, schema: T, io?: 'input' | 'output'): T {
-  sdkTypeRegistry.add(schema, { typeName });
-  if (io) registeredSdkNamedTypes.push({ name: typeName, schema, io });
+  declarationTypeRegistry.add(schema, { typeName });
+  if (io) registeredDeclarationNamedTypes.push({ name: typeName, schema, io });
   return schema;
 }
-export const automationSdkNamedTypes: readonly { name: string; schema: z.ZodType; io: 'input' | 'output' }[] =
-  registeredSdkNamedTypes;
-export function automationSdkTypeName(schema: z.core.$ZodType): string | undefined {
-  return sdkTypeRegistry.get(schema)?.typeName;
+export const automationDeclarationNamedTypes: readonly { name: string; schema: z.ZodType; io: 'input' | 'output' }[] =
+  registeredDeclarationNamedTypes;
+export function automationDeclarationTypeName(schema: z.core.$ZodType): string | undefined {
+  return declarationTypeRegistry.get(schema)?.typeName;
 }
 
 const date = z.iso.datetime();
@@ -512,7 +512,7 @@ export const automationOperations = {
       data: jsonBytes(16_384).optional()
         .describe('Optional JSON reference material treated as data, not instructions (up to 16 KiB; defaults to none).'),
       schema: automationJson.optional()
-        .describe('JSON Schema for a validated reply (pass a sdk.z Zod schema directly to sdk.ai.ask; defaults to plain text).'),
+        .describe('JSON Schema for a validated reply (pass a context.z Zod schema directly to context.ai.ask; defaults to plain text).'),
     }).describe('Input for ai.ask.'),
     output: automationJson.describe('Validated JSON value or string returned by ai.ask.'), phase: 'both', write: false, grant: 'ai',
     record: ({ ai }: RecordedInput) => recordNamedInput(ai, { ai }),
@@ -587,18 +587,19 @@ export const automationRunResultSchema = z.strictObject({
   notify: z.boolean().optional().describe('Whether to notify the user on completion (defaults to false).'),
 }).describe('Outcome returned by run().');
 
-export const automationSdkDocs = {
+export const automationDeclarationDocs = {
   AutomationEvent: 'Union of all automation trigger events.',
-  AutomationOperation: 'Operation names supported by the automation SDK.',
+  AutomationOperation: 'Operation names supported by the automation context.',
   AutomationErrorCode: 'Error codes reported on AlpacaworkError (uncaught "limit" skips in trigger or stops in run without failing).',
   AlpacaworkError: {
-    description: 'Error thrown when an SDK operation fails or is rejected.',
+    description: 'Error thrown when an automation operation fails or is rejected.',
     fields: {
       code: 'Machine-readable category of the failure.',
-      operation: 'SDK operation that failed.',
+      operation: 'Operation that failed.',
     },
   },
-  sdk: {
+  EventFor: 'Trigger event type narrowed to the event declared in config.on.event.',
+  context: {
     z: 'Build a Zod schema for a structured AI answer.',
     groups: {
       trigger: {
@@ -613,28 +614,20 @@ export const automationSdkDocs = {
         automation: 'Operations on this automation itself.',
       },
     },
-  },
-  TriggerSdk: 'Read-only SDK available inside trigger().',
-  RunSdk: 'Full SDK available inside run(), including write operations.',
-  TriggerInput: {
-    description: 'Argument object passed to trigger().',
-    fields: {
-      event: 'Trigger event that started this evaluation.',
-      sdk: 'Read-only SDK available during trigger().',
+    triggerFields: {
       abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds the 60-second trigger timeout.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
-  },
-  RunInput: {
-    description: 'Argument object passed to run().',
-    fields: {
-      event: 'Trigger event that started this run.',
+    runFields: {
       triggerData: 'JSON value returned as trigger().data, or null if trigger() was omitted or returned no data.',
-      sdk: 'Full SDK with read and write operations available during run().',
       abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds limits.timeoutMinutes.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
   },
+  TriggerContext: 'Read-only operations and execution metadata passed as the second argument to trigger().',
+  RunContext: 'Read/write operations and execution metadata passed as the second argument to run().',
+  TriggerHandler: 'Function signature for the optional trigger export.',
+  RunHandler: 'Function signature for the required run export.',
 } as const;
 
 export const automationBundleFileSchema = z.strictObject({ path: z.string().min(1).max(1024), source: z.string() });
