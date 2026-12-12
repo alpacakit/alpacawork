@@ -30,13 +30,16 @@ export const launchArgumentValuesSchema = z.record(paramNameSchema, selectedCand
 export function parseParamValues(input: string): string[] {
   return paramValuesSchema.parse(input.trim() === '' ? [] : input.split(',').map(value => value.trim()));
 }
+/** The one diagnostic for a command value; the screen translates it by field. */
+export const ABSOLUTE_COMMAND_MESSAGE = 'Command must be an absolute executable path without arguments';
 export const agentSettingShapeSchema = z.object({
   adapter: builtinAdapterIdSchema.optional(), enabled: z.boolean().optional(), params: paramsSchema.optional(),
   without: z.record(z.string(), z.array(paramNameSchema)).optional(),
   /** A model's context window as a person writes it, by model candidate (or `-` for none chosen). */
   context: z.record(z.string(), modelContextSchema).optional(),
   env: agentEnvironmentNamesSchema.optional(),
-  command: z.string().regex(/^\/(?!.*[\r\n\0])(?!.*\s+-).*\S$/, 'Command must be an absolute executable path without arguments').optional(),
+  /** OS-neutral syntax only: the host decides what an absolute path is, when the config is admitted. */
+  command: z.string().regex(/^(?!.*[\r\n\0])(?!.*\s+-).*\S$/, ABSOLUTE_COMMAND_MESSAGE).optional(),
   options: z.object({ base: z.string().regex(/^[a-f0-9]{64}$(?![\s\S])/), start: z.string(), resume: z.string() }).strict().optional(),
 }).strict();
 export type WrittenAgentSetting = z.infer<typeof agentSettingShapeSchema>;

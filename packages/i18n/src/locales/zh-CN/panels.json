@@ -78,7 +78,7 @@
       "emptyValue": "存在空值（逗号连续，或开头、末尾有逗号）。",
       "fixedEnv": "alpacawork 始终会传入 {{name}}，因此不能写在这里。",
       "invalidBase": "无法确认启动选项的版本。请先恢复默认，再重新编辑。",
-      "invalidCommand": "可执行文件请填写绝对路径（以 / 开头），不要带参数。",
+      "invalidCommand": "可执行文件请填写不带参数的绝对路径（例如 /usr/local/bin/codex 或 C:\\Tools\\codex.exe）。",
       "invalidEnv": "{{name}} 不能用作环境变量名。请以字母或下划线开头，只使用字母、数字和下划线。",
       "invalidKey": "{{name}} 不能用作键。请避开保留名称，以小写字母开头，只使用小写字母、数字和下划线。",
       "invalidName": "名称请以小写字母开头，只使用字母、数字、连字符和下划线。要使用适配器的名称，请选择该适配器。",

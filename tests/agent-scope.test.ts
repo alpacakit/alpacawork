@@ -15,7 +15,7 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createOriginal, copyWorkspace, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { cliRun, isolatedServe } from './helpers/http-cli.ts';
 import { setup } from './runs-runtime.fixture.ts';
-import { bootIdentity } from '@alpacawork/core';
+import { bootIdentity, platform } from '@alpacawork/core';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { settleTransaction, closeLaunches } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { attemptOf } from '@alpacawork/backend/test-dist/runs/execution-control.js';
@@ -85,7 +85,7 @@ test('retired settings report the kind and YAML line through config, screen erro
     for (const adapter of retired) for (const alias of [false, true]) {
       const text = `# preserved by failed reads\nagents:\n  ${alias ? 'custom' : adapter}:\n${alias ? `    adapter: ${adapter}\n` : ''}    params: {}\n`;
       writeFileSync(path, text);
-      const checked = checkAgentsConfigText(text);
+      const checked = checkAgentsConfigText(text, platform.paths.isAbsolute);
       const issues: { line: number | null; message: string }[] = checked.issues;
       assert.equal(checked.agents, null);
       // An absent adapter points at the profile's mapping; an explicit one points at its scalar value.

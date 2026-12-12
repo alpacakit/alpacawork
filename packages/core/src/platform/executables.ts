@@ -1,8 +1,8 @@
 import { accessSync, constants, statSync } from 'node:fs';
-import { delimiter, isAbsolute, resolve } from 'node:path';
+import { delimiter, resolve } from 'node:path';
 import type { ExecutableIssue } from '../business-reasons.js';
 
-export function executableIssue(path: string): ExecutableIssue | null {
+export function executableIssue(path: string, isAbsolute: (path: string) => boolean): ExecutableIssue | null {
   try {
     if (!isAbsolute(path)) return 'not_absolute';
     if (!statSync(path).isFile()) return 'not_file';
@@ -15,6 +15,6 @@ export function executableIssue(path: string): ExecutableIssue | null {
     throw error;
   }
 }
-export function posixExecutableCandidates(command: string, path: string, cwd = process.cwd()): string[] {
-  return [...new Set(path.split(delimiter).map(directory => resolve(cwd, directory, command)))].filter(path => executableIssue(path) === null);
+export function posixExecutableCandidates(command: string, path: string, cwd: string, isAbsolute: (path: string) => boolean): string[] {
+  return [...new Set(path.split(delimiter).map(directory => resolve(cwd, directory, command)))].filter(path => executableIssue(path, isAbsolute) === null);
 }
