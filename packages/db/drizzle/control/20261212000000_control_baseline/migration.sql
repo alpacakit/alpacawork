@@ -77,7 +77,7 @@ CREATE TABLE requests (
   id TEXT PRIMARY KEY, task_id TEXT REFERENCES tasks(external_id), placement_id TEXT,
   placement_revision INTEGER, task_hash TEXT,
   conversation_id TEXT REFERENCES coordinator_conversations(id), wait_cycle_id TEXT REFERENCES wait_cycles(id),
-  head_run_id TEXT, about_run_id TEXT,
+  head_run_id INTEGER REFERENCES runs(id), about_run_id INTEGER REFERENCES runs(id),
   answers_question TEXT REFERENCES task_log(id),
   mode TEXT NOT NULL CHECK(mode IN ('continue','new')), body TEXT NOT NULL,
   purpose TEXT NOT NULL CHECK(purpose IN ('instruction','review_send_back','return_continuation')),
@@ -94,6 +94,8 @@ CREATE TABLE requests (
     (placement_id IS NULL AND placement_revision IS NULL AND task_hash IS NULL AND purpose = 'instruction' AND json_extract(author,'$.kind') IS 'human')),
   CHECK((purpose <> 'return_continuation' AND json_extract(author,'$.kind') IS 'placement') = (wait_cycle_id IS NOT NULL)),
   CHECK(purpose <> 'return_continuation' OR json_extract(author,'$.kind') IS 'placement'),
+  FOREIGN KEY(task_id,head_run_id) REFERENCES runs(task_id,id),
+  FOREIGN KEY(task_id,about_run_id) REFERENCES runs(task_id,id),
   CHECK(about_run_id IS NULL OR (purpose = 'review_send_back' AND about_run_id IS head_run_id))
 ) STRICT;
 --> statement-breakpoint
@@ -110,7 +112,7 @@ CREATE TABLE returns (
   id TEXT PRIMARY KEY, request_id TEXT REFERENCES requests(id),
   to_task_id TEXT NOT NULL REFERENCES tasks(external_id),
   outcome TEXT NOT NULL CHECK(outcome IN ('succeeded','failed','stopped','needs_review','closed','moved','question','urgent','answer','handover','child_added','work_changed')),
-  boundary_run_id TEXT, cause_log_id TEXT REFERENCES task_log(id), hold_reason TEXT, created_at TEXT NOT NULL,
+  boundary_run_id INTEGER REFERENCES runs(id), cause_log_id TEXT REFERENCES task_log(id), hold_reason TEXT, created_at TEXT NOT NULL,
   CHECK((request_id IS NULL) = (outcome IN ('question','urgent','answer','handover','child_added','work_changed'))),
   CHECK(outcome IN ('succeeded','failed','stopped','needs_review','closed','moved') OR cause_log_id IS NOT NULL)
 ) STRICT;
@@ -226,6 +228,7 @@ CREATE TABLE "runs" (
   into_id TEXT GENERATED ALWAYS AS (json_extract(record,'$.into')) VIRTUAL,
   conversation_id TEXT GENERATED ALWAYS AS (json_extract(record,'$.conversationId')) VIRTUAL,
   attempt INTEGER GENERATED ALWAYS AS (coalesce(json_extract(record,'$.attempt'),0)) VIRTUAL,
+  UNIQUE(task_id,id),
   UNIQUE(request_id,attempt),
   CHECK(attempt >= 0),
   CHECK(json_extract(record,'$.id') = 'R' || id),
@@ -273,11 +276,14 @@ CREATE TABLE result_decisions (
   source_id TEXT NOT NULL, at TEXT NOT NULL,
   origin TEXT NOT NULL CHECK(origin IN ('request','answer','release','stop','review','own_done','standalone')),
   actor_kind TEXT NOT NULL CHECK(actor_kind IN ('user','coordinator','agent')),
-  actor_task_id TEXT, actor_placement_id TEXT, actor_run_id TEXT,
+  actor_task_id TEXT, actor_placement_id TEXT, actor_run_id INTEGER REFERENCES runs(id),
   actor_context TEXT CHECK(actor_context IS NULL OR json_type(actor_context)='object'),
-  subject_request_id TEXT, subject_run_id TEXT, subject_log_id TEXT, question_id TEXT,
+  subject_request_id TEXT, subject_run_id INTEGER REFERENCES runs(id), subject_log_id TEXT, question_id TEXT,
   code TEXT NOT NULL CHECK(code IN ('adopted','fix','redo','dropped','continue','later')),
   cause TEXT, aspects TEXT NOT NULL CHECK(json_type(aspects) = 'array'), note TEXT,
+  FOREIGN KEY(actor_task_id,actor_run_id) REFERENCES runs(task_id,id),
+  FOREIGN KEY(task_id,subject_run_id) REFERENCES runs(task_id,id),
+  CHECK(actor_run_id IS NULL OR actor_task_id IS NOT NULL),
   UNIQUE(source_id, task_id)
 ) STRICT;
 --> statement-breakpoint
@@ -948,9 +954,14 @@ CREATE TRIGGER task_log_references BEFORE INSERT ON task_log BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER requests_head_insert BEFORE INSERT ON requests WHEN NEW.head_run_id IS NOT NULL BEGIN
-  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM runs WHERE id = CAST(substr(NEW.head_run_id,2) AS INTEGER) AND 'R' || id = NEW.head_run_id
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM runs WHERE id = NEW.head_run_id
     AND (task_id = NEW.task_id AND placement_id IS NEW.placement_id OR conversation_id = NEW.conversation_id))
     THEN RAISE(ABORT,'request head mismatch') END;
+END;
+--> statement-breakpoint
+CREATE TRIGGER returns_ownership BEFORE UPDATE OF request_id,boundary_run_id ON returns
+WHEN NEW.request_id IS NOT OLD.request_id OR NEW.boundary_run_id IS NOT OLD.boundary_run_id BEGIN
+  SELECT RAISE(ABORT,'return ownership is immutable');
 END;
 --> statement-breakpoint
 CREATE TRIGGER returns_insert BEFORE INSERT ON returns BEGIN
@@ -961,7 +972,7 @@ CREATE TRIGGER returns_insert BEFORE INSERT ON returns BEGIN
     (SELECT c.task_id FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id WHERE q.id=NEW.request_id)
     THEN RAISE(ABORT,'return requester seat mismatch') END;
   SELECT CASE WHEN NEW.boundary_run_id IS NOT NULL AND NOT EXISTS
-    (SELECT 1 FROM runs r JOIN requests q ON q.task_id = r.task_id WHERE q.id = NEW.request_id AND r.id = CAST(substr(NEW.boundary_run_id,2) AS INTEGER) AND 'R' || r.id = NEW.boundary_run_id)
+    (SELECT 1 FROM runs r JOIN requests q ON q.task_id = r.task_id WHERE q.id = NEW.request_id AND r.id = NEW.boundary_run_id)
     THEN RAISE(ABORT,'return run is not of its request task') END;
   SELECT CASE WHEN NEW.outcome = 'question' AND NOT EXISTS (SELECT 1 FROM task_log
     WHERE id = NEW.cause_log_id AND kind = 'asked' AND json_extract(entry,'$.askedTo') = NEW.to_task_id)

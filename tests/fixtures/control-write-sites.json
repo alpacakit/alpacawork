@@ -651,6 +651,55 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/control/deliverable-blobs.ts",
+    "sql": "INSERT INTO blobs(digest,bytes,stored_at) VALUES(?,?,?) ON CONFLICT(digest) DO NOTHING",
+    "table": "blobs",
+    "line": 54,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id,change) VALUES(?,?,?,?,?,?,?)",
+    "table": "deliverable_versions",
+    "line": 31,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,?,?,?,?)",
+    "table": "version_parts",
+    "line": 50,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverable-versions.ts",
+    "sql": "INSERT INTO deliverable_parts(kind,blob,path,ref,repo,source_version_id,source_label,area_x,area_y,area_w,area_h) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    "table": "deliverable_parts",
+    "line": 72,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverables.ts",
+    "sql": "INSERT INTO deliverables(task_id,name,note,for_item,created_at,created_run) SELECT id,?,?,?,?,? FROM tasks WHERE external_id=? AND kind='task'",
+    "table": "deliverables",
+    "line": 45,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverables.ts",
+    "sql": "UPDATE deliverables SET dropped_at=?,drop_reason=? WHERE id=?",
+    "table": "deliverables",
+    "line": 60,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/deliverables.ts",
+    "sql": "UPDATE deliverables SET name=coalesce(?,name),note=coalesce(?,note), dropped_at=CASE WHEN ? THEN NULL ELSE dropped_at END,drop_reason=CASE WHEN ? THEN NULL ELSE drop_reason END WHERE id=?",
+    "table": "deliverables",
+    "line": 63,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/control/dependencies.ts",
     "sql": "DELETE FROM task_dependencies WHERE task_id=?",
     "table": "task_dependencies",

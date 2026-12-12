@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { grantFixtureRequest } from './helpers/control-fixture.ts';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
@@ -371,7 +372,7 @@ function insertRequest(db: DatabaseSync, columns: { task?: Row; placement?: stri
   db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,conversation_id,wait_cycle_id,head_run_id,
     mode,body,purpose,author,submitted_at,delivery_state) VALUES (?,?,?,?,?,?,?,?,'new','work',?,?,?,'queued')`)
     .run(id, columns.task?.id ?? null, columns.placement ?? null, placed ? 1 : null, placed ? '0'.repeat(64) : null,
-      columns.conversation ?? null, columns.cycle ?? null, columns.head ?? null,
+      columns.conversation ?? null, columns.cycle ?? null, columns.head ? runNumber(columns.head) : null,
       'instruction',
       JSON.stringify({ kind: columns.authorKind ?? (columns.cycle === undefined ? 'human' : 'placement'),
         ...(sender === undefined ? {} : { placementId: sender }) }), at);
@@ -587,7 +588,7 @@ test('a request keeps every acceptance snapshot immutable while delivery progres
   const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
   const placement = insertPlacement(db, task), request = insertRequest(db, { task, placement });
   for (const [column, value] of [['id', 'different'], ['placement_revision', 2], ['task_hash', 'different'],
-    ['head_run_id', 'R99999'], ['mode', 'continue'], ['body', 'different'], ['purpose', 'review_send_back'],
+    ['head_run_id', 99999], ['mode', 'continue'], ['body', 'different'], ['purpose', 'review_send_back'],
     ['author', '{"kind":"main"}'], ['submitted_at', '2026-10-20T00:00:00.000Z']] as const)
     assert.throws(() => db.prepare(`UPDATE requests SET ${column}=? WHERE id=?`).run(value, request),
       /request ownership is immutable/, column);
@@ -612,10 +613,12 @@ test('generated Run references reject a mismatched placement and a closing retur
   assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
     .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: 'T99999' })), /FOREIGN KEY constraint failed/);
   assert.equal(db.prepare("SELECT count(*) AS n FROM pragma_table_xinfo('runs') WHERE name IN ('uuid','task_uuid','placement_uuid','request_uuid')").get()!.n, 0);
-  const close = (to: string) => db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
-    VALUES (?,?,?,'succeeded',?,?)`).run(randomUUID(), request, to, run, at);
+  const close = (to: string, boundary = run) => db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
+    VALUES (?,?,?,'succeeded',?,?)`).run(randomUUID(), request, to, runNumber(boundary), at);
   assert.throws(() => close(task.id), /return requester seat mismatch/);
+  assert.throws(() => close(seat.id, caller), /not of its request task/);
   close(seat.id);
+  assert.throws(() => db.prepare('UPDATE returns SET boundary_run_id=? WHERE request_id=?').run(runNumber(caller), request), /immutable/);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
 

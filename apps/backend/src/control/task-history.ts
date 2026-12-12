@@ -35,7 +35,7 @@ export function taskEvent(row: Record<string, unknown>, fromState: TaskLog['from
   if (!row.role || !row.purpose || !row.author) throw new Error(`Request reference ${row.id} has no admitted Run`);
   return requestEvent({ id: String(row.id), purpose: String(row.purpose), submittedAt: String(row.submitted_at),
     author: JSON.parse(String(row.author)),
-    answersQuestion: row.answers_question as string | null, aboutRunId: row.about_run_id as string | null,
+    answersQuestion: row.answers_question as string | null, aboutRunId: row.about_run_id == null ? null : `R${row.about_run_id}`,
     ...(row.reason == null ? {} : { reason: decodeReason(row.id, String(row.reason)) }) },
     String(row.role), fromState, { title: row.note_title as string | null, description: row.note_description as string | null });
 }

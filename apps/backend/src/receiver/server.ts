@@ -54,6 +54,7 @@ import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
+import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
 import { ControlStore, keepControlChanges, keepControlTables, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
@@ -290,6 +291,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } finally { existingRuns?.close(); }
   }
   root = initial.root;
+  const blobStore = new ControlStore(root);
+  try { blobStore.write(db => cleanBlobDirectory(root, db)); } finally { blobStore.close(); }
   const coordinator = new CoordinatorConversation(root, () => republish('coordinator'));
   // Reading predates recovery: an unfinished Run that ends during startup is new, unread information.
   await coordinator.seedSeen();

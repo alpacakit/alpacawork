@@ -168,8 +168,8 @@ function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
   return { id: String(row.id), taskId: String(row.task_id), placementId: String(row.placement_id),
     placementRevision: Number(row.placement_revision), taskHash: String(row.task_hash),
     waitCycleId: nullable(row.wait_cycle_id), answersQuestion: nullable(row.answers_question),
-    headRunId: row.head_run_id === null ? null : runIdSchema.parse(row.head_run_id),
-    aboutRunId: row.about_run_id === null ? null : runIdSchema.parse(row.about_run_id),
+    headRunId: row.head_run_id === null ? null : runIdOf(row.head_run_id),
+    aboutRunId: row.about_run_id === null ? null : runIdOf(row.about_run_id),
     mode: requestModeSchema.parse(row.mode), body: String(row.body), purpose: requestPurposeSchema.parse(row.purpose),
     ...(row.reason == null ? {} : { reason: storedRequestReason(row.id, String(row.reason)) }),
     author: storedAuthor(String(row.author), String(row.author)), submittedAt: String(row.submitted_at) };
@@ -529,7 +529,7 @@ function decodeReturns(db: DatabaseSync, rows: Record<string, unknown>[]): Store
       const r = resolutionsByReturn.get(String(row.id));
       const hold = row.hold_reason === null ? null : parseReturnHold(String(row.hold_reason));
       return { id: String(row.id), requestId: nullable(row.request_id), outcome: storedValue(RETURN_OUTCOMES, row.outcome),
-        toTaskId: String(row.to_task_id), boundaryRunId: row.boundary_run_id === null ? null : runIdSchema.parse(row.boundary_run_id),
+        toTaskId: String(row.to_task_id), boundaryRunId: row.boundary_run_id === null ? null : runIdOf(row.boundary_run_id),
         causeLogId: nullable(row.cause_log_id), holdReason: hold?.code ?? null, holdProblemReason: hold?.reason ?? null, createdAt: String(row.created_at),
         deliveries: deliveriesByReturn.get(String(row.id)) ?? [],
         resolution: r ? { at: String(r.at), reason: storedValue(RESOLUTION_REASONS, r.reason) } : null };

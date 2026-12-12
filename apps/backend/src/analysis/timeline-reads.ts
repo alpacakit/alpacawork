@@ -64,7 +64,7 @@ function familyOf(db: DatabaseSync, task: string): TaskRow[] {
 
 function requestsOf(db: DatabaseSync, tasks: readonly string[]): Map<string, TraceRequest> {
   const rows = db.prepare(`SELECT q.id,q.task_id AS task,q.purpose,q.author,q.submitted_at AS at,q.body,q.answers_question AS answers,
-      p.task_id AS author_task,COALESCE(rt.boundary_run_id,json_extract(l.entry,'$.runId')) AS result_run
+      p.task_id AS author_task,COALESCE('R' || rt.boundary_run_id,json_extract(l.entry,'$.runId')) AS result_run
     FROM requests q LEFT JOIN placements p ON p.id=json_extract(q.author,'$.placementId')
     LEFT JOIN returns rt ON rt.request_id=q.id
     LEFT JOIN task_log l ON l.id=rt.cause_log_id

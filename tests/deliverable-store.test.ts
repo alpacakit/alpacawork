@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { ControlStore } from '@alpacawork/db';
+import { digestBytes } from '@alpacawork/core';
+import { blobDirectory, cleanBlobDirectory } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
+import { readDeliverable, readDeliverableFile, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { restoreGroupMember, snapshotGroup } from '@alpacawork/backend/test-dist/release/recovery-data.js';
+import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
+
+test('versioning preserves whole parts and historical bytes through rollback, cleanup and restore', async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'deliverable-store-'));
+  const original = createOriginal({ ...profiles.small, seed: 'version-history' }, join(temp, 'cache')).root;
+  const root = join(temp, 'workspace');
+  copyWorkspace(original, root);
+  t.after(() => { removeWorkspace(root); removeWorkspace(original); rmSync(temp, { recursive: true }); });
+  const store = new ControlStore(root);
+  const human = { kind: 'human' } as const;
+  const task = String(store.connection.prepare("SELECT external_id FROM tasks WHERE kind='task' LIMIT 1").get()!.external_id);
+  type Mutation = Parameters<typeof writeDeliverable>[3];
+  const write = (mutation: Mutation, op = randomUUID()) => writeDeliverable(store, human, op, mutation);
+  const file = (label: string, bytes: string) => ({ kind: 'file', role: 'whole', label, path: 'view.png', bytes: Buffer.from(bytes) } as const);
+  const snapshot = join(temp, 'backup'), first = file('preview', 'first');
+  const blobPath = (base: string, content: string) => {
+    const digest = digestBytes(content);
+    return join(base, digest.slice(0, 2), digest);
+  };
+  try {
+    const op = randomUUID();
+    const add: Mutation = { kind: 'add', target: { task, name: 'Preview' }, parts: [
+      first, { ...file('detail', 'detail'), role: 'change', source: { label: 'preview', area: [0, 0, 1, 1] } },
+      { kind: 'url', role: 'whole', ref: 'https://example.test', label: 'page' }] };
+    const { id } = (await write(add, op)).body;
+    assert.equal((await write(add, op)).replayed, true);
+    const addPart = (parts: Extract<Mutation, { kind: 'add' }>['parts']) => write({ kind: 'add', target: { id }, parts });
+    const same = await addPart([first]);
+    assert.deepEqual(same.body.carried, ['preview', 'page']);
+    const prior = readDeliverable(store, human, id, 1).parts;
+    assert.deepEqual(readDeliverable(store, human, id).parts.map(p => p.part_id), prior.filter(p => p.role === 'whole').map(p => p.part_id));
+    assert.equal((await write({ kind: 'add', target: { id }, basedOn: 1, drop: ['page'], parts: [file('preview', 'new')] })).body.number, 3);
+    assert.deepEqual(readDeliverable(store, human, id).parts.map(p => p.label), ['preview']);
+    assert.equal(readDeliverableFile(store, human, id, 1, 'preview').toString(), 'first');
+    assert.equal(readDeliverableFile(store, human, id, 3, 'preview').toString(), 'new');
+    assert.throws(() => readDeliverableFile(store, { kind: 'program', stage: 'condition', project: null, previewActor: human, attemptId: 'test' }, id, 1, 'preview'));
+    await assert.rejects(addPart([{ ...first, label: 'bad label' }]), /label/);
+    await assert.rejects(addPart([{ ...first, bytes: undefined!, digest: digestBytes(first.bytes) } as typeof first]), /content/);
+    await assert.rejects(addPart([file('preview', 'abandoned'), file('duplicate', 'other')]), /path/);
+    assert.equal(store.connection.prepare('SELECT 1 FROM blobs WHERE digest=?').get(digestBytes('abandoned')), undefined);
+    const orphan = blobPath(blobDirectory(root), 'abandoned');
+    assert(existsSync(orphan));
+    store.write(db => cleanBlobDirectory(root, db));
+    assert.equal(existsSync(orphan), false);
+    await write({ kind: 'drop', id, reason: 'Replaced' });
+    await assert.rejects(addPart([]), /dropped/);
+    await write({ kind: 'declare', task, name: 'Preview' });
+    await assert.rejects(write({ kind: 'update', id, restore: true }), /UNIQUE/);
+    await write({ kind: 'update', id, name: 'Original', restore: true });
+    assert.equal((await addPart([])).body.number, 4);
+  } finally { store.close(); }
+  await snapshotGroup(root, snapshot);
+  const live = blobPath(blobDirectory(root), 'first');
+  rmSync(live);
+  restoreGroupMember(root, snapshot, 'control');
+  assert(existsSync(live));
+  writeFileSync(blobPath(join(snapshot, 'blobs'), 'first'), 'wrong');
+  assert.throws(() => restoreGroupMember(root, snapshot, 'control'), /digest mismatch/);
+});
