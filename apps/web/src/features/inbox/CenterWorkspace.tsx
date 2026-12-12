@@ -104,7 +104,7 @@ function OpenTaskChrome({
   // Ensure a URL-opened tab (reload, shared link, browser back/forward, or reader link) appears in the tab bar.
   useEffect(() => {
     if (!activeTab) return;
-    recordTab(task.id, activeTab, activeTab.id);
+    recordTab(task.id, activeTab);
   }, [task.id, activeTab, recordTab]);
 
   // Track History arrivals while the user is reading another tab so the History tab shows a new-arrival dot.

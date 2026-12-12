@@ -26,14 +26,12 @@ const EMPTY_TABS: InboxTab[] = [];
 let clockSeq = 1;
 const nextTick = () => ++clockSeq;
 
-function evictOldestIfFull(tabs: InboxTab[], keepId?: string): InboxTab[] {
+function evictOldestIfFull(tabs: InboxTab[]): InboxTab[] {
   if (tabs.length < MAX_EXTRA_TABS) return tabs;
-  // Prefer evicting the least-recently-used tab that is not currently active.
   let victimIdx = -1;
   let oldest = Infinity;
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i]!;
-    if (tab.id === keepId && tabs.length > 1) continue;
     if (tab.lastUsed < oldest) {
       oldest = tab.lastUsed;
       victimIdx = i;
@@ -41,14 +39,6 @@ function evictOldestIfFull(tabs: InboxTab[], keepId?: string): InboxTab[] {
   }
   if (victimIdx < 0) victimIdx = 0;
   return tabs.filter((_, idx) => idx !== victimIdx);
-}
-
-function sameTab(a: InboxTab, b: InboxTab): boolean {
-  if (a.kind !== b.kind || a.id !== b.id) return false;
-  if (a.kind === "file" && b.kind === "file") return a.path === b.path;
-  if (a.kind === "checklist" && b.kind === "checklist") return a.itemId === b.itemId;
-  if (a.kind === "page" && b.kind === "page") return a.page === b.page;
-  return false;
 }
 
 /** Derive the active center tab from the URL-backed view store (`view` and `reader.pane`), or null for History. */
@@ -84,7 +74,7 @@ type InboxState = {
   markHistorySeen: (task: string, signature: string) => void;
   /** Per task, recently opened tabs sitting beside History in the center tab bar (the active tab itself lives in the URL). */
   tabsByTask: Record<string, InboxTab[]>;
-  recordTab: (taskId: string, tab: InboxTab, keepId?: string) => void;
+  recordTab: (taskId: string, tab: InboxTab) => void;
   removeTab: (taskId: string, tabId: string) => void;
 };
 
@@ -106,18 +96,14 @@ export const useInboxStore = create<InboxState>((set) => ({
         : { historySeen: { ...state.historySeen, [task]: signature } },
     ),
   tabsByTask: {},
-  recordTab: (taskId, tab, keepId) =>
+  recordTab: (taskId, tab) =>
     set((state) => {
       const tabs = state.tabsByTask[taskId] ?? EMPTY_TABS;
-      const existing = tabs.find((entry) => entry.id === tab.id);
+      const existing = tabs.some((entry) => entry.id === tab.id);
       const stamped = { ...tab, lastUsed: nextTick() };
-      if (existing && sameTab(existing, tab)) {
-        const nextTabs = tabs.map((entry) => (entry.id === tab.id ? stamped : entry));
-        return { tabsByTask: { ...state.tabsByTask, [taskId]: nextTabs } };
-      }
       const nextTabs = existing
         ? tabs.map((entry) => (entry.id === tab.id ? stamped : entry))
-        : [...evictOldestIfFull(tabs, keepId), stamped];
+        : [...evictOldestIfFull(tabs), stamped];
       return { tabsByTask: { ...state.tabsByTask, [taskId]: nextTabs } };
     }),
   removeTab: (taskId, tabId) =>
@@ -168,10 +154,9 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
 export function closeInboxTab(taskId: string, tabId: string, activeTabId: string | null) {
   const tabs = useInboxStore.getState().tabsByTask[taskId] ?? EMPTY_TABS;
   const idx = tabs.findIndex((entry) => entry.id === tabId);
-  const nextTabs = idx >= 0 ? tabs.filter((entry) => entry.id !== tabId) : tabs;
   useInboxStore.getState().removeTab(taskId, tabId);
   if (activeTabId === tabId) {
-    const neighbor = idx > 0 ? nextTabs[idx - 1] : nextTabs[0];
+    const neighbor = idx > 0 ? tabs[idx - 1] : tabs[idx + 1];
     if (neighbor) activateInboxTab(taskId, neighbor);
     else showInboxHistory();
   }

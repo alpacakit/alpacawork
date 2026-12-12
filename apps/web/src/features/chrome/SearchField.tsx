@@ -8,7 +8,7 @@ import { registerSearchClose } from "./search-ref";
 export type SearchScope = "auto" | "tasks" | "automations";
 
 /**
- * The search box (⌘K): in the app bar when it fits; otherwise the bar's button opens its row.
+ * The search box (⌘K): the bar's button opens its row.
  * A search shows results in the list's place; the groups of the list stand in for a state filter.
  */
 export function useSearchWords(scope: SearchScope = "auto") {
@@ -93,7 +93,7 @@ export function SearchField({ className, scope = "auto", compact = false }: {
   );
 }
 
-/** The search row is behind the compact bar's button, so the list starts higher; a search keeps it shown. */
+/** The search row is behind the app bar's button, so the list starts higher; a search keeps it shown. */
 export function NarrowSearchRow() {
   const shown = useViewStore(isSearchShown);
   if (!shown) return null;

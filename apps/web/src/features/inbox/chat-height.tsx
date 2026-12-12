@@ -1,6 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { LEAST_HEIGHT, SMALLER } from "@/features/coordinator/frame";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { pixels } from "./preferences";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
@@ -10,6 +9,7 @@ import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 const VARIABLE = "--inbox-chat-h";
 /** One arrow press moves the top edge this far. */
 const STEP_PX = 24;
+const LEAST_HEIGHT = 152;
 
 const KEPT = deviceValue<number | null>("alpacawork.inbox.chatHeight", pixels, null);
 /** The last height kept clearly smaller than the tallest: what ↙↗ puts back (null: the first height). */
@@ -33,7 +33,7 @@ type Measured = NonNullable<ReturnType<typeof measure>>;
 
 /** Only restore a height that still leaves a visible difference in the available room. */
 export function restorableHeight(height: number | null, { least, tallest }: Pick<Measured, "least" | "tallest">) {
-  return height !== null && Math.max(height, least) <= SMALLER * tallest ? height : null;
+  return height !== null && Math.max(height, least) <= 0.9 * tallest ? height : null;
 }
 
 /** Whether the kept height stands at the tallest, to the pixel: what the head shows as maximized. */

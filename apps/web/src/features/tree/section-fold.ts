@@ -53,13 +53,13 @@ export function useSections(layout: ListLayout, target: Section | undefined) {
 
 const OWN_DAYS = 2;
 export const isEarlier = (at: number, now: number) => calendarDayOffset(now, at) >= OWN_DAYS;
-export const OLD_DAYS = 7;
+const OLD_DAYS = 7;
 
 /** One day, its rows latest first. `at`: its start, the same whichever rows it holds; null for the old days, which stand together. */
 export type Day<R> = { key: string; at: number | null; age: number; rows: R[] };
 
 /** A section's rows by day: its own days (OWN_DAYS), then the fold of the days before; null when there are none before. */
-export type SectionDays<R> = { days: Day<R>[]; earlier: { count: number; days: Day<R>[] } | null };
+type SectionDays<R> = { days: Day<R>[]; earlier: { count: number; days: Day<R>[] } | null };
 
 const startOf = (now: number, age: number) => { const day = new Date(now); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - age); return day.getTime(); };
 

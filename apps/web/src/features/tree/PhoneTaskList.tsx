@@ -11,10 +11,10 @@ import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { cn } from "@/lib/utils";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
-import { LIST_SECTIONS, useWaitingCount, PageTail, sectionName, sectionTops, TASK_SECTION_MARK, openListedTask, useListedRow, useListedTasks, waitingAt, type Listed } from "./listed-tasks";
+import { LIST_SECTIONS, useWaitingCount, PageTail, sectionName, sectionTops, TASK_SECTION_MARK, openListedTask, useListedRow, useListedTasks, type Listed } from "./listed-tasks";
 import { PullMark, usePullToRefresh } from "./pull-refresh";
 import { TaskRowLines } from "./RowLines";
-import { sectionDays, useDayWords, type Day } from "./section-fold";
+import { useDayWords, type Day } from "./section-fold";
 import { SectionHead } from "./SectionHead";
 import { ShelvedRow } from "./ShelvedRow";
 import { HeadingAgents } from "./token-speed";
@@ -23,7 +23,7 @@ const FIRST_WORKING = 4;
 
 export function PhoneTaskList() {
   const { t } = useTranslation("tree");
-  const { home, index, closedCounts, today, bySection, openSections, toggleSection, finished, finishedRead } = useListedTasks({ layout: "phone" });
+  const { home, index, closedCounts, reviewDays, bySection, openSections, toggleSection, finished, finishedRead } = useListedTasks({ layout: "phone" });
   const scroll = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLDivElement>(null);
@@ -41,7 +41,6 @@ export function PhoneTaskList() {
   useLayoutEffect(() => { if (belowFold) setMore(true); }, [belowFold]);
 
   // The pager follows exactly the groups on screen, including the two independent folds inside sections.
-  const days = useMemo(() => sectionDays(bySection.review, waitingAt, today), [bySection.review, today]);
   const sections = useMemo(() => {
     const counts = { ...home.counts, review: waiting, done: closedCounts.finished };
     return LIST_SECTIONS.flatMap(id => {
@@ -49,11 +48,11 @@ export function PhoneTaskList() {
       if (!count && id !== "review" && !(id === "done" && closedCounts.shelved)) return [];
       const open = openSections[id];
       const rows = !open || id === "review" ? [] : id === "doing" && !more ? working.slice(0, FIRST_WORKING) : bySection[id];
-      const groups = open && id === "review" ? days : null;
+      const groups = open && id === "review" ? reviewDays : null;
       const earlier = openSections["review/earlier"] ? groups?.earlier?.days : undefined;
       return [{ id, count, open, rows, groups, earlier }];
     });
-  }, [home.counts, waiting, closedCounts, openSections, bySection, more, working, days]);
+  }, [home.counts, waiting, closedCounts, openSections, bySection, more, working, reviewDays]);
   const navigation = useMemo(() => {
     const nodes = sections.flatMap(({ rows, groups, earlier }) =>
       groups ? [...groups.days, ...(earlier ?? [])].flatMap(day => day.rows) : rows);

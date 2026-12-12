@@ -1,6 +1,6 @@
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import { type Listed, type HomeRow, openListedTask, useListedRow, waitingAt, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
+import { type Listed, type HomeRow, openListedTask, useListedRow, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -15,7 +15,7 @@ import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
-import { useDayWords, sectionDays, type Day } from "@/features/tree/section-fold";
+import { useDayWords, type Day } from "@/features/tree/section-fold";
 import { SentArc } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
@@ -64,18 +64,16 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const compactSpeed = containerWidth < 430;
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
-  const { home, index, closedCounts, today, openSections, toggleSection, bySection, finished, finishedRead } =
+  const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks({ layout: "inbox", mode, show: setListMode });
   const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
-  const waiting = bySection.review;
-  const waitingDays = useMemo(() => sectionDays(waiting, waitingAt, today), [waiting, today]);
 
   const visibleOthers = useMemo(() => (["awaited", "todo", "held", "done"] as const)
     .filter((sec) => sec === "done" ? closedCounts.finished > 0 : bySection[sec].length > 0),
     [bySection, closedCounts.finished]);
-  const earlierDays = earlierOpen ? waitingDays?.earlier?.days : undefined;
+  const earlierDays = earlierOpen ? reviewDays.earlier?.days : undefined;
   const navigation = useMemo(() => {
     const nodes: Listed[] = [];
     if (mode === "other") {
@@ -83,13 +81,11 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
     } else {
       if (openSections.doing) nodes.push(...bySection.doing);
       if (openSections.review) {
-        if (waitingDays) {
-          for (const day of [...waitingDays.days, ...(earlierDays ?? [])]) nodes.push(...day.rows);
-        } else nodes.push(...waiting);
+        for (const day of [...reviewDays.days, ...(earlierDays ?? [])]) nodes.push(...day.rows);
       }
     }
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
-  }, [mode, visibleOthers, openSections, bySection, waitingDays, earlierDays, waiting]);
+  }, [mode, visibleOthers, openSections, bySection, reviewDays, earlierDays]);
   useListNavigationSource(navigation);
 
   const otherCount =
@@ -220,31 +216,29 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
                 <p className="m-0 py-(--inbox-sp-3) pl-list-text text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
                   {tt("home.turnNone")}
                 </p>
-              ) : waitingDays ? (
+              ) : (
                 <>
-                  {waitingDays.days.map((day) => (
+                  {reviewDays.days.map((day) => (
                     <Fragment key={day.key}>
                       <DayLine day={day} count={day.rows.length} />
                       {day.rows.length > 0 && rowsOf(day.rows)}
                     </Fragment>
                   ))}
-                  {waitingDays.earlier && (
+                  {reviewDays.earlier && (
                     <>
                       <DayLine
-                        count={waitingDays.earlier.count}
+                        count={reviewDays.earlier.count}
                         fold={{ open: earlierOpen, onToggle: () => toggleSection("review/earlier") }}
                       />
                       {earlierDays?.map((day) => (
-                          <Fragment key={day.key}>
-                            <DayLine day={day} />
-                            {rowsOf(day.rows)}
-                          </Fragment>
-                        ))}
+                        <Fragment key={day.key}>
+                          <DayLine day={day} />
+                          {rowsOf(day.rows)}
+                        </Fragment>
+                      ))}
                     </>
                   )}
                 </>
-              ) : (
-                rowsOf(waiting)
               )}
             </>
           )}

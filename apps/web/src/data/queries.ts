@@ -132,8 +132,7 @@ export function readerTask(client: QueryClient, root: string, id: string): Task 
 }
 /**
  * Whether the reader has task `id` to show, by the rule it draws it by (useReaderTask): the current index's row, or else
- * its own read. The page lays the reader out by the same rule (Workbench), so a task the index lets go of while its read
- * stays (a finished one, as it is read again) keeps the reader's place and width.
+ * its own read. The phone workbench and next-question navigation use the same admission rule for tasks no longer in the index.
  */
 export const readerHasTask = (client: QueryClient, data: { info: { root: string }; tasks: readonly Task[] }, id: string) =>
   data.tasks.some((task) => task.id === id) || readerTask(client, data.info.root, id) !== undefined;

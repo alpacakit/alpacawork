@@ -72,7 +72,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
     if (open && visitedFor !== task.id) setVisitedFor(task.id);
   }, [open, task.id, visitedFor]);
   useEffect(() => {
-    if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab, activeTab.id);
+    if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
 
   const files = widgets.find(card => card.key === "artifacts");

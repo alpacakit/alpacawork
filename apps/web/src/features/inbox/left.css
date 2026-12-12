@@ -572,7 +572,7 @@
   & [data-coordinator-card] [data-composer-frame] [data-placeholder] {
     color: var(--inbox-ink-3);
   }
-  & [data-coordinator-card] [data-composer-frame] :is([data-frame-ground] button:not([data-ask-send]), [data-coordinator-status]) {
+  & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not([data-ask-send]), [data-coordinator-status]) {
     border-radius: var(--inbox-r-sm);
   }
   & [data-coordinator-card] [data-composer-frame] [data-ask-send] {

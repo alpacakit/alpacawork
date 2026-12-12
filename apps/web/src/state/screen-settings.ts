@@ -8,9 +8,6 @@ export const MIN_WORKSPACE_WIDTH = 480;
 export const MIN_DOCK_VIEWPORT_WIDTH = READER_MIN_WIDTH + MIN_WORKSPACE_WIDTH;
 /** One rule for whether a window fits beside its list or overlays it instead. */
 export const canFitDock = (room: number) => room >= MIN_DOCK_VIEWPORT_WIDTH;
-/** How far in from the screen's edge at `side` the strip a phone keeps there reaches (surfaces.css `--screen-*`), in pixels. */
-export const screenEdge = (side: "top" | "right" | "foot" | "left") =>
-  parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--screen-${side}`)) || 0;
 export function fitReaderWidth(width: number | null, room: number) {
   const wanted = width ?? Math.min(room * 0.38, 720);
   return Math.round(Math.max(READER_MIN_WIDTH, Math.min(wanted, room - MIN_WORKSPACE_WIDTH)));

@@ -7,7 +7,7 @@ import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
 import { shownInReader, useViewStore } from "@/state/view-store";
-import { isEarlier, useSections, type ListLayout } from "./section-fold";
+import { isEarlier, sectionDays, useSections, type ListLayout } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
@@ -29,7 +29,7 @@ import type { HomeSection } from "@alpacawork/contract";
 export type HomeRow = WorkspaceInfo["home"][number];
 export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 
-export const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
+const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
 
 type TaskSection = Exclude<HomeSection, "error">;
 const displaySection = (section: HomeSection): TaskSection => section === "error" ? "review" : section;
@@ -97,7 +97,8 @@ export function useListedTasks(layout: ListLayout) {
     const { error, ...sections } = listed;
     return { ...sections, review: latestFirst([error, sections.review], waitingAt) };
   }, [home.rows, index.byId, finishedPageIds, finishedRows, finishedDated]);
-  return { bySection, finished, finishedRead, home, index, closedCounts, today, openSections, toggleSection };
+  const reviewDays = useMemo(() => sectionDays(bySection.review, waitingAt, today), [bySection.review, today]);
+  return { bySection, reviewDays, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
 }
 
 export function PageTail({ page, read, root, style }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null>; style?: CSSProperties }) {
@@ -145,9 +146,9 @@ export function sectionTops(rows: readonly Listed[], index: TaskIndex) {
 }
 
 /** A node's task as its row in the home list is drawn: with the section the row is listed in. */
-export const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
+const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
 
-export function progressOf({ task, row }: Listed, index: TaskIndex) {
+function progressOf({ task, row }: Listed, index: TaskIndex) {
   // A home row's summary is the server's: its children finished of all. A row without a home summary uses the index's child
   // counts.
   const summary = row?.summary ?? null;

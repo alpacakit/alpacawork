@@ -326,9 +326,8 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     {draft.unavailable && <FieldError className="mt-0 mb-1 text-xs">{t('input.storageUnavailable')}</FieldError>}
     <form className="flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void send(); }}>
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read
-          in (reading-column.ts), so a line written and a line read are one measure. Its own ground round the column moves the
-          coordinator (data-frame-ground-self: the frame itself, not what is in it). */}
-      <div data-composer-frame data-frame-ground-self={!own && !narrow || undefined} data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
+          in (reading-column.ts), so a line written and a line read are one measure. */}
+      <div data-composer-frame data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
         onPaste={files.onPaste}>
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
@@ -342,7 +341,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {voice.state === 'recording' && <span data-voice-elapsed className="ml-1 cap-box text-xs text-muted tabular-nums">{Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, '0')}</span>}
           <span className="min-w-0 flex-1">{voice.state === 'recording' && <span data-voice-waveform className="mx-1 flex h-5 items-center gap-0.5 overflow-hidden" aria-hidden="true">{[4, 9, 16, 8, 12, 20, 10, 6].map((height, at) => <i key={at} style={{ height }} className="w-0.5 flex-none bg-muted motion-safe:animate-pulse" />)}</span>}</span>
           <Button type="button" className={action} aria-label={t('reader:voiceInput.stop')} onClick={voice.stop} disabled={voice.state === 'finalizing'}><Icon name="check" className="size-4" /></Button>
-        </div> : <div className={row} data-frame-ground={!own && !narrow || undefined}>
+        </div> : <div className={row} data-composer-tools={!own && !narrow || undefined}>
           {files.frame.attach}
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => typeTrigger(editor.current, '#')}><span className="cap-box">#</span></button>
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => typeTrigger(editor.current, '/')}><span className="cap-box">/</span></button>
@@ -351,7 +350,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
             {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}
           {/* The row's ground: on a computer it moves the coordinator (frame-hand.tsx). */}
-          <span className={cn("min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none", !own && !narrow && "cursor-grab touch-none [[data-coordinator-held]_&]:cursor-grabbing")} />
+          <span className={cn("min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none", !own && !narrow && "cursor-grab touch-none")} />
           {/* What the send goes to (the coordinator's AI and usage) stands beside it, whatever its width: it takes the room it
               needs before the ground does (grow-9), and keeps at least a finger's width beside the send (basis-22): narrower
               than that, the two go to the next line together. */}

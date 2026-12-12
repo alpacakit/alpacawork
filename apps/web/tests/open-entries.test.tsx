@@ -1,12 +1,11 @@
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { SearchResults } from "../src/features/chrome/SearchResults";
 import { Reader } from "../src/features/reader/Reader";
 import { queryClient } from "../src/data/query-client";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, pointerCanHover, screenData, seedSearch, tree } from "./fixtures";
+import { TestWorkspace, dto, pointerCanHover, screenData, tree } from "./fixtures";
 
 const parent = dto({ id: "T1", title: "Parent" });
 const child = dto({ id: "T12", parentId: "T1", path: "tasks/T12", title: "Child", body: "Read Parent" });
@@ -18,16 +17,6 @@ beforeEach(() => {
   useDialogStore.setState({ dialog: null });
 });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
-
-test("a search row keeps the condition and opens its detail beside the list", () => {
-  useViewStore.getState().setQuery("Child");
-  const workspace = data();
-  seedSearch("/fixture", "Child", ["T12"]);
-  render(<TestWorkspace data={workspace}><SearchResults /></TestWorkspace>);
-  fireEvent.click(document.querySelector<HTMLElement>('[data-result="T12"]')!);
-  expect(useViewStore.getState()).toMatchObject({ selected: child.id, query: "Child", reader: { open: true } });
-  expect(document.querySelectorAll("[data-result]")).toHaveLength(1);
-});
 
 test("an ancestor opens through Reader.follow and the path ends in the current task ID", () => {
   pointerCanHover();

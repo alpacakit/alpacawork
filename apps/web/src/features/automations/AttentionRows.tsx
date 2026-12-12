@@ -61,7 +61,7 @@ export function AutomationAttentionRows({ width, edge }: { width: CSSProperties;
   const summary = parts.flatMap((part, at) => at > 0 ? [<span key={`j-${at}`} className="text-muted">{t("join")}</span>, part] : [part]);
   const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
     data-home-automations-open aria-describedby={describedBy} onClick={() => openAutomationsList()}
-    className={cn(layout, "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring")}>
+    className={cn(layout, ROW_COVER)}>
     {content}
   </button>;
 

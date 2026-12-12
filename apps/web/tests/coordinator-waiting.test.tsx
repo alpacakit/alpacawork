@@ -23,12 +23,11 @@ const conversation = (turns: CoordinatorTurn[] = [], busy = false) => ({ id: 'wa
 function Surface() {
   const turns = useConversation(state => state.conversation?.turns ?? []);
   const expanded = useConversation(state => state.expanded);
-  const area = useRef<HTMLDivElement>(null), bodyArea = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   return <TestWorkspace><ShownConversationProvider>
     <LastWordsPill style={{}} />
-    <div ref={bodyArea}><div data-card-scroll><CoordinatorThread turns={turns} retry={() => {}} /></div></div>
-    {expanded && <ThreadQueue area={bodyArea} />}
-    <div ref={area}>{!expanded && <ThreadQueue area={area} folded />}</div>
+    <div data-card-scroll><CoordinatorThread turns={turns} retry={() => {}} /></div>
+    <div ref={area}>{!expanded && <ThreadQueue area={area} />}</div>
   </ShownConversationProvider></TestWorkspace>;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
