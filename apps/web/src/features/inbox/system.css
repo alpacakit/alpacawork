@@ -492,6 +492,19 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 :is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
+/* Task row number and title: shared between the left list and phone details rows. */
+:is([data-inbox], [data-phone-details]) [data-inbox-row-id] {
+  min-inline-size: var(--inbox-id-min);
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+:is([data-inbox], [data-phone-details]) [data-inbox-row-title] {
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+  font-weight: var(--inbox-fw-regular);
+}
 
 /* Role: section (a group of the right column). No card: a hairline starts every section but the first. */
 [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {

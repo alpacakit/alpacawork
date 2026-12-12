@@ -420,20 +420,8 @@
 [data-inbox] [data-inbox-row-body] {
   padding-inline-end: var(--inbox-row-inset);
 }
-[data-inbox] [data-inbox-row-id] {
-  min-inline-size: var(--inbox-id-min);
-  color: var(--inbox-ink-3);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
 [data-inbox] [data-picked] [data-inbox-row-id] {
   color: var(--inbox-ink-2);
-}
-[data-inbox] [data-inbox-row-title] {
-  color: var(--inbox-ink);
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
-  font-weight: var(--inbox-fw-regular);
 }
 [data-inbox] [data-picked] [data-inbox-row-title] {
   font-weight: var(--inbox-fw-strong);

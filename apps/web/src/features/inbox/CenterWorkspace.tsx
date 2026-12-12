@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { ReaderBack } from "@/features/reader/ReaderHeader";
 import { useSideTaskData } from "./side-shared";
-import { OpenItemTabs, OpenTaskTabBody } from "./TaskTabs";
+import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
 import { InboxReader } from "./InboxReader";
 import {
   showInboxHistory,
@@ -98,6 +97,7 @@ function OpenTaskChrome({
   const recordTab = useInboxStore((state) => state.recordTab);
   const historySeen = useInboxStore((state) => state.historySeen[task.id]);
   const markHistorySeen = useInboxStore((state) => state.markHistorySeen);
+  const tabbarRef = useRef<HTMLDivElement>(null);
 
   const isHistory = !activeTab;
 
@@ -128,13 +128,9 @@ function OpenTaskChrome({
     historySeen !== undefined &&
     historySeen !== latestHistorySig;
 
-  // Esc returns from a File/Checklist/Page tab back to History (before closing the reader).
-  useEscapeLayer(!isHistory, ESCAPE_LAYER.coordinator - 5, (event) => {
-    const inComposer = event.target instanceof Element && !!event.target.closest("[data-one-input-area]");
-    if (inComposer) return false;
-    showInboxHistory();
-    return true;
-  });
+  // Esc returns from any File/Checklist/Page tab back to History, and tab close/Esc share one focus path.
+  useInboxTabEscape(!isHistory);
+  useInboxTabFocus(tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab));
 
   const openQuestion = detail?.questions.find((q) => q.state === "open");
   const questionText = task.question || openQuestion?.title || "";
@@ -143,6 +139,7 @@ function OpenTaskChrome({
     <>
       {/* Pinned History and up to three item tabs. */}
       <div
+        ref={tabbarRef}
         role="tablist"
         aria-label={t("inbox.tabs.label")}
         data-inbox-tabbar

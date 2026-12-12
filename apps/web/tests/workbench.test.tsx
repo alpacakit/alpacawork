@@ -4,6 +4,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
+import { useConversation } from "../src/features/coordinator/coordinator";
 import { navigate } from "../src/lib/history";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
@@ -15,6 +16,7 @@ beforeEach(() => {
   queryClient.clear();
   useConnection.setState({ offline: false });
   useDialogStore.setState({ dialog: null });
+  useConversation.setState(useConversation.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
 });
@@ -129,4 +131,51 @@ test("Escape inside search leaves the current task open", () => {
   expect(container.querySelector("[data-search-input]")).toBeNull();
   expect(useViewStore.getState().selected).toBe("T1");
   expect(reader()).toBeTruthy();
+});
+
+test("phone Escape yields to an open coordinator over a file and returns Context/Stats to History without closing the sheet", async () => {
+  const narrow = narrowScreen(true);
+  try {
+    useViewStore.getState().openReader("T1");
+    mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+      files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+      home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+    // Open a file tab on phone, then open the coordinator sheet over it.
+    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    act(() => { useConversation.setState({ open: true, expanded: true }); });
+    // First Escape folds the coordinator sheet while keeping the file tab open underneath.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(useConversation.getState().expanded).toBe(false);
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    // Second Escape closes the folded coordinator bar, still keeping the file tab open.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(useConversation.getState().open).toBe(false);
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    // Third Escape returns from the file tab to History without closing the phone sheet.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
+    // Context and Stats tabs also return to History on Escape instead of closing the phone sheet.
+    for (const pane of ["about", "stats"] as const) {
+      act(() => useViewStore.getState().setReaderPane(pane));
+      expect(useViewStore.getState().reader).toMatchObject({ open: true, pane });
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
+    }
+  } finally { narrow.restore(); }
+});
+
+test("closing a desktop item tab via × restores focus to the active tab", async () => {
+  useViewStore.getState().openReader("T1");
+  mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+    files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+  act(() => useViewStore.getState().setView("T1/notes.md", "task"));
+  const closeTab = await screen.findByRole("button", { name: "Close notes.md" });
+  closeTab.focus();
+  fireEvent.click(closeTab);
+  expect(new URLSearchParams(location.search).get("view")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" })));
 });

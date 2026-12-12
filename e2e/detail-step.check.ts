@@ -226,6 +226,8 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
 
     await openAbout(reader(page));
     await page.keyboard.press('Escape');
+    await expectHistory(page, 'T111');
+    await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
     await page.goForward();
     await expectHistory(page, 'T111');
@@ -238,6 +240,8 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await expectHistory(page, 'T111');
     await page.goForward();
     await expectContext(page, 'T111');
+    await page.keyboard.press('Escape');
+    await expectHistory(page, 'T111');
     await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
     await page.getByRole('searchbox').fill('Expense classification');

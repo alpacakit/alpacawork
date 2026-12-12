@@ -1,12 +1,14 @@
-import { useMemo, useRef } from "react";
-import { useNarrow } from "@/state/view-store";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
-import { activateInboxTab, closeInboxTab, openInboxCheck, type InboxTab } from "./state";
+import { activateInboxTab, closeInboxTab, openInboxCheck, showInboxHistory, type InboxTab } from "./state";
 import { IconTip } from "./ui/tooltip";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
@@ -24,12 +26,77 @@ import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;
 
-export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab, onAfterClose }: Pick<OpenTaskData, "deliverables"> & {
+/** Count of item tabs rendered in the bar, including a URL-active tab not yet recorded in the store. */
+export function countOpenTabs(tabs: readonly InboxTab[], activeTab: InboxTab | null): number {
+  return activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length;
+}
+
+/** Return from any non-History tab back to History on Escape, below the coordinator sheet and ignoring the composer. */
+export function useInboxTabEscape(active: boolean, onReturn: () => void = showInboxHistory) {
+  useEscapeLayer(active, ESCAPE_LAYER.coordinator - 5, (event) => {
+    if (event.target instanceof Element && event.target.closest("[data-one-input-area]")) return false;
+    onReturn();
+    return true;
+  });
+}
+
+/** Restore focus along one shared path when an item tab closes via × or when Escape/Back returns to History. */
+export function useInboxTabFocus(
+  tabbarRef: RefObject<HTMLElement | null>,
+  taskId: string,
+  activeKey: string | null,
+  tabCount: number,
+) {
+  const prevRef = useRef({ taskId, activeKey, tabCount });
+  const openerRef = useRef<Element[]>([]);
+
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = { taskId, activeKey, tabCount };
+
+    if (prev.taskId !== taskId) {
+      openerRef.current = [];
+      return;
+    }
+
+    const tabBarTargets = () => {
+      const { selected, reader } = useViewStore.getState();
+      if (!reader.open || selected !== taskId) return [];
+      const bar = tabbarRef.current;
+      if (!bar) return [];
+      const active = bar.querySelector<HTMLElement>(
+        '[data-inbox-tab][data-active] [role="tab"], button[data-inbox-tab][data-active]',
+      );
+      const historyBtn = bar.querySelector<HTMLElement>('button[data-inbox-tab="history"]');
+      return [active, historyBtn].filter((el): el is HTMLElement => !!el);
+    };
+
+    const closedTab = tabCount < prev.tabCount;
+    const returnedToHistory = prev.activeKey !== null && activeKey === null;
+
+    if (activeKey !== null && activeKey !== prev.activeKey && !closedTab) {
+      openerRef.current = openerChain(document.activeElement);
+    }
+
+    if (closedTab) {
+      if (activeKey === null) openerRef.current = [];
+      giveFocusBackLater(tabBarTargets);
+    } else if (returnedToHistory) {
+      const opener = openerRef.current;
+      openerRef.current = [];
+      giveFocusBackLater(() => {
+        const targets = tabBarTargets();
+        return targets.length ? [...opener, ...targets] : [];
+      });
+    }
+  }, [tabbarRef, taskId, activeKey, tabCount]);
+}
+
+export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }: Pick<OpenTaskData, "deliverables"> & {
   task: OpenTask;
   tabs: InboxTab[];
   checklist: TaskChecklistView | undefined;
   activeTab: InboxTab | null;
-  onAfterClose?: () => void;
 }) {
   const { t } = useTranslation("ui");
   // Fast map of check items by ID for tab titles & status icons.
@@ -85,7 +152,7 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab, o
           tip={shown.kind === "file" ? shown.path : name}
           active={isActive}
           onPick={() => activateInboxTab(task.id, shown)}
-          onClose={() => { closeInboxTab(task.id, shown.id, activeTab?.id ?? null); onAfterClose?.(); }}
+          onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
         />
       );
     })}

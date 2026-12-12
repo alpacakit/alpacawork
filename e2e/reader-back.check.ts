@@ -76,8 +76,12 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       await expect.poll(() => scroll(page)).toBe(before);
       expect(await inView(link)).toBe(true);
       // On desktop, Context offers header Back to History; on a phone sheet, the tab row returns to History while header Back is reserved for cross-task steps.
-      if (phone) await expect(page.locator('[data-reader-entry="task"]:visible')).toHaveCount(1);
-      else await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
+      if (phone) {
+        await expect(page.locator("[data-reader-back]:visible")).toHaveCount(0);
+        await expect(page.locator('[data-inbox-tab="page"][data-active]:visible')).toHaveCount(1);
+      } else {
+        await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
+      }
 
       const reference = content(page).locator('[data-task-reference="T114"]').first();
       const atReference = await readTo(page, reference);

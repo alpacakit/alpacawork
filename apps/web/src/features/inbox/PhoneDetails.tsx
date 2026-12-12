@@ -1,22 +1,19 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useScrollMore } from "@/lib/scroll-more";
-import { closeView } from "@/state/history-step";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
-import { ItemTab, OpenItemTabs, OpenTaskTabBody } from "./TaskTabs";
+import { countOpenTabs, ItemTab, OpenItemTabs, OpenTaskTabBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
 import { stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
-import { tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
+import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
 
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
@@ -37,7 +34,7 @@ export function usePhoneReaderInline(): ReaderInline {
     setDetailsFor(show ? taskId : null);
     const { reader, view } = useViewStore.getState();
     if (reader.pane !== "task" || tabFromView(taskId, reader.pane, view)) {
-      useViewStore.getState().setReaderPane("task");
+      showInboxHistory();
     }
   }, []);
   return useMemo(() => ({
@@ -67,18 +64,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   const [sourceByKey, setSourceByKey] = useState<Record<string, boolean>>({});
   const [itemStrip, setItemStrip] = useState<HTMLDivElement | null>(null);
   const tabbarRef = useRef<HTMLDivElement>(null);
-  const historyTabRef = useRef<HTMLButtonElement>(null);
-  const detailsTabRef = useRef<HTMLButtonElement>(null);
   const more = useScrollMore(itemStrip);
-  const activeTabTargets = useCallback(() => {
-    const active = tabbarRef.current?.querySelector<HTMLElement>(
-      '[data-inbox-tab][data-active] [role="tab"], button[data-inbox-tab][data-active]',
-    );
-    return [active, detailsTabRef.current, historyTabRef.current].filter((el): el is HTMLElement => !!el);
-  }, []);
-  const restoreTabFocus = useCallback(() => {
-    giveFocusBackLater(activeTabTargets);
-  }, [activeTabTargets]);
   // Keep expanded lists in place when the user returns from a tab within the same task.
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
@@ -91,11 +77,15 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
 
   const files = widgets.find(card => card.key === "artifacts");
   const history = !open && !activeTab && pane === "task";
-  const openItemCount = (activeTab && !tabs.some(tab => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length) + (pane === "files" ? 1 : 0);
+  const openItemCount = countOpenTabs(tabs, activeTab) + (pane === "files" ? 1 : 0);
   const hasItemTabs = openItemCount > 0;
+  const activeTabKey = open ? "details" : pane === "files" ? "files" : activeTab?.id ?? null;
+
+  useInboxTabEscape(!history, () => onChange(false));
+  useInboxTabFocus(tabbarRef, task.id, activeTabKey, openItemCount);
 
   // Keep History and Task details anchored on the left; scroll only the opened-item strip so the active tab is never clipped.
-  const activeKey = `${task.id}:${open ? "details" : pane === "files" ? "files" : activeTab ? activeTab.id : "history"}`;
+  const activeKey = `${task.id}:${activeTabKey ?? "history"}`;
   useLayoutEffect(() => {
     if (!itemStrip) return;
     if (history || open) {
@@ -183,11 +173,11 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   return <div data-phone-details data-phone-reading={history ? undefined : pane === "task" ? "inline" : "page"}>
     <div data-phone-nav>
       <div ref={tabbarRef} data-reader-entries data-phone-tabbar>
-        <button ref={historyTabRef} type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={TAB} aria-current={history ? "page" : undefined}
+        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={TAB} aria-current={history ? "page" : undefined}
           onClick={() => onChange(false)}>
           <EntryFace icon="history" label={t("inbox.history")} />
         </button>
-        <button ref={detailsTabRef} type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={TAB} aria-current={open ? "page" : undefined}
+        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={TAB} aria-current={open ? "page" : undefined}
           onClick={() => { if (!open) onChange(true); }}>
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>
@@ -196,10 +186,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
             <span data-phone-tab-sep aria-hidden="true" />
             <div ref={setItemStrip} data-phone-item-strip data-more={more} className="scroll-more-x">
               <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
-                <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} onAfterClose={restoreTabFocus} />
+                <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
                 {pane === "files" && (
                   <ItemTab kind="files" icon="folder" name={filesName} active
-                    onClose={() => { useViewStore.getState().setReaderPane("task"); restoreTabFocus(); }} />
+                    onClose={() => showInboxHistory()} />
                 )}
               </div>
             </div>
@@ -224,7 +214,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       </div>
     </div>
     {activeTab && activeTab.kind !== "page" && (
-      <PhoneItemSurface key={task.id} taskId={task.id} fallback={activeTabTargets}>
+      <div data-phone-item>
         <OpenTaskTabBody {...data} activeTab={activeTab}
           sourceByPath={Object.fromEntries(
             Object.entries(sourceByKey)
@@ -232,7 +222,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
               .map(([key, value]) => [key.slice(task.id.length + 1), value]),
           )}
           onShowSource={(path, next) => setSourceByKey(prev => ({ ...prev, [`${task.id}:${path}`]: next }))} />
-      </PhoneItemSurface>
+      </div>
     )}
     {visited && <TurnWordsScope>
       <div data-widget-right hidden={!open} aria-busy={loading}>
@@ -253,26 +243,4 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       </div>
     </TurnWordsScope>}
   </div>;
-}
-
-/** Inline item view (checklist or file) inside the phone sheet: owns Escape dismissal and focus return on Back/close. */
-function PhoneItemSurface({ taskId, fallback, children }: {
-  taskId: string;
-  fallback: () => readonly Element[];
-  children: ReactNode;
-}) {
-  const surfaceRef = useRef<HTMLDivElement>(null);
-  const [opener] = useState(() => openerChain(document.activeElement));
-  useLayoutEffect(() => {
-    rememberOpener(surfaceRef.current, opener);
-    return () => {
-      giveFocusBackLater(() => (useViewStore.getState().selected === taskId ? [...opener, ...fallback()] : []));
-    };
-  }, [taskId, opener, fallback]);
-  useEscapeLayer(true, ESCAPE_LAYER.dialog - 1, (event) => {
-    if (event.target instanceof Element && event.target.closest("[data-one-input-area]")) return false;
-    closeView();
-    return true;
-  });
-  return <div ref={surfaceRef} data-phone-item>{children}</div>;
 }

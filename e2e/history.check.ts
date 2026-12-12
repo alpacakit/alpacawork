@@ -444,11 +444,24 @@ checklistPlaceTest("a result chosen in a phone's checklist tab survives reload, 
   await checkSection.getByRole('button', { name: /The long comment keeps its place/ }).click();
   await expect(body).toBeVisible();
   // The latest result is open; the older one is a row to pick lower down.
+  const area = reader.locator('[data-reader-content]');
   const results = body.locator('[data-check-row=result]');
   await expect(results).toHaveCount(2);
   const older = results.nth(1).locator('button[data-check-result-head]');
+  await settleMotion(page, area);
+  await older.evaluate((element: HTMLElement) => {
+    const scroller = element.closest<HTMLElement>('[data-reader-content]')!;
+    const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = top - scroller.clientHeight / 2;
+  });
+  await settleMotion(page, area);
+  const before = (await older.boundingBox())!;
   await older.click();
   await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await settleMotion(page, area);
+  // Its body uncollapses above it: the chosen row stays where it was pressed, and its comment is read there.
+  expect(Math.abs((await older.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
+  await expect(results.nth(1).locator('[data-check-result-body]')).toBeInViewport();
   await expect(results.nth(1).locator('[data-check-result-body]')).toContainText('End of the first comment.');
   expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111/C13');
 
@@ -557,9 +570,13 @@ checklistPlaceTest('the phone checklist wraps long text and Back from a catalog 
   await expect(historyTab).toBeFocused();
   await page.goForward();
   await expect(body).toBeVisible();
+  // First Escape returns from the opened item to History (same rule as desktop); second Escape closes the phone sheet.
   await page.keyboard.press('Escape');
   await expect(body).toHaveCount(0);
-  await page.goBack();
+  await expect(reader).toBeVisible();
+  await expect(historyTab).toBeFocused();
+  expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+  await page.keyboard.press('Escape');
   await expect(sourceTask).toBeVisible();
   await expect(reader).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('task')).toBe(false);
