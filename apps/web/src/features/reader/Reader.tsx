@@ -21,7 +21,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerShows, readerStartsWithHeading, useNarrow, useViewStore } from "@/state/view-store";
+import { readerOpenedByPress, readerShows, readerStartsWithHeading, useViewStore } from "@/state/view-store";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
@@ -148,10 +148,9 @@ function TaskReader({ mode, chrome }: {
   // The reader card comes in when opened; its header shares the list bar's reading direction.
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
-  const narrow = useNarrow();
-  const checklistBar = chrome === "full" || (chrome === "history" && narrow);
+  const sheet = mode === "sheet";
   const placing = useRef<string | null>(null);
-  const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
+  const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && sheet,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
   const { retry: retryReading, noteScroll } = useReaderRestoration(content, open, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
@@ -174,7 +173,6 @@ function TaskReader({ mode, chrome }: {
     </ReadRetryContext>}{family}{sitting}</>;
 
   const walking = reader.turnSequence || isTurnSequenceNavigation();
-  const sheet = mode === "sheet";
   // A task named here is the reader's next step, on a phone too: `follow`.
   // Whether a finger may carry this card sideways (ReaderSwipe): its content then leaves the browser only up and down and
   // pinching. Declared here, on the content that lasts from card to card, so moving on to the next card, or an update
@@ -237,7 +235,7 @@ function TaskReader({ mode, chrome }: {
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={checklistBar} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={tabs} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>

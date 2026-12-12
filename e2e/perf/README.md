@@ -5,10 +5,9 @@ They are not part of `pnpm test:all` (timing values fluctuate).
 
 ## Opening and closing the detail panel and switching from the list
 
-`reader-motion.ts` measures, on the same fixture, the Reader's docked / overlay / touch sheet, opening and closing reports, opening, closing and switching the family panel,
+`reader-motion.ts` measures, on the same fixture, the Reader's desktop column and phone sheet, opening and closing reports, opening, closing and switching the family panel,
 report arrival, and the phone's reader heading and date headings. The report heading is placed on screen and asserted to be inside the viewport.
-`--extra` switches through parent, child and body links. In the normal series, overlay-open/close switches between full screen ↔ side window.
-Showing/dismissing a closed overlay is measured separately with `--overlay --widths 1440` (likewise CPU 1×/4×, 3 times each).
+`--extra` switches through parent, child and body links.
 `reader-switch.ts` switches from the list's actual row buttons, once and 8 times at 200ms intervals. It separates the cold, warm and
 500ms-delayed view/history conditions, and records the time until the heading/body appear in the DOM, the maximum number of copies and those remaining after the end,
 and view/history completion/abort. Presses use the DOM click(). At CPU 4×, when processing backs up the actual press intervals lag too, so
