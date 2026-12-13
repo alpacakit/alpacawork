@@ -1,0 +1,408 @@
+# context の操作
+
+`trigger` と `run` は、2つめの引数 `context` で操作をします。タスクを読む・作る、AI に聞く、送信先へ送る、などです。どの操作も `await` で結果を待ちます。
+
+## 操作の一覧
+
+| 操作 | すること | `trigger` | `run` |
+| --- | --- | --- | --- |
+| [`tasks.get`](#tasksget) | タスクと最近の記録を読む | 使える | 使える |
+| [`tasks.list`](#taskslist) | 条件に合うタスクを探す | 使える | 使える |
+| [`ai.ask`](#aiask) | AI に1回聞く | 使える | 使える |
+| [`destinations.get`](#destinationsget) | 送信先から読む | 使える | 使える |
+| [`tasks.create`](#taskscreate) | タスクを作り、AI に頼む | 使えない | 使える |
+| [`tasks.comment`](#taskscomment) | タスクにコメントを書く | 使えない | 使える |
+| [`destinations.send`](#destinationssend) | 送信先へ JSON を送る | 使えない | 使える |
+| [`automation.disable`](#automationdisable) | この自動化を無効にする | 使えない | 使える |
+
+## 操作のほかの項目
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `preview` | `boolean` | プレビューの中なら `true` |
+| `triggerData` | `Json` | `trigger` が返した `data`。`run` だけ |
+| `abortSignal` | `AbortSignal` | 止められたか時間切れのときに中止を知らせる |
+| `z` | `typeof z` | `ai.ask` の答えの形を書くための Zod |
+
+`Json` は、文字列・数値・真偽値・`null`・配列・オブジェクトです。
+
+## 操作のエラー
+
+操作が失敗すると、`AlpacaworkError` が投げられます。`code` で種類を、`operation` で失敗した操作を見分けます。
+
+| `code` | 意味 | 捕まえなかったとき |
+| --- | --- | --- |
+| `limit` | 上限に達した | `trigger` はスキップ、`run` は止まる |
+| `forbidden` | 許されていない相手や操作 | 失敗になる |
+| `invalid` | 入力が正しくない | 失敗になる |
+| `temporary` | 一時的に使えない | 失敗になる |
+| `unknown_result` | 送信後に応答が途切れ、届いたか不明 | 失敗になる |
+
+`limit` で止まった回は、失敗に数えません。3回続けて失敗すると、自動化は無効になります。
+
+`AlpacaworkError` は型だけなので `import type` で取り込み、`code` で見分けます。
+
+```ts
+import type { AlpacaworkError } from 'alpacawork';
+
+try {
+  await context.destinations.send({ to: 'slack', body: { text: 'Done' } });
+} catch (error) {
+  if ((error as AlpacaworkError).code !== 'temporary') throw error;
+  return { summary: 'Slack was unavailable. Will try next time.' };
+}
+```
+
+## tasks.get
+
+タスクの詳細と最近の記録を読みます。`trigger` でも `run` でも使えます。
+
+### 呼び出しの例
+
+```ts
+const task = await context.tasks.get({ taskId: event.task.id });
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `taskId` | `string` | 省略できない | 読むタスクの ID（例 `T12`） |
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `id` | `string` | タスクの ID。プレビューで作った物は `preview-1` 等 |
+| `title` | `string` | タスクの題 |
+| `state` | `TaskState` | 今のタスクの状態 |
+| `userRequested` | `boolean` | あなたが直接頼んだタスクか |
+| `origin` | `AutomationOrigin \| null` | 作った自動化。人が作ったタスクは `null` |
+| `records` | `TaskRecord[]` | 最近の記録（新しい順に50件まで） |
+| `skills` | `TaskSkills \| null` | 使ったスキル。未集計なら `null` |
+| `preview` | `boolean` | プレビューで作った仮のタスクなら `true` |
+
+`TaskState` と `origin` の中身は [event.task の中身](automation-triggers.md#eventtask-の中身) にあります。
+
+`records` の各要素（`TaskRecord`）の中身です。
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `at` | `string` | 記録された時刻（ISO 8601、UTC） |
+| `by` | `'human' \| 'ai' \| 'automation'` | 記録を書いた相手 |
+| `kind` | `string` | 記録の種類 |
+| `title` | `string` | 記録の題。無ければ空文字 |
+| `description` | `string` | 記録の本文（16 KiB まで） |
+| `truncated` | `boolean` | `description` を 16 KiB で切ったか |
+
+`kind` の値です。
+
+| 値 | 意味 |
+| --- | --- |
+| `report` | 作業の報告 |
+| `question` | 人への質問 |
+| `answer` | 質問への回答 |
+| `send_back` | 成果の差し戻し |
+| `accept` | 成果の受け入れ |
+| `instruction` | 指示 |
+| `comment` | コメント |
+
+`skills`（`TaskSkills`）の中身です。
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `names` | `string[]` | 使ったスキル名の一覧（重複なし） |
+| `complete` | `boolean` | すべての実行の集計が終わっているか |
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `forbidden` | タスクが無い、または範囲外のプロジェクト |
+| `invalid` | 入力の形が正しくない |
+
+## tasks.list
+
+アーカイブしていないタスクから、条件に合う物を新しい順に探します。`trigger` でも `run` でも使えます。
+
+### 呼び出しの例
+
+```ts
+const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `createdByThis` | `boolean` | `false` | この自動化が作ったタスクだけにするか |
+| `title` | `string` | 絞らない | 完全一致で探すタスクの題 |
+| `state` | `TaskState` か配列 | すべての状態 | 絞り込むタスクの状態 |
+| `since` | `string` | 絞らない | この時刻より後に作られたタスク（UTC） |
+| `createdToday` | `boolean` | `false` | 今日作られたタスクだけにするか |
+| `limit` | `number` | `20` | 返す件数の上限（1〜100） |
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `tasks` | `TaskListItem[]` | 条件に合うタスクの一覧（新しい順） |
+
+`tasks` の各要素（`TaskListItem`）の中身です。
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `id` | `string` | タスクの ID（例 `T12`） |
+| `title` | `string` | タスクの題 |
+| `state` | `TaskState` | 今のタスクの状態 |
+| `origin` | `AutomationOrigin \| null` | 作った自動化。人が作ったタスクは `null` |
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `invalid` | `limit` の範囲外など、入力が正しくない |
+
+## ai.ask
+
+`config.uses.ai` に書いた Claude の AI に、ツール無しで1回だけ聞きます。`trigger` でも `run` でも使えます。
+
+プレビューでも本当に AI を呼びます。1回の応答の上限は30秒です。
+
+### 呼び出しの例
+
+```ts
+const answer = await context.ai.ask({
+  ai: 'investigator',
+  prompt: 'Is this failure caused by a network timeout?',
+  data: { description: event.description },
+  schema: context.z.object({ isTimeout: context.z.boolean() }),
+});
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `ai` | `string` | 省略できない | `uses.ai` に書いた Claude の AI の名前 |
+| `prompt` | `string` | 省略できない | AI への指示（4 KiB まで） |
+| `data` | `Json` | 渡さない | 指示ではなく参考として渡す JSON |
+| `schema` | `z.ZodType` | 文字列で受ける | 返答の形を決める `context.z` のスキーマ |
+
+- `uses.ai` の対象は、Claude かつ `model` と `effort` の指定が必要です。
+- `prompt` と `data` を合わせた JSON は 16 KiB までです。
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| 戻り値そのもの | `string` または `schema` の型 | `schema` 無しなら文字列、あれば検証済みの JSON |
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `forbidden` | `uses.ai` に無い名前を指した |
+| `invalid` | 16 KiB 超、`model`・`effort` 未指定、返答が形に合わない |
+| `limit` | `aiCallsPerDay` など1日の上限に達した |
+| `temporary` | AI が使えない、または30秒で時間切れ |
+
+## destinations.get
+
+`config.uses.destinations` に書いた送信先へ HTTP GET で読み込みます。`trigger` でも `run` でも使えます。
+
+### 呼び出しの例
+
+```ts
+const response = await context.destinations.get({
+  to: 'statusApi',
+  path: 'v1/health',
+});
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `to` | `string` | 省略できない | `uses.destinations` に書いた名前 |
+| `path` | `string` | 送信先の URL のまま | URL の後ろに足す相対パス |
+
+`path` は相対パスだけです。`..` と `#` は使えません。
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `status` | `number` | HTTP の状態コード |
+| `body` | `string \| null` | 応答の本文（64 KiB まで）。空か超過なら `null` |
+
+429 を除く 400 番台は、エラーにならず `status` で返ります。
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `invalid` | `path` が上の決まりに合わない |
+| `forbidden` | `uses.destinations` に無い名前を指した |
+| `temporary` | 未設定か、最大3回・60秒の再試行でも429や500番台・通信失敗 |
+
+## tasks.create
+
+タスクを1件作り、必要なら AI に仕事を頼みます。`run` でだけ使えます。
+
+使うには `config.limits.tasksPerRun` に 1 以上を書きます。
+
+### 呼び出しの例
+
+```ts
+const created = await context.tasks.create({
+  title: 'Investigate CI failure',
+  ai: 'investigator',
+  instruction: 'Find why the latest CI run failed.',
+  data: { ref: event.ref },
+});
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `title` | `string` | 省略できない | 新しいタスクの題 |
+| `instruction` | `string` | `request: false` だけ可 | AI への依頼の本文（160 KiB まで） |
+| `ai` | `string` | `request: false` だけ可 | `uses.ai` に書いた AI の名前 |
+| `request` | `boolean` | `true` | 作ってすぐ AI に頼むか |
+| `awaitReview` | `boolean` | `false` | 終わったら確認待ちにするか |
+| `urgent` | `boolean` | `false` | 急ぎの依頼にするか（テストでは無視） |
+| `data` | `Json` | 渡さない | タスクに添える参考の JSON（64 KiB まで） |
+
+`request: false` にすると、AI を置かずにタスクだけ作ります。
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `id` | `string` | 作ったタスクの ID。プレビューでは `preview-1` 等 |
+| `preview` | `boolean` | プレビューなら `true`、本当に作ったら `false` |
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `limit` | `tasksPerRun` の上限に達した |
+| `forbidden` | `uses.ai` に無い名前を指した |
+| `invalid` | プロジェクトが無い、または入力が上限や決まりに合わない |
+| `temporary` | 指定した AI が使えない |
+
+## tasks.comment
+
+きっかけのタスク、またはこの自動化が作ったタスクにコメントを書きます。`run` でだけ使えます。
+
+### 呼び出しの例
+
+```ts
+await context.tasks.comment({
+  taskId: event.task.id,
+  title: 'AI run failed',
+  description: `Run ${event.run.id} failed.`,
+});
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `taskId` | `string` | 省略できない | 書く相手のタスクの ID |
+| `title` | `string` | 省略できない | コメントの題 |
+| `description` | `string` | 省略できない | コメントの本文（16 KiB まで） |
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `at` | `string` | 記録した時刻（ISO 8601、UTC） |
+| `preview` | `boolean` | プレビューなら `true`、本当に書いたら `false` |
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `forbidden` | 対象のタスクが無い、または関係のないタスク |
+| `invalid` | 入力が上限や決まりに合わない |
+
+## destinations.send
+
+`config.uses.destinations` に書いた送信先へ、JSON を送ります。`run` でだけ使えます。
+
+送信先の URL と認証ヘッダーは、「概要」タブの「設定する」で登録します。プログラムには名前だけを書きます。
+
+### 呼び出しの例
+
+```ts
+const response = await context.destinations.send({
+  to: 'slack',
+  body: { text: `Completed ${event.task.id}` },
+});
+if (response.preview) return { summary: 'Prepared the Slack message.' };
+if (response.status >= 400) throw new Error(`Slack returned ${response.status}`);
+```
+
+### 入力
+
+| 項目 | 型 | 省略した時 | 中身 |
+| --- | --- | --- | --- |
+| `to` | `string` | 省略できない | `uses.destinations` に書いた名前 |
+| `path` | `string` | 送信先の URL のまま | URL の後ろに足す相対パス |
+| `method` | `'POST' \| 'PUT' \| 'PATCH'` | `'POST'` | HTTP のメソッド |
+| `body` | `Json` | 空の本文 | 送る JSON（64 KiB まで） |
+
+`path` は相対パスだけです。`..` と `#` は使えません。
+
+### 戻り値
+
+送った時と、プレビューの時で形が違います。`preview` で見分けます。
+
+| 項目 | 送った時 | プレビューの時 |
+| --- | --- | --- |
+| `preview` | `false` | `true` |
+| `status` | HTTP の状態コード | `null` |
+| `body` | 応答の本文か `null` | `null` |
+
+- 429 を除く 400 番台は、エラーにならず `status` で返ります。成功したかは `status` で確かめます。
+- `body` は、応答が空か 64 KiB を超えると `null` です。
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `invalid` | `path` が決まりに合わない、または `body` が 64 KiB 超 |
+| `forbidden` | `uses.destinations` に無い名前を指した |
+| `temporary` | 未設定か、最大3回・60秒の再試行でも429や500番台・通信失敗 |
+| `unknown_result` | 送信後に応答が途切れ、届いたか不明 |
+
+`unknown_result` のときは、相手側で届いたかを確かめてから送り直します。
+
+## automation.disable
+
+この自動化を無効にします。`run` でだけ使えます。
+
+### 呼び出しの例
+
+```ts
+await context.automation.disable();
+```
+
+### 入力
+
+入力はありません。引数なしで呼びます。
+
+### 戻り値
+
+| 項目 | 型 | 中身 |
+| --- | --- | --- |
+| `preview` | `boolean` | プレビューなら `true`、本当に無効にしたら `false` |
+
+### エラー
+
+| `code` | 起きるとき |
+| --- | --- |
+| `forbidden` | `run` 以外から呼んだ、または実行が止められた |
