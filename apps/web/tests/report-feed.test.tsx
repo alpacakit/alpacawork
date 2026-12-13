@@ -5,7 +5,7 @@ import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { firstReportMedia, reportDisplay, reportEvent, reportTone } from "../src/domain/report-events";
+import { firstReportMedia, reportEvent, reportTone } from "../src/domain/report-events";
 import { reasonedTurn } from "../src/domain/lead";
 import { ContextPage,ReportFeed } from "../src/features/reader/ReportFeed";
 import { TurnReason } from "../src/features/reader/TurnReason";
@@ -1097,18 +1097,6 @@ test("a title-only report is shown once and remains plain text", () => {
   expect(words.className).toContain("font-normal");
   expect(words.closest("button")?.getAttribute("aria-expanded")).toBe("false");
   expect(screen.getAllByText(report)).toHaveLength(1);
-});
-
-test("a Run keeps each decision and folds its earlier progress, without borrowing a nearby Run", () => {
-  const events = historyFixture([
-    { id: "A", kind: "comment", at: "2026-10-10T10:01:00Z", title: "Preparing", runId: "R1", author: { kind: "owner", profileKey: "codex" } },
-    { id: "B", kind: "question", at: "2026-10-10T10:02:00Z", title: "Choose", runId: "R1", author: { kind: "owner", profileKey: "codex" } },
-    { id: "C", kind: "comment", at: "2026-10-10T10:02:01Z", title: "Another Run", runId: "R2", author: { kind: "owner", profileKey: "codex" } },
-  ]);
-  const display = reportDisplay(events.map(event => reportEvent(event, () => null)));
-  expect(display.rows.map(row => row.key)).toEqual(["log:T1:C", "log:T1:B"]);
-  expect(display.targets.get("log:T1:A")).toBe("log:T1:B");
-  expect(display.targets.get("log:T1:C")).toBe("log:T1:C");
 });
 
 test("an open question stands pinned by History's open, whoever's turn it is; only the one the user's turn waits on takes its colour", () => {

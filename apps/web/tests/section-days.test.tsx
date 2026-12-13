@@ -5,7 +5,6 @@ import { queryClient } from "../src/data/query-client";
 import { foldsOpen,sectionDays } from "../src/features/tree/section-fold";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { useViewStore } from "../src/state/view-store";
-import { advanceNow } from "../src/state/clock";
 import { TestWorkspace,homeFixture,screenData,taskFixture,tree,userBall } from "./fixtures";
 
 beforeAll(() => startI18n());
@@ -30,7 +29,6 @@ test("rows stand in today, yesterday and before, the days before told apart up t
 
 test("today and yesterday always stand open and what came before starts folded, kept on this device; a task opened in the detail opens it", () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
-  advanceNow();
   useViewStore.setState(useViewStore.getInitialState());
   const at = { T1: on(30, 9), T2: on(29), T3: on(26), T4: on(2) };
   const data = screenData(tree({ tasks: Object.entries(at).map(([id, time]) => taskFixture({ id, state: "waiting", userRequested: true,
@@ -59,7 +57,6 @@ test("today and yesterday always stand open and what came before starts folded, 
 
 test("a day with nothing waiting, and nothing waiting at all, is said in one line", () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
-  advanceNow();
   useViewStore.setState(useViewStore.getInitialState());
   const old = taskFixture({ id: "T1", state: "waiting", userRequested: true, ball: userBall("review", "L1", new Date(on(2)).toISOString()) });
   const lines = () => [...document.querySelectorAll<HTMLElement>("[data-inbox-day-line]")].map((line) => line.textContent);

@@ -304,7 +304,8 @@ test('History projects authors, recipients, answer words and causal delivery lin
     { taskId: grand.id, id: 'Lgrand', kind: 'question', title: 'Grandchild choice', at: at(1) }]);
   assert.deepEqual(feed.events(child.id).find(event => event.id === 'Lparent')?.author,
     { kind: 'parent', taskId: parent.id, profileKey: 'fake' });
-  assert.ok(byId.get('turn1')?.wordsKey);
+  assert.equal(byId.get('turn1')?.title, 'Choose A');
+  assert.equal(byId.get('turn1')?.summary, 'Recorded');
 });
 
 test('History preserves complete fixed answer text from captured records', async t => {

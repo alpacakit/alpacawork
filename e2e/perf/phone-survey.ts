@@ -280,10 +280,11 @@ try {
       await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[role=dialog]')`);
       await tap(page.locator('[data-inbox-open-other]'));
       const done=page.locator('[data-section=done] button'); await done.scrollIntoViewIfNeeded();await settle();
-      await custom(`finished-expand-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='true' && !!document.querySelector('[data-time-shelved]')`);
+      const finishedRow = '[data-inbox-section=done] [data-row]';
+      await custom(`finished-expand-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='true' && !!document.querySelector('${finishedRow}')`);
       await page.screenshot({path:join(out,`expanded-${i}.png`)});
       await done.scrollIntoViewIfNeeded();await settle();
-      await custom(`finished-collapse-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='false' && !document.querySelector('[data-time-shelved]')`);
+      await custom(`finished-collapse-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='false' && !document.querySelector('${finishedRow}')`);
       await home();
       const area=page.locator('[data-inbox-list-scroll]');const b=await area.boundingBox(); if(!b)throw Error('No list');
       const dimensions=await area.evaluate(el=>({scroll:el.scrollHeight,client:el.clientHeight}));

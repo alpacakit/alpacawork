@@ -13,7 +13,7 @@ export type ReportEvent = {
   note?: HistoryEvent["note"];
   /** Record links projected by the backend, never guessed from wording or nearby times. */
   id: string; taskId: string; author?: HistoryEvent["author"]; recipient?: HistoryEvent["recipient"]; coordinator?: HistoryEvent["coordinator"];
-  answers?: string; message?: string; wordsKey?: string; askedTo?: HistoryEvent["askedTo"];
+  answers?: string; message?: string; askedTo?: HistoryEvent["askedTo"];
   answerText?: string; answerFiles?: HistoryEvent["answerFiles"]; picks?: HistoryEvent["picks"]; quote?: string; wroteIn?: string; consumedBy?: string[]; causes?: HistoryEvent["causes"];
   /** Membership in the server's userQuestions projection, including held questions. */
   userQuestion?: boolean;
@@ -49,10 +49,7 @@ export type ReportEvent = {
   set?: TaskState;
 };
 
-export { reportDisplay, reportChildren, reportContains, displayKind } from '@alpacawork/contract';
-export type { ReportTier } from '@alpacawork/contract';
-export type ReportNode = import('@alpacawork/contract').DisplayNode<ReportEvent>;
-export type ReportRow = import('@alpacawork/contract').DisplayRow<ReportEvent>;
+export { displayKind } from '@alpacawork/contract';
 
 export function firstReportMedia(text: string): string | null {
   for (const reference of reportMediaReferences(text)) {
@@ -111,7 +108,7 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
   const closed = released(event);
   return { key: eventKey(event), at: event.at, kind: event.kind, text: event.title.trim(), description: (event.kind === "answer" ? event.answerText ?? event.summary : event.summary) || null,
     id: event.id, taskId: event.taskId, author: event.author, recipient: event.recipient, coordinator: event.coordinator,
-    answers: event.answers, message: event.message, wordsKey: event.wordsKey, askedTo: event.askedTo, userQuestion: event.userQuestion,
+    answers: event.answers, message: event.message, askedTo: event.askedTo, userQuestion: event.userQuestion,
     answerText: event.answerText, quote: event.quote, wroteIn: event.runId, consumedBy: event.consumedBy, causes: event.causes,
     ...(event.note ? { note: event.note } : {}),
     ...(event.answerFiles ? { answerFiles: event.answerFiles } : {}),

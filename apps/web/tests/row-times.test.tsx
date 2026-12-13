@@ -4,7 +4,6 @@ import { i18n } from "@alpacawork/i18n";
 import { useConnection } from "../src/data/connection";
 import { OFFLINE_SHOWN_AFTER_MS } from "../src/data/reach";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
-import { advanceNow } from "../src/state/clock";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,dto,homeFixture,logEntry,narrowScreen,decideItem,questionFixture,run,taskFixture,tree,userBall } from "./fixtures";
 import { canonical,created,fixture,iso,minute,now,report,served,setupRows } from "./row-fixture";
@@ -57,6 +56,7 @@ test.each([false, true])("only a running Run's minutes use the working colour, o
 });
 
 test("a stopped turn says its elapsed time, and a running Run with no start time stays muted", () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
   const placement = { ...canonical.placements[0]!, taskId: "T2",
     runtime: { ...canonical.placements[0]!.runtime, displayState: "running" as const, since: null } };
   const data = served(tree({ tasks: [taskFixture({ id: "T1", state: "doing", ball:userBall("limit","Llimit",iso(now-3*minute),{count:1}) }), dto({ id: "T2", state: "doing" })],
@@ -73,7 +73,7 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   expect(running.classList.contains("text-working")).toBe(false);
   fireEvent.click(still);
   expect(document.querySelector("[data-time-tip]")?.textContent).toContain("3m");
-  act(() => { vi.setSystemTime(now + minute); advanceNow(); });
+  act(() => vi.advanceTimersByTime(minute));
   expect(still.textContent).toBe("4m");
   expect(document.querySelector("[data-time-tip]")?.textContent).toContain("4m");
 });
