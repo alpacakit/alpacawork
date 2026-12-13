@@ -1,12 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import {
   AUTOMATION_FOLDER_LIMITS, automationFolderFilePathSchema, automationFolderPath, automationOperations,
   type AutomationOperationInput,
 } from '@alpacawork/contract/automation-program';
 import { FileJournal, checkAutomationFolderSize, fileDigest } from '../control/file-journal.js';
-import { AlpacaworkError } from './bundle-ipc.js';
+import { AlpacaworkError, FolderSnapshotConflict } from './bundle-ipc.js';
 
 export const folderTools = ['list', 'get', 'put', 'edit'] as const;
 export type FolderTool = typeof folderTools[number];
@@ -30,16 +29,15 @@ const listDigest = (files: readonly FolderFile[]) => fileDigest(Buffer.from(JSON
 export function assertFolderSnapshot(db: DatabaseSync, root: string, automation: string, project: string | null, snapshot: FolderSnapshot | null) {
   if (!snapshot) return;
   const journal = new FileJournal(root);
-  const conflict = () => new Problem(PROBLEM_CODE.conflict, 'The automation folder changed; run the preview again');
-  if (project !== snapshot.project) throw conflict();
+  if (project !== snapshot.project) throw new FolderSnapshotConflict();
+  let matches: boolean;
   try {
-    if (snapshot.list !== null && listDigest(journal.listAutomationFolder(db, project, automation)) !== snapshot.list ||
-      snapshot.files.some(([path, digest]) => journal.readAutomationFile(db, project, automation, path).digest !== digest))
-      throw conflict();
-  } catch (error) {
-    if (error instanceof Problem && error.code === PROBLEM_CODE.conflict) throw error;
-    throw conflict();
+    matches = (snapshot.list === null || listDigest(journal.listAutomationFolder(db, project, automation)) === snapshot.list) &&
+      snapshot.files.every(([path, digest]) => journal.readAutomationFile(db, project, automation, path).digest === digest);
+  } catch (cause) {
+    throw new FolderSnapshotConflict({ cause });
   }
+  if (!matches) throw new FolderSnapshotConflict();
 }
 
 export class BundleFolder {
@@ -55,7 +53,7 @@ export class BundleFolder {
     this.location = project && automation ? { projectId: project.id, path: automationFolderPath(automation.id) } : null;
   }
 
-  trialConflict: Problem | null = null;
+  trialConflict: FolderSnapshotConflict | null = null;
 
   checkTrial(db: DatabaseSync): void {
     if (this.trialConflict) throw this.trialConflict;
@@ -63,7 +61,7 @@ export class BundleFolder {
     try {
       assertFolderSnapshot(db, this.journal.root, this.automation!.id, this.project?.id ?? null, this.trialSnapshot);
     } catch (error) {
-      if (error instanceof Problem && error.code === PROBLEM_CODE.conflict) this.trialConflict = error;
+      if (error instanceof FolderSnapshotConflict) this.trialConflict = error;
       throw error;
     }
   }

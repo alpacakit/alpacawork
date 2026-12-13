@@ -538,7 +538,9 @@ export async function trigger(_event, context) {
   try {
     const { digest } = await context.folder.get({ path: 'notes.md' });
     await context.folder.put({ path: 'notes.md', content: 'From the trial', expectedDigest: digest });
-  } catch (error) { if (error.code !== 'conflict') throw error; }
+  } catch (error) {
+    return { run: true, reason: error.operation + ': ' + error.code };
+  }
   return { run: true, reason: 'Proceed' };
 }
 /** Create a follow-up task. */
@@ -561,6 +563,7 @@ export async function run(_event, context) {
     const { run } = await f.finished(automation, saved.run.number);
     assert.equal(run.state, 'skipped');
     assert.match(run.reason ?? '', /run the preview again/);
+    assert.equal(run.trigger?.reason, 'folder.get: conflict');
     assert.equal(run.operations.some(row => row.name === 'tasks.create'), false);
     assert.equal(String(journal.readTaskFile(f.project, file)), 'Changed after the trial started');
   } finally { await f.close(); }

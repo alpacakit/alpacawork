@@ -23,6 +23,13 @@ export class AlpacaworkError extends Error {
     super(message);
   }
 }
+
+export class FolderSnapshotConflict extends Problem {
+  constructor(options?: ErrorOptions) {
+    super(PROBLEM_CODE.conflict, 'The automation folder changed; run the preview again', undefined, options);
+  }
+}
+
 export function operationErrorCode(name: AutomationOperation, code: string): BundleOperationErrorCode {
   const operation = automationOperations[name], folder = operation.grant === 'folder';
   if (folder && code === PROBLEM_CODE.tooLarge) return 'limit';
@@ -33,6 +40,7 @@ export function operationErrorCode(name: AutomationOperation, code: string): Bun
 
 export function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
   if (error instanceof AlpacaworkError) return error;
+  if (error instanceof FolderSnapshotConflict) return new AlpacaworkError('conflict', name, error.message);
   if (error instanceof Problem)
     return new AlpacaworkError(operationErrorCode(name, error.code), name, redactSecrets(error.message));
   return new AlpacaworkError('temporary', name, 'The operation could not finish');
