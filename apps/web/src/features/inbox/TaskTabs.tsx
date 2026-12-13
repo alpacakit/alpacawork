@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -13,7 +13,9 @@ import { activateInboxTab, closeInboxTab, openInboxCheck, showInboxHistory, type
 import { IconTip } from "./ui/tooltip";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
-import { HeadTakes } from "@/features/reader/viewer/Viewer";
+import { HeadTakes, UrlViewer } from "@/features/reader/viewer/Viewer";
+import { MarkdownBody } from "@/features/reader/MarkdownBody";
+import { FilesTab } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
 import { labelForFile, useSideTaskData } from "./side-shared";
 import { useReaderRestoration } from "@/features/reader/reading-restoration";
@@ -33,6 +35,11 @@ export const SHOWN_ITEM_TAB = '[data-inbox-tab]:has([aria-selected="true"])';
 /** Count of item tabs rendered in the bar, including a URL-active tab not yet recorded in the store. */
 export function countOpenTabs(tabs: readonly InboxTab[], activeTab: InboxTab | null): number {
   return activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length;
+}
+
+/** Tabs whose body the phone's sheet draws itself; the reader draws History, Files and the pages. */
+export function showsInlineItemBody(tab: InboxTab | null): boolean {
+  return tab?.kind === "file" || tab?.kind === "checklist";
 }
 
 /** Return from any non-History tab back to History on Escape, below the coordinator sheet and ignoring the composer. */
@@ -100,7 +107,7 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
   checklist: TaskChecklistView | undefined;
   activeTab: InboxTab | null;
 }) {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation(["ui", "reader"]);
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
@@ -134,6 +141,10 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
         case "page":
           name = t(`inbox.page.${shown.page}`);
           icon = shown.page === "stats" ? "activity" : "file";
+          break;
+        case "files":
+          name = t("reader:entries.files");
+          icon = "folder";
           break;
         case "checklist": {
           const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
@@ -231,6 +242,10 @@ export function OpenTaskTabBody({
     );
   }
 
+  if (activeTab.kind === "files") {
+    return detail ? <FilesPane key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+  }
+
   if (activeTab.kind === "page") {
     if (activeTab.page === "context") {
       return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
@@ -245,6 +260,25 @@ export function OpenTaskTabBody({
   }
 
   return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} />;
+}
+
+/** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
+function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
+  const filePath = useViewStore((state) => state.filePath);
+  const path = filePath?.taskId === task.id ? filePath.path : "";
+  const content = useRef<HTMLDivElement>(null);
+  const placing = useRef<string | null>(null);
+  const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
+  const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />, []);
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3"
+        onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
+        <FilesTab task={task} path={path} />
+      </div>
+      <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />
+    </div>
+  );
 }
 
 // Context shares the reader's navigation step and reference restoration, with a fixed tab bar.

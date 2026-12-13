@@ -262,7 +262,7 @@ function TaskReader({ mode, chrome, inline }: {
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <div data-widget-page="context"><ContextPage task={ready} onFollow={follow} /></div>
           : pane === "stats" ? <div data-widget-page="stats"><TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope></div>
-            : <LiveReaderPeople id={task.id}>{detailsOverHistory && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}>{detailsOverHistory && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} ownsUrl={showUrlViewer} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>

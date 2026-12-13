@@ -113,8 +113,19 @@ test("the right column offers Files when a task has work files and no deliverabl
   fireEvent.pointerOver(document.querySelector("[data-inbox-right-strip]")!, { pointerType: "mouse" });
   fireEvent.click(await screen.findByRole("button", { name: "Files" }));
 
+  // Files opens as an ordinary center tab: selected beside History, and its row carries the chosen mark.
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "files" });
   expect(new URLSearchParams(location.search).get("tab")).toBe("files");
+  expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "History", selected: false })).toBeTruthy();
+  expect(document.querySelector('[data-inbox-widget="files"][data-active]')).toBeTruthy();
+
+  // Escape returns from the tab to History once the pointer has left the column's temporary opening.
+  fireEvent.pointerLeave(document.querySelector("[data-inbox-right]")!, { pointerType: "mouse" });
+  await waitFor(() => expect(document.querySelector("[data-inbox-right]")!.getAttribute("data-inbox-right")).toBe("closed"));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
+  expect(new URLSearchParams(location.search).get("tab")).toBeNull();
 });
 
 test("the phone opens details over the list, lets the reader reach files and restores title focus on close", async () => {

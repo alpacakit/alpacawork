@@ -39,6 +39,7 @@ import { useRightPeek } from "./right-peek";
 import {
   openInboxCheck,
   openInboxFile,
+  openInboxFiles,
   openInboxPage,
   tabFromView,
   type InboxPage,
@@ -227,6 +228,11 @@ export function showsFilesEntry(widgets: readonly Widget[], detail: TaskDetail |
   return !widgets.some((card) => card.key === "artifacts") && !!detail?.files.length;
 }
 
+/** Whether the column has anything to draw: a card, or the Files entry standing in for a missing one. */
+export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
+  return widgets.length > 0 || showsFilesEntry(widgets, detail);
+}
+
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
@@ -344,7 +350,6 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
   const { task, detail, shelves, index, lists } = data;
   const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
-  const { t: reader } = useTranslation("reader");
   // Keep the last complete set inert until the shared loading delay elapses.
   const waited = useWaited(loading);
   const ready = useMemo(() => loading ? null : { task, detail, shelves, index, lists, widgets, checklist },
@@ -355,8 +360,6 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
   }, [ready, waited]);
   const shown = waited ? null : ready ?? held;
   const holding = loading && shown !== null;
-  // A task whose only files are work files still gets a way to them, in place of the artifacts card.
-  const filesEntry = shown ? showsFilesEntry(shown.widgets, shown.detail) : false;
 
   return (
     <RightPanel
@@ -370,7 +373,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
           <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="rows" /></div>
           <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="rows" /></div>
         </>
-      ) : shown.widgets.length === 0 && !filesEntry ? (
+      ) : !hasRightContent(shown.widgets, shown.detail) ? (
         <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
       ) : (
         <TurnWordsScope>
@@ -385,19 +388,6 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
             checklist={shown.checklist}
             arrived={arrived}
           />
-          {filesEntry && (
-            <button
-              type="button"
-              data-inbox-widget="files"
-              data-reader-entry="files"
-              onClick={() => useViewStore.getState().setReaderPane("files")}
-              className="flex w-full cursor-pointer items-center text-left"
-            >
-              <Icon name="folder" data-widget-caption-icon />
-              <span data-widget-caption-name className="min-w-0 flex-1 truncate">{reader("entries.files")}</span>
-              <Icon name="right" data-widget-caption-icon />
-            </button>
-          )}
         </TurnWordsScope>
       )}
     </RightPanel>
@@ -777,6 +767,22 @@ export function Widgets({
           </section>
         );
       })}
+      {/* A task whose only files are work files gets a way to them, in place of the artifacts card. */}
+      {showsFilesEntry(widgets, detail) && (
+        <button
+          type="button"
+          data-reader-entry="files"
+          {...(phone
+            ? { "data-phone-link": true }
+            : { "data-inbox-widget": "files", "data-active": activeTab?.kind === "files" || undefined })}
+          onClick={() => openInboxFiles(task.id)}
+          className="flex w-full cursor-pointer items-center text-left"
+        >
+          <Icon name="folder" data-widget-caption-icon />
+          <span data-widget-caption-name className="min-w-0 flex-1 truncate">{t("reader:entries.files")}</span>
+          <Icon name="right" data-widget-caption-icon />
+        </button>
+      )}
     </>
   );
 }
