@@ -38,7 +38,7 @@ test('a file a held list lacks is missing only while that list is current; an ol
   receivePatch(client, { rev: index.rev + 1, generation: index.generation, sourcePv: pv, tasks: { upsert: [], remove: [] },
     placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
-    requiredPv: { view: emptyKeyed, files: { upsert: { T1: pv }, remove: [] }, history: emptyKeyed, page: emptyKeyed, timeline: emptyKeyed, search: emptyKeyed },
+    requiredPv: { view: emptyKeyed, files: { upsert: { T1: pv }, remove: [] }, history: emptyKeyed, page: emptyKeyed, search: emptyKeyed },
     meta: {} } as unknown as IndexPatchDTO);
   await waitFor(() => expect(result.current[0]?.state).toBe('failed'));
   client.clear();

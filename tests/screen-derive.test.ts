@@ -140,7 +140,7 @@ test('a Task that starts after another is made again when what its start order r
   const closed = change(finished, withTask(finished, 'T3', { title: 'Renamed' }), ['T3']);
   has(closed, 'T4', 'row');
   assert.ok(closed.scopes.page.has('finished:root'), 'the closed page that lists the finished Task');
-  assert.ok(closed.scopes.search.has('root') && closed.scopes.timeline.has('T4'), 'and every search listing it, and its own strip');
+  assert.ok(closed.scopes.search.has('root'), 'and every search listing it');
 });
 
 test("a child's closing record reaches the Task waiting on its Request; a failed child's requester reaches the child", () => {
@@ -172,7 +172,6 @@ test("a retitled ancestor reaches the views below it, not their rows; a move re-
   lacks(retitled, 'T5', 'row');
   const moved = change(before, withTask(before, 'T3', { parentId: 'P1' }), ['T3']);
   has(moved, 'T5', 'row', 'membership');
-  assert.ok(moved.scopes.timeline.has('T2') && moved.scopes.timeline.has('P1'), 'both the old and the new place');
 });
 
 test('settings, files, activity and the coordinator reach what they name, and nothing else', () => {
@@ -189,8 +188,7 @@ test('settings, files, activity and the coordinator reach what they name, and no
   assert.equal(files.tasks.has('T3'), false);
   const activity = change(bundles, bundles, [], [{ kind: 'activity', id: 'R2' }]);
   has(activity, 'T2', 'row');
-  lacks(activity, 'T2', 'view', 'timeline', 'history', 'seat');
-  assert.equal(activity.scopes.timeline.size, 0, 'the timeline carries no activity');
+  lacks(activity, 'T2', 'view', 'history', 'seat');
   // A failure's cause read later from the Run's folder is said in History, so that History is old again.
   const caused = bundles.map(item => item.runs.some(run => run.id === 'R2') ? { ...item, runFiles: new Map([['R2' as never, { activity: null, errorCause: { cause: 'model_limit' as const } }]]) } : item);
   has(change(bundles, caused, [], [{ kind: 'activity', id: 'R2' }]), 'T2', 'row', 'history');
@@ -209,28 +207,26 @@ test('a question closed on its asker reaches the Task its return waits at', () =
 });
 
 test('the versions an applied batch raises are those of the resources it changed, sent once', () => {
-  const required = { view: {}, history: {}, page: {}, timeline: {}, search: {} };
+  const required = { view: {}, history: {}, page: {}, search: {} };
   const pv = 3 as ProjectionVersion;
   const raised = raiseRequiredPv(required, { tasks: new Map([['T2', new Set<Facet>(['view'])], ['T3', new Set<Facet>(['history', 'row'])]]),
-    scopes: { page: new Set(['finished:root']), search: new Set(), timeline: new Set(['T3']) }, meta: false }, pv);
-  assert.deepEqual(raised.next, { view: { T2: 3 }, history: { T3: 3 }, page: { 'finished:root': 3 }, timeline: { T3: 3 }, search: {} });
+    scopes: { page: new Set(['finished:root']), search: new Set() }, meta: false }, pv);
+  assert.deepEqual(raised.next, { view: { T2: 3 }, history: { T3: 3 }, page: { 'finished:root': 3 }, search: {} });
   const again = raiseRequiredPv(raised.next, { tasks: new Map([['T2', new Set<Facet>(['view'])]]),
-    scopes: { page: new Set(), search: new Set(), timeline: new Set() }, meta: false }, pv);
+    scopes: { page: new Set(), search: new Set() }, meta: false }, pv);
   assert.deepEqual(again.patch.view.upsert, {}, 'a version already sent is not sent again');
-  // A child's count or a moved order changes a closed page and the searches that list the Task, without any facet; no strip
-  // carries what descendants decide.
-  const fromAggregate = raiseRequiredPv(raised.next, { tasks: new Map(), scopes: { page: new Set(), search: new Set(), timeline: new Set() }, meta: false },
+  // A child's count or a moved order changes a closed page and the searches that list the Task.
+  const fromAggregate = raiseRequiredPv(raised.next, { tasks: new Map(), scopes: { page: new Set(), search: new Set() }, meta: false },
     4 as ProjectionVersion, aggregateResources({ tasks: new Set(['T2']), pages: new Set(['finished:T2']), counts: false }, () => ['root', 'P1']));
   assert.deepEqual(fromAggregate.patch.page.upsert, { 'finished:T2': 4 });
   assert.deepEqual(fromAggregate.patch.search.upsert, { root: 4, P1: 4 });
-  assert.deepEqual(fromAggregate.patch.timeline.upsert, {});
 });
 
 test('a patch carries what changed among the candidates, the Tasks it no longer lists, and nothing when nothing changed', () => {
   const patcher = new IndexPatcher();
   const rows = new Map<string, object>([['T2', { id: 'T2', title: 'a' }], ['T3', { id: 'T3', title: 'b' }]]);
   const none = { view: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] }, page: { upsert: {}, remove: [] },
-    timeline: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } };
+    search: { upsert: {}, remove: [] } };
   const source = (candidates: string[]) => ({ rev: 1, generation: 'g', pv: 1 as ProjectionVersion, candidates,
     row: (id: string) => rows.get(id) as never, placements: () => [], runs: () => [], home: () => undefined, children: () => undefined,
     workingTurn: () => undefined, counts: null, requiredPv: none, meta: { root: '/workspace' } as never });
@@ -291,17 +287,17 @@ test("a Task's ball read through its own records is the whole read's at the auto
   assert.deepEqual(waiting(closed), { one: [], whole: [] }, 'the withdrawn one does not');
 });
 
-test("a Task's own row moving is what raises the pages and searches that list it and its strips, and nothing else", () => {
+test("a Task's own row moving is what raises the pages and searches that list it", () => {
   const base = withTask(world(), 'T4', { state: 'done', baseState: 'done' });
   // A value of the finished T4: its row's body mark moves, so every scope that lists T4 changes.
   const valued = withTask(base, 'T4', {});
   valued.find(item => item.task.id === 'T4')!.task.values = { goal: 'x' } as never;
   const values = change(base, valued, ['T4']);
-  assert.ok(values.scopes.page.has('finished:root') && values.scopes.search.has('root') && values.scopes.timeline.has('T4'));
+  assert.ok(values.scopes.page.has('finished:root') && values.scopes.search.has('root'));
   // A start order T4 waits on: its row carries it.
   const after = replace(base, { ...base.find(item => item.task.id === 'T4')!, after: ['T2'] });
   assert.ok(change(base, after, ['T4']).scopes.page.has('finished:root'), 'a dependency added');
   // Activity alone moves no row a scope returns.
   const activity = change(base, base, [], [{ kind: 'activity', id: 'R2' }]);
-  assert.deepEqual([...activity.scopes.page, ...activity.scopes.search, ...activity.scopes.timeline], []);
+  assert.deepEqual([...activity.scopes.page, ...activity.scopes.search], []);
 });

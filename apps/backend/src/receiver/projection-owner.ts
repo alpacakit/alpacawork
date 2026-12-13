@@ -36,9 +36,9 @@ export interface ProjectionOptions {
   history?: ProjectedHistory;
   accepting?(): boolean;
 }
-const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {} });
+const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, search: {} });
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
-  page: { upsert: {}, remove: [] }, timeline: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
+  page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
   readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
@@ -263,7 +263,7 @@ export class ProjectionOwner {
     const previous = before && usableRecords(before.records, () => before.good);
     const rows = { before: (id: string) => before?.derived(id), after: derive };
     let effects: AffectedSet = full ? { tasks: new Map([...records.taskIds()].map(id => [id, new Set<Facet>(FACETS)])),
-      scopes: { page: new Set(), search: new Set(['root', ...records.shelf().listed]), timeline: new Set(before ? records.taskIds() : []) }, meta: true }
+      scopes: { page: new Set(), search: new Set(['root', ...records.shelf().listed]) }, meta: true }
       // A repaired or retried Task is a changed owner: what reads it follows the same relations as for a write.
       : affected({ ...change!, owners: new Set([...change!.owners, ...repairing.keys(), ...retrying]), before: previous!, after: readable }, rows);
     // The Tasks this publication gives facets of its own (the one way to): their scopes follow from the same rule (rescope).
@@ -273,7 +273,7 @@ export class ProjectionOwner {
       (effects.tasks as Map<string, ReadonlySet<Facet>>).set(id, new Set<Facet>([...(effects.tasks.get(id) ?? []), ...facets]));
     };
     if (before && runRecordsAvailable(before.records) !== runRecordsAvailable(records))
-      for (const id of records.taskIds()) mark(id, ['row','view','history','membership','page','search','timeline','push']);
+      for (const id of records.taskIds()) mark(id, ['row','view','history','membership','page','search','push']);
     for (const [id] of repairing) mark(id);
     for (const id of new Set([...retrying, ...failed])) mark(id);
     for (const id of effects.tasks.keys()) evaluateTasks.add(id);

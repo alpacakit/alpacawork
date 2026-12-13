@@ -21,7 +21,7 @@ function historyChanged(pv: number) {
   receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: pv as never,
     tasks: { upsert: [], remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
     counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: pv as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} } satisfies IndexPatchDTO);
+    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: pv as never }, remove: [] }, page: keyed, search: keyed }, meta: {} } satisfies IndexPatchDTO);
 }
 
 test("the real report consumer keeps its older row and renders updates from both sides of a pending read once", async () => {

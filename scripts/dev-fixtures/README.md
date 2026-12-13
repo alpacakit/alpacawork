@@ -22,7 +22,7 @@ node scripts/dev-fixtures/fixture.ts copy --source /absolute/cache/key --dest /t
 # Serve a copy with the development backend. Use another terminal; stop with Ctrl-C.
 node apps/backend/dist/backend.js --workspace /tmp/my-fixture-run workspace serve --port 0
 
-# Home list time strips. This process holds the active Runs and ends after --hold-seconds.
+# Home list with active Runs. This process holds the active Runs and ends after --hold-seconds.
 # Serve the same root from another terminal.
 node scripts/dev-fixtures/list-scene.ts --dest /tmp/my-list-scene --hold-seconds 1800
 

@@ -59,10 +59,10 @@ export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): Publ
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution),
     new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)])));
   return { generation: 'snapshot', pv, applied: 0 as PublishedFrame['applied'], records, derived: id => values.get(id), aggregate,
-    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: {} }, patch: null };
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, patch: null };
 }
 
-/** Read-only adapter for authored History/timeline scenarios; no legacy rules or derived values are accepted. */
+/** Read-only adapter for authored History, page and search scenarios; no legacy rules or derived values are accepted. */
 export function snapshotReads() {
   let point: PublishedFrame, version = 0;
   let histories: ProjectedHistory, pages: ProjectedPages;
@@ -78,7 +78,5 @@ export function snapshotReads() {
     row: (id: string) => liveRow(composeRow(point.derived(id)!, point.aggregate)),
     finished: (parent: string | null, scope: string | null) => pages.page(point, 'finished', parent, scope),
     search: (text: string, scope: string | null) => pages.search(point, text, scope),
-    timeline: (input: Parameters<ProjectedPages['timeline']>[1]) => pages.timeline(point, input),
-    timelineAxis: (input: Parameters<ProjectedPages['timelineAxis']>[1]) => pages.timelineAxis(point, input),
   };
 }

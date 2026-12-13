@@ -33,7 +33,6 @@ export * from './task-work-clock.js';
 export * from './default-server.js';
 export * from './coordinator-files.js';
 export * from './report-mark.js';
-export * from './time-axis.js';
 export * from './telemetry.js';
 
 export * from './jev-settings.js';

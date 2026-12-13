@@ -411,8 +411,6 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
     // The owner itself: its row, ball, view and seat read its own records.
     gather.add(y, ALL_ROW);
     if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
-    // The timeline also carries what no row does: the Task's History events, its Runs' spans and its placements.
-    if (c.log || c.runs || c.placements) gather.add(y, ['timeline']);
 
     // R14: the Tasks that start after Y (their rows, views, closed page rows and search rows carry the start order).
     if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row', 'view']);
@@ -550,7 +548,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
     }
     case 'activity': {
       const run = key.id as RunId;
-      // Only the list carries what activity shows: an opened view or the timeline does not read it again.
+      // Only the list carries what activity shows.
       const owners = gather.each(reader => [reader.runOwner(run)].filter((id): id is string => id !== null));
       gather.addAll(owners, ['row']);
       // History says a failed Run's cause from these folder facts, so a cause read later changes where that row is shown.
@@ -588,7 +586,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
 }
 
 /**
- * What of a Task's listed row (a closed page's, a search's or the timeline's) the Task itself decides: its derived row,
+ * What of a Task's listed row (a closed page's or a search's) the Task itself decides: its derived row,
  * the row facts its own placements and Runs give (as if nothing below it worked), and its own part of the aggregates
  * (its usage, open Runs and latest move). Without what activity shows, which none of those resources carries.
  */
@@ -600,36 +598,17 @@ function listedRow(derived: TaskDerived | undefined): string {
 
 /** What a Task's view shows of its derived facts: its row (its ball too), placements and Runs, without activity. */
 const viewFacts = (derived: TaskDerived | undefined) => JSON.stringify(derived ? [derived.row, derived.placements, derived.runs.map(taskViewRun)] : null);
-/**
- * Whether rows' strips and axis read a Task: one that exists in a listed project and has derived facts. The strip reader
- * and the versions that say when a strip is old both ask here.
- */
-export function readsRow(reader: RecordsReader, task: TaskId, derived: TaskDerived | undefined): derived is TaskDerived {
-  return !!derived && !!reader.bundle(task) && reader.shelf().listed.has(reader.projectOf(task));
-}
-/**
- * What the strips and axis of the rows above a Task read of it (belowRuns, busy, earliest): its Runs' spans, whether it
- * is read at all (it exists in a listed project) and where it sits.
- */
-const readAbove = (reader: RecordsReader, derived: TaskDerived | undefined, task: TaskId) =>
-  !readsRow(reader, task, derived) ? null
-    : JSON.stringify([derived?.runs.map(run => [run.id, run.state, run.createdAt, run.startedAt, run.endedAt, run.processStarted]) ?? [], reader.ancestors(task)]);
 
 /**
  * The scopes of the resources that changed. Closed pages and search return a Task's row as it is: when an affected
  * Task's own row (what activity alone never moves) differs between the two points, every scope it is listed in at
- * either point changes. A row's time strip is made from its own row (without what descendants decide), History events,
- * log, Runs and placements, and from the spans of the Runs below it: a Task's own strip changes with its row, its
- * records (its timeline facet) and its History; its ancestors' strips change only when what they read of it
- * (readAbove) changes, at either point. What descendants decide of a row (counts, movedAt and the order) is the aggregate's
- * (aggregateResources), and no strip carries it. A Task whose row was reached has its view made old when its derived
- * facts moved.
+ * either point changes. The aggregate owns what descendants decide (counts, movedAt and the order).
  */
 function finish(gather: Gather, before: RecordsReader, after: RecordsReader, rows: DerivedRows): AffectedSet {
   // A view shows its Task's derived facts: whatever reached them made the view old when they moved.
   for (const [task, facets] of gather.tasks)
     if (facets.has('row') && !facets.has('view') && viewFacts(rows.before(task)) !== viewFacts(rows.after(task))) gather.add(task, ['view']);
-  return rescope({ tasks: gather.tasks, scopes: { page: new Set(), search: new Set(), timeline: new Set() }, meta: gather.meta },
+  return rescope({ tasks: gather.tasks, scopes: { page: new Set(), search: new Set() }, meta: gather.meta },
     gather.tasks.keys(), before, after, rows);
 }
 
@@ -639,24 +618,17 @@ function finish(gather: Gather, before: RecordsReader, after: RecordsReader, row
  * reaches their scopes through it too.
  */
 export function rescope(set: AffectedSet, tasks: Iterable<TaskId>, before: RecordsReader, after: RecordsReader, rows: DerivedRows): AffectedSet {
-  const page = new Set(set.scopes.page), search = new Set(set.scopes.search), timeline = new Set(set.scopes.timeline);
+  const page = new Set(set.scopes.page), search = new Set(set.scopes.search);
   for (const task of tasks) {
-    const facets = set.tasks.get(task);
-    if (!facets) continue;
-    const rowChanged = facets.has('row') && listedRow(rows.before(task)) !== listedRow(rows.after(task));
-    const own = rowChanged || facets.has('timeline') || facets.has('history');
-    const below = readAbove(before, rows.before(task), task) !== readAbove(after, rows.after(task), task);
-    if (!rowChanged && !own && !below) continue;
-    for (const [reader, derived] of [[before, rows.before(task)], [after, rows.after(task)]] as const) {
+    if (!set.tasks.get(task)?.has('row')) continue;
+    const beforeRow = rows.before(task), afterRow = rows.after(task);
+    if (listedRow(beforeRow) === listedRow(afterRow)) continue;
+    for (const [reader, derived] of [[before, beforeRow], [after, afterRow]] as const) {
       if (!reader.bundle(task)) continue;
-      if (rowChanged) {
-        for (const scope of pageScopes(reader, derived, task)) page.add(scope);
-        for (const scope of searchScopes(reader, task)) search.add(scope);
-      }
-      if (own) timeline.add(task);
-      if (below) for (const lane of reader.ancestors(task)) timeline.add(lane);
+      for (const scope of pageScopes(reader, derived, task)) page.add(scope);
+      for (const scope of searchScopes(reader, task)) search.add(scope);
     }
   }
-  return { ...set, scopes: { page, search, timeline } };
+  return { ...set, scopes: { page, search } };
 }
 

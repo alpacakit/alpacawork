@@ -57,7 +57,7 @@ function raise(client: QueryClient, view: Record<string, number>) {
   const patch = { rev: index.rev + 1, generation: index.generation, sourcePv: pv, tasks: { upsert: [], remove: [] },
     placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
-    requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, timeline: emptyKeyed, search: emptyKeyed }, meta: {} };
+    requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, search: emptyKeyed }, meta: {} };
   expect(receivePatch(client, patch as unknown as IndexPatchDTO)).not.toBeNull();
 }
 

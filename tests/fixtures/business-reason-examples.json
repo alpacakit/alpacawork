@@ -979,12 +979,6 @@
   },
   {
     "reason": {
-      "kind": "invalid_visible_task_ids"
-    },
-    "en": "Invalid visible task IDs"
-  },
-  {
-    "reason": {
       "kind": "invalid_search_cursor"
     },
     "en": "Invalid search cursor"

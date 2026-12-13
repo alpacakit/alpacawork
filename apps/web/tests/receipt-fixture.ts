@@ -38,7 +38,7 @@ export function serverPatch(index: ProjectedIndexDTO, rows: TaskRowDTO[], requir
     home: { upsert: [], remove: [] },
     counts: { closed: keyed(), home: keyed(), tasks: keyed(), children: keyed() },
     requiredPv: { view: raised([...rows.map(row => row.id), ...requires.view ?? []]), files: raised(requires.files), history: raised(requires.history),
-      page: raised(requires.page), timeline: raised(requires.timeline), search: raised(requires.search) },
+      page: raised(requires.page), search: raised(requires.search) },
     meta: {} };
 }
 /** The former name, for callers moving to serverPatch. */
