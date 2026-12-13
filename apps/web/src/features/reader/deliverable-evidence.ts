@@ -51,8 +51,9 @@ export function collectAreaAnnotations(
         }
         const matchesSubject =
           !part.source_version ||
-          (exactVersionKey !== null && part.source_version === exactVersionKey) ||
-          part.source_version.startsWith(deliverablePrefix);
+          (exactVersionKey !== null
+            ? part.source_version === exactVersionKey
+            : part.source_version.startsWith(deliverablePrefix));
         if (!matchesSubject) continue;
 
         const baseId = `${ev.deliverable}@${ev.version}:${part.label}`;

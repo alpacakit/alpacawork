@@ -75,7 +75,7 @@ export function useEvidenceNeedles(excerptUrl?: string | null): readonly string[
 export function lineMatchesEvidence(line: string, needles: readonly string[]): boolean {
   const candidate = line.trim();
   if (!candidate || needles.length === 0) return false;
-  return needles.some(needle => candidate.includes(needle) || needle.includes(candidate));
+  return needles.some(needle => candidate.includes(needle));
 }
 
 /** Loads a text deliverable and computes line indices matching optional text evidence. */

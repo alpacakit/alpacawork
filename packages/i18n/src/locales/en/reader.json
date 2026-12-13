@@ -172,8 +172,6 @@
     "images": "Images",
     "inFolder": "In {{folder}}",
     "media": "Images, videos and audio",
-    "onlyWork": "No task files.",
-    "onlyWorkHint": "The agents’ working files are in Work files.",
     "otherIn": "Other in {{folder}}",
     "otherMedia": "Other media",
     "path": "Path",

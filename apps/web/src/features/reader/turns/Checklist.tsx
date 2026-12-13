@@ -16,7 +16,8 @@ import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
 import { scrollReport } from "../scroll-report";
-import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
+import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline } from "./ChecklistTimeline";
+import { VerdictSquare } from "../VerdictSquare";
 import { ChecklistEventDeliverables, ChecklistVerdictVersions } from "./ChecklistDeliverableRefs";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
@@ -357,7 +358,7 @@ function Said({ event, n, after, senders, saidRef, variant = "well" }: {
     <p ref={saidRef} tabIndex={-1}
       data-check-said-head
       className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
-      {variant === "page" && sent && <Icon data-check-said-icon name={CHECK_MARK[sent.kind]} className={CHECK_TONE[sent.kind]} />}
+      {variant === "page" && sent && <span data-check-said-icon className="inline-flex self-center"><VerdictSquare kind={sent.kind} /></span>}
       <span className={sent ? `font-semibold ${CHECK_TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}
@@ -422,14 +423,14 @@ export function ResultTrail({ results, status }: { results: Try[]; status: Check
   return <span data-check-trail className="flex min-h-lh min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs whitespace-nowrap tabular-nums">
     {cut > 0 && <span aria-hidden className="text-muted">…</span>}
     {earlier.slice(cut).map(({ event, n }) => <span key={event.seq} className="flex flex-none items-center gap-1">
-      <VerdictDisc kind={event.kind} ground="ring-lit text-lit" />
+      <VerdictSquare kind={event.kind} size="sm" />
       <span className="sr-only">{t("turns.checklist.timeline.nthResult", { n, what: t(`turns.checklist.status.${event.kind}`) })}</span>
       {n !== latest.n - 1 && <span aria-hidden className="w-1 border-t border-line" />}
     </span>)}
     <span className="inline-flex flex-none items-center gap-1">
       <span aria-hidden className="text-muted">→</span>
       <span data-check-latest className={`inline-flex items-center gap-1 rounded-full border border-lit-line bg-well py-0.5 ps-1 pe-2 font-semibold ${CHECK_TONE[latest.event.kind]}`}>
-        <VerdictDisc kind={latest.event.kind} ground="ring-well text-well" />
+        <VerdictSquare kind={latest.event.kind} size="sm" />
         {t("turns.checklist.timeline.nthResult", { n: latest.n, what: t(`turns.checklist.status.${latest.event.kind}`) })}
       </span>
     </span>
@@ -439,7 +440,9 @@ export function ResultTrail({ results, status }: { results: Try[]; status: Check
 /** A check's state as every list of checks draws it: its mark on the first line of the words, and its state in words for a reader. */
 function CheckMark({ status }: { status: CheckStatus }) {
   const { t } = useTurnWords();
-  return <><span className={`flex h-lh flex-none items-center ${CHECK_TONE[status]}`}><Icon name={CHECK_MARK[status]} className="size-4" /></span>
+  return <><span className={`flex h-lh flex-none items-center ${CHECK_TONE[status]}`}>
+    {status === "ok" || status === "ng" ? <VerdictSquare kind={status} /> : <Icon name={CHECK_MARK[status]} className="size-4" />}
+  </span>
     <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span></>;
 }
 

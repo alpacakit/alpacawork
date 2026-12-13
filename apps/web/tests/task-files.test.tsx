@@ -7,39 +7,38 @@ const file = (name: string) => ({ name, size: 8, revision: "r", at: "2026-10-03T
 const shelve = (names: string[]) => fileShelves({ files: names.map(file) });
 const names = (files: readonly { name: string }[]) => files.map(f => f.name);
 
-test("the folder shelf holds documents and media outside work/; work/ and other files go to work", () => {
+test("the folder shelf holds every file outside work/; only files under work/ go to work", () => {
   const shelves = shelve([
     "work/demo/phone.mp4", "work/demo/compare.png", "work/demo/README.md", "work/demo/log.txt", "work/notes.md",
-    "report.md", "result.json", "run.log", "shots/a.png", "homework/a.md", "notes/work/b.md",
+    "report.md", "memo.txt", "result.json", "run.log", "shots/a.png", "homework/a.md", "notes/work/b.md",
   ]);
   expect(names(shelves.folder)).toEqual([
-    "report.md", "shots/a.png", "homework/a.md", "notes/work/b.md",
+    "report.md", "memo.txt", "result.json", "run.log", "shots/a.png", "homework/a.md", "notes/work/b.md",
   ]);
-  // The rest are the work files: everything in work/, plus data and logs anywhere. Every file is on exactly one shelf.
+  // Every file is on exactly one shelf: only paths starting with work/ belong to work.
   expect(names(shelves.work)).toEqual([
     "work/demo/phone.mp4", "work/demo/compare.png", "work/demo/README.md", "work/demo/log.txt", "work/notes.md",
-    "result.json", "run.log",
   ]);
 });
 
 test("work files alone leave no folder files", () => {
-  const shelves = shelve(["work/log.txt", "work/plan.md", "step1.txt"]);
+  const shelves = shelve(["work/log.txt", "work/plan.md"]);
   expect(shelves.folder).toEqual([]);
-  expect(names(shelves.work)).toEqual(["work/log.txt", "work/plan.md", "step1.txt"]);
+  expect(names(shelves.work)).toEqual(["work/log.txt", "work/plan.md"]);
   expect(shelve([])).toEqual({ folder: [], work: [] });
 });
 
 test("a folder lists its folder files, or its work files where it has none; a file opens over a list holding it", () => {
   const shelves = shelve(["work/sub/x.md", "work/y.log", "demo/a.png", "demo/b.log", "logs/r.log", "data/a.json", "data/b.md", "c.md"]);
   const sheet = (folder: string) => { const { work, files } = folderSheet(shelves, folder); return [work, names(files)]; };
-  expect(sheet("")).toEqual([false, ["demo/a.png", "data/b.md", "c.md"]]);
-  expect(sheet("work/")).toEqual([true, ["work/sub/x.md", "work/y.log", "demo/b.log", "logs/r.log", "data/a.json"]]);
-  expect(sheet("demo/")).toEqual([false, ["demo/a.png"]]);
+  expect(sheet("")).toEqual([false, ["demo/a.png", "demo/b.log", "logs/r.log", "data/a.json", "data/b.md", "c.md"]]);
+  expect(sheet("work/")).toEqual([true, ["work/sub/x.md", "work/y.log"]]);
+  expect(sheet("demo/")).toEqual([false, ["demo/a.png", "demo/b.log"]]);
   expect(sheet("work/sub/")).toEqual([true, ["work/sub/x.md"]]);
-  expect(sheet("data/")).toEqual([false, ["data/b.md"]]);
-  expect(sheet("logs/")).toEqual([true, ["logs/r.log"]]);
-  expect(["demo/a.png", "c.md", "demo/b.log", "data/a.json", "logs/r.log"].map(name => sheetOfFile(shelves, name)))
-    .toEqual(["demo/", "", "work/", "work/", "logs/"]);
+  expect(sheet("data/")).toEqual([false, ["data/a.json", "data/b.md"]]);
+  expect(sheet("logs/")).toEqual([false, ["logs/r.log"]]);
+  expect(["demo/a.png", "c.md", "work/y.log", "data/a.json", "logs/r.log"].map(name => sheetOfFile(shelves, name)))
+    .toEqual(["demo/", "", "work/", "data/", "logs/"]);
 });
 
 test("a path names the Task folder, a folder, or a file", () => {

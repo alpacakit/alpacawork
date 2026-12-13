@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -25,6 +25,7 @@ import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
 import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
+import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 
@@ -154,6 +155,7 @@ export function OpenItemTabs({
       let name: string;
       let icon: IconName;
       let tone = "text-muted";
+      let mark: ReactNode | undefined;
       switch (shown.kind) {
         case "file":
           name = labelForFile(deliverables, shown.path);
@@ -179,6 +181,7 @@ export function OpenItemTabs({
           name = check?.text ?? t("inbox.tabs.checklistTab");
           icon = CHECK_MARK[status];
           tone = CHECK_TONE[status];
+          if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
           break;
         }
       }
@@ -188,6 +191,7 @@ export function OpenItemTabs({
           kind={shown.kind}
           icon={icon}
           tone={tone}
+          mark={mark}
           name={name}
           tip={shown.kind === "file" ? shown.path : name}
           active={isActive}
@@ -200,10 +204,11 @@ export function OpenItemTabs({
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", name, tip = name, active, onPick, onClose }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose }: {
   kind: string;
   icon: IconName;
   tone?: string;
+  mark?: ReactNode;
   name: string;
   tip?: string;
   active: boolean;
@@ -222,7 +227,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", name, tip = name, act
           onClick={onPick}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
         >
-          <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />
+          {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
           <span className="min-w-0 truncate">{name}</span>
         </button>
       </IconTip>

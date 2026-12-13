@@ -915,8 +915,8 @@ function ArtifactsScanList({
 }) {
   const { t } = useTranslation("reader");
   const [folder, setFolder] = useState("");
-  const { top, chip, inView } = useShelfSheet(shelves, folder);
-  const relative = (name: string) => (name.startsWith(folder) ? name.slice(folder.length) : name);
+  const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
+  const relative = (name: string) => (name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name);
 
   const chipBtn = (path: string, label: string, count: number, quiet = false) => {
     const current = chip === path;
@@ -945,7 +945,7 @@ function ArtifactsScanList({
     <div className="flex flex-col gap-(--inbox-sp-2) pt-(--inbox-sp-0)">
       {(top.length > 0 || shelves.work.length > 0) && (
         <div role="toolbar" aria-label={t("files.path")} className="flex flex-wrap items-center gap-(--inbox-sp-1)">
-          {chipBtn("", t("files.all"), shelves.folder.length)}
+          {shelves.folder.length > 0 && chipBtn("", t("files.all"), shelves.folder.length)}
           {top.map((item) => chipBtn(item.path, baseName(item.path), item.count))}
           {shelves.work.length > 0 && chipBtn(WORK_FOLDER, t("files.work"), shelves.work.length, true)}
         </div>
@@ -953,11 +953,7 @@ function ArtifactsScanList({
 
       {!inView.length && (
         <div className="px-(--inbox-sp-2) py-(--inbox-sp-4)">
-          {shelves.work.length && folder === "" ? (
-            <Message tone="empty" icon="folder" title={t("files.onlyWork")} description={t("files.onlyWorkHint")} />
-          ) : (
-            <Message tone="empty" icon="folder" title={t("files.empty")} />
-          )}
+          <Message tone="empty" icon="folder" title={t("files.empty")} />
         </div>
       )}
 
@@ -1231,7 +1227,11 @@ function CheckRow({
         onClick={onOpen}
         className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
       >
-        <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
+        {item.status === "ok" || item.status === "ng" ? (
+          <VerdictSquare kind={item.status} className="mt-0.5" />
+        ) : (
+          <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
+        )}
         <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
           <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">
             <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>

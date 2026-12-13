@@ -162,11 +162,16 @@ test("the Files tab keeps its folder path while image slides replace one history
   expect([...new URL(location.href).searchParams.keys()]).toEqual(["task", "tab"]);
 });
 
-test("the work files' sheet opens from the URL when every work file lies outside work/", () => {
+test("the work files' sheet opens from the URL only when files exist under work/", () => {
   const file = (name: string) => ({ name, size: 8, revision: "a".repeat(64), at });
-  const data = screenData(tree({ tasks: [dto({ files: [file("report.md"), file("run.log")] })] }));
+  const withoutWork = screenData(tree({ tasks: [dto({ files: [file("report.md"), file("run.log")] })] }));
   history.replaceState(null, "", "/?task=T1&tab=files&path=work%2F");
-  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  render(<TestWorkspace data={withoutWork}><Workbench /></TestWorkspace>);
+  expect(useViewStore.getState().filePath).toBeNull();
+  cleanup();
+  const withWork = screenData(tree({ tasks: [dto({ files: [file("report.md"), file("work/run.log")] })] }));
+  history.replaceState(null, "", "/?task=T1&tab=files&path=work%2F");
+  render(<TestWorkspace data={withWork}><Workbench /></TestWorkspace>);
   expect(useViewStore.getState().filePath).toEqual({ taskId: "T1", path: "work/" });
 });
 
