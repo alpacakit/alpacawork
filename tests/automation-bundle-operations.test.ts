@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -334,6 +334,10 @@ export function run() { return { summary: 'Ready' }; }
     assert.equal((await f.post('try', { automation, previewHash: first.hash })).status, 409);
 
     const file = join(f.root, 'tasks', f.project, path);
+    const listed = (await preview()).preview!;
+    utimesSync(file, new Date(at), new Date(Date.parse(at) - 60_000));
+    assert.equal((await f.post('try', { automation, previewHash: listed.hash })).status, 409);
+    assert.equal(String(journal.readTaskFile(f.project, path)), 'note note');
     const { symlinkSync } = await import('node:fs');
     symlinkSync(file, join(file, '..', 'link.md'));
     const second = (await preview()).preview!;

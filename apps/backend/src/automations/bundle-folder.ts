@@ -25,7 +25,7 @@ export const folderSnapshotSchema = z.strictObject({
   list: z.string().nullable(),
 });
 export type FolderSnapshot = z.infer<typeof folderSnapshotSchema>;
-const listDigest = (files: readonly FolderFile[]) => fileDigest(Buffer.from(JSON.stringify(files.map(({ path, digest }) => [path, digest]))));
+const listDigest = (files: readonly FolderFile[]) => fileDigest(Buffer.from(JSON.stringify(files)));
 
 export function assertFolderSnapshot(db: DatabaseSync, root: string, automation: string, project: string | null, snapshot: FolderSnapshot | null) {
   if (!snapshot) return;
