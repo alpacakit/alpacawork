@@ -60,10 +60,10 @@ export class AlpacaworkConnectionError extends AlpacaworkRequestError {
  * A write was sent at least once and its result is not known, even if a later attempt was refused.
  * It may have been saved. `retry` is always `check`.
  *
- * While the receipt record remains (for a hook, until its run's record expires), send the same write again:
- * for `automations.signal`, only when the first call had an explicit `key` and with the same `key` and `data`;
- * for `runs.stop`, after reading the run; and for `sendHook` with the same `url`, `key` and `data`.
- * After a restore or after the record expires, read the run history first.
+ * While its receipt record remains, send the same write again: for `automations.signal`, only when the first call
+ * had an explicit `key` and with the same `key` and `data`; for `runs.stop`, after reading the run; and for
+ * `sendHook` with the same `url`, `key` and `data`. A receipt record may be removed before the run history is;
+ * after a restore or after the record expires, read the run history first.
  * `alpacawork --server <server> operation get --op-id <operationId>` also shows what a command write saved.
  */
 export class AlpacaworkUnconfirmedWriteError extends AlpacaworkRequestError {

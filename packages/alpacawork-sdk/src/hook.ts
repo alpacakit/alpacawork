@@ -1,6 +1,6 @@
 import type { AutomationSignalResult, Json } from './contract.generated.ts';
 import { automationHookKeyMax, automationResponseShapes } from './contract.generated.ts';
-import { budget, validateHookUrl, validateTimeoutMs, writeHook, type TransportOptions } from './transport.ts';
+import { budget, resolveTimeoutMs, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
 import type { RequestOptions } from './client.ts';
 
 /** Input for {@link sendHook}. */
@@ -25,7 +25,10 @@ export interface SendHookOptions extends RequestOptions {
 
 /** What a hook delivery returned. */
 export type SendHookResult =
-  /** The automation is enabled and received the signal (`result.duplicate` is true for a resent key). */
+  /**
+   * The automation is enabled and received the signal. `result.duplicate` is true when the same key and data were
+   * already received while their receipt record remains.
+   */
   | { automationEnabled: true; result: AutomationSignalResult }
   /** The automation is disabled; nothing was received (HTTP 204). */
   | { automationEnabled: false; result: null };
@@ -47,7 +50,7 @@ export async function sendHook(input: SendHookInput, options: SendHookOptions = 
   const base: TransportOptions = {
     server: url.origin,
     fetch: options.fetch ?? globalThis.fetch,
-    timeoutMs: validateTimeoutMs(options.timeoutMs ?? 65_000),
+    timeoutMs: resolveTimeoutMs(options.timeoutMs, 65_000),
   };
   return writeHook(base, url, input.key, body, budget(base, options), automationResponseShapes.signal);
 }

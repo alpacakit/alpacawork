@@ -5,7 +5,7 @@ import type {
 } from './contract.generated.ts';
 import { automationProjections, automationResponseShapes, automationRoutes } from './contract.generated.ts';
 import { project } from './project.ts';
-import { budget, readJson, validateServer, validateTimeoutMs, writeCommand, type TransportOptions } from './transport.ts';
+import { budget, readJson, resolveTimeoutMs, validateServer, writeCommand, type TransportOptions } from './transport.ts';
 
 /** Options for {@link AlpacaworkClient}. */
 export interface AlpacaworkClientOptions {
@@ -120,7 +120,7 @@ export class AlpacaworkClient {
     this.#base = {
       server: this.server,
       fetch: options.fetch ?? globalThis.fetch,
-      timeoutMs: validateTimeoutMs(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      timeoutMs: resolveTimeoutMs(options.timeoutMs, DEFAULT_TIMEOUT_MS),
     };
     this.automations = new AutomationsClient(this.#base);
   }

@@ -209,16 +209,15 @@ export function schemaShape(name: string, contract: z.ZodType, typeNameOf: Decla
       case 'integer':
         return { type: 'number' };
       case 'array': {
-        const prefix = node.prefixItems as SchemaNode[] | undefined;
-        const items = prefix
-          ? { type: 'union' as const, options: prefix.map(item => shape(item, seen)) }
-          : shape((node.items ?? true) as SchemaNode, seen);
-        return { type: 'array', items };
+        if (node.prefixItems) {
+          throw new Error('Tuple answer shapes are not checked yet in ' + name + '; declare an object instead');
+        }
+        return { type: 'array', items: shape((node.items ?? true) as SchemaNode, seen) };
       }
       case 'object': {
         const properties = (node.properties ?? {}) as Record<string, SchemaNode>;
         if (!Object.keys(properties).length && node.additionalProperties && typeof node.additionalProperties === 'object') {
-          return true;
+          throw new Error('Dictionary answer shapes are not checked yet in ' + name + '; declare an object instead');
         }
         const shapeProperties: Record<string, DeclarationShape> = {};
         for (const [key, property] of Object.entries(properties)) shapeProperties[key] = shape(property, seen);

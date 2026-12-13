@@ -305,14 +305,26 @@ test('success answers that lack the generated fields are invalid', async t => {
 test('invalid options are refused before sending', async () => {
   assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: 500.5 }), TypeError);
   assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: 0 }), TypeError);
+  assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: null as unknown as number }), TypeError);
   let called = false;
   const fetch = async () => { called = true; return new Response(null, { status: AUTOMATION_HOOK_STATUS.disabled }); };
   const url = `http://127.0.0.1:4317/hooks/${'e'.repeat(43)}`;
   await assert.rejects(sendHook({ url, key: 'line\nbreak', data: {} }, { fetch }), TypeError);
   await assert.rejects(sendHook({ url, key: '日本語', data: {} }, { fetch }), TypeError);
-  await assert.rejects(new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: fetch as typeof globalThis.fetch })
-    .automations.list({}, { timeoutMs: 1.5 }), TypeError);
+  await assert.rejects(sendHook({ url, key: 'k', data: {} }, { fetch, timeoutMs: null as unknown as number }), TypeError);
+  const client = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: fetch as typeof globalThis.fetch });
+  await assert.rejects(client.automations.list({}, { timeoutMs: 1.5 }), TypeError);
+  await assert.rejects(client.automations.list({}, { timeoutMs: null as unknown as number }), TypeError);
   assert.equal(called, false);
+});
+
+test('a hook status that disagrees with duplicate is unknown', async t => {
+  for (const [status, duplicate] of [[AUTOMATION_HOOK_STATUS.received, true], [AUTOMATION_HOOK_STATUS.duplicate, false]] as const) {
+    const g = await fakeServer(t, (_request, response) => json(response, status, { ...receipt, duplicate }));
+    await assert.rejects(sendHook({ url: `${g.url}/hooks/${'f'.repeat(43)}`, key: 'k', data: {} }),
+      (error: unknown) => error instanceof AlpacaworkUnconfirmedWriteError &&
+        error.cause instanceof AlpacaworkConnectionError && error.cause.kind === 'invalid_answer');
+  }
 });
 
 test('redirects are never followed and plain http is refused outside loopback', async t => {

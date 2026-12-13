@@ -37,9 +37,15 @@ export function validateTimeoutMs(value: number): number {
   return value;
 }
 
+export function resolveTimeoutMs(value: number | null | undefined, fallback: number): number {
+  if (value === undefined) return validateTimeoutMs(fallback);
+  if (value === null) throw new TypeError('timeoutMs must be a positive integer, not null.');
+  return validateTimeoutMs(value);
+}
+
 export function budget(base: TransportOptions, options: CallOptions = {}): Budget {
   return {
-    deadline: Date.now() + validateTimeoutMs(options.timeoutMs ?? base.timeoutMs),
+    deadline: Date.now() + resolveTimeoutMs(options.timeoutMs, base.timeoutMs),
     abortSignal: options.abortSignal,
   };
 }
@@ -191,8 +197,8 @@ async function attempt(base: TransportOptions, request: AttemptRequest, call: Bu
     if (timeout.aborted) return { state: 'lost', error: connection('timeout', 'later', operationId, 'The call budget ran out.') };
     return { state: 'lost', error: connection('no_answer', 'later', operationId, 'No whole answer came back.', error) };
   }
-  if (response.status === 204 && text.length === 0) {
-    return { state: 'response', status: 204, body: undefined, empty: true };
+  if (text.length === 0) {
+    return { state: 'response', status: response.status, body: undefined, empty: true };
   }
   let body: unknown;
   try { body = JSON.parse(text); }
@@ -276,29 +282,31 @@ function busyError(status: number, operationId: string | null): AlpacaworkApiErr
 }
 
 function settleHook(raw: RawAnswer, _operationId: string | null, shapeName: string): Settled<SendHookResult> {
+  const status = raw.state === 'response' || raw.state === 'problem' || raw.state === 'invalid' ? raw.status : undefined;
+  if (status === 408 || status === 429) return { kind: 'refused', error: busyError(status, null) };
   if (raw.state === 'response') {
     if (raw.status === automationHookStatus.disabled) {
+      if (!raw.empty) return { kind: 'unknown', error: invalidAnswer(null, 'The disabled answer had a body.') };
       return { kind: 'disabled', value: { automationEnabled: false, result: null } };
     }
     if (raw.status === automationHookStatus.received || raw.status === automationHookStatus.duplicate) {
-      if (!hasAnswerShape(shapeName, raw.body)) {
+      if (raw.empty || !hasAnswerShape(shapeName, raw.body)) {
         return { kind: 'unknown', error: invalidAnswer(null, 'The answer did not have the fields this call returns.') };
+      }
+      const duplicate = (raw.body as { duplicate: unknown }).duplicate;
+      if ((raw.status === automationHookStatus.received && duplicate !== false) ||
+          (raw.status === automationHookStatus.duplicate && duplicate !== true)) {
+        return { kind: 'unknown', error: invalidAnswer(null, 'The hook status and duplicate field disagree.') };
       }
       return { kind: 'done', value: { automationEnabled: true, result: raw.body as AutomationSignalResult } };
     }
     return { kind: 'unknown', error: invalidAnswer(null, 'The hook answered with an unexpected status.') };
   }
   if (raw.state === 'problem') {
-    if (raw.status === 408) return { kind: 'refused', error: busyError(408, null) };
-    if (raw.status === 429) return { kind: 'refused', error: busyError(429, null) };
     const error = apiError(raw.status, raw.problem, null);
     return error.retry === 'check' ? { kind: 'unknown', error } : { kind: 'refused', error };
   }
-  if (raw.state === 'invalid') {
-    if (raw.status === 408) return { kind: 'refused', error: busyError(408, null) };
-    if (raw.status === 429) return { kind: 'refused', error: busyError(429, null) };
-    return { kind: 'unknown', error: raw.error };
-  }
+  if (raw.state === 'invalid') return { kind: 'unknown', error: raw.error };
   if (raw.state === 'not_sent' || raw.state === 'unreachable' || raw.state === 'redirected') {
     return { kind: 'refused', error: raw.error };
   }
