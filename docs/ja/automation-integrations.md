@@ -1,6 +1,6 @@
 # 外から呼ぶ・外へ送る
 
-CI やスクリプト、ほかのサービスから自動化を動かす方法と、自動化の結果を外へ送る方法の一覧です。コマンド例の `A1`・`P1` は、接続先（alpacawork サーバーの URL）にある ID に置き換えて使います。
+CI やスクリプト、ほかのサービスから自動化を動かす方法と、自動化の結果を外へ送る方法の一覧です。コマンド例の `A1`・`P1` は、接続先（alpacawork サーバーの URL）にある ID に置き換えて使います。プロジェクト ID は `alpacawork task list --kind project` で調べます（[コマンドで作る](automations.md#コマンドで作る)）。
 
 ## 方法の一覧
 
@@ -53,7 +53,7 @@ alpacawork automation hook get --automation A1 | jq -er '.url'
 
 `automation.hash` は自動化の現在の状態を表す値で、コードの変更を保存したり、名前・有効状態・受信 URL を変更したりすると変わります。自動化を有効にする前にも受信 URL を作れます。同じ自動化に `hook new` を重ねても、既存の URL は変わりません。受信 URL を先に作った場合は、初回作成で `automation.hash` が変わるため、有効にする直前に取り直します。
 
-`hook get` は、サーバーに `--public-host` が設定されていればその HTTPS アドレスを、設定されていなければ CLI が接続したローカルの HTTP アドレスを使います。別の PC や CI から呼ぶには、非公開の HTTPS 接続先（[スマートフォンで使う](remote.md#スマートフォンで使う)）を用意します。alpacawork を動かす PC で `alpacawork workspace url` を実行し、`publicUrl` に HTTPS URL が出れば設定済みです。`status` が `serving` で `publicUrl` が `null` なら、`tailscale serve status` に出る alpacawork 用の HTTPS URL から `https://` と末尾の `/` を除き、ホスト名（例 `pc.tailnet.ts.net`、ポートがあればポートも）を `alpacawork setup --yes --public-host`（[コマンド](reference.md#コマンド)）に渡します。設定後は `alpacawork automation hook get --automation A1` で受信 URL を取り直します。
+`hook get` は、サーバーに `--public-host` が設定されていればその HTTPS アドレスを、設定されていなければ CLI が接続したローカルの HTTP アドレスを使います。別の PC や CI から呼ぶための設定は [届く範囲](#届く範囲) の手順にあります。
 
 URL を取り直す代わりに、先頭の `http://127.0.0.1:5499` などを設定済みの HTTPS アドレスに置き換えることもできます。`/hooks/…` の部分はそのまま使います。
 
@@ -115,9 +115,9 @@ exit 1
 - 重複防止には `Idempotency-Key` を使います。無い場合は `webhook-id` を使います。採用するヘッダーは前後の空白を除いて1〜512文字の値を1つ渡します。
 - 両方省くと受信ごとに新しいキーが付き、`event.items[].key` は `null` になります。
 - 受付記録は、同じ呼び出しかを照合するための記録です。キーと本文のハッシュ、受付 ID・時刻・状態・理由、対応する実行番号を残します。対応する回の終了から7日を過ぎたものは自動で削除します。
-- 前の受付記録が残っていれば、同じ自動化へ同じキーと同じ JSON を送ると、CLI・受信 URL・MCP をまたいでも前の受付結果が返ります。受信 URL で照合できた場合は `200` になり、同じ `receipt.id` で `duplicate` が `true` になります。
+- 同じ自動化の受付記録を照合し、同じキーと同じ JSON が見つかると、CLI・受信 URL・MCP をまたいでも前の受付結果が返ります。受信 URL では `200` が返り、`receipt.id` は前回と同じで、`duplicate` は `true` になります。
 - 重複の照合には、解析した JSON の値を使います。文字列の外の空白やオブジェクトのキーの順序が違っても同じと見なし、配列の要素の順序や文字列の中の空白は区別します。
-- 前の受付記録が残っている同じキーで内容を変えると、`409` です。
+- 同じ自動化の受付記録を照合し、同じキーに対応する JSON が今回と異なる場合、受信 URL は `409`（`idempotency_conflict`）を返します。
 - 受信 URL では、自動化が無効な場合の `204`、1分の受付上限に達した場合の `429`、リクエストの検査や本文の受信時間切れによる `400`・`403`・`404`・`408`・`413`、メンテナンス中の `503` が、照合より先に返ることがあります。受付記録の上限による `409`（`busy`）は、新しい呼び出しと分かった後に返ります。
 - 受信 URL と `automation signal` は受付上限を共有します。自動化ごとに1分12件、同じ alpacawork サーバーで受け付ける全自動化の合計で、1分60件までです。再送もこの件数に入ります。
 
@@ -202,9 +202,17 @@ alpacawork setup --mcp on
 
 ### 届く範囲
 
-受信 URL・CLI・MCP は、いずれも alpacawork と同じ PC から呼べます。別の PC から呼ぶには、Tailscale Serve（Tailscale の VPN 内でサービスを HTTPS で利用できるようにする機能）などで設定した非公開の HTTPS ホストへ届く必要があります。VPN（Tailscale）で alpacawork の PC につなぐ設定の例は [スマートフォンで使う](remote.md#スマートフォンで使う) にあります。サーバー全体のインターネット公開はサポート対象外です。
+受信 URL・CLI・MCP は、いずれも alpacawork と同じ PC から呼べます。別の PC から呼ぶには、Tailscale Serve（Tailscale の VPN 内でサービスを HTTPS で利用できるようにする機能）などで設定した非公開の HTTPS ホストへ届く必要があります。サーバー全体のインターネット公開はサポート対象外です。
 
-別の PC（CI のランナーなど）で CLI を使うには、Node.js 24.16 以降を用意して CLI を入れます。導入の詳しい手順は [はじめかた](getting-started.md) にあります。稼働中の alpacawork に接続するだけなら、その PC で `alpacawork setup` は不要です。通常の CLI 接続に alpacawork のログインや API キーはありません。VPN など、接続先のネットワークに入るための設定は済ませておきます。
+別の PC や CI から呼ぶまでの手順です。Tailscale を使う例です。
+
+1. alpacawork を動かす PC と、呼ぶ側の PC（CI のランナーなど）に Tailscale を入れ、同じアカウントでログインして Tailscale のネットワーク（tailnet）に参加させます。GitHub が用意するランナーの場合は、この節の GitHub Actions の段落にある方法を使います。
+2. alpacawork を動かす PC で `alpacawork workspace url` を実行します。`publicUrl` に HTTPS の URL が出れば設定済みで、手順5へ進みます。[スマートフォンで使う](remote.md#スマートフォンで使う)設定を済ませていれば、設定済みのことがあります。
+3. HTTPS の入口が無ければ、alpacawork を動かす PC で `tailscale serve --bg --https=443 http://127.0.0.1:<ポート>` を実行して作ります。ポートは `alpacawork workspace url` に出る値です。Linux では `sudo` が要ることがあります。Tailscale で HTTPS がまだ使えない状態なら、案内の URL が出るので開いて進めます。すでに入口がある（`status` が `serving` で `publicUrl` が `null`）なら、`tailscale serve status` に出る alpacawork 用の HTTPS URL を使います。
+4. 出た HTTPS URL から `https://` と末尾の `/` を除いた小文字の名前（例 `pc.tailnet.ts.net`、ポートがあればポートも）を、`alpacawork setup --yes --public-host <名前>`（[コマンド](reference.md#コマンド)）に渡します。
+5. 呼ぶ側では、HTTP なら `alpacawork automation hook get --automation A1` で受信 URL を取り直し、CLI なら `--server https://<名前>` を指定します。
+
+別の PC（CI のランナーなど）で CLI を使うには、Node.js 24.16 以降を用意して CLI を入れます。導入の詳しい手順は [はじめかた](getting-started.md) にあります。稼働中の alpacawork に接続するだけなら、その PC で `alpacawork setup` は不要です。通常の CLI 接続に alpacawork のログインや API キーはありません。
 
 ```sh
 npm install -g alpacawork
@@ -227,9 +235,9 @@ GitHub のクラウド側 Webhook から非公開 URL へ直接は届きませ�
 
 署名鍵を付けない送信先は、画面でも登録できます（[作ってから有効にするまで](automations.md#作ってから有効にするまで)）。署名鍵を付けるときは、下の [署名](#署名) のコマンドで登録します。送る操作は [destinations.send](automation-context.md#destinationssend) にあります。
 
-### 宛先の条件
+### 送信先の条件
 
-- 宛先は、サーバーから届く公開 IP の HTTPS ホストが必要です。
+- 送信先は、サーバーから届く公開 IP の HTTPS ホストが必要です。
 - ループバック、プライベートアドレス、Tailscale のアドレス帯などは拒否され、リダイレクトは追いません。
 
 ### 署名
@@ -259,7 +267,7 @@ alpacawork automation destination set --under P1 --name notify \
 
 ### 送る例
 
-`notify` を送信先に登録しておきます。この例は、[HTTP の受信 URL](#http-の受信-url) の例で送った失敗通知を受け取り、照合用の `id` と処理結果をまとめて返します。
+`notify` を送信先に登録しておきます。この例は、[HTTP の受信 URL](#http-の受信-url) の例で送った失敗通知を受け取り、照合用の `id` と処理結果をまとめて返します。`config` と `run` の書き方は [プログラムの形](automations.md#プログラムの形) にあります。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -290,7 +298,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 `429`・`500` 以上の応答や、名前解決の失敗・接続拒否などでは、初回を含め最大3回、全体で60秒まで試します。再送までの待ち時間は通常1回目が250ミリ秒、2回目が500ミリ秒で、有効な `Retry-After` があればその指定に従います。
 
-送信側が `204` を受け取った場合や、届いたか確認できず `unknown_result`（[操作のエラー](automation-context.md#操作のエラー)）になった場合は再送しません。受信側で処理した後に `5xx` が返るなどして同じ配信が再び届くことがあるため、署名付きの配信は同じ `webhook-id` で重複を判定できます。
+届いたか確認できず `unknown_result`（[操作のエラー](automation-context.md#操作のエラー)）になった場合は再送しません。受信側で処理した後に `5xx` が返るなどして同じ配信が再び届くことがあるため、署名付きの配信は同じ `webhook-id` で重複を判定できます。
 
 ### 受信側で署名を確かめる
 
@@ -330,7 +338,7 @@ function verifyWebhook(rawBody, headers, secret) {
 }
 ```
 
-受信サーバーの例です。先ほどの `verifyWebhook` と同じファイルに置き、`WEBHOOK_SECRET` に共有鍵を設定します。公開 HTTPS の入口から、ローカルで動くこのサーバーに転送します。
+受信サーバーの例です。先ほどの `verifyWebhook` と同じファイルに置き、`WEBHOOK_SECRET` に共有鍵を設定します。インターネットに公開した HTTPS の入口（リバースプロキシなど）から、ローカルで動くこのサーバーに転送します。
 
 ```js
 import { createServer } from 'node:http';
@@ -342,6 +350,7 @@ const server = createServer(async (req, res) => {
     const rawBody = Buffer.concat(chunks);
     if (!verifyWebhook(rawBody, req.headers, process.env.WEBHOOK_SECRET))
       return res.writeHead(401).end();
+    // ここで webhook-id を記録し、記録済みなら処理をとばす。
     JSON.parse(rawBody.toString('utf8'));
     res.writeHead(204).end();
   } catch {
