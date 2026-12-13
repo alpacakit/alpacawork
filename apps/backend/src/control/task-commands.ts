@@ -120,7 +120,7 @@ export class ControlTaskCommands {
       const depth = parent ? new TaskTree(writer.branch(writer.projectFor(parent.id))).depth(parent.id) + 1 : 1;
       if (depth > 32) throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
       if (kind === 'task') markFits(parent!.meta.kind, userRequested);
-      // A new task takes its parent's schema; a project has a fixed schema for its own values.
+      // A new Task takes its parent's schema; a project adds its summary and policy to it (ownSchema).
       const fields = readTaskFields(tx.store.connection);
       const schema = ownSchema(kind, schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas));
       const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;

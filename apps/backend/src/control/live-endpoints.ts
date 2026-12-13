@@ -48,11 +48,17 @@ export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly s
     ORDER BY q.submitted_at,q.id`).all(JSON.stringify(seats), cutoffs, JSON.stringify([...extra, ...sent, ...[...bySeat.values()].map(reset => reset.id)])).map(row => String(row.id));
 }
 
-export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly string[], descendants: boolean): string[] {
-  const selected = descendants ? db.prepare(`WITH RECURSIVE branch(id,external_id) AS (
-    SELECT id,external_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
-    UNION SELECT t.id,t.external_id FROM tasks t JOIN branch b ON t.parent_id=b.id
-  ) SELECT external_id FROM branch`).all(JSON.stringify(ids)).map(row => String(row.external_id)) : [...ids];
+/**
+ * Which Tasks below `ids` a read takes with them: none; their own work, which ends at a nested project's row; or
+ * nested projects' work too.
+ */
+export type BelowScope = 'none' | 'own' | 'nested';
+
+export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly string[], below: BelowScope): string[] {
+  const selected = below === 'none' ? [...ids] : db.prepare(`WITH RECURSIVE branch(id,external_id,open) AS (
+    SELECT id,external_id,1 FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT t.id,t.external_id,t.kind<>'project' OR ? FROM tasks t JOIN branch b ON t.parent_id=b.id WHERE b.open
+  ) SELECT DISTINCT external_id FROM branch`).all(JSON.stringify(ids), below === 'nested' ? 1 : 0).map(row => String(row.external_id));
   const ancestry = (seeds: readonly string[]) => db.prepare(`WITH RECURSIVE up(id,external_id,parent_id) AS (
     SELECT id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
     UNION SELECT t.id,t.external_id,t.parent_id FROM tasks t JOIN up ON t.id=up.parent_id

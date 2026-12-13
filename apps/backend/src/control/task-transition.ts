@@ -496,9 +496,8 @@ function settleClosingChanges(read: ReadPoint, next: NextChanges, cause: Cause):
   const db = read.tx.store.connection, closingIds = closing.map(change => change.id);
   const work = loanWork(db, closingIds), affected = work.loans.length > 0 || work.borrowed.length > 0;
   if (!affected && !closing.some(change => change.failure)) return;
-  const tasks = tasksIn(read.tx), context = new Map<string, ControlTask>();
-  for (const id of closingIds) for (const task of tasks.related(id).tasks) context.set(task.id, task);
-  const lifecycle = new ReturnLifecycle(db, read.tx.runs, [...context.values()], read.project, undefined, read.tx.store.root);
+  const context = tasksIn(read.tx).related(closingIds[0]!, closingIds.slice(1)).tasks;
+  const lifecycle = new ReturnLifecycle(db, read.tx.runs, context, read.project, undefined, read.tx.store.root);
   for (const change of closing) if (change.failure) lifecycle.notifyFailure(change, change.failure);
   if (affected) lifecycle.settleLoans(work, cause.at);
 }

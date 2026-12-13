@@ -140,7 +140,7 @@ export function readTaskFields(db: DatabaseSync): TaskFields {
   return { catalog: readFieldCatalog(db), schemas: readProjectSchemas(db) };
 }
 
-/** A list of fields and the project whose own schema it is (null: the default schema, or a project's own values). */
+/** A list of fields and the project whose own schema it is (null: the default schema). */
 export type EffectiveSchema = { fields: readonly string[]; from: string | null };
 type SchemaTree = TaskTree<{ id: string; meta: BranchTask & { kind: TaskKind } }>;
 /**
@@ -150,10 +150,11 @@ type SchemaTree = TaskTree<{ id: string; meta: BranchTask & { kind: TaskKind } }
 export function tasksSchema(tree: SchemaTree, schemas: ReadonlyMap<string, readonly string[]>, taskId: string): EffectiveSchema {
   return schemaAlong([...tree.projects(taskId)].reverse(), schemas);
 }
-/** The fields of a Task’s own values, including the project metadata fields on a project. */
+/** The fields of a Task’s own values (ownSchema). */
 export function schemaFor(tree: SchemaTree, schemas: ReadonlyMap<string, readonly string[]>, taskId: string): EffectiveSchema {
   return ownSchema(tree.byId.get(taskId)?.meta.kind, tasksSchema(tree, schemas, taskId));
 }
+/** A project writes its summary and policy before the fields its Tasks use, for its own work as a responsible's Task. */
 export function ownSchema(kind: TaskKind | undefined, schema: EffectiveSchema): EffectiveSchema {
   return kind === 'project' ? { ...schema, fields: [...PROJECT_SCHEMA, ...schema.fields] } : schema;
 }

@@ -282,7 +282,13 @@ const taskReasonViewSchema = z.strictObject({
   placed: placedReasonSchema.optional(), trigger: triggerReasonSchema.optional(),
   question: verdictQuestionSchema.optional(), receivedRun: runIdSchema.nullable().optional(),
 });
-const taskGetResultSchema = z.looseObject({
+/** A project above the reader's own: what it is, and the summary and policy its Tasks work under. */
+const projectAboveSchema = z.strictObject({
+  task: z.strictObject({ id: taskIdSchema, kind: z.literal('project'), parentId: taskIdSchema.nullable(), title: z.string(),
+    values: z.record(z.string(), z.json()).optional() }),
+  errors: z.array(errorEntrySchema),
+});
+const taskViewResultSchema = z.looseObject({
   checklist: checklistPreviewSchema.optional(), checklistSubmissions: z.record(z.string(), checklistSubmissionSchema).optional(),
   task: z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
@@ -298,6 +304,7 @@ const taskGetResultSchema = z.looseObject({
   dependencies: startOrderSchema,
   errors: z.array(errorEntrySchema),
 });
+const taskGetResultSchema = z.union([taskViewResultSchema, projectAboveSchema]);
 const operationResultSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('committed'), status: z.number().int(), body: z.json() }).strict(),
   z.object({ state: z.literal('committed_pending_delivery'), message: z.string() }).strict(),
@@ -564,6 +571,7 @@ const definitions = {
       'and its answer\'s full text once answered'),
   ], { output: taskGetResultSchema, help: help(
     'answersGiven lists questions this Task answered and closed. decisionsMade lists its recorded decisions on results.',
+    'A Run reading a project above its own gets only that project\'s title, parent and its summary and policy values.',
     'Each placement in agents has its latest conversation context when available. context.compactionThresholdTokens gives the shared boundary in tokens, and context.compactionThresholdReached says whether the last measured fill reached it. context.usedPercent is present when both token counts are known.') }),
   'task/new': command('write', 'Create a Task, or a project, with optional field values; or sibling Tasks from a plan',
     taskCreateInput, [

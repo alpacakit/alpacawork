@@ -38,10 +38,11 @@ const TASK_RUN_SQL = 'task_id IS NOT NULL';
 /** The one SQL form of a Request to a Task: every Task-side Request read leaves the coordinator conversation's out by it. */
 const TASK_REQUEST_SQL = 'task_id IS NOT NULL';
 /**
- * A project's own Tasks: those whose nearest project is the project Task whose ID (T42) is the one parameter
- * (index tasks_project). A nested project's Tasks are that project's, not its parent's.
+ * A project's work: the project whose ID (P42) is the one parameter, and its own Tasks, read through the ID indexes and
+ * tasks_project. A nested project's Tasks are that project's, not its parent's.
  */
-const PROJECT_TASKS = 'FROM tasks WHERE coalesce(project_task_id, id) = (SELECT id FROM tasks WHERE external_id = ?)';
+export const PROJECT_TASKS = `FROM tasks WHERE id IN (WITH project AS (SELECT id FROM tasks WHERE external_id = ?)
+  SELECT id FROM project UNION ALL SELECT tasks.id FROM tasks JOIN project ON tasks.project_task_id = project.id)`;
 /** The one SQL form of a project's Runs. */
 const PROJECT_RUNS_SQL = `task_id IN (SELECT external_id ${PROJECT_TASKS})`;
 /** The one SQL form of a project's rows that name their Task by its ID: placements, Requests and wait cycles. */
@@ -751,6 +752,12 @@ export function transactionReads(db: DatabaseSync, root: string) {
     returns(project?: string, taskIds?: readonly string[]): StoredReturn[] { return allReturns(db, project, undefined, undefined, taskIds); },
     getReturns(ids: readonly string[]): StoredReturn[] { return ids.length ? allReturns(db, undefined, ids) : []; },
     getReturn(id: string): StoredReturn | null { return allReturns(db, undefined, id)[0] ?? null; },
+    /** The notices of one kind these records caused, by their own key (index returns_notice). */
+    noticesOf(outcome: string, causeLogIds: readonly string[]): StoredReturn[] {
+      return causeLogIds.length ? storageOperation(() => decodeReturns(db, db.prepare(`SELECT r.* FROM returns r
+        WHERE r.request_id IS NULL AND r.outcome=? AND r.cause_log_id IN (SELECT value FROM json_each(?)) ORDER BY r.created_at,r.id`)
+        .all(outcome, JSON.stringify(causeLogIds)))) : [];
+    },
   };
 }
 export type TransactionReads = ReturnType<typeof transactionReads>;

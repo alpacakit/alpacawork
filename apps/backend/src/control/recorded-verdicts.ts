@@ -3,7 +3,6 @@ import type { TakenReason } from '@alpacawork/raw/reasons';
 import { decisionAt } from './result-decisions.js';
 import { carrierOf, compareRunIds, type RunRecord } from '@alpacawork/contract/run';
 import type { StoredReturn } from '@alpacawork/runs';
-import { returnIdOf } from './return-rules.js';
 
 type Answer = { entry: TaskLog; askedAt: string; question: { id: string; title: string; askedTo: string | null }; run: string };
 const byLog = new WeakMap<readonly TaskLog[], ReadonlyMap<string, Answer>>();
@@ -25,9 +24,8 @@ export function resultAnswers(log: readonly TaskLog[]) {
 }
 
 /** Read only the delivery records these open answers can use, at the caller's read point. */
-export function answerNotices(answers: Iterable<Answer>, read: (ids: string[]) => StoredReturn[]) {
-  const ids = [...answers].flatMap(({ entry }) => entry.kind === 'answered'
-    ? [returnIdOf({ causeLogId: entry.id, outcome: 'answer' })] : []);
+export function answerNotices(answers: Iterable<Answer>, read: (causeLogIds: string[]) => StoredReturn[]) {
+  const ids = [...answers].flatMap(({ entry }) => entry.kind === 'answered' ? [entry.id] : []);
   return new Map(ids.length ? read(ids).map(row => [row.causeLogId, row]) : []);
 }
 

@@ -425,8 +425,8 @@ export class ReturnLifecycle {
    * (question, answer, urgent), task-reports (urgent), task-commands and TaskTransition (work_changed) and placement-commands (handover)
    * call it.
    */
-  notice(kind: ReturnNotice, toTaskId: string, causeLogId: string, multipleDestinations = false): void {
-    const id = returnIdOf({ causeLogId, outcome: kind, ...(multipleDestinations ? { toTaskId } : {}) });
+  notice(kind: ReturnNotice, toTaskId: string, causeLogId: string): void {
+    const id = returnIdOf({ causeLogId, outcome: kind, toTaskId });
     this.change({ kind: 'return', id }, 'INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES (?,?,?,?,?)',
       id, toTaskId, kind, causeLogId, new Date().toISOString());
   }
@@ -438,7 +438,7 @@ export class ReturnLifecycle {
     const facts = this.facts;
     const requests = this.requests.filter(request => request.taskId === taskId && facts.runOf.get(request.id)?.role === 'owner');
     const seats = openRequestsBySeat(requests, facts);
-    for (const seat of seats.keys()) this.notice('work_changed', seat, causeLogId, seats.size > 1);
+    for (const seat of seats.keys()) this.notice('work_changed', seat, causeLogId);
   }
   /** Whether the user controls this Task, an open instruction, or the current failure. */
   hasUserWork(task: TaskDecisionFacts): boolean {
@@ -490,7 +490,7 @@ export class ReturnLifecycle {
     if (!uses.length) return;
     for (const use of uses) touch(this.db, { kind: 'request', id: String(use.id) });
     if (!finished) this.reconcileDeliveries({ tasks: new Set([loan.taskId]) });
-    const results = uses.flatMap(use => use.result === null ? [] : this.tx.getReturn(String(use.result)) ?? [])
+    const results = this.tx.getReturns(uses.flatMap(use => use.result === null ? [] : [String(use.result)]))
       .filter(result => returnDisposition(result) !== 'disposed');
     const unknown = finished ? new Set<string>() : unknownReceipts(this.db, results.flatMap(result => activeDelivery(result) ?? []));
     for (const result of results) {

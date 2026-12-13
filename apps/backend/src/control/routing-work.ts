@@ -1,7 +1,7 @@
 import { liveEndpoints, liveRequestIds } from './live-endpoints.js';
 /** Routing owns only the selected seats. Their request endpoints, notice origins and ancestors are read context. */
 import type { DatabaseSync } from 'node:sqlite';
-import type { RunTransaction, StoredRequest } from '@alpacawork/runs';
+import { PROJECT_TASKS, type RunTransaction, type StoredRequest } from '@alpacawork/runs';
 import type { RoutingWorkSet } from '../receiver/projection-contract.js';
 import { readRoutingTaskSteps } from './task-store.js';
 import type { RoutingTask } from './routing-facts.js';
@@ -12,8 +12,7 @@ export type RoutingTasks = Pick<RoutingWorkSet, 'tasks'>;
 /** The project entry points still in use during integration expand once, outside the scoped routing path. */
 export function routingTasks(db: DatabaseSync, work: RoutingTasks | string): RoutingTasks {
   if (typeof work !== 'string') return work;
-  return { tasks: new Set(db.prepare(`SELECT external_id FROM tasks WHERE coalesce(project_task_id, id)=
-    (SELECT id FROM tasks WHERE external_id=?) ORDER BY number`).all(work).map(row => String(row.external_id))) };
+  return { tasks: new Set(db.prepare(`SELECT external_id ${PROJECT_TASKS} ORDER BY number`).all(work).map(row => String(row.external_id))) };
 }
 
 /** No descendants: an unchanged child is context only when a selected seat sent it a Request. */
@@ -23,7 +22,7 @@ export function routingContext(root: string, db: DatabaseSync, work: RoutingTask
 export function* routingContextSteps(root: string, db: DatabaseSync, work: RoutingTasks, context?: RoutingReadContext): RoutingReadSteps<RoutingTask[]> {
   if (!work.tasks.size) return [];
   const selected = JSON.stringify([...work.tasks].sort());
-  const loadEndpoints = () => liveEndpoints(db, root, [...work.tasks], false);
+  const loadEndpoints = () => liveEndpoints(db, root, [...work.tasks], 'none');
   const ids = context ? context.get(`routing_endpoints:${selected}`, loadEndpoints) : loadEndpoints();
   yield;
   return yield* readRoutingTaskSteps(db, ids, [...work.tasks], root, context);

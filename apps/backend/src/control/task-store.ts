@@ -1,6 +1,6 @@
 import { nextWorkspaceNumber } from './workspace-number.js';
 import { returnCauseIds, returnCauses } from '@alpacawork/runs';
-import { liveEndpoints, liveRequestIds } from './live-endpoints.js';
+import { liveEndpoints, liveRequestIds, type BelowScope } from './live-endpoints.js';
 import { taskLogs, taskEvent, routingHistory, TASK_RECORD_COLUMNS, TASK_RECORD_JOINS } from './task-history.js';
 import { controlTaskView } from './task-dto.js';
 /** Task snapshots are read from the control database; the task hash is derived from identity and revision. */
@@ -382,8 +382,8 @@ export class TaskRepository {
   related(id: string, extra: readonly string[] = []): ControlSnapshot {
     return this.snapshot(undefined, this.relatedIds([id, ...extra]));
   }
-  relatedIds(taskIds: readonly string[]): string[] {
-    return liveEndpoints(this.connection, this.root, taskIds, true);
+  relatedIds(taskIds: readonly string[], below: Exclude<BelowScope, 'none'> = 'own'): string[] {
+    return liveEndpoints(this.connection, this.root, taskIds, below);
   }
   /** The project a write about this Task reads (`snapshot`): the one it belongs to, itself for a project. */
   projectFor(id: string): string {

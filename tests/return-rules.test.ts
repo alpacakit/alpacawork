@@ -212,15 +212,16 @@ test('the requester, urgent destination and closing return keep their meaning in
   }
 });
 
-test('a closing return is named by its Request and a notice by its cause and kind', () => {
+test('a closing return is named by its Request and a notice by its cause, kind and destination', () => {
   const close = returnIdOf({ requestId: 'ask' });
   assert.match(close, /^RET[0-9a-f]{64}$/);
   assert.equal(returnIdOf({ requestId: 'ask' }), close);
   assert.notEqual(returnIdOf({ requestId: 'ask2' }), close);
-  const question = returnIdOf({ causeLogId: 'Lasked', outcome: 'question' });
-  assert.equal(returnIdOf({ causeLogId: 'Lasked', outcome: 'question' }), question);
-  assert.notEqual(returnIdOf({ causeLogId: 'Lasked', outcome: 'urgent' }), question);
-  assert.notEqual(returnIdOf({ causeLogId: 'ask', outcome: 'question' }), close);
+  const question = returnIdOf({ causeLogId: 'Lasked', outcome: 'question', toTaskId: 'T1' });
+  assert.equal(returnIdOf({ causeLogId: 'Lasked', outcome: 'question', toTaskId: 'T1' }), question);
+  assert.notEqual(returnIdOf({ causeLogId: 'Lasked', outcome: 'urgent', toTaskId: 'T1' }), question);
+  assert.notEqual(returnIdOf({ causeLogId: 'Lasked', outcome: 'question', toTaskId: 'T2' }), question);
+  assert.notEqual(returnIdOf({ causeLogId: 'ask', outcome: 'question', toTaskId: 'T1' }), close);
 });
 
 test('scope-invalidated child work competes with Task closure at its actual boundary time', () => {

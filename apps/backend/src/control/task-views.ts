@@ -28,7 +28,7 @@ import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, questionsOf, type AskedLog, type TaskKind, type TaskLog,
   type TaskState, type TaskValues } from '@alpacawork/raw';
 import { valuesText } from '@alpacawork/contract';
-import { schemaFor, type TaskFields } from './task-values-store.js';
+import { readTaskValues, schemaFor, type TaskFields } from './task-values-store.js';
 import { ControlTaskStore, TaskRepository, TaskTree, controlSnapshotView, readControl, type ControlSnapshot, type TaskListContents } from './task-store.js';
 import { projectSummary } from './project-settings.js';
 import { controlRuns, projectPlacements, readControlRecords } from './tree.js';
@@ -139,29 +139,26 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
   const usage = includes.has('usage');
   const own = !usage && !includes.has('openObligations');
   let histories: string[] | undefined;
-  const project = readControl(root, db => {
+  const found = readControl(root, db => {
     const repository = new TaskRepository(root, db);
+    const project = repository.projectFor(id);
+    // authorize supplies a project for a Run; a direct connection derives the Task's own.
+    if (scope !== null && scope !== project) return { project, above: projectAbove(db, id) };
     // A direct project usage read includes nested projects' work.
     if (scope === null && usage && db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project')
-      taskIds = repository.relatedIds([id]);
+      taskIds = repository.relatedIds([id], 'nested');
     if (own) histories = questionHistories(db, id);
-    return repository.projectFor(id);
+    return { project };
   });
-  const read = scope ?? project;
-  // authorize supplies a project for a Run; a direct connection derives the Task's own.
-  const inheritedPolicy = scope !== null && scope !== project;
+  if (found.above) return found.above;
+  const read = scope ?? found.project;
   const snapshot = await new ControlTaskStore(root).viewSnapshot({ task: id }, taskIds === undefined ? read : undefined, taskIds,
-    inheritedPolicy ? 'none' : histories ?? 'all');
+    histories ?? 'all');
   const task = snapshot.tasks.find(item => item.id === id);
-  if (inheritedPolicy && task?.values) task.values = Object.fromEntries(Object.entries(task.values)
-    .filter(([key]) => isProjectValue(key)));
-  // A project above the Run's own shows its summary and policy only: no option reaches its questions, history or checks.
-  const shown = inheritedPolicy ? {} : options;
-  const words = readWords(root, markMessages(task ? [task.meta.log] : []), shown.question);
+  const words = readWords(root, markMessages(task ? [task.meta.log] : []), options.question);
   const view = taskView(own
     ? sourceFromSnapshot(root, snapshot, read, words, [id], scope)
-    : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, shown);
-  if (inheritedPolicy) return readControl(root, db => ({ ...view, dependencies: dependencyStatus(db, id) }));
+    : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, options);
   const submissions = new Set([
     ...view.questions.map(question => question.id),
     ...(view.task.log ?? []).filter(entry => entry.kind === 'asked' ||
@@ -177,6 +174,16 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
     })),
   }));
 }
+/** A project above the Run's own: what it is and the summary and policy its Tasks work under, none of its work. */
+function projectAbove(db: DatabaseSync, id: string) {
+  const row = db.prepare(`SELECT t.title, parent.external_id AS parent FROM tasks t LEFT JOIN tasks parent ON parent.id=t.parent_id
+    WHERE t.external_id=?`).get(id);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', undefined, { reason: { kind: 'task_does_not_exist' } });
+  const values = Object.fromEntries(Object.entries(readTaskValues(db, [id]).get(id) ?? {}).filter(([key]) => isProjectValue(key)));
+  return { task: { id, kind: 'project' as const, parentId: row.parent === null ? null : String(row.parent), title: String(row.title),
+    ...(Object.keys(values).length ? { values } : {}) }, errors: [] };
+}
+
 /**
  * The Tasks whose histories a read of `id` shows: its own, those with a question asked of it (incomingQuestions,
  * answersGiven), those below it that asked anything (relevantAnswers), and those whose results it decided (decisionsMade).

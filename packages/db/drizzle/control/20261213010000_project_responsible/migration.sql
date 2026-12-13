@@ -38,8 +38,6 @@ CREATE INDEX tasks_parent ON tasks(parent_id);
 --> statement-breakpoint
 CREATE INDEX tasks_project ON tasks(project_task_id,id,external_id,revision);
 --> statement-breakpoint
-CREATE INDEX tasks_work_project ON tasks(coalesce(project_task_id,id));
---> statement-breakpoint
 CREATE TRIGGER tasks_parent_cycle BEFORE UPDATE OF parent_id ON tasks WHEN NEW.parent_id IS NOT NULL BEGIN
   SELECT CASE WHEN EXISTS (
     WITH RECURSIVE ancestors(id) AS (

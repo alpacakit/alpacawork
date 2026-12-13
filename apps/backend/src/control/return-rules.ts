@@ -275,9 +275,9 @@ export function cycleClosed(requests: readonly RequestFacts[], facts: ReturnFact
   return !requests.some(request => request.returnTaskId === undefined && isOpen(request, facts));
 }
 
-/** A closing return closes once; a notice may have multiple destinations for the same cause. */
-export const returnIdOf = (key: { requestId: string } | { causeLogId: string; outcome: ReturnNotice; toTaskId?: string }): string =>
-  'RET' + createHash('sha256').update(JSON.stringify('requestId' in key ? [key.requestId] : [key.causeLogId, key.outcome, ...(key.toTaskId ? [key.toTaskId] : [])]))
+/** A closing return closes its Request once; a notice reaches each of its destinations once for its cause. */
+export const returnIdOf = (key: { requestId: string } | { causeLogId: string; outcome: ReturnNotice; toTaskId: string }): string =>
+  'RET' + createHash('sha256').update(JSON.stringify('requestId' in key ? [key.requestId] : [key.causeLogId, key.outcome, key.toTaskId]))
     .digest('hex');
 
 /** Closed Requests whose closing return has not been materialized yet, at this same read point. */

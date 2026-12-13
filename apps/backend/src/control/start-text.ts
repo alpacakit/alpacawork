@@ -8,7 +8,7 @@ import { questionView, incomingQuestions, relevantAnswers } from './question-vie
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { digest, MAX_INSTRUCTION_BYTES, questionsOf, type ChildObservations, type ChildVersions } from '@alpacawork/raw';
-import { eventOf, PARENT_VISIBLE_EVENTS, isProjectValue, isReviewMark, renderContext, type HistoryEventKind } from '@alpacawork/contract';
+import { eventOf, PARENT_VISIBLE_EVENTS, isReviewMark, type HistoryEventKind } from '@alpacawork/contract';
 import { terminal } from '@alpacawork/contract/task-policy';
 import { isRunInTrouble } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
@@ -57,14 +57,9 @@ function taskOf(tree: LaunchSource['tree'], taskId: string): LaunchTask {
   if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
   return task;
 }
-function workContext(source: LaunchSource, task: LaunchTask): string {
-  const { contexts } = source;
-  const fields = contexts.schemaOf(task.id).fields.filter(id => !isProjectValue(id));
-  return renderContext(fields, contexts.valuesOf(task.id), contexts.catalog);
-}
 /** A Task's identity and its context: what a launch says of the Task and of its parent. */
 const taskLine = (source: LaunchSource, task: LaunchTask) => {
-  const context = task.meta.kind === 'project' ? workContext(source, task) : source.contexts.context(task.id);
+  const context = source.contexts.workContext(task.id);
   return JSON.stringify({ id: task.id, title: task.meta.title, state: task.meta.state, ...context ? { context } : {} });
 };
 /** A Task's identity and context; when they do not fit, its identity and the command reading it. */
@@ -165,7 +160,7 @@ function childrenPart(source: LaunchSource, taskId: string, since: number | null
  */
 function ownPart(source: LaunchSource, task: LaunchTask, held: string | undefined,
   supplied: ((version: string) => void) | undefined): Part | null {
-  const heading = 'Task', context = task.meta.kind === 'project' ? workContext(source, task) : source.contexts.context(task.id);
+  const heading = 'Task', context = source.contexts.workContext(task.id);
   if (!context) return null;
   const full = section(heading, [
     'The task record as of when this request was accepted, before the request is applied. Check it against the request and the current records, and update your judgment.',
