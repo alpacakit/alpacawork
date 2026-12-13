@@ -453,6 +453,7 @@ test('the built-in registers repeated guidance and uses only its authorized fold
     assert.equal((await submit(first.id, ref)).state, 'skipped');
     assert.equal((await closed!()).status, 403);
     assert.equal((await submit(first.id, ref)).state, 'skipped');
+    assert.equal((await submit(first.id, randomUUID())).state, 'skipped');
     const ready = await submit(second.id, randomUUID());
     assert.equal(ready.state, 'done', ready.reason ?? undefined);
     assert.equal(ready.operations.filter(operation => operation.name === 'tasks.create' && operation.outcome === 'done').length, 1);
