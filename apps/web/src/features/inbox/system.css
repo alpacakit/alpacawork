@@ -291,10 +291,10 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 html:has([data-inbox="sheet"]) {
   --inbox-ctrl-h: 2.25rem;
 }
-[data-inbox="sheet"] [data-coordinator-card] {
+[data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
   --foot-ground: var(--inbox-inbox);
 }
-[data-inbox="sheet"]:has([data-reader-mode]) [data-coordinator-card] {
+[data-inbox="sheet"]:has([data-reader-mode]) :is([data-coordinator-card], [data-coordinator-ground]) {
   --foot-ground: var(--inbox-sheet);
 }
 /* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's

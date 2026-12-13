@@ -289,7 +289,7 @@ function Card({ column }: CardProps) {
   const launch = useCoordinatorLaunch();
   const engaged = useConversation(state => state.engaged);
   const catalog = useCoordinatorSkills(launch.next?.agent ?? '');
-  const card = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), entrance = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), entrance = useRef<HTMLDivElement>(null), ground = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState<Window | null>(null);
   const opening = useRef(false);
   const handBack = useRef(false), tappedAway = useRef(false);
@@ -385,7 +385,7 @@ function Card({ column }: CardProps) {
     if (state.analysis && !before.analysis && !own) useConversation.getState().setExpanded(false);
   }), [own]);
   // A tap on what it stands over (the list, a task's report) takes it one step down too, where it goes down by itself.
-  useFoldOnPressAway(up, node => [card.current, panel.current, entrance.current, drawn.foot, drawn.body, drawn.end]
+  useFoldOnPressAway(up, node => [card.current, ground.current, panel.current, entrance.current, drawn.foot, drawn.body, drawn.end]
     .some(surface => surface?.contains(node)), turned => stepDown("tap", turned));
   // The same input and sender survive folding the conversation: a report swipe uses that sender too.
   const footer = createPortal(<SurfaceDocument value={own?.document ?? null}>
@@ -473,22 +473,28 @@ function Card({ column }: CardProps) {
         // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer there is no band
         // round it: what scrolls shows round it and passes behind it, and a press round it reaches what is there. On a
         // phone it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top
-        // (or the open conversation's foot) down: what scrolls ends at its top, not showing in the slips beside and under it.
+        // down: what scrolls ends at its top, not showing in the slips beside and under it.
         className={cn("pointer-events-none fixed z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
-          phone ? "inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
-            : "max-h-[85dvh]", phone && shown && "before:-top-2")}>
+          phone ? "inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
+            : "max-h-[85dvh]")}>
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
       </div>
-      {/* The conversation: a surface of its own over the input, with room between them and nothing round it. */}
-      {shown && (!column ? <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
-        below={footSize.height + BETWEEN} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
+      {/* The conversation: a surface of its own over the input, with room between them and nothing round it. On a phone
+          the input's ground (--foot-ground) lies under its foot too, from the screen's foot up to where its corners have
+          turned (no pane's corner is larger than --radius-pane): its edge and its shadow are drawn whole on that ground,
+          and what scrolls shows neither between it and the input nor round its corners. The ground is laid under the
+          conversation, never over it: laid over, a start a fraction of a pixel off covered its foot line. */}
+      {shown && (!column ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
+        style={{ height: `calc(${footSize.below}px + var(--radius-pane))` }} />
+      <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
+        below={footSize.below} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
         className={cn("inset-x-3 z-(--layer-coordinator) origin-bottom rounded-pane border-hairline border-lit-line bg-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
         <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
-      </PhoneSheet> : <div ref={panel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
+      </PhoneSheet></> : <div ref={panel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
         className={cn("fixed z-(--layer-coordinator) flex max-h-(--coordinator-panel-room) origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
