@@ -150,7 +150,7 @@ function rowTip(t: (key: string, options?: Record<string, unknown>) => string, r
 }
 
 /**
- * One cell of the speed column (listColumns), in every row and heading alike, so the numbers stand in one column: pr-2
+ * One cell of the speed column, in every row and heading alike, so the numbers stand in one column: pr-2
  * before the time, a step more (pr-3) with the number alone, where no bars stand between.
  */
 export function SpeedLane({ width, className, children }: { width: number; className?: string; children?: ReactNode }) {

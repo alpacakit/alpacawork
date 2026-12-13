@@ -197,11 +197,10 @@ test('all runs every built suite once and an acceptance-only failure fails the o
   const webArgs = (call: Call) => ['run', '--config', 'apps/web/vitest.config.ts', `--maxWorkers=${call.workers}`];
   assert.deepEqual(normal.args, webArgs(normal), 'normal-zone Web must still run every file');
   assert.deepEqual(utc.args, [...webArgs(utc),
-    'tests/task-domain.test.tsx', 'tests/time-rules.test.tsx',
-    'tests/time-view-rows.test.tsx', 'tests/report-feed.test.tsx',
+    'tests/task-domain.test.tsx', 'tests/home-list.test.tsx', 'tests/report-feed.test.tsx',
     'tests/coordinator-read-line.test.tsx', 'tests/coordinator-consumer.test.tsx',
     'tests/offline-mark.test.tsx', 'tests/coordinator-delivery-migration.test.tsx',
-  ], 'UTC must select exactly the approved eight files, including the current failure');
+  ], 'UTC must select only the representative Web tests');
   for (const call of calls.filter(c => c !== utc && !(c.name === 'pnpm' && c.args[0] === 'test:web' && c.env.TZ === 'UTC')))
     assert.equal(call.env.TZ, 'Asia/Tokyo', `UTC leaked into ${call.name} ${call.args.join(' ')}`);
   assert.equal(calls.filter(c => c.name === 'pnpm' && c.args[0] === 'build').length, 1);

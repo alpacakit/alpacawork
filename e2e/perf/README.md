@@ -237,10 +237,6 @@ In this Chromium, moving/scaling the SVG itself involves layout on the main thre
 `compositor-block.ts <dir>` is an auxiliary experiment that captures a simple background color/transform/height during a 500ms main-thread block, to check whether compositing moves forward.
 Property names alone are not taken as proof that something can be composited. Moving an ancestor that contains a native select leaves a separate cause of layout.
 
-`list-mark-motion.ts <out.json> <1|4>` is a supplementary measurement of the new-arrival mark alone. To avoid the case where the normal list's hold group folds the second and later items,
-it opens a new Task's scope each time before adding a report. A run is valid only if the scale was actually observed once.
-The move in the normal list measures the whole row move, and is distinct from a guarantee that the new-arrival mark appears in every repetition.
-
 ### Opening and closing the days before
 
 `day-fold-motion.ts` seeds 64 review rows through `seedListScroll` (4 today, 12 yesterday, 48 over the 8 days before that; the browser reads them in UTC)
