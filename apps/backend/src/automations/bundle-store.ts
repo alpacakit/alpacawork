@@ -209,18 +209,6 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
     review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
 }
 
-export function bundleVersionConfig(db: DatabaseSync, uuid: string, digest: string): SavedVersion['config'] {
-  const row = db.prepare('SELECT config FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
-  return JSON.parse(String(row.config));
-}
-
-export function bundleVersionDestinations(db: DatabaseSync, uuid: string, digest: string): string[] {
-  const row = db.prepare("SELECT config -> '$.uses.send' AS names FROM automation_versions WHERE automation_id=? AND digest=?").get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
-  return typeof row.names === 'string' ? JSON.parse(row.names) : [];
-}
-
 export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: string) {
   const row = db.prepare(`SELECT config -> '$.on' AS event,config ->> '$.timezone' AS timezone,
     config ->> '$.limits.perDay' AS per_day,parts,direct_fetch,
@@ -237,10 +225,22 @@ export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: stri
   return { config, directEffects };
 }
 
+export const CONTRACT_CHANGED_MESSAGE = 'Save with the current SDK';
+
+/** Whether a saved version's SDK contract matches the current runtime. */
+export function isCurrentAutomationContract(contractVersion: number): boolean {
+  return contractVersion === AUTOMATION_SDK_CONTRACT_VERSION;
+}
+
+export function assertCurrentAutomationContract(contractVersion: number): void {
+  if (!isCurrentAutomationContract(contractVersion)) throw new Problem(PROBLEM_CODE.conflict, CONTRACT_CHANGED_MESSAGE);
+}
+
 export function bundleRunnableVersion(db: DatabaseSync, uuid: string, digest: string): RunnableAutomationVersion {
-  const row = db.prepare(`SELECT v.config,b.files FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
+  const row = db.prepare(`SELECT v.config,b.files,b.contract_version FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
     WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  assertCurrentAutomationContract(Number(row.contract_version));
   return { digest, config: JSON.parse(String(row.config)), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
 }
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
@@ -357,7 +357,7 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
       when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
       hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.send?.length ?? 0) > 0,
+      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
     } });
     versions.set(uuid, byDigest);
   }
@@ -400,8 +400,8 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));
   const { outside, missingDestinations } = project === null
-    ? { outside: [], missingDestinations: [...(config.uses?.send ?? [])] }
-    : bundleDestinationReadiness(db, root, project, config.uses?.send ?? []);
+    ? { outside: [], missingDestinations: [...(config.uses?.destinations ?? [])] }
+    : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
   return {
@@ -438,7 +438,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
   switch (command.kind) {
     case 'enabled': {
       const version = bundleVersion(db, automation.uuid, automation.latest);
-      if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) throw new Problem(PROBLEM_CODE.conflict, 'Save with the current SDK');
+      assertCurrentAutomationContract(version.contractVersion);
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
       if (automation.builtin && version.savedBy.kind === 'system') {
@@ -447,8 +447,8 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }
       const { missingDestinations } = automation.projectUuid === null
-        ? { missingDestinations: [...(version.config.uses?.send ?? [])] }
-        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
+        ? { missingDestinations: [...(version.config.uses?.destinations ?? [])] }
+        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });

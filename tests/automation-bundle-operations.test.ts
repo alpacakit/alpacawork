@@ -116,9 +116,9 @@ test('uncaught SDK limits skip the trigger or stop the run without making the au
   try {
     const triggerLimited = await f.enable('Limit before action', { on: scheduled, limits: { perDay: 10, aiCallsPerDay: 1 }, uses: { ai: { reader } } }, `
 /** Read two answers before starting. */
-export async function trigger({ sdk }) {
-  await sdk.ai.ask({ ai: 'reader', prompt: 'First answer' });
-  await sdk.ai.ask({ ai: 'reader', prompt: 'Second answer' });
+export async function trigger(_event, context) {
+  await context.ai.ask({ ai: 'reader', prompt: 'First answer' });
+  await context.ai.ask({ ai: 'reader', prompt: 'Second answer' });
   return { run: true, reason: 'Ready' };
 }
 /** Record the result. */
@@ -132,8 +132,8 @@ export function run() { return { summary: 'Ran' }; }
 
     const runLimited = await f.enable('Limit during action', { on: scheduled, limits: { perDay: 10, tasksPerRun: 0 } }, `
 /** Try to make a task beyond the allowance. */
-export async function run({ sdk }) {
-  await sdk.tasks.create({ title: 'Beyond the allowance', request: false });
+export async function run(_event, context) {
+  await context.tasks.create({ title: 'Beyond the allowance', request: false });
   return { summary: 'Ran' };
 }
 `);
@@ -157,20 +157,20 @@ test('the SDK confines names and writes to the current grant and revokes it when
     const credential = join(f.root, 'synthetic-operation-credential.json');
     const automation = await f.enable('Check operation grants', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
 import { writeFile } from 'node:fs/promises';
-/** Try an undeclared AI and a write before the action. */
-export async function trigger({ sdk }) {
-  const refusals = [];
-  try { await sdk.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
-  catch (error) { refusals.push(error.code); }
-  try { await sdk.tasks.create({ title: 'Blocked during trigger', request: false }); }
-  catch (error) { refusals.push(error.code); }
-  return { run: true, reason: refusals.join(',') };
+/** Try an undeclared AI and check writes are absent from trigger context. */
+export async function trigger(_event, context) {
+  const checks = [];
+  try { await context.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
+  catch (error) { checks.push(error.code); }
+  checks.push(String(context.tasks.create), String(context.tasks.comment),
+    String(context.destinations.send), String(context.automation));
+  return { run: true, reason: checks.join(',') };
 }
 /** Lend the synthetic credential to the test while the action is active. */
-export async function run({ signal }) {
+export async function run(_event, context) {
   const credential = { token: process.env.ALPACAWORK_PROGRAM_TOKEN, restoreId: process.env.ALPACAWORK_PROGRAM_RESTORE_ID };
   await writeFile(${JSON.stringify(credential)}, JSON.stringify(credential), { mode: 0o600 });
-  if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+  if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
   return { summary: 'Ran' };
 }
 `);
@@ -183,7 +183,7 @@ export async function run({ signal }) {
     const headers = { Authorization: `Alpacawork-Program ${token}`, 'X-Alpacawork-Client': 'cli',
       [CONTRACT_HEADER]: String(CLI_CONTRACT), [RESTORE_HEADER]: restoreId };
     const active = await f.readRun(automation, number);
-    assert.equal(active.run.trigger?.reason, 'forbidden,forbidden');
+    assert.equal(active.run.trigger?.reason, 'forbidden,undefined,undefined,undefined,undefined');
     assert.deepEqual(f.aiCalls, []);
     const list = await f.json(f.post('operate', { operation: 'tasks.list', input: {} }, headers));
     assert.ok(Array.isArray(list.tasks));
@@ -203,7 +203,7 @@ test('a waiting signal run receives the total count and only the twenty newest i
   try {
     const automation = await f.enable('Collect signal deliveries', { on: { event: 'signal' }, limits: { perDay: 10 } }, `
 /** Report the aggregate count and the delivered item order. */
-export function run({ event }) {
+export function run(event) {
   return { summary: String(event.count), report: JSON.stringify(event.items.map(item => item.data.number)) };
 }
 `);
@@ -239,14 +239,14 @@ test('waiting for the previous run leaves unrequested rolling tasks usable and w
       on: scheduled, limits: { perDay: 10, waitForPrevious: true, tasksPerRun: 1 }, uses: { ai: { reader } },
     }, `
 /** Add findings to a rolling task or request a review. */
-export async function run({ event, sdk }) {
+export async function run(event, context) {
   if (event.ref === 'request') {
-    const task = await sdk.tasks.create({ title: 'Review findings', ai: 'reader', instruction: 'Review the findings.' });
+    const task = await context.tasks.create({ title: 'Review findings', ai: 'reader', instruction: 'Review the findings.' });
     return { summary: task.id };
   }
-  const { tasks } = await sdk.tasks.list({ createdByThis: true, title: 'Findings' });
-  const task = tasks[0] ?? await sdk.tasks.create({ title: 'Findings', request: false });
-  await sdk.tasks.comment({ task: task.id, title: 'Finding', description: event.ref });
+  const { tasks } = await context.tasks.list({ createdByThis: true, title: 'Findings' });
+  const task = tasks[0] ?? await context.tasks.create({ title: 'Findings', request: false });
+  await context.tasks.comment({ taskId: task.id, title: 'Finding', description: event.ref });
   return { summary: task.id };
 }
 `);

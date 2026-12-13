@@ -58,13 +58,13 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const asks = facts.ai.find(row => row.use === "ask");
   const cost = asks?.costHint?.perCallUsd;
   const intents = shown?.intents ?? [];
-  const destinations = [...new Set(intents.filter(operation => operation.name === "send").flatMap(operation => operation.target ? [operation.target] : []))];
+  const destinations = [...new Set(intents.filter(operation => operation.name === "destinations.send").flatMap(operation => operation.target ? [operation.target] : []))];
   const tasks = intents.filter(operation => operation.name === "tasks.create");
   const effects = [
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
     tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
     intents.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
-    intents.some(operation => operation.name === "disable") ? t("try.willDisable") : "",
+    intents.some(operation => operation.name === "automation.disable") ? t("try.willDisable") : "",
   ].filter(Boolean);
   const ready = shown?.ran && shown.outcome.state === "done" && !blocked;
   const candidateLoading = candidates.isPending && candidates.isFetching;

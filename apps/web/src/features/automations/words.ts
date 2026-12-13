@@ -272,8 +272,8 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     const status = (operation.result as { status?: unknown } | null)?.status;
     const why = typeof status === "number" ? t("runs.reason.answered", { status }) : operation.code ? reasonWords(t, operation.code) ?? operation.code : null;
     const what = operation.name === "tasks.create" ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
-      : operation.name === "send" ? t("operation.sendFailed", { host: operation.target ?? "" })
-      : operation.name === "fetch" ? t("operation.readFailed", { host: operation.target ?? "" })
+      : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
+      : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
       : t("operation.otherFailed", { name: operation.name });
     return why ? `${what}${t("colon")}${why}` : what;
   }
@@ -288,13 +288,13 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
-  if (operation.name === "send")
+  if (operation.name === "destinations.send")
     return operation.replaced ? t("operation.wouldSend", { host: operation.target ?? "" }) : t("operation.sent", { host: operation.target ?? "" });
   // A read leaves nothing outside: it is a read, shown or done.
-  if (operation.name === "fetch") return t("operation.read", { host: operation.target ?? "" });
+  if (operation.name === "destinations.get") return t("operation.read", { host: operation.target ?? "" });
   if (operation.name === "tasks.comment") return operation.target === null ? t("operation.commentNew")
     : operation.replaced ? t("operation.wouldComment", { task: operation.target }) : t("operation.comment", { task: operation.target });
-  if (operation.name === "disable") return t("operation.disable");
+  if (operation.name === "automation.disable") return t("operation.disable");
   return t("operation.other", { name: operation.name });
 }
 

@@ -7,18 +7,18 @@ test("a draft's destination can be saved or cancelled above the phone's composer
   const saved = await commandPost(page.request, `${runtime.origin}/api/commands/automation/new`, {
     headers: { Origin: runtime.origin },
     data: { under: "P1", name: "Weekly count", files: [{ path: "main.ts", source: `
-      import type { Config, RunInput, RunResult } from 'alpacawork';
+      import type { Config, RunHandler } from 'alpacawork';
       export const config = {
         on: { event: 'schedule', where: { cron: '0 18 * * 5' } },
         timezone: 'Asia/Tokyo',
         limits: { perDay: 1 },
-        uses: { send: ['sheet'] },
+        uses: { destinations: ['sheet'] },
       } satisfies Config;
       /** Send the weekly count. */
-      export async function run({ sdk }: RunInput<typeof config>): Promise<RunResult> {
-        await sdk.send({ to: 'sheet', body: { count: 3 } });
+      export const run: RunHandler<typeof config> = async (_event, context) => {
+        await context.destinations.send({ to: 'sheet', body: { count: 3 } });
         return { summary: 'Sent the count' };
-      }
+      };
     ` }] },
   });
   expect(saved.ok(), await saved.text()).toBe(true);

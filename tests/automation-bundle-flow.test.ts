@@ -234,12 +234,12 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
     import { setTimeout as delay } from 'node:timers/promises';
     appendFileSync(${JSON.stringify(marker)}, 'loaded\\n');
     /** Ask about the task. */
-    export async function trigger({ sdk }) {
+    export async function trigger(_event, context) {
       for (let attempt = 0; attempt < 400; attempt++) {
         if (await access(${JSON.stringify(release)}).then(() => true, () => false)) break;
         await delay(25);
       }
-      const reply = await sdk.ai.ask({ ai: 'checker', prompt: 'Did the fixture finish?' });
+      const reply = await context.ai.ask({ ai: 'checker', prompt: 'Did the fixture finish?' });
       return { run: reply === 'Yes', reason: 'Checked the task' };
     }
     /** Report the selected task. */
@@ -348,9 +348,9 @@ test('a graceful restart records an interrupted automation and exposes its failu
     import { writeFile } from 'node:fs/promises';
     import { setTimeout as delay } from 'node:timers/promises';
     /** Wait for the server to close. */
-    export async function run({ signal }) {
+    export async function run(_event, context) {
       await writeFile(${JSON.stringify(started)}, '');
-      await delay(60_000, undefined, { signal });
+      await delay(60_000, undefined, { signal: context.abortSignal });
       return { summary: 'Completed' };
     }
   `)));
@@ -386,8 +386,8 @@ test('run history separates a program message from an unavailable AI and its fai
     uses: { ai: { reviewer: { agent: 'review', model: 'sonnet', effort: 'high' } } },
   }, `
     /** Ask an AI to review the backup. */
-    export async function run({ sdk }) {
-      await sdk.tasks.create({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
+    export async function run(_event, context) {
+      await context.tasks.create({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
       return { summary: 'The review was requested' };
     }
   `)));
@@ -434,7 +434,7 @@ test('trial candidates send one example and previews show only the chosen input'
   const f = await fixture(t);
   const signal = await f.create('Signal check', bundle({ ...schedule, on: { event: 'signal' } }, `
     /** Explain whether to act on the supplied signal. */
-    export async function trigger({ event }) {
+    export async function trigger(event) {
       const service = event.items.at(-1)?.data.service;
       return { run: service !== 'ignore', reason: service ?? 'no service' };
     }
@@ -519,10 +519,10 @@ test('two-stage previews substitute task creation and follow the exact inspected
       /** Select one example. */
       export async function trigger() { return { run: true, reason: 'Selected the example' }; }
       /** Create a follow-up task. */
-      export async function run({ sdk }) {
-        await sdk.tasks.list({ limit: 1 });
-        const task = await sdk.tasks.create({ title: 'Preview-only task', instruction: 'Check the report.', request: false });
-        await sdk.ai.ask({ ai: 'checker', prompt: 'Check the synthetic trial' });
+      export async function run(_event, context) {
+        await context.tasks.list({ limit: 1 });
+        const task = await context.tasks.create({ title: 'Preview-only task', instruction: 'Check the report.', request: false });
+        await context.ai.ask({ ai: 'checker', prompt: 'Check the synthetic trial' });
         return { summary: task.preview ? 'Would create ' + task.id : 'Created a task', report: 'Synthetic preview report' };
       }
     `);
@@ -543,6 +543,11 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { id: 'preview-1', preview: true }]);
     assert.deepEqual([ask?.name, ask?.input, ask?.result], ['ai.ask', { ai: 'checker' }, null]);
     assert.equal(taskCount(), before);
+
+    const globalPreview = automationProgramPreviewResultSchema.parse(await f.request('preview', { files, run: true })).preview;
+    assert.equal(globalPreview?.outcome.state, 'failed');
+    const globalCreate = globalPreview?.operations.find(operation => operation.name === 'tasks.create');
+    assert.deepEqual([globalCreate?.outcome, globalCreate?.code], ['failed', 'invalid']);
 
     const saved = await f.create('Previewed follow-up', files);
     const intent = { name: 'tasks.create', code: null, outcome: 'done', target: null,
@@ -575,3 +580,38 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(after.lastRun, null);
     assert.equal(taskCount(), Number(before) + 1);
   });
+
+test('preview and trial reject versions saved with an older SDK contract', async t => {
+  const f = await fixture(t);
+  const saved = await f.create('Outdated SDK', summaryBundle(schedule, 'Ran'));
+  const trial = automationTrialPreviewResultSchema.parse(await f.request('preview', {
+    automation: saved.id, trial: true, version: saved.latest.digest,
+  }));
+  assert.ok(trial.preview);
+  bundleNowWrite(f.root, db => {
+    db.prepare('UPDATE automation_bundles SET contract_version=1 WHERE digest=?').run(saved.latest.digest);
+  });
+  for (const [command, input] of [
+    ['preview', { automation: saved.id, run: true }],
+    ['preview', { automation: saved.id, trial: true, version: saved.latest.digest }],
+    ['try', { automation: saved.id, previewHash: trial.preview.hash }],
+  ] as const) {
+    const response = await f.send(command, input);
+    assert.equal(response.status, 409, `${command} should reject an older SDK version`);
+    assert.match(await response.text(), /Save with the current SDK/);
+  }
+
+  const direct = await f.create('Outdated SDK with direct fetch', bundle(schedule, `
+    /** Call fetch directly. */
+    export async function run() {
+      await fetch('https://example.invalid');
+      return { summary: 'Ran' };
+    }
+  `));
+  bundleNowWrite(f.root, db => {
+    db.prepare('UPDATE automation_bundles SET contract_version=1 WHERE digest=?').run(direct.latest.digest);
+  });
+  const directTrial = await f.send('preview', { automation: direct.id, trial: true, version: direct.latest.digest });
+  assert.equal(directTrial.status, 409);
+  assert.match(await directTrial.text(), /Save with the current SDK/);
+});

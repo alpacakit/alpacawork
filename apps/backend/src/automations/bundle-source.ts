@@ -15,7 +15,12 @@ export type BundleDoc = {
 type ConfigPath = readonly PropertyKey[];
 type Report = (field: string, line: number, message: string) => void;
 type ConfigLine = (path: ConfigPath) => number;
-type ValidateConfig = (value: unknown, file: string, line: ConfigLine, aiUses: ReadonlyMap<string, ReadonlySet<AiUse>>) => readonly Issue[];
+type ValidateConfig = (
+  value: unknown,
+  file: string,
+  line: ConfigLine,
+  aiUses: ReadonlyMap<string, ReadonlySet<AiUse>>,
+) => readonly Issue[];
 type Script = ReturnType<typeof parse>;
 type Statement = Script['program']['body'][number];
 type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expression'];
@@ -289,7 +294,7 @@ type SourceNode = {
   type: string; name?: string; value?: unknown; computed?: boolean; key?: SourceNode;
   callee?: SourceNode; object?: SourceNode; property?: SourceNode; arguments?: SourceNode[]; properties?: SourceNode[];
   id?: SourceNode; left?: SourceNode; argument?: SourceNode; param?: SourceNode; params?: SourceNode[];
-  elements?: (SourceNode | null)[]; expression?: SourceNode;
+  elements?: (SourceNode | null)[]; expression?: SourceNode; body?: SourceNode;
   kind?: string; declarations?: SourceNode[]; init?: SourceNode; specifiers?: SourceNode[]; local?: SourceNode; importKind?: string; declare?: boolean;
 };
 const propertyName = (node: SourceNode) => node.computed ? undefined
@@ -309,7 +314,7 @@ function bindsName(node: SourceNode | null | undefined, name: string): boolean {
   }
 }
 
-function changesSdkBinding(node: SourceNode, name: string): boolean {
+function changesBinding(node: SourceNode, name: string): boolean {
   switch (node.type) {
     case 'VariableDeclarator': case 'ClassExpression': case 'ClassDeclaration':
       return bindsName(node.id, name);
@@ -402,40 +407,29 @@ function callsGlobalFetch(program: Script['program']): boolean {
 }
 
 function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, AiUse][] {
-  const input = fn.params[0];
-  let sdk: string | null = null;
-  let inputParam: string | null = null;
-  if (input?.type === 'ObjectPattern') {
-    const property = input.properties.find(item => item.type === 'ObjectProperty' && !item.computed &&
-      item.key.type === 'Identifier' && item.key.name === 'sdk');
-    if (property?.type !== 'ObjectProperty' || property.value.type !== 'Identifier') return [];
-    sdk = property.value.name;
-  } else if (input?.type === 'Identifier') {
-    inputParam = input.name;
-  } else {
-    return [];
-  }
-  const bound = sdk ?? inputParam!;
+  const param = fn.params[1];
+  if (param?.type !== 'Identifier') return [];
+  const contextParam = param.name;
   const uses: [string, AiUse][] = [];
-  let ambiguous = fn.params.slice(1).some(param => bindsName(param as SourceNode, bound));
+  const otherParams = [fn.params[0], ...fn.params.slice(2)];
+  let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
-  function isSdkTarget(target: SourceNode | undefined): boolean {
-    if (!target) return false;
-    if (sdk) return target.type === 'Identifier' && target.name === sdk;
-    return target.type === 'MemberExpression' && !target.computed
-      && target.object?.type === 'Identifier' && target.object.name === inputParam
-      && target.property?.type === 'Identifier' && target.property.name === 'sdk';
+  function operationName(method: SourceNode | undefined): 'ai.ask' | 'tasks.create' | null {
+    if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
+    const target = method.object;
+    if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
+        target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
+    const op = `${target.property.name}.${method.property.name}`;
+    return op === 'ai.ask' || op === 'tasks.create' ? op : null;
   }
 
   function visit(value: unknown) {
     if (Array.isArray(value)) { value.forEach(item => visit(item)); return; }
     if (typeof value !== 'object' || value === null || !('type' in value)) return;
     const node = value as SourceNode;
-    if (changesSdkBinding(node, bound)) ambiguous = true;
-    const method = node.callee, group = method?.object;
-    if (node.type === 'CallExpression' && method?.type === 'MemberExpression' && group?.type === 'MemberExpression' &&
-        !method.computed && !group.computed && isSdkTarget(group.object)) {
-      const operation = group.property?.name + '.' + method.property?.name;
+    if (changesBinding(node, contextParam)) ambiguous = true;
+    if (node.type === 'CallExpression') {
+      const operation = operationName(node.callee);
       const input = node.arguments?.[0];
       if ((operation === 'ai.ask' || phase === 'run' && operation === 'tasks.create') && input?.type === 'ObjectExpression' &&
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {

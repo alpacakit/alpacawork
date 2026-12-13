@@ -134,11 +134,11 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
         import { spawn } from 'node:child_process';
         import { once } from 'node:events';
         import { writeFileSync } from 'node:fs';
-        export async function run({ signal }) {
+        export async function run(_event, context) {
           const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { stdio: 'ignore' });
           await once(child, 'spawn');
           writeFileSync(${JSON.stringify(marker)}, String(child.pid));
-          await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+          await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
           child.kill();
           return {};
         }

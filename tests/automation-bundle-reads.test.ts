@@ -29,7 +29,7 @@ async function fixture(t: TestContext, options: { destinations?: string[] } = {}
   const prepared = prepareAutomationVersion(root, [{
     path: 'main.ts', source: `
       export const config = { on: { event: 'signal' }, timezone: 'Asia/Tokyo', limits: { perDay: 5 },
-        uses: { send: ${JSON.stringify(options.destinations ?? [])} } };
+        uses: { destinations: ${JSON.stringify(options.destinations ?? [])} } };
       /** Record a synthetic result. */
       export function run() { return { summary: 'Recorded' }; }
     `,
@@ -84,7 +84,7 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
     const failedAt = '2026-01-08T12:00:01.000Z';
     const failed = admit(db, a, 'failure', failedAt);
     db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
-      VALUES ('failed-send',?,?,?,1,'send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
+      VALUES ('failed-send',?,?,?,1,'destinations.send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
     db.prepare("INSERT INTO automation_operation_data(operation_id,data) VALUES ('failed-send',?)").run(JSON.stringify({ input, result }));
     settleBundleRun(db, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
     const later = admit(db, a, 'later', '2026-01-08T12:00:03Z');
@@ -129,7 +129,8 @@ test('shared automation reads show only execution evidence from the caller’s p
       const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
       const run = enqueueBundleRun(db, a, a.latest, {
         kind: 'task.state_changed', ref: String(number), at: recordedAt, manual: false, from: 'doing', to: 'done',
-        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '', description: 'Event content',
+        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+        description: 'Event content', descriptionTruncated: false,
       }, 'live', time);
       settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
         ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }

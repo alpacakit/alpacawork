@@ -1,9 +1,9 @@
-import type { Config, RunInput, RunResult } from 'alpacawork';
+import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'task.state_changed', where: { to: 'done' } },
   limits: { perDay: 20 },
-  uses: { send: ['slack'] },
+  uses: { destinations: ['slack'] },
 } satisfies Config;
 
 const escapeSlack = (text: string) =>
@@ -16,10 +16,12 @@ const escapeSlack = (text: string) =>
  *
  * @returns A summary of the delivery.
  */
-export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
-  const response = await sdk.send({
+export const run: RunHandler<typeof config> = async (event, context) => {
+  const response = await context.destinations.send({
     to: 'slack',
     body: { text: `Completed ${event.task.id}: ${escapeSlack(event.task.title)}` },
   });
-  return { summary: response.status === null ? 'Prepared the Slack message.' : `Slack returned HTTP ${response.status}.` };
-}
+  if (response.preview) return { summary: 'Prepared the Slack message.' };
+  if (response.status >= 400) throw new Error(`Slack returned HTTP ${response.status}`);
+  return { summary: `Slack returned HTTP ${response.status}.` };
+};
