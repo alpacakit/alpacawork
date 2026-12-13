@@ -16,7 +16,7 @@ import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
-import { taskDeliverableSummaries } from './deliverable-summaries.js';
+import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf } from './deliverable-versions.js';
 
 export function owner(db: DatabaseSync, id: number) {
@@ -29,10 +29,10 @@ function checkRead(db: DatabaseSync, caller: Caller, id: number) {
   authorize(db, caller, { name: 'task.read' }, { task: owner(db, id), quote: null });
 }
 
-export function listDeliverables(store: ControlStore, caller: Caller, task: string, includeChecks = false) {
+export function listDeliverables(store: ControlStore, caller: Caller, task: string, filter: DeliverableFilter = {}) {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task, quote: null });
-    return taskDeliverableSummaries(db, task, includeChecks);
+    return taskDeliverableSummaries(db, task, filter);
   });
 }
 
@@ -117,21 +117,6 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
 
 type VersionPage = { before?: number; limit?: number; only?: 'marked' | 'verdict'; selected?: number };
 
-function thumbnailsByVersion(db: DatabaseSync, versionIds: number[]) {
-  const byVersion = new Map<number, string>();
-  if (!versionIds.length) return byVersion;
-  const rows = db.prepare(`SELECT vp.version_id, vp.label, p.path FROM version_parts vp
-    JOIN deliverable_parts p ON p.id=vp.part_id
-    WHERE vp.version_id IN (${versionIds.map(() => '?').join(',')}) AND vp.role='whole' AND p.kind='file' AND p.path IS NOT NULL
-    ORDER BY vp.version_id, vp.ordinal`).all(...versionIds);
-  for (const row of rows) {
-    const id = Number(row.version_id);
-    if (byVersion.has(id)) continue;
-    if (fileKind(String(row.path)) === 'image') byVersion.set(id, String(row.label));
-  }
-  return byVersion;
-}
-
 export function listDeliverableVersions(store: ControlStore, caller: Caller, id: number, options: VersionPage = {}) {
   return store.read(db => {
     checkRead(db, caller, id);
@@ -158,17 +143,21 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.push(...pins.filter(row => !present.has(row.number)));
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
-    const versionIds = rows.map(row => Number(row.id));
-    const events = verdicts(db, versionIds);
-    const thumbs = thumbnailsByVersion(db, versionIds);
-    return rows.map(row => {
-      const versionId = Number(row.id);
-      return { number: Number(row.number), created_at: String(row.created_at),
-        source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
-        change: row.change === null ? null : String(row.change),
-        thumbnail: thumbs.get(versionId) ?? null,
-        verdicts: events.get(versionId) ?? [] };
-    });
+    if (!rows.length) return [];
+    const ids = rows.map(row => Number(row.id));
+    const events = verdicts(db, ids);
+    const thumbnails = new Map<number, string>();
+    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
+      JOIN deliverable_parts p ON p.id=vp.part_id
+      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole'
+      ORDER BY vp.version_id,vp.ordinal`).all(...ids);
+    for (const part of parts) {
+      const key = Number(part.version_id);
+      if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
+    }
+    return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
+      thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+      change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
   });
 }
 

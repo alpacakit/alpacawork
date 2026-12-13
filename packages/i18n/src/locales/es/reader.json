@@ -197,7 +197,7 @@
     "unavailable": "No se pudo mostrar el archivo: {{name}}",
     "videos": "Videos",
     "work": "Archivos de trabajo",
-    "otherFiles": "Archivos distintos de los entregables"
+    "otherFiles": "Otros archivos"
   },
   "frontMatter": {
     "invalid": "No se pudo interpretar el YAML inicial. Se muestra el código fuente tal cual.",

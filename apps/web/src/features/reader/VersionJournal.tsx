@@ -130,6 +130,7 @@ function VersionRow({
 
 export function VersionJournal({
   id,
+  task,
   selected,
   filter,
   onFilterChange,
@@ -137,6 +138,7 @@ export function VersionJournal({
   layout = "rail",
 }: {
   id: string;
+  task: string;
   selected: number;
   filter: HistoryFilter;
   onFilterChange: (next: HistoryFilter) => void;
@@ -147,7 +149,7 @@ export function VersionJournal({
   const root = useWorkspaceInfo(info => info.root);
 
   const history = useInfiniteQuery({
-    queryKey: ["deliverables", root, id, "history", filter],
+    queryKey: ["deliverables", root, id + "/history", task, filter],
     initialPageParam: 0,
     enabled: !!root,
     queryFn: ({ pageParam, signal }) => {

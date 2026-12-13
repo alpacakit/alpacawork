@@ -188,12 +188,6 @@ test("with a document open beside the Files tab, its chips still move to their l
   history.replaceState(null, "", "/?task=T1&tab=files&view=T1%2Fnotes.md");
   render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   const chip = (path: string) => document.querySelector<HTMLElement>(`[data-files-chip="${path}"]`)!;
-  const disclosure = await waitFor(() => {
-    const toggle = document.querySelector<HTMLButtonElement>("[data-files-disclosure]");
-    expect(toggle).toBeTruthy();
-    return toggle!;
-  });
-  act(() => disclosure.click());
   await waitFor(() => expect(chip("work/")).toBeTruthy());
   for (const path of ["work/", "data/"]) {
     act(() => chip(path).click());

@@ -267,7 +267,7 @@ const serverOrderHelp = 'Selection order: --server, ALPACAWORK_SERVER, client.js
 async function runMain(args: string[], installedServer?: string): Promise<number> {
   const program = new Command().name('alpacawork').description('Task tree and agent runs over HTTP')
     .exitOverride().allowExcessArguments(false).enablePositionalOptions()
-    .addHelpText('after', '\n' + accessHelpPointer + '\n\n' + cwdRuleHelp + '\n\n' + exitCodeHelp + '\n\n' + cliWriteHelp + '\n\nLocal commands:\n  alpacawork deploy <from>  Install or update from path[#ref] or npm:name[@version]\n  alpacawork setup          Install or repair this server; run again to change its port, public host or Node.js path\n  alpacawork skills update  Update only the distributed skills\n  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n  alpacawork telemetry      This PC\'s usage reporting: status, show or off\n  alpacawork start          Start this server\n  alpacawork stop           Stop this server\n  alpacawork restart        Restart this server\n  alpacawork status         Show whether this server is running and its URL\n  alpacawork --version      Show the version');
+    .addHelpText('after', '\n' + accessHelpPointer + '\n\n' + cwdRuleHelp + '\n\n' + exitCodeHelp + '\n\n' + cliWriteHelp + '\n\nLocal commands:\n  alpacawork deploy <from>  Install or update from path[#ref] or npm:name[@version]\n  alpacawork migrate <verb> Migrate a 0.1.15 workspace to 0.2.0 (plan, copy, verify, switch, open, back, remove-old)\n  alpacawork setup          Install or repair this server; run again to change its port, public host or Node.js path\n  alpacawork skills update  Update only the distributed skills\n  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n  alpacawork telemetry      This PC\'s usage reporting: status, show or off\n  alpacawork start          Start this server\n  alpacawork stop           Stop this server\n  alpacawork restart        Restart this server\n  alpacawork status         Show whether this server is running and its URL\n  alpacawork --version      Show the version');
   program.option('--server <url>', 'Use this server for one command (overrides environment and saved server)');
   program.hook('preAction', (_command, active) => {
     if (process.env.ALPACAWORK_PROGRAM_TOKEN === undefined) return;
@@ -282,12 +282,14 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     .exitOverride().allowExcessArguments(false)
     .option('--run', 'Use this Run’s credential from the environment')
     .action(async ({ run }: { run?: boolean }) => relayMcp((await selectedServer()).server, run === true));
-  // Local removal delegates to the backend, which owns installation records and deletion policy.
-  program.command('uninstall', { hidden: true }).helpOption(false).allowUnknownOption().allowExcessArguments()
-    .action(async () => {
-      const backend = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/backend/dist/backend.js')).href);
-      await backend.main(args);
-    });
+  // Local removal and migration delegate to the backend, which owns installation records, migration state and deletion policy.
+  for (const localCommand of ['uninstall', 'migrate']) {
+    program.command(localCommand, { hidden: true }).helpOption(false).allowUnknownOption().allowExcessArguments()
+      .action(async () => {
+        const backend = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/backend/dist/backend.js')).href);
+        await backend.main(args);
+      });
+  }
   const server = program.command('server').description('Show or change this client\'s HTTP server')
     .addHelpText('after', '\n' + serverOrderHelp);
   server.command('show').description('Show the selected server and where it came from')

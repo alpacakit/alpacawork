@@ -184,7 +184,7 @@
     "unavailable": "Could not display file: {{name}}",
     "videos": "Videos",
     "work": "Work files",
-    "otherFiles": "Files other than deliverables"
+    "otherFiles": "Other files"
   },
   "frontMatter": {
     "invalid": "The opening YAML could not be parsed. Its source is shown below.",

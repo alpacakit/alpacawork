@@ -29,15 +29,15 @@ export const updateInput = z.strictObject({ id: deliverableId, name: name.option
   .refine(v => v.name || v.note !== undefined || v.restore, 'Supply --name, --note or --restore');
 export const dropInput = z.strictObject({ id: deliverableId, reason: z.string().trim().min(1) });
 export const exportInput = z.strictObject({ id: versionRef });
-export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), check: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
+export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), active: z.boolean().optional(), check: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
   version: positive.optional(), versions: z.boolean().optional(), before: positive.optional(), limit: positive.optional(),
   only: z.enum(['marked', 'verdict']).optional(), selected: positive.optional(), from: positive.optional(), to: positive.optional(),
 }).refine(v => {
   const history = v.before || v.limit || v.only || v.selected;
   const compare = v.from || v.to;
-  if (v.check) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks;
+  if (v.check) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks && !v.active;
   if (!v.id) return !v.versions && !history && !compare && !v.version;
-  if (v.task || (v.id.includes('@') && (v.version || v.versions || v.checks || compare))) return false;
+  if (v.task || v.active || (v.id.includes('@') && (v.version || v.versions || v.checks || compare))) return false;
   if (v.checks) return !v.versions && !history && !compare && !v.version;
   if (v.versions) return !compare && !v.version;
   return !history && (!compare || !!v.from && !!v.to && !v.version);
@@ -50,15 +50,14 @@ export const exportManifest = z.object({ id: versionRef, files: z.array(z.object
 export const deliverablePartPath = (id: string, version: number, label: string) =>
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
-export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), latest: positive.nullable(),
-  updated_at: z.string().nullable().optional(),
+export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), updated_at: z.string(), latest: positive.nullable(),
   primary_path: z.string().nullable().optional(),
   verdict_summary: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }).optional(),
-  change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
+  change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), drop_reason: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
-const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
-  run_id: z.string().nullable(), change: z.string().nullable(), thumbnail: label.nullable().optional(), verdicts: z.array(event) });
+const history = z.object({ number: positive, thumbnail: label.nullable(), created_at: z.string(), source: z.string(),
+  run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(event) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),

@@ -111,6 +111,7 @@ function answerOf(bytes: Buffer, allowYes = false): Answer {
   if (bytes.includes(CTRL_C)) return 'cancelled';
   if (bytes.includes(CTRL_D)) return 'eof';
   if (allowYes && /^[yY](?:\r?\n|\r)?$/.test(bytes.toString('utf8'))) return 'enter';
+  if (allowYes && /^[nN](?:\r?\n|\r)?$/.test(bytes.toString('utf8'))) return 'cancelled';
   return 'invalid_input';
 }
 
@@ -151,6 +152,21 @@ export async function confirmUninstall(request: UninstallConfirmationRequest,
   const t = serverText(uiLocaleFromEnvironment(terminal.env));
   return confirmTerminal({ title: t('server:uninstall.title'), note: t('server:uninstall.note'),
     rows: [...request.remove, ...request.keep].map(item => uninstallRow(item, t)) }, t, terminal, { yes: options.yes });
+}
+
+/** Reusable TTY [Y/n] confirmation built on the same raw-mode terminal boundary as setup/uninstall. */
+export async function confirmPrompt(
+  text: { title: string; rows: readonly string[]; note?: string; prompt?: string },
+  terminal: InstallationTerminal = defaultTerminal(),
+  options: { yes?: boolean } = {},
+): Promise<{ approved: true } | RefusedInstallation> {
+  const t = serverText(uiLocaleFromEnvironment(terminal.env));
+  return confirmTerminal(
+    { ...text, prompt: text.prompt ?? 'Proceed? [Y/n] ' },
+    t,
+    terminal,
+    { yes: options.yes, allowYes: true },
+  );
 }
 
 function defaultTerminal(): InstallationTerminal {

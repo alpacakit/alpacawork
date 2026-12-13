@@ -31,7 +31,10 @@ function packaged(kind: DatabaseKind) {
       i > 0 && m.name <= migrations[i - 1]!.name)) throw new Error('Invalid packaged migration order/name');
   packagedByKind.set(kind, migrations); return migrations;
 }
+export type PackagedMigrationFile = MigrationIdentity & { folderMillis: number; sql: string[] };
 export const packagedMigrations = (kind: DatabaseKind): MigrationIdentity[] => packaged(kind).map(({ name, hash }) => ({ name, hash }));
+export const packagedMigrationFiles = (kind: DatabaseKind): PackagedMigrationFile[] =>
+  packaged(kind).map(({ name, hash, folderMillis, sql }) => ({ name, hash, folderMillis, sql: [...sql] }));
 export function parseMigrationHistory(input: unknown): MigrationIdentity[] {
   if (!Array.isArray(input) || input.some(row => !row || typeof row !== 'object' ||
       Object.keys(row).sort().join(',') !== 'hash,name' || typeof row.name !== 'string' || !/^\d{14}_[a-zA-Z0-9_-]+$/.test(row.name) ||

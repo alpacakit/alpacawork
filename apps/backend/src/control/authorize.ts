@@ -14,11 +14,14 @@ export type Target = { task: string | null; quote: Quote | null; message?: strin
 /** A file write's grant: the actor decided for it and the Task whose files it may write. */
 export type AuthorizedWriter = { actor: TaskActor; task: string };
 
+/** The owning project, including a root task's own scope. */
+export const projectIdOf = (task: string) => `coalesce(${task}.project_task_id, ${task}.id)`;
+
 /** One Task's facts as the table reads them, on the entry's connection. */
 function taskFacts(db: DatabaseSync, id: string): TaskFacts {
   const row = db.prepare(`SELECT t.id, t.kind, t.state, t.base_state, t.hold, t.user_requested, parent.external_id AS parent_id,
-      ifnull(project.external_id, t.external_id) AS project FROM tasks t
-    LEFT JOIN tasks parent ON parent.id = t.parent_id LEFT JOIN tasks project ON project.id = t.project_task_id
+      project.external_id AS project FROM tasks t
+    LEFT JOIN tasks parent ON parent.id = t.parent_id JOIN tasks project ON project.id = ${projectIdOf('t')}
     WHERE t.external_id = ?`).get(id);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: id }, { reason: { kind: 'task_does_not_exist' } });
   const kind = String(row.kind) as TaskKind, state = String(row.state) as TaskState;

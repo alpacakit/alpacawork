@@ -311,6 +311,7 @@ export function DeliverableStage({
         {journal && current && (
           <VersionJournal
             id={id}
+            task={taskId}
             selected={current.number}
             filter={historyFilter}
             onFilterChange={setHistoryFilter}

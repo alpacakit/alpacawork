@@ -107,6 +107,11 @@ test('bounded step previews survive long tool arguments, escaped JSON and oversi
   assert.equal(step.result?.text, line);
   assert.equal(step.result.more, 47);
 
+  const prefix = 'x'.repeat(RUN_NOTE_LIMIT - 18);
+  emit('assistant', { type: 'text', text: prefix + ' [guide](doc(v1).md "Guide")' });
+  reader.poll(folder);
+  assert.equal(readRunActivity(folder)?.note?.text, prefix);
+
   const escaped = '\0'.repeat(RUN_STEP_TEXT_LIMIT);
   const ids = Array.from({ length: RUN_STEP_LIMIT }, (_, i) => i + '\0'.repeat(RUN_TOOL_ID_LIMIT - 1));
   emit('assistant', ...ids.map(id => tool(id, { command: escaped, description: escaped })));

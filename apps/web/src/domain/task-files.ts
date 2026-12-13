@@ -23,8 +23,7 @@ const forReader = (name: string) => {
 const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
 
 /**
- * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which the user looks at
- * (counted on the tab), and the work files (`work`), which only the agents use. Work files are the files in `work/`
+ * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which the user looks at, and the work files (`work`), which only the agents use. Work files are the files in `work/`
  * or that are not a document, image, video or sound. Every list is newest first, so what was made last is seen first.
  */
 export type FileShelves = { folder: TaskFile[]; work: TaskFile[] };

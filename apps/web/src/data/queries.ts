@@ -639,7 +639,7 @@ export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"
 export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "files"> | undefined {
   const view = isWrittenRead(read) ? read.earlier : read;
   if (!view) return;
-  return { ...task, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
+  return { ...task, deliverableCount: view.deliverableCount, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
     logs: view.task.log, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
     questions: view.questions, userQuestions: view.userQuestions, userReviews: view.userReviews, requestedByUser: view.requestedByUser,
     conversations: view.conversations };

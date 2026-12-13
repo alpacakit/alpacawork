@@ -552,6 +552,8 @@ const indexFields = {
   profiles: controlTreeSchema.shape.profiles,
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,
   errors: controlTreeSchema.shape.errors, writable: z.boolean(),
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
   /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */
@@ -920,6 +922,7 @@ export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
   task: viewedTaskSchema,
+  deliverableCount: z.number().int().nonnegative(),
   row: taskViewRowSchema,
   runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */

@@ -29,7 +29,7 @@ export function useSideTaskData() {
   const lists = useMemo(() => (task ? relatedListsOf(task, index) : null), [task, index]);
   const shelves = useFileShelves(detail);
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
-  const deliverableQuery = useTaskDeliverables(task?.id);
+  const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
   return { task, detail, index, lists, shelves, deliverables, deliverableEntities };
 }

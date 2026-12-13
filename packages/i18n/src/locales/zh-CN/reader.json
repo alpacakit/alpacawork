@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "版本历史",
-    "older": "显示更早版本",
+    "older": "显示更早的版本",
     "import": "迁移时导入的版本",
     "person": "手动添加的版本",
     "whole": "整体",
@@ -171,7 +171,7 @@
     "unavailable": "无法显示文件：{{name}}",
     "videos": "视频",
     "work": "工作文件",
-    "otherFiles": "交付物以外的文件"
+    "otherFiles": "其他文件"
   },
   "frontMatter": {
     "invalid": "无法解析开头的 YAML，将直接显示原文。",

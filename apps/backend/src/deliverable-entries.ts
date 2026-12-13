@@ -61,7 +61,7 @@ export const deliverableCommands = {
     const caller = requireCaller(context), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
     try {
       if (input.check) return readCheckItemHistory(store, caller, reportedTask(input, caller), input.check);
-      if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input.checks)
+      if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input)
         .map(item => ({ ...item, id: 'D' + item.id }));
       const id = numberOf(input.id);
       if (input.checks) return readDeliverableChecks(store, caller, id);

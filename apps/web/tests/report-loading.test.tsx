@@ -2,6 +2,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
+import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
@@ -50,6 +51,23 @@ test("the real Reader starts history while view is outstanding, reuses it and re
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
   expect(calls).toHaveLength(2);
+});
+
+test("returning to a report reuses the pinned deliverable already read", async () => {
+  const calls = transport();
+  const frame = <DeliverableFrame deliverable="D1" version={2} size="inline" />;
+  const view = render(<TestWorkspace>{frame}</TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 3, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [], preceding: 1, following: 3, verdicts: [], addresses: [], run: null,
+  }));
+  await view.findByText("Visitor guide");
+  view.rerender(<TestWorkspace>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace>{frame}</TestWorkspace>);
+  await view.findByText("Updated entrance");
+  expect(calls).toHaveLength(1);
 });
 
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
