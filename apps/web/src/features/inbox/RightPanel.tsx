@@ -249,6 +249,14 @@ export function showsFilesEntry(widgets: readonly Widget[], detail: TaskDetail |
   return !widgets.some((card) => card.key === "artifacts") && !!detail?.files.length;
 }
 
+/**
+ * Without deliverable entities, expanding the card lists every task file, so "more" counts all files beyond the
+ * visible rows: the hidden deliverables, the folder's other files (logs, data) and the work files.
+ */
+export function filesBeyondRows(card: Widget, shelves: FileShelves): number {
+  return Math.max(0, shelves.folder.length + shelves.work.length - card.rows.length);
+}
+
 /** Whether the column has anything to draw: a card, or the Files entry standing in for a missing one. */
 export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
   return widgets.length > 0 || showsFilesEntry(widgets, detail);
@@ -781,10 +789,7 @@ export function Widgets({
         const otherFilesCount = artifactFiles ? artifactFiles.shelves.folder.length + artifactFiles.shelves.work.length : 0;
         const otherFilesKey = `${card.key}:otherFiles`;
         const otherFilesOpen = !!expanded[otherFilesKey];
-        // Count hidden deliverables as usual, or work files when they are the only reason to expand (non-entity fallback).
-        const moreCount = hasDeliverableEntities
-          ? card.rest.length
-          : card.rest.length || (artifactFiles?.shelves.work.length ?? 0);
+        const moreCount = hasDeliverableEntities || !artifactFiles ? card.rest.length : filesBeyondRows(card, artifactFiles.shelves);
         const moreKey = `${card.key}:more`;
         const okKey = `${card.key}:ok`;
         const moreOpen = !!expanded[moreKey];

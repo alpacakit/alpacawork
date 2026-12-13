@@ -24,7 +24,7 @@ import { relatedListsOf } from "@/features/reader/related-lists";
 import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
 import { useRightPeek } from "@/features/inbox/right-peek";
-import { showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { deliverablesOf } from "@/features/inbox/side-shared";
 import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { latestFirst } from "@/features/tree/waiting";
@@ -693,4 +693,7 @@ test("tasks with no deliverable entities and only root logs/data omit the delive
   const withReaderWidgets = widgetsOf(baseFacts({ detail: withReaderDetail, deliverables: withReaderFallback }));
   expect(withReaderWidgets.some((w) => w.key === "artifacts")).toBe(true);
   expect(showsFilesEntry(withReaderWidgets, withReaderDetail)).toBe(false);
+  // The logs left off the card stay reachable through the card's "more" line.
+  const card = withReaderWidgets.find((w) => w.key === "artifacts")!;
+  expect(filesBeyondRows(card, fileShelves({ files: withReader }))).toBe(3);
 });
