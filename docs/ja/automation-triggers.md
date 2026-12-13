@@ -415,7 +415,7 @@ export const config = {
 | `webhook` | HTTP の受信 URL で呼ばれた | なし |
 | `task` | タスクの AI が呼んだ | `taskId`（タスクの ID） |
 
-Run や AI の会話に紐づかない外部スクリプトから CLI で新しく送った場合も、`by.kind` は `human` になります。
+alpacawork が起動した AI の実行や会話に紐づかない外部スクリプトから CLI で新しく送った場合も、`by.kind` は `human` になります。
 
 ### event の例
 
