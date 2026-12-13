@@ -121,7 +121,7 @@ function ChecklistDetailContent({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Slim toolbar: folder breadcrumb + Prev/Next item stepper so scanning multiple items needs no zigzagging */}
       <div data-inbox-subbar className="flex flex-none items-center gap-(--inbox-sp-3)">
-        <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
+        <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-muted">
           {item.source.kind !== "catalog" && (
             <Icon name="madeHere" className="size-(--inbox-list-icon) text-soft" />
           )}
@@ -131,7 +131,7 @@ function ChecklistDetailContent({
         </span>
         {ordered.length > 1 && (
           <div className="flex flex-none items-center gap-(--inbox-sp-1)">
-            <span className="me-(--inbox-sp-1) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] tabular-nums text-soft">
+            <span className="me-(--inbox-sp-1) tabular-nums text-soft">
               {tu("inbox.tabs.itemIndex", { current: idx + 1, total: ordered.length })}
             </span>
             <IconTip label={prevLabel}>

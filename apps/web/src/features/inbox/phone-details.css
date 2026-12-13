@@ -342,26 +342,30 @@
 }
 
 [data-phone-item] [data-inbox-subbar] {
-  min-height: var(--inbox-bar-h);
+  --item-tool-size: var(--inbox-ctrl-h);
+  --item-tool-reach: calc(var(--item-tool-size) + var(--inbox-sp-3));
+  min-height: var(--item-tool-reach);
   padding-inline: var(--inbox-pad-read);
   border-block-end: var(--inbox-hair) solid var(--inbox-line);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
 }
 
-/* Align all four file-bar controls (preview, source, copy, download) to one 32px face and 8px spacing; colours and states live in system.css. */
+/* Leave room between controls for the 44px tap targets. */
 [data-phone-item] [data-inbox-subbar] > div:last-child,
 [data-phone-item] [data-inbox-subbar] [role="group"] {
   gap: var(--inbox-sp-2);
 }
 
-[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
+[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--inbox-sp-8);
-  height: var(--inbox-sp-8);
-  min-height: var(--inbox-sp-8);
+  width: var(--item-tool-size);
+  height: var(--item-tool-size);
+  min-height: var(--item-tool-size);
   padding: 0;
 }
 
@@ -370,23 +374,23 @@
   height: var(--inbox-list-icon);
 }
 
-[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
   content: "";
   position: absolute;
-  inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);
+  inset-block: calc((var(--item-tool-size) - var(--item-tool-reach)) / 2);
   inset-inline: calc(-1 * var(--inbox-sp-1));
 }
 
 [data-phone-item] [data-inbox-check-body] {
-  padding-block: var(--inbox-sp-3);
+  padding: var(--inbox-sp-3) var(--inbox-pad-read);
 }
 
 [data-phone-item] [data-inbox-check-body] > div {
   gap: var(--inbox-sp-3);
 }
 
-/* Stats and context pages inside the phone sheet inherit center.css's shared [data-widget-page] rules. */
-[data-inbox] [data-reader-mode="sheet"] [data-widget-page] {
+/* The phone reader owns the inset; the page only adds room above the contents. */
+[data-inbox="sheet"] [data-widget-page] {
   padding-top: var(--inbox-sp-1);
 }
 

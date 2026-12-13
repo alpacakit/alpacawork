@@ -468,6 +468,16 @@ checklistPlaceTest("a result chosen in a phone's checklist tab survives reload, 
   await page.goto(direct.href);
   await expect(body).toBeVisible();
   await expect(reader.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
+
+  const next = reader.getByRole('button', { name: 'Next check' });
+  await expect(next).toBeEnabled();
+  await expect(next).toHaveCSS('width', '36px');
+  await expect(next).toHaveCSS('height', '36px');
+  await settleMotion(page, area);
+  const step = (await next.boundingBox())!;
+  // A press above the button's face, in its touch area, must step to the adjacent check.
+  await page.mouse.click(step.x + step.width / 2, step.y - 4);
+  await expect(body).toContainText('Waiting check 2');
 });
 
 const ground = (surface: import('@playwright/test').Locator) => surface.evaluate(element => getComputedStyle(element).backgroundColor);

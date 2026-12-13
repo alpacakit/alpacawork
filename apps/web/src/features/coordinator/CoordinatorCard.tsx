@@ -457,7 +457,7 @@ function Card({ column }: CardProps) {
       </div>
     </div>
     {last && <MentionMarks text={`${last.ask}\n${last.answer ?? ""}`} />}
-    {own ? createPortal(<div data-coordinator-card data-coordinator-own-window aria-label={t("coordinatorCard.title")}
+    {own ? createPortal(<div data-coordinator-card data-inbox-controls data-coordinator-own-window aria-label={t("coordinatorCard.title")}
       className="flex h-dvh flex-col bg-raised text-base text-ink">
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
@@ -469,7 +469,7 @@ function Card({ column }: CardProps) {
       {/* What is done there (a file too large to attach, a copy) is said there too, and only there, in the one place. */}
       <SurfaceDocument value={own.document}><Toaster name="coordinator" /></SurfaceDocument>
     </div>, own.document.body) : <>
-      <div ref={card} data-coordinator-card data-coordinator-folded={expanded ? undefined : true} role="region" aria-label={t("coordinatorCard.title")}
+      <div ref={card} data-coordinator-card data-inbox-controls data-coordinator-folded={expanded ? undefined : true} role="region" aria-label={t("coordinatorCard.title")}
         // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer there is no band
         // round it: what scrolls shows round it and passes behind it, and a press round it reaches what is there. On a
         // phone it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top

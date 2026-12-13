@@ -452,7 +452,8 @@
 /* Preserve the app's type steps and colors for the two-line row inside the inbox surface. */
 :root {
   --stacked-row-bg: var(--bg);
-  --stacked-row-ink: var(--ink);
+  --app-ink: var(--ink);
+  --app-lit: var(--lit);
   --stacked-row-muted: var(--muted);
   --stacked-row-soft: var(--soft);
   --stacked-row-aside: var(--aside);
@@ -465,7 +466,7 @@
 }
 [data-inbox-task-list] li[data-row][data-inbox-stacked-row] {
   --bg: var(--stacked-row-bg);
-  --ink: var(--stacked-row-ink);
+  --ink: var(--app-ink);
   --muted: var(--stacked-row-muted);
   --soft: var(--stacked-row-soft);
   --aside: var(--stacked-row-aside);
@@ -549,15 +550,21 @@
     font-size: var(--inbox-fs-ui);
     line-height: var(--inbox-lh-ui);
   }
+  & [data-coordinator-fold-area] [data-coordinator-pill],
+  & [data-task-action-slot] button {
+    border-radius: var(--inbox-r-sm);
+    @apply shadow-none;
+  }
+}
+
+[data-page][data-inbox="columns"] {
   & [data-coordinator-fold-area] [data-coordinator-pill] {
     height: var(--inbox-ctrl-h);
     /* Its mark stands on the rows' mark line. */
     padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
     border: 0;
-    border-radius: var(--inbox-r-sm);
     background: transparent;
     color: var(--inbox-ink-2);
-    @apply shadow-none;
   }
   @media (hover: hover) {
     & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
@@ -571,8 +578,6 @@
   & [data-task-action-slot] button {
     height: var(--inbox-ctrl-h);
     border: 0;
-    border-radius: var(--inbox-r-sm);
-    @apply shadow-none;
     background: transparent;
     color: var(--inbox-ink-2);
     padding-inline: var(--inbox-sp-3);
@@ -625,6 +630,9 @@
     color: var(--done);
     opacity: 1;
   }
+}
+
+[data-page][data-inbox] {
   & [data-coordinator-card] [data-composer-frame] [data-label-editor] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
@@ -657,10 +665,10 @@
   }
 }
 
-/* The folded controls float over the reading sheet. Give them an opaque face so text stays legible. */
-[data-page][data-inbox="sheet"] [data-coordinator-fold-row] :is([data-coordinator-pill], [data-task-action-slot] button) {
-  border: var(--inbox-hair) solid var(--inbox-line-strong);
-  background: var(--inbox-raised);
+/* The phone's filled completion action uses the app's foreground and its inverse. */
+[data-inbox="sheet"] [data-task-action-slot] [data-task-done] {
+  --ink: var(--app-ink);
+  --lit: var(--app-lit);
 }
 
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */

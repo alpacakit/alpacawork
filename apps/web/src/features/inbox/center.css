@@ -3,10 +3,10 @@
   gap: var(--inbox-gap-seg);
   padding-inline: var(--inbox-sp-3);
 }
-[data-inbox] [data-inbox-tab] {
+[data-inbox="columns"] [data-inbox-tab] {
   max-inline-size: var(--inbox-file-tab-max);
 }
-[data-inbox] [data-inbox-tab="checklist"] {
+[data-inbox="columns"] [data-inbox-tab="checklist"] {
   max-inline-size: var(--inbox-check-tab-max);
 }
 [data-inbox] [data-inbox-tab] [role="tab"] {
@@ -25,14 +25,14 @@
 }
 
 /* Context and viewer bars */
-[data-inbox] :is([data-inbox-context-strip], [data-inbox-subbar]) {
+[data-inbox="columns"] :is([data-inbox-context-strip], [data-inbox-subbar]) {
   height: var(--inbox-subbar-h);
   padding-inline: var(--inbox-pad-read);
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
-[data-inbox] :is([data-inbox-context-strip], [data-inbox-subbar]) [data-inbox-icon-button] {
+[data-inbox="columns"] :is([data-inbox-context-strip], [data-inbox-subbar]) [data-inbox-icon-button] {
   width: var(--inbox-ctrl-sm-h);
   height: var(--inbox-ctrl-sm-h);
 }
@@ -76,7 +76,7 @@
   border-radius: var(--inbox-r-md);
   background: transparent;
 }
-[data-inbox] :is([data-inbox-check-body], [data-widget-page]) {
+[data-inbox="columns"] :is([data-inbox-check-body], [data-widget-page]) {
   padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
 [data-inbox] [data-inbox-check-body] [data-check-said="page"] {
@@ -156,16 +156,26 @@
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
 }
+[data-inbox="sheet"] [data-widget-page="stats"] {
+  font-size: var(--text-phone-base);
+  line-height: var(--text-phone-base--line-height);
+}
 /* TaskStats uses the shared Seg control for the task and subtree views. */
-[data-inbox] [data-widget-page] [data-run-stats] [role="group"] button {
+[data-inbox="columns"] [data-widget-page] [data-run-stats] [role="group"] button {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox="sheet"] [data-widget-page] [data-run-stats] [role="group"] button {
+  font-size: inherit;
+  line-height: inherit;
+}
+[data-inbox] [data-widget-page] [data-run-stats] [role="group"] button {
   border: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
   color: var(--inbox-ink-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 
   @media (hover: hover) {

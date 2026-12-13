@@ -265,7 +265,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
     </>
   );
   return (
-    <div ref={containerRef} data-inbox-task-list={mode} className="flex min-h-0 flex-1 flex-col">
+    <div ref={containerRef} data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       {!overlaid && back}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
         className={cn(overlaid && "isolate me-0 overscroll-y-none pe-0", !overlaid && other && "pb-(--inbox-sp-4)")}>

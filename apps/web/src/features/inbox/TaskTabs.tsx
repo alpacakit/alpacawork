@@ -303,7 +303,7 @@ function CenterFileViewer({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div data-inbox-subbar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
-        <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]">
+        <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
           {showPath && (
             <>
               <Icon name={iconForFile(path)} className="size-(--inbox-list-icon) text-soft" />

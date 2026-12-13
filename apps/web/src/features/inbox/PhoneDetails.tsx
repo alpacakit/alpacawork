@@ -170,7 +170,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
     }
   };
 
-  return <div data-phone-details data-phone-reading={history ? undefined : pane === "task" ? "inline" : "page"}>
+  return <div data-phone-details data-inbox-controls data-phone-reading={history ? undefined : pane === "task" ? "inline" : "page"}>
     <div data-phone-nav>
       <div ref={tabbarRef} data-reader-entries data-phone-tabbar>
         {/* The anchored pair and the scrolling strip are two rows, each with its own mark: one cannot follow the other's scroll. */}

@@ -27,7 +27,7 @@ export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "task
   const offline = useOfflineShown();
   if (open) return <SearchLine scope={scope} />;
   return (
-    <header data-inbox-left-head className="flex flex-none items-center">
+    <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
       {lead}
       {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
       {offline && <OfflineMark />}
@@ -50,6 +50,7 @@ function SearchLine({ scope }: { scope: SearchScope }) {
       ref={ref}
       role="search"
       data-inbox-search
+      data-inbox-controls
       className="flex flex-none items-center gap-(--inbox-sp-1)"
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
