@@ -15,13 +15,15 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import { HeadTakes } from "@/features/reader/viewer/Viewer";
 import { iconForFile, useTabFile } from "./side-preview";
-import { labelForFile, useSideTaskData } from "./side-shared";
+import { labelForFile, useSideTaskData, type DeliverableSummary } from "./side-shared";
 import { useReaderRestoration } from "@/features/reader/reading-restoration";
 import { ContextPage } from "@/features/reader/ReportFeed";
 import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
 import { CHECK_MARK, CHECK_TONE } from "@/features/reader/turns/Checklist";
+import { CheckStage } from "@/features/reader/CheckStage";
+import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
 
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
@@ -94,14 +96,21 @@ export function useInboxTabFocus(
   }, [tabbarRef, taskId, activeKey, tabCount]);
 }
 
-export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }: Pick<OpenTaskData, "deliverables"> & {
+export function OpenItemTabs({
+  task,
+  tabs,
+  checklist,
+  deliverables,
+  deliverableEntities = [],
+  activeTab,
+}: Pick<OpenTaskData, "deliverables"> & {
   task: OpenTask;
   tabs: InboxTab[];
   checklist: TaskChecklistView | undefined;
+  deliverableEntities?: readonly DeliverableSummary[];
   activeTab: InboxTab | null;
 }) {
   const { t } = useTranslation("ui");
-  // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
     if (!checklist) return map;
@@ -112,6 +121,12 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
     }
     return map;
   }, [checklist]);
+
+  const entityById = useMemo(() => {
+    const map = new Map<string, DeliverableSummary>();
+    for (const entity of deliverableEntities) map.set(entity.id, entity);
+    return map;
+  }, [deliverableEntities]);
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
   const shownTabs = useMemo(
@@ -126,14 +141,24 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
       let name: string;
       let icon: IconName;
       let tone = "text-muted";
+      let tip: string;
       switch (shown.kind) {
         case "file":
           name = labelForFile(deliverables, shown.path);
           icon = iconForFile(shown.path);
+          tip = shown.path;
           break;
+        case "deliverable": {
+          const entity = entityById.get(shown.deliverableId);
+          name = entity?.name ?? shown.deliverableId;
+          icon = entity?.thumbnail ? "image" : "file";
+          tip = shown.version ? `${shown.deliverableId}@${shown.version} · ${name}` : `${shown.deliverableId} · ${name}`;
+          break;
+        }
         case "page":
           name = t(`inbox.page.${shown.page}`);
           icon = shown.page === "stats" ? "activity" : "file";
+          tip = name;
           break;
         case "checklist": {
           const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
@@ -141,6 +166,7 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
           name = check?.text ?? t("inbox.tabs.checklistTab");
           icon = CHECK_MARK[status];
           tone = CHECK_TONE[status];
+          tip = name;
           break;
         }
       }
@@ -151,7 +177,7 @@ export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }:
           icon={icon}
           tone={tone}
           name={name}
-          tip={shown.kind === "file" ? shown.path : name}
+          tip={tip}
           active={isActive}
           onPick={() => activateInboxTab(task.id, shown)}
           onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
@@ -231,6 +257,22 @@ export function OpenTaskTabBody({
     );
   }
 
+  if (activeTab.kind === "deliverable") {
+    return (
+      <DeliverableStage
+        key={activeTab.deliverableId}
+        target={{
+          kind: "deliverable",
+          id: activeTab.deliverableId,
+          version: activeTab.version,
+          mode: activeTab.mode,
+          history: activeTab.history,
+        }}
+        onFollow={openTaskLink}
+      />
+    );
+  }
+
   if (activeTab.kind === "page") {
     if (activeTab.page === "context") {
       return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
@@ -244,7 +286,7 @@ export function OpenTaskTabBody({
     );
   }
 
-  return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} />;
+  return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} seq={activeTab.seq} />;
 }
 
 // Context shares the reader's navigation step and reference restoration, with a fixed tab bar.
@@ -263,11 +305,21 @@ function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
   );
 }
 
-function OpenTaskChecklistBody({ task, itemId }: { task: OpenTask; itemId: string }) {
+function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: string; seq?: number }) {
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task.id);
   const lastCheck = history.data?.pages[0]?.checklist;
   const checkRead = useChecklistRead(task.id, lastCheck);
+  const resolvedId = itemId || (checkRead.data?.checklist ? orderedCheckItems(checkRead.data.checklist)[0]?.item.id ?? "" : "");
+
+  if (resolvedId) {
+    return (
+      <CheckStage
+        key={`${task.id}/${resolvedId}`}
+        target={{ kind: "checklist", task: task.id, item: resolvedId, seq }}
+      />
+    );
+  }
 
   return (
     <ChecklistDetailTab

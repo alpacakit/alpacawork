@@ -83,11 +83,14 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 }
 
 /**
- * A file can be read over any tab. A checklist belongs to the current Task's History.
+ * A file or deliverable can be read over the task's center workspace. A checklist belongs to the current Task's History.
  */
 function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
   const target = value && value.length <= 4096 ? viewerTarget(value) : null;
-  return target && (target.kind === "file" || target.task === task && pane === "task") ? value : null;
+  if (!target) return null;
+  if (target.kind === "file") return value;
+  if (target.kind === "deliverable") return task && pane === "task" ? value : null;
+  return target.task === task && pane === "task" ? value : null;
 }
 
 /** A report row's key (`log:T1:L2`, `request:Q1`, …) as the column draws it; one it does not have opens nothing. */
@@ -174,7 +177,7 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
   const pane = shown ? openingPane({ task: shown, ...target,
-    pane: target.pane ?? (addressedView?.kind === "checklist" && addressedView.task === shown ? "task" : undefined),
+    pane: target.pane ?? (addressedView?.kind === "deliverable" || (addressedView?.kind === "checklist" && addressedView.task === shown) ? "task" : undefined),
   }, from && { task: readerOn(from), pane: from.pane }) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.

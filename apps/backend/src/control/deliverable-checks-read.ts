@@ -227,3 +227,146 @@ export function taskChecklistVerdictVersions(db: DatabaseSync, task: string): Ta
     name: String(row.name),
   }));
 }
+
+export type CheckItemSubject = {
+  deliverable: string;
+  name: string;
+  version: number;
+  preview: DeliverablePartPreview | null;
+};
+
+export type CheckItemVerdict = {
+  seq: number;
+  kind: 'ok' | 'ng';
+  at: string;
+  run_id: string | null;
+  note: string | null;
+  subjects: CheckItemSubject[];
+  evidence: DeliverableEvidenceVersion[];
+  addressedBy: { deliverable: string; version: number }[];
+};
+
+export type CheckItemHistoryView = {
+  task: string;
+  item: string;
+  text: string;
+  verdicts: CheckItemVerdict[];
+};
+
+/** Full chronological verdict history of one checklist item, with inspected deliverable snapshots, evidence areas, and addressing versions. */
+export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string): CheckItemHistoryView {
+  return store.read(db => {
+    authorize(db, caller, { name: 'task.read' }, { task, quote: null });
+    const itemNum = Number(item.replace(/^C/, ''));
+    const addedRow = db.prepare(`SELECT e.detail FROM checklist_events e
+      JOIN tasks t ON t.id=e.task_id
+      WHERE t.external_id=? AND e.item=? AND e.kind='added'
+      ORDER BY e.seq ASC LIMIT 1`).get(task, itemNum);
+    let text = `C${itemNum}`;
+    if (addedRow && typeof addedRow.detail === 'string') {
+      try {
+        const parsed = JSON.parse(addedRow.detail) as { text?: string };
+        if (typeof parsed.text === 'string' && parsed.text) text = parsed.text;
+      } catch { /* fallback to item id */ }
+    }
+
+    const eventRows = db.prepare(`SELECT e.seq, e.kind, e.at, e.run_id, e.detail
+      FROM checklist_events e
+      JOIN tasks t ON t.id=e.task_id
+      WHERE t.external_id=? AND e.item=? AND e.kind IN ('ok', 'ng')
+      ORDER BY e.seq ASC`).all(task, itemNum);
+    if (!eventRows.length) return { task, item: `C${itemNum}`, text, verdicts: [] };
+
+    const seqs = eventRows.map(row => Number(row.seq));
+    const placeholders = seqs.map(() => '?').join(',');
+
+    const previewCache = new Map<number, DeliverablePartPreview | null>();
+    const subjectsBySeq = new Map<number, CheckItemSubject[]>();
+    const subjectRows = db.prepare(`SELECT vv.event_seq, dv.id AS version_id, dv.deliverable_id, dv.number, d.name
+      FROM verdict_versions vv
+      JOIN deliverable_versions dv ON dv.id=vv.version_id
+      JOIN deliverables d ON d.id=dv.deliverable_id
+      WHERE vv.event_seq IN (${placeholders}) AND vv.role='subject'
+      ORDER BY vv.event_seq, dv.deliverable_id, dv.number`).all(...seqs);
+    for (const row of subjectRows) {
+      const seq = Number(row.event_seq);
+      const versionId = Number(row.version_id);
+      if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(db, versionId));
+      const list = subjectsBySeq.get(seq) ?? [];
+      list.push({
+        deliverable: 'D' + row.deliverable_id,
+        name: String(row.name),
+        version: Number(row.number),
+        preview: previewCache.get(versionId) ?? null,
+      });
+      subjectsBySeq.set(seq, list);
+    }
+
+    const evidenceBySeq = new Map<number, DeliverableEvidenceVersion[]>();
+    const evidenceRows = db.prepare(`SELECT vv.event_seq, dv.id AS version_id, dv.deliverable_id, dv.number, d.name
+      FROM verdict_versions vv
+      JOIN deliverable_versions dv ON dv.id=vv.version_id
+      JOIN deliverables d ON d.id=dv.deliverable_id
+      WHERE vv.event_seq IN (${placeholders}) AND vv.role='evidence'
+      ORDER BY vv.event_seq, dv.deliverable_id, dv.number`).all(...seqs);
+    for (const row of evidenceRows) {
+      const seq = Number(row.event_seq);
+      const list = evidenceBySeq.get(seq) ?? [];
+      list.push({
+        deliverable: 'D' + row.deliverable_id,
+        version: Number(row.number),
+        name: String(row.name),
+        parts: partsOf(db, Number(row.version_id)).map(part => ({
+          label: String(part.label),
+          role: String(part.role) as 'whole' | 'change',
+          kind: String(part.kind) as DeliverableEvidencePart['kind'],
+          path: part.path === null ? null : String(part.path),
+          ref: part.ref === null ? null : String(part.ref),
+          source_version: part.source_number == null ? null : 'D' + part.source_deliverable + '@' + part.source_number,
+          source_label: part.source_label === null ? null : String(part.source_label),
+          area_x: part.area_x === null ? null : Number(part.area_x),
+          area_y: part.area_y === null ? null : Number(part.area_y),
+          area_w: part.area_w === null ? null : Number(part.area_w),
+          area_h: part.area_h === null ? null : Number(part.area_h),
+        })),
+      });
+      evidenceBySeq.set(seq, list);
+    }
+
+    const addressedBySeq = new Map<number, { deliverable: string; version: number }[]>();
+    const addrRows = db.prepare(`SELECT va.event_seq, dv.deliverable_id, dv.number
+      FROM version_addresses va
+      JOIN deliverable_versions dv ON dv.id=va.version_id
+      WHERE va.event_seq IN (${placeholders})
+      ORDER BY va.event_seq, dv.deliverable_id, dv.number`).all(...seqs);
+    for (const row of addrRows) {
+      const seq = Number(row.event_seq);
+      const list = addressedBySeq.get(seq) ?? [];
+      list.push({ deliverable: 'D' + row.deliverable_id, version: Number(row.number) });
+      addressedBySeq.set(seq, list);
+    }
+
+    const verdicts: CheckItemVerdict[] = eventRows.map(row => {
+      const seq = Number(row.seq);
+      let note: string | null = null;
+      if (typeof row.detail === 'string') {
+        try {
+          const parsed = JSON.parse(row.detail) as { note?: string };
+          if (typeof parsed.note === 'string' && parsed.note) note = parsed.note;
+        } catch { /* ignore */ }
+      }
+      return {
+        seq,
+        kind: String(row.kind) as 'ok' | 'ng',
+        at: String(row.at),
+        run_id: runIdOf(row.run_id),
+        note,
+        subjects: subjectsBySeq.get(seq) ?? [],
+        evidence: evidenceBySeq.get(seq) ?? [],
+        addressedBy: addressedBySeq.get(seq) ?? [],
+      };
+    });
+
+    return { task, item: `C${itemNum}`, text, verdicts };
+  });
+}

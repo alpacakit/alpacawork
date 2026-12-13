@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { checklistAddress, viewerAddress, viewerTarget } from "@/domain/viewer-target";
+import { checklistAddress, deliverableAddress, viewerAddress, viewerTarget, type DeliverableMode } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomations } from "@/features/automations/open";
+import { expandMobileSheetIfNarrow } from "@/features/reader/stage-navigation";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 
 export type InboxListMode = "inbox" | "other";
@@ -12,7 +13,8 @@ export type InboxPage = "stats" | "context";
 
 export type InboxTab =
   | { id: string; kind: "file"; path: string; lastUsed: number }
-  | { id: "checklist"; kind: "checklist"; itemId: string; lastUsed: number }
+  | { id: string; kind: "deliverable"; deliverableId: string; version?: number; mode?: DeliverableMode; history?: boolean; lastUsed: number }
+  | { id: "checklist"; kind: "checklist"; itemId: string; seq?: number; lastUsed: number }
   | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number };
 
 /** History is always tab #1; up to 3 item tabs sit beside it so the bar never overflows or demands manual cleanup. */
@@ -20,6 +22,7 @@ const MAX_EXTRA_TABS = 3;
 const CHECKLIST_TAB_ID = "checklist";
 const PAGE_TAB_ID = "page";
 const fileTabId = (path: string) => `file:${path}`;
+const deliverableTabId = (id: string) => `deliverable:${id}`;
 
 const EMPTY_TABS: InboxTab[] = [];
 
@@ -54,8 +57,19 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
       // Diffs, code files, and other tasks stay with the reader's UrlViewer.
       return null;
     }
+    if (target.kind === "deliverable") {
+      return {
+        id: deliverableTabId(target.id),
+        kind: "deliverable",
+        deliverableId: target.id,
+        version: target.version,
+        mode: target.mode,
+        history: target.history,
+        lastUsed: 0,
+      };
+    }
     if (target.kind === "checklist" && target.task === taskId) {
-      return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", lastUsed: 0 };
+      return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", seq: target.seq, lastUsed: 0 };
     }
   }
   if (pane === "about") return { id: PAGE_TAB_ID, kind: "page", page: "context", lastUsed: 0 };
@@ -121,16 +135,37 @@ export function useTaskTabs(taskId: string | undefined): InboxTab[] {
 export function openInboxFile(taskId: string, path: string) {
   useInboxStore.getState().recordTab(taskId, { id: fileTabId(path), kind: "file", path, lastUsed: 0 });
   useViewStore.getState().setView(viewerAddress(taskId, path), "task");
+  expandMobileSheetIfNarrow();
 }
 
-export function openInboxCheck(taskId: string, itemId: string) {
-  useInboxStore.getState().recordTab(taskId, { id: CHECKLIST_TAB_ID, kind: "checklist", itemId, lastUsed: 0 });
-  useViewStore.getState().setView(checklistAddress(taskId, itemId || undefined), "task");
+export function openInboxDeliverable(
+  taskId: string,
+  deliverableId: string,
+  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
+) {
+  useInboxStore.getState().recordTab(taskId, {
+    id: deliverableTabId(deliverableId),
+    kind: "deliverable",
+    deliverableId,
+    version: options?.version,
+    mode: options?.mode,
+    history: options?.history,
+    lastUsed: 0,
+  });
+  useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
+  expandMobileSheetIfNarrow();
+}
+
+export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
+  useInboxStore.getState().recordTab(taskId, { id: CHECKLIST_TAB_ID, kind: "checklist", itemId, seq, lastUsed: 0 });
+  useViewStore.getState().setView(checklistAddress(taskId, itemId || undefined, seq), "task");
+  expandMobileSheetIfNarrow();
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
   useInboxStore.getState().recordTab(taskId, { id: PAGE_TAB_ID, kind: "page", page, lastUsed: 0 });
   useViewStore.getState().setReaderPane(page === "context" ? "about" : "stats");
+  expandMobileSheetIfNarrow();
 }
 
 export function showInboxHistory() {
@@ -142,8 +177,15 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
     case "file":
       openInboxFile(taskId, tab.path);
       return;
+    case "deliverable":
+      openInboxDeliverable(taskId, tab.deliverableId, {
+        version: tab.version,
+        mode: tab.mode,
+        history: tab.history,
+      });
+      return;
     case "checklist":
-      openInboxCheck(taskId, tab.itemId);
+      openInboxCheck(taskId, tab.itemId, tab.seq);
       return;
     case "page":
       openInboxPage(taskId, tab.page);

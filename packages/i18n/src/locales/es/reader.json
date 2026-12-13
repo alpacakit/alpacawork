@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "Historial de versiones",
-    "older": "Cargar versiones anteriores",
+    "older": "Mostrar versiones anteriores",
     "import": "Importada en la migración",
     "person": "Añadida manualmente",
     "whole": "Completo",
@@ -22,7 +22,7 @@
     "tokens": "Tokens",
     "checks": "Comprobaciones",
     "checksEmpty": "Aún no hay comprobaciones que hayan revisado una versión de este entregable",
-    "addressedByNg": "Modificado en respuesta a este NG",
+    "addressedByNg": "Versión corregida tras este NG",
     "nextChecked": "Siguiente versión comprobada",
     "evidence": "Evidencia",
     "inspectedVersion": "Revisado",
@@ -38,7 +38,23 @@
     "restartPromptCarriedFrom": "heredado de la versión {{n}}",
     "restartPromptUnrestorable": "Partes sin archivo ni commit guardado (no se puede restaurar su estado de entonces):",
     "restartPromptBasedOn": "Al añadir la nueva versión tras rehacer, indica --based-on {{ref}}.",
-    "restartPromptReason": "Motivo para rehacer: "
+    "restartPromptReason": "Motivo para rehacer: ",
+    "allVersions": "Todas",
+    "verdictOnly": "Solo con dictamen",
+    "hourBucket": "{{hour}}:00",
+    "diffView": "Diferencias",
+    "sideBySide": "Lado a lado",
+    "largeView": "Grande",
+    "rendered": "Vista",
+    "source": "Origen",
+    "checkHistory": "Historial de dictámenes",
+    "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
+    "latestVerdict": "Más reciente: #{{n}} {{what}}",
+    "ngPoint": "Punto NG",
+    "afterFix": "Tras corregir",
+    "criteriaAndMethod": "Criterios y método",
+    "openCheck": "Ver verificación",
+    "ngFlagged": "Señalado NG"
   },
   "answer": {
     "chosen": "Elegida",
@@ -193,7 +209,8 @@
     "removed": "Archivo eliminado: {{name}}",
     "unavailable": "No se pudo mostrar el archivo: {{name}}",
     "videos": "Videos",
-    "work": "Archivos de trabajo"
+    "work": "Archivos de trabajo",
+    "otherFiles": "Archivos distintos de los entregables"
   },
   "frontMatter": {
     "invalid": "No se pudo interpretar el YAML inicial. Se muestra el código fuente tal cual.",

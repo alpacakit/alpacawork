@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "Histórico de versões",
-    "older": "Carregar versões anteriores",
+    "older": "Mostrar versões anteriores",
     "import": "Importada na migração",
     "person": "Adicionada manualmente",
     "whole": "Completo",
@@ -22,7 +22,7 @@
     "tokens": "Tokens",
     "checks": "Verificações",
     "checksEmpty": "Nenhuma verificação inspecionou uma versão desta entrega ainda",
-    "addressedByNg": "Alterado em resposta a este NG",
+    "addressedByNg": "Versão corrigida após este NG",
     "nextChecked": "Próxima versão verificada",
     "evidence": "Evidência",
     "inspectedVersion": "Inspecionado",
@@ -38,7 +38,23 @@
     "restartPromptCarriedFrom": "trazido da versão {{n}}",
     "restartPromptUnrestorable": "Partes sem arquivo nem commit salvo (não é possível restaurar o estado daquela época):",
     "restartPromptBasedOn": "Ao adicionar a nova versão após refazer, informe --based-on {{ref}}.",
-    "restartPromptReason": "Motivo para refazer: "
+    "restartPromptReason": "Motivo para refazer: ",
+    "allVersions": "Todas",
+    "verdictOnly": "Só com avaliação",
+    "hourBucket": "{{hour}}h",
+    "diffView": "Diferença",
+    "sideBySide": "Lado a lado",
+    "largeView": "Grande",
+    "rendered": "Visualização",
+    "source": "Código",
+    "checkHistory": "Histórico de avaliações",
+    "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
+    "latestVerdict": "Mais recente: #{{n}} {{what}}",
+    "ngPoint": "Ponto NG",
+    "afterFix": "Após correção",
+    "criteriaAndMethod": "Critérios e método",
+    "openCheck": "Ver verificação",
+    "ngFlagged": "Apontado NG"
   },
   "answer": {
     "chosen": "Escolhida",
@@ -193,7 +209,8 @@
     "removed": "Arquivo removido: {{name}}",
     "unavailable": "Não foi possível exibir o arquivo: {{name}}",
     "videos": "Vídeos",
-    "work": "Arquivos de trabalho"
+    "work": "Arquivos de trabalho",
+    "otherFiles": "Arquivos além dos entregáveis"
   },
   "frontMatter": {
     "invalid": "Não foi possível interpretar o YAML de abertura. O código-fonte dele aparece abaixo.",

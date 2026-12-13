@@ -14,6 +14,7 @@ import { countOpenTabs, ItemTab, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, 
 import { stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
+import { expandMobileSheetIfNarrow } from "@/features/reader/stage-navigation";
 import "./phone-details.css";
 
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
@@ -32,6 +33,7 @@ export function usePhoneReaderInline(): ReaderInline {
   const place = detailsOpen ? "details" : handlesUrlView ? target : null;
   const onChange = useCallback((taskId: string, show: boolean) => {
     setDetailsFor(show ? taskId : null);
+    if (show) expandMobileSheetIfNarrow();
     const { reader, view } = useViewStore.getState();
     if (reader.pane !== "task" || tabFromView(taskId, reader.pane, view)) {
       showInboxHistory();
@@ -45,11 +47,11 @@ export function usePhoneReaderInline(): ReaderInline {
         task={task}
         pane={currentPane}
         open={detailsOpen && detailsFor === task.id}
-        activeTab={tabFromView(task.id, currentPane, target)}
+        activeTab={task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target)}
         onChange={show => onChange(task.id, show)}
       />
     ),
-  }), [place, handlesUrlView, detailsOpen, detailsFor, target, onChange]);
+  }), [place, handlesUrlView, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
 }
 
 export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
@@ -74,6 +76,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   useEffect(() => {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
+  const activeTabId = activeTab?.id ?? null;
+  useEffect(() => {
+    if (open || activeTabId) expandMobileSheetIfNarrow();
+  }, [open, activeTabId]);
 
   const files = widgets.find(card => card.key === "artifacts");
   const history = !open && !activeTab && pane === "task";
@@ -189,7 +195,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
             <div ref={setItemStrip} data-phone-item-strip data-more={more} className="scroll-more-x">
               <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
                 <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
-                <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
+                <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} deliverableEntities={data.deliverableEntities} activeTab={activeTab} />
                 {pane === "files" && (
                   <ItemTab kind="files" icon="folder" name={filesName} active
                     onClose={() => showInboxHistory()} />

@@ -115,13 +115,28 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
   });
 }
 
-type VersionPage = { before?: number; limit?: number; only?: 'marked'; selected?: number };
+type VersionPage = { before?: number; limit?: number; only?: 'marked' | 'verdict'; selected?: number };
+
+function thumbnailsByVersion(db: DatabaseSync, versionIds: number[]) {
+  const byVersion = new Map<number, string>();
+  if (!versionIds.length) return byVersion;
+  const rows = db.prepare(`SELECT vp.version_id, vp.label, p.path FROM version_parts vp
+    JOIN deliverable_parts p ON p.id=vp.part_id
+    WHERE vp.version_id IN (${versionIds.map(() => '?').join(',')}) AND vp.role='whole' AND p.kind='file' AND p.path IS NOT NULL
+    ORDER BY vp.version_id, vp.ordinal`).all(...versionIds);
+  for (const row of rows) {
+    const id = Number(row.version_id);
+    if (byVersion.has(id)) continue;
+    if (fileKind(String(row.path)) === 'image') byVersion.set(id, String(row.label));
+  }
+  return byVersion;
+}
 
 export function listDeliverableVersions(store: ControlStore, caller: Caller, id: number, options: VersionPage = {}) {
   return store.read(db => {
     checkRead(db, caller, id);
     const { before, only, selected, limit = 50 } = options;
-    if (only !== undefined && only !== 'marked') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
+    if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
     const args = [id];
     let filter = '';
     if (before !== undefined) {
@@ -130,9 +145,11 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     }
     if (only === 'marked') {
       filter += ' AND (v.change IS NOT NULL OR EXISTS (SELECT 1 FROM verdict_versions WHERE version_id=v.id))';
+    } else if (only === 'verdict') {
+      filter += ` AND EXISTS (SELECT 1 FROM verdict_versions vv JOIN checklist_events e ON e.seq=vv.event_seq WHERE vv.version_id=v.id AND vv.role='subject' AND e.kind IN ('ok', 'ng'))`;
     }
     const rows = db.prepare(`SELECT v.* FROM deliverable_versions v WHERE v.deliverable_id=?${filter}
-      ORDER BY v.number DESC LIMIT ?`).all(...args, Math.min(positive(limit), 50));
+      ORDER BY v.number DESC LIMIT ?`).all(...args, Math.min(positive(limit), 200));
     if (only === 'marked') {
       const pins = db.prepare(`SELECT * FROM deliverable_versions WHERE deliverable_id=?
         AND number IN (1,?,(SELECT max(number) FROM deliverable_versions WHERE deliverable_id=?))`)
@@ -141,10 +158,17 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.push(...pins.filter(row => !present.has(row.number)));
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
-    const events = verdicts(db, rows.map(row => Number(row.id)));
-    return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
-      source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
-      change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
+    const versionIds = rows.map(row => Number(row.id));
+    const events = verdicts(db, versionIds);
+    const thumbs = thumbnailsByVersion(db, versionIds);
+    return rows.map(row => {
+      const versionId = Number(row.id);
+      return { number: Number(row.number), created_at: String(row.created_at),
+        source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+        change: row.change === null ? null : String(row.change),
+        thumbnail: thumbs.get(versionId) ?? null,
+        verdicts: events.get(versionId) ?? [] };
+    });
   });
 }
 

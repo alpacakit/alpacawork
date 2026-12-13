@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "版本历史",
-    "older": "加载更早的版本",
+    "older": "显示更早版本",
     "import": "迁移时导入的版本",
     "person": "手动添加的版本",
     "whole": "整体",
@@ -22,7 +22,7 @@
     "tokens": "令牌",
     "checks": "检查",
     "checksEmpty": "尚无检查查看过此成果的版本",
-    "addressedByNg": "针对此 NG 修改",
+    "addressedByNg": "修正此 NG 后的版本",
     "nextChecked": "下一次检查的版本",
     "evidence": "依据",
     "inspectedVersion": "查看的版本",
@@ -38,7 +38,23 @@
     "restartPromptCarriedFrom": "自第 {{n}} 版沿用",
     "restartPromptUnrestorable": "没有保存文件或提交、无法还原当时状态的部件：",
     "restartPromptBasedOn": "重做并添加新版本时，请附带 --based-on {{ref}}。",
-    "restartPromptReason": "重做原因："
+    "restartPromptReason": "重做原因：",
+    "allVersions": "全部",
+    "verdictOnly": "仅含判定",
+    "hourBucket": "{{hour}}点档",
+    "diffView": "差异",
+    "sideBySide": "并排对比",
+    "largeView": "大图",
+    "rendered": "渲染",
+    "source": "原文",
+    "checkHistory": "判定历史",
+    "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
+    "latestVerdict": "最新：第{{n}}次 {{what}}",
+    "ngPoint": "NG 指出位置",
+    "afterFix": "修正后",
+    "criteriaAndMethod": "通过标准与确认方法",
+    "openCheck": "查看检查详情",
+    "ngFlagged": "NG 指出"
   },
   "answer": {
     "chosen": "已选择",
@@ -167,7 +183,8 @@
     "removed": "文件已删除：{{name}}",
     "unavailable": "无法显示文件：{{name}}",
     "videos": "视频",
-    "work": "工作文件"
+    "work": "工作文件",
+    "otherFiles": "交付物以外的文件"
   },
   "frontMatter": {
     "invalid": "无法解析开头的 YAML，将直接显示原文。",

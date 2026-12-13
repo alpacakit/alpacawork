@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { totalTokenCounters, type ChecklistSummary, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
@@ -32,12 +32,15 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
-import { useSideTaskData, type SideDeliverable } from "./side-shared";
+import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
+import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
+import { VerdictSquare } from "@/features/reader/DeliverableChecks";
 import type { RightPlacement } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxCheck,
+  openInboxDeliverable,
   openInboxFile,
   openInboxPage,
   tabFromView,
@@ -59,6 +62,7 @@ type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: T
 type Item =
   | { kind: "agent"; key: string; run: AgentRun }
   | { kind: "check"; key: string; item: CheckItem; path: string | null }
+  | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
   | { kind: "made"; key: string; automationId: string; name: string }
   | { kind: "run"; key: string; run: AutomationRun }
@@ -99,6 +103,7 @@ export type WidgetFacts = {
   lists: Lists;
   checklist: TaskChecklistView | undefined;
   deliverables: readonly SideDeliverable[];
+  deliverableEntities?: readonly DeliverableSummary[];
   agentRuns: readonly AgentRun[];
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
@@ -126,7 +131,7 @@ function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Part
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats } = facts;
   const list: Widget[] = [];
 
   if (agentRuns.length) {
@@ -144,21 +149,32 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
-      .filter((entry) => entry.item.status !== "excluded");
-    const open = all
-      .filter((entry) => entry.item.status !== "ok")
+      .filter((entry) => entry.item.status !== "excluded")
       .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
-    const passed = all.filter((entry) => entry.item.status === "ok");
     list.push(
-      widget("checklist", "checks", open, {
+      widget("checklist", "checks", all, {
         brief: { value: `${capCount(ok)}/${capCount(total)}`, ...(tone ? { tone } : {}), ...(ng > 0 ? { ng } : {}) },
-        folded: passed,
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
-      }),
+      }, 6),
     );
   }
 
-  if (deliverables.length) {
+  if (deliverableEntities && deliverableEntities.length > 0) {
+    const ordered: Item[] = [...deliverableEntities]
+      .sort((a, b) => {
+        const dropDiff = Number(!!a.dropped_at) - Number(!!b.dropped_at);
+        if (dropDiff !== 0) return dropDiff;
+        return (b.updated_at ?? "").localeCompare(a.updated_at ?? "");
+      })
+      .map((item): Item => ({ kind: "deliverable", key: item.id, item }));
+    list.push(
+      widget("artifacts", "folder", ordered, {
+        count: deliverableEntities.length,
+        brief: { value: capCount(deliverableEntities.length) },
+        signature: signatureOf(ordered, (entry) => (entry.kind === "deliverable" ? `${entry.item.latest ?? 0}:${entry.item.updated_at ?? ""}` : "")),
+      }, 6),
+    );
+  } else if (deliverables.length) {
     const newest = [...deliverables]
       .sort((a, b) => b.file.at.localeCompare(a.file.at))
       .map((entry): Item => ({ kind: "file", key: entry.file.name, file: entry.file, label: entry.label }));
@@ -222,7 +238,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
-export function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) {
+export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities }: OpenTaskData) {
   const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
   const history = useTaskHistory(root, id);
@@ -244,8 +260,8 @@ export function useWidgets({ task, detail, index, lists, deliverables }: OpenTas
   const checklist = checkQuery.data?.checklist;
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats }),
-    [task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats],
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
@@ -590,9 +606,11 @@ export function Widgets({
   const tabs = useTaskTabs(task.id);
   const activeTab = useMemo(() => tabFromView(task.id, pane, view), [task.id, pane, view]);
   const activeFile = activeTab?.kind === "file" ? activeTab.path : null;
+  const activeDeliverable = activeTab?.kind === "deliverable" ? activeTab.deliverableId : null;
   const activeCheck = activeTab?.kind === "checklist" ? activeTab.itemId : null;
   const activePage: InboxPage | null = activeTab?.kind === "page" ? activeTab.page : null;
   const openPaths = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "file" ? [tab.path] : []))), [tabs]);
+  const openDeliverables = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "deliverable" ? [tab.deliverableId] : []))), [tabs]);
 
   const row = (card: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
@@ -604,9 +622,21 @@ export function Widgets({
           <CheckRow
             key={item.key}
             item={item.item}
+            verdictVersions={checklist?.verdictVersions}
             active={activeCheck === item.key}
             fresh={isFresh}
             onOpen={() => openInboxCheck(task.id, item.key)}
+          />
+        );
+      case "deliverable":
+        return (
+          <DeliverableEntityRow
+            key={item.key}
+            item={item.item}
+            active={activeDeliverable === item.item.id}
+            inTab={openDeliverables.has(item.item.id)}
+            fresh={isFresh}
+            onOpen={() => openInboxDeliverable(task.id, item.item.id)}
           />
         );
       case "file":
@@ -683,9 +713,17 @@ export function Widgets({
             </button>
           );
         }
+        const hasDeliverableEntities =
+          card.key === "artifacts" &&
+          (card.rows.some((item) => item.kind === "deliverable") || card.rest.some((item) => item.kind === "deliverable"));
         const artifactFiles = card.key === "artifacts" && detail && shelves ? { task: detail, shelves } : null;
-        // Count hidden deliverables as usual, or work files when they are the only reason to expand.
-        const moreCount = card.rest.length || (artifactFiles?.shelves.work.length ?? 0);
+        const otherFilesCount = artifactFiles ? artifactFiles.shelves.folder.length + artifactFiles.shelves.work.length : 0;
+        const otherFilesKey = `${card.key}:otherFiles`;
+        const otherFilesOpen = !!expanded[otherFilesKey];
+        // Count hidden deliverables as usual, or work files when they are the only reason to expand (non-entity fallback).
+        const moreCount = hasDeliverableEntities
+          ? card.rest.length
+          : card.rest.length || (artifactFiles?.shelves.work.length ?? 0);
         const moreKey = `${card.key}:more`;
         const okKey = `${card.key}:ok`;
         const moreOpen = !!expanded[moreKey];
@@ -696,7 +734,7 @@ export function Widgets({
           <section key={card.key} data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
             <Caption icon={card.icon} label={label} count={card.count} />
             {card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
-            {artifactFiles && moreCount > 0 ? (
+            {!hasDeliverableEntities && artifactFiles && moreCount > 0 ? (
               <>
                 <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                   <ul className="m-0 flex list-none flex-col p-0">
@@ -734,6 +772,29 @@ export function Widgets({
                 fresh={!moreOpen && restFresh}
                 onClick={() => toggle(moreKey)}
               />
+            )}
+            {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
+              <>
+                <DisclosureBody open={otherFilesOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+                  <ArtifactsScanList
+                    {...artifactFiles}
+                    activePath={activeFile}
+                    openPaths={openPaths}
+                    arrived={(name) => arrived(card.key, name)}
+                    onOpenFile={(path) => openInboxFile(task.id, path)}
+                  />
+                </DisclosureBody>
+                <MoreLine
+                  label={
+                    otherFilesOpen
+                      ? t("inbox.widgets.collapse")
+                      : `${t("reader:files.otherFiles")} (${otherFilesCount})`
+                  }
+                  open={otherFilesOpen}
+                  fresh={false}
+                  onClick={() => toggle(otherFilesKey)}
+                />
+              </>
             )}
             {card.folded.length > 0 && (
               <>
@@ -948,31 +1009,150 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
   );
 }
 
-function CheckRow({
+function DeliverableEntityRow({
   item,
   active,
+  inTab,
   fresh,
   onOpen,
 }: {
-  item: CheckItem;
+  item: DeliverableSummary;
   active: boolean;
+  inTab: boolean;
   fresh: boolean;
   onOpen: () => void;
 }) {
+  const { t, i18n } = useTranslation("reader");
+  const hasThumb = item.latest !== null && !!item.thumbnail;
+  const badge = deliverableTypeBadge(item.primary_path);
+  const ng = item.verdict_summary?.ng ?? 0;
+  const ok = item.verdict_summary?.ok ?? 0;
+
   return (
     <li>
       <button
         type="button"
         data-inbox-scan-row
+        data-deliverable-row={item.id}
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
+        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left"
+      >
+        <span className="mt-0.5 grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-[10px] font-semibold tracking-tight text-muted">
+          {hasThumb ? (
+            <img
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+              src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)}
+            />
+          ) : (
+            <span className="font-mono">{badge}</span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-(--inbox-sp-1)">
+            <span
+              data-widget-row-title
+              className={cn(
+                "min-w-0 flex-1 truncate text-ink",
+                item.dropped_at && "line-through opacity-60",
+                !active && fresh && "font-(--inbox-fw-medium)",
+              )}
+            >
+              {item.name}
+            </span>
+            {inTab && !active && (
+              <span
+                aria-hidden
+                className="size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
+              />
+            )}
+          </span>
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-muted tabular-nums">
+            {item.latest !== null && <span>{t("deliverable.version", { n: item.latest })}</span>}
+            {item.updated_at && (
+              <>
+                <span aria-hidden>·</span>
+                <time dateTime={item.updated_at}>{formatLogTime(item.updated_at, i18n.language)}</time>
+              </>
+            )}
+            {ng > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-medium text-(--sent-back)">
+                <VerdictSquare kind="ng" />
+                <span>NG {ng}</span>
+              </span>
+            )}
+            {ng === 0 && ok > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-medium text-done">
+                <VerdictSquare kind="ok" />
+                <span>OK</span>
+              </span>
+            )}
+          </span>
+          {item.change && (
+            <span data-widget-meta className="min-w-0 truncate">
+              {item.change}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function CheckRow({
+  item,
+  verdictVersions,
+  active,
+  fresh,
+  onOpen,
+}: {
+  item: CheckItem;
+  verdictVersions?: Record<string, ChecklistVerdictVersionRef[]>;
+  active: boolean;
+  fresh: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation("reader");
+  const verdicts = item.events.filter((e) => e.kind === "ok" || e.kind === "ng");
+  const latest = verdicts.at(-1);
+  const subjectRef = latest ? verdictVersions?.[String(latest.seq)]?.find((ref) => ref.role === "subject") : undefined;
+  const ngCount = verdicts.filter((v) => v.kind === "ng").length;
+  const trail =
+    verdicts.length > 1
+      ? ngCount > 0 && item.status === "ok"
+        ? ngCount > 1
+          ? `NG ×${ngCount} → OK`
+          : "NG → OK"
+        : t("turns.checklist.timeline.nthResult", {
+            n: verdicts.length,
+            what: t(item.status === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+          })
+      : null;
+
+  return (
+    <li>
+      <button
+        type="button"
+        data-inbox-scan-row
+        data-check-row={item.id}
+        data-active={active || undefined}
+        aria-current={active ? "true" : undefined}
+        onClick={onOpen}
+        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left"
       >
         <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
-        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-1)">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span data-widget-row-title className={cn("line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
-          {fresh && <FreshMark />}
+          {(trail || subjectRef || fresh) && (
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-muted tabular-nums">
+              {trail && <span className={item.status === "ng" ? "text-(--sent-back)" : undefined}>{trail}</span>}
+              {subjectRef && <span className="font-mono text-soft">{subjectRef.version}</span>}
+              {fresh && <FreshMark />}
+            </span>
+          )}
         </span>
       </button>
     </li>

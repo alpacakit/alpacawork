@@ -29,18 +29,19 @@ export const updateInput = z.strictObject({ id: deliverableId, name: name.option
   .refine(v => v.name || v.note !== undefined || v.restore, 'Supply --name, --note or --restore');
 export const dropInput = z.strictObject({ id: deliverableId, reason: z.string().trim().min(1) });
 export const exportInput = z.strictObject({ id: versionRef });
-export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), id: z.union([deliverableId, versionRef]).optional(),
+export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), check: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
   version: positive.optional(), versions: z.boolean().optional(), before: positive.optional(), limit: positive.optional(),
-  only: z.literal('marked').optional(), selected: positive.optional(), from: positive.optional(), to: positive.optional(),
+  only: z.enum(['marked', 'verdict']).optional(), selected: positive.optional(), from: positive.optional(), to: positive.optional(),
 }).refine(v => {
   const history = v.before || v.limit || v.only || v.selected;
   const compare = v.from || v.to;
+  if (v.check) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks;
   if (!v.id) return !v.versions && !history && !compare && !v.version;
   if (v.task || (v.id.includes('@') && (v.version || v.versions || v.checks || compare))) return false;
   if (v.checks) return !v.versions && !history && !compare && !v.version;
   if (v.versions) return !compare && !v.version;
   return !history && (!compare || !!v.from && !!v.to && !v.version);
-}, 'Choose a task list, one version, --versions, or --from and --to');
+}, 'Choose a task list, one check item, one version, --versions, or --from and --to');
 export const deliverableReceipt = z.strictObject({ id: deliverableId, number: positive.optional(), version: versionRef.optional(),
   basedOn: positive.nullable().optional(), addresses: z.array(positive).optional(),
   intervening: z.array(z.strictObject({ number: positive, run: z.string().nullable() })).optional(),
@@ -50,11 +51,14 @@ export const deliverablePartPath = (id: string, version: number, label: string) 
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
 export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), latest: positive.nullable(),
+  updated_at: z.string().nullable().optional(),
+  primary_path: z.string().nullable().optional(),
+  verdict_summary: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }).optional(),
   change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
 const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
-  run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(event) });
+  run_id: z.string().nullable(), change: z.string().nullable(), thumbnail: label.nullable().optional(), verdicts: z.array(event) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
@@ -94,4 +98,26 @@ export const deliverableChecks = z.object({
     verdicts: z.array(deliverableCheckVerdict),
   })),
 });
-export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks]);
+export const checkItemSubject = z.object({
+  deliverable: deliverableId,
+  name: z.string(),
+  version: positive,
+  preview: deliverableCheckPartPreview.nullable(),
+});
+export const checkItemVerdict = z.object({
+  seq: positive,
+  kind: z.enum(['ok', 'ng']),
+  at: z.string(),
+  run_id: z.string().nullable(),
+  note: z.string().nullable(),
+  subjects: z.array(checkItemSubject),
+  evidence: z.array(deliverableCheckEvidence),
+  addressedBy: z.array(z.object({ deliverable: deliverableId, version: positive })),
+});
+export const checkItemHistory = z.object({
+  task: taskIdSchema,
+  item: z.string(),
+  text: z.string(),
+  verdicts: z.array(checkItemVerdict),
+});
+export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory]);

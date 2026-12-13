@@ -1,5 +1,6 @@
 import { deliverableFrame, deliverablePartPath } from "@alpacawork/contract";
-import { FrameDialog, useTaskDeliverables } from "../DeliverableFrame";
+import { useTaskDeliverables } from "../DeliverableFrame";
+import { openDeliverableView } from "../stage-navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
@@ -58,7 +59,6 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const deliverables = useTaskDeliverables(task.id);
-  const [expanded, setExpanded] = useState<string | null>(null);
   const shelves = useFileShelves(task)!;
   const { top, chip, inView } = useShelfSheet(shelves, folder);
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
@@ -75,8 +75,8 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
       <h4 className="m-0 flex items-baseline gap-2 border-b border-ink pb-2 text-lg font-semibold">{t("deliverable.list")}
         <span className="text-sm font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
       <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
-        <button type="button" aria-haspopup="dialog" className="group grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-hover"
-          onClick={() => setExpanded(item.id)}>
+        <button type="button" className="group grid w-full cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-hover"
+          onClick={() => openDeliverableView(item.id)}>
           <span className="grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-sm bg-bg text-muted">
             {item.latest && item.thumbnail ? <img className="size-full object-cover" alt="" loading="lazy"
               src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5" />}</span>
@@ -87,7 +87,6 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
           <Icon name="right" className="size-4 text-muted group-hover:text-ink" />
         </button>
       </li>)}</ul>
-      {expanded && <FrameDialog deliverable={expanded} onClose={() => setExpanded(null)} />}
     </div>}
     {deliverables.error && <p>{deliverables.error.message}</p>}
     <UrlImageSlider images={slides} />

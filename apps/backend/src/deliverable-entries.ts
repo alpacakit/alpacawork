@@ -2,7 +2,7 @@ import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import { ControlStore } from '@alpacawork/db';
 import { prepareVersion } from './control/deliverable-versions.js';
-import { readDeliverableChecks } from './control/deliverable-checks-read.js';
+import { readCheckItemHistory, readDeliverableChecks } from './control/deliverable-checks-read.js';
 import { owner } from './control/deliverable-reads.js';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from './control/deliverables.js';
 import { reportedTask } from './control/report.js';
@@ -60,6 +60,7 @@ export const deliverableCommands = {
   'deliverable/get': { run: (root, input, context) => {
     const caller = requireCaller(context), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
     try {
+      if (input.check) return readCheckItemHistory(store, caller, reportedTask(input, caller), input.check);
       if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input.checks)
         .map(item => ({ ...item, id: 'D' + item.id }));
       const id = numberOf(input.id);

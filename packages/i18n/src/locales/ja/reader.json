@@ -1,7 +1,7 @@
 {
   "deliverable": {
     "history": "版の履歴",
-    "older": "前の版を読み込む",
+    "older": "さらに前の版を表示",
     "import": "移行で取り込んだ版",
     "person": "手動で追加した版",
     "whole": "全体",
@@ -22,7 +22,7 @@
     "tokens": "トークン",
     "checks": "チェック",
     "checksEmpty": "この成果物の版を見たチェックはまだありません",
-    "addressedByNg": "この NG を受けて変えた",
+    "addressedByNg": "この NG を修正した版",
     "nextChecked": "次に確かめた版",
     "evidence": "根拠",
     "inspectedVersion": "見た版",
@@ -38,7 +38,23 @@
     "restartPromptCarriedFrom": "版 {{n}} から持ち越し",
     "restartPromptUnrestorable": "中身もコミットも無く、当時の状態を戻せない部品:",
     "restartPromptBasedOn": "やり直して新しい版を足すときは --based-on {{ref}} を付けてください。",
-    "restartPromptReason": "やり直す理由: "
+    "restartPromptReason": "やり直す理由: ",
+    "allVersions": "すべて",
+    "verdictOnly": "判定のある版だけ",
+    "hourBucket": "{{hour}}時台",
+    "diffView": "差分",
+    "sideBySide": "並べて比較",
+    "largeView": "大きく表示",
+    "rendered": "表示",
+    "source": "原文",
+    "checkHistory": "判定の履歴",
+    "viewingPastVerdict": "過去の判定（{{n}}回目 {{what}}）を表示中",
+    "latestVerdict": "最新: {{n}}回目 {{what}}",
+    "ngPoint": "NG 指摘箇所",
+    "afterFix": "修正後",
+    "criteriaAndMethod": "合格条件・確認方法",
+    "openCheck": "チェック詳細へ",
+    "ngFlagged": "NG 指摘"
   },
   "answer": {
     "chosen": "選択済み",
@@ -167,7 +183,8 @@
     "removed": "ファイルは削除済み: {{name}}",
     "unavailable": "ファイルを表示できません: {{name}}",
     "videos": "動画",
-    "work": "作業ファイル"
+    "work": "作業ファイル",
+    "otherFiles": "成果物以外のファイル"
   },
   "frontMatter": {
     "invalid": "冒頭のYAMLを解析できませんでした。原文をそのまま表示します。",
