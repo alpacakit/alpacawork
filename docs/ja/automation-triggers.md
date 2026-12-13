@@ -367,9 +367,9 @@ export const config = {
 
 ## 外部呼び出し（signal）
 
-CLI・受信 URL・MCP から外部呼び出しを送れます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](automations.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
+CLI・HTTP の受信 URL・MCP から外部呼び出しを送れます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](automations.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
 
-呼び方と届く範囲は [外部から呼ぶ・外へ送る](automation-integrations.md#外から自動化を動かす) にあります。
+呼び方と届く範囲は [外から呼ぶ・外へ送る](automation-integrations.md#外から自動化を動かす) にあります。
 
 ### config の例
 
@@ -415,7 +415,7 @@ export const config = {
 | `webhook` | HTTP の受信 URL で呼ばれた | なし |
 | `task` | タスクの AI が呼んだ | `taskId`（タスクの ID） |
 
-外部スクリプトが通常の CLI を使った場合も、`by.kind` は `human` になります。
+Run や AI の会話に紐づかない外部スクリプトから CLI で新しく送った場合も、`by.kind` は `human` になります。
 
 ### event の例
 
