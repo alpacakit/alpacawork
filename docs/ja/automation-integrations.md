@@ -213,7 +213,7 @@ alpacawork --server https://work.example.ts.net automation get --automation A1
 
 `--server` には `https://work.example.ts.net` のように、スキームとホスト、必要ならポートまでを指定します。受信 URL の `/hooks/…` やクエリは付けません。接続先は `ALPACAWORK_SERVER` でも指定でき、`--server` が優先されます。
 
-GitHub Actions から使うには、ランナーが alpacawork の接続先に届く必要があります。GitHub が用意するランナーは、追加設定なしでは VPN 内などの非公開の接続先に届きません（[GitHub の説明](https://docs.github.com/en/actions/concepts/runners/private-networking)）。GitHub が用意するランナーは、[Tailscale 公式の GitHub Action](https://tailscale.com/docs/integrations/github/github-action)（`tailscale/github-action`）で tailnet に参加させられます。このように接続先のネットワークにつなぐか、alpacawork の接続先に届く場所に置いたセルフホストランナーから CLI または POST を使います。
+GitHub Actions から使うには、ランナーが alpacawork の接続先に届く必要があります。GitHub が用意するランナーは、追加設定なしでは VPN 内などの非公開の接続先に届きません（[GitHub の説明](https://docs.github.com/en/actions/concepts/runners/private-networking)）。[Tailscale 公式の GitHub Action](https://tailscale.com/docs/integrations/github/github-action)（`tailscale/github-action`）を使うと、tailnet に参加させられます。このように接続先のネットワークにつなぐか、alpacawork の接続先に届く場所に置いたセルフホストランナーから CLI または POST を使います。
 
 GitHub のクラウド側 Webhook から非公開 URL へ直接は届きません。GitHub の Webhook 配信そのものを受ける場合は、別途中継で GitHub の署名を検証し、非公開ネットワーク内の受信 URL に転送する構成が取れます。alpacawork にその中継機能はありません。
 
