@@ -51,14 +51,14 @@ agents:
 
   const custom = parseAgentsSettings(agents + `
 aiStack:
-  - {agent: codex, values: {model: gpt-6.2-astra}}
+  - {agent: codex, values: {model: gpt-6.3-astra}}
   - {agent: codex, values: {model: gpt-6.2-sol}}
   - {agent: grok, values: {}}
 coordinatorAiStack: []
 `);
   const tasks = aiRows(custom);
   assert.deepEqual(tasks.map(row => row.agent), ['codex', 'codex', 'claude', 'agy', 'pi', 'claude-chrome']);
-  assert.deepEqual(tasks.slice(0, 2).map(row => row.values.model), ['gpt-6.2-astra', 'gpt-6.2-sol']);
+  assert.deepEqual(tasks.slice(0, 2).map(row => row.values.model), ['gpt-6.3-astra', 'gpt-6.2-sol']);
   assert.deepEqual(freezeAiStack(custom, tasks[0]!)?.map(row => row.agent), tasks.map(row => row.agent));
   assert.deepEqual(defaultCoordinatorAiStack(custom).map(row => row.agent), ['codex', 'claude', 'agy', 'pi', 'claude-chrome']);
 });

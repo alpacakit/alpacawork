@@ -161,7 +161,7 @@
   height: calc(var(--inbox-row-h) * 3);
 }
 
-[data-inbox] [data-inbox-widget="context"] {
+[data-inbox] :is([data-inbox-widget="context"], [data-inbox-widget="files"]) {
   height: var(--inbox-bar-h);
   padding-block: 0;
 }
@@ -170,7 +170,7 @@
   height: var(--inbox-lh-ui);
 }
 
-[data-inbox] :is([data-widget-caption], [data-inbox-widget="context"]) {
+[data-inbox] :is([data-widget-caption], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
   gap: var(--inbox-sp-2);
 }
 

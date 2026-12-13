@@ -24,10 +24,7 @@ export interface MutationState {
   fresh: boolean;
 }
 export const mutationState = (): MutationState => ({ externalFiles: new Map(), causes: new Map(), lowAutomaticLimit: false, fresh: false });
-/**
- * A project nested in P1 (P15) holding a finished Task (T16) whose ended Run spans an hour: the strips and axis above read that
- * Run only while P15 is listed, so shelving P15 and taking it back change them.
- */
+/** A nested project holding a finished Task and its ended Run, for shelving and restoring the entire branch. */
 export function nestProject(store: ControlStore) {
   const project = randomUUID(), task = randomUUID(), at = '2026-01-02T00:00:00.000Z', ended = '2026-01-02T01:00:00.000Z';
   const created = (id: string) => JSON.stringify({ id, kind: 'created', at, title: 'Synthetic nested record',

@@ -79,7 +79,7 @@
       "emptyValue": "There is an empty value (consecutive commas, or a leading or trailing comma).",
       "fixedEnv": "alpacawork always passes {{name}}, so it can't be listed here.",
       "invalidBase": "Couldn't confirm the launch options version. Restore defaults, then edit again.",
-      "invalidCommand": "Enter the executable as an absolute path (starting with /) with no arguments.",
+      "invalidCommand": "Enter the executable as an absolute path with no arguments (e.g. /usr/local/bin/codex or C:\\Tools\\codex.exe).",
       "invalidEnv": "{{name}} can't be used as an environment variable name. Start with a letter or underscore and use letters, digits or underscores.",
       "invalidKey": "{{name}} cannot be used as a key. Avoid reserved names; start with a lowercase letter and use lowercase letters, digits or underscores.",
       "invalidName": "Start names with a lowercase letter and use letters, digits, hyphens or underscores. To use an adapter's name, choose that adapter.",

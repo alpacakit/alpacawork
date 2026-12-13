@@ -303,7 +303,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
               } else {
                 if (args.web) stages.push(['web', ['pnpm', 'test:web']]);
                 // coordinator-skills is always run: the skill catalog refuses launch flags it does not list, so a change to either side must be checked.
-                const pure = ['tests/platform-inputs.test.ts', 'tests/home-rows.test.ts', 'tests/working.test.ts', 'tests/task-policy.test.ts', 'tests/return-rules.test.ts', 'tests/problem-rules.test.ts', 'tests/embla-arrival.test.ts', 'tests/release-notes.test.ts', 'tests/coordinator-skills.test.ts'];
+                const pure = ['tests/platform-inputs.test.ts', 'tests/home-rows.test.ts', 'tests/working.test.ts', 'tests/task-policy.test.ts', 'tests/return-rules.test.ts', 'tests/problem-rules.test.ts', 'tests/embla-arrival.test.ts', 'tests/release-notes.test.ts', 'tests/coordinator-skills.test.ts', 'tests/update-record-target.test.ts'];
                 stages.push(['node', [...queue, 'node', '--', 'node', '--test', '--test-concurrency=8', ...unique([...pure, ...args.node])]]);
               }
             }

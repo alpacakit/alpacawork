@@ -93,7 +93,6 @@ for (const width of [1280]) test(`acquired list/detail/chat survive offline brow
   await shot(next, 'offline-restarted-detail');
   await next.goto(runtime.origin + '/?agent=1');
   await expect(next.locator('[data-read="T113"]')).toBeVisible();
-  await expect(next.getByText('The time view is not saved on this device.', { exact: false })).toHaveCount(0);
   await expect(next.getByText('Could not load extraction settings.', { exact: true })).toHaveCount(0);
   await bind(next);
   await expect(next.locator('[data-offline-mark]').first()).toBeVisible();

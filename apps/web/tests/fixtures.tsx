@@ -298,7 +298,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
   const menu = (scope: string) => ({ turn: listing(scope, "review"),
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
-    requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements.map(livePlacementOf), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
     projectShelfVersion: "a".repeat(64), automationsVersion: "0",
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),

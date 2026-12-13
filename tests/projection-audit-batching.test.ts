@@ -27,7 +27,7 @@ test('many closure references to one destination retain detection of both new an
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const frame: PublishedFrame = { generation: 'synthetic-audit-batch', pv, applied: seq, records, derived: id => values.get(id),
     aggregate: createScreenAggregate([...values.values()].map(value => value.contribution), facts),
-    requiredPv: { view: {}, history: {}, page: {}, timeline: {}, search: {} }, patch: null };
+    requiredPv: { view: {}, history: {}, page: {}, search: {} }, patch: null };
 
   db.prepare("DELETE FROM returns WHERE id='fixture-return-2'").run();
   db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)

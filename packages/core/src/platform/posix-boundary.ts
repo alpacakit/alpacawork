@@ -127,7 +127,7 @@ export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   npmCli: node => realpathSync(join(dirname(node), 'npm')),
   npmConfig: (env, node, home) => ({ userConfig: env.npm_config_userconfig ?? join(home, '.npmrc'),
     globalConfig: env.npm_config_globalconfig ?? join(dirname(dirname(node)), 'etc', 'npmrc') }),
-  find: (command, env, cwd) => posixExecutableCandidates(command, env.PATH ?? '', cwd),
+  find: (command, env, cwd) => posixExecutableCandidates(command, env.PATH ?? '', cwd ?? process.cwd(), posixPaths.isAbsolute),
   plan: (command, args, env = process.env) => ({ command, args: [...args], env: { ...env } }),
   npmGlobalModules: prefix => join(prefix, 'lib', 'node_modules'),
   npmDirectory: prefix => join(prefix, 'bin'),

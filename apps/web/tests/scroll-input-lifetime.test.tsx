@@ -18,11 +18,9 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 function list() {
-  const box = document.createElement('div'), strip = document.createElement('div'), label = document.createElement('button');
-  strip.dataset.timeStrip = '';
-  box.append(label, strip);
+  const box = document.createElement('div'), label = document.createElement('button');
+  box.append(label);
   document.body.append(box);
-  Object.defineProperties(box, { clientWidth: { value: 900 }, scrollWidth: { value: 5000 } });
   const active = new Set<EventListenerOrEventListenerObject>();
   const add = box.addEventListener, remove = box.removeEventListener;
   vi.spyOn(box, 'addEventListener').mockImplementation(function (this: HTMLElement, type, listener, options) {
@@ -39,7 +37,7 @@ function list() {
   const hook = renderHook(({ shown, pull }) => {
     usePullToRefresh(scroller, page, sign, pull, refresh);
   }, { initialProps: { shown: true, pull: true } });
-  return { box, strip, label, active, refresh, sheet, hook,
+  return { box, label, active, refresh, sheet, hook,
     close: () => { hook.unmount(); box.remove(); expect(active.size).toBe(0); } };
 }
 const point = (target: Element, id: number, x = 100, y = 100) => ({ target, identifier: id, clientX: x, clientY: y });

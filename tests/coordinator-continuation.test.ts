@@ -182,7 +182,7 @@ test('an unsaved coordinator stack starts with the task default and includes oth
   const claude = { command: process.execPath };
   const codex = { command: process.execPath };
   const agents = { skipped: { adapter: 'claude', enabled: false }, claude, codex };
-  const aiStack = [{ agent: 'codex', values: { model: 'gpt-6.2-astra', effort: 'medium', fast: 'fast' } }];
+  const aiStack = [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'medium', fast: 'fast' } }];
   const codexStart = { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low', fast: null } };
   const claudeStart = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
   const claudeMedium = { agent: 'claude', values: { model: 'opus', effort: 'medium' } };

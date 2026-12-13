@@ -44,28 +44,13 @@ export function currentPlacementRunIds(placements: readonly PlacementDTO[], runs
   return ids;
 }
 
-export type Kept<T> = Map<string, { value: T; json: string }>;
-
 export type HomeRowDTO = ControlIndexDTO['home'][number];
 
 export type ChildCounts = ControlIndexDTO['counts']['children'][string];
 
 export type HistoryEvent = TaskHistoryDTO['events'][number];
 
-type NestedTask = Pick<TaskRowDTO, 'id' | 'parentId' | 'lifecycle'>;
-
-/** Cost and running Runs follow logical parentage, including inactive branches and Tasks omitted from the live list. */
-function* usageAncestors(id: string, byId: ReadonlyMap<string, NestedTask>): Generator<string> {
-  const seen = new Set([id]);
-  let parent = byId.get(id)?.parentId;
-  while (parent !== undefined && parent !== null && !seen.has(parent)) {
-    yield parent;
-    seen.add(parent);
-    parent = byId.get(parent)?.parentId;
-  }
-}
-
-/** Event sources captured for one Task and its referenced ends, shared by History and timeline. */
+/** Event sources captured for one Task and its referenced ends. */
 type HistoryPlacement = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
 type HistoryTree = Pick<ControlTreeDTO, 'tasks' | 'runs' | 'requests' | 'dialogues' | 'historyFacts'> & { placements: readonly HistoryPlacement[] };
 
@@ -130,12 +115,8 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
  * question says whether it is still open), its Requests (not a wake carrying returns: what it carries are their own
  * records' events), its Runs in trouble or whose accepted scope was invalidated, and its dialogues with the coordinator.
  * A failure is one row: a Run in trouble is its own, and the Task's entry into error that no Run in trouble explains (no report, a person's stop) is that
- * entry's, with the reason. A child's are only those its parent sees. History and the time view's notes are these.
+ * entry's, with the reason. A child's are only those its parent sees.
  */
-export function recordEvents(...args: Parameters<typeof recordEventSteps>) {
-  return finishRecords(recordEventSteps(...args));
-}
-
 function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: ControlTaskDTO, fromChild: boolean,
   viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false, viewWords: ReadonlySet<string> = new Set()): RecordWork<HistoryEvent[]> {
   const { tree, placements, allRuns, actualRun, receivedBy, causesByRun } = context;
@@ -297,12 +278,6 @@ function historyCrew(bundle: TaskBundle, oldest: string, newest: string): Histor
   return crew;
 }
 
-export function current<T>(state: { tree?: T }): T {
-  if (!state.tree) throw new Error('Index must be read before it is served');
-  return state.tree;
-}
-
-
 export function pageRow(state: { children: Readonly<Record<string, ChildCounts>> }, row: TaskRowDTO, moved: ReadonlyMap<string, number>): TaskPageRowDTO {
   const { stateLog, ball, question, ...rest } = row;
   const mark = (entry: typeof stateLog[number] | undefined) => {
@@ -316,17 +291,6 @@ export function pageRow(state: { children: Readonly<Record<string, ChildCounts>>
     movedAt: moved.get(row.id) ?? 0,
     stateMark, latestReport: latestReport?.id === stateMark?.id ? null : latestReport,
     childCounts: { live: children?.live ?? 0, finished: children?.finished ?? 0 } };
-}
-
-/** The visible rows a Task's Runs count under, by the parentage the running count (runningRuns) follows. */
-export function lanesAbove(state: { rows: ReadonlyMap<string, { value: NestedTask }> }, own: ReadonlySet<string>) {
-  const byId = new Map([...state.rows.values()].map(({ value }) => [value.id, value]));
-  const known = new Map<string, string[]>();
-  return (id: string) => {
-    let lanes = known.get(id);
-    if (!lanes) known.set(id, lanes = [...usageAncestors(id, byId)].filter(parent => own.has(parent)));
-    return lanes;
-  };
 }
 
 // Reads from one immutable published frame.
@@ -402,7 +366,6 @@ export function projectedFiles(frame: PublishedFrame, id: string): TaskProjected
 
 /**
  * Only the records named by an event source: its author/receiving ends and cause records, never every Task of a project.
- * The existing event rules take this local snapshot, so History and timeline continue to share their one event owner.
  */
 function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<ReturnType<typeof prepareHistory>> {
   const own = requireBundle(records, id);
@@ -490,8 +453,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   return prepareHistory(tree, new Map([[id, applicable]]));
 }
 
-/** The one event-source builder, also used by timeline's folded lanes. */
-export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false, viewWords?: ReadonlySet<string>): HistoryEvent[] {
+function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false, viewWords?: ReadonlySet<string>): HistoryEvent[] {
   return finishRecords(recordedEventSteps(records, id, fromChild, viewId, withRequests, viewWords));
 }
 

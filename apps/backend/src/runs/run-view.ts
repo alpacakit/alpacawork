@@ -9,7 +9,7 @@ export function recordedRun(run: ReadRunRecord): ControlRunDTO {
     agent: run.agent, ...launchModelAndEffort(run.launch),
     caller: run.caller ? { ...run.caller } : null, resumes: run.resumes, continues: run.continues,
     session: run.session ? { ...run.session } : null, cwd: run.cwd, reason: run.reason, into: run.into,
-    // History and timeline use the persisted execution facts, not the input affordance of an open Run.
+    // History uses the persisted execution facts, without live input or activity.
     takesInput: false, launchValues: { ...run.launch.values }, activity: null,
     ...(run.availability ? { availability: { ...run.availability } } : {}),
     ...(run.supersededBy ? { supersededBy: run.supersededBy } : {}),

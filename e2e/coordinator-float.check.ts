@@ -113,9 +113,16 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   const slips = () => page.evaluate(() => {
     const input = document.querySelector('[data-composer-frame]')!.getBoundingClientRect(), card = document.querySelector('[data-coordinator-card]')!;
     const middle = (input.left + input.right) / 2, points: [number, number][] = [[middle, input.bottom + 3], [input.left - 4, (input.top + input.bottom) / 2], [middle, input.top - 4]];
-    return points.map(([x, y]) => { const at = document.elementFromPoint(x, y); return !!at && (card.contains(at) || !!at.closest('[data-coordinator-panel]')); });
+    return points.map(([x, y]) => { const at = document.elementFromPoint(x, y); return !!at && (card.contains(at) || !!at.closest('[data-coordinator-panel], [data-coordinator-ground]')); });
   });
   expect(await slips()).toEqual([true, true, true]);
+  // A phone's screen is not a whole number of CSS pixels tall, so the input's top falls on a fraction of one: nothing
+  // is drawn over the conversation's own foot then, where its line is.
+  const fraction = await page.addStyleTag({ content: '[data-coordinator-card] { padding-bottom: 8.4px !important; }' });
+  await settled(page);
+  expect(await phone.evaluate(element => { const box = element.getBoundingClientRect(); return element.contains(document.elementFromPoint((box.left + box.right) / 2, box.bottom - 0.2)); })).toBe(true);
+  await fraction.evaluate(element => (element as Element).remove());
+  await settled(page);
   await expect(phone.locator('[data-coordinator-maximize]')).toHaveCount(0);
   await phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]').click();
   await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);

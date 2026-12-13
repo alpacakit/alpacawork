@@ -26,10 +26,10 @@ export type DatabaseChangeKind = Exclude<ChangeKey['kind'], 'files' | 'activity'
 
 /**
  * What a change can make old, by surface: a Task's row in the list, its opened view, its History window, its files, its
- * membership in the home list, pages and counts, a closed page's rows and order, search, the timeline, return routing's
+ * membership in the home list, pages and counts, a closed page's rows and order, search, return routing's
  * seat facts, and push's holding keys.
  */
-export const FACETS = ['row', 'view', 'history', 'files', 'membership', 'page', 'search', 'timeline', 'seat', 'push'] as const;
+export const FACETS = ['row', 'view', 'history', 'files', 'membership', 'page', 'search', 'seat', 'push'] as const;
 export type Facet = typeof FACETS[number];
 
 /** Optional folder facts captured by the records layer, never reread during derivation. */
@@ -77,7 +77,7 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
 };
 
 /**
- * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page, search and timeline reads read the
+ * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
 export interface RecordsReader {
@@ -190,7 +190,7 @@ export type OwnerLookup = { readonly [Kind in DatabaseChangeKind]: (db: Database
 /** What a batch of changes makes old: each Task's surfaces, the scopes whose resources changed, and the index's small fields. */
 export interface AffectedSet {
   readonly tasks: ReadonlyMap<TaskId, ReadonlySet<Facet>>;
-  readonly scopes: { readonly page: ReadonlySet<string>; readonly search: ReadonlySet<string>; readonly timeline: ReadonlySet<string> };
+  readonly scopes: { readonly page: ReadonlySet<string>; readonly search: ReadonlySet<string> };
   /** The index's small fields (projects, profiles, errors, person) need making again. */
   readonly meta: boolean;
 }

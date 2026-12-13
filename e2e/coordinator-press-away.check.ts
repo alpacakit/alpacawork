@@ -110,10 +110,15 @@ test('a tap on the task\'s report folds the conversation while it answers, and t
 });
 
 const capsule = (page: Page) => page.locator('[data-coordinator-capsule]');
-/** A point on the list under its last row, where a tap is on nothing but the list. */
-const belowRows = (page: Page) => page.evaluate(() => {
-  const last = [...document.querySelectorAll('[data-row-label], [data-inbox-other-footer]')].at(-1)!.getBoundingClientRect();
-  return { x: last.left + 24, y: last.bottom + 40 };
+/** A point on the list below its footer, clear of rows and the composer. */
+const belowRows = (page: Page) => page.locator('[data-inbox-other-footer]').evaluate(footer => {
+  const box = footer.getBoundingClientRect();
+  const point = { x: box.left + 24, y: box.bottom + 40 };
+  const hit = document.elementFromPoint(point.x, point.y);
+  if (!hit || !footer.closest('[data-inbox-list-scroll]')?.contains(hit) || hit.closest('button, a, [data-row-label]')) {
+    throw new Error('no blank list surface below the footer');
+  }
+  return point;
 });
 async function stillUp(page: Page, draft: string) {
   await settleMotion(page);
@@ -124,8 +129,14 @@ async function stillUp(page: Page, draft: string) {
 // differently: a phone's input goes down to its line, a computer's stays up. Both keep what is in it.
 for (const phone of [false, true]) test(`folded, a tap on the list does what it does there and keeps the input's words, files and recipients, ${phone ? 'putting it down to its line (phone)' : 'leaving it up (pc)'}`, async ({ page, runtime }) => {
   configureCoordinator(runtime.root);
-  if (phone) await page.setViewportSize({ width: 412, height: 915 });
+  if (phone) {
+    // The held press can open the first row. Keep another row exposed above the sheet for the final tap.
+    seedReview(runtime.root, 'T112');
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.addInitScript(() => localStorage.setItem('alpacawork.sheetHeight', '0.5'));
+  }
   await open(page, runtime);
+  if (phone) await expect(page.locator('[data-inbox-task-list="inbox"]').locator(ROW)).toHaveCount(2);
   await writeCoordinator(page);
   const draft = 'Unfinished draft';
   await page.keyboard.insertText(draft);
@@ -138,10 +149,12 @@ for (const phone of [false, true]) test(`folded, a tap on the list does what it 
   await expect(page.locator('[data-composer-frame]')).toContainText('note.txt');
   await field(page).click();
   await stillUp(page, draft);
-  // What the input opens over the screen takes the press outside it for itself: it closes, the input stays up.
+  // A press on the blank list leaves the input up. On a phone it dismisses the picker's sheet.
+  const blank = await belowRows(page);
   await page.locator('[data-composer-frame] button[aria-label="Insert a task or project"]').click();
   await expect(page.getByRole('listbox')).toBeVisible();
-  await tap(page, phone, await belowRows(page));
+  await tap(page, phone, blank);
+  if (phone) await expect(page.getByRole('listbox')).toBeHidden();
   await stillUp(page, draft);
 
   // Moved over the list, a finger or the mouse is reading or selecting it; held, it is for the words or the phone.

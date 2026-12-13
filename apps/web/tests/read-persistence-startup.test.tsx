@@ -46,15 +46,15 @@ test('an old checkpoint gives the list and details a clean start from the server
   const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();
   await firstVisit(storage);
   const previous = storage.read();
-  previous.control.format = 17;
+  previous.control.format = 18;
   const oldIndex = previous.slots.find((slot: { key: string[] }) => slot.key[0] === 'index');
-  oldIndex.query.state.data.workingTurns = {};
+  oldIndex.query.state.data.requiredPv.timeline = { T1: 1 };
   storage.replace(previous);
 
   const visit = client(), fault = vi.fn();
   await restoreReadPersistence(visit, fault);
   expect(useReadPersistence.getState().restore).toBe('skipped');
-  expect(storage.read().control.format).toBe(18);
+  expect(storage.read().control.format).toBe(19);
   expect(readIndex(visit)).toBeUndefined();
   const task = resources.taskView(index.root, 'T1');
   expect(visit.getQueryData(task.queryKey)).toBeUndefined();

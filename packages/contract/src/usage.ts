@@ -1,18 +1,8 @@
-/** Run intervals and additive usage shared by CLI and browser views. */
+/** Additive Run usage shared by CLI and browser views. */
 import type { ControlRunDTO } from './control-contract.js';
 import { TOKEN_COUNTER_KEYS, type ReadRunRecord, type TokenCounters } from './run-contract.js';
 
 type TimedRun = Pick<ControlRunDTO, 'startedAt' | 'endedAt' | 'state'>;
-
-/** An open interval is projected to the clock only while the Run is running. */
-export function runSpan(run: TimedRun, now: number | null): { from: number; to: number | null } | null {
-  if (run.startedAt === null) return null;
-  const from = Date.parse(run.startedAt);
-  if (!Number.isFinite(from)) return null;
-  const to = run.endedAt === null ? run.state === 'running' ? now : NaN : Date.parse(run.endedAt);
-  if (to !== null && (!Number.isFinite(to) || to <= from)) return null;
-  return { from, to };
-}
 
 type UsageRecord = TimedRun & Pick<ControlRunDTO, 'processStarted' | 'usage'>;
 type UsageSource = Omit<UsageRecord, 'usage'> & {

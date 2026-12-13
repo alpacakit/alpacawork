@@ -33,7 +33,7 @@ function fixture(t: TestContext) {
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution), facts);
   const frame: PublishedFrame = { generation: 'synthetic-audit', pv, applied: seq, records, derived: id => values.get(id), aggregate,
-    requiredPv: { view: {}, history: {}, page: {}, timeline: {}, search: {} }, patch: null };
+    requiredPv: { view: {}, history: {}, page: {}, search: {} }, patch: null };
   return { root, db, records, values, aggregate, frame };
 }
 function sweep(h: ReturnType<typeof fixture>, frame = h.frame, limit = 3) {

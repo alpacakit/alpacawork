@@ -182,7 +182,7 @@ function OpenTaskChrome({
           data-inbox-context-strip
           className="flex flex-none items-center gap-(--inbox-sp-2)"
         >
-          {activeTab?.kind === "page" && <ReaderBack />}
+          {(activeTab?.kind === "page" || activeTab?.kind === "files") && <ReaderBack />}
           <TaskId data-reader-task-id id={task.id} className="flex-none font-medium tabular-nums text-muted" />
           <span aria-hidden className="text-soft">·</span>
           {questionText ? (

@@ -172,7 +172,7 @@ function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetai
  * `waitFrom`: when the wait for this feed began (the task or pane opened), so its placeholders keep that wait's time.
  * `first`: nothing of it was held then, so what is drawn takes a placeholder's place.
  */
-type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number; first?: boolean; checklistBar?: boolean };
+type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number; first?: boolean; checklistBar?: boolean; ownsUrl?: boolean };
 /**
  * A long feed follows an update in a render a key can interrupt (https://react.dev/reference/react/useDeferredValue);
  * while it follows, a render of the feed alone draws no row again (RecordRow). Reached by props and not by a store, so the update can be deferred.
@@ -182,7 +182,7 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const { task, people } = deferred.task.id === props.task.id ? deferred : props;
   const [mounted] = useState(() => performance.now());
   return <Feed {...props} task={task} people={people} waitFrom={props.waitFrom ?? mounted} />;
-}, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.checklistBar === b.checklistBar && sameForFeed(a.people, b.people, a.task.id)
+}, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.checklistBar === b.checklistBar && a.ownsUrl === b.ownsUrl && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
 const Feed = memo(function Feed(props: FeedProps) {
   const root = useWorkspaceInfo(info => info.root);
@@ -215,7 +215,7 @@ type FeedBodyProps = FeedProps & {
   pages: TaskHistoryDTO[] | undefined;
   offline: boolean;
 };
-const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
+const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
   const { t } = useTranslation("reader");
   const words = useFeedWordSet();
   const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
@@ -445,10 +445,11 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   useLayoutEffect(() => historyQuery && holdHistory(historyQuery, incoming => needed.current(incoming)), [historyQuery]);
 
   useEffect(() => {
-    if (!imageId || activeImage) return;
+    // Only the surface the URL shows decides that an image it does not hold is gone.
+    if (!ownsUrl || !imageId || activeImage) return;
     if (historySearch === "older") void history.fetchNextPage();
     else if (historySearch === "end") useViewStore.getState().setImage(null);
-  }, [imageId, activeImage, historySearch, history.fetchNextPage]);
+  }, [ownsUrl, imageId, activeImage, historySearch, history.fetchNextPage]);
   const passedOn = useMemo(() => new Set(everyTurn.flatMap(turn => [...turn.passed.values()].flat().map(row => row.key))), [everyTurn]);
   const firstReport = shown.find(isCard);
   // Until a report comes, the newest thing you or the Coordinator wrote stands open in its place: an instruction or an

@@ -322,7 +322,7 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
       all: counts.all ?? index.counts.all },
     requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), files: patchRecord(index.requiredPv.files, requiredPv.files),
       history: patchRecord(index.requiredPv.history, requiredPv.history),
-      page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
+      page: patchRecord(index.requiredPv.page, requiredPv.page),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };
 }
 

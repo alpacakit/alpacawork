@@ -1169,7 +1169,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         res.once('close', () => clearTimeout(deadline));
       }
       const reading = req.method === 'GET' && ['/api/task/view', '/api/task/files', '/api/task/history', '/api/task/turns', '/api/task/run-stats', '/api/task/checklist', '/api/task/checklist/timeline', '/api/commands/analysis/turns', '/api/task/search',
-        '/api/task/finished', '/api/task/shelved', '/api/task/timeline', '/api/task/timeline-axis', '/api/workspace/live'].includes(url.pathname);
+        '/api/task/finished', '/api/task/shelved', '/api/workspace/live'].includes(url.pathname);
       if (reading) {
         queuedReads++;
         let released = false;

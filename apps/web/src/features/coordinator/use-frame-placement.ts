@@ -48,8 +48,8 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
   // The selected task or automation.
   const selectedTask = useViewStore((state) => column ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
-  // How far over the screen's foot the input stands, for the conversation to stand clear over it.
-  const [footSize, setFootSize] = useState({ height: 0, room: innerHeight });
+  // A phone's open conversation stands `below` px over the screen's foot, clear of the input, with `room` above that.
+  const [footSize, setFootSize] = useState({ below: BETWEEN, room: innerHeight });
   // Folded, the conversation sinks away (`sink`) before it is taken away; opened again meanwhile, it stays and rises.
   const [shown, setShown] = useState(expanded);
   if (expanded && !shown) setShown(true);
@@ -171,7 +171,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     const foot = Math.max(0, Math.round(innerHeight - box.top));
     const panelBottom = foot + BETWEEN;
     const room = Math.max(0, innerHeight - ceiling - panelBottom);
-    setFootSize(was => was.height === foot && was.room === room ? was : { height: foot, room });
+    setFootSize(was => was.below === panelBottom && was.room === room ? was : { below: panelBottom, room });
     // Reserve room at the phone sheet's resting height, so dragging it never restyles the page behind it.
     const sheet = panel.current;
     const over = expanded ? panelBottom + (Number(sheet?.dataset.sheetRest) || 0) : 0;

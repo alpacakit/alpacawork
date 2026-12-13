@@ -15,12 +15,14 @@ export type InboxTab =
   | { id: string; kind: "file"; path: string; lastUsed: number }
   | { id: string; kind: "deliverable"; deliverableId: string; version?: number; mode?: DeliverableMode; history?: boolean; lastUsed: number }
   | { id: "checklist"; kind: "checklist"; itemId: string; seq?: number; lastUsed: number }
-  | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number };
+  | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number }
+  | { id: "files"; kind: "files"; lastUsed: number };
 
-/** History is always tab #1; one detail slot sits beside it so opening checks or deliverables never piles up tabs. */
-const MAX_EXTRA_TABS = 1;
+/** History is always tab #1; up to 3 item tabs sit beside it so the bar never overflows or demands manual cleanup. */
+const MAX_EXTRA_TABS = 3;
 const CHECKLIST_TAB_ID = "checklist";
 const PAGE_TAB_ID = "page";
+const FILES_TAB_ID = "files";
 const fileTabId = (path: string) => `file:${path}`;
 const deliverableTabId = (id: string) => `deliverable:${id}`;
 
@@ -46,8 +48,9 @@ function evictOldestIfFull(tabs: InboxTab[]): InboxTab[] {
 
 /** Derive the active center tab from the URL-backed view store (`view` and `reader.pane`), or null for History. */
 export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: string | null): InboxTab | null {
-  // A Files URL owns its folder and the viewer over it, including image slides.
-  if (!taskId || pane === "files") return null;
+  if (!taskId) return null;
+  // The Files pane owns its folder and the viewer over it, including image slides.
+  if (pane === "files") return { id: FILES_TAB_ID, kind: "files", lastUsed: 0 };
   const target = view ? viewerTarget(view) : null;
   if (target) {
     if (target.kind === "file") {
@@ -144,7 +147,6 @@ export function openInboxFile(taskId: string, path: string) {
   useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, { id: fileTabId(path), kind: "file", path, lastUsed: 0 });
   useViewStore.getState().setView(viewerAddress(taskId, path), "task");
-  expandMobileSheetIfNarrow();
 }
 
 export function openInboxDeliverable(
@@ -197,7 +199,12 @@ export function openInboxPage(taskId: string, page: InboxPage) {
   useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, { id: PAGE_TAB_ID, kind: "page", page, lastUsed: 0 });
   useViewStore.getState().setReaderPane(page === "context" ? "about" : "stats");
-  expandMobileSheetIfNarrow();
+}
+
+export function openInboxFiles(taskId: string) {
+  useInboxStore.getState().setSourceCheck(taskId, null);
+  useInboxStore.getState().recordTab(taskId, { id: FILES_TAB_ID, kind: "files", lastUsed: 0 });
+  useViewStore.getState().setReaderPane("files");
 }
 
 export function showInboxHistory() {
@@ -221,6 +228,9 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
       return;
     case "page":
       openInboxPage(taskId, tab.page);
+      return;
+    case "files":
+      openInboxFiles(taskId);
       return;
   }
 }

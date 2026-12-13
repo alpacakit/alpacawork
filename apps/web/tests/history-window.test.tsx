@@ -89,7 +89,7 @@ function patchOf(index: ProjectedIndexDTO, requiredPv: Partial<IndexPatchDTO['re
   return { rev: index.rev + 1, generation: index.generation, sourcePv: Math.max(index.sourcePv + 1, ...Object.values(requiredPv).flatMap(each => Object.values(each.upsert))) as IndexPatchDTO['sourcePv'],
     tasks: { upsert: [], remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
-    requiredPv: { view: emptyKeyed, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, timeline: emptyKeyed, search: emptyKeyed, ...requiredPv } as IndexPatchDTO['requiredPv'],
+    requiredPv: { view: emptyKeyed, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, search: emptyKeyed, ...requiredPv } as IndexPatchDTO['requiredPv'],
     meta: {} };
 }
 const settled = (s: Awaited<ReturnType<typeof screen>>) => eventually(() => expect(s.query().state.fetchStatus).toBe('idle'));

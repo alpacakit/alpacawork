@@ -7,7 +7,7 @@ import { bindCliOptions } from '@alpacawork/cli-kit';
 import { commandTree, type Command, type CommandInput } from '@alpacawork/contract/commands';
 import { hostEpisodeInput } from '@alpacawork/contract';
 import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
-import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput, taskTimelineAxisInput, taskTimelineInput } from '@alpacawork/contract/inputs';
+import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
 import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
@@ -176,24 +176,6 @@ const shelved = withAct(defineEntryEndpoint(shelvedEntry, {
     return requireReadFrame(context).then(frame => pageReads.shelved(frame, values.scope ?? null, values.after, values.limit));
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
-const timelineAxisEntry = defineEntry({ name: 'timeline-axis', parameters: [
-  query('lanes', 'Row Task IDs'),
-], project: ({ values }) => values });
-const timelineAxis = withAct(defineEntryEndpoint(timelineAxisEntry, {
-  handler: (input: ReturnType<typeof timelineAxisEntry.project>, context: Context) =>
-    requireReadFrame(context).then(frame => pageReads.timelineAxis(frame, parseInput(taskTimelineAxisInput, input))),
-  channels: [bindHttpEntry({ method: 'GET' })],
-}), SCREEN);
-const timelineEntry = defineEntry({ name: 'timeline', parameters: [
-  query('lanes', 'Row Task IDs'), query('from', 'Visible range start'), query('to', 'Visible range end'),
-  defineParameter({ name: 'bases', description: 'Strips held, as row:token by commas, answered with what changed', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'limit', description: 'Events per answer up to 2000', requirement: optional(), codec: codecs.string() }),
-], project: ({ values }) => values });
-const timeline = withAct(defineEntryEndpoint(timelineEntry, {
-  handler: (input: ReturnType<typeof timelineEntry.project>, context: Context) =>
-    requireReadFrame(context).then(frame => pageReads.timeline(frame, parseInput(taskTimelineInput, input))),
-  channels: [bindHttpEntry({ method: 'GET' })],
-}), SCREEN);
 const empty = (name: string) => defineEntry({ name, parameters: [], project: () => ({}) });
 const live = withAct(defineEntryEndpoint(empty('live'), {
   handler: async (input: unknown, context: Context) => {
@@ -347,8 +329,6 @@ const sharedNodes = [updateNode, ...firstRunNodes,
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
     defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),
-    defineEntryNode({ name: 'timeline-axis', description: 'Rows\' full-lifetime time axis activity', endpoints: [timelineAxis] }),
-    defineEntryNode({ name: 'timeline', description: 'Rows\' time strips over a range', endpoints: [timeline] }),
   ] }),
   defineEntryNode({ name: 'person', description: 'Personal state', children: [
     defineEntryNode({ name: 'notices', description: 'Read checkpoints', endpoints: [notices], children: [

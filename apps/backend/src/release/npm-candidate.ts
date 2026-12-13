@@ -17,6 +17,7 @@ import { updateCapabilitiesSchema, NPM_RECORD_VERSION, object, id, sha256, schem
   type CandidateEnvironment, type NpmCandidate, type HumanConfirmedNpmCandidate, type CandidateFailure, type CandidateResult } from './npm-records.js';
 export type { CandidateEnvironment, NpmCandidate, HumanConfirmedNpmCandidate, CandidateFailure, CandidateResult } from './npm-records.js';
 import { assertAcquisitionLocked, updateDecision } from './update-operation.js';
+import { recordCandidate } from './update-record.js';
 import { holdReleases } from './layout.js';
 import { publishRelease } from './build.js';
 function directory(path: string): void {
@@ -122,15 +123,6 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     const gate = <T>(work: (candidate: NpmCandidate) => T) => updateDecision(root, () => {
       input.guard?.(); active(root, input.candidate.expectedActive); return work(input.candidate);
     });
-    const publish = async (prepare: (stage: string, image: string) => Promise<void>) => {
-      const unlock = holdReleases(root);
-      try {
-        input.guard?.(); active(root, input.candidate.expectedActive); check();
-        return await publishRelease(root, { source: input.candidate.facts.source, edition: input.candidate.edition,
-          targets: input.candidate.facts.targets }, () => {}, prepare);
-      } catch (cause) { if (cause instanceof CandidateRejection) throw cause; reject('stage_conflict', cause); }
-      finally { unlock(); }
-    };
     const candidate = await gate(candidate => candidate);
     if (candidate.packageName !== input.registry.packageName)
       reject('confirmation_mismatch');
@@ -142,8 +134,18 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
       return { ok: false, error: { kind: 'metadata_failed', cause: metadata.error.npmCode??metadata.error.kind, httpStatus: metadata.error.httpStatus } };
     }
     const current = candidateFrom(metadata.metadata, metadata.identity, candidate.environment, candidate.candidateId, candidate.expectedActive);
-    if (!isDeepStrictEqual(current, candidate)) reject('metadata_changed');
-    const target = releasePath(root, {source:candidate.facts.source, edition:candidate.edition});
+    // The record names only this host's target; validation still reads the package's full target list.
+    if (!isDeepStrictEqual(recordCandidate(current), recordCandidate(candidate))) reject('metadata_changed');
+    const publish = async (prepare: (stage: string, image: string) => Promise<void>) => {
+      const unlock = holdReleases(root);
+      try {
+        input.guard?.(); active(root, input.candidate.expectedActive); check();
+        return await publishRelease(root, { source: current.facts.source, edition: current.edition,
+          targets: current.facts.targets }, () => {}, prepare);
+      } catch (cause) { if (cause instanceof CandidateRejection) throw cause; reject('stage_conflict', cause); }
+      finally { unlock(); }
+    };
+    const target = releasePath(root, {source:current.facts.source, edition:current.edition});
     // Publication identity belongs to publishRelease. npm provenance is evidence, never a second identity.
     if (existsSync(target)) {
       const release = await publish(async () => { throw new Error('Existing release disappeared; retry acquisition'); });
@@ -181,7 +183,7 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
         '--json', 'install', '--global', `--prefix=${prefix}`, downloaded.file] });
     if (installed.ok === false) { if (installed.kind === 'cleanup_failed') reject('cleanup_failed'); if (stop) reject(stop); reject('validation_failed',installed); }
     unpacked = join(platform.commands.npmGlobalModules(prefix), candidate.packageName);
-    const facts = join(stage, 'expected-facts.json'); writeFileSync(facts, JSON.stringify(candidate.facts));
+    const facts = join(stage, 'expected-facts.json'); writeFileSync(facts, JSON.stringify(current.facts));
     const validated = await runNpmProcess({ nodeExecutable: input.registry.nodeExecutable,
       npmCli: backendEntry('release/npm-validate'), args: [unpacked, facts], cwd: stage,
       environment: validationEnvironment,
@@ -199,7 +201,7 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     await publish(async (_publicationStage, image) => {
       // The common publication Owner validates and renames this private image.
       platform.files.replace(unpacked, image);
-      publishProvenance(root, releaseName(candidate.facts.source, candidate.edition), provenance);
+      publishProvenance(root, releaseName(current.facts.source, current.edition), provenance);
     });
     return { ok: true, value: { candidate, release: target, sha256: downloaded.sha256, bytes: downloaded.bytes } };
     })();
