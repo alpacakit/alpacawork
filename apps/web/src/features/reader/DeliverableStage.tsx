@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverableChecks } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -11,8 +10,7 @@ import type { DeliverableViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openInboxCheck } from "../inbox/state";
-import { useDeliverableFrameState, useDeliverableRead } from "./deliverable-data";
-import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
+import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { ProductionMeta } from "./ProductionMeta";
@@ -60,7 +58,6 @@ export function DeliverableStage({
     label,
     retainPrevious: true,
   });
-  const checksRead = useDeliverableRead(deliverableChecks, { id, checks: "true" });
   const {
     read,
     comparison,
@@ -79,42 +76,8 @@ export function DeliverableStage({
     tokens,
   } = frame;
 
-  const ngVerdicts = useMemo(() => {
-    if (!current || !checksRead.data) return [];
-    const list: {
-      task: string;
-      item: string;
-      text: string;
-      seq: number;
-      note: string | null;
-      evidence: (typeof checksRead.data.items)[number]["verdicts"][number]["evidence"];
-    }[] = [];
-    for (const group of checksRead.data.items) {
-      for (const v of group.verdicts) {
-        if (v.version === current.number && v.kind === "ng") {
-          list.push({
-            task: group.task,
-            item: group.item,
-            text: group.text,
-            seq: v.seq,
-            note: v.note,
-            evidence: v.evidence,
-          });
-        }
-      }
-    }
-    return list;
-  }, [checksRead.data, current]);
-
-  const versionImageAnnotations = useMemo(
-    () => (current && ngVerdicts.length > 0 ? collectAreaAnnotations(ngVerdicts, id, "ng", current.number) : []),
-    [current, id, ngVerdicts],
-  );
-
-  const versionTextHighlight = useMemo(
-    () => (current && ngVerdicts.length > 0 ? findTextEvidence(ngVerdicts, "ng") : null),
-    [current, ngVerdicts],
-  );
+  const { review } = useDeliverableReviews(id, current?.number);
+  const { ngVerdicts, imageAnnotations: versionImageAnnotations, textHighlight: versionTextHighlight } = review;
 
   if (read.isPending && !data) {
     return (

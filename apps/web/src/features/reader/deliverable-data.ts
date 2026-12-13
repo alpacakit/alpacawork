@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
+  deliverableChecks,
   deliverableComparison,
   deliverableFrame,
   deliverableReadResult,
@@ -12,6 +13,7 @@ import { commandRoute } from "@alpacawork/contract/command-path";
 import { useWorkspaceInfo } from "@/data/queries";
 import { api, FILE_READ_BYTES } from "@/data/resources";
 import { decodeText } from "@/domain/text-bytes";
+import { versionEvidence } from "./deliverable-evidence";
 
 export const historyPage = deliverableReadResult.options[1];
 export type HistoryRow = ReturnType<typeof historyPage.parse>[number];
@@ -29,6 +31,18 @@ export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<strin
     staleTime: params.version ? Infinity : 0,
     queryFn: ({ signal }) => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal),
   });
+}
+
+/** Both sides of a comparison share a single check history. */
+export function useDeliverableReviews(
+  id: string,
+  version: number | undefined,
+  { base, enabled = true }: { base?: number | null; enabled?: boolean } = {},
+) {
+  const checks = useDeliverableRead(deliverableChecks, { id, checks: "true" }, enabled);
+  const review = useMemo(() => versionEvidence(checks.data, id, version), [checks.data, id, version]);
+  const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined), [checks.data, id, base]);
+  return { review, previous };
 }
 
 export function useTaskDeliverables(task?: string) {
@@ -142,7 +156,10 @@ export function useDeliverableFrameState({
   const changeParts = data ? data.parts.filter(p => p.role === "change") : [];
   const wholeParts = data ? data.parts.filter(p => p.role === "whole") : [];
   const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
-  const pairs = comparison.data?.parts.filter(p => p.from?.role === "whole" || p.to?.role === "whole") ?? [];
+  const compared = comparison.data?.parts ?? [];
+  const wholePairs = compared.filter(p => p.from?.role === "whole" || p.to?.role === "whole");
+  // Evidence can consist solely of a crop. Use the same fallback as the single-version view.
+  const pairs = wholePairs.length > 0 ? wholePairs : compared;
   const canCompare = !!base && !!current;
   const isComparing = comparing && canCompare;
   const options = (isComparing ? pairs : displayParts).map(p => p.label);
@@ -170,7 +187,7 @@ export function useDeliverableFrameState({
     current,
     run,
     base,
-    changeParts,
+    changeParts: pair?.to?.role === "change" ? changeParts.filter(p => p.label !== pair.label) : changeParts,
     displayParts,
     pairs,
     canCompare,

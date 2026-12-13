@@ -7,12 +7,10 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableMode } from "@/domain/viewer-target";
-import { cn } from "@/lib/utils";
-import { openInboxDeliverable } from "../inbox/state";
-import { useDeliverableFrameState } from "./deliverable-data";
+import { openInboxCheck, openInboxDeliverable } from "../inbox/state";
+import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
-import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { ProductionMeta } from "./ProductionMeta";
+import { VerdictSquare } from "./VerdictSquare";
 
 type Props = {
   deliverable: string;
@@ -21,14 +19,13 @@ type Props = {
   against?: number;
   show?: DeliverableMode;
   size: "inline" | "card" | "full";
-  onRestart?: () => void;
 };
 
 /** Reference to a deliverable version embedded inside report text or cards; opens inline without modals. */
 export function DeliverableLink({
   children,
   ...props
-}: Omit<Props, "size" | "onRestart"> & { children: ReactNode }) {
+}: Omit<Props, "size"> & { children: ReactNode }) {
   return (
     <button
       type="button"
@@ -47,128 +44,121 @@ export function DeliverableLink({
 export function DeliverableFrame(props: Props) {
   const { t, i18n } = useTranslation("reader");
   const id = props.deliverable;
-  const [version, setVersion] = useState(props.version);
   const [comparing, setComparing] = useState<boolean>(
     props.show === "compare" || props.show === "change" || !!props.against,
   );
-  const [metadata, setMetadata] = useState(false);
-
-  const {
-    read,
-    data,
-    current,
-    run,
-    base,
-    changeParts,
-    canCompare,
-    isComparing,
-    part,
-    pair,
-    taskId,
-    tokens,
-  } = useDeliverableFrameState({
-    id,
-    version,
-    against: props.against,
-    comparing,
-    label: props.part,
+  const { read, comparison, data, current, base, changeParts, canCompare, isComparing, part, pair, taskId } =
+    useDeliverableFrameState({ id, version: props.version, against: props.against, comparing, label: props.part });
+  const { review, previous } = useDeliverableReviews(id, current?.number, {
+    base: isComparing ? base : undefined,
+    enabled: isComparing || !!data?.verdicts.some(v => v.kind === "ng"),
   });
 
   if (read.isPending && !data) return <RegionSkeleton shape="text" />;
   if (!data) return <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} />;
 
+  const name = data.deliverable.name;
+  const versionLabel = current && t("deliverable.version", { n: current.number });
+  const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
+
   return (
     <section
-      aria-label={data.deliverable.name}
-      className={cn(
-        "flex min-w-0 flex-col gap-(--inbox-sp-3)",
-        props.size !== "full" && "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-3)",
-      )}
+      data-deliverable-frame=""
+      aria-label={name}
+      className="flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) pt-(--inbox-sp-1) pb-(--inbox-sp-3)"
     >
-      <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) text-xs">
-        <strong className="text-sm font-semibold text-ink">{data.deliverable.name}</strong>
-        {current && <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: current.number })}</span>}
-        {current && <time className="tabular-nums text-muted" dateTime={current.created_at}>{formatLogTime(current.created_at, i18n.language)}</time>}
+      <div className="flex flex-wrap items-center justify-between gap-x-(--inbox-sp-2)">
+        <Button
+          type="button"
+          variant="quiet"
+          aria-label={[t("deliverable.open"), name, versionLabel].join(" ")}
+          title={current ? formatLogTime(current.created_at, i18n.language) : name}
+          className="min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 font-semibold text-ink hover:underline narrow:min-h-11 pointer-coarse:min-h-11"
+          onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current?.number })}
+        >
+          <span className="truncate">{name}</span>
+          <span className="shrink-0 tabular-nums">{versionLabel}</span>
+          <Icon name="expand" className="size-3.5 shrink-0 text-soft" />
+        </Button>
         {current && data.latest && current.number !== data.latest && (
-          <Button variant="ref" className="min-h-(--inbox-ctrl-h) px-1 text-xs" onClick={() => setVersion(undefined)}>
-            {t("deliverable.latest", { n: data.latest })}
-          </Button>
+          <span className="text-xs whitespace-nowrap text-muted">{t("deliverable.latest", { n: data.latest })}</span>
         )}
-        <span className="ml-auto flex items-center gap-(--inbox-sp-1)">
-          {taskId && current && data.latest !== null && current.number !== data.latest && (
-            <DeliverableRestartAction
-              taskId={taskId}
-              deliverableId={id}
-              deliverableName={data.deliverable.name}
-              version={current.number}
-              latest={data.latest}
-              parts={data.parts}
-              onRestart={props.onRestart}
-            />
-          )}
+      </div>
+      {current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
+      {current && (data.latest ?? 0) > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-(--inbox-sp-1)">
           {canCompare && (
             <Button
+              type="button"
               variant="quiet"
-              aria-pressed={isComparing}
-              className={cn(
-                "min-h-(--inbox-ctrl-h) border px-2 text-xs",
-                isComparing ? "border-lit-line bg-hover text-ink" : "border-line text-soft hover:border-lit-line hover:text-ink",
-              )}
+              data-stage-toggle=""
+              aria-expanded={isComparing}
+              className="min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11 pointer-coarse:min-h-11"
               onClick={() => setComparing(v => !v)}
             >
               <Icon name="columns" className="size-3.5" />
-              <span>{t("deliverable.compare")}</span>
-            </Button>
-          )}
-          {current && (
-            <Button
-              variant="quiet"
-              size="icon"
-              aria-pressed={metadata}
-              aria-expanded={metadata}
-              aria-label={t("deliverable.production")}
-              title={t("deliverable.production")}
-              onClick={() => setMetadata(v => !v)}
-              className={cn(metadata && "bg-hover text-ink")}
-            >
-              <Icon name="info" className="size-3.5" />
+              {isComparing ? t("deliverable.onlyVersion", { n: current.number }) : t("deliverable.compareWith", { n: base })}
             </Button>
           )}
           <Button
+            type="button"
             variant="quiet"
-            className="min-h-(--inbox-ctrl-h) border border-line px-2 text-xs text-soft hover:border-lit-line hover:text-ink"
-            onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current?.number, mode: isComparing ? "compare" : "whole" })}
+            data-stage-toggle=""
+            className="ml-auto min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11 pointer-coarse:min-h-11"
+            onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current.number, history: true })}
           >
-            <Icon name="expand" className="size-3.5" />
-            <span>{t("deliverable.open")}</span>
+            <Icon name="history" className="size-3.5" />
+            {t("deliverable.history")}
+            <Icon name="right" className="size-3.5" />
           </Button>
-        </span>
-      </div>
-
-      {metadata && current && (
-        <ProductionMeta run={run} source={current.source} tokens={tokens} />
+        </div>
       )}
-
-      {current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
-
+      {reasons.map(v => (
+        <Button
+          key={`${v.task}:${v.item}:${v.seq}:${v.version}`}
+          type="button"
+          variant="quiet"
+          onClick={() => openInboxCheck(v.task, v.item, v.seq)}
+          className="min-h-(--inbox-ctrl-h) rounded-(--inbox-r-md) bg-verdict-ng-wash px-(--inbox-sp-2) py-(--inbox-sp-2) text-left whitespace-normal text-ink hover:bg-verdict-ng-wash-hover narrow:min-h-11 pointer-coarse:min-h-11"
+        >
+          <span className="min-w-0 flex-1 wrap-anywhere">
+            <span className="mr-1.5 inline-flex items-center gap-1 align-middle text-xs font-semibold text-(--sent-back)">
+              <VerdictSquare kind="ng" />
+              {isComparing && t("deliverable.version", { n: v.version })} {t("deliverable.verdictNg")}
+            </span>
+            {v.note || v.text}
+          </span>
+          <Icon name="right" className="size-3.5 shrink-0 text-soft" />
+        </Button>
+      ))}
       {isComparing && current && base && pair ? (
         <DeliverablePartCompare
           id={id}
-          title={data.deliverable.name}
+          title={name}
           fromVersion={base}
           toVersion={current.number}
           fromPart={pair.from}
           toPart={pair.to}
-          diff={pair.diff}
+          diff={null}
           changeParts={changeParts}
+          fromImageAnnotations={previous.imageAnnotations}
+          fromTextHighlight={previous.textHighlight}
+          toImageAnnotations={review.imageAnnotations}
+          toTextHighlight={review.textHighlight}
         />
+      ) : isComparing && comparison.isPending ? (
+        <RegionSkeleton shape="text" />
+      ) : isComparing && comparison.error ? (
+        <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />
       ) : current && part ? (
         <DeliverablePartView
           id={id}
           version={current.number}
           part={part}
           full={props.size === "full"}
-          title={data.deliverable.name}
+          title={name}
+          imageAnnotations={review.imageAnnotations}
+          textHighlight={review.textHighlight}
         />
       ) : !current ? (
         <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />

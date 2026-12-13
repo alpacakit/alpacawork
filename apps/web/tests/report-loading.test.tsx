@@ -70,6 +70,41 @@ test("returning to a report reuses the pinned deliverable already read", async (
   expect(calls).toHaveLength(1);
 });
 
+test.each(["whole", "change"])("a quoted %s pair overrides the base and closes to the cited version and its findings", async role => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
+  const at = "2026-10-10T12:00:00Z";
+  const link = (n: number) => ({ label: "guide", role, kind: "url", path: null, ref: `https://example.org/${n}` });
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 5, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 4, based_on: 3, change: null, source: "person", created_at: at },
+    parts: [link(4)], preceding: 3, following: 5, verdicts: [{ seq: 2, kind: "ng" }], addresses: [], run: null,
+  }));
+  const request = (key: string) => calls.find(c => new URL(c.url, "https://example.org").searchParams.has(key));
+  await waitFor(() => expect(request("from") && request("checks")).toBeDefined());
+  const params = new URL(request("from")!.url, "https://example.org").searchParams;
+  expect([params.get("from"), params.get("to")]).toEqual(["2", "4"]);
+  await act(async () => {
+    request("from")!.answer({ id: "D1", from: 2, to: 4, parts: [{ label: "guide", from: link(2), to: link(4), diff: null }] });
+    request("checks")!.answer({
+      id: "D1", items: [{
+        task: "T1", item: "C1", text: "Map", verdicts: [2, 3, 4].map(version => ({
+          kind: "ng", seq: version, version, note: `Missing gate ${version}`, at,
+          preview: null, run_id: null, evidence: [], addressedBy: [],
+        })),
+      }],
+    });
+  });
+  await view.findByText("Missing gate 2");
+  expect(view.queryByText("Missing gate 3")).toBeNull();
+  expect(view.getAllByRole("link").map(a => a.getAttribute("href"))).toEqual([link(2).ref, link(4).ref]);
+  fireEvent.click(view.getByRole("button", { expanded: true }));
+  expect(view.queryByText("Missing gate 2")).toBeNull();
+  expect(view.getByText("Missing gate 4")).toBeTruthy();
+  expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
+});
+
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   try {

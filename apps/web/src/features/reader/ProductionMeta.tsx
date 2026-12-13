@@ -7,8 +7,7 @@ import { duration } from "../analysis/format";
 type FrameRun = z.infer<typeof deliverableFrame>["run"];
 
 /**
- * Shared production metadata block (model, effort, elapsed time, tokens, or manual/import source)
- * used by both DeliverableStage and DeliverableFrame.
+ * Production metadata for the version open in the deliverable stage.
  */
 export function ProductionMeta({
   run,

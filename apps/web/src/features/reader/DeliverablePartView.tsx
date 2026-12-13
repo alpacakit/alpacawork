@@ -546,6 +546,8 @@ export function DeliverablePartCompare({
   diff,
   changeParts,
   onFollow,
+  fromImageAnnotations,
+  fromTextHighlight,
   toImageAnnotations,
   toTextHighlight,
 }: {
@@ -558,6 +560,8 @@ export function DeliverablePartCompare({
   diff: string | null;
   changeParts?: readonly StoredPart[];
   onFollow?: (taskId: string) => void;
+  fromImageAnnotations?: readonly MediaAnnotation[];
+  fromTextHighlight?: TextHighlight | null;
   toImageAnnotations?: readonly MediaAnnotation[];
   toTextHighlight?: TextHighlight | null;
 }) {
@@ -638,10 +642,10 @@ export function DeliverablePartCompare({
                     full
                     title={title}
                     onFollow={onFollow}
-                    imageAnnotations={side === "to" ? toImageAnnotations : undefined}
+                    imageAnnotations={side === "to" ? toImageAnnotations : fromImageAnnotations}
                     imageExpanded={isSideExpanded}
                     onImageExpandedChange={next => setExpandedSide(next ? side : null)}
-                    textHighlight={side === "to" ? toTextHighlight : undefined}
+                    textHighlight={side === "to" ? toTextHighlight : fromTextHighlight}
                   />
                 ) : (
                   <Message tone="empty" size="line" title="—" className="justify-center py-(--inbox-sp-4)" />

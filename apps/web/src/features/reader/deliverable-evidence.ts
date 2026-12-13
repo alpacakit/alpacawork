@@ -1,4 +1,6 @@
 import { deliverablePartPath, fileFormat } from "@alpacawork/contract";
+import type { deliverableChecks } from "@alpacawork/contract";
+import type { z } from "zod";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import type { TextHighlight } from "./DeliverablePartView";
 
@@ -94,4 +96,16 @@ export function findTextEvidence(
     }
   }
   return null;
+}
+
+/** A verdict belongs to the version that was checked, even after a newer version passes. */
+export function versionEvidence(checks: z.infer<typeof deliverableChecks> | undefined, id: string, version?: number) {
+  const ngVerdicts = version && checks ? checks.items.flatMap(({ task, item, text, verdicts }) =>
+    verdicts.filter(v => v.version === version && v.kind === "ng").map(v => ({ task, item, text, ...v })),
+  ) : [];
+  return {
+    ngVerdicts,
+    imageAnnotations: collectAreaAnnotations(ngVerdicts, id, "ng", version),
+    textHighlight: findTextEvidence(ngVerdicts, "ng"),
+  };
 }

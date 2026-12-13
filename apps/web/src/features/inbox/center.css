@@ -77,7 +77,7 @@
   background: transparent;
 }
 /* Deliverable & check stage controls and history rail rows: quiet at rest, --inbox-tint when active/selected. */
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle] {
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
   border: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
@@ -85,20 +85,20 @@
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):hover {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):active {
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):active {
   background: var(--inbox-press);
 }
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]) {
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]) {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
   font-weight: var(--inbox-fw-medium);
 }
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
   background: var(--inbox-tint-strong);
 }
 [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row] {
