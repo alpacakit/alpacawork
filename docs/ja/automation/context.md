@@ -1,6 +1,6 @@
 # context の操作
 
-`trigger` と `run` は、第2引数の `context` を通じてタスクの参照・作成、AI への問い合わせ、送信先への送信などを行います。いずれの操作も `await` で完了を待ちます。
+`trigger` と `run` は、第2引数の `context` を通じてタスクの参照・作成、自動化のフォルダの読み書き、AI への問い合わせ、送信先への送信などを行います。いずれの操作も `await` で完了を待ちます。
 
 ## 操作一覧
 
@@ -8,8 +8,13 @@
 | --- | --- | --- | --- |
 | [`tasks.get`](#tasksget) | タスクと最近の記録を取得する | 可 | 可 |
 | [`tasks.list`](#taskslist) | 条件に合うタスクを検索する | 可 | 可 |
+| [`folder.list`](#folderlist) | 自動化のフォルダのファイル一覧を取得する | 可 | 可 |
+| [`folder.get`](#folderget) | 自動化のフォルダのファイルを読む | 可 | 可 |
+| [`folder.put`](#folderput) | 自動化のフォルダのファイルを作成・上書きする | 可 | 可 |
+| [`folder.edit`](#folderedit) | 自動化のフォルダのファイルを部分編集する | 可 | 可 |
 | [`ai.ask`](#aiask) | AI に問い合わせる | 可 | 可 |
 | [`destinations.get`](#destinationsget) | 送信先から HTTP GET で取得する | 可 | 可 |
+| [`automation.get`](#automationget) | 今日の本番の実行・タスク作成・AI 呼び出し回数を取得する | 可 | 可 |
 | [`tasks.create`](#taskscreate) | タスクを作成し、AI に依頼する（作成のみも可） | 不可 | 可 |
 | [`tasks.comment`](#taskscomment) | タスクにコメントを記録する | 不可 | 可 |
 | [`destinations.send`](#destinationssend) | 送信先へ JSON を送信する | 不可 | 可 |
@@ -35,6 +40,7 @@
 | `limit` | 上限に達した | `trigger` はスキップ、`run` は中止 |
 | `forbidden` | 許可されていない対象または操作 | 失敗 |
 | `invalid` | 入力が不正 | 失敗 |
+| `conflict` | 書き込み対象が読み取り後に変更された（`expectedDigest` の不一致） | 失敗 |
 | `temporary` | 一時的に利用できない | 失敗 |
 | `unknown_result` | 送信時に HTTP ステータスを受け取れず、届いたか確認できない | 失敗 |
 
@@ -166,9 +172,191 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 | --- | --- |
 | `invalid` | `limit` の範囲外など、入力が不正 |
 
+## 自動化のフォルダ（folder）
+
+実行対象のプロジェクトごとに、この自動化専用のテキストファイル置き場（`automations/<自動化の ID>/`）を読み書きします。実行対象のプロジェクトは、プロジェクトに属する自動化ならそのプロジェクト、どのプロジェクトにも属さない自動化ならイベントのタスクのプロジェクトです。プロジェクトが決まらない実行（プロジェクトに属さない自動化の `schedule`・`signal`）では、`folder.*` はすべて `forbidden` になります。
+
+`folder.*` は `trigger` と `run` の両方で使えます。`trigger` で書き込みができる操作は、この自動化のフォルダだけです。
+
+- 対象ファイルは UTF-8 のテキストファイルのみです。
+- `path` はフォルダからの相対パス（`/` 区切り、深さ3段まで）で指定します。各部分に使える文字は英数字と `.`・`_`・`-` で、`.`・`..` とシンボリックリンクは使えません。拡張子は `.md`・`.txt`・`.json`・`.jsonl`・`.csv` に限られます。
+- 上限は1ファイル 64 KiB、1フォルダ 50ファイル・合計 1 MiB です。この制限は、`task file put` やプロジェクトのファイル画面から `automations/<自動化の ID>/` に書くときにも適用されます。
+- 人は `task file get`・`task file put` や画面から読み書きできます。タスクの AI のうち書き込みできるのは、この自動化が `tasks.create` で作成したタスクの実行（Run）だけです。同じプロジェクトのほかのタスクの AI は読むだけです。
+- プレビュー中の `folder.put`・`folder.edit` は実際のファイルに書かず、そのプレビュー内だけに一時的に反映されます。同じプレビュー内の後続の `folder.get`・`folder.list` からはその内容が読めます。
+- `folder.put`・`folder.edit` で `conflict` になった場合は、`folder.get` で最新の状態を読み直してから書き直します。
+- プログラムが Node.js の標準機能などで直接行う OS のファイル操作は、これらの制限やプレビュー隔離の対象外です。
+
+### folder.list
+
+自動化のフォルダにある対象テキストファイルの一覧をパス順で取得します。
+
+#### 呼び出し例
+
+```ts
+const { location, files } = await context.folder.list();
+```
+
+#### 入力
+
+引数なしで呼び出します。
+
+#### 戻り値
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `location` | `FolderLocation \| null` | プロジェクト内のフォルダの場所。保存前の自動化のプレビューでは `null` |
+| `files` | `FolderFile[]` | フォルダ内のテキストファイル一覧（パス順） |
+
+`location`（`FolderLocation`）の項目です。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `projectId` | `string` | 実行対象のプロジェクト ID（例 `P1`） |
+| `path` | `string` | プロジェクト内のフォルダパス（例 `automations/A1`） |
+
+`files` の各要素（`FolderFile`）の項目です。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `path` | `string` | フォルダからの相対パス |
+| `bytes` | `number` | ファイルサイズ（バイト） |
+| `digest` | `string` | 内容の SHA-256 ダイジェスト |
+| `updatedAt` | `string` | 最終更新時刻 |
+
+#### エラー
+
+| `code` | 発生条件 |
+| --- | --- |
+| `forbidden` | 実行対象のプロジェクトが決まらない、またはシンボリックリンクを含む |
+| `temporary` | 別の書き込みが確定待ちなど、一時的に読めない |
+
+### folder.get
+
+自動化のフォルダ内のテキストファイルを1件読みます。
+
+#### 呼び出し例
+
+```ts
+const file = await context.folder.get({ path: 'memory.md' });
+```
+
+#### 入力
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `path` | `string` | 必須 | フォルダからの相対パス |
+
+#### 戻り値
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `path` | `string` | 指定した相対パス |
+| `content` | `string \| null` | 本文。ファイルがなければ `null` |
+| `digest` | `string \| null` | 内容の SHA-256 ダイジェスト。ファイルがなければ `null` |
+
+#### エラー
+
+| `code` | 発生条件 |
+| --- | --- |
+| `invalid` | `path` が規則に合わない、または UTF-8 テキストではない |
+| `forbidden` | 実行対象のプロジェクトが決まらない、またはシンボリックリンクを含む |
+| `limit` | ファイルが 64 KiB を超えている |
+| `temporary` | 別の書き込みが確定待ちなど、一時的に読めない |
+
+### folder.put
+
+自動化のフォルダ内のテキストファイルを作成または上書き保存します。`expectedDigest` で現在の内容と照合して保存します。
+
+#### 呼び出し例
+
+```ts
+const current = await context.folder.get({ path: 'notes.md' });
+const saved = await context.folder.put({
+  path: 'notes.md',
+  content: '# Notes\n',
+  expectedDigest: current.digest,
+});
+```
+
+#### 入力
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `path` | `string` | 必須 | フォルダからの相対パス |
+| `content` | `string` | 必須 | 保存する UTF-8 テキスト（64 KiB まで） |
+| `expectedDigest` | `string \| null` | 必須 | 事前に読んだ `digest`。新規作成は `null`（省略不可） |
+
+#### 戻り値
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `path` | `string` | 保存した相対パス |
+| `bytes` | `number` | 保存したバイト数 |
+| `digest` | `string` | 保存後の SHA-256 ダイジェスト |
+| `preview` | `boolean` | プレビューなら `true`、実際に保存した場合は `false` |
+
+#### エラー
+
+| `code` | 発生条件 |
+| --- | --- |
+| `conflict` | `expectedDigest` が現在のファイルと一致しない（新規作成時にすでに存在する、または読み取り後に変更された） |
+| `invalid` | `path` や入力が規則に合わない |
+| `limit` | 1ファイル 64 KiB、1フォルダ 50ファイル、または合計 1 MiB を超える |
+| `forbidden` | 実行対象のプロジェクトが決まらない、またはシンボリックリンクなど許可されないパス |
+| `temporary` | 別の書き込みが確定待ちなど、一時的に保存できない |
+
+### folder.edit
+
+既存のテキストファイルに対して、複数の部分置換を上から順に適用し、すべて通ったときだけ1回で保存します。途中で失敗した場合は何も書き込みません。
+
+#### 呼び出し例
+
+```ts
+const current = await context.folder.get({ path: 'notes.md' });
+if (current.digest !== null) {
+  await context.folder.edit({
+    path: 'notes.md',
+    expectedDigest: current.digest,
+    edits: [
+      { oldText: 'Status: open', newText: 'Status: done' },
+      { oldText: '', newText: '\n- Checked\n' },
+    ],
+  });
+}
+```
+
+#### 入力
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `path` | `string` | 必須 | フォルダからの相対パス |
+| `expectedDigest` | `string` | 必須 | 事前に読んだ `digest`（`null` 不可。新規作成は `folder.put` を使う） |
+| `edits` | `FolderEdit[]` | 必須 | 順番に適用する編集の配列（1〜20件、`oldText` と `newText` の合計 64 KiB まで） |
+
+`edits` の各要素（`FolderEdit`）の項目です。
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `oldText` | `string` | 必須 | 前の編集を適用した後の本文に1回だけ現れる文字列。空文字 `""` なら末尾に追記する |
+| `newText` | `string` | 必須 | 置換後の文字列、または末尾に追記する文字列 |
+
+#### 戻り値
+
+[`folder.put`](#folderput) と同じ `FolderWrite`（`path`・`bytes`・`digest`・`preview`）を返します。
+
+#### エラー
+
+| `code` | 発生条件 |
+| --- | --- |
+| `conflict` | `expectedDigest` が現在のファイルと一致しない（ファイルが存在しない場合も含む） |
+| `invalid` | 空でない `oldText` が見つからない、または2回以上現れる。`path` や入力が規則に合わない |
+| `limit` | 編集が20件超、`edits` 合計が 64 KiB 超、適用途中の本文が 64 KiB 超、またはフォルダ上限超過 |
+| `forbidden` | 実行対象のプロジェクトが決まらない、またはシンボリックリンクなど許可されないパス |
+| `temporary` | 別の書き込みが確定待ちなど、一時的に保存できない |
+
 ## ai.ask
 
-`config.uses.ai` に定義した AI に、ツールなしで問い合わせます。1回の呼び出しの上限は30秒です。`trigger` と `run` の両方で使えます。
+`config.uses.ai` に定義した AI に問い合わせます。既定ではツールなしで1回の呼び出しの上限は30秒です。`folder: true` を指定すると、この自動化のフォルダの4操作（`list`・`get`・`put`・`edit`）だけを AI に渡します。`trigger` と `run` の両方で使えます。
 
 ### 呼び出し例
 
@@ -188,10 +376,18 @@ const answer = await context.ai.ask({
 | `ai` | `string` | 必須 | `uses.ai` に定義した AI の名前 |
 | `prompt` | `string` | 必須 | AI への指示（4 KiB まで） |
 | `data` | [`Json`](README.md#json) | なし | 指示ではなく参考情報として渡す JSON |
+| `folder` | `boolean` | `false` | `true` にすると、この自動化のフォルダの4操作だけを AI に渡す |
 | `schema` | `z.ZodType` | 文字列で受ける | JSON Schema に変換できる `context.z` のスキーマ |
 
 - `uses.ai` で Claude を選び、`model` と `effort` を指定する必要があります。
 - `prompt` と `data` を合わせた JSON は 16 KiB までです。
+- `folder: true` の制限と挙動は次のとおりです。
+  - ほかのファイル、コマンド、ネットワーク、ほかのタスクには触れられません。
+  - 時間上限は、現在の段の残り時間から2秒を引いた値と45秒の短い方です。開始前に残り10秒未満となった場合は起動せず `temporary` になります。書き込み前に時間切れになった内容はフォルダに残りません。
+  - 1回の呼び出しの上限は、AI とのやり取り8往復、ツール呼び出し12回、出力 2 MiB までです。`aiCallsPerDay` では通常の呼び出しと同じく1回として数えます。
+  - 二重書き込みを防ぐため、応答が `schema` に一致しなくても再質問せず `invalid` を投げます。
+  - 実行対象のプロジェクトが決まらない実行では `forbidden` になります。
+  - プレビュー中は、AI がツールで書いた内容もそのプレビュー内だけに一時的に反映されます。
 
 ### 戻り値
 
@@ -201,10 +397,10 @@ AI の応答そのものを返します。`schema` を省略した場合は文�
 
 | `code` | 発生条件 |
 | --- | --- |
-| `forbidden` | `uses.ai` に定義のない名前を指定した |
+| `forbidden` | `uses.ai` に定義のない名前を指定した、または `folder: true` で実行対象のプロジェクトが決まらない |
 | `invalid` | 16 KiB 超過、設定・スキーマ不正、応答がスキーマに一致しない |
 | `limit` | `aiCallsPerDay` など1日の上限に達した |
-| `temporary` | AI が利用できない、または30秒で時間切れ |
+| `temporary` | AI が利用できない、時間切れ（通常30秒、`folder: true` は最大45秒または残り10秒未満）、または往復・出力上限の超過 |
 
 ## destinations.get
 
@@ -245,11 +441,44 @@ const response = await context.destinations.get({
 | `forbidden` | `uses.destinations` に定義のない名前を指定した |
 | `temporary` | 送信先が未設定、または 429・500 番台・通信エラーが続いた |
 
+## automation.get
+
+この自動化の当日の本番利用回数（`config.timezone` 基準）を取得します。プレビューとテスト実行は数えません。重い処理や `run` へ進む前に、上限判定と同じ数で到達状況を確認できます。`trigger` と `run` の両方で使えます。
+
+### 呼び出し例
+
+```ts
+const { today } = await context.automation.get();
+if (today.tasksCreated >= 3) {
+  return { run: false, reason: 'Daily task limit reached.' };
+}
+```
+
+### 入力
+
+引数なしで呼び出します。
+
+### 戻り値
+
+`today` オブジェクトを含む結果を返します。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `today.runs` | `number` | 当日に本番で `run` を開始した回数（`limits.perDay` と同じ数え方） |
+| `today.tasksCreated` | `number` | 当日に実行対象のプロジェクトで本番の `tasks.create` が確定した件数（`limits.tasksPerDay` と同じ数え方） |
+| `today.aiCalls` | `number` | 当日に本番で `ai.ask` を呼んだ回数（`limits.aiCallsPerDay` と同じ数え方） |
+
+### エラー
+
+| `code` | 発生条件 |
+| --- | --- |
+| `forbidden` | 実行が中止された |
+
 ## tasks.create
 
 タスクを1件作成し、AI に作業を依頼します（`request: false` で作成のみも可）。`run` のみで使えます。
 
-使うには `config.limits.tasksPerRun` に1以上を指定します。`includeAutomated: true` とは併用できません。
+使うには `config.limits.tasksPerRun` に1以上を指定します（1日の上限を設ける場合は `config.limits.tasksPerDay` も指定します）。`includeAutomated: true` とは併用できません。
 
 ### 呼び出し例
 
@@ -287,7 +516,7 @@ const created = await context.tasks.create({
 
 | `code` | 発生条件 |
 | --- | --- |
-| `limit` | `tasksPerRun` の上限に達した |
+| `limit` | `tasksPerRun` または `tasksPerDay` の上限に達した |
 | `forbidden` | `uses.ai` に定義のない名前を指定した |
 | `invalid` | プロジェクトが存在しない、または入力が上限や仕様に合わない |
 | `temporary` | 指定した AI が利用できない |
