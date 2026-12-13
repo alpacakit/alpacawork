@@ -80,3 +80,16 @@ CREATE TRIGGER return_loan_update BEFORE UPDATE OF to_task_id ON returns WHEN NE
     OR EXISTS (SELECT 1 FROM return_resolutions WHERE return_id=OLD.id)
     THEN RAISE(ABORT,'only an unprocessed loan result may move to the lender') END;
 END;
+--> statement-breakpoint
+-- The Requests a settling verdict judged: those its seat held when it gave it. A seat's verdict on a result that closed
+-- no Request it held judges only the result. Each Request is judged once.
+CREATE TABLE result_decision_requests (
+  request_id TEXT PRIMARY KEY REFERENCES requests(id),
+  decision_id TEXT NOT NULL REFERENCES result_decisions(id)
+) STRICT;
+--> statement-breakpoint
+CREATE TRIGGER result_decision_requests_update BEFORE UPDATE ON result_decision_requests
+BEGIN SELECT RAISE(ABORT,'result decisions are immutable'); END;
+--> statement-breakpoint
+CREATE TRIGGER result_decision_requests_delete BEFORE DELETE ON result_decision_requests
+BEGIN SELECT RAISE(ABORT,'result decisions are immutable'); END;

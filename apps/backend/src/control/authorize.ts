@@ -6,7 +6,7 @@ import { type TaskActor, type TaskKind, type TaskState, type TaskBaseState } fro
 import { ACTIONS, actsOf, decide, type Caller, type Action, type Decision, type Quote, type Row, type Seat, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import { loanFor } from './request-loans.js';
-import { returnFacts, taskFailure, userControlsWork, workDecidingRequests } from './return-rules.js';
+import { returnFacts, taskFailure, userControlsWork, userWorkRequests } from './return-rules.js';
 import { projectsAbove, readTask } from './task-store.js';
 export * from '@alpacawork/contract/command-access';
 
@@ -65,16 +65,16 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
   return { actor: decision.actor, task: target.task };
 }
 
-/** Whether the user directs a top Task's work (`userControlsWork`), from the Requests that decide it. */
+/** Whether the user directs a top Task's work (`userControlsWork`), from the user's Requests that decide it. */
 function projectWorkBelongsToUser(db: DatabaseSync, task: TaskFacts): boolean {
   if (task.userRequested) return true;
   const { meta } = readTask(db, task.id, 'none');
   const failure = task.baseState === 'error' ? taskFailure(meta.log) : undefined;
-  const ids = workDecidingRequests(meta.log, failure?.id);
+  const ids = userWorkRequests(meta.log, failure?.id);
   if (!ids.length) return false;
   const store = new RunStore('', { busyTimeoutMs: 0 }, true, db);
   try {
-    const requests = ids.flatMap(id => store.getRequest(id) ?? []);
+    const requests = [...store.getRequests(ids).values()];
     const runs = store.getMany(requests.flatMap(request => request.runId ?? []));
     const responsible = db.prepare('SELECT 1 FROM placements WHERE task_id=? AND ended_at IS NULL AND responsible=1').get(task.id) !== undefined;
     return userControlsWork(task.id, failure?.id, requests, returnFacts([{ ...meta, responsible }], runs.values()));

@@ -40,6 +40,7 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   task_values: r => ({ kind: 'task_value', id: JSON.stringify([r.task_id, r.field_id]) }),
   task_dependencies: r => ({ kind: 'dependency', id: JSON.stringify([r.task_id, r.after_task_id]) }),
   result_decisions: r => ({ kind: 'decision', id: String(r.id) }),
+  result_decision_requests: r => ({ kind: 'decision', id: String(r.decision_id) }),
   placements: r => ({ kind: 'placement', id: String(r.id) }),
   // A compaction is its Run's fact.
   compactions: r => ({ kind: 'run', id: `R${r.run_no}` }),

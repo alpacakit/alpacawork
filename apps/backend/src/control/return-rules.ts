@@ -111,28 +111,32 @@ export function closedBy<R extends RequestFacts>(taskId: string, logId: string, 
 }
 
 /**
- * The instructions to the Task that its record `logId` may have closed, from its history alone: those accepted since the
- * last record before it that closed every Request sent until it was written (one without an earlier cause time).
- * Without `logId`, those no record has closed yet. closedBy decides which of them did; reading only these keeps a
- * report's read to the Task's latest work.
+ * The records of the instructions to the Task that its record `logId` may have closed, from its history alone: those
+ * accepted since the last record before it that closed every Request sent until it was written (one without an earlier
+ * cause time). Without `logId`, those no record has closed yet. The history must hold the Task's request records
+ * (readTask's, not routingHistory's). closedBy decides which of them did; reading only these keeps a read to the
+ * Task's latest work.
  */
-export function closableBy(log: readonly TaskLog[], logId?: string): string[] {
-  const ids: string[] = [];
+function closableRecords(log: readonly TaskLog[], logId?: string): TaskLog[] {
+  const records: TaskLog[] = [];
   for (let index = (logId === undefined ? log.length : log.findIndex(entry => entry.id === logId)) - 1; index >= 0; index--) {
     const entry = log[index]!;
     if (logClosure(entry) && entry.causeAt === undefined) break;
-    if (isRequestLog(entry.kind)) ids.push(entry.id);
+    if (isRequestLog(entry.kind)) records.push(entry);
   }
-  return ids;
+  return records;
 }
+/** closableRecords' Request IDs: a request record's ID is its Request's. */
+export const closableBy = (log: readonly TaskLog[], logId: string): string[] => closableRecords(log, logId).map(entry => entry.id);
 
 /**
- * The only instructions userControlsWork can find the user's besides a user's Task: those still open, and those the
- * current failure closed. Readers that do not hold every Request of the Task (the permission check, the routing view)
- * add these, so they judge as the ball does.
+ * The only Requests userControlsWork can find the user's besides a user's Task: the user's instructions still open, and
+ * those the current failure closed. Readers that do not hold every Request of the Task (the permission check, the
+ * routing view) add these, so they judge as the ball does.
  */
-export const workDecidingRequests = (log: readonly TaskLog[], failureId?: string): string[] =>
-  [...new Set([...closableBy(log), ...failureId === undefined ? [] : closableBy(log, failureId)])];
+export const userWorkRequests = (log: readonly TaskLog[], failureId?: string): string[] =>
+  [...new Set([...closableRecords(log), ...failureId === undefined ? [] : closableRecords(log, failureId)]
+    .filter(entry => speaksForUser(entry.actor)).map(entry => entry.id))];
 
 /**
  * Who decides on a failure: the ball and the failure notice both ask here. The user for their own work, and when no

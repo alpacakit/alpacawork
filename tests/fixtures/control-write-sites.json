@@ -778,6 +778,13 @@
   },
   {
     "file": "apps/backend/src/control/result-decisions.ts",
+    "sql": "INSERT INTO result_decision_requests(request_id,decision_id) SELECT value,? FROM json_each(?)",
+    "table": "result_decision_requests",
+    "line": 224,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/result-decisions.ts",
     "sql": "INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,actor_task_id,actor_placement_id,actor_run_id,actor_context, subject_request_id,subject_run_id,subject_log_id,question_id,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "result_decisions",
     "line": 218,

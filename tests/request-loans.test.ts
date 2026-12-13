@@ -308,6 +308,32 @@ test('a result that closed the parent\'s Request and the borrower\'s is the pare
   await request(h, b, parent.runId, undefined, 'adopted');
 });
 
+test('a result that closed the parent\'s request and a borrowed one is judged for each request by its holder at the time', async t => {
+  const { h, a, b, parent, pass } = await setup(t);
+  const loan = await request(h, a, parent.runId, b.id);
+  h.start(loan.runId);
+  const asked = await request(h, b, loan.runId);
+  h.end(loan.runId);
+  h.start(asked.runId);
+  const own = await request(h, b, parent.runId);
+  h.store.write(tx => tx.finish({ ...tx.get(own.runId)!, state: 'joined', into: asked.runId,
+    ended_at: new Date().toISOString() }, { state: 'missing', text: null }));
+  await h.report(asked.runId, b.id, 'done');
+  h.end(asked.runId);
+  // The parent judges its own request while the borrower still holds the other.
+  await call(h.root, ['task', 'decide', '--task', b.id, '--decision', 'adopted',
+    '--expected-task-hash', (await h.current(b.id)).hash], asRun(h.root, parent.runId));
+  h.end(parent.runId);
+  await cli(h.root, 'task', 'move', '--task', a.id, '--parent', h.U.id, '--expected-task-hash', (await h.current(a.id)).hash);
+  const lender = (await pass()).acceptedRequestIds.map(id => h.store.getRequest(id)!).find(row => row.taskId === h.T.id)!.runId!;
+  h.start(lender);
+  await assert.rejects(request(h, b, lender), { code: 'invalid_input' });
+  await request(h, b, lender, undefined, 'adopted');
+  const judged = h.store.connection.prepare('SELECT request_id,decision_id FROM result_decision_requests').all();
+  assert.deepEqual(judged.map(row => row.request_id).sort(), [asked.requestId, own.requestId].sort());
+  assert.equal(new Set(judged.map(row => row.decision_id)).size, 2);
+});
+
 test('a borrower judges only a result that closed its own Request, and the start order stays with the parent', async t => {
   const { h, a, b, parent } = await setup(t);
   // The parent's own Request to the lent task finished before the loan: that result is the parent's to judge.

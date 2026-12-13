@@ -24,7 +24,7 @@ import { isUnfinished, PROJECT_REQUESTS_SQL, type ReturnDelivery, type RunTransa
   type StoredReturn } from '@alpacawork/runs';
 import { resolveUncertainInputs } from '../runs/execution-control.js';
 import { arrivingRequests, awaitsClosure, closedBy, closureOf, cycleClosed, failureRequester, openRequests as openRequestsOf, ranToSuccess, requesterOf as requesterOfIn, requesterSeat,
-  returnFacts, returnIdOf, openRequestsBySeat, taskFailure, userControlsWork, workDecidingRequests, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
+  returnFacts, returnIdOf, openRequestsBySeat, taskFailure, userControlsWork, userWorkRequests, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from './wake.js';
 
 /** The record of a failed Task's current failure. */
@@ -193,11 +193,11 @@ export class ReturnLifecycle {
     }
     return [...records.values()].sort(compareRunIds);
   }
-  /** The routing view, with the Requests that decide whether the user directs each Task (hasUserWork). */
+  /** The routing view, with the user's Requests that decide whether the user directs each Task (hasUserWork). */
   private get requests() {
     this.refresh();
     return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root,
-      this.tasks.filter(task => this.routing.tasks.has(task.id)).flatMap(task => workDecidingRequests(task.meta.log, failureOf(task))));
+      this.tasks.filter(task => this.routing.tasks.has(task.id)).flatMap(task => userWorkRequests(task.meta.log, failureOf(task))));
   }
   private get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
   /** The return rules' facts of this read point, indexed once; a Task is responsible while a responsible holds it. */

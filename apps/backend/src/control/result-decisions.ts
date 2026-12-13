@@ -110,52 +110,42 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
     requesting = tx.runs.get(requesting.caller.run);
   const request = requesting && tx.runs.getRequest(requesting.requestId);
   // A seat judges a result that closed a Request it holds; the parent may also judge any other result of its child.
-  const closed = actor.kind === 'placement' ? closedHolders(tx, task, report) : [];
-  const held = closed.filter(each => each.holder === seat);
+  const held = actor.kind === 'placement' ? heldRequests(tx, task, report, seat) : [];
   const foreign = actor.kind === 'placement' && seat !== task.meta.parentId && !held.length;
   // A user's review can receive an ordinary instruction without a verdict on its submission.
   const reviewing = input.origin === 'request' && speaksForUser(actor) && currentReview(task.meta) === report;
   const returned = actor.kind === 'placement' ? held.length > 0 : !reviewing && !!request && awaitsClosure(request) && request.author.kind !== 'placement';
-  // Each Request the result closed is judged once, by the seat that held it when judging; else the seat judges on its own.
-  const judges = held.length ? held.map(each => each.holders) : [[{ seat }]];
-  return { subject, returned, foreign, judges };
+  return { subject, returned, foreign, held };
 }
 
-/** A seat's hold on a Request over time: from the loan's end for its lender, until then for its borrower. */
-type Holding = { seat: Seat; from?: string; until?: string };
-
 /**
- * The instructions this record of the Task closed (closedBy), each with the seat holding it now and every seat's
- * holding over time: a borrowed one is its borrower's until its loan ended, then its lender's. A verdict counts for a
- * Request only when its seat held that Request at the verdict's time. A Request a person sent closes into no seat.
- * It reads the Requests the record may have closed (closableBy), not the Task's history.
+ * The instructions this record of the Task closed (closedBy) that `seat` holds now: those it sent, and as a lender those
+ * a loan it gave carried once that loan ended. A Request a person sent closes into no seat. It reads the Requests the
+ * record may have closed (closableBy), not the Task's history.
  */
-function closedHolders(tx: ControlTx, task: ControlTask, report: TaskLog): { holder: Seat; holders: Holding[] }[] {
+function heldRequests(tx: ControlTx, task: ControlTask, report: TaskLog, seat: Seat): string[] {
   const requests = [...tx.runs.getRequests(closableBy(task.meta.log, report.id)).values()]
     .filter(request => hasRequesterSeat(request));
   const carried = tx.runs.getMany(requests.flatMap(request => request.runId ?? []));
   const callers = tx.runs.getMany([...carried.values()].flatMap(run => run.caller?.run ?? []));
   const facts = returnFacts([{ ...task.meta, responsible: true }], [...carried.values(), ...callers.values()]);
-  const closed = closedBy(task.id, report.id, requests, facts);
-  const loans = tx.runs.getRequests(closed.flatMap(request => request.returnTaskId === undefined ? [] : request.loanRequestId ?? []));
-  return closed.map(request => {
-    const holder = requesterSeat(request, facts), sender = requesterSeat({ ...request, returnTaskId: undefined }, facts);
-    const ended = request.returnTaskId === undefined ? undefined : loans.get(request.loanRequestId!)!.loanEndedAt!;
-    return { holder, holders: ended === undefined ? [{ seat: holder }] : [{ seat: sender, until: ended }, { seat: holder, from: ended }] };
-  });
+  return closedBy(task.id, report.id, requests, facts).filter(request => requesterSeat(request, facts) === seat).map(request => request.id);
 }
 
 const settlingCodes = DECISION_CODES.filter(settlesResult);
 
-/** Whether a seat (null for the user and the coordinator) gave the subject a settling verdict while it held it. */
-function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?: ResultDecision['actor'], holders: readonly Holding[] = [{ seat: null }]): boolean {
+/** Whether `seat` (null for the user and the coordinator) gave the subject a settling verdict. */
+function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?: ResultDecision['actor'], seat?: string | null): boolean {
   return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=? AND code IN (${settlingCodes.map(() => '?').join(',')})
     AND (subject_log_id=? OR (subject_log_id IS NULL AND (? IS NOT NULL AND subject_run_id=? OR subject_run_id IS NULL AND subject_request_id=?)))
-    AND (? IS NULL OR origin <> 'answer' AND EXISTS (SELECT 1 FROM json_each(?) h WHERE
-      (CASE WHEN actor_kind='agent' THEN actor_task_id=json_extract(h.value,'$.seat') ELSE json_extract(h.value,'$.seat') IS NULL END)
-      AND at>=coalesce(json_extract(h.value,'$.from'),'') AND (json_extract(h.value,'$.until') IS NULL OR at<json_extract(h.value,'$.until')))) LIMIT 1`)
-    .get(task, ...settlingCodes, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null,
-      JSON.stringify(holders)) !== undefined;
+    AND (? IS NULL OR origin <> 'answer' AND (CASE WHEN actor_kind='agent' THEN actor_task_id IS ? ELSE ? IS NULL END)) LIMIT 1`)
+    .get(task, ...settlingCodes, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
+}
+
+/** The Requests among `held` that no settling verdict judged yet (result_decision_requests). */
+function unjudged(db: DatabaseSync, held: readonly string[]): string[] {
+  return db.prepare(`SELECT value FROM json_each(?) WHERE NOT EXISTS (SELECT 1 FROM result_decision_requests WHERE request_id=value)`)
+    .all(JSON.stringify(held)).map(row => String(row.value));
 }
 
 function answerSubject(tx: ControlTx, actor: TaskActor, asked: AskedLog, code: AnswerDecisionOptions['decision']) {
@@ -184,12 +174,12 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
   const acting = actorRun ? tx.runs.get(actorRun) : null;
   const seat = kind === 'agent' ? acting?.task ?? null : null;
   const origin = input.origin;
-  let subject: Subject | undefined, options: Omit<DecisionOptions, 'decision'> & { decision?: TakenReason['code'] };
+  let judging: string[] = [], subject: Subject | undefined, options: Omit<DecisionOptions, 'decision'> & { decision?: TakenReason['code'] };
   switch (origin) {
     case 'review': case 'own_done':
       subject = subjectOf(tx, input.report);
       options = { decision: 'adopted' };
-      if (alreadyDecided(db, task.id, subject, origin === 'review' ? kind : undefined, [{ seat }])) {
+      if (alreadyDecided(db, task.id, subject, origin === 'review' ? kind : undefined, seat)) {
         if (origin === 'review') throw unavailableResult(subject.subjectLog ?? undefined);
         return undefined;
       }
@@ -206,7 +196,9 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       if (result && 'foreign' in result && result.foreign && options.decision)
         throw new Problem(PROBLEM_CODE.forbidden, `The latest result of ${task.id} closed no Request this Task holds; the seat whose Request it closed judges it. Send a Request without --decision instead.`,
           { task: task.id });
-      if (!result || ('judges' in result ? result.judges : [[{ seat }]]).every(holders => alreadyDecided(db, task.id, result.subject, kind, holders))) {
+      // A seat holding Requests the result closed judges each of them once; any other seat judges the result itself once.
+      judging = result && 'held' in result && result.held.length ? unjudged(db, result.held) : [];
+      if (!result || ('held' in result && result.held.length ? !judging.length : alreadyDecided(db, task.id, result.subject, kind, seat))) {
         if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result, adviseCompletion);
         return undefined;
       }
@@ -228,6 +220,9 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
   const decision = { id: randomUUID(), task: task.id, source, at, origin, actor: kind, actorTask: seat,
     actorPlacement: actor.kind === 'placement' ? actor.placementId : null, actorRun: kind === 'agent' ? actorRun! : null, actorContext: actor.kind === 'main' ? actor : null, ...subject, taken } satisfies ResultDecision;
   insertDecision(db, decision);
+  // A settling verdict judges the Requests its seat holds now, with the decision: never inferred later from times.
+  db.prepare('INSERT INTO result_decision_requests(request_id,decision_id) SELECT value,? FROM json_each(?)')
+    .run(decision.id, JSON.stringify(settlesResult(taken.code) ? judging : []));
   touch(db, { kind: 'decision', id: decision.id });
   return decision;
 }
