@@ -1,9 +1,9 @@
 const memoryFormat = `# 指示から拾った決まりの候補
 
-## check-example
-- 種類: check
-- 状態: 基準待ち
-- 明示: いいえ
+## <id>
+- 種類: <kind>
+- 状態: <state>
+- 明示: <explicit>
 - 出た所: <occurrence>
 - 最後に出た日時: <at>
 - 内容: <rule>
@@ -23,8 +23,8 @@ const en = {
   active: 'A registration task is in progress ({task}).',
   invalid: '{count} entries do not match the memory format.',
   prompt: 'Look for (1) a reusable check that asks to verify a result or (2) an instruction reusable as written on another task. Collect candidates even if the current request is for one task and does not say to use them in the future. “After editing headings, verify that they match the table of contents” is a check. “Summarize the change in three lines: purpose, verification, and remaining work” is a snippet: it asks someone to produce an output. Return none for details specific to one task, such as changing a named heading to a given title for this release. Set lasting only when the author explicitly makes a rule lasting. Quote the relevant words briefly and explain the decision.',
-  memoryPrompt: 'Read memory.md with the folder get tool. Use the instruction and candidate to identify each reusable check (verify a result) or snippet (give a reusable instruction), even if the instruction applies it to one task. Add the occurrence to an existing entry only when its kind and rule match. Include registered and dismissed entries in the search. Return {"saved":false} for instructions specific to one task.\n\n'
-    + 'Use the exact field names and order below. Use check or snippet for 種類 and 基準待ち for new entries. Give each entry a stable lowercase ASCII ID with letters, digits and hyphens. Keep each field on one line. Set 明示 to はい only if the user explicitly made the rule lasting.\n\n'
+  memoryPrompt: 'Read memory.md with the folder get tool. Use the instruction and candidate to identify each reusable check (verify a result) or snippet (give a reusable instruction). Look for an entry of that kind with the same rule, regardless of wording, scope of this request, or entry state. When you find a match, append the new occurrence to it even if the rule already exists. Every new ref is a new occurrence. Create an entry for a reusable rule with no match. Return {"saved":false} if there is no reusable rule.\n\n'
+    + 'Use the exact field names and order below and replace each placeholder. Use check or snippet for 種類 and 基準待ち for new entries. Give each entry a stable lowercase ASCII ID with letters, digits and hyphens. Keep each field on one line. Set 明示 to はい only if the user explicitly made the rule lasting.\n\n'
     + memoryFormat + '\n\n'
     + 'Copy data.occurrence verbatim into 出た所, separated by commas. Never add a ref already present in that entry. Set 最後に出た日時 to data.at only when newer. Keep existing IDs and states (基準待ち, 登録済み, 見送り). Repair malformed entries when possible. Use data.at as the reference time: remove 登録済み and 見送り after 30 days and 基準待ち after 60 days from the last occurrence. Above 48 KiB, remove the oldest 基準待ち entries first.\n\n'
     + 'For a missing file use put with expectedDigest null and start the file with the title above. Otherwise use edit with the digest just read. For each replacement copy exact oldText starting at the entry heading and ending at the last line to change, so it occurs exactly once. Use empty oldText to append new entries. Keep other entries intact. On conflict, read again before retrying. Return {"saved":true} only when the current ref is present in memory.',
@@ -50,8 +50,8 @@ const ja: typeof en = {
   active: '登録のタスクが動いています（{task}）。',
   invalid: '書式に合わない項目が{count}件あります。',
   prompt: '指示から、(1) 別のタスクでも使える、結果を確かめる決まり、(2) 別のタスクにもそのまま出せる頼み方を拾ってください。今回のタスクへの指示でも、繰り返し使える内容なら候補にします。「見出しを直したら目次と一致するか確かめる」は check です。「変更の目的、確認したこと、残った作業を各1行で報告する」は、報告の作り方を頼む snippet です。今回の配布物の表題を指定するなど、そのタスク固有の指示だけなら none を返してください。今後も守るよう明示されている時だけ lasting を true にし、該当する言葉を短く引用して理由を添えてください。',
-  memoryPrompt: 'フォルダの get で memory.md を読んでください。渡した指示と候補から、今回のタスクへの指示でも、繰り返し使えるチェック（結果の確認）やスニペット（使い回せる頼み方）を拾ってください。種類と内容の両方が同じ項目にだけ出た所を足します。登録済みや見送りの項目も探してください。そのタスク固有の内容しか無ければ {"saved":false} を返してください。\n\n'
-    + '下の項目名と順番をそのまま使い、各欄は1行にしてください。種類は check か snippet、新しい項目の状態は基準待ちです。見出しの ID は英小文字・数字・ハイフンで付け、後から変えません。利用者が今後も守るよう明示した場合だけ「明示」を「はい」にします。\n\n'
+  memoryPrompt: 'フォルダの get で memory.md を読んでください。渡した指示と候補から繰り返し使えるチェック（結果の確認）やスニペット（使い回せる頼み方）を拾い、同じ種類で意味が一致する項目を探してください。言い回しが違う場合や、今回は特定の成果物だけに適用する場合も、意味が一致すれば同じ項目です。登録済みや見送りも含め、同じ項目があれば新しい ref を「出た所」に足します。同じ項目が無ければ新しく作ります。使い回せる内容が無ければ {"saved":false} を返してください。\n\n'
+    + '下の項目名と順番をそのまま使い、山括弧の箇所は実際の値に置き換えてください。各欄は1行です。種類は check か snippet、新しい項目の状態は基準待ちです。見出しの ID は英小文字・数字・ハイフンで付け、後から変えません。利用者が今後も守るよう明示した場合だけ「明示」を「はい」にします。\n\n'
     + memoryFormat + '\n\n'
     + '出た所には data.occurrence をそのまま写し、カンマで区切ります。同じ ref が項目にあれば足しません。最後に出た日時は data.at が新しい時だけ更新します。今ある ID と状態（基準待ち、登録済み、見送り）を保ち、書式のずれは直せる範囲で直してください。data.at を基準に、最後に出てから登録済みと見送りは30日、基準待ちは60日で消します。48 KiB を超えたら最後に出た日時が古い基準待ちから消してください。\n\n'
     + 'ファイルが無ければ上の表題から書き始め、expectedDigest を null にして put します。あれば読んだ digest で edit します。oldText には項目の見出しから直す最後の行までをそのまま写し、1回だけ出る文にしてください。新しい項目の末尾追加には空の oldText を使います。他の項目は保ってください。照合が食い違えば読み直してから直します。今回の ref が記憶にある時だけ {"saved":true} を返してください。',

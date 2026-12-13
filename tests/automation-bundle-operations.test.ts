@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AutomationJudgeTransport } from '@alpacawork/backend/test-dist/agents/adapters/judge-claude.js';
+import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { failRunningOperations, enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -451,6 +452,19 @@ test('the built-in registers repeated guidance and uses only its authorized fold
     const ready = await submit(second.id, randomUUID());
     assert.equal(ready.state, 'done', ready.reason ?? undefined);
     assert.equal(ready.operations.filter(operation => operation.name === 'tasks.create' && operation.outcome === 'done').length, 1);
+    const store = new ControlStore(f.root);
+    try {
+      store.read(db => {
+        const creation = db.prepare("SELECT requested_task_id FROM automation_operations WHERE name='tasks.create' AND outcome='done'").get()!;
+        const registration = { kind: 'run', role: 'owner', responsible: true, runId: 'R1', placementId: randomUUID(),
+          taskId: String(creation.requested_task_id) } as const;
+        const target = { task: f.project };
+        const path = 'automations/A1/memory.md';
+        assert.equal(authorize(db, registration, { name: 'file.write', path }, target).task, f.project);
+        assert.throws(() => authorize(db, { ...registration, taskId: first.id }, { name: 'file.write', path }, target), { code: 'forbidden' });
+        assert.throws(() => authorize(db, registration, { name: 'file.write', path: 'automations/A2/memory.md' }, target), { code: 'forbidden' });
+      });
+    } finally { store.close(); }
     const blocked = await submit(second.id, randomUUID());
     assert.equal(blocked.state, 'skipped');
     assert.match(blocked.reason ?? '', /registration task is in progress|登録のタスクが動いています/);
