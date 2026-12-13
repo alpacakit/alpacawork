@@ -219,6 +219,8 @@ html:has([data-inbox]) body {
 html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --inbox-here: var(--inbox-raised);
 }
+/* The ground. Every surface names it, History's ancestors included, so a part that paints the ground behind it (a
+   sticky date heading, the ring round a dot on History's line) matches what it stands on. */
 :is([data-phone], [data-inbox]),
 [data-phone] [data-reader-mode],
 :is([data-phone], [data-inbox]) :is([data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
@@ -226,6 +228,15 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
   --bg: var(--inbox-here);
   --lit: var(--inbox-here);
+  --color-bg: var(--bg);
+  --color-lit: var(--lit);
+}
+/* The look: ink, lines, fills, state washes, corners and control height. History is the app's own part and shows as it
+   does everywhere else, so the look is never declared on one of History's ancestors: it goes on every part beside
+   them, on the whole screen while no History is in it, and on what is portaled to <body>. */
+:is([data-phone], [data-inbox]):not(:has([data-report-feed])),
+:is([data-phone], [data-inbox], :is([data-phone], [data-inbox]) *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
+html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --raised: var(--inbox-raised);
   --side: var(--inbox-ground);
   --paper: var(--inbox-sheet);
@@ -244,8 +255,6 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --rule: var(--inbox-line);
   --line: var(--inbox-line);
   --lit-line: var(--inbox-line-strong);
-  --color-bg: var(--bg);
-  --color-lit: var(--lit);
   --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
@@ -259,8 +268,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --you-ground: var(--inbox-fill-you);
   --you-hover: var(--inbox-fill-you);
   --new: var(--inbox-accent);
-  /* Map the app's radius and field-height steps to the inbox wherever it stands (History, the conversation
-     and portaled menus included), so a part needs no rule of its own to take the screen's corners. */
+  /* The app's radius and field-height steps, so a part needs no rule of its own to take the screen's corners. */
   --radius-xs: var(--inbox-r-mark);
   --radius-sm: var(--inbox-r-sm);
   --radius-md: var(--inbox-r-sm);
@@ -278,7 +286,10 @@ html:has([data-phone]) {
 [data-phone]:has([data-reader-mode]) [data-coordinator-card] {
   --foot-ground: var(--inbox-sheet);
 }
-[data-phone],
+/* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's
+   scale on both, so here too nothing is declared on one of its ancestors. */
+[data-phone]:not(:has([data-report-feed])),
+:is([data-phone], [data-phone] *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
 [data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-inbox-check-body], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
 html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
@@ -666,8 +677,9 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not([d
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
-/* Main's parts in History keep their own button looks; only the corner joins the screen's. */
-[data-inbox] [data-inbox-history-host] [data-slot="button"]:not([data-variant="ref"]) {
+/* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
+   screen's. History itself is left as the app draws it. */
+[data-inbox] [data-inbox-history-host] [data-slot="button"]:not([data-variant="ref"]):not(:where([data-report-feed] *)) {
   border-radius: var(--inbox-r-sm);
 }
 [data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"],
