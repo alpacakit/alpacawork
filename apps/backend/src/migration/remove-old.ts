@@ -10,6 +10,7 @@ import { assertDeployConfirmation, deployConfirmation } from '../installation/de
 import { holdReleases, linkTarget, point } from '../release/layout.js';
 import { formatBytes, resolveMigrationTarget } from './resolve.js';
 import {
+  detachedReleaseSwitchJournalPath,
   directorySizeBytes,
   isMigrationVerifying,
   migrationJournalPath,
@@ -19,7 +20,7 @@ import {
 } from './state.js';
 
 export type RemovalItem = {
-  kind: 'old_workspace' | 'previous_release' | 'journal';
+  kind: 'old_workspace' | 'previous_release' | 'legacy_release_journal' | 'journal';
   path: string;
   bytes: number;
 };
@@ -78,6 +79,11 @@ export async function runMigrateRemoveOld(options: {
     }
   }
 
+  const legacyReleaseJournal = journal.releasesDir ? detachedReleaseSwitchJournalPath(journal.releasesDir) : null;
+  if (legacyReleaseJournal && existsSync(legacyReleaseJournal)) {
+    items.push({ kind: 'legacy_release_journal', path: legacyReleaseJournal, bytes: directorySizeBytes(legacyReleaseJournal) });
+  }
+
   if (existsSync(journalFile)) {
     items.push({ kind: 'journal', path: journalFile, bytes: directorySizeBytes(journalFile) });
   }
@@ -110,16 +116,21 @@ export async function runMigrateRemoveOld(options: {
     rmSync(oldWorkspace, { recursive: true, force: true });
   }
 
-  if (removePreviousRelease) {
-    const unlock = holdReleases(removePreviousRelease.releasesDir);
+  if (journal.releasesDir && (removePreviousRelease || legacyReleaseJournal)) {
+    const unlock = holdReleases(journal.releasesDir);
     try {
-      const current = linkTarget(removePreviousRelease.releasesDir, 'current');
-      if (current && resolve(current) !== removePreviousRelease.path) {
-        const previous = linkTarget(removePreviousRelease.releasesDir, 'previous');
-        if (previous && resolve(previous) === removePreviousRelease.path) {
-          point(removePreviousRelease.releasesDir, 'previous', null);
+      if (removePreviousRelease) {
+        const current = linkTarget(removePreviousRelease.releasesDir, 'current');
+        if (current && resolve(current) !== removePreviousRelease.path) {
+          const previous = linkTarget(removePreviousRelease.releasesDir, 'previous');
+          if (previous && resolve(previous) === removePreviousRelease.path) {
+            point(removePreviousRelease.releasesDir, 'previous', null);
+          }
+          rmSync(removePreviousRelease.path, { recursive: true, force: true });
         }
-        rmSync(removePreviousRelease.path, { recursive: true, force: true });
+      }
+      if (legacyReleaseJournal && existsSync(legacyReleaseJournal)) {
+        rmSync(legacyReleaseJournal, { force: true });
       }
     } finally {
       unlock();

@@ -26,7 +26,9 @@ export type SwitchJournal = { version: typeof JOURNAL_VERSION; opId: string; wor
 const phases: Phase[] = ['waiting_runs','prepared','old_stopped','restoring_old','aborted','maintenance_complete',
   'target_selected','target_ready','committed','recovery_intent','recovery_stopped','recovery_saved',
   'recovery_replacing','recovery_floor','recovery_check','recovery_ready','recovered'];
-export const terminal = (journal: SwitchJournal) => ['committed','aborted','recovered'].includes(journal.phase);
+/** Phases at which a switch journal no longer blocks serving. */
+export const TERMINAL_PHASES: readonly Phase[] = ['committed','aborted','recovered'];
+export const terminal = (journal: SwitchJournal) => TERMINAL_PHASES.includes(journal.phase);
 /** The durable stopped boundary, including restoration, selects the update-side process after a crash. */
 export function stoppedContinuationTarget(journal:SwitchJournal|null):string|null {
  return journal&&['old_stopped','maintenance_complete','target_selected','target_ready','restoring_old'].includes(journal.phase)?journal.target:null;

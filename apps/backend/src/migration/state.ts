@@ -54,6 +54,10 @@ export const verifyMarkerPath = (workspace: string) => join(resolve(workspace), 
 export const copyManifestPath = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', 'copy-manifest.json');
 export const migrationReportPath = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', 'migration-report.md');
 export const priorValuesStagingDir = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', '0.1-deliverables');
+/** The 0.1.x release switch journal read by 0.2.0 startup through `release-location.json`. */
+export const releaseSwitchJournalPath = (releasesDir: string) => join(resolve(releasesDir), 'switch.json');
+/** Where `migrate switch` keeps the detached 0.1.x release switch journal until rollback or remove-old. */
+export const detachedReleaseSwitchJournalPath = (releasesDir: string) => join(resolve(releasesDir), 'switch-0.1.x.json');
 
 /**
  * Single rule for separating moved-by-rename entries from recreated entries:
@@ -74,6 +78,13 @@ export const KNOWN_MOVED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   '.claude',
 ]);
 
+/**
+ * Data entries recreated in the 0.2.0 workspace rather than moved with the 0.1.x directory.
+ * `release-location.json` belongs to the 0.1.x release journal: if moved, the 0.2.0 server would
+ * read the 0.1.x `switch.json` at startup and refuse to serve. Leaving it behind lets `migrate back`
+ * restore it with the directory swap and `migrate remove-old` delete it; the 0.2.0 release Owner
+ * (`saveJournal`) writes a fresh locator at the next deploy.
+ */
 export const RECREATED_DATA_ENTRIES: ReadonlySet<string> = new Set([
   'alpacawork.sqlite',
   'alpacawork.sqlite-wal',
@@ -86,6 +97,7 @@ export const RECREATED_DATA_ENTRIES: ReadonlySet<string> = new Set([
   'writer.lock',
   'serve.pid',
   'connection.json',
+  'release-location.json',
   'runtime',
   'migration',
   'migration-verify.json',

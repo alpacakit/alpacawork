@@ -22,12 +22,14 @@ import {
   assertNoMovedEntriesIn,
   classifyWorkspaceEntries,
   copyManifestPath,
+  detachedReleaseSwitchJournalPath,
   hasTable,
   listStagedPriorDocTaskIds,
   migrationJournalPath,
   nextWorkspacePath,
   oldWorkspacePath,
   readMigrationJournal,
+  releaseSwitchJournalPath,
   removeVerifyMarker,
   scanPriorDocCollisions,
   writeMigrationJournal,
@@ -273,16 +275,27 @@ export async function rollbackSwitch(
     }
   }
 
-  // 2. Restore managed release pointers (`current` and `previous`) if we switched them.
-  if (isManagedReleasePath(journal.releasesDir, journal.previousRelease)) {
-    const unlock = holdReleases(journal.releasesDir!);
-    try {
-      point(journal.releasesDir!, 'current', journal.previousRelease);
-      if (journal.previousBeforeSwitch !== undefined) {
-        point(journal.releasesDir!, 'previous', journal.previousBeforeSwitch);
+  // 2. Restore managed release pointers (`current` and `previous`) if we switched them,
+  // and put the detached 0.1.x release journal back beside them.
+  if (journal.releasesDir) {
+    const detachedJournal = detachedReleaseSwitchJournalPath(journal.releasesDir);
+    const restorePointers = isManagedReleasePath(journal.releasesDir, journal.previousRelease);
+    if (restorePointers || journal.legacyReleaseJournalDetached || existsSync(detachedJournal)) {
+      const unlock = holdReleases(journal.releasesDir);
+      try {
+        if (restorePointers) {
+          point(journal.releasesDir, 'current', journal.previousRelease);
+          if (journal.previousBeforeSwitch !== undefined) {
+            point(journal.releasesDir, 'previous', journal.previousBeforeSwitch);
+          }
+        }
+        const releaseJournal = releaseSwitchJournalPath(journal.releasesDir);
+        if (existsSync(detachedJournal) && !existsSync(releaseJournal)) {
+          renameSync(detachedJournal, releaseJournal);
+        }
+      } finally {
+        unlock();
       }
-    } finally {
-      unlock();
     }
   }
 
@@ -477,6 +490,9 @@ export async function runMigrateSwitch(options: {
       );
     }
     const plan = runMigratePlan({ workspace, cwd: options.cwd, env, includeWorkspaceSize: false });
+    if (plan.releaseJournalBlocker) {
+      throw new Problem(PROBLEM_CODE.conflict, plan.releaseJournalBlocker, { releasesDir: resolved.releasesDir });
+    }
     legacyFieldUsageForReport = plan.legacyFieldUsage;
     if (plan.db.kind !== '0.1.15') {
       throw new Problem(PROBLEM_CODE.conflict, plan.db.message, { db: plan.db });
@@ -714,6 +730,18 @@ export async function runMigrateSwitch(options: {
             point(journal.releasesDir!, 'previous', journal.previousRelease);
           }
           point(journal.releasesDir!, 'current', journal.targetRelease);
+
+          // Keep the 0.1.x release journal out of the 0.2.0 server's view: it lives beside
+          // `switch.json` so the rename is atomic within the releases directory.
+          if (!journal.legacyReleaseJournalDetached) {
+            const releaseJournal = releaseSwitchJournalPath(journal.releasesDir!);
+            const detachedJournal = detachedReleaseSwitchJournalPath(journal.releasesDir!);
+            if (existsSync(releaseJournal) && !existsSync(detachedJournal)) {
+              renameSync(releaseJournal, detachedJournal);
+            }
+            journal.legacyReleaseJournalDetached = true;
+            writeMigrationJournal(journalFile, journal);
+          }
         } finally {
           unlock();
         }

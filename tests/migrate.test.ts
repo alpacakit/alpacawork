@@ -10,7 +10,7 @@ import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpaca
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { restoreId } from '@alpacawork/backend/test-dist/release/journal.js';
+import { restoreId, workspaceJournal } from '@alpacawork/backend/test-dist/release/journal.js';
 import { linkTarget, point } from '@alpacawork/backend/test-dist/release/layout.js';
 import { applyDeployArtifact } from '@alpacawork/backend/test-dist/installation/deploy.js';
 import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
@@ -192,6 +192,37 @@ test('migrate plan inspects 0.1.15 schema, legacy artifact/pr usage, prior-doc c
     runMigrateCopy({ workspace: olderWs, env }),
     (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
   );
+
+  // A non-terminal 0.1.x release switch journal blocks migration before copy or switch touches anything.
+  const releases = join(root, 'releases');
+  mkdirSync(releases, { recursive: true });
+  const recordFile = installationPath(env);
+  mkdirSync(dirname(recordFile), { recursive: true, mode: 0o700 });
+  writeFileSync(recordFile, JSON.stringify({
+    version: installationVersion,
+    home: env.HOME!,
+    owner: platform.user.owner(),
+    nodeExecutable: process.execPath,
+    releases,
+    workspace,
+    workspaceIdentity: readRawWorkspaceIdentity(workspace),
+    service: null,
+  }) + '\n', { mode: 0o600 });
+  const releaseJournalFile = join(releases, 'switch.json');
+  writeFileSync(releaseJournalFile, JSON.stringify({
+    version: 4,
+    opId: 'legacy-release-switch',
+    workspace,
+    old: null,
+    target: join(releases, '0.1.15-cur'),
+    previous: null,
+    skillsWriteStarted: true,
+    phase: 'old_stopped',
+    schema: 16,
+    control: { version: 16, history: [] },
+  }) + '\n');
+  const blockedPlan = runMigratePlan({ workspace, env });
+  assert.ok(blockedPlan.blockers.some(blocker => blocker.includes(releaseJournalFile)));
 });
 
 test('migrate switch, open, and back are refused inside an alpacawork Run (ALPACAWORK_RUN or ALPACAWORK_RUN_TOKEN)', async t => {
@@ -590,6 +621,24 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   mkdirSync(rel020, { recursive: true });
   point(releases, 'current', rel0115);
   point(releases, 'previous', rel0114);
+
+  // A finished 0.1.x release switch journal and its locator must not be visible to the 0.2.0 server.
+  const legacyReleaseJournal = JSON.stringify({
+    version: 4,
+    opId: 'legacy-release-switch',
+    workspace,
+    old: null,
+    target: rel0115,
+    previous: null,
+    skillsWriteStarted: true,
+    phase: 'committed',
+    schema: 16,
+    control: { version: 16, history: [] },
+  }, null, 2) + '\n';
+  const legacyReleaseLocator = JSON.stringify({ releases: resolve(releases) }, null, 2) + '\n';
+  writeFileSync(join(releases, 'switch.json'), legacyReleaseJournal);
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), legacyReleaseLocator);
+
   const recordFile = installationPath(env);
   mkdirSync(dirname(recordFile), { recursive: true, mode: 0o700 });
   writeFileSync(recordFile, JSON.stringify({
@@ -618,6 +667,9 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   assert.equal(switched.switched, true);
   assert.equal(linkTarget(releases, 'current'), resolve(rel020));
   assert.equal(linkTarget(releases, 'previous'), resolve(rel0115));
+  assert.equal(workspaceJournal(workspace), null);
+  assert.equal(existsSync(join(releases, 'switch.json')), false);
+  assert.equal(existsSync(join(releases, 'switch-0.1.x.json')), true);
 
   const reverted = await runMigrateBack({ workspace, env, runtime: offlineRuntime() });
   assert.equal(reverted.reverted, true);
@@ -625,6 +677,9 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   assert.equal(existsSync(oldWorkspacePath(workspace)), false);
   assert.equal(linkTarget(releases, 'current'), resolve(rel0115));
   assert.equal(linkTarget(releases, 'previous'), resolve(rel0114));
+  assert.equal(readFileSync(join(workspace, '.alpacawork', 'release-location.json'), 'utf8'), legacyReleaseLocator);
+  assert.equal(readFileSync(join(releases, 'switch.json'), 'utf8'), legacyReleaseJournal);
+  assert.equal(existsSync(join(releases, 'switch-0.1.x.json')), false);
 
   // Verify restored 0.1.15 SQLite schema and original rows directly.
   const restoredDb = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'), { readOnly: true });

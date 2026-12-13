@@ -75,6 +75,8 @@ export type MigrationJournal = {
   /** Target of the `previous` release pointer before `switch` overwrote it (restored on rollback). */
   previousBeforeSwitch?: string | null;
   releasesDir: string | null;
+  /** Set once `switch` moved the 0.1.x `switch.json` aside so `--resume` does not rename it again. */
+  legacyReleaseJournalDetached?: boolean;
   installationRecordPath?: string;
   previousInstallation?: Installation | null;
   targetInstallation?: Installation | null;
