@@ -130,10 +130,10 @@ html:has([data-phone], [data-inbox]) {
   --inbox-r-lg: 16px;           /* a surface that floats free: popover, menu, dialog */
   --inbox-r-md: 12px;           /* a box inside a pane: question, your request, verdict, preview frame; the input (open or
                                folded) and the conversation that opens from it, which stand in the list's pane */
-  --inbox-r-sm: 8px;            /* a control: button, icon button, field, the conversation's summary, menu row, tooltip, strip cell, a name set in text */
+  --inbox-r-sm: 8px;            /* a control: button, icon button, field, tab, the conversation's summary, menu row, tooltip, strip cell, a name set in text */
   --inbox-r-mark: 2px;          /* 8px squares */
   --inbox-r-full: 999px;        /* dots, count badges, small status pills */
-  --inbox-r-row: var(--inbox-r-full); /* a place: list rows (left and right), tree rows, tabs, view buttons */
+  --inbox-r-row: var(--inbox-r-full); /* a place: list rows (left and right), tree rows, view buttons */
 
   /* Shadows: two, one per kind of floating thing (what lies over a pane; the side column over the middle). */
 
@@ -226,17 +226,25 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 :is([data-phone], [data-inbox]) :is([data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
 html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
-  --bg: var(--inbox-here);
   --lit: var(--inbox-here);
-  --color-bg: var(--bg);
   --color-lit: var(--lit);
+  /* What is set into a surface (--bg: a code block, a figure, a row still loading) takes the surface's colour in the
+     screen's own parts. Inside History it stays the app's, so a surface with History in it leaves --bg alone. */
+  &:not(:has([data-report-feed])) {
+    --bg: var(--inbox-here);
+    --color-bg: var(--bg);
+  }
 }
 /* The look: ink, lines, fills, state washes, corners and control height. History is the app's own part and shows as it
    does everywhere else, so the look is never declared on one of History's ancestors: it goes on every part beside
-   them, on the whole screen while no History is in it, and on what is portaled to <body>. */
+   them, on the whole screen while no History is in it, and on what is portaled to <body>. What one of those ancestors
+   paints itself (the phone sheet's edge) reads --inbox-* directly. */
 :is([data-phone], [data-inbox]):not(:has([data-report-feed])),
 :is([data-phone], [data-inbox], :is([data-phone], [data-inbox]) *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
 html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
+  /* The parts beside History's ancestors name what is set into their surface for themselves (the ground, above). */
+  --bg: var(--inbox-here);
+  --color-bg: var(--bg);
   --raised: var(--inbox-raised);
   --side: var(--inbox-ground);
   --paper: var(--inbox-sheet);
@@ -275,6 +283,14 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --radius-lg: var(--inbox-r-md);
   --height-control-md: var(--inbox-ctrl-h);
   color: var(--inbox-ink);
+}
+/* On the phone two of History's ancestors paint with the app's variables, so they read the screen's values themselves:
+   the screen its ground, the sheet its edge (shown whole, the sheet has none: SHEET_SURFACE, TaskSheet.tsx). */
+[data-phone] {
+  background: var(--inbox-here);
+}
+[data-phone] :not([data-whole]:not([data-sheet-held])) > [data-reader-mode="sheet"] {
+  border-top-color: var(--inbox-line-strong);
 }
 /* The phone shares the type scale, keeping the sheet and the capsule's own geometry. */
 html:has([data-phone]) {
@@ -561,9 +577,6 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 :is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
   background: var(--inbox-press);
 }
-:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active]:not(:disabled):active::before {
-  background: var(--inbox-tint-strong);
-}
 /* Section heading: left list and right column share it. */
 :is([data-inbox], [data-phone-details]) :is([data-inbox-task-list] [data-section] h2, [data-widget-caption-name]) {
   font-size: var(--inbox-fs-ui);
@@ -573,13 +586,16 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   color: var(--inbox-ink);
 }
 
-/* Role: tab. A quiet pill in the header row; the open one stands on the row's tinted ground, one mark for the row
-   (TabMarker, tabs.tsx) that slides to it. Press: as a row's, on a tab that is not open. */
+/* Role: tab. Quiet words in the header row; the open one stands on the row's tinted ground, one mark for the row
+   (TabMarker, tabs.tsx) that slides to it. The mark takes its width by scaling, which bends a round end while it
+   travels between tabs of unlike widths, so a tab has a control's corners, not a row's.
+   Press: as a row's, on a tab that is not open; it ends the moment the tab is chosen, where the mark is its ground
+   (fading out on top of a mark placed at once, it darkened the tint for a frame). */
 :is([data-inbox], [data-phone]) [data-inbox-tab] {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   border: 0;
-  border-radius: var(--inbox-r-row);
+  border-radius: var(--inbox-r-sm);
   background: transparent;
   color: var(--inbox-ink-2);
   font-size: var(--inbox-fs-ui);
@@ -593,13 +609,14 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   }
 }
 :is([data-inbox], [data-phone]) [data-tab-marker]:has(~ [data-inbox-tab]) {
-  border-radius: var(--inbox-r-row);
+  border-radius: var(--inbox-r-sm);
   background: var(--inbox-tint);
 }
 :is([data-inbox], [data-phone]) [data-inbox-tab][data-active] {
   --soft: var(--inbox-ink-2);
   color: var(--inbox-ink);
   font-weight: var(--inbox-fw-medium);
+  transition-property: color;
 }
 :is([data-inbox], [data-phone]) [data-inbox-tab][data-active] [data-inbox-tab-close] {
   color: var(--inbox-ink-2);
@@ -657,7 +674,9 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)):not(:disabled):active {
+/* A switch that is on shows its press: turning it off is an act. The open view is a place, and shows none, as a
+   selected row. */
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:where([data-inbox-history-host] *)):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
 [data-inbox] [data-inbox-tabbar] [data-inbox-tab-close]:not(:where([data-inbox-history-host] *)) {

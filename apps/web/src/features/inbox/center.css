@@ -183,9 +183,6 @@
     color: var(--inbox-ink);
     font-weight: var(--inbox-fw-medium);
   }
-  &[aria-current="true"]:active {
-    background: var(--inbox-tint-strong);
-  }
 }
 :is([data-inbox], [data-phone]) [data-widget-page] [data-run-stats] [data-tab-marker] {
   display: none;

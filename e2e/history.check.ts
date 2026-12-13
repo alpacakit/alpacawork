@@ -78,11 +78,11 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await open(page, runtime, '?task=T111&agent=1');
     const feed = page.locator('[data-reader-mode] [data-report-feed]');
     await expect(feed).toBeVisible();
-    // Ink, lines, fills, corners and type as the app defines them, whatever the screen sets for its own parts.
+    // Ink, lines, fills, a code block's ground, corners and type as the app defines them, whatever the screen sets for its own parts.
     const look = await feed.evaluate((element) => {
       const read = (from: Element) => {
         const style = getComputedStyle(from);
-        return ['--ink', '--muted', '--line', '--work-frame', '--you-ground', '--radius-md', '--text-base'].map(name => style.getPropertyValue(name));
+        return ['--ink', '--muted', '--line', '--work-frame', '--you-ground', '--bg', '--radius-md', '--text-base'].map(name => style.getPropertyValue(name));
       };
       return { history: read(element), app: read(document.body), beside: read(document.querySelector('[data-reader-header]')!) };
     });

@@ -299,10 +299,6 @@
   background: var(--inbox-press);
 }
 
-[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:active) {
-  background: var(--inbox-tint-strong);
-}
-
 [data-phone-details] [data-widget-empty] {
   padding: var(--inbox-sp-4) 0;
 }
