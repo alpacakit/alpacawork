@@ -10,7 +10,8 @@ import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpaca
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { restoreId } from '@alpacawork/backend/test-dist/release/journal.js';
+import { restoreId, workspaceJournal } from '@alpacawork/backend/test-dist/release/journal.js';
+import { readManagedSwitch } from '@alpacawork/backend/test-dist/release/update-record.js';
 import { linkTarget, point } from '@alpacawork/backend/test-dist/release/layout.js';
 import { applyDeployArtifact } from '@alpacawork/backend/test-dist/installation/deploy.js';
 import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
@@ -192,6 +193,89 @@ test('migrate plan inspects 0.1.15 schema, legacy artifact/pr usage, prior-doc c
     runMigrateCopy({ workspace: olderWs, env }),
     (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
   );
+
+  // Release records (journal, update state, setup, target placement) block migration.
+  const releases = join(root, 'releases');
+  mkdirSync(releases, { recursive: true });
+  const recordFile = installationPath(env);
+  mkdirSync(dirname(recordFile), { recursive: true, mode: 0o700 });
+  writeFileSync(recordFile, JSON.stringify({
+    version: installationVersion,
+    home: env.HOME!,
+    owner: platform.user.owner(),
+    nodeExecutable: process.execPath,
+    releases,
+    workspace,
+    workspaceIdentity: readRawWorkspaceIdentity(workspace),
+    service: null,
+  }) + '\n', { mode: 0o600 });
+  const releaseJournalFile = join(releases, 'switch.json');
+  const releaseJournal = (overrides: Record<string, unknown> = {}) => JSON.stringify({
+    version: 4,
+    opId: 'legacy-release-switch',
+    workspace,
+    old: null,
+    target: join(releases, '0.1.15-cur'),
+    previous: null,
+    skillsWriteStarted: true,
+    phase: 'committed',
+    schema: 16,
+    control: { version: 16, history: [] },
+    ...overrides,
+  }) + '\n';
+  writeFileSync(releaseJournalFile, releaseJournal({ phase: 'old_stopped' }));
+  const blockedPlan = runMigratePlan({ workspace, env });
+  assert.ok(blockedPlan.blockers.some(blocker => blocker.includes(releaseJournalFile)));
+  assert.ok(blockedPlan.blockers.some(blocker => blocker.includes('outside the releases directory')));
+
+  writeFileSync(releaseJournalFile, releaseJournal({ workspace: '/synthetic/other' }));
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('not a finished journal for this workspace')));
+
+  writeFileSync(releaseJournalFile, releaseJournal({ version: 5 }));
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('has version 5')));
+
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), JSON.stringify({ releases }) + '\n');
+  rmSync(releaseJournalFile);
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('no release switch journal')));
+
+  writeFileSync(releaseJournalFile, releaseJournal());
+
+  writeFileSync(join(releases, 'setup-skills.json'), JSON.stringify({
+    version: 2, workspace, root: '/tmp',
+    request: { version: 2, operationId: randomUUID(), release: '/tmp/release', intent: { place: ['alpacawork'], remove: [] } },
+  }));
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('saved setup record')));
+  rmSync(join(releases, 'setup-skills.json'), { force: true });
+
+  mkdirSync(join(releases, '.updates'), { recursive: true });
+  writeFileSync(join(releases, '.updates', 'state.json'), JSON.stringify({ version: 3, offer: null, operation: null, lastResult: {} }));
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('rejected by the update reader')));
+  rmSync(join(releases, '.updates'), { recursive: true, force: true });
+
+  const detachedFile = join(releases, 'switch-0.1.x.json');
+  writeFileSync(detachedFile, 'stray\n');
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('Unexpected detached release switch journal')));
+  rmSync(detachedFile, { force: true });
+
+  const otherReleases = join(root, 'other-releases');
+  mkdirSync(otherReleases, { recursive: true });
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), JSON.stringify({ releases: otherReleases }) + '\n');
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('not the installation releases directory')));
+
+  const insideReleases = join(workspace, 'releases-inside');
+  mkdirSync(insideReleases, { recursive: true });
+  writeFileSync(recordFile, JSON.stringify({
+    version: installationVersion,
+    home: env.HOME!,
+    owner: platform.user.owner(),
+    nodeExecutable: process.execPath,
+    releases: insideReleases,
+    workspace,
+    workspaceIdentity: readRawWorkspaceIdentity(workspace),
+    service: null,
+  }) + '\n', { mode: 0o600 });
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), JSON.stringify({ releases: insideReleases }) + '\n');
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('inside the workspace')));
 });
 
 test('migrate switch, open, and back are refused inside an alpacawork Run (ALPACAWORK_RUN or ALPACAWORK_RUN_TOKEN)', async t => {
@@ -590,12 +674,32 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   mkdirSync(rel020, { recursive: true });
   point(releases, 'current', rel0115);
   point(releases, 'previous', rel0114);
+
+  // A finished 0.1.x release switch journal and its locator must not be visible to the 0.2.0 server.
+  const legacyReleaseJournal = JSON.stringify({
+    version: 4,
+    opId: 'legacy-release-switch',
+    workspace,
+    old: null,
+    target: rel0115,
+    previous: null,
+    skillsWriteStarted: true,
+    phase: 'committed',
+    schema: 16,
+    control: { version: 16, history: [] },
+  }, null, 2) + '\n';
+  const legacyReleaseLocator = JSON.stringify({ releases: resolve(releases) }, null, 2) + '\n';
+  writeFileSync(join(releases, 'switch.json'), legacyReleaseJournal);
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), legacyReleaseLocator);
+
+  // Copy from a repository checkout has no managed target yet; the record is written before switch.
+  const copied = await runMigrateCopy({ workspace, env });
   const recordFile = installationPath(env);
   mkdirSync(dirname(recordFile), { recursive: true, mode: 0o700 });
-  writeFileSync(recordFile, JSON.stringify({
-    version: installationVersion,
+  const legacyInstallation = JSON.stringify({
+    version: 4,
+    uid: Number(platform.user.owner()),
     home: env.HOME!,
-    owner: platform.user.owner(),
     nodeExecutable: process.execPath,
     releases,
     workspace,
@@ -606,9 +710,9 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
       publicHost: null,
       environmentPath: '/usr/bin:/bin',
     },
-  }) + '\n', { mode: 0o600 });
+  }, null, 2) + '\n';
+  writeFileSync(recordFile, legacyInstallation, { mode: 0o600 });
 
-  const copied = await runMigrateCopy({ workspace, env });
   // Point copy-manifest's targetRelease at the sibling managed release (as packaged 0.2.0 does) to test pointer swap & restore.
   const manifestRaw = JSON.parse(readFileSync(copied.manifestPath, 'utf8')) as Record<string, unknown>;
   manifestRaw.targetRelease = rel020;
@@ -616,8 +720,45 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
 
   const switched = await switchWithConfirm({ workspace, env, runtime: offlineRuntime() });
   assert.equal(switched.switched, true);
-  assert.equal(linkTarget(releases, 'current'), resolve(rel020));
+  const switchedCurrent = linkTarget(releases, 'current');
+  assert.equal(switchedCurrent, resolve(rel020));
   assert.equal(linkTarget(releases, 'previous'), resolve(rel0115));
+  assert.equal(readManagedSwitch(releases, workspace, switchedCurrent!).journal.phase, 'committed');
+  const handedOver = workspaceJournal(workspace);
+  assert.equal(handedOver?.phase, 'committed');
+  assert.equal(handedOver?.target, resolve(rel020));
+  assert.equal(handedOver?.old, resolve(rel0115));
+  assert.equal(handedOver?.previous, resolve(rel0115));
+  assert.equal(handedOver?.skillsWriteStarted, true);
+  assert.equal(existsSync(join(releases, 'switch-0.1.x.json')), true);
+
+  // Interrupt after the swap with only the locator and detached journal present; resume must finish the handover.
+  const interrupted = readMigrationJournal(migrationJournalPath(workspace));
+  assert.ok(interrupted);
+  rmSync(join(releases, 'switch.json'));
+  writeMigrationJournal(migrationJournalPath(workspace), {
+    ...interrupted,
+    phase: 'delta_copied',
+    releaseJournalHandedOver: false,
+  });
+  const resumedSwitch = await runMigrateSwitch({ workspace, env, resume: true, runtime: offlineRuntime() });
+  assert.equal(resumedSwitch.switched, true);
+  const resumedCurrent = linkTarget(releases, 'current');
+  assert.equal(resumedCurrent, resolve(rel020));
+  assert.equal(readManagedSwitch(releases, workspace, resumedCurrent!).journal.phase, 'committed');
+  assert.equal(workspaceJournal(workspace)?.phase, 'committed');
+
+  // A missing detached journal is foreign: back must refuse before moving current.
+  const detachedBytes = readFileSync(join(releases, 'switch-0.1.x.json'));
+  const currentBeforeMissing = linkTarget(releases, 'current');
+  assert.equal(currentBeforeMissing, resolve(rel020));
+  rmSync(join(releases, 'switch-0.1.x.json'));
+  await assert.rejects(
+    runMigrateBack({ workspace, env, runtime: offlineRuntime() }),
+    (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
+  );
+  assert.equal(linkTarget(releases, 'current'), currentBeforeMissing);
+  writeFileSync(join(releases, 'switch-0.1.x.json'), detachedBytes);
 
   const reverted = await runMigrateBack({ workspace, env, runtime: offlineRuntime() });
   assert.equal(reverted.reverted, true);
@@ -625,6 +766,10 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   assert.equal(existsSync(oldWorkspacePath(workspace)), false);
   assert.equal(linkTarget(releases, 'current'), resolve(rel0115));
   assert.equal(linkTarget(releases, 'previous'), resolve(rel0114));
+  assert.equal(readFileSync(join(workspace, '.alpacawork', 'release-location.json'), 'utf8'), legacyReleaseLocator);
+  assert.equal(readFileSync(join(releases, 'switch.json'), 'utf8'), legacyReleaseJournal);
+  assert.equal(readFileSync(recordFile, 'utf8'), legacyInstallation);
+  assert.equal(existsSync(join(releases, 'switch-0.1.x.json')), false);
 
   // Verify restored 0.1.15 SQLite schema and original rows directly.
   const restoredDb = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'), { readOnly: true });
@@ -896,7 +1041,8 @@ test('plan/switch/back/open handle installation record, service definition, work
   const env = createTempEnv(root);
   const workspace = await createSyntheticWorkspace(root);
   const releases = join(env.HOME!, '.local/share/alpacawork/releases');
-  mkdirSync(releases, { recursive: true });
+  const rel020 = join(releases, '0.2.0-next');
+  mkdirSync(rel020, { recursive: true });
   const wsIdentity = readRawWorkspaceIdentity(workspace);
 
   // Seed an existing 0.1.x installation record with a distinct prior nodeExecutable and service settings.
@@ -959,7 +1105,16 @@ test('plan/switch/back/open handle installation record, service definition, work
     verify: v020DataTransform.verify,
   };
 
-  await runMigrateCopy({ workspace, env, transform: stagedTransform });
+  // Copy runs from this repository checkout, so hide the managed record for acquisition, then
+  // point the manifest at a managed release (as packaged 0.2.0 does) before verify and switch.
+  const priorRecordBytes = readFileSync(recordFile);
+  rmSync(recordFile);
+  const copied = await runMigrateCopy({ workspace, env, transform: stagedTransform });
+  writeFileSync(recordFile, priorRecordBytes, { mode: 0o600 });
+  const manifestRaw = JSON.parse(readFileSync(copied.manifestPath, 'utf8')) as Record<string, unknown>;
+  manifestRaw.targetRelease = rel020;
+  writeFileSync(copied.manifestPath, JSON.stringify(manifestRaw, null, 2) + '\n');
+
   const verify = await runMigrateVerify({ workspace, env, transform: stagedTransform });
   assert.equal(verify.ok, true, verify.failures.join('; '));
   assert.ok(verify.checks.some(c => c.name === 'workspace_identity' && c.ok));

@@ -3,11 +3,13 @@
  * and the moved-vs-recreated workspace entry classification.
  */
 import { createHash } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
+import { loadJournal, type SwitchJournal } from '../release/journal.js';
+import { linkTarget } from '../release/layout.js';
 import type { ControlDbVersionInfo, MigrationJournal, MigrationVerifyMarker } from './types.js';
 
 /** Single helper for checking whether a table exists in a SQLite database. */
@@ -54,6 +56,10 @@ export const verifyMarkerPath = (workspace: string) => join(resolve(workspace), 
 export const copyManifestPath = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', 'copy-manifest.json');
 export const migrationReportPath = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', 'migration-report.md');
 export const priorValuesStagingDir = (nextWorkspace: string) => join(resolve(nextWorkspace), '.alpacawork', 'migration', '0.1-deliverables');
+/** The 0.1.x release switch journal read by 0.2.0 startup through `release-location.json`. */
+export const releaseSwitchJournalPath = (releasesDir: string) => join(resolve(releasesDir), 'switch.json');
+/** Where `migrate switch` keeps the detached 0.1.x release switch journal until rollback or remove-old. */
+export const detachedReleaseSwitchJournalPath = (releasesDir: string) => join(resolve(releasesDir), 'switch-0.1.x.json');
 
 /**
  * Single rule for separating moved-by-rename entries from recreated entries:
@@ -74,6 +80,13 @@ export const KNOWN_MOVED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   '.claude',
 ]);
 
+/**
+ * Data entries recreated in the 0.2.0 workspace rather than moved with the 0.1.x directory.
+ * `release-location.json` belongs to the 0.1.x release journal: if moved, the 0.2.0 server would
+ * read the 0.1.x `switch.json` at startup and refuse to serve. Leaving it behind lets `migrate back`
+ * restore it with the directory swap and `migrate remove-old` delete it; the 0.2.0 release Owner
+ * (`saveJournal`) writes a fresh locator at the next deploy.
+ */
 export const RECREATED_DATA_ENTRIES: ReadonlySet<string> = new Set([
   'alpacawork.sqlite',
   'alpacawork.sqlite-wal',
@@ -86,6 +99,7 @@ export const RECREATED_DATA_ENTRIES: ReadonlySet<string> = new Set([
   'writer.lock',
   'serve.pid',
   'connection.json',
+  'release-location.json',
   'runtime',
   'migration',
   'migration-verify.json',
@@ -202,6 +216,115 @@ export function sha256FileStream(filePath: string): { digest: string; bytes: num
     closeSync(fd);
   }
   return { digest: hash.digest('hex'), bytes };
+}
+
+/** SHA-256 of the 0.1.x release switch journal at preflight, or null when there is none. */
+export function releaseJournalDigest(releasesDir: string | null): string | null {
+  if (!releasesDir) return null;
+  const path = releaseSwitchJournalPath(releasesDir);
+  return existsSync(path) ? sha256FileStream(path).digest : null;
+}
+
+/** Any entry at a path, including a dangling symlink, counts as present. */
+export function entryExists(path: string): boolean {
+  try { lstatSync(path); return true; } catch { return false; }
+}
+
+/** Single identity check for the 0.1.x release journal this migration recorded at preflight. */
+export function isLegacyReleaseJournal(path: string, digest: string | null | undefined): boolean {
+  if (!digest) return false;
+  let stat;
+  try { stat = lstatSync(path); } catch { return false; }
+  if (!stat.isFile() || stat.isSymbolicLink()) return false;
+  try { return sha256FileStream(path).digest === digest; } catch { return false; }
+}
+
+export type ReleaseJournalState =
+  | { kind: 'untouched' }
+  | { kind: 'legacy-detached'; path: string }
+  | { kind: 'partly-handed-over'; path: string }
+  | { kind: 'handed-over'; path: string }
+  | { kind: 'foreign'; path: string; reason: string };
+
+function sameRealPath(a: string, b: string): boolean {
+  try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); }
+}
+
+type LocatorState = 'absent' | 'matches' | 'foreign';
+
+function locatorState(workspace: string, releasesDir: string): LocatorState {
+  const path = join(resolve(workspace), '.alpacawork', 'release-location.json');
+  if (!entryExists(path)) return 'absent';
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { releases?: unknown };
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.releases !== 'string') return 'foreign';
+    return sameRealPath(parsed.releases, releasesDir) ? 'matches' : 'foreign';
+  } catch { return 'foreign'; }
+}
+
+function currentSelects(releasesDir: string, targetRelease: string | null): boolean {
+  if (!targetRelease) return false;
+  try { const current = linkTarget(releasesDir, 'current'); return current !== null && sameRealPath(current, targetRelease); } catch { return false; }
+}
+
+function readHandoverJournal(releasesDir: string, workspace: string): SwitchJournal | null {
+  try { return loadJournal({ releases: releasesDir, workspace: resolve(workspace) }); } catch { return null; }
+}
+
+/**
+ * Single Owner of the release files a migration may change: the workspace locator,
+ * `<releases>/switch.json`, and `<releases>/switch-0.1.x.json`.
+ * The migration journal and its recorded digest say which of the fixed states they are in.
+ */
+export function releaseJournalState(input: {
+  releasesDir: string;
+  workspace: string;
+  migrationId: string | null;
+  targetRelease: string | null;
+  legacyReleaseJournalSha256: string | null | undefined;
+}): ReleaseJournalState {
+  const releasesDir = resolve(input.releasesDir);
+  const switchPath = releaseSwitchJournalPath(releasesDir);
+  const detachedPath = detachedReleaseSwitchJournalPath(releasesDir);
+  const locatorPath = join(resolve(input.workspace), '.alpacawork', 'release-location.json');
+  const digest = input.legacyReleaseJournalSha256 ?? null;
+  const switchExists = entryExists(switchPath);
+  const detachedExists = entryExists(detachedPath);
+  const detachedMatches = detachedExists && isLegacyReleaseJournal(detachedPath, digest);
+  if (detachedExists && !detachedMatches) {
+    return { kind: 'foreign', path: detachedPath, reason: 'the detached release switch journal does not match the digest recorded at preflight' };
+  }
+
+  const locator = locatorState(input.workspace, releasesDir);
+  if (locator === 'foreign') {
+    return { kind: 'foreign', path: locatorPath, reason: 'the workspace locator names another releases directory or is invalid' };
+  }
+  if (switchExists) {
+    const journal = readHandoverJournal(releasesDir, input.workspace);
+    if (journal && journal.phase === 'committed' && journal.opId === input.migrationId
+        && sameRealPath(journal.workspace, input.workspace)
+        && input.targetRelease !== null && sameRealPath(journal.target, input.targetRelease)
+        && currentSelects(releasesDir, input.targetRelease) && locator === 'matches'
+        && (digest === null || detachedMatches)) {
+      return { kind: 'handed-over', path: switchPath };
+    }
+  }
+
+  if (detachedMatches) {
+    if (!switchExists) {
+      return locator === 'matches'
+        ? { kind: 'partly-handed-over', path: detachedPath }
+        : { kind: 'legacy-detached', path: detachedPath };
+    }
+    return { kind: 'foreign', path: switchPath, reason: `both ${switchPath} and ${detachedPath} exist` };
+  }
+
+  if (digest === null) {
+    if (!switchExists) return { kind: 'untouched' };
+    return { kind: 'foreign', path: switchPath, reason: 'a release switch journal exists but the migration recorded none at preflight' };
+  }
+  if (isLegacyReleaseJournal(switchPath, digest)) return { kind: 'untouched' };
+  return { kind: 'foreign', path: switchPath, reason: 'the release switch journal does not match the digest recorded at preflight' };
 }
 
 /** Copy a file in fixed-size chunks while computing its SHA-256 digest and byte length in a single read pass. */
@@ -451,8 +574,25 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
   const marker = readVerifyMarker(full);
   const journalPath = marker?.journalPath ?? migrationJournalPath(full);
   const journal = readMigrationJournal(journalPath);
-  if (!marker && journal?.phase !== 'verifying') {
-    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode');
+  if (journal?.phase !== 'verifying') {
+    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode', { phase: journal?.phase ?? null });
+  }
+  if (journal.releasesDir) {
+    const state = releaseJournalState({
+      releasesDir: journal.releasesDir,
+      workspace: full,
+      migrationId: journal.migrationId,
+      targetRelease: journal.targetRelease,
+      legacyReleaseJournalSha256: journal.legacyReleaseJournalSha256,
+    });
+    if (state.kind !== 'handed-over') {
+      const detail = state.kind === 'foreign' ? `${state.path}: ${state.reason}` : state.kind;
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot open workspace: the release journal is not handed over (${detail}). Run \`alpacawork migrate back\` or restore the release journal.`,
+        { state },
+      );
+    }
   }
 
   const stagingDir = priorValuesStagingDir(full);

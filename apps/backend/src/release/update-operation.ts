@@ -12,6 +12,7 @@ import { launchUpdateController } from './update-controller.js';
 import { loadJournal, recovering, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
 import { holdReleases, readFormat, validateRelease } from './layout.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
+import { isMigrationVerifying } from '../migration/state.js';
 import { thisRelease } from './location.js';
 import { newerNpmVersion } from './npm-registry.js';
 import { CandidateRejection, reject, stable, type HumanConfirmedNpmCandidate, type NpmCandidate } from './npm-records.js';
@@ -119,6 +120,12 @@ export async function reviewUpdate(workspace: string, candidateId?: string) {
   } catch (error) { console.error('Update review unavailable', error); return {kind:'unavailable' as const}; }
 }
 function admitUpdateLocked(...input: Parameters<typeof admitUpdate>) {
+  const request = input[3];
+  const workspace = 'workspace' in request ? request.workspace : input[2]?.workspace ?? input[1].operation?.workspace;
+  if (workspace && isMigrationVerifying(workspace)) {
+    refused('migration_verifying', { workspace }, undefined,
+      'Updates are unavailable while the workspace is in migration verification mode. Run `alpacawork migrate open` to start using it or `alpacawork migrate back` to restore 0.1.x.');
+  }
   try { return admitUpdate(...input); }
   catch (error) {
     if (error instanceof UpdateAdmissionRefusal) refuseAdmission(input[0], error);

@@ -1,21 +1,30 @@
 /** Read-only preflight planner for v0.1.15 -> v0.2.0 migration (`alpacawork migrate plan`). */
-import { existsSync, readdirSync, statfsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fieldCatalog, fieldDefSchema, RUN_ENDED_STATES, type FieldDef } from '@alpacawork/contract';
+import { platform } from '@alpacawork/core';
 import {
   classifyWorkspaceEntries,
+  detachedReleaseSwitchJournalPath,
   directorySizeBytes,
+  entryExists,
   hasTable,
   inspectControlDatabaseVersion,
+  isLegacyReleaseJournal,
   nextWorkspacePath,
   oldWorkspacePath,
   readMigrationJournal,
   isMigrationVerifying,
+  releaseSwitchJournalPath,
   scanPriorDocCollisions,
   type EntryClassification,
 } from './state.js';
 import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
+import { TERMINAL_PHASES, type Phase } from '../release/journal.js';
+import { readUpdateRecord } from '../release/update-record.js';
+import { linkTarget } from '../release/layout.js';
+import { readSetupSkills } from '../installation/setup-skills.js';
 import { estimateMigratedBlobBytes, scanDanglingRunReferences, schemaFieldIds, walkNestedLegacyKeys } from './transform-v020.js';
 import type { ControlDbVersionInfo, DanglingRunReference, InstallationTransition, MigrationPhase } from './types.js';
 
@@ -51,6 +60,8 @@ export type MigratePlan = {
   installation: InstallationTransition;
   journalPhase: MigrationPhase | null;
   verifying: boolean;
+  /** Release records that would make 0.2.0 reject the workspace or the next deploy; copy and switch refuse on them. */
+  releaseRecordsBlockers: string[];
   sizes: {
     dbBytes: number;
     blobBytes: number;
@@ -283,12 +294,115 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
   return findings;
 }
 
+function sameRealPath(a: string, b: string): boolean {
+  try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); }
+}
+
+/**
+ * Single check for the release records that 0.2.0 reads at startup or at the next deploy.
+ * Reads raw JSON because the 0.2.0 parser rejects the 0.1.x `control.version` marker.
+ * `legacyDigest` is this migration's recorded 0.1.x journal digest (undefined before a switch starts).
+ */
+export function detectReleaseRecordsBlockers(
+  releasesDir: string | null,
+  workspace: string,
+  targetRelease: string | null,
+  legacyDigest: string | null | undefined,
+): string[] {
+  if (!releasesDir) return [];
+  const blockers: string[] = [];
+  const journalPath = releaseSwitchJournalPath(releasesDir);
+  const locatorPath = join(workspace, '.alpacawork', 'release-location.json');
+  const locatorExists = existsSync(locatorPath);
+  if (locatorExists) {
+    try {
+      const locator = JSON.parse(readFileSync(locatorPath, 'utf8')) as { releases?: unknown } | null;
+      if (!locator || typeof locator !== 'object' || typeof locator.releases !== 'string') {
+        blockers.push(`Workspace release location ${locatorPath} is invalid; finish or remove that release switch before migrating.`);
+      } else if (realpathSync(locator.releases) !== realpathSync(releasesDir)) {
+        blockers.push(`Workspace release location ${locatorPath} names ${locator.releases}, not the installation releases directory ${releasesDir}; finish or remove that release switch before migrating.`);
+      }
+    } catch {
+      blockers.push(`Workspace release location ${locatorPath} does not resolve to the installation releases directory ${releasesDir}; finish or remove that release switch before migrating.`);
+    }
+  }
+  if (!existsSync(journalPath)) {
+    if (locatorExists) {
+      blockers.push(`Workspace has a release location at ${locatorPath} but no release switch journal at ${journalPath}; finish or remove that release switch before migrating.`);
+    }
+  } else {
+    let record: { version?: unknown; phase?: unknown; workspace?: unknown; target?: unknown } = {};
+    try {
+      const parsed = JSON.parse(readFileSync(journalPath, 'utf8')) as unknown;
+      if (parsed !== null && typeof parsed === 'object') record = parsed as typeof record;
+    } catch { /* An unreadable journal fails closed below. */ }
+    if (record.version !== 4) {
+      blockers.push(`Existing release switch journal ${journalPath} has version ${String(record.version)} (expected 4); finish or remove that release switch before migrating.`);
+    } else {
+      const phase = record.phase;
+      const journalWorkspace = record.workspace;
+      const terminal = typeof phase === 'string' && TERMINAL_PHASES.includes(phase as Phase);
+      const sameWorkspace = typeof journalWorkspace === 'string' && resolve(journalWorkspace) === workspace;
+      if (!terminal || !sameWorkspace) {
+        const detail = `phase ${typeof phase === 'string' ? `"${phase}"` : '(unreadable)'}, workspace ${typeof journalWorkspace === 'string' ? journalWorkspace : '(unreadable)'}`;
+        blockers.push(`Existing release switch journal ${journalPath} is not a finished journal for this workspace (${detail}); finish or remove that release switch before migrating.`);
+      } else if (phase === 'committed') {
+        let current: string | null = null;
+        try { current = linkTarget(releasesDir, 'current'); } catch { current = null; }
+        const target = record.target;
+        if (!current || typeof target !== 'string' || !sameRealPath(current, target)) {
+          blockers.push(`Existing release switch journal ${journalPath} is committed but does not select the current release (${typeof target === 'string' ? target : '(unreadable target)'} vs ${current ?? '(none)'}); finish or remove that release switch before migrating.`);
+        }
+      }
+    }
+  }
+
+  const detachedPath = detachedReleaseSwitchJournalPath(releasesDir);
+  if (entryExists(detachedPath) && !isLegacyReleaseJournal(detachedPath, legacyDigest)) {
+    blockers.push(`Unexpected detached release switch journal ${detachedPath}; finish or remove that release switch before migrating.`);
+  }
+
+  try {
+    if (platform.paths.contains(realpathSync(workspace), realpathSync(releasesDir))) {
+      blockers.push(`The releases directory ${releasesDir} is inside the workspace ${workspace}; move it outside the workspace before migrating.`);
+    }
+  } catch {
+    blockers.push(`Cannot resolve the workspace ${workspace} and releases directory ${releasesDir} by real path; inspect them before migrating.`);
+  }
+
+  try {
+    const state = readUpdateRecord(releasesDir);
+    if (state.offer || state.operation) {
+      blockers.push(`Leftover update state in ${releasesDir} has a pending offer or operation; finish or clear it before migrating.`);
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    blockers.push(`Leftover update state in ${releasesDir} is rejected by the update reader (${detail}); finish or clear it before migrating.`);
+  }
+
+  let pendingSetup = false;
+  try { pendingSetup = readSetupSkills(releasesDir) !== null; } catch { pendingSetup = true; }
+  if (pendingSetup) blockers.push(`A saved setup record in ${releasesDir} must be completed before migrating.`);
+
+  let targetParent: string | null = targetRelease ? dirname(resolve(targetRelease)) : null;
+  if (targetRelease) {
+    try { targetParent = dirname(realpathSync(targetRelease)); } catch { /* use the resolved parent */ }
+  }
+  if (!targetParent || !sameRealPath(targetParent, releasesDir)) {
+    blockers.push(`The planned target release ${targetRelease ?? '(none)'} is outside the releases directory ${releasesDir}. Run the migration from the packaged release (for example \`alpacawork release build\`, then \`node <release>/bin/backend.mjs migrate ...\`).`);
+  }
+
+  return blockers;
+}
+
 export function runMigratePlan(options: {
   workspace?: string;
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   /** Walk the entire workspace to sum `workspaceBytes` (true for `migrate plan`; false for internal preflight calls). */
   includeWorkspaceSize?: boolean;
+  /** Planned target release; switch passes the staged copy manifest's target. */
+  targetRelease?: string | null;
 } = {}): MigratePlan {
   const target = resolveMigrationTarget(options);
   const workspace = resolve(target.workspace);
@@ -314,7 +428,14 @@ export function runMigratePlan(options: {
 
   const journal = readMigrationJournal(workspace);
   const verifying = existsSync(workspace) ? isMigrationVerifying(workspace) : false;
-  const installation = planInstallationTransition(target);
+  const installation = planInstallationTransition(target, options.targetRelease);
+  const releaseRecordsBlockers = detectReleaseRecordsBlockers(
+    target.releasesDir,
+    workspace,
+    installation.afterRelease,
+    journal?.legacyReleaseJournalSha256,
+  );
+  blockers.push(...releaseRecordsBlockers);
 
   const dbFile = join(workspace, '.alpacawork', 'alpacawork.sqlite');
   let dbBytes = 0;
@@ -431,6 +552,7 @@ export function runMigratePlan(options: {
     installation,
     journalPhase: journal?.phase ?? null,
     verifying,
+    releaseRecordsBlockers,
     sizes: {
       dbBytes,
       blobBytes,

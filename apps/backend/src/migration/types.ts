@@ -75,8 +75,15 @@ export type MigrationJournal = {
   /** Target of the `previous` release pointer before `switch` overwrote it (restored on rollback). */
   previousBeforeSwitch?: string | null;
   releasesDir: string | null;
+  /** SHA-256 of the 0.1.x release switch journal recorded at switch preflight; null when none existed. */
+  legacyReleaseJournalSha256?: string | null;
+  /** Set once the committed 0.2.0 journal has been written for the target, so `--resume` does not repeat it. */
+  releaseJournalHandedOver?: boolean;
+  /** Set before the first directory rename once the pre-change release checks passed; resume then never repeats them. */
+  releaseChecksPassed?: boolean;
   installationRecordPath?: string;
-  previousInstallation?: Installation | null;
+  /** Exact bytes of the 0.1.x installation record, base64-encoded so `migrate back` can restore them verbatim. */
+  previousInstallationBytesBase64?: string | null;
   targetInstallation?: Installation | null;
   previousServiceDefinition?: ServiceDefinition | null;
   targetServiceDefinition?: ServiceDefinition | null;

@@ -120,7 +120,7 @@ export function planInstallationTransition(
 
   const before = resolved.installation;
   const beforeRelease = resolved.currentRelease;
-  const afterRelease = targetReleaseOverride ?? plannedTargetRelease(resolved.releasesDir);
+  const afterRelease = targetReleaseOverride === undefined ? plannedTargetRelease(resolved.releasesDir) : targetReleaseOverride;
 
   if (!before) {
     return {
