@@ -39,6 +39,7 @@ import { useRightPeek } from "./right-peek";
 import {
   openInboxCheck,
   openInboxFile,
+  openInboxFiles,
   openInboxPage,
   tabFromView,
   type InboxPage,
@@ -219,6 +220,19 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   return list;
 }
 
+/**
+ * Whether the Files entry stands where the artifacts card would be: the task has files to open, but its card has no
+ * deliverable to list them under. The phone's details and the desktop's right column read the same rule.
+ */
+export function showsFilesEntry(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
+  return !widgets.some((card) => card.key === "artifacts") && !!detail?.files.length;
+}
+
+/** Whether the column has anything to draw: a card, or the Files entry standing in for a missing one. */
+export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
+  return widgets.length > 0 || showsFilesEntry(widgets, detail);
+}
+
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
@@ -359,7 +373,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
           <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="rows" /></div>
           <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="rows" /></div>
         </>
-      ) : shown.widgets.length === 0 ? (
+      ) : !hasRightContent(shown.widgets, shown.detail) ? (
         <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
       ) : (
         <TurnWordsScope>
@@ -753,6 +767,22 @@ export function Widgets({
           </section>
         );
       })}
+      {/* A task whose only files are work files gets a way to them, in place of the artifacts card. */}
+      {showsFilesEntry(widgets, detail) && (
+        <button
+          type="button"
+          data-reader-entry="files"
+          {...(phone
+            ? { "data-phone-link": true }
+            : { "data-inbox-widget": "files", "data-active": activeTab?.kind === "files" || undefined })}
+          onClick={() => openInboxFiles(task.id)}
+          className="flex w-full cursor-pointer items-center text-left"
+        >
+          <Icon name="folder" data-widget-caption-icon />
+          <span data-widget-caption-name className="min-w-0 flex-1 truncate">{t("reader:entries.files")}</span>
+          <Icon name="right" data-widget-caption-icon />
+        </button>
+      )}
     </>
   );
 }

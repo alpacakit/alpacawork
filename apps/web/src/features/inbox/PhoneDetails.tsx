@@ -10,8 +10,8 @@ import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
-import { countOpenTabs, ItemTab, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
-import { stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
+import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, showsInlineItemBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
+import { hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
@@ -28,7 +28,7 @@ export function usePhoneReaderInline(): ReaderInline {
     if (detailsFor && (!open || selected !== detailsFor || activeTab || pane !== "task")) setDetailsFor(null);
   }, [detailsFor, open, selected, activeTab, pane]);
   const detailsOpen = open && !!detailsFor && detailsFor === selected && !activeTab && pane === "task";
-  const handlesUrlView = !!activeTab && activeTab.kind !== "page";
+  const handlesUrlView = showsInlineItemBody(activeTab);
   const place = detailsOpen ? "details" : handlesUrlView ? target : null;
   const onChange = useCallback((taskId: string, show: boolean) => {
     setDetailsFor(show ? taskId : null);
@@ -57,7 +57,6 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
-  const filesName = reader("entries.files");
   const data = { ...useSideTaskData(), task };
   const { widgets, checklist, loading } = useWidgets(data);
   const tabs = useTaskTabs(task.id);
@@ -75,11 +74,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
 
-  const files = widgets.find(card => card.key === "artifacts");
   const history = !open && !activeTab && pane === "task";
-  const openItemCount = countOpenTabs(tabs, activeTab) + (pane === "files" ? 1 : 0);
+  const openItemCount = countOpenTabs(tabs, activeTab);
   const hasItemTabs = openItemCount > 0;
-  const activeTabKey = open ? "details" : pane === "files" ? "files" : activeTab?.id ?? null;
+  const activeTabKey = open ? "details" : activeTab?.id ?? null;
 
   useInboxTabEscape(!history, () => onChange(false));
   useInboxTabFocus(tabbarRef, task.id, activeTabKey, openItemCount);
@@ -190,10 +188,6 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
               <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
                 <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
                 <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
-                {pane === "files" && (
-                  <ItemTab kind="files" icon="folder" name={filesName} active
-                    onClose={() => showInboxHistory()} />
-                )}
               </div>
             </div>
           </>
@@ -216,7 +210,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
         ) : null}
       </div>
     </div>
-    {activeTab && activeTab.kind !== "page" && (
+    {activeTab && showsInlineItemBody(activeTab) && (
       <div data-phone-item>
         <OpenTaskTabBody {...data} activeTab={activeTab}
           sourceByPath={Object.fromEntries(
@@ -231,17 +225,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       <div data-widget-right hidden={!open} aria-busy={loading}>
         {loading && widgets.length === 0 ? (
           <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
-        ) : widgets.length === 0 && !data.detail?.files.length ? (
+        ) : !hasRightContent(widgets, data.detail) ? (
           <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
         ) : (
-          <>
-            <Widgets {...data} widgets={widgets} checklist={checklist} arrived={() => false} phone />
-            {!files && !!data.detail?.files.length && (
-              <button type="button" data-phone-link data-reader-entry="files" onClick={() => useViewStore.getState().setReaderPane("files")}>
-                <Icon name="folder" /><span>{filesName}</span><Icon name="right" />
-              </button>
-            )}
-          </>
+          <Widgets {...data} widgets={widgets} checklist={checklist} arrived={() => false} phone />
         )}
       </div>
     </TurnWordsScope>}
