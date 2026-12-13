@@ -74,6 +74,23 @@ export function saveJournal(place: { releases: string; workspace: string }, jour
   atomicJson(join(place.releases, 'switch.json'), journal);
   if(readFileSync(join(place.releases,'switch.json'),'utf8')!==JSON.stringify(journal))throw new Error('Switch journal readback differs');
 }
+/** The finished 0.2.0 journal handed over by the 0.1.x -> 0.2.0 migration. */
+export function migrationCommittedJournal(input: {
+  opId: string; workspace: string; old: string | null; target: string; previous: string | null;
+}): SwitchJournal {
+  return {
+    version: JOURNAL_VERSION,
+    opId: input.opId,
+    workspace: input.workspace,
+    old: input.old,
+    target: input.target,
+    previous: input.previous,
+    skillsWriteStarted: true,
+    phase: 'committed',
+    schema: null,
+  };
+}
+
 function workspaceLocation(root: string): { releases: string } | null {
   const path = join(root, '.alpacawork/release-location.json');
   try { return z.object({ releases: z.string() }).strict().parse(JSON.parse(readFileSync(path, 'utf8'))); }

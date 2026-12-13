@@ -210,8 +210,11 @@ export async function runMigrateCopy(options: {
   }
 
   const plan = runMigratePlan({ workspace, cwd: options.cwd, env: options.env, includeWorkspaceSize: false });
-  if (plan.releaseJournalBlocker) {
-    throw new Problem(PROBLEM_CODE.conflict, plan.releaseJournalBlocker, { releasesDir: resolved.releasesDir });
+  if (plan.releaseRecordsBlockers.length > 0) {
+    throw new Problem(PROBLEM_CODE.conflict, plan.releaseRecordsBlockers.join('\n'), {
+      blockers: plan.releaseRecordsBlockers,
+      releasesDir: resolved.releasesDir,
+    });
   }
   if (plan.db.kind !== '0.1.15') {
     throw new Problem(PROBLEM_CODE.conflict, plan.db.message, { db: plan.db });

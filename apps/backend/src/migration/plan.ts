@@ -18,6 +18,7 @@ import {
 } from './state.js';
 import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
 import { TERMINAL_PHASES, type Phase } from '../release/journal.js';
+import { readSetupSkills } from '../installation/setup-skills.js';
 import { estimateMigratedBlobBytes, scanDanglingRunReferences, schemaFieldIds, walkNestedLegacyKeys } from './transform-v020.js';
 import type { ControlDbVersionInfo, DanglingRunReference, InstallationTransition, MigrationPhase } from './types.js';
 
@@ -53,8 +54,8 @@ export type MigratePlan = {
   installation: InstallationTransition;
   journalPhase: MigrationPhase | null;
   verifying: boolean;
-  /** Set when an unfinished or foreign 0.1.x release switch journal would make the 0.2.0 server exit at startup. */
-  releaseJournalBlocker: string | null;
+  /** Release records that would make 0.2.0 reject the workspace or the next deploy; copy and switch refuse on them. */
+  releaseRecordsBlockers: string[];
   sizes: {
     dbBytes: number;
     blobBytes: number;
@@ -288,25 +289,60 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
 }
 
 /**
- * Single preflight for the 0.1.x release switch journal that 0.2.0 would read at startup.
+ * Single preflight for the release records that 0.2.0 reads at startup or at the next deploy.
  * Reads raw JSON because the 0.2.0 parser rejects the 0.1.x `control.version` marker.
  */
-function detectBlockingReleaseJournal(releasesDir: string | null, workspace: string): string | null {
-  if (!releasesDir) return null;
-  const path = releaseSwitchJournalPath(releasesDir);
-  if (!existsSync(path)) return null;
-  let record: { phase?: unknown; workspace?: unknown } = {};
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-    if (parsed !== null && typeof parsed === 'object') record = parsed as typeof record;
-  } catch { /* An unreadable journal fails closed as a blocker below. */ }
-  const phase = record.phase;
-  const journalWorkspace = record.workspace;
-  const terminal = typeof phase === 'string' && TERMINAL_PHASES.includes(phase as Phase);
-  const sameWorkspace = typeof journalWorkspace === 'string' && resolve(journalWorkspace) === workspace;
-  if (terminal && sameWorkspace) return null;
-  const detail = `phase ${typeof phase === 'string' ? `"${phase}"` : '(unreadable)'}, workspace ${typeof journalWorkspace === 'string' ? journalWorkspace : '(unreadable)'}`;
-  return `Existing release switch journal ${path} is not a finished journal for this workspace (${detail}); finish or remove that release switch before migrating.`;
+function detectReleaseRecordsBlockers(releasesDir: string | null, workspace: string, installation: InstallationTransition): string[] {
+  if (!releasesDir) return [];
+  const blockers: string[] = [];
+  const journalPath = releaseSwitchJournalPath(releasesDir);
+  const locatorPath = join(workspace, '.alpacawork', 'release-location.json');
+  if (!existsSync(journalPath)) {
+    if (existsSync(locatorPath)) {
+      blockers.push(`Workspace has a release location at ${locatorPath} but no release switch journal at ${journalPath}; finish or remove that release switch before migrating.`);
+    }
+  } else {
+    let record: { version?: unknown; phase?: unknown; workspace?: unknown } = {};
+    try {
+      const parsed = JSON.parse(readFileSync(journalPath, 'utf8')) as unknown;
+      if (parsed !== null && typeof parsed === 'object') record = parsed as typeof record;
+    } catch { /* An unreadable journal fails closed below. */ }
+    if (record.version !== 4) {
+      blockers.push(`Existing release switch journal ${journalPath} has version ${String(record.version)} (expected 4); finish or remove that release switch before migrating.`);
+    } else {
+      const phase = record.phase;
+      const journalWorkspace = record.workspace;
+      const terminal = typeof phase === 'string' && TERMINAL_PHASES.includes(phase as Phase);
+      const sameWorkspace = typeof journalWorkspace === 'string' && resolve(journalWorkspace) === workspace;
+      if (!terminal || !sameWorkspace) {
+        const detail = `phase ${typeof phase === 'string' ? `"${phase}"` : '(unreadable)'}, workspace ${typeof journalWorkspace === 'string' ? journalWorkspace : '(unreadable)'}`;
+        blockers.push(`Existing release switch journal ${journalPath} is not a finished journal for this workspace (${detail}); finish or remove that release switch before migrating.`);
+      }
+    }
+  }
+
+  const updateStatePath = join(releasesDir, '.updates', 'state.json');
+  if (existsSync(updateStatePath)) {
+    let pending = false;
+    try {
+      const raw = JSON.parse(readFileSync(updateStatePath, 'utf8')) as { offer?: unknown; operation?: unknown } | null;
+      pending = !!raw && typeof raw === 'object' && (raw.offer != null || raw.operation != null);
+    } catch { pending = true; }
+    if (pending) blockers.push(`Leftover update state at ${updateStatePath} has a pending offer or operation; finish or clear it before migrating.`);
+  }
+
+  let pendingSetup = false;
+  try { pendingSetup = readSetupSkills(releasesDir) !== null; } catch { pendingSetup = true; }
+  if (pendingSetup) blockers.push(`A saved setup record in ${releasesDir} must be completed before migrating.`);
+
+  if (installation.before?.releases) {
+    const targetRelease = installation.afterRelease;
+    if (!targetRelease || dirname(resolve(targetRelease)) !== resolve(releasesDir)) {
+      blockers.push(`The planned target release ${targetRelease ?? '(none)'} is outside the releases directory ${releasesDir}. Run the migration from the packaged release (for example \`alpacawork release build\`, then \`node <release>/bin/backend.mjs migrate ...\`).`);
+    }
+  }
+
+  return blockers;
 }
 
 export function runMigratePlan(options: {
@@ -315,6 +351,8 @@ export function runMigratePlan(options: {
   env?: NodeJS.ProcessEnv;
   /** Walk the entire workspace to sum `workspaceBytes` (true for `migrate plan`; false for internal preflight calls). */
   includeWorkspaceSize?: boolean;
+  /** Planned target release; switch passes the staged copy manifest's target. */
+  targetRelease?: string | null;
 } = {}): MigratePlan {
   const target = resolveMigrationTarget(options);
   const workspace = resolve(target.workspace);
@@ -324,9 +362,6 @@ export function runMigratePlan(options: {
   const includeWorkspaceSize = options.includeWorkspaceSize !== false;
   const blockers: string[] = [];
   const warnings: string[] = [];
-
-  const releaseJournalBlocker = detectBlockingReleaseJournal(target.releasesDir, workspace);
-  if (releaseJournalBlocker) blockers.push(releaseJournalBlocker);
 
   if (!existsSync(workspace)) {
     blockers.push(`Workspace directory does not exist: ${workspace}`);
@@ -343,7 +378,9 @@ export function runMigratePlan(options: {
 
   const journal = readMigrationJournal(workspace);
   const verifying = existsSync(workspace) ? isMigrationVerifying(workspace) : false;
-  const installation = planInstallationTransition(target);
+  const installation = planInstallationTransition(target, options.targetRelease);
+  const releaseRecordsBlockers = detectReleaseRecordsBlockers(target.releasesDir, workspace, installation);
+  blockers.push(...releaseRecordsBlockers);
 
   const dbFile = join(workspace, '.alpacawork', 'alpacawork.sqlite');
   let dbBytes = 0;
@@ -460,7 +497,7 @@ export function runMigratePlan(options: {
     installation,
     journalPhase: journal?.phase ?? null,
     verifying,
-    releaseJournalBlocker,
+    releaseRecordsBlockers,
     sizes: {
       dbBytes,
       blobBytes,

@@ -5,6 +5,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { syncFile } from '@alpacawork/db';
 import { confirmPrompt, type InstallationTerminal } from '../installation/confirmation.js';
 import { assertDeployConfirmation, deployConfirmation } from '../installation/deploy.js';
 import { holdReleases, linkTarget, point } from '../release/layout.js';
@@ -12,6 +13,7 @@ import { formatBytes, resolveMigrationTarget } from './resolve.js';
 import {
   detachedReleaseSwitchJournalPath,
   directorySizeBytes,
+  isLegacyReleaseJournal,
   isMigrationVerifying,
   migrationJournalPath,
   oldWorkspacePath,
@@ -79,8 +81,11 @@ export async function runMigrateRemoveOld(options: {
     }
   }
 
-  const legacyReleaseJournal = journal.releasesDir ? detachedReleaseSwitchJournalPath(journal.releasesDir) : null;
-  if (legacyReleaseJournal && existsSync(legacyReleaseJournal)) {
+  const legacyDigest = journal.legacyReleaseJournalSha256 ?? null;
+  const legacyReleaseJournal = journal.releasesDir && legacyDigest !== null
+    && isLegacyReleaseJournal(detachedReleaseSwitchJournalPath(journal.releasesDir), legacyDigest)
+    ? detachedReleaseSwitchJournalPath(journal.releasesDir) : null;
+  if (legacyReleaseJournal) {
     items.push({ kind: 'legacy_release_journal', path: legacyReleaseJournal, bytes: directorySizeBytes(legacyReleaseJournal) });
   }
 
@@ -129,8 +134,9 @@ export async function runMigrateRemoveOld(options: {
           rmSync(removePreviousRelease.path, { recursive: true, force: true });
         }
       }
-      if (legacyReleaseJournal && existsSync(legacyReleaseJournal)) {
+      if (legacyReleaseJournal) {
         rmSync(legacyReleaseJournal, { force: true });
+        syncFile(journal.releasesDir);
       }
     } finally {
       unlock();

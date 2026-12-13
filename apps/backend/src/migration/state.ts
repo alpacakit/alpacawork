@@ -216,6 +216,19 @@ export function sha256FileStream(filePath: string): { digest: string; bytes: num
   return { digest: hash.digest('hex'), bytes };
 }
 
+/** SHA-256 of the 0.1.x release switch journal at preflight, or null when there is none. */
+export function releaseJournalDigest(releasesDir: string | null): string | null {
+  if (!releasesDir) return null;
+  const path = releaseSwitchJournalPath(releasesDir);
+  return existsSync(path) ? sha256FileStream(path).digest : null;
+}
+
+/** Single identity check for the 0.1.x release journal this migration recorded at preflight. */
+export function isLegacyReleaseJournal(path: string, digest: string | null | undefined): boolean {
+  if (!digest || !existsSync(path)) return false;
+  try { return sha256FileStream(path).digest === digest; } catch { return false; }
+}
+
 /** Copy a file in fixed-size chunks while computing its SHA-256 digest and byte length in a single read pass. */
 export function copyFileStreamingWithSha256(sourcePath: string, destinationPath: string): { digest: string; bytes: number } {
   const hash = createHash('sha256');

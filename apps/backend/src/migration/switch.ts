@@ -9,26 +9,29 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RUN_ENDED_STATES } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE, type ServiceDefinition } from '@alpacawork/core';
-import { assertControlWriterAvailable } from '@alpacawork/db';
+import { assertControlWriterAvailable, syncFile } from '@alpacawork/db';
 import { confirmPrompt, type InstallationTerminal } from '../installation/confirmation.js';
 import { assertDeployConfirmation, deployConfirmation } from '../installation/deploy.js';
 import { serviceDefinition } from '../installation/setup.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
+import { loadJournal, migrationCommittedJournal, saveJournal, type SwitchJournal } from '../release/journal.js';
 import { holdReleases, linkTarget, point } from '../release/layout.js';
 import { buildStagedCopy } from './copy.js';
 import { runMigratePlan, type LegacyFieldFinding } from './plan.js';
-import { assertNotInsideRun, planInstallationTransition, probeLocalServer, readWorkspaceIdentityRows, resolveMigrationTarget } from './resolve.js';
+import { assertNotInsideRun, planInstallationTransition, probeLocalServer, resolveMigrationTarget } from './resolve.js';
 import {
   assertNoMovedEntriesIn,
   classifyWorkspaceEntries,
   copyManifestPath,
   detachedReleaseSwitchJournalPath,
   hasTable,
+  isLegacyReleaseJournal,
   listStagedPriorDocTaskIds,
   migrationJournalPath,
   nextWorkspacePath,
   oldWorkspacePath,
   readMigrationJournal,
+  releaseJournalDigest,
   releaseSwitchJournalPath,
   removeVerifyMarker,
   scanPriorDocCollisions,
@@ -108,24 +111,33 @@ function installationServiceFor(workspace: string, env: NodeJS.ProcessEnv) {
   return serviceDefinition(record, store.path);
 }
 
-function readLegacyWorkspaceIdentity(workspace: string): string {
-  const rows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
-  const id = rows[0]?.id;
-  if (rows.length !== 1 || typeof id !== 'string' || !id) {
-    throw new Error(`Expected exactly 1 workspace_identity row in ${workspace}, found ${rows.length}`);
-  }
-  return id;
-}
-
-async function saveInstallationRecord(
-  recordPath: string,
-  next: Installation,
-  options?: { readIdentity?: (root: string) => string },
-): Promise<void> {
+async function saveInstallationRecord(recordPath: string, next: Installation): Promise<void> {
   const store = new InstallationStore(recordPath);
   await store.locked(async (_before, publish) => {
     publish(next);
-  }, options);
+  });
+}
+
+/** Write the 0.1.x record bytes back verbatim under the installation lock. */
+async function restoreInstallationBytes(recordPath: string, base64: string): Promise<void> {
+  const store = new InstallationStore(recordPath);
+  await store.locked(async () => {
+    platform.files.writePrivate(store.path, Buffer.from(base64, 'base64'));
+  });
+}
+
+function isThisHandover(journal: SwitchJournal | null, expected: SwitchJournal): boolean {
+  return !!journal && journal.version === expected.version && journal.opId === expected.opId
+    && journal.workspace === expected.workspace && journal.old === expected.old && journal.target === expected.target
+    && journal.previous === expected.previous && journal.skillsWriteStarted === expected.skillsWriteStarted
+    && journal.phase === expected.phase && journal.schema === expected.schema;
+}
+
+function readJournalOpId(path: string): string | null {
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as { opId?: unknown };
+    return typeof raw.opId === 'string' ? raw.opId : null;
+  } catch { return null; }
 }
 
 function replaceOsServiceDefinition(next: ServiceDefinition, previous: ServiceDefinition | null): void {
@@ -276,22 +288,44 @@ export async function rollbackSwitch(
   }
 
   // 2. Restore managed release pointers (`current` and `previous`) if we switched them,
-  // and put the detached 0.1.x release journal back beside them.
+  // and put the 0.1.x release journal back over the committed 0.2.0 journal.
   if (journal.releasesDir) {
-    const detachedJournal = detachedReleaseSwitchJournalPath(journal.releasesDir);
-    const restorePointers = isManagedReleasePath(journal.releasesDir, journal.previousRelease);
-    if (restorePointers || journal.legacyReleaseJournalDetached || existsSync(detachedJournal)) {
-      const unlock = holdReleases(journal.releasesDir);
+    const releasesDir = journal.releasesDir;
+    const releaseJournal = releaseSwitchJournalPath(releasesDir);
+    const detachedJournal = detachedReleaseSwitchJournalPath(releasesDir);
+    const digest = journal.legacyReleaseJournalSha256 ?? null;
+    const restorePointers = isManagedReleasePath(releasesDir, journal.previousRelease);
+    if (restorePointers || digest !== null || journal.releaseJournalHandedOver || existsSync(releaseJournal) || existsSync(detachedJournal)) {
+      const unlock = holdReleases(releasesDir);
       try {
         if (restorePointers) {
-          point(journal.releasesDir, 'current', journal.previousRelease);
+          point(releasesDir, 'current', journal.previousRelease);
           if (journal.previousBeforeSwitch !== undefined) {
-            point(journal.releasesDir, 'previous', journal.previousBeforeSwitch);
+            point(releasesDir, 'previous', journal.previousBeforeSwitch);
           }
         }
-        const releaseJournal = releaseSwitchJournalPath(journal.releasesDir);
-        if (existsSync(detachedJournal) && !existsSync(releaseJournal)) {
-          renameSync(detachedJournal, releaseJournal);
+        if (digest !== null) {
+          if (existsSync(detachedJournal)) {
+            if (!isLegacyReleaseJournal(detachedJournal, digest)) {
+              throw new Problem(PROBLEM_CODE.conflict, `Detached release switch journal ${detachedJournal} no longer matches this migration; refusing to restore it.`);
+            }
+            if (existsSync(releaseJournal) && readJournalOpId(releaseJournal) !== journal.migrationId
+                && !isLegacyReleaseJournal(releaseJournal, digest)) {
+              throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${releaseJournal} is not this migration's committed journal; refusing to replace it.`);
+            }
+            platform.files.replace(detachedJournal, releaseJournal);
+            syncFile(releasesDir);
+          } else if (!isLegacyReleaseJournal(releaseJournal, digest)) {
+            throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${releaseJournal} no longer matches this migration; cannot restore the 0.1.x journal.`);
+          }
+        } else if (existsSync(detachedJournal)) {
+          throw new Problem(PROBLEM_CODE.conflict, `Unexpected detached release switch journal ${detachedJournal}; refusing to restore the 0.1.x journal.`);
+        } else if (existsSync(releaseJournal)) {
+          if (readJournalOpId(releaseJournal) !== journal.migrationId) {
+            throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${releaseJournal} is not this migration's committed journal; refusing to remove it.`);
+          }
+          rmSync(releaseJournal, { force: true });
+          syncFile(releasesDir);
         }
       } finally {
         unlock();
@@ -342,11 +376,9 @@ export async function rollbackSwitch(
   }
 
   // 4. Restore installation record and OS service definition back to the prior 0.1.x values.
-  if (journal.previousInstallation && journal.installationRecordPath) {
-    say('Restoring installation record to prior 0.1.x values...');
-    await saveInstallationRecord(journal.installationRecordPath, journal.previousInstallation, {
-      readIdentity: readLegacyWorkspaceIdentity,
-    });
+  if (journal.installationRecordPath && journal.previousInstallationBytesBase64) {
+    say('Restoring installation record to prior 0.1.x bytes...');
+    await restoreInstallationBytes(journal.installationRecordPath, journal.previousInstallationBytesBase64);
   }
   if (journal.previousServiceDefinition) {
     say('Restoring OS service definition to prior 0.1.x values...');
@@ -489,9 +521,14 @@ export async function runMigrateSwitch(options: {
         `No staged 0.2.0 copy found at ${nextWorkspace}. Run \`alpacawork migrate copy\` and \`alpacawork migrate verify\` first.`,
       );
     }
-    const plan = runMigratePlan({ workspace, cwd: options.cwd, env, includeWorkspaceSize: false });
-    if (plan.releaseJournalBlocker) {
-      throw new Problem(PROBLEM_CODE.conflict, plan.releaseJournalBlocker, { releasesDir: resolved.releasesDir });
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as CopyManifest;
+    const legacyReleaseJournalSha256 = releaseJournalDigest(resolved.releasesDir);
+    const plan = runMigratePlan({ workspace, cwd: options.cwd, env, includeWorkspaceSize: false, targetRelease: manifest.targetRelease });
+    if (plan.releaseRecordsBlockers.length > 0) {
+      throw new Problem(PROBLEM_CODE.conflict, plan.releaseRecordsBlockers.join('\n'), {
+        blockers: plan.releaseRecordsBlockers,
+        releasesDir: resolved.releasesDir,
+      });
     }
     legacyFieldUsageForReport = plan.legacyFieldUsage;
     if (plan.db.kind !== '0.1.15') {
@@ -517,8 +554,9 @@ export async function runMigrateSwitch(options: {
       );
     }
 
-    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as CopyManifest;
     const transition = planInstallationTransition(resolved, manifest.targetRelease);
+    const previousInstallationBytesBase64 = transition.before
+      ? readFileSync(transition.recordPath).toString('base64') : null;
     const preview = {
       action: 'migrate_switch',
       workspace,
@@ -577,8 +615,9 @@ export async function runMigrateSwitch(options: {
       previousRelease: resolved.currentRelease,
       previousBeforeSwitch,
       releasesDir: resolved.releasesDir,
+      legacyReleaseJournalSha256,
       installationRecordPath: transition.recordPath,
-      previousInstallation: transition.before,
+      previousInstallationBytesBase64,
       targetInstallation: transition.after,
       previousServiceDefinition: transition.serviceBefore,
       targetServiceDefinition: transition.serviceAfter,
@@ -731,15 +770,53 @@ export async function runMigrateSwitch(options: {
           }
           point(journal.releasesDir!, 'current', journal.targetRelease);
 
-          // Keep the 0.1.x release journal out of the 0.2.0 server's view: it lives beside
-          // `switch.json` so the rename is atomic within the releases directory.
-          if (!journal.legacyReleaseJournalDetached) {
-            const releaseJournal = releaseSwitchJournalPath(journal.releasesDir!);
-            const detachedJournal = detachedReleaseSwitchJournalPath(journal.releasesDir!);
-            if (existsSync(releaseJournal) && !existsSync(detachedJournal)) {
-              renameSync(releaseJournal, detachedJournal);
+          // Hand the release journal over: keep the 0.1.x journal beside `switch.json`,
+          // then publish this migration's committed 0.2.0 journal and locator.
+          const released = journal.releasesDir!;
+          const releaseJournal = releaseSwitchJournalPath(released);
+          const detachedJournal = detachedReleaseSwitchJournalPath(released);
+          const digest = journal.legacyReleaseJournalSha256 ?? null;
+          const handover = migrationCommittedJournal({
+            opId: journal.migrationId,
+            workspace,
+            old: journal.previousRelease,
+            target: journal.targetRelease!,
+            previous: linkTarget(released, 'previous'),
+          });
+          const readHandover = () => {
+            try { return loadJournal({ releases: released }); } catch { return null; }
+          };
+          const handoverPresent = isThisHandover(readHandover(), handover);
+          if (journal.releaseJournalHandedOver) {
+            if (!handoverPresent) {
+              throw new Problem(PROBLEM_CODE.conflict, `Committed release switch journal ${releaseJournal} changed after this migration handed it over; refusing to continue.`);
             }
-            journal.legacyReleaseJournalDetached = true;
+            if (digest !== null && !isLegacyReleaseJournal(detachedJournal, digest)) {
+              throw new Problem(PROBLEM_CODE.conflict, `Detached release switch journal ${detachedJournal} no longer matches this migration; refusing to continue.`);
+            }
+          } else {
+            if (digest !== null) {
+              if (existsSync(detachedJournal) && !isLegacyReleaseJournal(detachedJournal, digest)) {
+                throw new Problem(PROBLEM_CODE.conflict, `Unexpected detached release switch journal ${detachedJournal}; refusing to hand over the release journal.`);
+              }
+              if (existsSync(releaseJournal)) {
+                if (isLegacyReleaseJournal(releaseJournal, digest)) {
+                  renameSync(releaseJournal, detachedJournal);
+                  syncFile(released);
+                } else if (!handoverPresent) {
+                  throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${releaseJournal} changed after migration preflight; refusing to replace it.`);
+                }
+              }
+              if (!isLegacyReleaseJournal(detachedJournal, digest)) {
+                throw new Problem(PROBLEM_CODE.conflict, `Detached release switch journal ${detachedJournal} is missing or changed; refusing to hand over the release journal.`);
+              }
+            } else if (existsSync(detachedJournal)) {
+              throw new Problem(PROBLEM_CODE.conflict, `Unexpected detached release switch journal ${detachedJournal}; refusing to hand over the release journal.`);
+            } else if (existsSync(releaseJournal) && !handoverPresent) {
+              throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${releaseJournal} is not this migration's committed journal; refusing to replace it.`);
+            }
+            if (!handoverPresent) saveJournal({ releases: released, workspace }, handover);
+            journal.releaseJournalHandedOver = true;
             writeMigrationJournal(journalFile, journal);
           }
         } finally {
