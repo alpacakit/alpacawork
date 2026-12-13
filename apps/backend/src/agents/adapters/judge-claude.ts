@@ -89,7 +89,7 @@ type JudgeMetrics = { turns: number | null; outputBytes: number; verificationCos
 export type JudgeReply = ({ kind: 'answer'; text: string; model: string; usage: JudgeUsage } |
   { kind: 'failed'; usage?: JudgeUsage }) & { metrics?: JudgeMetrics };
 export type ClaudeCallOptions = { model: string; effort: string; systemPrompt: string;
-  folder?: { open(verification: boolean): FolderJudgeSession };
+  folder?: { open(): FolderJudgeSession };
 };
 export type AutomationJudgeTransport = (executable: string, input: string, signal: AbortSignal,
   expectedModel?: string, language?: UiLocale, options?: ClaudeCallOptions) => Promise<JudgeReply>;
@@ -105,10 +105,47 @@ function matchesClaudeModel(requested: string, model: unknown): model is string 
 }
 const thinkingKeys = new Set(['type', 'subtype', 'estimated_tokens', 'estimated_tokens_delta', 'session_id', 'uuid']);
 type JudgeFrame = 'init' | 'assistant' | 'result' | 'metadata' | 'unsafe' | 'unknown';
-const builtinAgents = new Set(['claude', 'Explore', 'general-purpose', 'Plan', 'statusline-setup', 'web-fetch']);
 
-function observedFrames(requested: string, folder: FolderJudgeSession | undefined) {
-  const tools = new Set(folder ? judgeFolderToolNames : []);
+function toolCapabilityObserved(row: Record<string, unknown>) {
+  if (row.type === 'tool_progress' || row.type === 'tool_use_summary') return true;
+  if (row.type === 'system') {
+    if (typeof row.subtype === 'string' && row.subtype.startsWith('hook_')) return true;
+    if (row.subtype !== 'init') return false;
+    return [row.tools, row.mcp_servers, row.skills].some(list => Array.isArray(list) && list.length > 0) ||
+      Array.isArray(row.plugins) && row.plugins.some(plugin => typeof object(plugin).path === 'string' && object(plugin).path !== 'builtin');
+  }
+  const content = object(row.message).content;
+  return Array.isArray(content) && content.some(part => /(?:tool_use|tool_result)$/.test(String(object(part).type)));
+}
+function judgeFrame(row: Record<string, unknown>, requested: string): JudgeFrame {
+  // Evidence of an enabled capability is different from an unfamiliar CLI event.
+  if (toolCapabilityObserved(row)) return 'unsafe';
+  switch (row.type) {
+    case 'system':
+      if (row.subtype === 'thinking_tokens')
+        return Number.isSafeInteger(row.estimated_tokens) && Number(row.estimated_tokens) >= 0 &&
+          Number.isSafeInteger(row.estimated_tokens_delta) &&
+          typeof row.session_id === 'string' && typeof row.uuid === 'string' &&
+          Object.keys(row).every(key => thinkingKeys.has(key))
+          ? 'metadata' : 'unknown';
+      return row.subtype === 'init' && matchesClaudeModel(requested, row.model) &&
+        [row.tools, row.mcp_servers, row.skills].every(list => Array.isArray(list) && list.length === 0) &&
+        (row.plugins === undefined || Array.isArray(row.plugins) && row.plugins.every(plugin => object(plugin).path === 'builtin'))
+        ? 'init' : 'unknown';
+    case 'rate_limit_event': return Object.hasOwn(row, 'message') ? 'unknown' : 'metadata';
+    case 'result': return row.subtype === 'success' || row.is_error === true ? 'result' : 'unknown';
+    case 'assistant': {
+      const message = object(row.message);
+      return matchesClaudeModel(requested, message.model) && Array.isArray(message.content) &&
+        message.content.every(part => ['thinking', 'redacted_thinking', 'text'].includes(String(object(part).type)))
+        ? 'assistant' : 'unknown';
+    }
+    default: return 'unknown';
+  }
+}
+
+function observedFrames(requested: string, allowTools: boolean) {
+  const tools = new Set(judgeFolderToolNames);
   const pending = new Set<string>();
   const knownResults = new Set<string>();
   let initialized = false;
@@ -129,16 +166,14 @@ function observedFrames(requested: string, folder: FolderJudgeSession | undefine
             Object.keys(row).every(key => thinkingKeys.has(key)) ? 'metadata' : 'unknown';
         if (row.subtype !== 'init' || initialized) return 'unknown';
         const servers = row.mcp_servers;
-        if (!Array.isArray(servers) || !servers.every(server => folder && object(server).name === 'folder') ||
+        if (!Array.isArray(servers) || !servers.every(server => object(server).name === 'folder') ||
           !subset(row.tools, tools) || !noEntries(row.skills) || !noEntries(row.slash_commands, true) ||
-          !subset(row.agents, builtinAgents, true) ||
           row.plugins !== undefined && (!Array.isArray(row.plugins) || !row.plugins.every(plugin => object(plugin).path === 'builtin')))
           return 'unsafe';
         if (!matchesClaudeModel(requested, row.model)) return 'unknown';
-        if (folder && (servers.length !== 1 || object(servers[0]).status !== 'connected' ||
-          new Set(row.tools as string[]).size !== tools.size)) return 'unknown';
+        if (servers.length !== 1 || object(servers[0]).status !== 'connected' ||
+          new Set(row.tools as string[]).size !== tools.size) return 'unknown';
         initialized = true;
-        folder?.verified();
         return 'init';
       }
       case 'rate_limit_event': return Object.hasOwn(row, 'message') ? 'unknown' : 'metadata';
@@ -152,7 +187,7 @@ function observedFrames(requested: string, folder: FolderJudgeSession | undefine
         if (!matchesClaudeModel(requested, object(row.message).model) || !Array.isArray(content)) return 'unknown';
         for (const part of content.map(object)) {
           if (part.type === 'tool_use') {
-            if (!initialized || !tools.has(String(part.name)) || typeof part.id !== 'string') return 'unsafe';
+            if (!allowTools || !initialized || !tools.has(String(part.name)) || typeof part.id !== 'string') return 'unsafe';
             pending.add(part.id);
           } else if (!['thinking', 'redacted_thinking', 'text'].includes(String(part.type))) {
             return /(?:tool_use|tool_result)$/.test(String(part.type)) ? 'unsafe' : 'unknown';
@@ -176,85 +211,133 @@ export const automationJudgeInstruction = (language: UiLocale = defaultUiLocale)
 
 export const runClaudeJudge: AutomationJudgeTransport = async (executable, input, signal, expectedModel, language, options) => {
   const env = environment();
+  if (options?.folder) return runFolderJudge(executable, input, signal, expectedModel, options, env);
   const requested = expectedModel ?? options?.model ?? 'haiku';
   let fingerprint: string;
   try { fingerprint = executableIdentity(executable, env); } catch { return { kind: 'failed' }; }
   const marker = profileMarker(fingerprint, env);
   if (!supportsUnmanagedJudge(env) || !maySendInput(marker, true)) return { kind: 'failed' };
   const cwd = mkdtempSync(join(tmpdir(), 'automation-judge-'));
-  const folder = options?.folder;
-  if (folder) {
-    env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
-    env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
-  }
-  const maxTurns = folder ? 8 : 1;
-
-  const launch = async (text: string, systemPrompt: string, verification = false): Promise<JudgeReply> => {
-    const session = folder?.open(verification);
-    try {
-      const observe = observedFrames(requested, session);
-      const models = new Set<unknown>();
-      const initial: Record<string, unknown>[] = [], results: Record<string, unknown>[] = [];
-      const result = await probe([executable, '-p',
-        ...(session ? ['--allowedTools', judgeFolderToolNames.join(',')] : ['--safe-mode']),
-        '--setting-sources', '', '--settings', JSON.stringify({ disableAllHooks: true, ...(session && { autoMemoryEnabled: false }) }),
-        '--tools', '', '--strict-mcp-config', '--mcp-config', session?.configPath ?? '{"mcpServers":{}}', '--no-session-persistence',
-        '--disable-slash-commands', '--no-chrome', '--model', requested, '--effort', options?.effort ?? 'low',
-        '--max-turns', String(maxTurns), '--include-hook-events', '--input-format', 'text', '--output-format', 'stream-json',
-        '--verbose', '--system-prompt', systemPrompt], { cwd, env }, session ? [...authNames, ...folderEnvNames] : authNames, signal,
-      { input: text, limit: session ? 2 * 1024 * 1024 : 64 * 1024, acceptLine: line => {
-        const row = judgeLine(line);
-        const frame = observe(row);
-        if (frame === 'unsafe') markUnsafe(marker);
-        if (frame === 'init') initial.push(row);
-        if (row.type === 'result') {
-          results.push(row);
-          session?.revoke();
-        }
-        if (frame === 'assistant') models.add(object(row.message).model);
-        if (frame === 'unsafe' || frame === 'unknown') {
-          session?.revoke();
-          return false;
-        }
-        return true;
-      } });
-      const final = results[0], model = initial[0]?.model;
-      const usageModels = Object.keys(object(final?.modelUsage));
-      const metrics = session ? { turns: Number.isSafeInteger(final?.num_turns) ? Number(final!.num_turns) : null,
-        outputBytes: Buffer.byteLength(result.stdout) } : undefined;
-      if (!final) return { kind: 'failed', ...(metrics && { metrics }) };
-      const counters = claudeUsage(final.modelUsage)?.counters;
-      const costUsd = final.total_cost_usd;
-      const usage = { inputTokens: counters?.input ?? null, outputTokens: counters?.output ?? null,
-        costUsd: typeof costUsd === 'number' && Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : null };
-      if (result.failed || result.status !== 0 || initial.length !== 1 || results.length !== 1 || models.size !== 1 ||
-        !matchesClaudeModel(requested, model) || !models.has(model) || expectedModel !== undefined && model !== expectedModel ||
-        usageModels.some(model => !models.has(model)) || final.subtype !== 'success' || final.is_error !== false ||
-        !Number.isSafeInteger(final.num_turns) || Number(final.num_turns) < 1 || Number(final.num_turns) > maxTurns || typeof final.result !== 'string')
-        return { kind: 'failed', usage, ...(metrics && { metrics }) };
-      return { kind: 'answer', text: final.result, model, usage, ...(metrics && { metrics }) };
-    } finally { await session?.close(); }
-  };
-
   try {
-    let verificationUsage: JudgeUsage | undefined;
-    const verified = profileMarker(JSON.stringify([fingerprint, 'folder-v1']), env) + '.verified';
-    if (folder && absent(verified)) {
-      const check = await launch('Reply with OK.', 'Reply with OK without invoking tools.', true);
-      verificationUsage = check.usage;
-      if (check.kind !== 'answer' || signal.aborted) return { kind: 'failed', usage: check.usage };
-      try { writeFileSync(verified, '', { mode: 0o600, flag: 'wx' }); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return { kind: 'failed', usage: check.usage }; }
-    }
-    if (!supportsUnmanagedJudge(env) || !maySendInput(marker) || signal.aborted) return { kind: 'failed' };
-    const reply = await launch(input, options?.systemPrompt ?? automationJudgeInstruction(language));
-    if (!verificationUsage) return reply;
-    const both = (first: number | null, second: number | null | undefined) => first === null ? second ?? null : first + (second ?? 0);
-    return { ...reply, usage: {
-      inputTokens: both(verificationUsage.inputTokens, reply.usage?.inputTokens),
-      outputTokens: both(verificationUsage.outputTokens, reply.usage?.outputTokens),
-      costUsd: both(verificationUsage.costUsd, reply.usage?.costUsd),
-    }, ...(reply.metrics && { metrics: { ...reply.metrics, verificationCostUsd: verificationUsage.costUsd } }) };
-
+    const models = new Set<unknown>();
+    const initial: Record<string, unknown>[] = [], results: Record<string, unknown>[] = [];
+    const result = await probe([executable, '-p', '--safe-mode', '--setting-sources', '', '--settings', '{"disableAllHooks":true}',
+      '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--no-session-persistence',
+      '--disable-slash-commands', '--no-chrome', '--model', requested, '--effort', options?.effort ?? 'low', '--max-turns', '1',
+      '--include-hook-events', '--input-format', 'text', '--output-format', 'stream-json', '--verbose',
+      '--system-prompt', options?.systemPrompt ?? automationJudgeInstruction(language)], { cwd, env }, authNames, signal,
+    { input, limit: 64 * 1024, acceptLine: line => {
+      const row = judgeLine(line);
+      const frame = judgeFrame(row, requested);
+      if (frame === 'unsafe') markUnsafe(marker);
+      if (frame === 'init') initial.push(row);
+      // The price in a received terminal row is independent of whether the row can decide the run.
+      if (row.type === 'result') results.push(row);
+      if (frame === 'assistant') models.add(object(row.message).model);
+      // Reject unsupported frames immediately. The probe still inspects already received frames for usage.
+      return frame !== 'unsafe' && frame !== 'unknown';
+    } });
+    const final = results[0], model = initial[0]?.model;
+    const usageModels = Object.keys(object(final?.modelUsage));
+    if (!final) return { kind: 'failed' };
+    const usage = judgeUsage(final);
+    if (result.failed || result.status !== 0 || initial.length !== 1 || results.length !== 1 || models.size !== 1 || !matchesClaudeModel(requested, model) || !models.has(model) || expectedModel !== undefined && model !== expectedModel ||
+      usageModels.some(model => !models.has(model)) || final.subtype !== 'success' || final.is_error !== false || final.num_turns !== 1 || typeof final.result !== 'string')
+      return { kind: 'failed', usage };
+    return { kind: 'answer', text: final.result, model, usage };
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 };
+
+function streamMessage(content: string): string {
+  return JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n';
+}
+
+function judgeUsage(row: Record<string, unknown>): JudgeUsage {
+  const counters = claudeUsage(row.modelUsage)?.counters;
+  const cost = row.total_cost_usd;
+  return { inputTokens: counters?.input ?? null, outputTokens: counters?.output ?? null,
+    costUsd: typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null };
+}
+
+function folderTurn(requested: string, expectedModel: string | undefined, maxTurns: number, allowTools: boolean) {
+  const observe = observedFrames(requested, allowTools);
+  let model: unknown;
+  const models = new Set<unknown>();
+  return (row: Record<string, unknown>) => {
+    const frame = observe(row);
+    if (frame === 'init') model = row.model;
+    if (frame === 'assistant') models.add(object(row.message).model);
+    if (frame !== 'result') return frame;
+    return matchesClaudeModel(requested, model) && (expectedModel === undefined || model === expectedModel) &&
+      models.size === 1 && models.has(model) && Object.keys(object(row.modelUsage)).every(each => models.has(each)) &&
+      row.subtype === 'success' && row.is_error === false && Number.isSafeInteger(row.num_turns) &&
+      Number(row.num_turns) >= 1 && Number(row.num_turns) <= maxTurns && typeof row.result === 'string' ? 'result' : 'unknown';
+  };
+}
+
+async function runFolderJudge(executable: string, input: string, signal: AbortSignal, expectedModel: string | undefined,
+  options: ClaudeCallOptions, env: NodeJS.ProcessEnv): Promise<JudgeReply> {
+  if (signal.aborted || !supportsUnmanagedJudge(env)) return { kind: 'failed' };
+  const cwd = mkdtempSync(join(tmpdir(), 'automation-judge-'));
+  const requested = expectedModel ?? options.model;
+  const maxTurns = 8;
+  let session: FolderJudgeSession | undefined;
+  try {
+    session = options.folder!.open();
+    const grant = session;
+    env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+    env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+    let observe = folderTurn(requested, expectedModel, maxTurns, false);
+    let verification: Record<string, unknown> | undefined, final: Record<string, unknown> | undefined;
+    let model: string | undefined, sessionId: string | undefined;
+    const probeResult = await probe([executable, '-p', '--allowedTools', judgeFolderToolNames.join(','),
+      '--setting-sources', '', '--settings', '{"disableAllHooks":true,"autoMemoryEnabled":false}',
+      '--tools', '', '--strict-mcp-config', '--mcp-config', grant.configPath, '--no-session-persistence',
+      '--disable-slash-commands', '--no-chrome', '--model', requested, '--effort', options.effort,
+      '--max-turns', String(maxTurns), '--include-hook-events', '--input-format', 'stream-json', '--output-format', 'stream-json',
+      '--verbose', '--system-prompt', 'For the startup message, reply with OK without using tools. For the following message:\n' + options.systemPrompt],
+    { cwd, env }, [...authNames, ...folderEnvNames], signal, {
+      input: { first: streamMessage('Reply with OK.') }, limit: 2 * 1024 * 1024,
+      acceptLine: (line, sendLast) => {
+        const row = judgeLine(line);
+        const frame = observe(row);
+        if (final || frame === 'unknown' || frame === 'unsafe') {
+          grant.revoke();
+          return false;
+        }
+        if (frame === 'init') {
+          if (typeof row.session_id !== 'string' || (sessionId !== undefined && row.session_id !== sessionId)) {
+            grant.revoke();
+            return false;
+          }
+          sessionId = row.session_id;
+          if (verification) {
+            model = String(row.model);
+            grant.verified();
+          }
+        }
+        if (frame === 'result') {
+          if (row.session_id !== sessionId) { grant.revoke(); return false; }
+          if (!verification) {
+            verification = row;
+            observe = folderTurn(requested, expectedModel, maxTurns, true);
+            return sendLast(streamMessage(input));
+          }
+          final = row;
+          grant.revoke();
+        }
+        return true;
+      },
+    });
+    // The stream result reports session totals, including the startup turn.
+    const usage = final ? judgeUsage(final) : verification ? judgeUsage(verification) : undefined;
+    const metrics = { turns: final ? Number(final.num_turns) : null, outputBytes: Buffer.byteLength(probeResult.stdout),
+      verificationCostUsd: verification ? judgeUsage(verification).costUsd : null };
+    if (probeResult.failed || probeResult.status !== 0 || !final || !model || !usage)
+      return { kind: 'failed', usage, metrics };
+    return { kind: 'answer', text: String(final.result), model, usage, metrics };
+  } finally {
+    await session?.close();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}

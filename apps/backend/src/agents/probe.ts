@@ -15,7 +15,7 @@ export function probeArgv(id: BuiltinAdapterId, command: string | null, environm
 }
 
 export function probe(argv: readonly string[], environment: InspectionEnvironment, names: readonly string[], signal: AbortSignal,
-  { input = null, limit = 64 * 1024, acceptLine }: { input?: string | null; limit?: number; acceptLine?: (line: string) => boolean } = {}): Promise<Probe> {
+  { input = null, limit = 64 * 1024, acceptLine }: { input?: string | { first: string } | null; limit?: number; acceptLine?: (line: string, sendLast: (input: string) => boolean) => boolean } = {}): Promise<Probe> {
   if (signal.aborted) return Promise.resolve({ status: null, stdout: '', failed: true });
   return new Promise(resolve => {
     let launched: ReturnType<typeof platform.run.spawnGroup>;
@@ -30,6 +30,13 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
     const { child, group } = launched;
     let stdout = '', size = 0, failed = false, tail = '';
     const decoder = new StringDecoder('utf8');
+    let waiting = typeof input === 'object' && input !== null;
+    const sendLast = (text: string) => {
+      if (!waiting || failed || signal.aborted) return false;
+      waiting = false;
+      child.stdin!.end(text);
+      return true;
+    };
     const stop = () => { if (group) platform.run.forceStop(group); };
     const abort = () => { failed = true; stop(); };
     signal.addEventListener('abort', abort, { once: true });
@@ -42,16 +49,20 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
         if (acceptLine) {
           const lines = (tail + text).split('\n');
           tail = lines.pop()!;
-          for (const line of lines) if (line && !acceptLine(line)) abort();
+          for (const line of lines) if (line && !acceptLine(line, sendLast)) abort();
         }
       }
     });
-    if (input !== null) { child.stdin!.on('error', () => { failed = true; }); child.stdin!.end(input); }
+    if (input !== null) {
+      child.stdin!.on('error', () => { failed = true; });
+      if (typeof input === 'string') child.stdin!.end(input);
+      else child.stdin!.write(input.first);
+    }
     child.once('error', () => { failed = true; });
     child.once('close', (status, exitSignal) => {
       signal.removeEventListener('abort', abort);
       const remaining = decoder.end();
-      if (acceptLine && tail + remaining && !acceptLine(tail + remaining)) failed = true;
+      if (acceptLine && tail + remaining && !acceptLine(tail + remaining, () => false)) failed = true;
       stop();
       resolve({ status, stdout: stdout + remaining, failed: failed || exitSignal !== null });
     });

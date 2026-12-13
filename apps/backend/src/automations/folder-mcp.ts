@@ -20,7 +20,7 @@ const descriptions = folderTools.map(name => {
 });
 const call = z.object({ name: z.enum(folderTools), arguments: z.unknown().optional() }).strict();
 type Invoke = (name: FolderOperation, input: unknown, signal: AbortSignal, id: string) => Promise<unknown>;
-type Grant = { signal: AbortSignal; expires: number; ready: boolean; invoke: Invoke | null;
+type Grant = { signal: AbortSignal; expires: number; ready: boolean; invoke: Invoke;
   requests: Map<string, { fingerprint: string; response: Promise<unknown> }> };
 export type FolderJudgeSession = {
   configPath: string;
@@ -32,7 +32,7 @@ export type FolderJudgeSession = {
 export class FolderMcp {
   private readonly grants = new Map<string, Grant>();
 
-  open(server: string, expires: number, signal: AbortSignal, invoke: Invoke | null): FolderJudgeSession {
+  open(server: string, expires: number, signal: AbortSignal, invoke: Invoke): FolderJudgeSession {
     const token = randomBytes(32);
     const key = fileDigest(token);
     const directory = mkdtempSync(join(tmpdir(), 'automation-folder-mcp-'));
@@ -88,7 +88,7 @@ export class FolderMcp {
       if (method === 'ping') return rpc(id, {});
       if (method === 'tools/list') return rpc(id, { tools: descriptions });
       if (method !== 'tools/call') return rpcError(id, -32601, 'Unknown method');
-      if (!grant.ready || !grant.invoke)
+      if (!grant.ready)
         return rpc(id, errorResult({ code: 'forbidden', message: 'The automation folder is not available' }));
       const parsed = call.safeParse(params);
       if (!parsed.success) return rpcError(id, -32602, 'Use an automation folder tool');

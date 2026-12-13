@@ -482,8 +482,8 @@ async function askAi(root: string, ctx: BundleOperationContext, phase: BundlePha
         const folderMcp = dependencies.folderMcp;
         if (input.folder && !folderMcp && !dependencies.runClaude)
           throw new AlpacaworkError('temporary', name, 'The automation folder tools are unavailable');
-        const tools = input.folder && folderMcp ? { open: (verification: boolean) =>
-          folderMcp.owner.open(folderMcp.server, expires, deadline, verification ? null : async (tool, args, toolSignal, id) =>
+        const tools = input.folder && folderMcp ? { open: () =>
+          folderMcp.owner.open(folderMcp.server, expires, deadline, async (tool, args, toolSignal, id) =>
             operate(phase, tool, args, toolSignal, { parent: record.id, id: JSON.stringify([record.id, id]), deadline: phaseDeadline })) } : undefined;
         const reply = await transport(executable, JSON.stringify({ ...material, ...(input.schema === undefined ? {} : { schema: input.schema }),
           ...(validationIssues ? { validationIssues } : {}) }), deadline, expectedModel, undefined,
