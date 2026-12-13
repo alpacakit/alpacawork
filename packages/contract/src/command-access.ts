@@ -369,7 +369,7 @@ export const CONDITION_TEXT: Record<Condition, string> = {
   project_above: 'reading a project above its own',
   project_addon: 'writing under addons/<installed add-on>/ in that project',
   outside_automation_folder: 'writing outside project automation folders',
-  automation_folder: 'writing the automation folder of the Run’s originating task',
+  automation_folder: 'writing to the folder of the automation that created its Task',
   within: "keeping the Task below the Run's own",
 };
 const describeGrant = ([seat, ...conditions]: Grant) =>

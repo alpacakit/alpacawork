@@ -90,8 +90,10 @@ test('every act is reachable from help examples or explicitly has no command', (
 
 test('entry-specific conditions, roles and scopes remain visible in the corresponding help', () => {
   assert.match(cli(['task', 'comment']), /Comment: only a person or the coordinator; or a Run in its own project/);
-  assert.match(accessHelp('task.file-put'), /a person.*current placement/);
-  assert.doesNotMatch(accessHelp('task.file-put'), /coordinator/);
+  const fileHelp = cli(['task', 'file', 'put']);
+  assert.match(fileHelp, /outside project automation folders: only a person.*current placement/);
+  assert.match(fileHelp, /under automations.*only a person.*automation that created its Task/);
+  assert.doesNotMatch(fileHelp.split('Access (server authorization')[1]!, /coordinator/);
   assert.match(accessHelp('task.request'), /--agent <member> \(including --review\): only the Task's responsible Run/);
   assert.match(accessHelp('task.answer'), /closed; failed user-requested Task; addressed to Task.*no caller/);
   assert.match(accessHelp('task.report'), /manager: return held Task/);

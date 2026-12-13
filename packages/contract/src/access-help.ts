@@ -5,7 +5,7 @@ import { commandAction, decide, actsOf, SEAT_TEXT, CONDITION_TEXT, type AccessCo
 import { operationReadActions, operationReadHelp, replyAccess, reportCallerRules, urgentRecipient, localCaller } from './access-boundaries.js';
 import { localStopCaller } from './local-stop.js';
 
-type Example = { label: string; action: Action; task?: Partial<TaskFacts>; asked?: boolean;
+type Example = { label: string; action: Action; task?: Partial<TaskFacts>; asked?: boolean; automationOrigin?: boolean;
   /** The Task is the project above the Run callers' own (P0, above T1). */ above?: boolean };
 const example = (command: AccessCommand, label: string, input: Record<string, unknown> = {},
   facts: CommandFacts = {}, task?: Partial<TaskFacts>): Example =>
@@ -19,6 +19,9 @@ const file: Example[] = [{ label: 'Write files', action: { name: 'file.write' } 
 const projectAddonFile: Example = { label: 'Write under addons/<installed add-on>/ in a project',
   action: { name: 'file.write', path: 'addons/example-addon/record.md' },
   task: { id: 'T1', kind: 'project', parentId: null, project: 'T1' } };
+const projectAutomationFile: Example = { label: 'Write under automations/<automation ID>/ in a project',
+  action: { name: 'file.write', path: 'automations/A1/memory.md' }, automationOrigin: true,
+  task: projectAddonFile.task };
 const held = { state: 'held', hold: true } as const;
 const review = { state: 'waiting', baseState: 'waiting', userRequested: true } as const;
 const failure = { state: 'error', baseState: 'error', userRequested: true } as const;
@@ -69,7 +72,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
   'task.list': readTree, 'run.list': readTree,
-  'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
+  'task.file-put': [{ ...file[0]!, label: 'Write files outside project automation folders' }, projectAddonFile, projectAutomationFile],
+  'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [
     example('task.new', '--no-from-user (Task here means --parent)', { fromUser: false }),
     example('task.new', '--no-from-user --parent <project>', { fromUser: false }, {}, { kind: 'project', id: 'P1', parentId: null, project: 'P1' }),
@@ -170,6 +174,7 @@ function permits(item: Example, person: Person, ownHeld: boolean): boolean {
   const caller = callers[person], task = taskFor(item);
   const result = decide(caller, item.action, { task: item.action.name === 'task.list' ? null : task,
     quote: null, isInstalledAddon: name => name === 'example-addon',
+    ownsAutomationFolder: () => item.automationOrigin === true,
     runProject: caller.kind === 'run' ? (person === 'foreign' ? 'T10' : 'T1') : null,
     runProjectsAbove: caller.kind === 'run' && person !== 'foreign' ? ['P0'] : [],
     runState: caller.kind !== 'run' ? null : ownHeld || (caller.taskId === task.id && task.hold) ? 'held' : 'doing' });
@@ -187,8 +192,9 @@ function peopleText(people: readonly Person[], item: Example): string {
   }
   const runs: Person[] = ['own', 'parent', 'member', 'other', ...(item.asked ? ['asked' as const] : [])];
   if (runs.every(person => remaining.has(person))) {
-    text.push(remaining.has('foreign') ? SEAT_TEXT.run
-      : `${SEAT_TEXT.run} ${item.above ? CONDITION_TEXT.project_above : CONDITION_TEXT.same_project}`);
+    const scope = remaining.has('foreign') ? SEAT_TEXT.run
+      : `${SEAT_TEXT.run} ${item.above ? CONDITION_TEXT.project_above : CONDITION_TEXT.same_project}`;
+    text.push(item.automationOrigin ? `${scope} ${CONDITION_TEXT.automation_folder}` : scope);
     remaining.delete('foreign');
     for (const person of runs) remaining.delete(person);
   } else if (['own', 'parent', 'other'].every(person => remaining.has(person as Person)) && !remaining.has('member')) {
