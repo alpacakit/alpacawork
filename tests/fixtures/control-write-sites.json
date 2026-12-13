@@ -1099,6 +1099,48 @@
     "status": "touch"
   },
   {
+    "file": "apps/backend/src/migration/transform-v020.ts",
+    "sql": "INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)",
+    "table": "project_fields",
+    "line": 893,
+    "status": "maintenance"
+  },
+  {
+    "file": "apps/backend/src/migration/transform-v020.ts",
+    "sql": "INSERT INTO deliverables (task_id, name, note, for_item, created_at, created_run, dropped_at, drop_reason) VALUES (?, ?, ?, NULL, ?, NULL, NULL, NULL)",
+    "table": "deliverables",
+    "line": 1104,
+    "status": "maintenance"
+  },
+  {
+    "file": "apps/backend/src/migration/transform-v020.ts",
+    "sql": "INSERT INTO deliverable_versions (deliverable_id, number, based_on, created_at, source, run_id, change) VALUES (?, 1, NULL, ?, 'import', NULL, NULL)",
+    "table": "deliverable_versions",
+    "line": 1108,
+    "status": "maintenance"
+  },
+  {
+    "file": "apps/backend/src/migration/transform-v020.ts",
+    "sql": "INSERT OR IGNORE INTO blobs (digest, bytes, stored_at) VALUES (?, ?, ?)",
+    "table": "blobs",
+    "line": 1112,
+    "status": "maintenance"
+  },
+  {
+    "file": "apps/backend/src/migration/transform-v020.ts",
+    "sql": "INSERT INTO deliverable_parts (kind, blob, path, ref, repo, source_version_id, source_label, area_x, area_y, area_w, area_h) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL)",
+    "table": "deliverable_parts",
+    "line": 1116,
+    "status": "maintenance"
+  },
+  {
+    "file": "apps/backend/src/migration/transform-v020.ts",
+    "sql": "INSERT INTO version_parts (version_id, role, label, ordinal, part_id) VALUES (?, 'whole', ?, ?, ?)",
+    "table": "version_parts",
+    "line": 1120,
+    "status": "maintenance"
+  },
+  {
     "file": "apps/backend/src/runs/compactions.ts",
     "sql": "INSERT INTO compactions(id,run_no,focus,state,message,ended_at) VALUES (?,?,?,?,?,?)",
     "table": "compactions",

@@ -27,7 +27,9 @@ export function writeSites(repo: string): WriteSite[] {
   return sites;
 }
 export const siteId = (site: Pick<WriteSite, 'file' | 'sql'>) => `${site.file}: ${site.sql}`;
-export const maintenanceFiles = new Set(['packages/db/src/recovery-evidence.ts', 'apps/backend/src/maintenance.ts']);
+// The version migration writes a stopped workspace's new database, not live control state.
+export const maintenanceFiles = new Set(['packages/db/src/recovery-evidence.ts', 'apps/backend/src/maintenance.ts',
+  'apps/backend/src/migration/transform-v020.ts']);
 export const routingFiles = new Set(['apps/backend/src/control/return-router.ts', 'apps/backend/src/control/return-lifecycle.ts',
   'apps/backend/src/control/task-reports.ts', 'apps/backend/src/runs/event-importer.ts']);
 // Value versions follow task_values touches. Catalog events are read on demand by commands.
