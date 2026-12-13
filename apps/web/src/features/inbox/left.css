@@ -465,6 +465,26 @@
     white-space: nowrap;
   }
 }
+/* A narrow task list gives the title its own line below the state, number, and time. */
+@container inbox-list (inline-size < 400px) {
+  [data-inbox-task-list] li[data-row] {
+    height: calc(2 * var(--inbox-lh-body) + 2 * var(--inbox-sp-1));
+  }
+  [data-inbox-task-list] [data-row-label] {
+    padding-block: var(--inbox-sp-1) calc(var(--inbox-lh-body) + var(--inbox-sp-1));
+  }
+  [data-inbox-task-list] [data-inbox-row-body] {
+    position: static;
+  }
+  [data-inbox-task-list] [data-inbox-row-body] [data-unread] {
+    inset-block-start: calc(var(--inbox-sp-1) + var(--inbox-lh-body) / 2);
+  }
+  [data-inbox-task-list] [data-inbox-row-body] [data-inbox-row-title] {
+    position: absolute;
+    inset-inline: calc(var(--inbox-list-lead) + var(--inbox-list-icon) + var(--inbox-sp-1)) var(--inbox-row-inset);
+    inset-block-end: var(--inbox-sp-1);
+  }
+}
 @container inbox-list-head (inline-size < 334px) {
   [data-inbox-left-head] [data-project-trigger] {
     font-size: var(--inbox-fs-body);
