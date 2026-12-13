@@ -61,15 +61,19 @@ export function InboxCenterWorkspace() {
           <InboxReader showUrlViewer={isHistory} />
         </div>
 
+        {/* An opened tab's body is the center's content, as History is: the same scope that keeps the reader's own
+            buttons decides their looks here too. Contents, so the body stays the column's own flex item. */}
         {openTask && activeTab && (
-          <OpenTaskTabBody
-            task={openTask}
-            detail={detail}
-            deliverables={deliverables}
-            activeTab={activeTab}
-            sourceByPath={sourceByPath}
-            onShowSource={(path, next) => setSourceByPath((prev) => ({ ...prev, [path]: next }))}
-          />
+          <div data-inbox-center className="contents">
+            <OpenTaskTabBody
+              task={openTask}
+              detail={detail}
+              deliverables={deliverables}
+              activeTab={activeTab}
+              sourceByPath={sourceByPath}
+              onShowSource={(path, next) => setSourceByPath((prev) => ({ ...prev, [path]: next }))}
+            />
+          </div>
         )}
       </div>
       {openTask && <CheckCatalogLayer task={openTask.id} />}

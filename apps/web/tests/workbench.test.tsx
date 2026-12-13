@@ -119,6 +119,8 @@ test("the right column offers Files when a task has work files and no deliverabl
   expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "History", selected: false })).toBeTruthy();
   expect(document.querySelector('[data-inbox-widget="files"][data-active]')).toBeTruthy();
+  // The tab's body is the center's content, as History is, so the reader's own button styles apply inside it too.
+  await waitFor(() => expect(document.querySelector('[data-inbox-center] [data-widget-page="files"]')).toBeTruthy());
 
   // Escape returns from the tab to History once the pointer has left the column's temporary opening.
   fireEvent.pointerLeave(document.querySelector("[data-inbox-right]")!, { pointerType: "mouse" });
