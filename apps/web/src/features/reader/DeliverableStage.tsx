@@ -1,27 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  deliverableChecks,
-  deliverableComparison,
-  deliverableFrame,
-  deliverablePartPath,
-  fileFormat,
-  totalTokenCounters,
-} from "@alpacawork/contract";
+import { deliverableChecks } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
-import { duration } from "../analysis/format";
-import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useDeliverableRead } from "./deliverable-data";
-import { VerdictSquare } from "./DeliverableChecks";
-import { DeliverablePartCompare, DeliverablePartView, type TextHighlight } from "./DeliverablePartView";
+import { openInboxCheck } from "../inbox/state";
+import { useDeliverableFrameState, useDeliverableRead } from "./deliverable-data";
+import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
+import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { openCheckView } from "./stage-navigation";
+import { ProductionMeta } from "./ProductionMeta";
+import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
 
 /**
@@ -58,46 +53,50 @@ export function DeliverableStage({
     setLabel(undefined);
   }, [target.id, target.version, target.mode, target.history]);
 
-  const read = useDeliverableRead(
-    deliverableFrame,
-    version ? { id, version: String(version) } : { id },
-  );
-  const [held, setHeld] = useState<typeof read.data>(undefined);
-  useEffect(() => {
-    if (read.data) setHeld(read.data);
-  }, [read.data]);
+  const frame = useDeliverableFrameState({
+    id,
+    version,
+    comparing,
+    label,
+    retainPrevious: true,
+  });
   const checksRead = useDeliverableRead(deliverableChecks, { id, checks: "true" });
-  const data = read.data ?? (held?.deliverable.id === id ? held : undefined);
-  const current = data?.version ?? null;
-  const run = data?.run ?? null;
-  const base = current?.based_on ?? (current && current.number > 1 ? current.number - 1 : null);
+  const {
+    read,
+    comparison,
+    data,
+    current,
+    run,
+    base,
+    changeParts,
+    canCompare,
+    isComparing,
+    options,
+    selected,
+    part,
+    pair,
+    taskId,
+    tokens,
+  } = frame;
 
-  const comparison = useDeliverableRead(
-    deliverableComparison,
-    { id, from: String(base), to: String(current?.number) },
-    comparing && !!base && !!current,
-  );
-
-  const versionVerdicts = useMemo(() => {
+  const ngVerdicts = useMemo(() => {
     if (!current || !checksRead.data) return [];
     const list: {
       task: string;
       item: string;
       text: string;
       seq: number;
-      kind: "ok" | "ng";
       note: string | null;
       evidence: (typeof checksRead.data.items)[number]["verdicts"][number]["evidence"];
     }[] = [];
     for (const group of checksRead.data.items) {
       for (const v of group.verdicts) {
-        if (v.version === current.number) {
+        if (v.version === current.number && v.kind === "ng") {
           list.push({
             task: group.task,
             item: group.item,
             text: group.text,
             seq: v.seq,
-            kind: v.kind,
             note: v.note,
             evidence: v.evidence,
           });
@@ -107,64 +106,19 @@ export function DeliverableStage({
     return list;
   }, [checksRead.data, current]);
 
-  const ngVerdicts = useMemo(
-    () => versionVerdicts.filter(v => v.kind === "ng"),
-    [versionVerdicts],
+  const versionImageAnnotations = useMemo(
+    () => (current && ngVerdicts.length > 0 ? collectAreaAnnotations(ngVerdicts, id, "ng", current.number) : []),
+    [current, id, ngVerdicts],
   );
 
-  const versionImageAnnotations = useMemo<MediaAnnotation[]>(() => {
-    if (!current || ngVerdicts.length === 0) return [];
-    const out: MediaAnnotation[] = [];
-    const versionKey = `${id}@${current.number}`;
-    for (const verdict of ngVerdicts) {
-      for (const ev of verdict.evidence) {
-        for (const evPart of ev.parts) {
-          if (
-            evPart.area_x != null &&
-            evPart.area_y != null &&
-            evPart.area_w != null &&
-            evPart.area_h != null
-          ) {
-            if (!evPart.source_version || evPart.source_version === versionKey || evPart.source_version.startsWith(`${id}@`)) {
-              out.push({
-                id: `${verdict.item}:${ev.deliverable}@${ev.version}:${evPart.label}`,
-                x: evPart.area_x,
-                y: evPart.area_y,
-                w: evPart.area_w,
-                h: evPart.area_h,
-                label: evPart.label,
-                tone: "ng",
-              });
-            }
-          }
-        }
-      }
-    }
-    return out;
-  }, [current, id, ngVerdicts]);
-
-  const versionTextHighlight = useMemo<TextHighlight | null>(() => {
-    if (!current || ngVerdicts.length === 0) return null;
-    for (const verdict of ngVerdicts) {
-      for (const ev of verdict.evidence) {
-        for (const evPart of ev.parts) {
-          if (evPart.kind !== "file" || !evPart.path) continue;
-          const fmt = fileFormat(evPart.path);
-          if (fmt?.kind === "image" || fmt?.kind === "video" || fmt?.kind === "audio") continue;
-          return {
-            excerptUrl: deliverablePartPath(ev.deliverable, ev.version, evPart.label),
-            label: evPart.label,
-            tone: "ng",
-          };
-        }
-      }
-    }
-    return null;
-  }, [current, ngVerdicts]);
+  const versionTextHighlight = useMemo(
+    () => (current && ngVerdicts.length > 0 ? findTextEvidence(ngVerdicts, "ng") : null),
+    [current, ngVerdicts],
+  );
 
   if (read.isPending && !data) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-4">
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
         <RegionSkeleton shape="text" />
       </div>
     );
@@ -172,30 +126,11 @@ export function DeliverableStage({
 
   if (!data) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-4">
-        <p className="m-0 text-sm text-error">{read.error?.message ?? id}</p>
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+        <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} size="region" />
       </div>
     );
   }
-
-  const changeParts = data.parts.filter(p => p.role === "change");
-  const wholeParts = data.parts.filter(p => p.role === "whole");
-  const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
-  const pairs = comparison.data?.parts.filter(p => p.from?.role === "whole" || p.to?.role === "whole") ?? [];
-  const canCompare = !!base && !!current;
-  const isComparing = comparing && canCompare;
-  const options = (isComparing ? pairs : displayParts).map(p => p.label);
-  const selected = label && options.includes(label) ? label : options[0];
-  const part = displayParts.find(p => p.label === selected) ?? null;
-  const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
-
-  const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
-
-  const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
-  const tokens =
-    input?.run != null && cacheRead?.run != null && cacheWrite?.run != null && output?.run != null
-      ? totalTokenCounters({ input: input.run, cacheRead: cacheRead.run, cacheWrite: cacheWrite.run, output: output.run })
-      : null;
 
   const isPast = !!current && data.latest !== null && current.number !== data.latest;
   const hasMultipleVersions = (data.latest ?? 0) > 1;
@@ -204,21 +139,19 @@ export function DeliverableStage({
   return (
     <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header: two clean rows, zero redundant mode tabs, zero internal IDs */}
-      <header className="flex-none border-b border-rule bg-lit px-4 py-2.5 narrow:px-3">
-        <div className="flex min-h-9 items-center gap-2">
+      <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
+        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
           <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {data.deliverable.name}
           </h2>
           {canCompare && (
             <Button
               variant="quiet"
+              data-stage-toggle=""
               data-deliverable-compare=""
               aria-pressed={isComparing}
               onClick={() => setComparing(prev => !prev)}
-              className={cn(
-                "min-h-8 shrink-0 gap-1.5 border px-2.5 text-xs font-medium whitespace-nowrap narrow:min-h-11",
-                isComparing ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
-              )}
+              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
             >
               <Icon name="columns" className="size-3.5" />
               <span>{t("deliverable.compare")}</span>
@@ -227,13 +160,11 @@ export function DeliverableStage({
           {hasMultipleVersions && (
             <Button
               variant="quiet"
+              data-stage-toggle=""
               data-history-toggle=""
               aria-expanded={journal}
               onClick={() => setJournal(prev => !prev)}
-              className={cn(
-                "min-h-8 shrink-0 gap-1.5 border px-2.5 text-xs font-medium whitespace-nowrap narrow:min-h-11",
-                journal ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
-              )}
+              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
             >
               <Icon name="history" className="size-3.5" />
               <span>{t("deliverable.history")}</span>
@@ -243,15 +174,14 @@ export function DeliverableStage({
           {current && (
             <button
               type="button"
+              data-inbox-icon-button=""
               data-production-toggle=""
+              aria-pressed={metadata}
               aria-expanded={metadata}
               aria-label={t("deliverable.production")}
               title={t("deliverable.production")}
               onClick={() => setMetadata(prev => !prev)}
-              className={cn(
-                "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm border transition-colors narrow:size-11",
-                metadata ? "border-ink bg-hover text-ink" : "border-transparent text-muted hover:border-rule hover:text-ink",
-              )}
+              className="inline-flex size-(--inbox-ctrl-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover hover:text-ink narrow:size-11"
             >
               <Icon name="info" className="size-4" />
             </button>
@@ -276,7 +206,7 @@ export function DeliverableStage({
             {isPast && (
               <Button
                 variant="ref"
-                className="min-h-8 px-1.5 text-xs narrow:min-h-11"
+                className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
                 onClick={() => setVersion(undefined)}
               >
                 {t("deliverable.latest", { n: data.latest })}
@@ -324,74 +254,47 @@ export function DeliverableStage({
           />
         )}
 
-        <div className={cn("min-w-0 p-4 narrow:p-3 narrow:pb-24", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           {metadata && current && (
-            <div className="mb-3 rounded-md border border-rule bg-bg/60 px-3 py-2 text-xs text-soft">
-              {run ? (
-                <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1">
-                  <div className="flex gap-1.5">
-                    <dt className="text-muted">{t("deliverable.model")}</dt>
-                    <dd className="m-0 font-mono text-ink">{run.observedModel ?? run.launch.modelId ?? "—"}</dd>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <dt className="text-muted">{t("deliverable.effort")}</dt>
-                    <dd className="m-0 font-mono text-ink">{run.launch.effort ?? "—"}</dd>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <dt className="text-muted">{t("deliverable.elapsed")}</dt>
-                    <dd className="m-0 tabular-nums text-ink">
-                      {run.started_at && run.ended_at ? duration(Date.parse(run.ended_at) - Date.parse(run.started_at)) : "—"}
-                    </dd>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <dt className="text-muted">{t("deliverable.tokens")}</dt>
-                    <dd className="m-0 tabular-nums text-ink">{tokens?.toLocaleString(i18n.language) ?? "—"}</dd>
-                  </div>
-                </dl>
-              ) : (
-                <span>{t(`deliverable.${current.source}`)}</span>
-              )}
-            </div>
+            <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
           )}
 
           {current?.change && (
-            <p className="mt-0 mb-3 text-sm font-medium text-ink">{current.change}</p>
+            <p className="mt-0 mb-(--inbox-sp-3) text-sm font-medium text-ink">{current.change}</p>
           )}
 
           {/* Version-level NG reason callout: single clickable banner without internal check IDs */}
           {ngVerdicts.length > 0 && (
-            <div data-version-ng-callout="" className="mb-3 flex flex-col gap-2">
+            <div data-version-ng-callout="" className="mb-(--inbox-sp-3) flex flex-col gap-(--inbox-sp-2)">
               {ngVerdicts.map(v => (
                 <button
                   key={`${v.item}-${v.seq}`}
                   type="button"
                   data-version-verdict={`${v.item}:ng`}
-                  onClick={() => openCheckView(v.task, v.item, v.seq)}
-                  className="flex w-full cursor-pointer flex-col gap-1 rounded-r-md border border-transparent border-l-2 border-l-(--sent-back) bg-(--sent-back)/8 px-3 py-2 text-left text-xs transition-colors hover:border-(--sent-back)/30 hover:bg-(--sent-back)/12"
+                  onClick={() => openInboxCheck(v.task, v.item, v.seq)}
+                  className="flex w-full cursor-pointer flex-col gap-(--inbox-sp-1) rounded-r-(--inbox-r-md) border border-transparent border-l-2 border-l-(--sent-back) bg-verdict-ng-wash px-(--inbox-sp-3) py-(--inbox-sp-2) text-left text-xs transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:border-verdict-ng-line hover:bg-verdict-ng-wash-hover"
                 >
                   <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
                     <VerdictSquare kind="ng" />
                     <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
                     <Icon name="right" className="size-3.5 shrink-0 text-muted" />
                   </span>
-                  {v.note && <span className="text-sm leading-relaxed font-normal text-ink">{v.note}</span>}
+                  {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
                 </button>
               ))}
             </div>
           )}
 
           {options.length > 1 && (
-            <div className="mb-3 flex flex-wrap gap-1.5">
+            <div className="mb-(--inbox-sp-3) flex flex-wrap gap-1.5">
               {options.map(option => (
                 <Button
                   key={option}
                   variant="quiet"
+                  data-stage-toggle=""
                   aria-pressed={option === selected}
                   onClick={() => setLabel(option)}
-                  className={cn(
-                    "min-h-9 rounded-sm border px-2.5 text-xs narrow:min-h-11",
-                    option === selected ? "border-ink bg-hover font-semibold text-ink" : "border-rule text-soft",
-                  )}
+                  className="min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11"
                 >
                   {option}
                 </Button>
@@ -414,7 +317,11 @@ export function DeliverableStage({
               toTextHighlight={versionTextHighlight}
             />
           ) : isComparing ? (
-            <p className="text-sm text-muted">{comparison.error?.message ?? "…"}</p>
+            comparison.error ? (
+              <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />
+            ) : (
+              <RegionSkeleton shape="text" />
+            )
           ) : current && part ? (
             <DeliverablePartView
               id={id}
@@ -427,7 +334,7 @@ export function DeliverableStage({
               textHighlight={versionTextHighlight}
             />
           ) : !current ? (
-            <p className="text-sm text-muted">{data.deliverable.note || t("deliverable.noVersion")}</p>
+            <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
           ) : null}
         </div>
       </div>

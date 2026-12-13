@@ -1,12 +1,12 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { deliverablePartPath, deliverableStoredPart, fileFormat } from "@alpacawork/contract";
-import { Icon } from "@/components/ui/icon";
+import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import { useWorkspaceInfo } from "@/data/queries";
-import { api, FILE_READ_BYTES } from "@/data/resources";
+import { Icon } from "@/components/ui/icon";
+import { Message } from "@/components/ui/message";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
@@ -14,12 +14,12 @@ import {
   AnnotatedDocument,
   AnnotatedImage,
   AnnotatedText,
-  lineMatchesEvidence,
+  ProseLineView,
   parseProseLine,
-  useEvidenceNeedles,
   type MediaAnnotation,
 } from "./AnnotatedMedia";
 import { CODE_CORNER, CodeBlock, CodeCopy, CodeFrame } from "./CodeBlock";
+import { lineMatchesEvidence, useDeliverableBytes, useEvidenceNeedles } from "./deliverable-data";
 import { WrapToggle } from "./WrapToggle";
 import { useDiffColours } from "./diff/diff-colours";
 import { describeDiff } from "./diff/diff-source";
@@ -30,7 +30,7 @@ import { MarkdownFile } from "./files/MarkdownFile";
 
 export type StoredPart = z.infer<typeof deliverableStoredPart>;
 
-export type PartMediaKind = "image" | "video" | "audio" | "html" | "markdown" | "delimited" | "json" | "diff" | "text" | "binary" | "ref";
+type PartMediaKind = "image" | "video" | "audio" | "html" | "markdown" | "delimited" | "json" | "diff" | "text" | "binary" | "ref";
 
 export type TextHighlight = {
   excerptUrl: string;
@@ -38,7 +38,7 @@ export type TextHighlight = {
   tone: "ng" | "ok";
 };
 
-export function classifyPart(part: StoredPart): PartMediaKind {
+function classifyPart(part: StoredPart): PartMediaKind {
   if (part.kind !== "file") return "ref";
   const name = (part.path ?? part.label).toLowerCase();
   if (isHtml(name)) return "html";
@@ -71,7 +71,7 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
   return "TXT";
 }
 
-export function isTextComparableKind(kind: PartMediaKind): boolean {
+function isTextComparableKind(kind: PartMediaKind): boolean {
   return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
 }
 
@@ -80,45 +80,93 @@ export function isProsePath(path: string | null | undefined): boolean {
   return /\.(md|mdx|markdown|txt)$/i.test(path);
 }
 
-function usePartBytes(url: string, enabled: boolean) {
-  const root = useWorkspaceInfo(info => info.root);
-  return useQuery({
-    queryKey: ["deliverable-content", root, url],
-    enabled: enabled && !!root,
-    staleTime: Infinity,
-    queryFn: ({ signal }) => api.requestBytes(url, FILE_READ_BYTES, signal),
-  });
-}
+type DiffRowItem = {
+  key: string;
+  kind: "add" | "del" | "ctx" | "hunk" | "raw";
+  rawLine: string;
+  bodyFrom: number;
+  lineIndex: number | null;
+};
 
-export function SegmentedSwitch<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange: (next: T) => void;
-  label: string;
-}) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex items-center rounded-sm border border-lit-line bg-bg p-0.5 text-xs">
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "min-h-7 cursor-pointer rounded-[3px] px-2.5 font-medium whitespace-nowrap transition-colors narrow:min-h-9",
-            value === option.value ? "bg-lit text-ink shadow-xs" : "text-muted hover:text-ink",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
+/** Flattens a parsed diff into unified display rows, shared by DeliverableTextDiff and DocumentTextDiff. */
+function flattenDiffRows(
+  diff: ReturnType<typeof describeDiff>,
+  text: string,
+  formatHunk: ((lineNo: number) => string) | null,
+): { firstFilePath: string | null; stats: { added: number; deleted: number } | null; rows: DiffRowItem[] } {
+  const out: DiffRowItem[] = [];
+  if (diff.kind === "structured") {
+    const firstFile = diff.files[0];
+    const placeByHunk = new Map<number, number | null>();
+    if (formatHunk) {
+      for (const file of diff.files) {
+        for (const hunk of file.hunks) {
+          const atStart = (hunk.oldCount ? hunk.oldStart === 1 : hunk.oldStart === 0)
+            && (hunk.newCount ? hunk.newStart === 1 : hunk.newStart === 0);
+          placeByHunk.set(hunk.id, hunk === file.hunks[0] && atStart ? null : hunk.newCount ? hunk.newStart : hunk.oldStart);
+        }
+      }
+    }
+    for (const part of diff.parts) {
+      if (part.kind === "file") continue;
+      if (part.kind === "body") {
+        const src = diff.lines[part.line]!;
+        const rawLine = diff.text.slice(src.start, src.contentEnd);
+        const hasPrefix = part.change === "add" || part.change === "del" || part.change === "ctx";
+        out.push({
+          key: `b-${part.line}`,
+          kind: part.change,
+          rawLine,
+          bodyFrom: hasPrefix ? 1 : 0,
+          lineIndex: part.line,
+        });
+      } else if (part.kind === "hunk") {
+        if (formatHunk) {
+          const lineNo = placeByHunk.get(part.hunk);
+          if (lineNo !== null && lineNo !== undefined) {
+            out.push({ key: `h-${part.hunk}`, kind: "hunk", rawLine: formatHunk(lineNo), bodyFrom: 0, lineIndex: null });
+          }
+        } else if (out.length > 0) {
+          out.push({ key: `h-${part.hunk}`, kind: "hunk", rawLine: "", bodyFrom: 0, lineIndex: null });
+        }
+      } else if (part.kind === "raw") {
+        for (let i = part.source[0]; i < part.source[1]; i++) {
+          const src = diff.lines[i]!;
+          out.push({
+            key: `r-${i}`,
+            kind: "raw",
+            rawLine: diff.text.slice(src.start, src.contentEnd),
+            bodyFrom: 0,
+            lineIndex: null,
+          });
+        }
+      }
+    }
+    return {
+      firstFilePath: firstFile?.newPath ?? firstFile?.oldPath ?? null,
+      stats: firstFile?.stats ?? null,
+      rows: out,
+    };
+  }
+
+  if (diff.kind === "lines") {
+    let added = 0;
+    let deleted = 0;
+    diff.changes.forEach((kind, line) => {
+      const src = diff.lines[line]!;
+      const rawLine = diff.text.slice(src.start, src.contentEnd);
+      if (kind === "add") added++;
+      else if (kind === "del") deleted++;
+      const hasPrefix = kind === "add" || kind === "del" || kind === "ctx";
+      out.push({ key: `l-${line}`, kind, rawLine, bodyFrom: hasPrefix ? 1 : 0, lineIndex: null });
+    });
+    return { firstFilePath: null, stats: { added, deleted }, rows: out };
+  }
+
+  text.split(/\r?\n/).forEach((line, idx) => {
+    out.push({ key: `p-${idx}`, kind: "raw", rawLine: line, bodyFrom: 0, lineIndex: null });
+  });
+  return { firstFilePath: null, stats: null, rows: out };
 }
 
 function paintDiffSpans(line: string, spans: readonly DiffSpan[] | null, from: number): ReactNode {
@@ -149,7 +197,7 @@ function paintDiffSpans(line: string, spans: readonly DiffSpan[] | null, from: n
  * - Wraps lines by default so narrow center panes and 390px mobile never clip text off the right edge.
  * - Highlights lines matching NG text evidence directly inline with a crisp red accent and short badge.
  */
-export function DeliverableTextDiff({
+function DeliverableTextDiff({
   text,
   fileName,
   textHighlight,
@@ -166,93 +214,18 @@ export function DeliverableTextDiff({
   const painted = diff.kind === "structured" && colours?.length === diff.lines.length ? colours : null;
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
 
-  type DiffRowItem = {
-    key: string;
-    kind: "add" | "del" | "ctx" | "hunk" | "raw";
-    rawLine: string;
-    bodyFrom: number;
-    spans: readonly DiffSpan[] | null;
-  };
-
   const { headerName, stats, rows } = useMemo(() => {
-    const out: DiffRowItem[] = [];
-    if (diff.kind === "structured") {
-      const firstFile = diff.files[0];
-      const placeByHunk = new Map<number, number | null>();
-      for (const file of diff.files) {
-        for (const hunk of file.hunks) {
-          const atStart = (hunk.oldCount ? hunk.oldStart === 1 : hunk.oldStart === 0)
-            && (hunk.newCount ? hunk.newStart === 1 : hunk.newStart === 0);
-          placeByHunk.set(hunk.id, hunk === file.hunks[0] && atStart ? null : hunk.newCount ? hunk.newStart : hunk.oldStart);
-        }
-      }
-      for (const part of diff.parts) {
-        if (part.kind === "file") continue;
-        if (part.kind === "body") {
-          const src = diff.lines[part.line]!;
-          const rawLine = diff.text.slice(src.start, src.contentEnd);
-          const hasPrefix = part.change === "add" || part.change === "del" || part.change === "ctx";
-          out.push({
-            key: `b-${part.line}`,
-            kind: part.change,
-            rawLine,
-            bodyFrom: hasPrefix ? 1 : 0,
-            spans: painted?.[part.line] ?? null,
-          });
-        } else if (part.kind === "hunk") {
-          const lineNo = placeByHunk.get(part.hunk);
-          if (lineNo !== null && lineNo !== undefined) {
-            out.push({
-              key: `h-${part.hunk}`,
-              kind: "hunk",
-              rawLine: `⋯ ${t("diff.line", { line: lineNo })}`,
-              bodyFrom: 0,
-              spans: null,
-            });
-          }
-        } else if (part.kind === "raw") {
-          for (let i = part.source[0]; i < part.source[1]; i++) {
-            const src = diff.lines[i]!;
-            out.push({
-              key: `r-${i}`,
-              kind: "raw",
-              rawLine: diff.text.slice(src.start, src.contentEnd),
-              bodyFrom: 0,
-              spans: null,
-            });
-          }
-        }
-      }
-      return {
-        headerName: fileName ?? firstFile?.newPath ?? firstFile?.oldPath ?? "",
-        stats: firstFile?.stats ?? null,
-        rows: out,
-      };
-    }
-
-    if (diff.kind === "lines") {
-      let added = 0;
-      let deleted = 0;
-      diff.changes.forEach((kind, line) => {
-        const src = diff.lines[line]!;
-        const rawLine = diff.text.slice(src.start, src.contentEnd);
-        if (kind === "add") added++;
-        else if (kind === "del") deleted++;
-        const hasPrefix = kind === "add" || kind === "del" || kind === "ctx";
-        out.push({ key: `l-${line}`, kind, rawLine, bodyFrom: hasPrefix ? 1 : 0, spans: null });
-      });
-      return { headerName: fileName ?? "", stats: { added, deleted }, rows: out };
-    }
-
-    text.split(/\r?\n/).forEach((line, idx) => {
-      out.push({ key: `p-${idx}`, kind: "raw", rawLine: line, bodyFrom: 0, spans: null });
-    });
-    return { headerName: fileName ?? "", stats: null, rows: out };
-  }, [diff, fileName, painted, t, text]);
+    const flat = flattenDiffRows(diff, text, lineNo => `⋯ ${t("diff.line", { line: lineNo })}`);
+    return {
+      headerName: fileName ?? flat.firstFilePath ?? "",
+      stats: flat.stats,
+      rows: flat.rows,
+    };
+  }, [diff, fileName, t, text]);
 
   return (
-    <CodeFrame ref={setFrame} data-deliverable-diff="" className="p-0 overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-rule bg-rule/50 px-3 py-1.5 font-sans">
+    <CodeFrame ref={setFrame} data-deliverable-diff="" className="overflow-hidden p-0">
+      <div className="flex items-center gap-(--inbox-sp-2) border-b border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-1.5 font-sans">
         <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-ink">{headerName || "diff"}</span>
         {stats && (stats.added > 0 || stats.deleted > 0) && (
           <span className="shrink-0 text-xs tabular-nums">
@@ -267,11 +240,11 @@ export function DeliverableTextDiff({
         </span>
       </div>
 
-      <div className={cn("font-mono text-xs leading-relaxed", !wrapped && "overflow-x-auto")}>
+      <div className={cn("font-mono text-xs", !wrapped && "overflow-x-auto")}>
         {rows.map(row => {
           if (row.kind === "hunk") {
             return (
-              <div key={row.key} className="border-y border-rule/60 bg-bg/50 px-3 py-1 font-sans text-xs text-aside">
+              <div key={row.key} className="border-y border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-1) font-sans text-xs text-aside">
                 {row.rawLine}
               </div>
             );
@@ -282,6 +255,7 @@ export function DeliverableTextDiff({
             (row.kind === "add" || row.kind === "ctx") &&
             lineMatchesEvidence(bodyText, needles);
           const gutterSign = row.kind === "add" ? "+" : row.kind === "del" ? "−" : "";
+          const spans = row.lineIndex !== null ? (painted?.[row.lineIndex] ?? null) : null;
           return (
             <div
               key={row.key}
@@ -290,8 +264,8 @@ export function DeliverableTextDiff({
               className={cn(
                 "flex min-w-0 items-stretch",
                 flagged && (textHighlight.tone === "ng"
-                  ? "border-l-2 border-(--sent-back) bg-(--sent-back)/12"
-                  : "border-l-2 border-done bg-done/12"),
+                  ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash"
+                  : "border-l-2 border-done bg-verdict-ok-wash"),
                 !flagged && row.kind === "add" && "border-l-2 border-transparent bg-diff-add",
                 !flagged && row.kind === "del" && "border-l-2 border-transparent bg-diff-del",
                 !flagged && (row.kind === "ctx" || row.kind === "raw") && "border-l-2 border-transparent",
@@ -300,8 +274,8 @@ export function DeliverableTextDiff({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex w-6 shrink-0 select-none items-start justify-center border-r border-rule/50 py-0.5 text-[11px] font-semibold",
-                  row.kind === "add" ? "text-done" : row.kind === "del" ? "text-error" : "text-muted/50",
+                  "flex w-6 shrink-0 select-none items-start justify-center border-r border-line py-0.5 text-xs font-semibold",
+                  row.kind === "add" ? "text-done" : row.kind === "del" ? "text-error" : "text-soft",
                 )}
               >
                 {gutterSign}
@@ -313,12 +287,12 @@ export function DeliverableTextDiff({
                   row.kind === "raw" && "text-aside",
                 )}
               >
-                {paintDiffSpans(row.rawLine, row.spans, row.bodyFrom) || " "}
+                {paintDiffSpans(row.rawLine, spans, row.bodyFrom) || " "}
               </span>
               {flagged && (
                 <span
                   className={cn(
-                    "mr-2 my-0.5 shrink-0 self-start rounded-sm px-1.5 py-0.5 font-sans text-[10px] font-semibold leading-tight text-lit",
+                    "mr-2 my-0.5 shrink-0 self-start rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
                     textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                   )}
                 >
@@ -338,7 +312,7 @@ export function DeliverableTextDiff({
  * Keeps the single diff parser (`describeDiff`) while stripping developer diff chrome
  * (filename headers, +/- counts, hunk line numbers, wrap/copy toolbar, raw Markdown syntax).
  */
-export function DocumentTextDiff({
+function DocumentTextDiff({
   text,
   textHighlight,
 }: {
@@ -349,85 +323,26 @@ export function DocumentTextDiff({
   const diff = useMemo(() => describeDiff(text), [text]);
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
 
-  type Row = {
-    key: string;
-    kind: "add" | "del" | "ctx" | "hunk" | "raw";
-    body: string;
-  };
-
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = [];
-    if (diff.kind === "structured") {
-      for (const part of diff.parts) {
-        if (part.kind === "file") continue;
-        if (part.kind === "body") {
-          const src = diff.lines[part.line]!;
-          const rawLine = diff.text.slice(src.start, src.contentEnd);
-          const hasPrefix = part.change === "add" || part.change === "del" || part.change === "ctx";
-          out.push({ key: `b-${part.line}`, kind: part.change, body: hasPrefix ? rawLine.slice(1) : rawLine });
-        } else if (part.kind === "hunk" && out.length > 0) {
-          out.push({ key: `h-${part.hunk}`, kind: "hunk", body: "" });
-        } else if (part.kind === "raw") {
-          for (let i = part.source[0]; i < part.source[1]; i++) {
-            const src = diff.lines[i]!;
-            out.push({ key: `r-${i}`, kind: "raw", body: diff.text.slice(src.start, src.contentEnd) });
-          }
-        }
-      }
-      return out;
-    }
-    if (diff.kind === "lines") {
-      diff.changes.forEach((kind, line) => {
-        const src = diff.lines[line]!;
-        const rawLine = diff.text.slice(src.start, src.contentEnd);
-        const hasPrefix = kind === "add" || kind === "del" || kind === "ctx";
-        out.push({ key: `l-${line}`, kind, body: hasPrefix ? rawLine.slice(1) : rawLine });
-      });
-      return out;
-    }
-    text.split(/\r?\n/).forEach((line, idx) => out.push({ key: `p-${idx}`, kind: "raw", body: line }));
-    return out;
-  }, [diff, text]);
+  const rows = useMemo(() => flattenDiffRows(diff, text, null).rows, [diff, text]);
 
   return (
     <div
       data-document-diff=""
-      className="flex flex-col gap-1 rounded-md border border-rule bg-lit px-4 py-3.5 font-sans text-sm leading-relaxed text-ink"
+      className="flex flex-col gap-(--inbox-sp-1) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4) font-sans text-ink"
     >
       {rows.map(row => {
         if (row.kind === "hunk") {
-          return <hr key={row.key} className="my-1.5 border-0 border-t border-dashed border-rule" />;
+          return <hr key={row.key} className="my-1.5 border-0 border-t border-dashed border-line" />;
         }
-        const parsed = parseProseLine(row.body);
+        const body = row.rawLine.slice(row.bodyFrom);
+        const parsed = parseProseLine(body);
         if (parsed.kind === "blank") return <div key={row.key} className="h-1.5" aria-hidden="true" />;
         const flagged =
           !!textHighlight &&
           (row.kind === "add" || row.kind === "ctx") &&
-          lineMatchesEvidence(row.body, needles);
+          lineMatchesEvidence(body, needles);
         const isDel = row.kind === "del";
         const isAdd = row.kind === "add";
-
-        const content =
-          parsed.kind === "heading" ? (
-            <span
-              className={cn(
-                "block font-semibold",
-                parsed.level === 1 ? "text-base" : "text-sm",
-                isDel ? "line-through text-muted" : "text-ink",
-              )}
-            >
-              {parsed.text}
-            </span>
-          ) : parsed.kind === "bullet" ? (
-            <span className="flex items-start gap-2">
-              <span aria-hidden="true" className="select-none text-muted">・</span>
-              <span className={cn("min-w-0 flex-1 wrap-anywhere", isDel && "line-through text-muted")}>
-                {parsed.text}
-              </span>
-            </span>
-          ) : (
-            <span className={cn("block wrap-anywhere", isDel && "line-through text-muted")}>{parsed.text}</span>
-          );
 
         return (
           <div
@@ -435,20 +350,22 @@ export function DocumentTextDiff({
             data-diff-line={row.kind}
             data-diff-flagged={flagged ? textHighlight.tone : undefined}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-r-sm px-2.5 py-1",
+              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-2.5 py-(--inbox-sp-1)",
               flagged && (textHighlight.tone === "ng"
-                ? "border-l-2 border-(--sent-back) bg-(--sent-back)/12 text-ink"
-                : "border-l-2 border-done bg-done/12 text-ink"),
-              !flagged && isAdd && "border-l-2 border-done/60 bg-diff-add text-ink",
-              !flagged && isDel && "border-l-2 border-error/50 bg-diff-del text-muted",
+                ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
+                : "border-l-2 border-done bg-verdict-ok-wash text-ink"),
+              !flagged && isAdd && "border-l-2 border-diff-add-line bg-diff-add text-ink",
+              !flagged && isDel && "border-l-2 border-diff-del-line bg-diff-del text-muted",
               !flagged && !isAdd && !isDel && "border-l-2 border-transparent text-soft",
             )}
           >
-            <div className="min-w-0 flex-1">{content}</div>
+            <div className="min-w-0 flex-1">
+              <ProseLineView parsed={parsed} struck={isDel} />
+            </div>
             {flagged && (
               <span
                 className={cn(
-                  "shrink-0 self-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-lit",
+                  "shrink-0 self-center rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
                   textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                 )}
               >
@@ -490,7 +407,7 @@ export function DeliverablePartView({
   const kind = classifyPart(part);
   const url = deliverablePartPath(id, version, part.label);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
-  const bytes = usePartBytes(url, needsBytes);
+  const bytes = useDeliverableBytes(url, needsBytes);
 
   const formattedText = useMemo(() => {
     if (!bytes.data) return null;
@@ -522,7 +439,7 @@ export function DeliverablePartView({
       );
     }
     return (
-      <div className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-rule bg-bg px-3 py-1.5 text-sm">
+      <div className="inline-flex min-h-11 items-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-1.5 text-sm">
         <span className="text-xs text-muted">{part.kind}</span>
         <code className="font-mono text-xs break-all text-ink">{part.ref}</code>
         {part.ref && <CopyButton clip={() => textClip(part.ref!)} label={t("reportFeed.copy")} className="size-7" />}
@@ -548,11 +465,11 @@ export function DeliverablePartView({
     );
   }
 
-  if (kind === "video") return <video className="w-full rounded-md border border-rule" controls src={url} />;
+  if (kind === "video") return <video className="w-full rounded-(--inbox-r-md) border border-line" controls src={url} />;
   if (kind === "audio") return <audio className="w-full" controls src={url} />;
 
   if (needsBytes) {
-    if (bytes.isPending) return <div className="py-6 text-center text-sm text-muted">…</div>;
+    if (bytes.isPending) return <RegionSkeleton shape="text" />;
     if (bytes.data && formattedText !== null) {
       if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} />;
       if (kind === "markdown") {
@@ -567,7 +484,7 @@ export function DeliverablePartView({
           );
         }
         return (
-          <div className={cn("rounded-md border border-rule bg-lit px-4 py-3 text-sm", !full && "max-h-80 overflow-auto")}>
+          <div className={cn("rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)", !full && "max-h-80 overflow-auto")}>
             <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
           </div>
         );
@@ -663,25 +580,23 @@ export function DeliverablePartCompare({
   }, [diff, sample?.path]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-col gap-(--inbox-sp-3)">
+      <div className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2)">
         <span className="text-sm font-semibold tabular-nums text-ink">
           {t("deliverable.range", { from: fromVersion, to: toVersion })}
         </span>
         {diff && textComparable && (
-          <button
-            type="button"
+          <Button
+            variant="quiet"
+            data-stage-toggle=""
             data-compare-side-by-side=""
             aria-pressed={sideBySide}
             onClick={() => setSideBySide(prev => !prev)}
-            className={cn(
-              "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium whitespace-nowrap transition-colors narrow:min-h-11",
-              sideBySide ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
-            )}
+            className="min-h-(--inbox-ctrl-h) gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
           >
             <Icon name="columns" className="size-3.5" />
             <span>{t("deliverable.sideBySide")}</span>
-          </button>
+          </Button>
         )}
       </div>
 
@@ -689,16 +604,14 @@ export function DeliverablePartCompare({
         prose ? (
           <DocumentTextDiff text={labeledDiff} textHighlight={toTextHighlight} />
         ) : (
-          <div className="min-w-0 overflow-hidden rounded-md border border-rule">
-            <DeliverableTextDiff
-              text={labeledDiff}
-              fileName={sample?.path ?? sample?.label}
-              textHighlight={toTextHighlight}
-            />
-          </div>
+          <DeliverableTextDiff
+            text={labeledDiff}
+            fileName={sample?.path ?? sample?.label}
+            textHighlight={toTextHighlight}
+          />
         )
       ) : (
-        <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
+        <div className="grid grid-cols-2 gap-(--inbox-sp-3) narrow:grid-cols-1">
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
@@ -708,11 +621,11 @@ export function DeliverablePartCompare({
               <div
                 key={side}
                 className={cn(
-                  "flex min-w-0 flex-col gap-1.5 rounded-md border border-rule bg-bg/30 p-2.5",
+                  "flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
                   isSideExpanded && "col-span-full",
                 )}
               >
-                <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
                   <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: ver })}</span>
                   {side === "to" && !fromPart && <span className="text-done">{t("deliverable.added", { n: ver })}</span>}
                   {side === "to" && !toPart && <span className="text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
@@ -731,7 +644,7 @@ export function DeliverablePartCompare({
                     textHighlight={side === "to" ? toTextHighlight : undefined}
                   />
                 ) : (
-                  <div className="py-6 text-center text-sm text-muted">—</div>
+                  <Message tone="empty" size="line" title="—" className="justify-center py-(--inbox-sp-4)" />
                 )}
               </div>
             );
@@ -740,9 +653,9 @@ export function DeliverablePartCompare({
       )}
 
       {changeParts && changeParts.length > 0 && (
-        <section aria-label={t("deliverable.change")} className="flex min-w-0 flex-col gap-2 border-t border-rule pt-3">
+        <section aria-label={t("deliverable.change")} className="flex min-w-0 flex-col gap-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-3)">
           <span className="text-xs font-medium text-muted">{t("deliverable.change")}</span>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-(--inbox-sp-2)">
             {changeParts.map(cp => (
               <DeliverablePartView
                 key={cp.label}

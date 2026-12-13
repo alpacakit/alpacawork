@@ -486,8 +486,6 @@
       "analysis": "分析",
       "automations": "自动化"
     },
-    "runningFolded": "展开 {{count}} 个进行中任务",
-    "others": "其他 {{count}}",
     "backToInbox": "返回待确认",
     "otherHeading": "其他任务",
     "searchOpen": "搜索",
@@ -504,9 +502,6 @@
       "close": "关闭 {{name}}",
       "waitingQuestion": "待回答",
       "checklistTab": "检查详情",
-      "prevItem": "上一项检查",
-      "nextItem": "下一项检查",
-      "itemIndex": "{{current}} / {{total}}",
       "emptyCheck": "未找到检查项"
     },
     "page": {
@@ -549,6 +544,8 @@
     "nothingChosen": "未选择任务",
     "none": "无",
     "emptyTitle": "选择任务以查看历史记录",
-    "runningNoActivity": "正在处理任务"
+    "runningNoActivity": "正在处理任务",
+    "others_other": "其他 {{count}}",
+    "runningFolded_other": "展开 {{count}} 个进行中任务"
   }
 }

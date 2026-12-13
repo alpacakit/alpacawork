@@ -193,6 +193,9 @@
   /* How strongly a row's badge (below, @theme) lays its ground: dark, where a thin tint all but vanishes, a step more. */
   --badge-strength: 6%;
   --turn-badge-strength: 8%;
+  --verdict-wash-strength: 8%;
+  --verdict-wash-hover-strength: 12%;
+  --verdict-line-strength: 35%;
   /* What stays pressed (a switch that is on, as the reader's pin): opaque, a step from raised toward ink in either
      theme, so nothing behind shows through it and its ink keeps 4.5:1. A toast's own pressed step is from its paper. */
   --press: color-mix(in oklab, var(--ink) 22%, var(--raised));
@@ -214,6 +217,9 @@
   --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
   --badge-strength: 9%;
   --turn-badge-strength: 14%;
+  --verdict-wash-strength: 14%;
+  --verdict-wash-hover-strength: 20%;
+  --verdict-line-strength: 45%;
   --line: oklch(35% 0.007 260);
   --lit-line: oklch(45% 0.008 260);
   --hover: oklch(30.5% 0.007 260);
@@ -322,6 +328,13 @@
   --color-diff-del-word: var(--diff-del-word);
   --color-diff-add-number: color-mix(in oklab, var(--diff-add) 55%, var(--diff-add-word));
   --color-diff-del-number: color-mix(in oklab, var(--diff-del) 55%, var(--diff-del-word));
+  --color-diff-add-line: color-mix(in oklab, var(--done) 55%, transparent);
+  --color-diff-del-line: color-mix(in oklab, var(--error) 50%, transparent);
+  --color-verdict-ng-wash: color-mix(in oklab, var(--sent-back) var(--verdict-wash-strength), transparent);
+  --color-verdict-ng-wash-hover: color-mix(in oklab, var(--sent-back) var(--verdict-wash-hover-strength), transparent);
+  --color-verdict-ng-line: color-mix(in oklab, var(--sent-back) var(--verdict-line-strength), transparent);
+  --color-verdict-ok-wash: color-mix(in oklab, var(--done) var(--verdict-wash-strength), transparent);
+  --color-verdict-ok-line: color-mix(in oklab, var(--done) var(--verdict-line-strength), transparent);
   /* The one shadow (above). Tailwind's own named steps of shadow, inset shadow and drop shadow are removed. */
   --shadow-*: initial;
   --inset-shadow-*: initial;

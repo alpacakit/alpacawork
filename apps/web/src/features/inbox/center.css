@@ -53,8 +53,8 @@
   padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
 }
 
-/* File and checklist reading surfaces */
-[data-inbox] :is([data-inbox-file-scroll], [data-widget-page]) [data-markdown-body] {
+/* File, deliverable and check reading surfaces */
+[data-inbox] :is([data-inbox-file-scroll], [data-widget-page], [data-deliverable-stage], [data-check-stage]) :is([data-markdown-body], [data-annotated-document], [data-document-diff]) {
   font-size: var(--inbox-fs-read);
   line-height: var(--inbox-lh-read);
 }
@@ -62,93 +62,68 @@
 [data-inbox] :is([data-inbox-center-pane], [data-phone-item]) [data-inbox-file-scroll] > div {
   padding: var(--inbox-sp-4) var(--inbox-pad-read);
 }
-[data-inbox] [data-inbox-file-scroll] [data-markdown-body] :is(td, th) {
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] :is(td, th) {
   border: var(--inbox-hair) solid var(--inbox-line);
   padding: var(--inbox-sp-1) var(--inbox-sp-3);
 }
-[data-inbox] [data-inbox-file-scroll] [data-markdown-body] thead :is(td, th),
-[data-inbox] [data-inbox-file-scroll] [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] thead :is(td, th),
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {
   background: var(--inbox-fill);
   font-weight: var(--inbox-fw-medium);
 }
-[data-inbox] [data-inbox-file-scroll] [data-html-frame] {
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-html-frame] {
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
   background: transparent;
 }
-[data-inbox="columns"] :is([data-inbox-check-body], [data-widget-page]) {
-  padding: var(--inbox-sp-5) var(--inbox-pad-read);
+/* Deliverable & check stage controls and history rail rows: quiet at rest, --inbox-tint when active/selected. */
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle] {
+  border: 0;
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  color: var(--inbox-ink-2);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-check-body] [data-check-said="page"] {
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: var(--inbox-r-md);
-  gap: var(--inbox-sp-2);
-  padding: var(--inbox-sp-3) var(--inbox-sp-4);
+@media (hover: hover) {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
 }
-[data-inbox] [data-inbox-check-body] [data-check-said="page"] [data-check-said-head] {
-  align-items: center;
-  column-gap: var(--inbox-sp-2);
-  row-gap: var(--inbox-sp-1);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):active {
+  background: var(--inbox-press);
 }
-[data-inbox] [data-inbox-check-body] [data-check-said="page"] [data-check-said-icon] {
-  width: var(--inbox-list-icon);
-  height: var(--inbox-list-icon);
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+  font-weight: var(--inbox-fw-medium);
 }
-[data-inbox] [data-inbox-check-body] [data-check-notes="page"] {
-  gap: var(--inbox-sp-2);
-  border-top: 0;
-  padding-top: 0;
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
+  background: var(--inbox-tint-strong);
 }
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] {
-  column-gap: var(--inbox-sp-5);
-  row-gap: var(--inbox-sp-2);
-  border-top: var(--inbox-hair) solid var(--inbox-line);
-  padding-top: var(--inbox-sp-4);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row] {
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-how] {
-  gap: var(--inbox-sp-1);
+@media (hover: hover) {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):hover {
+    background: var(--inbox-hover);
+  }
 }
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-source] {
-  gap: var(--inbox-sp-0);
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):active {
+  background: var(--inbox-press);
+  transition-duration: 0s;
 }
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-note] {
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] :is(time) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-code] {
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: var(--inbox-r-sm);
-  background: var(--inbox-fill);
-  padding: var(--inbox-sp-1) var(--inbox-sp-2);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-source-btn] {
-  margin-inline: calc(var(--inbox-sp-1) * -1);
-  padding-inline: var(--inbox-sp-1);
-  border-radius: var(--inbox-r-sm);
-  text-underline-offset: var(--inbox-sp-0);
-}
-[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-source-btn]:hover {
-  background: var(--inbox-hover);
-}
-[data-inbox] [data-inbox-check-body] [data-check-timeline] {
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] :is([data-inbox-center-pane], [data-phone-item]) [data-inbox-check-body] [data-check-row="result"] [data-check-result-card] {
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: var(--inbox-r-md);
-  background: transparent;
-}
-[data-inbox] :is([data-inbox-center-pane], [data-phone-item]) [data-inbox-check-body] [data-check-row="result"][data-check-selected] [data-check-result-card] {
-  border: 0;
-  background: var(--inbox-fill);
+[data-inbox="columns"] [data-widget-page] {
+  padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
 
 /* Stats and context — shared across desktop tabs and the phone sheet. */
@@ -156,14 +131,14 @@
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
 }
-/* TaskStats uses the shared Seg control for the task and subtree views. */
-[data-inbox="columns"] [data-widget-page] [data-run-stats] [role="group"] button {
+/* TaskStats and VersionJournal use the shared Seg control. */
+[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter]) [role="group"] button {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox] [data-widget-page] [data-run-stats] [role="group"] button {
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter]) [role="group"] button {
   border: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
@@ -185,7 +160,7 @@
     font-weight: var(--inbox-fw-medium);
   }
 }
-[data-inbox] [data-widget-page] [data-run-stats] [data-tab-marker] {
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter]) [data-tab-marker] {
   display: none;
 }
 [data-inbox] [data-widget-page] [data-run-stats] h3 {

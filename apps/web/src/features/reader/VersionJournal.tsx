@@ -1,18 +1,18 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { deliverablePartPath } from "@alpacawork/contract";
-import { commandRoute } from "@alpacawork/contract/command-path";
-import { useWorkspaceInfo } from "@/data/queries";
-import { api } from "@/data/resources";
-import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
-import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
+import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
+import { Seg } from "@/components/ui/tabs";
+import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
-import { VerdictSquare } from "./DeliverableChecks";
-import { historyPage } from "./deliverable-data";
+import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
+import { VerdictSquare } from "./VerdictSquare";
 
-type HistoryRow = ReturnType<typeof historyPage.parse>[number];
+export type { HistoryFilter };
 
 const HOUR_SPLIT_THRESHOLD = 8;
 
@@ -57,8 +57,6 @@ function countVerdicts(rows: readonly HistoryRow[]) {
   return { ok, ng };
 }
 
-export type HistoryFilter = "all" | "verdict";
-
 function VersionRow({
   id,
   row,
@@ -76,15 +74,13 @@ function VersionRow({
     <li>
       <button
         type="button"
+        data-stage-rail-row=""
         data-version-row={row.number}
         aria-pressed={selected}
         onClick={() => onSelect(row.number)}
-        className={cn(
-          "flex min-h-11 w-full cursor-pointer items-center gap-2 border-l-2 px-2 py-1.5 text-left transition-colors hover:bg-hover",
-          selected ? "border-ink bg-hover" : "border-transparent",
-        )}
+        className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
       >
-        <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-[3px] border border-rule bg-bg text-muted">
+        <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-muted">
           {row.thumbnail ? (
             <img
               alt=""
@@ -99,17 +95,17 @@ function VersionRow({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-xs">
             <b className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
-            <time className="tabular-nums text-muted">{formatClock(row.created_at)}</time>
+            <time className="tabular-nums text-soft">{formatClock(row.created_at)}</time>
             {(ngCount > 0 || okCount > 0) && (
               <span className="ml-auto inline-flex items-center gap-1.5 tabular-nums">
                 {ngCount > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-(--sent-back)">
+                  <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-(--sent-back)">
                     <VerdictSquare kind="ng" />
                     {ngCount > 1 && <span>{ngCount}</span>}
                   </span>
                 )}
                 {okCount > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-done">
+                  <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-done">
                     <VerdictSquare kind="ok" />
                     {okCount > 1 && <span>{okCount}</span>}
                   </span>
@@ -146,20 +142,7 @@ export function VersionJournal({
   layout?: "rail" | "inline";
 }) {
   const { t, i18n } = useTranslation("reader");
-  const root = useWorkspaceInfo(info => info.root);
-
-  const history = useInfiniteQuery({
-    queryKey: ["deliverables", root, id + "/history", task, filter],
-    initialPageParam: 0,
-    enabled: !!root,
-    queryFn: ({ pageParam, signal }) => {
-      const search = new URLSearchParams({ id, versions: "true", limit: "200" });
-      if (filter === "verdict") search.set("only", "verdict");
-      if (pageParam) search.set("before", String(pageParam));
-      return api.request(commandRoute("deliverable/get") + "?" + search, historyPage, signal);
-    },
-    getNextPageParam: page => (page.length === 200 && page.at(-1)!.number > 1 ? page.at(-1)!.number : undefined),
-  });
+  const history = useDeliverableHistory(id, task, filter);
 
   const [openDay, setOpenDay] = useState<string>();
   const [openHour, setOpenHour] = useState<string>();
@@ -176,46 +159,43 @@ export function VersionJournal({
       className={cn(
         "flex min-w-0 flex-col bg-lit",
         layout === "rail"
-          ? "h-full overflow-y-auto border-r border-rule"
-          : "border-b border-rule pb-2",
+          ? "h-full overflow-y-auto border-r border-line"
+          : "border-b border-line pb-(--inbox-sp-2)",
       )}
     >
-      <div className="sticky top-0 z-1 flex items-center gap-1 border-b border-rule bg-lit px-2.5 py-2">
-        <div role="group" aria-label={t("deliverable.history")} className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-0.5 rounded-sm border border-lit-line bg-bg p-0.5 text-xs">
-          <button
-            type="button"
-            data-history-filter="all"
-            aria-pressed={filter === "all"}
-            onClick={() => { onFilterChange("all"); setOpenDay(undefined); setOpenHour(undefined); }}
-            className={cn(
-              "min-h-7 cursor-pointer rounded-[3px] px-3 whitespace-nowrap transition-colors narrow:min-h-9",
-              filter === "all"
-                ? "bg-[var(--inbox-tint,var(--hover))] font-semibold text-ink"
-                : "font-medium text-muted hover:text-ink",
-            )}
-          >
-            {t("deliverable.allVersions")}
-          </button>
-          <button
-            type="button"
-            data-history-filter="verdict"
-            aria-pressed={filter === "verdict"}
-            onClick={() => { onFilterChange("verdict"); setOpenDay(undefined); setOpenHour(undefined); }}
-            className={cn(
-              "min-h-7 cursor-pointer rounded-[3px] px-2 whitespace-nowrap transition-colors narrow:min-h-9",
-              filter === "verdict"
-                ? "bg-[var(--inbox-tint,var(--hover))] font-semibold text-ink"
-                : "font-medium text-muted hover:text-ink",
-            )}
-          >
-            {t("deliverable.verdictOnly")}
-          </button>
-        </div>
+      <div
+        data-version-journal-filter=""
+        className="sticky top-0 z-1 flex items-center border-b border-line bg-lit px-(--inbox-sp-2) py-(--inbox-sp-2)"
+      >
+        <Seg
+          label={t("deliverable.history")}
+          items={[
+            ["all", t("deliverable.allVersions")],
+            ["verdict", t("deliverable.verdictOnly")],
+          ]}
+          value={filter}
+          onChange={next => {
+            onFilterChange(next);
+            setOpenDay(undefined);
+            setOpenHour(undefined);
+          }}
+        />
       </div>
 
-      {history.error && <p className="px-3 py-2 text-xs text-error">{history.error.message}</p>}
-      {!history.isPending && rows.length === 0 && (
-        <p className="px-3 py-4 text-xs text-muted">{t("deliverable.checksEmpty")}</p>
+      {history.error && (
+        <ReadFailure
+          error={history.error}
+          retry={() => history.refetch()}
+          className="px-(--inbox-sp-3) py-(--inbox-sp-2)"
+        />
+      )}
+      {!history.isPending && !history.error && rows.length === 0 && (
+        <Message
+          tone="empty"
+          size="line"
+          title={t("deliverable.checksEmpty")}
+          className="px-(--inbox-sp-3) py-(--inbox-sp-4)"
+        />
       )}
 
       <div className="flex-1">
@@ -227,24 +207,24 @@ export function VersionJournal({
           const activeHour = openHour ?? hours.find(h => h.rows.some(r => r.number === selected))?.key ?? hours[0]?.key;
 
           return (
-            <div key={day.key} className="border-b border-rule last:border-b-0">
+            <div key={day.key} className="border-b border-line last:border-b-0">
               <button
                 type="button"
                 aria-expanded={dayExpanded}
                 onClick={() => setOpenDay(dayExpanded ? "" : day.key)}
-                className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-2.5 text-left text-xs font-semibold text-ink hover:bg-hover narrow:min-h-11"
+                className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-(--inbox-sp-2) px-(--inbox-sp-3) text-left text-xs font-semibold text-ink transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover narrow:min-h-11"
               >
                 <span className="truncate">{formatCalendarDate(day.at, Date.now(), i18n.language)}</span>
                 <span className="flex shrink-0 items-center gap-1.5 font-normal tabular-nums text-muted">
                   {dayCounts.ng > 0 && <span className="text-(--sent-back)">NG {dayCounts.ng}</span>}
                   {dayCounts.ok > 0 && <span className="text-done">OK {dayCounts.ok}</span>}
                   <span>{day.rows.at(-1)!.number}–{day.rows[0]!.number}</span>
-                  <Icon name={dayExpanded ? "down" : "right"} className="size-3.5" />
+                  <DisclosureChevron open={dayExpanded} />
                 </span>
               </button>
 
               {dayExpanded && !useHours && (
-                <ol className="m-0 list-none p-0 pb-1">
+                <ol className="m-0 list-none px-(--inbox-sp-1) pb-(--inbox-sp-1) pt-0">
                   {day.rows.map(row => (
                     <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />
                   ))}
@@ -252,17 +232,17 @@ export function VersionJournal({
               )}
 
               {dayExpanded && useHours && (
-                <div className="pb-1">
+                <div className="pb-(--inbox-sp-1)">
                   {hours.map(bucket => {
                     const hourExpanded = activeHour === bucket.key;
                     return (
-                      <div key={bucket.key} className="border-t border-rule/60">
+                      <div key={bucket.key} className="border-t border-line">
                         <button
                           type="button"
                           data-hour-bucket={bucket.hour}
                           aria-expanded={hourExpanded}
                           onClick={() => setOpenHour(hourExpanded ? "" : bucket.key)}
-                          className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 bg-bg/40 px-3 text-left text-xs text-soft hover:bg-hover narrow:min-h-11"
+                          className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-(--inbox-sp-2) bg-(--inbox-fill) px-(--inbox-sp-3) text-left text-xs text-soft transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover narrow:min-h-11"
                         >
                           <span className="font-medium tabular-nums">
                             {t("deliverable.hourBucket", { hour: bucket.hour })}
@@ -271,11 +251,11 @@ export function VersionJournal({
                             {bucket.ng > 0 && <span className="text-(--sent-back)">NG {bucket.ng}</span>}
                             {bucket.ok > 0 && <span className="text-done">OK {bucket.ok}</span>}
                             <span>{bucket.rows.at(-1)!.number}–{bucket.rows[0]!.number}</span>
-                            <Icon name={hourExpanded ? "down" : "right"} className="size-3" />
+                            <DisclosureChevron open={hourExpanded} />
                           </span>
                         </button>
                         {hourExpanded && (
-                          <ol className="m-0 list-none p-0">
+                          <ol className="m-0 list-none px-(--inbox-sp-1) py-(--inbox-sp-1)">
                             {bucket.rows.map(row => (
                               <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />
                             ))}
@@ -294,7 +274,7 @@ export function VersionJournal({
       {history.hasNextPage && (
         <Button
           variant="quiet"
-          className="min-h-11 w-full justify-center rounded-none border-t border-rule text-xs"
+          className="min-h-11 w-full justify-center rounded-none border-t border-line text-xs"
           disabled={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >

@@ -4,7 +4,6 @@
     "older": "Mostrar versiones anteriores",
     "import": "Importada en la migración",
     "person": "Añadida manualmente",
-    "whole": "Completo",
     "change": "Cambios",
     "compare": "Comparar",
     "production": "Datos de creación",
@@ -20,7 +19,6 @@
     "effort": "Esfuerzo",
     "elapsed": "Tiempo de ejecución",
     "tokens": "Tokens",
-    "checks": "Comprobaciones",
     "checksEmpty": "Aún no hay comprobaciones que hayan revisado una versión de este entregable",
     "addressedByNg": "Versión corregida tras este NG",
     "nextChecked": "Siguiente versión comprobada",
@@ -28,7 +26,6 @@
     "inspectedVersion": "Revisado",
     "verdictOk": "OK",
     "verdictNg": "NG",
-    "awaitingOk": "Aún no hay un OK posterior",
     "restart": "Rehacer desde aquí",
     "restartPromptHeading": "Rehaz el trabajo desde la versión {{n}} de «{{name}}».",
     "restartPromptBoundCommits": "Commits vinculados en la versión {{n}}:",
@@ -211,7 +208,6 @@
     "position": "{{current}} / {{total}}"
   },
   "history": {
-    "approved": "Completada",
     "reasons": {
       "conversation_busy": "Esta conversación ya estaba en uso, así que el trabajo no pudo empezar.",
       "exit": "El programa del agente terminó antes de tiempo. El trabajo queda sin terminar.",
@@ -225,7 +221,6 @@
       "timeout": "Se alcanzó el límite de tiempo. El trabajo queda sin terminar.",
       "unknown": "No se registró el motivo de la detención."
     },
-    "runError": "Error",
     "waiting": {
       "held": "En pausa",
       "review": "$t(ui:state.waitingReview)"

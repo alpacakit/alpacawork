@@ -512,8 +512,6 @@
       "analysis": "Análisis",
       "automations": "Automatizaciones"
     },
-    "runningFolded": "Mostrar {{count}} en curso",
-    "others": "Otros {{count}}",
     "backToInbox": "Volver a pendientes",
     "otherHeading": "Otras tareas",
     "searchOpen": "Buscar",
@@ -530,9 +528,6 @@
       "close": "Cerrar {{name}}",
       "waitingQuestion": "Pregunta",
       "checklistTab": "Detalle de revisión",
-      "prevItem": "Revisión anterior",
-      "nextItem": "Siguiente revisión",
-      "itemIndex": "{{current}} / {{total}}",
       "emptyCheck": "No se encontró el elemento"
     },
     "page": {
@@ -575,6 +570,12 @@
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
     "emptyTitle": "Selecciona una tarea para ver su historial",
-    "runningNoActivity": "Trabajando en la tarea"
+    "runningNoActivity": "Trabajando en la tarea",
+    "others_many": "Otros {{count}}",
+    "others_one": "Otro {{count}}",
+    "others_other": "Otros {{count}}",
+    "runningFolded_many": "Mostrar {{count}} en curso",
+    "runningFolded_one": "Mostrar {{count}} en curso",
+    "runningFolded_other": "Mostrar {{count}} en curso"
   }
 }

@@ -4,7 +4,6 @@
     "older": "Mostrar versões anteriores",
     "import": "Importada na migração",
     "person": "Adicionada manualmente",
-    "whole": "Completo",
     "change": "Alterações",
     "compare": "Comparar",
     "production": "Dados de criação",
@@ -20,7 +19,6 @@
     "effort": "Esforço",
     "elapsed": "Tempo de execução",
     "tokens": "Tokens",
-    "checks": "Verificações",
     "checksEmpty": "Nenhuma verificação inspecionou uma versão desta entrega ainda",
     "addressedByNg": "Versão corrigida após este NG",
     "nextChecked": "Próxima versão verificada",
@@ -28,7 +26,6 @@
     "inspectedVersion": "Inspecionado",
     "verdictOk": "OK",
     "verdictNg": "NG",
-    "awaitingOk": "Ainda não há um OK seguinte",
     "restart": "Refazer a partir daqui",
     "restartPromptHeading": "Refaça o trabalho a partir da versão {{n}} de \"{{name}}\".",
     "restartPromptBoundCommits": "Commits vinculados na versão {{n}}:",
@@ -211,7 +208,6 @@
     "position": "{{current}} / {{total}}"
   },
   "history": {
-    "approved": "Concluída",
     "reasons": {
       "conversation_busy": "Esta conversa já estava em uso, por isso o trabalho não pôde começar.",
       "exit": "O programa do agente encerrou antes da hora. O trabalho ficou inacabado.",
@@ -225,7 +221,6 @@
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
     },
-    "runError": "Erro",
     "waiting": {
       "held": "Adiada",
       "review": "$t(ui:state.waitingReview)"

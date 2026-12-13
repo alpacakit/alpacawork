@@ -486,8 +486,6 @@
       "analysis": "分析",
       "automations": "自動化"
     },
-    "runningFolded": "作業中 {{count}}件を開く",
-    "others": "それ以外 {{count}}",
     "backToInbox": "確認待ちへ戻る",
     "otherHeading": "それ以外のタスク",
     "searchOpen": "検索",
@@ -504,9 +502,6 @@
       "close": "{{name}}を閉じる",
       "waitingQuestion": "質問待ち",
       "checklistTab": "チェック詳細",
-      "prevItem": "前のチェック",
-      "nextItem": "次のチェック",
-      "itemIndex": "{{current}} / {{total}}",
       "emptyCheck": "チェック項目が見つかりません"
     },
     "page": {
@@ -549,6 +544,8 @@
     "nothingChosen": "タスクが選ばれていません",
     "none": "ありません",
     "emptyTitle": "タスクを選ぶと履歴が表示されます",
-    "runningNoActivity": "作業を進めています"
+    "runningNoActivity": "作業を進めています",
+    "others_other": "それ以外 {{count}}",
+    "runningFolded_other": "作業中 {{count}}件を開く"
   }
 }

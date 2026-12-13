@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverableComparison, deliverableFrame, totalTokenCounters } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
-import { duration } from "../analysis/format";
-import { useDeliverableRead } from "./deliverable-data";
+import { openInboxDeliverable } from "../inbox/state";
+import { useDeliverableFrameState } from "./deliverable-data";
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { openDeliverableView } from "./stage-navigation";
-
-export { useTaskDeliverables } from "./deliverable-data";
+import { ProductionMeta } from "./ProductionMeta";
 
 type Props = {
   deliverable: string;
@@ -33,7 +33,7 @@ export function DeliverableLink({
     <button
       type="button"
       className="inline-link inline cursor-pointer p-0 text-left"
-      onClick={() => openDeliverableView(props.deliverable, { version: props.version, mode: props.show })}
+      onClick={() => openInboxDeliverable(undefined, props.deliverable, { version: props.version, mode: props.show })}
     >
       {children}
     </button>
@@ -48,62 +48,53 @@ export function DeliverableFrame(props: Props) {
   const { t, i18n } = useTranslation("reader");
   const id = props.deliverable;
   const [version, setVersion] = useState(props.version);
-  const [label, setLabel] = useState(props.part);
   const [comparing, setComparing] = useState<boolean>(
     props.show === "compare" || props.show === "change" || !!props.against,
   );
   const [metadata, setMetadata] = useState(false);
 
-  const read = useDeliverableRead(deliverableFrame, version ? { id, version: String(version) } : { id });
-  const data = read.data;
-  const current = data?.version ?? null;
-  const run = data?.run ?? null;
-  const base = props.against ?? current?.based_on ?? (current && current.number > 1 ? current.number - 1 : null);
-  const comparison = useDeliverableRead(
-    deliverableComparison,
-    { id, from: String(base), to: String(current?.number) },
-    comparing && !!base && !!current,
-  );
+  const {
+    read,
+    data,
+    current,
+    run,
+    base,
+    changeParts,
+    canCompare,
+    isComparing,
+    part,
+    pair,
+    taskId,
+    tokens,
+  } = useDeliverableFrameState({
+    id,
+    version,
+    against: props.against,
+    comparing,
+    label: props.part,
+  });
 
-  if (read.isPending && !data) return <div className="py-3 text-sm text-muted">…</div>;
-  if (!data) return <div className="py-3 text-sm text-error">{read.error?.message ?? id}</div>;
-
-  const changeParts = data.parts.filter(p => p.role === "change");
-  const wholeParts = data.parts.filter(p => p.role === "whole");
-  const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
-  const pairs = comparison.data?.parts.filter(p => p.from?.role === "whole" || p.to?.role === "whole") ?? [];
-  const canCompare = !!base && !!current;
-  const isComparing = comparing && canCompare;
-  const options = (isComparing ? pairs : displayParts).map(p => p.label);
-  const selected = label && options.includes(label) ? label : options[0];
-  const part = displayParts.find(p => p.label === selected) ?? null;
-  const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
-
-  const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
-  const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
-  const tokens =
-    input?.run != null && cacheRead?.run != null && cacheWrite?.run != null && output?.run != null
-      ? totalTokenCounters({ input: input.run, cacheRead: cacheRead.run, cacheWrite: cacheWrite.run, output: output.run })
-      : null;
+  if (read.isPending && !data) return <RegionSkeleton shape="text" />;
+  if (!data) return <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} />;
 
   return (
     <section
       aria-label={data.deliverable.name}
       className={cn(
-        "flex min-w-0 flex-col gap-2.5",
-        props.size !== "full" && "rounded-md border border-rule bg-lit p-3",
+        "flex min-w-0 flex-col gap-(--inbox-sp-3)",
+        props.size !== "full" && "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-3)",
       )}
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) text-xs">
         <strong className="text-sm font-semibold text-ink">{data.deliverable.name}</strong>
         {current && <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: current.number })}</span>}
         {current && <time className="tabular-nums text-muted" dateTime={current.created_at}>{formatLogTime(current.created_at, i18n.language)}</time>}
         {current && data.latest && current.number !== data.latest && (
-          <Button variant="ref" className="min-h-8 px-1 text-xs" onClick={() => setVersion(undefined)}>
+          <Button variant="ref" className="min-h-(--inbox-ctrl-h) px-1 text-xs" onClick={() => setVersion(undefined)}>
             {t("deliverable.latest", { n: data.latest })}
           </Button>
         )}
-        <span className="ml-auto flex items-center gap-1">
+        <span className="ml-auto flex items-center gap-(--inbox-sp-1)">
           {taskId && current && data.latest !== null && current.number !== data.latest && (
             <DeliverableRestartAction
               taskId={taskId}
@@ -120,8 +111,8 @@ export function DeliverableFrame(props: Props) {
               variant="quiet"
               aria-pressed={isComparing}
               className={cn(
-                "min-h-8 border px-2 text-xs",
-                isComparing ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
+                "min-h-(--inbox-ctrl-h) border px-2 text-xs",
+                isComparing ? "border-lit-line bg-hover text-ink" : "border-line text-soft hover:border-lit-line hover:text-ink",
               )}
               onClick={() => setComparing(v => !v)}
             >
@@ -130,24 +121,23 @@ export function DeliverableFrame(props: Props) {
             </Button>
           )}
           {current && (
-            <button
-              type="button"
+            <Button
+              variant="quiet"
+              size="icon"
+              aria-pressed={metadata}
               aria-expanded={metadata}
               aria-label={t("deliverable.production")}
               title={t("deliverable.production")}
               onClick={() => setMetadata(v => !v)}
-              className={cn(
-                "inline-flex size-8 cursor-pointer items-center justify-center rounded-sm border transition-colors",
-                metadata ? "border-ink bg-hover text-ink" : "border-transparent text-muted hover:border-rule hover:text-ink",
-              )}
+              className={cn(metadata && "bg-hover text-ink")}
             >
               <Icon name="info" className="size-3.5" />
-            </button>
+            </Button>
           )}
           <Button
             variant="quiet"
-            className="min-h-8 border border-rule px-2 text-xs text-soft hover:border-ink hover:text-ink"
-            onClick={() => openDeliverableView(id, { version: current?.number, mode: isComparing ? "compare" : "whole" })}
+            className="min-h-(--inbox-ctrl-h) border border-line px-2 text-xs text-soft hover:border-lit-line hover:text-ink"
+            onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current?.number, mode: isComparing ? "compare" : "whole" })}
           >
             <Icon name="expand" className="size-3.5" />
             <span>{t("deliverable.open")}</span>
@@ -156,16 +146,7 @@ export function DeliverableFrame(props: Props) {
       </div>
 
       {metadata && current && (
-        <div className="rounded-sm border border-rule bg-bg/60 px-2.5 py-1.5 text-xs text-soft">
-          {run ? (
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>{t("deliverable.model")}: {run.observedModel ?? run.launch.modelId ?? "—"}</span>
-              <span>{t("deliverable.effort")}: {run.launch.effort ?? "—"}</span>
-              <span>{t("deliverable.elapsed")}: {run.started_at && run.ended_at ? duration(Date.parse(run.ended_at) - Date.parse(run.started_at)) : "—"}</span>
-              <span>{t("deliverable.tokens")}: {tokens?.toLocaleString(i18n.language) ?? "—"}</span>
-            </div>
-          ) : t(`deliverable.${current.source}`)}
-        </div>
+        <ProductionMeta run={run} source={current.source} tokens={tokens} />
       )}
 
       {current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
@@ -190,7 +171,7 @@ export function DeliverableFrame(props: Props) {
           title={data.deliverable.name}
         />
       ) : !current ? (
-        <p className="m-0 text-sm text-muted">{data.deliverable.note || t("deliverable.noVersion")}</p>
+        <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
       ) : null}
     </section>
   );

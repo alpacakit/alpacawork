@@ -1,10 +1,12 @@
 import { deliverablePartPath } from "@alpacawork/contract";
-import { useTaskDeliverables } from "../DeliverableFrame";
-import { openDeliverableView } from "../stage-navigation";
+import { useTaskDeliverables } from "../deliverable-data";
+import { openInboxDeliverable } from "../../inbox/state";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
 import type { TaskDetail } from "@/data/types";
@@ -63,16 +65,16 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   }, [sets, t, task.id]);
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
-  return <section aria-label={task.title} className="flex flex-col gap-5 pt-2 narrow:pb-16">
+  return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
     {!!deliverables.data?.length && <div>
-      <h4 className="m-0 flex items-baseline gap-2 border-b border-ink pb-2 text-lg font-semibold">{t("deliverable.list")}
-        <span className="text-sm font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
-      <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
-        <button type="button" className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-hover"
-          onClick={() => openDeliverableView(item.id)}>
-          {item.latest && item.thumbnail ? <img className="aspect-[4/3] w-[4.5rem] rounded-sm object-cover" alt="" loading="lazy"
+      <h4 className="m-0 flex items-baseline gap-(--inbox-sp-2) border-b border-line pb-(--inbox-sp-2) text-sm font-semibold text-ink">{t("deliverable.list")}
+        <span className="text-xs font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
+      <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-line">
+        <button type="button" className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-(--inbox-sp-3) py-(--inbox-sp-3) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover"
+          onClick={() => openInboxDeliverable(task.id, item.id)}>
+          {item.latest && item.thumbnail ? <img className="aspect-[4/3] w-[4.5rem] rounded-(--inbox-r-sm) object-cover" alt="" loading="lazy"
             src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5 text-muted" />}
-          <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-muted">
+          <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-(--inbox-sp-2) text-xs tabular-nums text-muted">
             <WrittenAt at={item.updated_at} />{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
             <strong className="block truncate text-base font-semibold">{item.name}</strong>
             {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
@@ -80,12 +82,12 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
         </button>
       </li>)}</ul>
     </div>}
-    {deliverables.error && <p>{deliverables.error.message}</p>}
+    {deliverables.error && <ReadFailure error={deliverables.error} retry={() => deliverables.refetch()} />}
     <UrlImageSlider images={slides} />
     {hasDeliverables && <Button type="button" variant="ghost" size="touch" data-files-disclosure aria-expanded={filesOpen} onClick={() => setFilesPreference(!filesOpen)}
-      className="w-full justify-start gap-2 rounded-none border-b border-rule px-0 font-medium">
+      className="w-full justify-start gap-(--inbox-sp-2) rounded-none border-b border-line px-0 font-medium">
       <Icon name="folder" />{t("files.otherFiles")} <span className="tabular-nums text-muted">{task.files.length}</span>
-      <Icon name={filesOpen ? "down" : "right"} className="ml-auto size-4" />
+      <span className="ml-auto flex items-center"><DisclosureChevron open={filesOpen} /></span>
     </Button>}
     {filesOpen && <div className="flex min-w-0 flex-col gap-4">
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}

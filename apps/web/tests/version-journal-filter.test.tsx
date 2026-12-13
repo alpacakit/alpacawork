@@ -123,14 +123,14 @@ describe("DeliverableStage mobile version history filter", () => {
 
     fireEvent.click(historyButton);
     const verdictFilter = await waitFor(() => {
-      const btn = container.querySelector('[data-history-filter="verdict"]') as HTMLButtonElement | null;
+      const btn = container.querySelector('[data-version-journal-filter] [data-seg="verdict"]') as HTMLButtonElement | null;
       expect(btn).toBeTruthy();
       expect(container.querySelector('[data-version-row="60"]')).toBeTruthy();
       return btn!;
     });
 
     fireEvent.click(verdictFilter);
-    expect(verdictFilter.getAttribute("aria-pressed")).toBe("true");
+    expect(verdictFilter.getAttribute("aria-current")).toBe("true");
     const row52 = await waitFor(() => {
       expect(container.querySelector('[data-version-row="60"]')).toBeNull();
       const btn = container.querySelector('[data-version-row="52"]') as HTMLButtonElement | null;
@@ -140,17 +140,17 @@ describe("DeliverableStage mobile version history filter", () => {
 
     // Selecting a version on narrow screens closes the inline history drawer.
     fireEvent.click(row52);
-    expect(container.querySelector('[data-history-filter="verdict"]')).toBeNull();
+    expect(container.querySelector('[data-version-journal-filter] [data-seg="verdict"]')).toBeNull();
 
     // Reopening the history drawer preserves the verdict-only filter.
     fireEvent.click(historyButton);
     const reopenedFilter = await waitFor(() => {
-      const btn = container.querySelector('[data-history-filter="verdict"]') as HTMLButtonElement | null;
+      const btn = container.querySelector('[data-version-journal-filter] [data-seg="verdict"]') as HTMLButtonElement | null;
       expect(btn).toBeTruthy();
       expect(container.querySelector('[data-version-row="52"]')).toBeTruthy();
       return btn!;
     });
-    expect(reopenedFilter.getAttribute("aria-pressed")).toBe("true");
+    expect(reopenedFilter.getAttribute("aria-current")).toBe("true");
     expect(container.querySelector('[data-version-row="60"]')).toBeNull();
     expect(container.querySelector('[data-version-row="54"]')).toBeTruthy();
   });

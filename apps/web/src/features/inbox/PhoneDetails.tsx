@@ -11,10 +11,9 @@ import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
 import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, showsInlineItemBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
-import { hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
+import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
-import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
-import { expandMobileSheetIfNarrow } from "@/features/reader/stage-navigation";
+import { expandMobileSheetIfNarrow, showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
 
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
@@ -167,7 +166,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       default:
         return (
           <span data-figure={card.key} data-tone={brief.tone}>
-            <span>{t(`inbox.widgets.card.${card.key}`)} {brief.value}</span>
+            <span>{cardLabel(card.key, t)} {brief.value}</span>
           </span>
         );
     }

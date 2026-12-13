@@ -4,7 +4,6 @@
     "older": "さらに前の版を表示",
     "import": "移行で取り込んだ版",
     "person": "手動で追加した版",
-    "whole": "全体",
     "change": "変更点",
     "compare": "比較",
     "production": "作成情報",
@@ -20,7 +19,6 @@
     "effort": "effort",
     "elapsed": "実行時間",
     "tokens": "トークン",
-    "checks": "チェック",
     "checksEmpty": "この成果物の版を見たチェックはまだありません",
     "addressedByNg": "この NG を修正した版",
     "nextChecked": "次に確かめた版",
@@ -28,7 +26,6 @@
     "inspectedVersion": "見た版",
     "verdictOk": "OK",
     "verdictNg": "NG",
-    "awaitingOk": "次の OK はまだありません",
     "restart": "ここからやり直す",
     "restartPromptHeading": "「{{name}}」の版 {{n}} からやり直してください。",
     "restartPromptBoundCommits": "この版（版 {{n}}）で結び付けたコミット:",
@@ -185,7 +182,6 @@
     "position": "{{current}} / {{total}}"
   },
   "history": {
-    "approved": "完了",
     "reasons": {
       "conversation_busy": "同じ会話が別の作業に使われていたため、始められませんでした。",
       "exit": "エージェントのプログラムが途中で終了しました。作業は途中のままです。",
@@ -199,7 +195,6 @@
       "timeout": "決めた時間を過ぎたため止まりました。作業は途中のままです。",
       "unknown": "終わった理由が記録されていません。"
     },
-    "runError": "エラー",
     "waiting": {
       "held": "保留",
       "review": "$t(ui:state.waitingReview)"

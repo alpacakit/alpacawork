@@ -35,7 +35,7 @@ import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
-import { VerdictSquare } from "@/features/reader/DeliverableChecks";
+import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import {
@@ -515,10 +515,25 @@ const PinButton = memo(function PinButton({
 type Words = ReturnType<typeof useTranslation<"ui">>["t"];
 
 /** A card's name. The tree and the dependencies keep the names main gives them (reader). */
-function cardLabel(key: InboxSectionKey, t: Words) {
-  if (key === "family") return t("family.entry", { ns: "reader" });
-  if (key === "dependencies") return t("entries.dependencies", { ns: "reader" });
-  return t(`inbox.widgets.card.${key}`);
+export function cardLabel(key: InboxSectionKey, t: Words) {
+  switch (key) {
+    case "family":
+      return t("family.entry", { ns: "reader" });
+    case "dependencies":
+      return t("entries.dependencies", { ns: "reader" });
+    case "running":
+      return t("inbox.widgets.card.running");
+    case "checklist":
+      return t("inbox.widgets.card.checklist");
+    case "artifacts":
+      return t("inbox.widgets.card.artifacts");
+    case "automations":
+      return t("inbox.widgets.card.automations");
+    case "stats":
+      return t("inbox.widgets.card.stats");
+    case "context":
+      return t("inbox.widgets.card.context");
+  }
 }
 
 /** "Children 1/2 done", for the tree's heading and its strip button; nothing for a task without children. */
@@ -1093,14 +1108,14 @@ function DeliverableEntityRow({
     <li>
       <button
         type="button"
-        data-inbox-scan-row
+        data-inbox-scan-row="card"
         data-deliverable-row={item.id}
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
       >
-        <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-[10px] font-semibold tracking-tight text-muted">
+        <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-micro font-semibold text-muted">
           {hasThumb ? (
             <img
               alt=""
@@ -1112,7 +1127,7 @@ function DeliverableEntityRow({
             <span className="font-mono">{badge}</span>
           )}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
           <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
             <span
               data-widget-row-title
@@ -1133,16 +1148,17 @@ function DeliverableEntityRow({
             {item.updated_at && (
               <time
                 dateTime={item.updated_at}
-                className="flex-none text-[11px] leading-tight text-muted tabular-nums"
+                data-widget-meta
+                className="flex-none tabular-nums"
               >
                 {formatLogTime(item.updated_at, i18n.language)}
               </time>
             )}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted tabular-nums">
+          <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
             {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
             {ng > 0 && (
-              <span className="inline-flex flex-none items-center gap-0.5 font-medium text-(--sent-back)">
+              <span className="inline-flex flex-none items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 <span>NG {ng}</span>
               </span>
@@ -1157,14 +1173,6 @@ function DeliverableEntityRow({
       </button>
     </li>
   );
-}
-
-function parseDeliverableVersionRef(raw: string | undefined): { id: string; version: number | null } | null {
-  if (!raw) return null;
-  const at = raw.lastIndexOf("@");
-  if (at <= 0) return { id: raw, version: null };
-  const n = Number(raw.slice(at + 1));
-  return { id: raw.slice(0, at), version: Number.isFinite(n) ? n : null };
 }
 
 function CheckRow({
@@ -1188,8 +1196,8 @@ function CheckRow({
   const verdicts = item.events.filter((e) => e.kind === "ok" || e.kind === "ng");
   const latest = verdicts.at(-1);
   const subjectRef = latest ? verdictVersions?.[String(latest.seq)]?.find((ref) => ref.role === "subject") : undefined;
-  const parsedSubject = parseDeliverableVersionRef(subjectRef?.version);
-  const subjectName = parsedSubject ? deliverableNames.get(parsedSubject.id) ?? null : null;
+  const subjectName = subjectRef ? (subjectRef.name ?? deliverableNames.get(subjectRef.deliverable) ?? null) : null;
+  const subjectVersion = subjectRef?.number ?? null;
   const ngCount = verdicts.filter((v) => v.kind === "ng").length;
   const trail =
     verdicts.length > 1
@@ -1204,41 +1212,38 @@ function CheckRow({
       : null;
 
   const subjectLabel = subjectName
-    ? !trail && parsedSubject?.version != null
-      ? `${subjectName} · ${t("deliverable.version", { n: parsedSubject.version })}`
+    ? !trail && subjectVersion != null
+      ? `${subjectName} · ${t("deliverable.version", { n: subjectVersion })}`
       : subjectName
-    : parsedSubject?.version != null
-      ? t("deliverable.version", { n: parsedSubject.version })
+    : subjectVersion != null
+      ? t("deliverable.version", { n: subjectVersion })
       : null;
 
   return (
     <li>
       <button
         type="button"
-        data-inbox-scan-row
+        data-inbox-scan-row="card"
         data-check-row={item.id}
         data-active={active || undefined}
         data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className={cn(
-          "flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left",
-          !active && inTab && "bg-[var(--inbox-hover)] ring-1 ring-inset ring-[var(--inbox-line-strong)]",
-        )}
+        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
       >
         <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
           <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">
             <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
             {inTab && !active && (
               <span
                 aria-hidden
-                className="mt-1.5 size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
+                className="mt-(--inbox-sp-1) size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
               />
             )}
           </span>
           {(trail || subjectLabel || fresh) && (
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted tabular-nums">
+            <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
               {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
               {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}

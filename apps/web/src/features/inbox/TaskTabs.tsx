@@ -9,8 +9,9 @@ import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
-import { activateInboxTab, closeInboxTab, openInboxCheck, showInboxHistory, type InboxTab } from "./state";
+import { activateInboxTab, closeInboxTab, showInboxHistory, type InboxTab } from "./state";
 import { IconTip } from "./ui/tooltip";
+import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import { HeadTakes, UrlViewer } from "@/features/reader/viewer/Viewer";
@@ -23,10 +24,14 @@ import { ContextPage } from "@/features/reader/ReportFeed";
 import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
-import { CHECK_MARK, CHECK_TONE } from "@/features/reader/turns/Checklist";
+import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
-import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
+
+function orderedCheckItems(list: TaskChecklistView) {
+  return checkFolders(list, (item) => ({ item, status: item.status }))
+    .flatMap(({ group, rows }) => rows.map(({ item }) => ({ item, folderPath: group.path })));
+}
 
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;
@@ -161,7 +166,7 @@ export function OpenItemTabs({
           break;
         }
         case "page":
-          name = t(`inbox.page.${shown.page}`);
+          name = shown.page === "stats" ? t("inbox.page.stats") : t("inbox.page.context");
           icon = shown.page === "stats" ? "activity" : "file";
           break;
         case "files":
@@ -340,30 +345,40 @@ function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
 }
 
 function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: string; seq?: number }) {
+  const { t } = useTranslation("ui");
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task.id);
   const lastCheck = history.data?.pages[0]?.checklist;
   const checkRead = useChecklistRead(task.id, lastCheck);
-  const resolvedId = itemId || (checkRead.data?.checklist ? orderedCheckItems(checkRead.data.checklist)[0]?.item.id ?? "" : "");
+  const checklist = checkRead.data?.checklist;
+  const ordered = useMemo(() => (checklist ? orderedCheckItems(checklist) : []), [checklist]);
+  const resolvedEntry = itemId
+    ? ordered.find((entry) => entry.item.id === itemId) ?? null
+    : ordered[0] ?? null;
+  const resolvedId = itemId || resolvedEntry?.item.id || "";
 
   if (resolvedId) {
     return (
       <CheckStage
         key={`${task.id}/${resolvedId}`}
         target={{ kind: "checklist", task: task.id, item: resolvedId, seq }}
+        checklistItem={resolvedEntry?.item ?? null}
       />
     );
   }
 
+  if (checkRead.isPending && !checklist) {
+    return (
+      <div className="p-(--inbox-sp-6)">
+        <RegionSkeleton shape="checklist" />
+      </div>
+    );
+  }
+
   return (
-    <ChecklistDetailTab
-      taskId={task.id}
-      projectId={task.projectId}
-      itemId={itemId}
-      list={checkRead.data?.checklist}
-      loading={checkRead.isPending}
-      onPickItem={(nextId) => openInboxCheck(task.id, nextId)}
-    />
+    <div className="flex flex-1 items-center justify-center p-(--inbox-sp-8)">
+      <Message tone="empty" title={t("inbox.tabs.emptyCheck")} />
+    </div>
   );
 }
 

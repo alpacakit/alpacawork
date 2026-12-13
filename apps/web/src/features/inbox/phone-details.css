@@ -381,14 +381,6 @@
   inset-inline: calc(-1 * var(--inbox-sp-1));
 }
 
-[data-phone-item] [data-inbox-check-body] {
-  padding: var(--inbox-sp-5) var(--inbox-pad-read);
-}
-
-[data-phone-item] [data-inbox-check-body] > div {
-  gap: var(--inbox-sp-3);
-}
-
 /* The phone reader owns the inset; the page only adds room above the contents. */
 [data-inbox="sheet"] [data-widget-page] {
   padding-top: var(--inbox-sp-1);

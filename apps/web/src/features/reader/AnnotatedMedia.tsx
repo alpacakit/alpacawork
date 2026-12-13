@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { useWorkspaceInfo } from "@/data/queries";
-import { api, FILE_READ_BYTES } from "@/data/resources";
-import { decodeText } from "@/domain/text-bytes";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
+import { useHighlightedLines } from "./deliverable-data";
 
 export type MediaAnnotation = {
   id: string;
@@ -120,29 +119,30 @@ export function AnnotatedImage({
       data-inline-image-frame=""
       data-expanded={isExpanded || undefined}
       className={cn(
-        "relative w-full rounded-md border transition-colors",
+        "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
-          ? "border-ink/40 bg-bg"
-          : "flex justify-center overflow-hidden border-rule bg-bg/60 p-2",
+          ? "border-lit-line bg-bg"
+          : "flex justify-center overflow-hidden border-line bg-(--inbox-fill) p-(--inbox-sp-2)",
       )}
     >
       {isExpanded && (
-        <button
-          type="button"
+        <Button
+          variant="outline"
           data-inline-image-close=""
           aria-label={t("imageSlider.closeImage")}
+          title={t("imageSlider.closeImage")}
           onClick={() => setExpanded(false)}
-          className="absolute top-2 right-2 z-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-sm border border-rule bg-lit/95 text-ink shadow-xs transition-colors hover:border-ink hover:bg-hover narrow:size-11"
+          className="absolute top-2 right-2 z-2 size-(--inbox-ctrl-h) rounded-(--inbox-r-sm) border-lit-line bg-raised p-0 text-ink shadow-float hover:bg-hover narrow:size-11"
         >
           <Icon name="close" className="size-4" />
-        </button>
+        </Button>
       )}
 
       <div
         ref={scrollRef}
         className={cn(
           isExpanded
-            ? "max-h-[70vh] w-full overflow-auto p-3 narrow:max-h-[38vh]"
+            ? "max-h-[70vh] w-full overflow-auto p-(--inbox-sp-3) narrow:max-h-[38vh]"
             : "inline-flex max-w-full justify-center",
         )}
       >
@@ -175,7 +175,7 @@ export function AnnotatedImage({
                 }
               }}
               className={cn(
-                "block rounded-[3px] object-contain",
+                "block rounded-(--inbox-r-sm) object-contain",
                 isExpanded ? "h-auto w-full max-w-none" : cn("max-w-full", maxHeightClass),
               )}
             />
@@ -192,18 +192,18 @@ export function AnnotatedImage({
                 height: `${box.height}%`,
               }}
               className={cn(
-                "pointer-events-none absolute rounded-[3px] border-2",
+                "pointer-events-none absolute rounded-(--inbox-r-mark) border-2 outline outline-1 outline-paper",
                 box.tone === "ng"
-                  ? "border-(--sent-back) bg-(--sent-back)/10 shadow-[0_0_0_1px_rgba(255,255,255,0.9)]"
-                  : "border-done bg-done/10 shadow-[0_0_0_1px_rgba(255,255,255,0.9)]",
+                  ? "border-(--sent-back) bg-verdict-ng-wash"
+                  : "border-done bg-verdict-ok-wash",
               )}
             >
               {box.label && (
                 <span
                   data-annotation-label={box.tone}
                   className={cn(
-                    "absolute z-1 w-max max-w-44 truncate rounded-sm font-semibold leading-tight text-lit shadow-sm",
-                    compact && !isExpanded ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[11px]",
+                    "absolute z-1 w-max max-w-44 truncate rounded-(--inbox-r-sm) font-semibold text-(--inbox-on-status,var(--lit)) shadow-float",
+                    compact && !isExpanded ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs",
                     box.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                     box.labelBelow ? "top-full mt-1.5" : "bottom-full mb-1.5",
                     box.alignRight ? "right-0" : "left-0",
@@ -218,34 +218,6 @@ export function AnnotatedImage({
       </div>
     </div>
   );
-}
-
-/**
- * Loads non-empty lines from a text evidence excerpt URL for highlighting offending text lines.
- */
-export function useEvidenceNeedles(excerptUrl?: string | null): readonly string[] {
-  const root = useWorkspaceInfo(info => info.root);
-  const excerptQuery = useQuery({
-    queryKey: ["deliverable-content", root, excerptUrl ?? ""],
-    enabled: !!root && !!excerptUrl,
-    staleTime: Infinity,
-    queryFn: ({ signal }) => api.requestBytes(excerptUrl!, FILE_READ_BYTES, signal),
-  });
-
-  return useMemo(() => {
-    if (!excerptQuery.data) return EMPTY_NEEDLES;
-    const raw = decodeText(excerptQuery.data)?.trim();
-    if (!raw) return EMPTY_NEEDLES;
-    return raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  }, [excerptQuery.data]);
-}
-
-const EMPTY_NEEDLES: readonly string[] = [];
-
-export function lineMatchesEvidence(line: string, needles: readonly string[]): boolean {
-  const candidate = line.trim();
-  if (!candidate || needles.length === 0) return false;
-  return needles.some(needle => candidate.includes(needle) || needle.includes(candidate));
 }
 
 export type ProseLine =
@@ -269,6 +241,38 @@ export function parseProseLine(raw: string): ProseLine {
   return { kind: "paragraph", text: trimmed };
 }
 
+/** Shared human-readable rendering of one parsed prose line, reused by AnnotatedDocument and DocumentTextDiff. */
+export function ProseLineView({ parsed, struck = false }: { parsed: Exclude<ProseLine, { kind: "blank" }>; struck?: boolean }) {
+  if (parsed.kind === "heading") {
+    return (
+      <span
+        className={cn(
+          "block font-semibold",
+          parsed.level === 1 ? "text-base" : parsed.level === 2 ? "mt-1 text-sm" : "text-sm text-soft",
+          struck ? "text-muted line-through" : "text-ink",
+        )}
+      >
+        {parsed.text}
+      </span>
+    );
+  }
+  if (parsed.kind === "bullet") {
+    return (
+      <span className="flex items-start gap-(--inbox-sp-2)">
+        <span aria-hidden="true" className="select-none text-muted">・</span>
+        <span className={cn("min-w-0 flex-1 wrap-anywhere", struck && "text-muted line-through")}>
+          {parsed.text}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className={cn("block wrap-anywhere", struck && "text-muted line-through")}>
+      {parsed.text}
+    </span>
+  );
+}
+
 /**
  * Renders a prose/Markdown deliverable as readable document copy (no raw syntax, no line numbers,
  * no internal filename header) while highlighting offending lines directly inline.
@@ -284,79 +288,41 @@ export function AnnotatedDocument({
   label?: string;
   tone: "ng" | "ok";
 }) {
-  const root = useWorkspaceInfo(info => info.root);
-  const contentQuery = useQuery({
-    queryKey: ["deliverable-content", root, url],
-    enabled: !!root,
-    staleTime: Infinity,
-    queryFn: ({ signal }) => api.requestBytes(url, FILE_READ_BYTES, signal),
-  });
-  const needles = useEvidenceNeedles(excerptUrl);
+  const { contentQuery, lines, highlightSet } = useHighlightedLines(url, excerptUrl);
 
-  const lines = useMemo(() => {
-    const raw = contentQuery.data ? decodeText(contentQuery.data) : null;
-    if (raw === null) return null;
-    return raw.split(/\r?\n/);
-  }, [contentQuery.data]);
-
-  const highlightSet = useMemo(() => {
-    const set = new Set<number>();
-    if (!lines || needles.length === 0) return set;
-    for (let i = 0; i < lines.length; i++) {
-      if (lineMatchesEvidence(lines[i]!, needles)) set.add(i);
-    }
-    return set;
-  }, [lines, needles]);
-
-  if (contentQuery.isPending) return <div className="py-4 text-sm text-muted">…</div>;
+  if (contentQuery.isPending) return <RegionSkeleton shape="text" />;
   if (!lines) return null;
 
   return (
     <div
       data-annotated-document=""
-      className="flex flex-col gap-1 rounded-md border border-rule bg-lit px-4 py-3.5 font-sans text-sm leading-relaxed text-ink"
+      className="flex flex-col gap-(--inbox-sp-1) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4) font-sans text-ink"
     >
       {lines.map((raw, idx) => {
         const parsed = parseProseLine(raw);
         if (parsed.kind === "blank") return <div key={idx} className="h-1.5" aria-hidden="true" />;
         const hit = highlightSet.has(idx);
-        const body =
-          parsed.kind === "heading" ? (
-            <span
-              className={cn(
-                "block font-semibold text-ink",
-                parsed.level === 1 ? "text-base" : parsed.level === 2 ? "mt-1 text-sm" : "text-sm text-soft",
-              )}
-            >
-              {parsed.text}
-            </span>
-          ) : parsed.kind === "bullet" ? (
-            <span className="flex items-start gap-2">
-              <span aria-hidden="true" className="select-none text-muted">・</span>
-              <span className="min-w-0 flex-1 wrap-anywhere">{parsed.text}</span>
-            </span>
-          ) : (
-            <span className="block wrap-anywhere">{parsed.text}</span>
-          );
 
         return (
           <div
             key={idx}
             data-annotated-line={hit ? tone : undefined}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-r-sm px-2.5 py-1",
+              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-2.5 py-(--inbox-sp-1)",
               hit
                 ? tone === "ng"
-                  ? "border-l-2 border-(--sent-back) bg-(--sent-back)/10 text-ink"
-                  : "border-l-2 border-done bg-done/10 text-ink"
+                  ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
+                  : "border-l-2 border-done bg-verdict-ok-wash text-ink"
                 : "border-l-2 border-transparent text-ink",
             )}
           >
-            <div className="min-w-0 flex-1">{body}</div>
+            <div className="min-w-0 flex-1">
+              <ProseLineView parsed={parsed} />
+            </div>
             {hit && label && (
               <span
                 className={cn(
-                  "shrink-0 self-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-lit",
+                  "shrink-0 self-center rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
                   tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                 )}
               >
@@ -387,43 +353,21 @@ export function AnnotatedText({
   label?: string;
   tone: "ng" | "ok";
 }) {
-  const root = useWorkspaceInfo(info => info.root);
-  const contentQuery = useQuery({
-    queryKey: ["deliverable-content", root, url],
-    enabled: !!root,
-    staleTime: Infinity,
-    queryFn: ({ signal }) => api.requestBytes(url, FILE_READ_BYTES, signal),
-  });
-  const needles = useEvidenceNeedles(excerptUrl);
+  const { contentQuery, lines, highlightSet } = useHighlightedLines(url, excerptUrl);
 
-  const lines = useMemo(() => {
-    const raw = contentQuery.data ? decodeText(contentQuery.data) : null;
-    if (raw === null) return null;
-    return raw.split(/\r?\n/);
-  }, [contentQuery.data]);
-
-  const highlightSet = useMemo(() => {
-    const set = new Set<number>();
-    if (!lines || needles.length === 0) return set;
-    for (let i = 0; i < lines.length; i++) {
-      if (lineMatchesEvidence(lines[i]!, needles)) set.add(i);
-    }
-    return set;
-  }, [lines, needles]);
-
-  if (contentQuery.isPending) return <div className="py-4 text-sm text-muted">…</div>;
+  if (contentQuery.isPending) return <RegionSkeleton shape="text" />;
   if (!lines) return null;
 
   const firstHighlighted = highlightSet.size > 0 ? Math.min(...highlightSet) : -1;
 
   return (
-    <div className="overflow-hidden rounded-md border border-rule bg-lit">
-      <div className="flex items-center justify-between gap-2 border-b border-rule bg-bg/60 px-3 py-1.5 text-xs">
+    <div className="overflow-hidden rounded-(--inbox-r-md) border border-line bg-lit">
+      <div className="flex items-center justify-between gap-(--inbox-sp-2) border-b border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-1.5 text-xs">
         <span className="truncate font-mono text-muted">{fileName}</span>
         {label && (
           <span
             className={cn(
-              "shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold text-lit",
+              "shrink-0 rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
               tone === "ng" ? "bg-(--sent-back)" : "bg-done",
             )}
           >
@@ -431,7 +375,7 @@ export function AnnotatedText({
           </span>
         )}
       </div>
-      <div className="max-h-96 overflow-auto py-1.5 font-mono text-xs leading-relaxed">
+      <div className="max-h-96 overflow-auto py-1.5 font-mono text-xs">
         {lines.map((line, idx) => {
           const hit = highlightSet.has(idx);
           return (
@@ -439,10 +383,10 @@ export function AnnotatedText({
               key={idx}
               data-annotated-line={hit ? tone : undefined}
               className={cn(
-                "flex gap-3 px-3 py-0.5",
+                "flex gap-(--inbox-sp-3) px-(--inbox-sp-3) py-0.5",
                 hit && (tone === "ng"
-                  ? "border-l-2 border-(--sent-back) bg-(--sent-back)/10 text-ink"
-                  : "border-l-2 border-done bg-done/10 text-ink"),
+                  ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
+                  : "border-l-2 border-done bg-verdict-ok-wash text-ink"),
                 !hit && "border-l-2 border-transparent text-soft",
                 idx === firstHighlighted && "font-medium",
               )}

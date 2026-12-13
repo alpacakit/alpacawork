@@ -247,6 +247,12 @@
   color: var(--inbox-ink);
 }
 
+/* Open or check-origin row that is not the currently focused tab keeps a quiet framed indicator. */
+[data-inbox] [data-widget-right] [data-check-row][data-in-tab]:not([data-active]) {
+  background: var(--inbox-hover);
+  border-color: var(--inbox-line-strong);
+}
+
 [data-inbox] [data-widget-right] [data-widget-more] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);

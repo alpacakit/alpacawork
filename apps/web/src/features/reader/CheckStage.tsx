@@ -1,59 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { checkItemHistory, deliverablePartPath, fileFormat } from "@alpacawork/contract";
-import type { z } from "zod";
+import { checkItemHistory, deliverablePartPath, fileFormat, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
+import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { SummaryGrid } from "@/components/ui/summary-grid";
+import { Tag } from "@/components/ui/tag";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
+import { openDeliverableFromCheck } from "../inbox/state";
 import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableRead } from "./deliverable-data";
-import { VerdictSquare } from "./DeliverableChecks";
+import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
-import { openDeliverableFromCheck } from "../inbox/state";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
+import { VerdictSquare } from "./VerdictSquare";
 
-type Verdict = z.infer<typeof checkItemHistory>["verdicts"][number];
-
-function collectAreaAnnotations(verdict: Verdict, subjectDeliverable: string, tone: "ng" | "ok"): MediaAnnotation[] {
-  const list: MediaAnnotation[] = [];
-  for (const ev of verdict.evidence) {
-    for (const part of ev.parts) {
-      if (part.area_x != null && part.area_y != null && part.area_w != null && part.area_h != null) {
-        if (!part.source_version || part.source_version.startsWith(`${subjectDeliverable}@`)) {
-          list.push({
-            id: `${ev.deliverable}@${ev.version}:${part.label}`,
-            x: part.area_x,
-            y: part.area_y,
-            w: part.area_w,
-            h: part.area_h,
-            label: part.label,
-            tone,
-          });
-        }
-      }
-    }
-  }
-  return list;
-}
-
-function findTextEvidence(verdict: Verdict): { url: string; label: string } | null {
-  for (const ev of verdict.evidence) {
-    for (const part of ev.parts) {
-      if (part.kind !== "file" || !part.path) continue;
-      const fmt = fileFormat(part.path);
-      if (fmt?.kind === "image" || fmt?.kind === "video" || fmt?.kind === "audio") continue;
-      return { url: deliverablePartPath(ev.deliverable, ev.version, part.label), label: part.label };
-    }
-  }
-  return null;
-}
+type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
 function isImagePath(path: string | null | undefined) {
   return !!path && fileFormat(path)?.kind === "image";
@@ -75,8 +46,10 @@ function isTextPath(path: string | null | undefined) {
  */
 export function CheckStage({
   target,
+  checklistItem: propChecklistItem,
 }: {
   target: ChecklistViewerTarget & { item: string };
+  checklistItem?: ChecklistItem | null;
 }) {
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
@@ -85,7 +58,7 @@ export function CheckStage({
   const historyRead = useDeliverableRead(checkItemHistory, { task: target.task, check: target.item });
   const checklistRead = useQuery({
     ...turnResources.checklist(root, target.task, ""),
-    enabled: !!root && !!target.task,
+    enabled: propChecklistItem === undefined && !!root && !!target.task,
   });
 
   const verdicts = historyRead.data?.verdicts ?? [];
@@ -100,13 +73,14 @@ export function CheckStage({
   }, [target.task, target.item, target.seq]);
 
   const checklistItem = useMemo(() => {
+    if (propChecklistItem !== undefined) return propChecklistItem;
     const groups = checklistRead.data?.checklist?.groups ?? [];
     for (const g of groups) {
       const found = g.items.find(it => it.id === target.item);
       if (found) return found;
     }
     return null;
-  }, [checklistRead.data, target.item]);
+  }, [propChecklistItem, checklistRead.data, target.item]);
 
   const reversedVerdicts = useMemo(
     () => verdicts.map((v, idx) => ({ verdict: v, round: idx + 1 })).reverse(),
@@ -153,7 +127,7 @@ export function CheckStage({
   const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
   const showHistoryStrip = verdicts.length > 1 && historyOpen;
 
-  const activeTextEvidence = activeEntry ? findTextEvidence(activeEntry.verdict) : null;
+  const activeTextEvidence = activeEntry ? findTextEvidence([activeEntry.verdict], activeEntry.verdict.kind) : null;
   const multipleDeliverablesInHistory = useMemo(() => {
     const ids = new Set<string>();
     for (const v of verdicts) {
@@ -165,8 +139,16 @@ export function CheckStage({
 
   if (historyRead.isPending && !historyRead.data) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-4">
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
         <RegionSkeleton shape="text" />
+      </div>
+    );
+  }
+
+  if (historyRead.error && !historyRead.data) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+        <ReadFailure error={historyRead.error} retry={() => historyRead.refetch()} size="region" />
       </div>
     );
   }
@@ -187,9 +169,9 @@ export function CheckStage({
     isImagePath(okSubject.preview.path);
 
   const ngAnnotations = showSideBySideComparison && pairedComparison && ngSubject
-    ? collectAreaAnnotations(pairedComparison.ng, ngSubject.deliverable, "ng")
+    ? collectAreaAnnotations([pairedComparison.ng], ngSubject.deliverable, "ng")
     : activeEntry && primarySubject && activeEntry.verdict.kind === "ng"
-      ? collectAreaAnnotations(activeEntry.verdict, primarySubject.deliverable, "ng")
+      ? collectAreaAnnotations([activeEntry.verdict], primarySubject.deliverable, "ng")
       : [];
 
   const okMirrorAnnotations: MediaAnnotation[] = showSideBySideComparison && ngAnnotations.length > 0
@@ -201,8 +183,8 @@ export function CheckStage({
   return (
     <div data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header: clean title + collapsible vertical history toggle, zero internal IDs */}
-      <header className="flex-none border-b border-rule bg-lit px-4 py-2.5 narrow:px-3">
-        <div className="flex min-h-9 items-center gap-2">
+      <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
+        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
           <span className="flex shrink-0 items-center">
             {status === "ok" || status === "ng" ? (
               <VerdictSquare kind={status} />
@@ -210,20 +192,18 @@ export function CheckStage({
               <Icon name={CHECK_MARK[status]} className={cn("size-4", CHECK_TONE[status])} />
             )}
           </span>
-          <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold leading-snug text-ink narrow:text-sm">
+          <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {title}
           </h2>
 
           {verdicts.length > 1 && (
             <Button
               variant="quiet"
+              data-stage-toggle=""
               data-check-history-toggle=""
               aria-expanded={historyOpen}
               onClick={() => setHistoryOpen(prev => !prev)}
-              className={cn(
-                "min-h-8 shrink-0 gap-1.5 border px-2.5 text-xs font-medium whitespace-nowrap narrow:min-h-11",
-                historyOpen ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
-              )}
+              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
             >
               <Icon name="history" className="size-3.5" />
               <span>{t("entries.history")}</span>
@@ -249,11 +229,11 @@ export function CheckStage({
             className={cn(
               "flex min-w-0 flex-col bg-lit",
               useDesktopSplit
-                ? "h-full overflow-y-auto border-r border-rule"
-                : "border-b border-rule pb-1",
+                ? "h-full overflow-y-auto border-r border-line"
+                : "border-b border-line pb-(--inbox-sp-1)",
             )}
           >
-            <ol className="m-0 list-none p-0 py-1">
+            <ol className="m-0 list-none p-(--inbox-sp-1)">
               {reversedVerdicts.map(({ verdict, round }) => {
                 const isSelected = activeEntry?.verdict.seq === verdict.seq;
                 const subj = verdict.subjects[0];
@@ -262,6 +242,7 @@ export function CheckStage({
                   <li key={verdict.seq}>
                     <button
                       type="button"
+                      data-stage-rail-row=""
                       data-check-history-row={round}
                       aria-pressed={isSelected}
                       onClick={() => {
@@ -269,12 +250,9 @@ export function CheckStage({
                         setExpandedSide(null);
                         if (narrow) setHistoryOpen(false);
                       }}
-                      className={cn(
-                        "flex min-h-11 w-full cursor-pointer items-center gap-2 border-l-2 px-2.5 py-1.5 text-left transition-colors hover:bg-hover",
-                        isSelected ? "border-ink bg-hover" : "border-transparent",
-                      )}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
                     >
-                      <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-[3px] border border-rule bg-bg text-[10px] font-semibold text-muted">
+                      <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
                         {subj && subjIsImg ? (
                           <img
                             alt=""
@@ -295,14 +273,14 @@ export function CheckStage({
                             })}
                           </strong>
                         </span>
-                        <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted tabular-nums">
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
                           {subj && (
                             <span className="min-w-0 truncate">
                               {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
                               {t("deliverable.version", { n: subj.version })}
                             </span>
                           )}
-                          <time className="ml-auto shrink-0">{formatClock(verdict.at)}</time>
+                          <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
                         </span>
                       </span>
                     </button>
@@ -313,11 +291,11 @@ export function CheckStage({
           </aside>
         )}
 
-        <div className={cn("flex min-w-0 flex-col gap-3.5 p-4 narrow:p-3 narrow:pb-24", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4) px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           {isPastVerdict && activeEntry && latestEntry && (
             <div
               data-past-verdict-banner=""
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-lit-line bg-bg px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
             >
               <span className="font-medium text-ink">
                 {t("deliverable.viewingPastVerdict", {
@@ -327,7 +305,7 @@ export function CheckStage({
               </span>
               <Button
                 variant="ref"
-                className="min-h-8 px-1.5 text-xs narrow:min-h-11"
+                className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
                 onClick={() => setSelectedSeq(latestEntry.verdict.seq)}
               >
                 {t("deliverable.latestVerdict", {
@@ -355,29 +333,26 @@ export function CheckStage({
                   {formatLogTime(activeEntry.verdict.at, i18n.language)}
                 </time>
                 {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
-                  <span
+                  <Tag
                     className={cn(
-                      "rounded-xs border px-1.5 py-0.5 text-[11px] font-medium",
-                      pairedComparison.addressed
-                        ? "border-done/40 bg-done/10 text-done"
-                        : "border-rule bg-bg text-muted",
+                      pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
                     )}
                   >
                     {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
-                  </span>
+                  </Tag>
                 )}
                 {primarySubject && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="quiet"
                     data-open-inspected-deliverable=""
                     onClick={() => openDeliverableFromCheck(target.task, primarySubject.deliverable, target.item ?? "", { version: primarySubject.version })}
-                    className="ml-auto inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-sm px-1.5 text-xs font-medium text-soft transition-colors hover:bg-hover hover:text-ink narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-rule narrow:px-2.5"
+                    className="ml-auto min-h-(--inbox-ctrl-h) max-w-full gap-1 px-2 text-xs font-medium text-muted hover:text-ink narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-line narrow:px-2.5"
                   >
                     <span className="min-w-0 truncate">
                       {primarySubject.name} · {t("deliverable.version", { n: primarySubject.version })}
                     </span>
                     <Icon name="right" className="size-3.5 shrink-0 text-muted" />
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -386,10 +361,10 @@ export function CheckStage({
                 <div
                   data-verdict-note={activeEntry.verdict.kind}
                   className={cn(
-                    "rounded-r-md border-l-2 px-3 py-2 text-sm leading-relaxed text-ink",
+                    "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
                     activeEntry.verdict.kind === "ng"
-                      ? "border-(--sent-back) bg-(--sent-back)/6"
-                      : "border-done bg-done/6",
+                      ? "border-(--sent-back) bg-verdict-ng-wash"
+                      : "border-done bg-verdict-ok-wash",
                   )}
                 >
                   <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
@@ -398,10 +373,10 @@ export function CheckStage({
 
               {/* Visual / text inspection area */}
               {showSideBySideComparison && pairedComparison && ngSubject && okSubject ? (
-                <div className="flex min-w-0 flex-col gap-2.5" data-ng-ok-compare="">
-                  <div className={cn("grid gap-3", narrow ? "grid-cols-1" : "grid-cols-2")}>
+                <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)" data-ng-ok-compare="">
+                  <div className={cn("grid gap-(--inbox-sp-3)", narrow ? "grid-cols-1" : "grid-cols-2")}>
                     <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ng" && "col-span-full")}>
-                      <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-(--sent-back)">
                           <VerdictSquare kind="ng" />
                           <span>{t("deliverable.verdictNg")}</span>
@@ -420,14 +395,14 @@ export function CheckStage({
                         maxHeightClass={narrow ? "max-h-[26rem]" : "max-h-72"}
                       />
                       {pairedComparison.ng.note && (
-                        <p className="m-0 rounded-r-sm border-l-2 border-(--sent-back) bg-(--sent-back)/6 px-2.5 py-1.5 text-xs leading-relaxed text-ink">
+                        <p className="m-0 rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2.5 py-1.5 text-xs text-ink">
                           {pairedComparison.ng.note}
                         </p>
                       )}
                     </div>
 
                     <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ok" && "col-span-full")}>
-                      <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-done">
                           <VerdictSquare kind="ok" />
                           <span>{t("deliverable.verdictOk")}</span>
@@ -460,7 +435,7 @@ export function CheckStage({
                 isProsePath(primarySubject.preview.path) ? (
                   <AnnotatedDocument
                     url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
-                    excerptUrl={activeTextEvidence?.url}
+                    excerptUrl={activeTextEvidence?.excerptUrl}
                     label={activeTextEvidence?.label}
                     tone={activeEntry.verdict.kind}
                   />
@@ -468,7 +443,7 @@ export function CheckStage({
                   <AnnotatedText
                     url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
                     fileName={primarySubject.preview.path ?? primarySubject.preview.label}
-                    excerptUrl={activeTextEvidence?.url}
+                    excerptUrl={activeTextEvidence?.excerptUrl}
                     label={activeTextEvidence?.label}
                     tone={activeEntry.verdict.kind}
                   />
@@ -476,32 +451,32 @@ export function CheckStage({
               ) : null}
             </>
           ) : (
-            <p className="m-0 text-sm text-muted">{t("turns.checklist.status.unchecked")}</p>
+            <Message tone="empty" size="line" title={t("turns.checklist.status.unchecked")} />
           )}
 
           {/* Compact collapsible pass criteria & method */}
           {checklistItem && (
-            <details className="border-t border-rule pt-2 text-xs text-soft">
-              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 font-medium text-muted hover:text-ink narrow:min-h-11">
-                <Icon name="right" className="size-3.5" />
+            <details className="group border-t border-line pt-(--inbox-sp-2) text-xs text-soft">
+              <DisclosureSummary className="min-h-9 gap-1.5 font-medium text-muted hover:text-ink narrow:min-h-11">
+                <Caret className="transition-transform duration-(--inbox-dur) ease-(--inbox-ease-out) group-open:rotate-90" />
                 <span>{t("turns.checklist.pass")}</span>
-              </summary>
-              <dl className="mt-2 mb-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+              </DisclosureSummary>
+              <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5 [&>dt]:text-xs">
                 {checklistItem.pass.trim() !== checklistItem.text.trim() && (
                   <>
-                    <dt className="text-muted">{t("turns.checklist.pass")}</dt>
-                    <dd className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
+                    <dt>{t("turns.checklist.pass")}</dt>
+                    <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
                   </>
                 )}
                 {checklistItem.reason && (
                   <>
-                    <dt className="text-muted">{t("turns.checklist.reasonLabel")}</dt>
-                    <dd className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.reason}</dd>
+                    <dt>{t("turns.checklist.reasonLabel")}</dt>
+                    <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.reason}</dd>
                   </>
                 )}
-                <dt className="text-muted">{t("turns.checklist.howLabel")}</dt>
-                <dd className="m-0 text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
-              </dl>
+                <dt>{t("turns.checklist.howLabel")}</dt>
+                <dd className="text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
+              </SummaryGrid>
             </details>
           )}
         </div>

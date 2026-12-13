@@ -2,8 +2,13 @@ import { create } from "zustand";
 import { checklistAddress, deliverableAddress, viewerAddress, viewerTarget, type DeliverableMode } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomations } from "@/features/automations/open";
-import { expandMobileSheetIfNarrow } from "@/features/reader/stage-navigation";
-import { useViewStore, type ReaderPane } from "@/state/view-store";
+import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
+
+export function expandMobileSheetIfNarrow() {
+  if (typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches && !useViewStore.getState().reader.whole) {
+    useViewStore.getState().setReaderWhole(true);
+  }
+}
 
 export type InboxListMode = "inbox" | "other";
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
@@ -150,20 +155,23 @@ export function openInboxFile(taskId: string, path: string) {
 }
 
 export function openInboxDeliverable(
-  taskId: string,
+  taskId: string | null | undefined,
   deliverableId: string,
   options?: { version?: number; mode?: DeliverableMode; history?: boolean },
 ) {
-  useInboxStore.getState().setSourceCheck(taskId, null);
-  useInboxStore.getState().recordTab(taskId, {
-    id: deliverableTabId(deliverableId),
-    kind: "deliverable",
-    deliverableId,
-    version: options?.version,
-    mode: options?.mode,
-    history: options?.history,
-    lastUsed: 0,
-  });
+  const resolvedTask = taskId || useViewStore.getState().selected;
+  if (resolvedTask) {
+    useInboxStore.getState().setSourceCheck(resolvedTask, null);
+    useInboxStore.getState().recordTab(resolvedTask, {
+      id: deliverableTabId(deliverableId),
+      kind: "deliverable",
+      deliverableId,
+      version: options?.version,
+      mode: options?.mode,
+      history: options?.history,
+      lastUsed: 0,
+    });
+  }
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
   expandMobileSheetIfNarrow();
 }
