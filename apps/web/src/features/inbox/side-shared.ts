@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { z } from "zod";
 import type { deliverableSummary } from "@alpacawork/contract";
 import { useEveryTaskIndex, useReaderTask, useTaskDetail } from "@/data/queries";
-import { baseName, type FileShelves, type TaskFile } from "@/domain/task-files";
+import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { indexTasks } from "@/domain/tasks";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { useTaskDeliverables } from "@/features/reader/deliverable-data";
@@ -36,10 +36,12 @@ export function useSideTaskData() {
 
 const EMPTY_ENTITIES: readonly DeliverableSummary[] = [];
 
-/** Ordered list of user-facing task folder files. */
-function deliverablesOf(shelves: FileShelves | undefined): SideDeliverable[] {
+/** Fallback deliverable list when a task has no recorded deliverable entities: reader-facing documents and media outside `work/`. */
+export function deliverablesOf(shelves: FileShelves | undefined): SideDeliverable[] {
   if (!shelves) return [];
-  return shelves.folder.map(file => ({ file, label: baseName(file.name) }));
+  return shelves.folder
+    .filter(file => isReaderFile(file.name))
+    .map(file => ({ file, label: baseName(file.name) }));
 }
 
 /** Human-readable label for a file path (listed deliverable title if present, else basename). */

@@ -1623,13 +1623,18 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(list.querySelector("[data-conversation-more]")!.textContent).toBe("21 more in History");
   const rows = [...list.querySelectorAll<HTMLElement>("[data-conversation-change]")];
   expect(rows.map(row => row.dataset.conversationChange)).toEqual(["compacted", "compacted", "new"]);
+  expect(rows.map(row => row.querySelector("[data-conversation-mark]")?.getAttribute("data-conversation-mark"))).toEqual(["compacted", "compacted", "new"]);
+  expect(list.querySelector(".text-conversation")).toBeNull();
   expect(rows[0]!.textContent).toContain("50%");
   expect(rows[0]!.textContent).toContain("10%");
   expect(rows[0]!.textContent).toContain("−400k");
   expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
   fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
-  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)"));
+  const help = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-help]")!);
+  expect(help.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)");
+  expect([...help.querySelectorAll("[data-conversation-mark]")].map(el => el.getAttribute("data-conversation-mark"))).toEqual(["compacted", "new"]);
+  expect(help.querySelector(".text-conversation")).toBeNull();
 });
 
 test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {
