@@ -305,8 +305,12 @@ test.each([false,true])('represented running work with no clock says Running, in
   } finally { phone.restore(); }
 });
 
-test.each([false, true])('stopped rows state the cause before progress and elapsed time; failed questions keep their question mark (phone=%s)', async narrow => {
+test.each([false, true])('stopped rows state the cause before progress and elapsed time; failed questions keep their question mark (narrow list=%s)', async narrow => {
   const phone=narrowScreen(narrow);
+  const bounds=Element.prototype.getBoundingClientRect;
+  const measure=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this: Element) {
+    return this.hasAttribute('data-inbox-task-list') ? new DOMRect(0,0,narrow ? 366 : 520,800) : bounds.call(this);
+  });
   try {
     const at=iso(now-180*minute), errorAt=iso(now-minute);
     const tasks=[taskFixture({id:'T1',state:'doing',ball:userBall('limit','Lreturn',at,{count:1}),log:[created(now-300*minute)]}),
@@ -319,18 +323,17 @@ test.each([false, true])('stopped rows state the cause before progress and elaps
       await i18n.changeLanguage(language);
       const {unmount}=render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
       const stopped=row('T1'), asked=row('T2');
-      expect(stopped.querySelector('[data-row-kind]')?.textContent).toBe(i18n.t('tree:status.turn.limit'));
-      expect(stopped.querySelector('[data-row-status]')?.textContent).toBe(i18n.t('tree:status.length.hours',{count:3}));
-      const line=stopped.querySelector('[data-row-end]')!;
+      const line=stopped.querySelector(narrow ? '[data-row-meta]' : '[data-row-end]')!;
       expect(line.textContent).not.toContain('動いていない');
-      if(!narrow) {
-        expect(stopped.querySelector('[data-row-progress]')?.textContent).toBe(i18n.t('tree:status.children',{progress:'0/1'}));
-        expect(line.firstElementChild?.getAttribute('data-row-kind')).toBe('followup');
-      }
+      expect(Array.from(line.querySelectorAll('[data-row-kind], [data-row-progress], [data-row-status]'), item => item.textContent)).toEqual([
+        i18n.t('tree:status.turn.limit'),
+        narrow ? i18n.t('people:line.children',{done:0,total:1}) : i18n.t('tree:status.children',{progress:'0/1'}),
+        i18n.t('tree:status.length.hours',{count:3}),
+      ]);
       expect(asked.querySelector('[data-icon="question"]')?.classList.contains('text-turn')).toBe(true);
       expect(asked.querySelector('[data-icon="error"]')).toBeNull();
       expect(asked.querySelector('[data-row-status]')).toBeNull();
-      expect(asked.querySelector('[data-row-kind]')?.textContent ?? null).toBe(null);
+      expect(asked.querySelector('[data-row-kind]')?.textContent ?? null).toBe(narrow ? i18n.t('ui:turn.question') : null);
       expect(stopped.closest('[data-inbox-section="review"]')).toBeTruthy();
       fireEvent.click(stopped.querySelector('[data-row-status]')!);
       const tip=document.querySelector('[data-time-tip]')!;
@@ -338,5 +341,5 @@ test.each([false, true])('stopped rows state the cause before progress and elaps
       fireEvent.keyDown(tip,{key:'Escape'});
       unmount();
     }
-  }finally{phone.restore();}
+  }finally{measure.mockRestore(); phone.restore();}
 });

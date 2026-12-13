@@ -491,26 +491,26 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):hover {
+  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):where(:not([data-inbox-stacked-row])):not(:disabled):hover {
     background: var(--inbox-hover);
   }
 }
-/* Selected: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash.
+/* Selected one-line row: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash.
    Press: --inbox-press on a row that is not selected, at once under a finger as under a pointer, leaving over --inbox-dur;
    the row it selects takes its tint from there. The selected row shows no press: it is where you are, and a phone keeps
    the tap that selected it pressed for a moment after, which would flash a second colour. */
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):where(:not([data-inbox-stacked-row])) {
   --soft: var(--inbox-ink-2);
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-row-title], [data-widget-row-title]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):where(:not([data-inbox-stacked-row])) :is([data-row-title], [data-widget-row-title]) {
   font-weight: var(--inbox-fw-strong);
 }
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):where(:not([data-inbox-stacked-row])) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):where(:not([data-inbox-stacked-row])):not(:disabled):active {
   background: var(--inbox-press);
   transition-duration: 0s;
 }

@@ -517,6 +517,8 @@
   --text-sm--letter-spacing: 0em;
   --text-base: 0.875rem;
   --text-base--line-height: calc(22 / 14);
+  --text-phone-base: 0.9375rem;
+  --text-phone-base--line-height: calc(23 / 15);
   --text-base--letter-spacing: 0em;
   --text-md: 1rem;
   --text-md--line-height: calc(26 / 16);
@@ -600,8 +602,8 @@
 body:not([data-surface="pip"]) {
   @variant narrow {
     --radius-pane: calc(var(--spacing) * 11 / 2 + var(--spacing) * 2);
-    --text-base: 0.9375rem;
-    --text-base--line-height: calc(23 / 15);
+    --text-base: var(--text-phone-base);
+    --text-base--line-height: var(--text-phone-base--line-height);
     --text-display: 1.625rem;
     --spacing-list-icon: calc(var(--spacing) * 4);
   }

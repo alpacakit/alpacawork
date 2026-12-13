@@ -5,7 +5,7 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, type HomeRow, openListedTask, useListedRow, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
-import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
@@ -20,7 +20,7 @@ import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { ReportTime, RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useDayWords, type Day } from "@/features/tree/section-fold";
-import { SentArc } from "@/features/tree/SentArc";
+import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
@@ -52,13 +52,14 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
   const waitingCount = useWaitingCount();
   const setListMode = useInboxStore((state) => state.setListMode);
 
-  // Measure the list width so the speed column uses full 12-bar sparklines whenever width permits (>= 430px),
-  // and switches to compact numbers if the left column narrows (e.g., file preview split).
+  // The list's own width decides the row layout and how much room the speed column gets.
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(520);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    const width = el.getBoundingClientRect().width;
+    if (width) setContainerWidth(width);
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
       if (w) setContainerWidth(w);
@@ -66,6 +67,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const stacked = containerWidth < 400;
   const compactSpeed = containerWidth < 430;
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
@@ -108,7 +110,8 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           row={row}
           dated={!row && dated}
           index={index}
-          timeApart={timeApart}
+          stacked={stacked}
+          timeApart={timeApart && !stacked}
           speedLaneWidth={speedLaneWidth}
           compactSpeed={compactSpeed}
         />
@@ -365,17 +368,14 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
 }
 
 /**
- * Task row: the unread dot, the task's line (TaskLine: state icon with the
- * SentArc on it, optional project tile / MadeByMark, number, single-line title) ending in RowEnd (error cause /
- * awaited badge / child progress / AgentCounts / time), and for In progress rows SpeedLane (RowTokenSpeed with 12-bar
- * sparkline) + blue RowTime. Memoised: the list draws again for its own reasons (its width, a fold), a row only when its
- * task, its place in the list or its being the open task changes.
+ * One task press, with time and status controls beside it. Wide working rows have separate speed and time columns.
  */
 const TodayTaskRow = memo(function TodayTaskRow({
   task: rawTask,
   row,
   dated,
   index,
+  stacked,
   timeApart,
   speedLaneWidth,
   compactSpeed,
@@ -384,6 +384,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
   row: HomeRow | null;
   dated: boolean;
   index: TaskIndex;
+  stacked: boolean;
   timeApart: boolean;
   speedLaneWidth: number;
   compactSpeed: boolean;
@@ -397,7 +398,23 @@ const TodayTaskRow = memo(function TodayTaskRow({
     <i
       aria-hidden="true"
       data-unread
-      className="absolute top-1/2 left-list-mark -translate-x-1/2 -translate-y-1/2"
+      className={cn("-translate-x-1/2", stacked ? "block" : "absolute top-1/2 left-list-mark -translate-y-1/2")}
+    />
+  );
+  const line = (
+    <TaskLine
+      task={task}
+      over={<SentArc task={task} say={!stacked} />}
+      marks={<><RowProjectTile project={task.projectId} /><MadeByMark task={task} /></>}
+      end={<RowEnd id={endId} task={task} progress={progress} stacked={stacked} timeApart={timeApart} />}
+      stacked={stacked ? {
+        unread,
+        label: <SentWord task={task} />,
+        parent: !dated && task.parent && index.byId.has(task.parent) ? task.parent : null,
+      } : undefined}
+      ref={titleRef}
+      {...titleProps}
+      aria-describedby={timeApart ? `${endId} ${timeId}` : endId}
     />
   );
 
@@ -406,6 +423,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
       {...rowProps}
       data-motion-key={task.id}
       data-picked={selected || undefined}
+      data-inbox-stacked-row={stacked || undefined}
       className="relative flex items-stretch"
     >
       <div
@@ -417,32 +435,15 @@ const TodayTaskRow = memo(function TodayTaskRow({
             openListedTask(task.id);
           }
         }}
-        className="flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden"
+        className={cn("flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden",
+          stacked && selected && "ring-1 ring-muted ring-inset")}
       >
-        <div data-inbox-row-body className="relative flex min-w-0 flex-1 items-center gap-(--inbox-sp-1) pl-list-lead">
-          {unread}
-          <TaskLine
-            task={task}
-            over={<SentArc task={task} />}
-            marks={
-              <>
-                <RowProjectTile project={task.projectId} />
-                <MadeByMark task={task} />
-              </>
-            }
-            end={
-              <RowEnd
-                id={endId}
-                task={task}
-                childCount={progress ? `${progress.done}/${progress.total}` : null}
-                timeApart={timeApart}
-              />
-            }
-            ref={titleRef}
-            {...titleProps}
-            aria-describedby={timeApart ? `${endId} ${timeId}` : endId}
-          />
-        </div>
+        {stacked ? line : (
+          <div data-inbox-row-body className="relative flex min-w-0 flex-1 items-center gap-(--inbox-sp-1) pl-list-lead">
+            {unread}
+            {line}
+          </div>
+        )}
         {timeApart && (
           <>
             <ReportTime task={task} className="self-center pr-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]" />

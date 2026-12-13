@@ -1,46 +1,61 @@
 import type { ComponentProps, ReactNode } from "react";
+import { isFinished } from "@alpacawork/contract/branch";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { TONE, useTaskLook, type LookTask } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
+import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { cn } from "@/lib/utils";
 import { IconTip } from "./ui/tooltip";
 
 /**
- * A task on one line, as every list of the inbox writes it: its state's icon (named by a tip), its number in a
- * column of one width so that titles start on one line, its title on one line, and at the end whatever the place says
- * about it (`end`: what the row waits on in the inbox, the task's role among the dependencies). The number and the
- * title are the button that opens the task; its other props are the place's. `over` is drawn on the icon and `marks`
- * before the number. These are the parts of the line only: the row round them (height, wash, padding) is the place's,
- * a flex line with the list's gap.
+ * The task's state, title button and metadata. A narrow list draws the metadata above the title on a shared grid.
+ * In a wide list the marks, number and title make one button, with the metadata beside it.
  */
-export function TaskLine({ task, over, marks, end, className, ...button }: {
+export function TaskLine({ task, over, marks, end, className, stacked, ...button }: {
   task: LookTask & Pick<Task, "id" | "title">;
   over?: ReactNode;
   marks?: ReactNode;
   end?: ReactNode;
+  stacked?: { unread: ReactNode; label: ReactNode; parent: string | null };
 } & ComponentProps<"button">) {
   const look = useTaskLook(task);
+  const icon = <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />;
+  const open = (content: ReactNode, layout: string, description = button["aria-describedby"]) => (
+    <button type="button" data-inbox-line-open {...button} aria-describedby={description} className={cn(layout, className)}>
+      {content}
+    </button>
+  );
+  if (stacked) return <RowLines
+    title={(content, layout, description) => open(content, cn(layout, "after:absolute after:inset-0 after:content-['']"), description)}
+    label={<><span className="sr-only">{look.word}</span>{stacked.label}</>}
+    marks={<>
+      <span className="col-start-1 row-start-1 flex pl-list-mark">{stacked.unread}</span>
+      <span className="col-start-2 row-start-1 flex pr-2"><span className="relative flex">{icon}{over}</span></span>
+    </>}
+    name={<RowLineTitle muted={isFinished(task.state)}>{task.title}</RowLineTitle>}
+  >
+    {marks}
+    <span data-row-id className="flex-none">
+      {stacked.parent && `${stacked.parent} › `}<TaskId data-row-own-id id={task.id} />
+    </span>
+    {end}
+  </RowLines>;
   return (
     <>
       <IconTip label={look.word}>
         <span className="relative flex flex-none">
-          <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />
+          {icon}
           {over}
         </span>
       </IconTip>
-      <button
-        type="button"
-        data-inbox-line-open
-        {...button}
-        className={cn("flex min-w-2/5 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) text-left", className)}
-      >
+      {open(<>
         {marks}
         <TaskId data-inbox-row-id id={task.id} className="flex-none tabular-nums cap-box" />
         <span data-inbox-row-title dir="auto" className="min-w-0 flex-1 truncate">
           {task.title}
         </span>
-      </button>
+      </>, "flex min-w-2/5 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) text-left")}
       {end}
     </>
   );

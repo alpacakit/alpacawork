@@ -194,10 +194,12 @@
   padding-inline: var(--inbox-col-pad);
 }
 /* The project's name starts on the rows' text line and is the pane's heading: a step above a row's title. */
+[data-inbox-left] [data-inbox-left-head] {
+  padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
+}
 [data-inbox-left-head] {
   container: inbox-list-head / inline-size;
   --inbox-project-pad: var(--inbox-sp-2);
-  padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
   gap: var(--inbox-sp-1);
 }
 [data-inbox-left-head] [data-project-trigger] {
@@ -441,50 +443,56 @@
   flex-shrink: 1;
 }
 
-/* A narrow list (its rows under 344 wide): the title comes first. The reason's words leave the line and its mark, the
-   children's count and the age stay; the words are still read out with the row. The project's name steps down to a
-   row's size, as on a phone (the header's own box is the rows' width less its insets, hence 334). */
-[data-inbox-task-list] {
-  container: inbox-list / inline-size;
+/* The wide row aligns the times at the end of the list. */
+[data-inbox-task-list] [data-row-end] > [data-row-status] {
+  min-inline-size: var(--inbox-time-col);
+  text-align: end;
 }
-/* Level 4, where the reasons' words are on the line: the row's time stands in one column to the row's end, so the words
-   before it end on one line. A narrow list has no words to line up and gives that width to the title. */
-@container inbox-list (inline-size >= 344px) {
-  [data-inbox-task-list] [data-row-end] > [data-row-status] {
-    min-inline-size: var(--inbox-time-col);
-    text-align: end;
-  }
+
+/* Preserve the app's type steps and colors for the two-line row inside the inbox surface. */
+:root {
+  --stacked-row-bg: var(--bg);
+  --stacked-row-ink: var(--ink);
+  --stacked-row-muted: var(--muted);
+  --stacked-row-soft: var(--soft);
+  --stacked-row-aside: var(--aside);
+  --stacked-row-rule: var(--rule);
+  --stacked-row-micro: var(--text-micro);
+  --stacked-row-xs: var(--text-xs);
+  --stacked-row-xs-leading: var(--text-xs--line-height);
+  --stacked-row-sm: var(--text-sm);
+  --stacked-row-sm-leading: var(--text-sm--line-height);
 }
-@container inbox-list (inline-size < 344px) {
-  [data-inbox-task-list] [data-row-end] :is([data-row-kind]:not([data-row-cause]), [data-row-cause] > :first-child) {
-    position: absolute;
-    width: var(--inbox-hair);
-    height: var(--inbox-hair);
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+[data-inbox-task-list] li[data-row][data-inbox-stacked-row] {
+  --bg: var(--stacked-row-bg);
+  --ink: var(--stacked-row-ink);
+  --muted: var(--stacked-row-muted);
+  --soft: var(--stacked-row-soft);
+  --aside: var(--stacked-row-aside);
+  --rule: var(--stacked-row-rule);
+  --text-micro: var(--stacked-row-micro);
+  --text-micro--line-height: 1;
+  --text-xs: var(--stacked-row-xs);
+  --text-xs--line-height: var(--stacked-row-xs-leading);
+  --text-sm: var(--stacked-row-sm);
+  --text-sm--line-height: var(--stacked-row-sm-leading);
+  --text-base: var(--text-phone-base);
+  --text-base--line-height: var(--text-phone-base--line-height);
+  --spacing-list-mark: calc(var(--spacing) * 3.75);
+  --spacing-list-lead: calc(var(--spacing) * 5.5);
+  --spacing-list-icon: calc(var(--spacing) * 4);
+  height: auto;
+  border-radius: 0;
+  border-block-end: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
-/* A narrow task list gives the title its own line below the state, number, and time. */
-@container inbox-list (inline-size < 400px) {
-  [data-inbox-task-list] li[data-row] {
-    height: calc(2 * var(--inbox-lh-body) + 2 * var(--inbox-sp-1));
-  }
-  [data-inbox-task-list] [data-row-label] {
-    padding-block: var(--inbox-sp-1) calc(var(--inbox-lh-body) + var(--inbox-sp-1));
-  }
-  [data-inbox-task-list] [data-inbox-row-body] {
-    position: static;
-  }
-  [data-inbox-task-list] [data-inbox-row-body] [data-unread] {
-    inset-block-start: calc(var(--inbox-sp-1) + var(--inbox-lh-body) / 2);
-  }
-  [data-inbox-task-list] [data-inbox-row-body] [data-inbox-row-title] {
-    position: absolute;
-    inset-inline: calc(var(--inbox-list-lead) + var(--inbox-list-icon) + var(--inbox-sp-1)) var(--inbox-row-inset);
-    inset-block-end: var(--inbox-sp-1);
-  }
+[data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
+  background: var(--changed);
 }
+/* The list header's title steps down to fit its own box. */
 @container inbox-list-head (inline-size < 334px) {
   [data-inbox-left-head] [data-project-trigger] {
     font-size: var(--inbox-fs-body);

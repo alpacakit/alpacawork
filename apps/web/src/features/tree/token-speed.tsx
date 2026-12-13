@@ -158,13 +158,16 @@ export function SpeedLane({ width, className, children }: { width: number; class
 }
 
 /**
- * A wide row's speed in the column: the number and the minute's bars, 0 over an empty baseline while it is silent.
+ * A working row's speed: in the column beside the minute's bars, or inline with its time and agents.
  */
-export function RowTokenSpeed({ task, compact }: { task: Task; compact: boolean }) {
+export function RowTokenSpeed({ task, compact, inline }: { task: Task; compact?: boolean; inline?: boolean }) {
   const { t } = useTranslation("tree");
   const key = useSpeedKey(rowKey(task));
   if (!key) return null;
   const row = JSON.parse(key) as RowShown;
+  if (inline) return <span data-token-speed title={rowTip(t, row)} className="inline-block min-w-[5ch] text-right tabular-nums">
+    <span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
+  </span>;
   return <span data-token-speed title={rowTip(t, row)} className={cn("flex items-baseline whitespace-nowrap", compact ? "gap-1" : "gap-2")}>
     <RateNumber rate={row.rate} live={row.live} />
     {!compact && <MinuteBars bars={row.bars} scale={row.scale} />}
@@ -254,8 +257,6 @@ export function TimeRoom({ align = "end", className, children, ...rest }: { alig
     {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
   </span>;
 }
-/** The speed's slot on a phone, held while agents run so the columns stay put before a count arrives. */
-
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */
 const KINDS_SHOWN = 3;
 /** Where each kind stands, so an AI keeps its order from row to row; agents of no known kind come after them. */

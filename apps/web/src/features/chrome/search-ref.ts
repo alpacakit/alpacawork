@@ -23,6 +23,6 @@ export function registerSearchClose(input: HTMLInputElement | null, close: () =>
   if (input) pending.set(input, close);
 }
 
-export function cancelPendingSearch() {
+function cancelPendingSearch() {
   for (const input of document.querySelectorAll<HTMLInputElement>("[data-search-input]")) pending.get(input)?.();
 }

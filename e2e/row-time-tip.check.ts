@@ -24,7 +24,7 @@ test("a row's time opens its words, and the title still opens the task", async (
   expect(await page.evaluate(() => location.pathname + location.search)).toBe(list);
   await page.keyboard.press("Escape");
   await expect(tip).toHaveCount(0);
-  await page.locator('[data-row="T117"] [data-inbox-row-title]').tap();
+  await page.locator('[data-row="T117"] [data-read="T117"]').tap();
   await expect.poll(() => new URL(page.url()).searchParams.get("task")).toBe("T117");
   await expect(page.locator("[data-reader-task-id]")).toHaveText("T117");
   await expect(tip).toHaveCount(0);

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { useSheetCover } from "@/state/sheets";
 
 /** One scroll box for the list and its stand-ins. An overlaid frame supplies the bar and reserves the phone's foot. */
-export function ListScroll({ ref, className, children, style, overlaid = true, ...props }: HTMLAttributes<HTMLDivElement> & {
+export function ListScroll({ ref, className, children, style, overlaid = false, ...props }: HTMLAttributes<HTMLDivElement> & {
   ref?: Ref<HTMLDivElement>;
   overlaid?: boolean;
 }) {

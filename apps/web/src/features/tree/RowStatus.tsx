@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
-import { AgentCounts, TimeRoom } from "./token-speed";
+import { AgentCounts, RowTokenSpeed, TimeRoom } from "./token-speed";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
@@ -82,10 +82,11 @@ export function StatusTime({ task }: { task: Task }) {
  * time, in grey: the time beside it is the one word of the row in the working colour. The server counts them, so a child
  * no page has loaded counts too. Out of reach it is what was last received.
  */
-export function RunningRuns({ task }: { task: Task }) {
+function RunningRuns({ task, stacked }: { task: Task; stacked: boolean }) {
   if (!runningRunsSaid(task)) return null;
   return <span data-row-running-runs={runningRunsSaid(task)} className="ml-1.5 flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap">
     <AgentCounts tasks={[task]} />
+    {stacked && <RowTokenSpeed task={task} inline />}
   </span>;
 }
 
@@ -180,7 +181,7 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
 }
 
 /** A warning beside the time, in ink, unless the status already says it. Cut before the title. */
-export function StatusNotes({ task, className }: { task: Task; className?: string }) {
+function StatusNotes({ task, className }: { task: Task; className?: string }) {
   const { t } = useTranslation("tree");
   const { status, warning } = task.rowFacts;
   return warning && status?.kind !== "unclear"
@@ -243,7 +244,7 @@ export function WaitedNote({ task, className }: { task: Task; className?: string
  * with how many under it are said so.
  * Its press lists them all, each a press that opens it. A row waiting for no such task says none.
  */
-export function AwaitedNote({ task }: { task: Task }) {
+function AwaitedNote({ task }: { task: Task }) {
   return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} /> : null;
 }
 
@@ -273,19 +274,31 @@ function ReasonBadge({ found }: { found: AwaitedReasons }) {
 }
 
 /**
- * A computer's one-line row's end, in the phone's quiet line's order: the children's count, what is so of its state, its
- * one time. `timeApart`: a working row beside the speed column says its time after the speed (RowTime), at the row's end.
+ * The task row's metadata. In a narrow list it fills the upper line, with the words before the times.
+ * A wide working row can put the expected report, speed and time in the columns to its right.
  */
-export function RowEnd({ task, childCount, id, timeApart, className }: { task: Task; childCount: string | null; id?: string; timeApart?: boolean; className?: string }) {
-  return <span id={id} data-row-end className={cn("flex min-w-0 shrink items-baseline gap-1.5 text-xs", className)}>
-    {task.homeRow?.section === "error" && <RowKindWord task={task} />}
+export function RowEnd({ task, progress, id, timeApart, stacked }: {
+  task: Task;
+  progress: { done: number; total: number } | null;
+  id?: string;
+  timeApart: boolean;
+  stacked: boolean;
+}) {
+  const stopped = task.homeRow?.section === "error";
+  const words = <>
+    {(stacked || stopped) && <RowKindWord task={task} />}
     <AwaitedNote task={task} />
-    {childCount && <RowChildren childCount={childCount} word={task.homeRow?.section === "error"} />}
+    {progress && <RowChildren progress={progress} word={stopped} stacked={stacked} />}
     <WaitedNote task={task} />
-    <StatusNotes task={task} />
-    <RunningRuns task={task} />
+    <StatusNotes task={task} className={stacked ? "shrink" : undefined} />
+    {stacked && <>
+      <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>
+      <ReportTime task={task} />
+    </>}
+    <RunningRuns task={task} stacked={stacked} />
     {!timeApart && <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>}
-  </span>;
+  </>;
+  return stacked ? words : <span id={id} data-row-end className="flex min-w-0 shrink items-baseline gap-1.5 text-xs">{words}</span>;
 }
 
 /**
@@ -304,9 +317,15 @@ export function RowTimeRoom({ children }: { children?: ReactNode }) {
   return <TimeRoom align="start" className="flex-none pr-2 text-xs">{children}</TimeRoom>;
 }
 
-function RowChildren({ childCount, word }: { childCount: string; word: boolean }) {
-  const { t } = useTranslation("tree");
-  return <span data-row-progress className="flex-none tabular-nums text-muted">{word ? t("status.children", { progress: childCount }) : childCount}</span>;
+function RowChildren({ progress, word, stacked }: { progress: { done: number; total: number }; word: boolean; stacked: boolean }) {
+  const { t } = useTranslation(["tree", "people"]);
+  if (stacked) return <span data-row-counts className="flex h-lh min-w-0 shrink-[100] flex-wrap gap-x-2 overflow-hidden whitespace-nowrap">
+    {/* Let the count fall off the line whole when the row needs the space for its status and times. */}
+    <span aria-hidden="true" className="-mr-2 h-lh w-0">{"\u200b"}</span>
+    <span data-row-progress className="flex-none">{t("people:line.children", progress)}</span>
+  </span>;
+  const count = `${progress.done}/${progress.total}`;
+  return <span data-row-progress className="flex-none tabular-nums text-muted">{word ? t("status.children", { progress: count }) : count}</span>;
 }
 
 /**
@@ -382,6 +401,6 @@ function warningWord(warning: Task['rowFacts']['warning'], t: T): string {
 }
 
 /** An In progress row's time in the time column (TimeRoom), so the agents before it line up down the section. */
-export function TimeSlot({ task, children }: { task: Task; children: ReactNode }) {
+function TimeSlot({ task, children }: { task: Task; children: ReactNode }) {
   return runningRunsSaid(task) ? <TimeRoom>{children}</TimeRoom> : <>{children}</>;
 }

@@ -132,8 +132,8 @@ for (const screen of [
       await expect(reader(page).locator('[data-reader-back]')).toHaveCount(0);
       await reader(page).getByRole('button', { name: 'Close details', exact: true }).tap();
       await expect(reader(page)).toHaveCount(0);
-      await page.locator('[data-read="T113"]:visible').first().tap();
-      await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T113');
+      await page.locator('[data-inbox-task-list] [data-read="T11"]').tap();
+      await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
       await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
     }
   });

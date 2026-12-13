@@ -72,7 +72,7 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
   // The page scrolls as the list does (ListScroll), its scrollbar beside the charts, not over them. It scrolls down
   // only: everything on it fits its width (the calendar scrolls sideways on its own), and what reaches a little past its
   // edges unseen (the tabs' wider press area at its right) must not let it slide sideways.
-  return <><ListScroll ref={setRoot} className="overflow-x-hidden overflow-y-auto">
+  return <><ListScroll ref={setRoot} overlaid className="overflow-x-hidden overflow-y-auto">
     <div className="pb-12">
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 pb-8">
       <Seg label={t("look.label")} value={place.look} onChange={look => { useChoices.getState().choose({ all: false }); show({ look }); }}
