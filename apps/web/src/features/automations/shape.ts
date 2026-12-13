@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -24,7 +24,7 @@ export type Doc = z.infer<typeof docSchema>;
 /** The four lines of facts the server makes from `config`: when, the limits, the AI it may use, where it may send. */
 export const factsSchema = z.object({
   /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `trigger`, if any. */
-  when: z.object({ event: z.string(), where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
+  when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
   /** Each AI it may use, by its name in the program: a short question (`ai.ask`) or a task's agent. The cost is the last 7 days' average per call. */

@@ -80,7 +80,7 @@ const task = await context.tasks.get({ taskId: event.task.id });
 | --- | --- | --- |
 | `id` | `string` | タスクの ID。プレビューで作成したものは `preview-1` など |
 | `title` | `string` | タスクのタイトル |
-| `state` | [`TaskState`](triggers.md#taskstate) | 現在のタスクの状態 |
+| `state` | [`TaskBaseState`](triggers.md#taskbasestate) | 現在のタスクの状態 |
 | `userRequested` | `boolean` | あなたが直接依頼したタスクか |
 | `origin` | [`AutomationOrigin`](triggers.md#eventtask-の構造) \| `null` | 作成した自動化。自動化以外なら `null` |
 | `records` | `TaskRecord[]` | 最近の記録（新しい順に50件まで） |
@@ -140,7 +140,7 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 | --- | --- | --- | --- |
 | `createdByThis` | `boolean` | `false` | この自動化が作成したタスクのみに限定するか |
 | `title` | `string` | 絞らない | 完全一致で検索するタスクのタイトル |
-| `state` | [`TaskState`](triggers.md#taskstate) か配列 | すべての状態 | 絞り込むタスクの状態 |
+| `state` | [`TaskBaseState`](triggers.md#taskbasestate) か配列 | すべての状態 | 絞り込むタスクの状態 |
 | `since` | `string` | 絞らない | この時刻より後に作成されたタスク（ISO 8601、UTC） |
 | `createdToday` | `boolean` | `false` | 当日に作成されたタスクのみ（`config.timezone` 基準） |
 | `limit` | `number` | `20` | 返す件数の上限（1〜100） |
@@ -157,7 +157,7 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 | --- | --- | --- |
 | `id` | `string` | タスクの ID（例 `T12`） |
 | `title` | `string` | タスクのタイトル |
-| `state` | [`TaskState`](triggers.md#taskstate) | 現在のタスクの状態 |
+| `state` | [`TaskBaseState`](triggers.md#taskbasestate) | 現在のタスクの状態 |
 | `origin` | [`AutomationOrigin`](triggers.md#eventtask-の構造) \| `null` | 作成した自動化。自動化以外なら `null` |
 
 ### エラー

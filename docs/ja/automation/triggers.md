@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | `id` | `string` | タスクの ID（例 `T12`） |
 | `title` | `string` | タスクの現在のタイトル |
-| `state` | [`TaskState`](#taskstate) | 発生時のタスクの状態 |
+| `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態 |
 | `userRequested` | `boolean` | あなたが直接依頼したタスクか |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
 
@@ -47,7 +47,7 @@
 | `name` | `string` | 作成時の自動化の名前 |
 | `runNumber` | `number` | 作成した回の番号 |
 
-### TaskState
+### TaskBaseState
 
 状態の表示名との対応です。
 
@@ -124,8 +124,8 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `from` | [`TaskState`](#taskstate) か配列 | すべての状態 | 変更前の状態 |
-| `to` | [`TaskState`](#taskstate) か配列 | 必須 | 変更後の状態 |
+| `from` | [`TaskBaseState`](#taskbasestate) か配列 | すべての状態 | 変更前の状態 |
+| `to` | [`TaskBaseState`](#taskbasestate) か配列 | 必須 | 変更後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクのみに限定するか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクや、自動化が状態を変更した場合も含めるか |
@@ -142,8 +142,8 @@ export const config = {
 | `title` | `string` | 状態を変更した報告や操作のタイトル。なければタスクのタイトル |
 | `description` | `string` | その本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `from` | [`TaskState`](#taskstate) | 変更前の状態 |
-| `to` | [`TaskState`](#taskstate) | 変更後の状態 |
+| `from` | [`TaskBaseState`](#taskbasestate) | 変更前の状態 |
+| `to` | [`TaskBaseState`](#taskbasestate) | 変更後の状態 |
 
 ### event の例
 
@@ -275,11 +275,11 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `to` | `RunState` か配列 | 必須 | 変更後の実行状態 |
+| `to` | `TaskRunState` か配列 | 必須 | 変更後の実行状態 |
 | `role` | `AiRole` か配列 | どちらも | 責任者かメンバーか |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの実行も含めるか |
 
-`RunState` の値です。
+`TaskRunState` の値です。
 
 | 値 | 意味 |
 | --- | --- |
@@ -297,7 +297,7 @@ export const config = {
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtask-の構造) | 実行が発生したタスク |
-| `to` | `RunState` | 変更後の実行状態 |
+| `to` | `TaskRunState` | 変更後の実行状態 |
 | `title` | `string` | 開始時は依頼のタイトル（なければ依頼本文の1行目）、終了時は AI の最後の返答の1行目。1行目は120字まで |
 | `description` | `string` | 開始時は依頼本文、終了時は AI の最後の返答本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |

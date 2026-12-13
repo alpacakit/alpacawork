@@ -5,6 +5,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./automation-hook": {
+      "types": "./dist/automation-hook.d.ts",
+      "default": "./dist/automation-hook.js"
+    },
+    "./declaration-types": {
+      "types": "./dist/declaration-types.d.ts",
+      "default": "./dist/declaration-types.js"
+    },
     "./automation-program": {
       "types": "./dist/automation-program.d.ts",
       "default": "./dist/automation-program.js"
