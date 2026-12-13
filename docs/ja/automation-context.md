@@ -36,11 +36,11 @@
 | `forbidden` | 許されていない相手や操作 | 失敗になる |
 | `invalid` | 入力が正しくない | 失敗になる |
 | `temporary` | 一時的に使えない | 失敗になる |
-| `unknown_result` | 送信後に応答が途切れ、届いたか不明 | 失敗になる |
+| `unknown_result` | 送信時に HTTP ステータスを受け取れず、届いたか確認できない | 失敗になる |
 
 `limit` で中止になっても、[自動無効になる失敗](automations.md#動いた後に確かめる)には数えません。実行が中止されたときは、`AbortError` が投げられることもあります。
 
-送信先への通信で 429・500 番台・通信失敗が起きたときは、初回を含め最大3回・全体で60秒まで自動でやり直します。`destinations.send` で届いたか分からなくなったときは、やり直さず `unknown_result` になります。
+429 や 500 番台など、やり直せる通信の失敗は、初回を含め最大3回・全体で60秒まで自動でやり直します。`destinations.send` で届いたか確認できないときは、やり直さず `unknown_result` を投げます。
 
 `AlpacaworkError` は型だけなので、`import type` で取り込みます。
 
@@ -48,12 +48,14 @@
 import type { AlpacaworkError } from 'alpacawork';
 
 try {
-  await context.destinations.send({ to: 'slack', body: { text: 'Done' } });
+  const response = await context.destinations.send({ to: 'slack', body: { text: 'Done' } });
+  if (response.preview) return { summary: 'Prepared the Slack message.' };
+  if (response.status < 200 || response.status >= 300) throw new Error(`Slack returned ${response.status}`);
+  return { summary: 'Sent to Slack.' };
 } catch (error) {
   if ((error as AlpacaworkError).code !== 'temporary') throw error;
   return { summary: 'Slack was unavailable. Will try next time.' };
 }
-return { summary: 'Sent to Slack.' };
 ```
 
 ## tasks.get
@@ -338,7 +340,7 @@ const response = await context.destinations.send({
   body: { text: `Completed ${event.task.id}` },
 });
 if (response.preview) return { summary: 'Prepared the Slack message.' };
-if (response.status >= 400) throw new Error(`Slack returned ${response.status}`);
+if (response.status < 200 || response.status >= 300) throw new Error(`Slack returned ${response.status}`);
 return { summary: 'Sent to Slack.' };
 ```
 
@@ -374,7 +376,7 @@ return { summary: 'Sent to Slack.' };
 | `invalid` | `path` 不正、または `body` が 64 KiB 超（プレビューも） |
 | `forbidden` | `uses.destinations` に無い名前を指した |
 | `temporary` | 実送信で未設定、または 429・500 番台・通信失敗が続いた |
-| `unknown_result` | 実送信後に応答が途切れ、届いたか不明 |
+| `unknown_result` | 送信時に HTTP ステータスを受け取れず、届いたか確認できない |
 
 `unknown_result` のときは、相手側で届いたかを確かめてから送り直します。
 

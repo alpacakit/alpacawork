@@ -128,7 +128,7 @@ export const config = {
 | `to` | [`TaskState`](#taskstate) か配列 | 必須 | 変わった後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接頼んだタスクだけにするか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに絞る |
-| `includeAutomated` | `boolean` | `false` | 自動化が作ったタスクと、自動化が変えた状態も含めるか |
+| `includeAutomated` | `boolean` | `false` | 自動化が作ったタスクや、自動化が状態を変えた場合も含めるか |
 
 `skills` で絞ったときは、AI が使ったスキルを発生から60秒以内に集計できた場合だけ動きます。
 
@@ -258,7 +258,7 @@ export const config = {
 
 タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに動きます。
 
-失敗したときに代わりに動く[予備の AI](projects.md#モデルを選ぶ)へ自動で引き継いだときは、その失敗と引き継いだ実行の開始では動きません。引き継いだ実行が終わったときは動きます。
+失敗したときに代わりに動く[予備の AI](projects.md#モデルを選ぶ)へ自動で引き継いだときは、引き継ぐ前の失敗と、引き継いだ実行の開始では動きません。引き継いだ実行が成功・失敗・停止で終わったときは動きます。
 
 ### config の例
 
@@ -298,8 +298,8 @@ export const config = {
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtask-の中身) | 実行が起きたタスク |
 | `to` | `RunState` | 変わった後の実行の状態 |
-| `title` | `string` | 開始時は依頼の題、終了時は AI の最後の返事の1行目 |
-| `description` | `string` | 開始時は依頼の本文、終了時は AI の最後の返事の全文 |
+| `title` | `string` | 開始時は依頼の題（題がなければ依頼の本文の1行目）、終了時は AI の最後の返事の1行目。1行目は120字まで |
+| `description` | `string` | 開始時は依頼の本文、終了時は AI の最後の返事の本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切ったか |
 | `run` | `TaskRun` | 実行の詳しい内容 |
 
@@ -312,14 +312,14 @@ export const config = {
 | `id` | `string` | 実行の ID（例 `R1`） |
 | `role` | `AiRole` | 責任者かメンバーか |
 | `agent` | `string` | AI エージェントの名前（例 `claude`） |
-| `model` | `string \| null` | 起動時に指定したモデル名（例 `opus`）。未指定なら `null` |
+| `model` | `string \| null` | 起動時に決まったモデル名（例 `opus`）。プロジェクトの設定から選ばれた値も入る。モデル名なしで起動したときは `null` |
 | `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
 | `reason` | `RunFailureReason \| null` | 失敗の理由。実際の失敗では必ず入り、失敗以外は `null` |
 | `startedAt` | `string \| null` | 開始時刻。始まらなかったときは `null` |
-| `endedAt` | `string \| null` | 終了時刻。実行中や未記録なら `null` |
+| `endedAt` | `string \| null` | 終了時刻。実際の実行では、開始のイベントは `null`、終了のイベントには入る。手動入力では `null` にもできる |
 
 - 予備の AI に引き継いだときも、`id` は最初の実行の ID のままです。ほかの項目は、そのイベントが起きた回の値です。
-- `model` が `null` のとき、実際に使われたモデル名を自動化から知る方法はありません。
+- `model` が `null` のとき、実際に使われたモデル名は `event` からは分かりません。
 - `reason` の型は、`where` で `to: 'failed'` に絞っても `null` を含みます。手動入力の `event` では `null` にもできるためです。
 
 `reason`（`RunFailureReason`）の値です。
@@ -367,7 +367,7 @@ export const config = {
 
 ## 外部呼び出し（signal）
 
-CLI または HTTP の受信 URL から呼ばれたときに動きます。[前の回や間隔を待つ間](automations.md#config-の項目)に届いた呼び出しは、1回の `event` にまとまります。
+CLI または HTTP の受信 URL から呼ばれたときに動きます。[前の回や間隔を待つ間](automations.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
 
 CLI から呼ぶ例です。再送時の重複を防ぐには `--key` に同じ値を渡します。
 
