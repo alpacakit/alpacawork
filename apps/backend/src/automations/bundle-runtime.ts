@@ -1,3 +1,4 @@
+import { assertFolderSnapshot, BundleFolder } from './bundle-folder.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -17,10 +18,10 @@ import {
 import {
   bundleLimit, bundleRunRow, operationViews, readBundleEvent, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
   type BundleSettlement, type RunKey,
-  failRunningOperations,
+  failRunningOperations, readTrialFolderSnapshot,
 } from './bundle-runs.js';
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
-import { bundleError, type BundleError } from './bundle-ipc.js';
+import { BUNDLE_TRIGGER_MS, bundleError, type BundleError } from './bundle-ipc.js';
 import { createBundleOperator, type BundleOperationContext } from './bundle-operations.js';
 import { bundleTaskProject } from './bundle-run-scope.js';
 
@@ -31,7 +32,7 @@ type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnTy
   event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
   project: BundleOperationContext['project'] };
 
-type Grant = { operate: BundleCallbacks['operate']; control: AbortController; stop: AbortSignal;
+type Grant = { operate: BundleCallbacks['operate']; deadline: number; control: AbortController; stop: AbortSignal;
   receipts: Map<string, { fingerprint: string; result: Promise<unknown> }> };
 type OrderedWrite = <T>(work: () => T | Promise<T>) => Promise<T>;
 
@@ -323,7 +324,7 @@ export class BundleRuntime {
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
-    this.openGrant(run.identity.id, operate, stop);
+    const grant = this.openGrant(run.identity.id, operate, stop);
     const saveCompletion = async (observed: ObservedBundleResult, stopped: boolean) => {
       await this.write(db => {
         const row = bundleRunRow(db, run.key), attempt = parseAttempt(row?.attempt);
@@ -361,7 +362,19 @@ export class BundleRuntime {
           // A stop can precede identification. Recovery still needs the identity of that process.
           writeRunAttempt(db, run.key, { ...attempt, identity });
         }),
-        beforeImport: () => !stop.aborted && bundleNowRead(this.root, db => this.isCurrent(db, run, 'trigger')),
+        beforeImport: () => !stop.aborted && bundleNowRead(this.root, db => {
+          if (!this.isCurrent(db, run, 'trigger')) return false;
+          if (run.trial) {
+            try {
+              assertFolderSnapshot(db, this.root, run.automation.id, run.project?.id ?? null, readTrialFolderSnapshot(db, run.key));
+            } catch (error) {
+              if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.conflict) throw error;
+              refusal = { kind: 'conflict', reason: error.message };
+              return false;
+            }
+          }
+          return true;
+        }),
         beforeRun: trigger => this.write(db => {
           if (stop.aborted || !this.isCurrent(db, run, 'trigger')) return { allowed: false, reason: 'The automation was stopped' };
           const current = readBundleAutomation(db, run.automation.id), now = new Date();
@@ -372,6 +385,7 @@ export class BundleRuntime {
             WHERE automation_id=? AND number=?`).run(at, at, trigger ? JSON.stringify({ run: trigger.run, reason: redactSecrets(trigger.reason) }) : null,
             run.key.uuid, run.key.number);
           touchBundleRun(db, current, run.key.number);
+          grant.deadline = now.getTime() + (run.version.config.limits.timeoutMinutes ?? 10) * 60_000;
           return { allowed: true };
         }),
         operate, beforeStopping: outcome => saveCompletion(outcome, false),
@@ -389,7 +403,10 @@ export class BundleRuntime {
 
   private openGrant(id: string, operate: BundleCallbacks['operate'], stop: AbortSignal) {
     const control = new AbortController();
-    this.grants.set(id, { operate, control, stop: AbortSignal.any([stop, control.signal]), receipts: new Map() });
+    const grant: Grant = { operate, control, stop: AbortSignal.any([stop, control.signal]), receipts: new Map(),
+      deadline: Date.now() + BUNDLE_TRIGGER_MS };
+    this.grants.set(id, grant);
+    return grant;
   }
 
   private async closeGrant(id: string) {
@@ -411,7 +428,7 @@ export class BundleRuntime {
     }
     if (grant.receipts.size >= 1000) throw new Problem(PROBLEM_CODE.conflict, 'The run reached its CLI operation limit');
     const result = Promise.resolve().then(() => grant.operate(
-      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0));
+      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, { id: operationId, deadline: grant.deadline }));
     grant.receipts.set(operationId, { fingerprint, result });
     return result;
   }
@@ -463,10 +480,11 @@ export class BundleRuntime {
       const permit: BundleOperationContext['permit'] = (db, phase) => !stop.signal.aborted && generation === restoreId(this.root) &&
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
+      const folder = new BundleFolder(this.root, operationProject, automation, true);
       const operate = createBundleOperator(this.root, {
-        project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
+        project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit, folder,
       }, this.operations);
-      this.openGrant(uuid, operate, stop.signal);
+      const grant = this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
         timeoutMinutes: version.config.limits.timeoutMinutes ?? 10, token, server: this.server, restoreId: generation }, {
         recordIdentity: identity => this.write(db => {
@@ -476,6 +494,7 @@ export class BundleRuntime {
         beforeRun: () => this.write(db => {
           if (!executeRun || !permit(db, 'trigger')) return { allowed: false };
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','run','$.ran',1) WHERE id=?").run(uuid);
+          grant.deadline = Date.now() + (version.config.limits.timeoutMinutes ?? 10) * 60_000;
           return { allowed: true };
         }),
         operate,
@@ -516,7 +535,7 @@ export class BundleRuntime {
           });
           // A trial is used for execution confirmation and is never published as the overview's saved preview.
           save.run(JSON.stringify({ trial: true, hash: view.hash,
-            trigger: view.trigger && { run: view.trigger.run }, outcome: { state } }), uuid);
+            trigger: view.trigger && { run: view.trigger.run }, outcome: { state }, folderSnapshot: folder.snapshot() }), uuid);
           return view;
         }
         const records = operationViews(db, { previewId: uuid });
@@ -527,7 +546,7 @@ export class BundleRuntime {
           outcome: { state, summary: previewSummary(outcome?.result?.summary, records),
             report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify, error },
         });
-        save.run(JSON.stringify(full), uuid);
+        save.run(JSON.stringify({ ...full, folderSnapshot: folder.snapshot() }), uuid);
         if (automation) touch(db, { kind: 'automation', id: automation.id });
         return full;
       });

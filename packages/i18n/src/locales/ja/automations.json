@@ -487,6 +487,7 @@
     "willComment": "タスクにコメントします",
     "willCreate": "タスクを{{number}}件作成します",
     "willDisable": "自動化を無効にします",
+    "willWriteFolder": "自動化のフォルダ（{{path}}）に書きます",
     "willSend": "{{names}} へ送信します",
     "write": "JSON を手動入力してテスト",
     "writeLabel": "テストデータ（JSON）"

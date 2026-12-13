@@ -80,3 +80,43 @@ printf '%s' '{"type":"tool_progress","tool_use_id":"synthetic","tool_name":"Bash
   assert.equal(judgeClaudeExecutable(), null);
   assert.equal((await runClaudeJudge(f.executable, '{}', AbortSignal.timeout(3000))).kind, 'failed');
 });
+
+test('the folder judge checks a harmless launch before exposing input and blocks unexpected capabilities', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-folder-judge-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const previous = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = root;
+  t.after(() => { if (previous === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previous; });
+  const executable = join(root, 'judge'), received = join(root, 'received');
+  const model = 'claude-haiku-synthetic';
+  const tools = ['list', 'get', 'put', 'edit'].map(name => 'mcp__folder__' + name);
+  const init = { type: 'system', subtype: 'init', model, tools, mcp_servers: [{ name: 'folder', status: 'connected' }],
+    skills: [], agents: [], slash_commands: [] };
+  const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, result: '{"saved":true}',
+    modelUsage: { [model]: { inputTokens: 2, outputTokens: 3 } } };
+  const assistant = (content: unknown[]) => ({ type: 'assistant', message: { model, content } });
+  const use = { type: 'tool_use', name: 'mcp__folder__get', id: 'use-1' };
+  const response = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'use-1' }] } };
+  const emit = (path: string, rows: unknown[]) => writeFileSync(path, [
+    '#!/bin/sh', `/bin/cat >> '${received}'`, `/bin/echo >> '${received}'`, "/bin/cat <<'END_OUTPUT'",
+    ...rows.map(row => JSON.stringify(row)), 'END_OUTPUT',
+  ].join('\n') + '\n', { mode: 0o700 });
+  const opened: boolean[] = [], verified: boolean[] = [];
+  const options = { model: 'haiku', effort: 'low', systemPrompt: 'Test', folder: { open(preflight: boolean) {
+    opened.push(preflight);
+    return { configPath: join(root, 'mcp.json'), verified: () => { verified.push(preflight); },
+      revoke() {}, close: async () => {} };
+  } } };
+  emit(executable, [init, assistant([use]), response, assistant([{ type: 'text', text: 'saved' }]), result]);
+  assert.equal((await runClaudeJudge(executable, 'synthetic instruction', AbortSignal.timeout(3000), undefined, undefined, options)).kind, 'answer');
+  assert.deepEqual(opened, [true, false]);
+  assert.deepEqual(verified, [true, false]);
+  assert.deepEqual(readFileSync(received, 'utf8').trim().split('\n'), ['Reply with OK.', 'synthetic instruction']);
+
+  const unsafe = executable + '-unsafe';
+  emit(unsafe, [{ ...init, tools: [...tools, 'Bash'] }, assistant([{ type: 'text', text: 'OK' }]), result]);
+  for (let retry = 0; retry < 2; retry++)
+    assert.equal((await runClaudeJudge(unsafe, 'private input', AbortSignal.timeout(3000), undefined, undefined, options)).kind, 'failed');
+  assert.deepEqual(opened, [true, false, true]);
+  assert.equal(readFileSync(received, 'utf8').includes('private input'), false);
+});

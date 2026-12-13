@@ -1,3 +1,4 @@
+import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateHeaderName, validateHeaderValue } from 'node:http';
@@ -18,7 +19,7 @@ import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
 import { bundleRunScope } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, bundleRunsPage, readBundleEvent, readBundleRun,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
@@ -195,7 +196,7 @@ function listCheckpoint(log: ChangeLog, cursor: string | undefined, now: Date) {
 
 export const bundleCommands = {
   'automation/operate': {
-    act: () => ({ action: { name: 'automation.operate' }, task: null }), journaled: true,
+    act: () => ({ action: { name: 'automation.operate' }, task: null }), journaled: true, limit: 512 * 1024,
     run: (_root, input, context) => {
       const source = caller(context);
       if (source.kind !== 'program') throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires an automation credential');
@@ -351,7 +352,8 @@ export const bundleCommands = {
         : bundleDestinationReadiness(db, root, automation.projectUuid, destinations).missingDestinations;
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.trigger.run') AS should_run
+      const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.trigger.run') AS should_run,
+        json_extract(result,'$.folderSnapshot') AS folder_snapshot
         FROM automation_previews WHERE automation_id=? AND digest=? AND at>=?
         AND json_extract(result,'$.hash')=?`).get(automation.uuid, automation.latest, new Date(now.getTime() - 7 * 86_400_000).toISOString(), input.previewHash);
       if (!selected) throw new Problem(PROBLEM_CODE.conflict, 'Preview changed; run the preview again',
@@ -363,7 +365,17 @@ export const bundleCommands = {
       if (!event || !isDeepStrictEqual(event, stored)) throw new Problem(PROBLEM_CODE.conflict, 'Event changed; run the preview again');
       if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND mode='trial' AND state IN ('waiting','running')").get(automation.uuid))
         throw new Problem(PROBLEM_CODE.conflict, 'An automation trial is already running');
-      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now);
+      const snapshot = selected.folder_snapshot === null ? null : folderSnapshotSchema.parse(JSON.parse(String(selected.folder_snapshot)));
+      if (snapshot) {
+        const projectUuid = runProject(db, automation, event);
+        const project = db.prepare('SELECT external_id FROM tasks WHERE id=?').get(projectUuid);
+        try { assertFolderSnapshot(db, root, automation.id, project ? String(project.external_id) : null, snapshot); }
+        catch (error) {
+          if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.conflict) throw error;
+          throw new Problem(PROBLEM_CODE.conflict, error.message, automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }));
+        }
+      }
+      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot);
       return input.receipt === 'start' ? { number: admitted.number }
         : { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),

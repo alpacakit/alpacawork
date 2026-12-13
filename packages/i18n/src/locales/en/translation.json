@@ -21,6 +21,7 @@
         "project": "on a project",
         "project_above": "for a project above its own",
         "project_addon": "when writing under an installed add-on’s folder (addons/)",
+        "automation_folder": "when writing to the folder of the automation that created the Run’s task",
         "review": "while awaiting the user's review",
         "same_project": "within its own project",
         "task": "on a task that is not a project",

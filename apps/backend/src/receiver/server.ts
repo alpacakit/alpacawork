@@ -1,3 +1,4 @@
+import { FolderMcp } from '../automations/folder-mcp.js';
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
@@ -590,6 +591,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // Hono owns API routing and JSON replies. Host/Origin checks, static assets and SSE stay
   // on the raw Node response below.
   const api = new Hono();
+  const folderMcp = new FolderMcp();
+  folderMcp.install(api, request => body(request, 512 * 1024));
   const mcpRequests = new WeakSet<Request>();
   const mcpReads = new WeakMap<Request, McpFileReadOptions>();
   installMcpRoute(api, { root, enabled: options.mcp === true, publicHost, version: options.mcp ? z.object({ version: z.string() }).parse(
@@ -1237,6 +1240,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopTelemetry=monitorTelemetry(telemetry);
     context.bundleRuntime = new BundleRuntime(root, base, ordered, {
       prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
+      folderMcp: { owner: folderMcp, server: `http://127.0.0.1:${address.port}` }, changed: attachmentChanged,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {

@@ -21,6 +21,7 @@
         "project": "en un proyecto",
         "project_above": "para un proyecto superior al suyo",
         "project_addon": "al escribir en la carpeta de un complemento instalado (addons/)",
+        "automation_folder": "al escribir en la carpeta de la automatización que creó la tarea de la ejecución",
         "review": "mientras espera la revisión del usuario",
         "same_project": "dentro de su propio proyecto",
         "task": "en una tarea que no es un proyecto",

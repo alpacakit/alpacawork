@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
+import { automationFolderPath, automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -64,6 +64,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
     tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
     intents.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
+    intents.some(operation => operation.outcome === "done" && (operation.name === "folder.put" || operation.name === "folder.edit"))
+      ? t("try.willWriteFolder", { path: automationFolderPath(automation.id) }) : "",
     intents.some(operation => operation.name === "automation.disable") ? t("try.willDisable") : "",
   ].filter(Boolean);
   const ready = shown?.ran && shown.outcome.state === "done" && !blocked;

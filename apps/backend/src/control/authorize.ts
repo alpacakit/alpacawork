@@ -1,3 +1,5 @@
+import { isAutomationFolderPath } from '@alpacawork/contract/automation-program';
+import { automationIdSchema } from '@alpacawork/raw/automation';
 /** Database facts and authorization on the entry's own connection. Pure permission rules live in contract. */
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -47,9 +49,18 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
 export function authorize(db: DatabaseSync, caller: Caller, action: Action, target: Target): Decision | AuthorizedWriter {
   const task = target.task === null ? null : action.name === 'task.report' ? reportTaskFacts(db, target.task) : taskFacts(db, target.task);
   const own = caller.kind !== 'run' ? null : task !== null && caller.taskId === task.id ? task : taskFacts(db, caller.taskId);
+  const ownsAutomationFolder: Facts['ownsAutomationFolder'] = path => {
+    if (!own || !task || caller.kind !== 'run' || !isAutomationFolderPath(path)) return false;
+    const [, automation, file] = path.split('/');
+    if (!file || !automationIdSchema.safeParse(automation).success) return false;
+    return !!db.prepare(`SELECT 1 FROM automation_operations o JOIN automations a ON a.id=o.automation_id
+      JOIN tasks p ON p.id=o.project_task_id
+      WHERE o.name='tasks.create' AND o.outcome='done' AND o.requested_task_id=? AND a.external_id=? AND p.external_id=?`)
+      .get(own.id, automation!, task.id);
+  };
   const decision = decide(caller, action, { task, runProject: own?.project ?? null,
     runProjectsAbove: own === null ? [] : projectsAbove(db, own.project), runState: own?.state ?? null,
-    quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon });
+    quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon, ownsAutomationFolder });
   if (decision instanceof Problem) throw decision;
   if (action.name !== 'file.write') return decision;
   if (target.task === null) throw new Error('A file write names the Task whose files it writes');

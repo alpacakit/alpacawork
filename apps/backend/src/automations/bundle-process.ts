@@ -26,7 +26,7 @@ export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
-  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, number: number): Awaitable<unknown>;
+  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, operation: { deadline?: number; id?: string; parent?: string }): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
 export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
@@ -151,6 +151,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   const abort = () => { send(child, { type: 'abort' }); done(); };
   const expire = () => { if (completedAt === null) { timedOut = true; abort(); } };
   const cancel = () => { if (completedAt === null) { abortedBySignal = true; abort(); } };
+  let phaseDeadline = Date.now() + BUNDLE_TRIGGER_MS;
   let deadline = setTimeout(expire, BUNDLE_TRIGGER_MS);
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
@@ -200,6 +201,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         if (permission.allowed) {
           phase = 'run';
           clearTimeout(deadline);
+          phaseDeadline = Date.now() + launch.timeoutMinutes * 60_000;
           deadline = setTimeout(expire, launch.timeoutMinutes * 60_000);
         }
         send(child, { type: 'run-permission', permission });
@@ -212,7 +214,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         try {
           if (phase !== message.phase)
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
-          const value = await callbacks.operate(phase, name, message.input, operations.signal, id);
+          const value = await callbacks.operate(phase, name, message.input, operations.signal, { deadline: phaseDeadline });
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {
           if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, error) });

@@ -21,6 +21,7 @@
         "project": "（对象为项目时）",
         "project_above": "（对象为自己所属项目的上级项目时）",
         "project_addon": "（写入已安装的插件文件夹 addons/ 时）",
+        "automation_folder": "（写入创建该运行所属任务的自动化文件夹时）",
         "review": "（等待用户验收期间）",
         "same_project": "（在自己所属的项目内）",
         "task": "（对象为项目以外的任务时）",

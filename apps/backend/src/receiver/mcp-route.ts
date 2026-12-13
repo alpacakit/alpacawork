@@ -13,7 +13,8 @@ import { errorBody, failure, parseInput, Problem, PROBLEM_CODE } from '@alpacawo
 import { verifyRunCredential, type CallerClaim } from '../control/credentials.js';
 import { restoreId } from '../release/journal.js';
 import { commandOrigin } from './command-links.js';
-import { claimOf, jsonHeaders } from './request-scope.js';
+import { envelope, errorResult, rpc, rpcError, rpcText } from './mcp-rpc.js';
+import { claimOf } from './request-scope.js';
 
 const commands = new Map(commandCatalog.commands.map(command => [command.words.join(' '), command]));
 const inputSchema = z.record(z.string(), z.json());
@@ -21,11 +22,6 @@ const callSchema = z.object({ name: z.enum([mcpReadTool, mcpWriteTool]), argumen
 const selection = { command: z.string(), input: inputSchema.optional() };
 const writeArgs = z.object({ ...selection, restoreId: restoreIdSchema, opId: z.string().min(1).max(256).refine(value => /^[!-~]+$/.test(value), 'Use visible ASCII characters').optional() }).strict();
 const readArgs = z.object(selection).strict();
-// MCP metadata belongs to the request envelope. Keep method parameters for their own validation.
-const requestParams = z.looseObject({ _meta: z.record(z.string(), z.unknown()).optional() })
-  .transform(({ _meta, ...params }) => params);
-const envelope = z.object({ jsonrpc: z.literal('2.0'), id: z.union([z.string(), z.number().int()]).optional(),
-  method: z.string(), params: requestParams.optional() });
 const inline = z.object({ content: z.string().optional(), contentBase64: z.string().optional(), file: z.string().optional() })
   .superRefine((value, ctx) => {
     if (Object.values(value).filter(item => item !== undefined).length !== 1)
@@ -65,18 +61,10 @@ function toolDefinitions() {
 }
 const tools = toolDefinitions();
 
-function rpc(id: string | number | null, result: unknown): Response {
-  return Response.json({ jsonrpc: '2.0', id, result }, { headers: jsonHeaders });
-}
-function rpcError(id: string | number | null, code: number, message: string, status = 200): Response {
-  return Response.json({ jsonrpc: '2.0', id, error: { code, message } }, { status, headers: jsonHeaders });
-}
-function text(value: unknown): Content { return { type: 'text', text: JSON.stringify(value) }; }
 function withIdentity(root: string, value: unknown) {
   return { ...(value !== null && typeof value === 'object' && !Array.isArray(value) ? value : { result: value }), restoreId: restoreId(root) };
 }
-const errorResult = (value: unknown) => ({ isError: true, content: [text(value)] });
-const announced = (root: string, value: unknown) => ({ content: [text(withIdentity(root, value))] });
+const announced = (root: string, value: unknown) => ({ content: [rpcText(withIdentity(root, value))] });
 
 function permittedClaim(root: string, request: Request) {
   if (request.headers.has(mcpSourceHeader) || request.headers.has('x-alpacawork-provider') || request.headers.has('x-alpacawork-conversation'))
@@ -166,7 +154,7 @@ async function callTool(options: Options, request: Request, claim: CallerClaim, 
   if (!response.ok) return errorResult(value);
   if (!fileRead) return announced(options.root, value);
   const file = value as { data: object; image?: { data: string; mimeType: string } };
-  const contentParts: Content[] = [text(withIdentity(options.root, file.data))];
+  const contentParts: Content[] = [rpcText(withIdentity(options.root, file.data))];
   if (file.image) contentParts.push({ type: 'image', ...file.image });
   return { content: contentParts };
 }

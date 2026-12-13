@@ -1,3 +1,4 @@
+import { isAutomationFolderPath } from './automation-program.js';
 /**
  * Who may do what: the one table of grants and the pure decisions shared by authorization and command help.
  * Callers supply facts; this module neither reads the database nor identifies the caller.
@@ -55,6 +56,7 @@ export type Facts = {
   runState: TaskState | null;
   /** Check the installed add-on named by a project file write. */
   isInstalledAddon?: (name: string) => boolean;
+  ownsAutomationFolder?: (path: string) => boolean;
   /** Optional record fields; neither changes permission. */
   quote: Quote | null;
   message?: string;
@@ -218,7 +220,7 @@ export const ACTIONS = {
   'agent.assign.worker': { grants: [['own'], ['user']] },
   'agent.release.worker': { grants: [['own'], ['user']] },
   'run.stop': { grants: [['parent'], ['user']] },
-  'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon']], whileHeld: true },
+  'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon'], ['run', 'same_project', 'automation_folder']], whileHeld: true },
   'field.list': { grants: [['run'], ['user']], whileHeld: true },
   /** Field definitions are shared by every project: only a person or the coordinator changes them. */
   'field.set': { grants: [['user']] },
@@ -340,6 +342,8 @@ function meets(condition: Condition, caller: Caller, action: Action, facts: Fact
       const [directory, addon, file] = action.path.split('/');
       return directory === 'addons' && !!addon && !!file && facts.isInstalledAddon?.(addon) === true;
     }
+    case 'automation_folder': return task?.kind === 'project' && action.name === 'file.write' &&
+      action.path !== undefined && facts.ownsAutomationFolder?.(action.path) === true;
     case 'within': return caller.kind === 'run' && action.name === 'task.move' && action.to.includes(caller.taskId);
   }
 }
@@ -360,6 +364,7 @@ export const CONDITION_TEXT: Record<Condition, string> = {
   same_project: 'in its own project',
   project_above: 'reading a project above its own',
   project_addon: 'writing under addons/<installed add-on>/ in that project',
+  automation_folder: 'writing the automation folder of the Run’s originating task',
   within: "keeping the Task below the Run's own",
 };
 const describeGrant = ([seat, ...conditions]: Grant) =>
@@ -369,7 +374,9 @@ const describeGrant = ([seat, ...conditions]: Grant) =>
 const heldOut = (act: Act, caller: Caller, facts: Facts) =>
   caller.kind === 'run' && facts.runState === 'held' && !(ACTIONS[act] as Row).whileHeld;
 const granted = (act: Act, caller: Caller, actor: TaskActor, action: Action, facts: Facts) =>
-  (ACTIONS[act].grants as readonly Grant[]).some(([seat, ...conditions]) => seated(seat, caller, actor, action, facts.task) &&
+  (ACTIONS[act].grants as readonly Grant[]).some(([seat, ...conditions]) =>
+    !(seat === 'placement' && action.name === 'file.write' && facts.task?.kind === 'project' &&
+      action.path !== undefined && isAutomationFolderPath(action.path)) && seated(seat, caller, actor, action, facts.task) &&
     conditions.every(condition => meets(condition, caller, action, facts)));
 
 /** On a held Task, a refused caller that may lift its hold now is told how, since lifting may be what it needs instead. */
