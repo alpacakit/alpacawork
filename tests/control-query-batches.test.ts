@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 /** Batch reads preserve delivery evidence and draw only the facts of the selected returns. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -125,7 +126,7 @@ test('delivery reconciliation and resending batch receipt evidence and reread af
       tx.update({ ...run, state: 'joined', into: first.runId,
         ended_at: '2026-01-01T00:00:01Z' });
       db.prepare('INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at) VALUES(?,?,?,?,?,?)')
-        .run(returnId, requestId, task.id, 'succeeded', run.id, '2026-01-01T00:00:01Z');
+        .run(returnId, requestId, task.id, 'succeeded', runNumber(run.id), '2026-01-01T00:00:01Z');
       db.prepare('INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES(?,?,?)')
         .run(returnId, requestId, '2026-01-01T00:00:02Z');
       db.prepare('INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES(?,?,?,?,?,0)')

@@ -1,5 +1,5 @@
 import { fenceLines } from './markdown-fences.js';
-import { fileKind, reportEmbeds, type ReportFileKind } from './markdown-embeds.js';
+import { EMBEDS, fileKind, reportEmbeds, type ReportFileKind } from './markdown-embeds.js';
 
 /** The one path rule for media in a report description. Existence is checked by the writer. */
 function taskRelativePath(href: string): string | null {
@@ -52,5 +52,31 @@ export function markdownLinks(text: string): Omit<InlineLink, 'at'>[] {
 
 /** Includes invalid paths so the writer can reject them, rather than silently ignoring media. */
 export function reportMediaReferences(description: string): { alt: string; path: string }[] {
-  return markdownLinks(description).filter(link => link.image).map(link => ({ alt: link.label, path: link.href }));
+  return markdownLinks(description).filter(link => link.image && !link.href.startsWith(EMBEDS.deliverable.written.scheme)).map(link => ({ alt: link.label, path: link.href }));
+}
+
+export type DeliverableReference = { id: string; version?: number; against?: number; part?: string; show?: 'whole' | 'change' | 'compare' };
+
+export function deliverableReference(href: string): DeliverableReference | null {
+  const match = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*)(?:\.\.([1-9]\d*))?)?(?:#([^\s()<>\[\]#@=:,]+?))?(?:\?show=(whole|change|compare))?$/.exec(href);
+  if (!match) return null;
+  const [, id, first, last, part, show] = match;
+  if (![id!.slice(1), first, last].every(n => !n || Number.isSafeInteger(Number(n)))) return null;
+  return { id: id!, version: last || first ? Number(last ?? first) : undefined,
+    against: last ? Number(first) : undefined, part, show: last ? 'compare' : show as DeliverableReference['show'] };
+}
+
+/** Rewrite just the destination of each real Markdown reference, preserving the surrounding source. */
+export function mapDeliverableLinks(text: string, rewrite: (href: string, image: boolean) => string): string {
+  if (!text.includes(EMBEDS.deliverable.written.scheme)) return text;
+  const fence = fenceLines();
+  return text.split('\n').map(line => {
+    if (fence(line)) return line;
+    for (const link of inlineLinks(line).reverse()) {
+      if (!link.href.startsWith(EMBEDS.deliverable.written.scheme)) continue;
+      const start = link.at + Number(link.image) + link.label.length + 3;
+      line = line.slice(0, start) + rewrite(link.href, link.image) + line.slice(start + link.href.length);
+    }
+    return line;
+  }).join('\n');
 }

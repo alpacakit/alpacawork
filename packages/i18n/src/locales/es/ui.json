@@ -232,10 +232,6 @@
   "copied": "Copiado",
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",
   "defaultField": {
-    "artifact": {
-      "hint": "Uno por entregable: `[nombre](ubicación) — qué es, revisión`. La ubicación es una ruta relativa dentro de la carpeta de la tarea, una ruta absoluta para el código y, en los demás casos, una URL o una rama y un commit. La descripción del contenido va en el archivo enlazado. Adjunta las diferencias como `![diff](changes.patch)` solo cuando el usuario vaya a decidir leyendo el propio texto.",
-      "title": "Entregables"
-    },
     "conclusion": {
       "hint": "Lo que la tarea superior y la lista necesitan saber, en 3 frases: qué se encontró, qué se decidió, la recomendación y si se espera una respuesta. Los detalles de pantalla y las cifras van en las notas o en los entregables. No repitas lo que ya dice una pregunta.",
       "title": "Conclusión"
@@ -287,16 +283,12 @@
       "title": "Procesos en ejecución"
     },
     "notes": {
-      "hint": "Lo que el siguiente agente necesita para continuar: las decisiones vigentes y por qué, una línea sobre cómo cambió una decisión (opciones descartadas y por qué), los puntos sin comprobar que podrían cambiar una decisión, y el siguiente paso y dónde. Los comandos, el número de pruebas y los pasos de trabajo van en archivos de la carpeta de la tarea, enlazados desde los entregables.",
+      "hint": "Lo que el siguiente agente necesita para continuar: las decisiones vigentes y por qué, una línea sobre cómo cambió una decisión (opciones descartadas y por qué), los puntos sin comprobar que podrían cambiar una decisión, y el siguiente paso y dónde. Los comandos, el número de pruebas y los pasos de trabajo van en archivos de la carpeta de la tarea.",
       "title": "Notas"
     },
     "policy": {
       "hint": "Puntos clave de cómo se aborda esta tarea. El historial y los motivos van en las notas. No copies la política del proyecto.",
       "title": "Política"
-    },
-    "pr": {
-      "hint": "Solo cuando se abrió un PR (MR): una URL por PR.",
-      "title": "PR (MR)"
     },
     "project_policy": {
       "hint": "Lo que escribas aquí pasa tal cual a las instrucciones de cada trabajo de este proyecto. Por ejemplo: cómo te gusta que se trabaje (qué se puede dejar a los agentes y qué hay que preguntarte) y lo que no se debe hacer.",

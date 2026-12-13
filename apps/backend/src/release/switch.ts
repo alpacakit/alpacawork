@@ -48,7 +48,7 @@ export async function assertWorkspaceStopped(workspace: string): Promise<void> {
 }
 export type SwitchPlace = { releases: string; workspace: string; service: string; say: (line: string) => void };
 export type Serving = { release: string; url: string; generation: string };
-type Inspection = { workspace: string; schema: number; unfinishedRuns?: string[]; control?: ControlSchema; host?: MigrationIdentity[] | null; agentSettingsPending?: boolean; contractUsers: { runId: string; attemptId: string; format: string }[]; unpublishedStops: number };
+type Inspection = { workspace: string; schema: number; unfinishedRuns?: string[]; control?: ControlSchema; host?: MigrationIdentity[] | null; contractUsers: { runId: string; attemptId: string; format: string }[]; unpublishedStops: number };
 /** Every service operation is bound to the installation Owner's approved definition. */
 function managedService(place: SwitchPlace) {
   return installationService(place.releases, place.workspace, place.service);
@@ -59,8 +59,7 @@ const parseManifest = (value: { control?: unknown; host?: unknown }) => ({ contr
 function sameHost(actual: MigrationIdentity[] | null | undefined, expected: MigrationIdentity[]): boolean {
   return actual === null || actual !== undefined && actual.length === expected.length && migrationPrefix(actual, expected);
 }
-function matches(state: Pick<Inspection, 'schema' | 'control' | 'host' | 'agentSettingsPending'>, release: string): boolean {
-  if (state.agentSettingsPending) return false;
+function matches(state: Pick<Inspection, 'schema' | 'control' | 'host'>, release: string): boolean {
   const target = manifest(release);
   const control = state.control;
   return control !== undefined && sameControlSchema(parseControlSchema(control), target.control) &&

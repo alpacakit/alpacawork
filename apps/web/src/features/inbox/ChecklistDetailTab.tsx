@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { CHECK_MARK, CHECK_TONE, CheckDetailBody, checkFolders, checkLead, ResultTrail } from "@/features/reader/turns/Checklist";
+import { ChecklistVerdictVersions } from "@/features/reader/turns/ChecklistDeliverableRefs";
 import { useChecklistTimeline } from "@/features/reader/turns/ChecklistTimeline";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
@@ -41,7 +42,8 @@ export function ChecklistDetailTab({
   return (
     <TurnWordsScope>
       <ViewerEntryId key={`${entry ?? ""}:${itemId}`} value={entry}>
-        <ChecklistDetailContent
+        <ChecklistVerdictVersions.Provider value={list?.verdictVersions}>
+          <ChecklistDetailContent
           taskId={taskId}
           projectId={projectId}
           itemId={itemId}
@@ -49,6 +51,7 @@ export function ChecklistDetailTab({
           loading={loading}
           onPickItem={onPickItem}
         />
+        </ChecklistVerdictVersions.Provider>
       </ViewerEntryId>
     </TurnWordsScope>
   );

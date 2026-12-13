@@ -26,20 +26,10 @@ export function useSideTaskData() {
   return { task, detail, index, lists, shelves, deliverables };
 }
 
-/** Ordered list of user-facing deliverables: listed deliverables first (preserving custom labels), then remaining files. */
+/** Ordered list of user-facing task folder files. */
 function deliverablesOf(shelves: FileShelves | undefined): SideDeliverable[] {
   if (!shelves) return [];
-  const listedNames = new Set(shelves.listed.map(item => item.file.name));
-  const items: SideDeliverable[] = shelves.listed.map(item => ({
-    file: item.file,
-    label: item.label,
-  }));
-  for (const file of shelves.deliverables) {
-    if (!listedNames.has(file.name)) {
-      items.push({ file, label: baseName(file.name) });
-    }
-  }
-  return items;
+  return shelves.folder.map(file => ({ file, label: baseName(file.name) }));
 }
 
 /** Human-readable label for a file path (listed deliverable title if present, else basename). */

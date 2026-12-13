@@ -39,7 +39,7 @@ test('a fresh control database has the current baseline: no projects table, both
 });
 
 test('an older or an unknown version is refused by every opener, and its bytes stay as they were', async t => {
-  for (const version of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 99]) await t.test(`version ${version}`, async t => {
+  for (const version of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 99]) await t.test(`version ${version}`, async t => {
     const root = fresh(t, `version-${version}`);
     const refusal = new RegExp(`Unsupported control database version ${version}; supported version is ${CONTROL_VERSION}`);
     const created = openControlDatabase(root, { busyTimeoutMs: 1000 }, false, true);

@@ -14,7 +14,6 @@ export * from './control-image.js';
 export { holdControlWriter, assertControlWriterAvailable, controlConnectionLease, assertControlQuiescent } from './control-writer.js';
 export * from './control-migrations.js';
 export * from './control-maintenance-schema.js';
-export { writeMigrationEvidence } from './control-migration-snapshot.js';
 export { databaseState, rawSchemaShape, rowsDigest } from './database-evidence.js';
 
 export * from './maintenance-files.js';

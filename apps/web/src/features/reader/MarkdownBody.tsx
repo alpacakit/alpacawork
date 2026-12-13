@@ -1,3 +1,5 @@
+import { deliverableReference } from "@alpacawork/contract/report-media";
+import { DeliverableFrame, DeliverableLink } from "./DeliverableFrame";
 import { openView } from "./viewer/Viewer";
 import { Message } from "@/components/ui/message";
 import { markdownDocument, markdownMediumId, type InlineContent, type List } from "@/domain/markdown";
@@ -525,6 +527,11 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
   /** A Markdown link or image, `label` its drawn words (HTML in it included). */
   const link = (node: Extract<InlineNode, { kind: "link" }>, label: ReactNode) => {
     const { image, href } = node;
+    const ref = deliverableReference(href);
+    if (ref) {
+      const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
+      return image ? <DeliverableFrame key={href} {...props} size="inline" /> : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
+    }
     const medium = content.media.find(item => item.at === node.at)?.medium;
     const mediaId = medium && markdownMediumId(mediaKey, medium);
     if (image) {

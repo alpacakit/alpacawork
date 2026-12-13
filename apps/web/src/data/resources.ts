@@ -694,6 +694,14 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const connection = useConnection.getState();
   if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
+    if (before && read.queryKey[0] === 'deliverables') {
+      const snapshot = read.state.data as { deliverable?: { task_id?: string } } | undefined;
+      const task = read.queryKey[3] ?? snapshot?.deliverable?.task_id;
+      if (typeof task === 'string' && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
+        void client.invalidateQueries({ queryKey: read.queryKey, exact: true });
+      }
+      continue;
+    }
     if (!readCodecManaged(read.queryKey)) continue;
     if (before && before.projectShelfVersion !== index.projectShelfVersion && readRefused(read)
       && shelvedReadDetail(read.state.error)) {

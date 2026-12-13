@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import { closedRequestIds, pendingReturns, unclosedSent } from '@alpacawork/runs';
 import type { RoutingReadContext } from './routing-read-work.js';
 import { questionSnapshot, questionReturnApplicable } from './question-rules.js';
@@ -294,7 +295,7 @@ export class ReturnLifecycle {
       const run = closure.runId === null ? undefined : this.records.find(item => item.id === closure.runId);
       const id = returnIdOf({ requestId: request.id });
       if (!this.db.prepare('INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at) VALUES (?,?,?,?,?,?,?)')
-        .run(id, request.id, seat, closure.outcome, closure.runId, closure.causeLogId, cause?.at ?? run?.ended_at ?? new Date().toISOString())
+        .run(id, request.id, seat, closure.outcome, closure.runId === null ? null : runNumber(closure.runId), closure.causeLogId, cause?.at ?? run?.ended_at ?? new Date().toISOString())
         .changes) continue;
       touch(this.db, { kind: 'return', id });
       this.joinClosing(this.tx.getReturn(id)!);

@@ -393,6 +393,7 @@ export interface DerivedRows {
 export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet => {
   const { before, after } = change;
   const gather = new Gather([before, after]);
+  if (change.deliverableOwners) gather.addAll(change.deliverableOwners, ['view']);
   const owners = new Set<TaskId>(change.owners);
   const coordinatorRequests = new Set<string>(), coordinatorRuns = new Set<RunId>();
   for (const key of change.keys) keyRelations(key, change, gather, owners, coordinatorRequests, coordinatorRuns);

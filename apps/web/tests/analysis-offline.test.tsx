@@ -17,7 +17,7 @@ const listed = indexOf(tree()), index = { ...listed, person: { ...listed.person,
 const finished = { passed: 3, reworked: 1, stopped: 0, doneUnaccepted: 0, accepted: 4, finished: 4, share: null };
 const judgments = { answers: 1, accepts: 4, sendBacks: 2, stops: 0 };
 const waitingForUser = { review: 0, answer: 0 }, waitAges = { under1Day: 0, from1To3Days: 0, from3To7Days: 0, atLeast7Days: 0 };
-const accepted = { leadMedianMs: 60_000, submits: 5, questions: 1, prs: 2, time: { review: 1, answer: 2, ai: 3, other: 4 },
+const accepted = { leadMedianMs: 60_000, submits: 5, questions: 1, deliverablePrs: 2, time: { review: 1, answer: 2, ai: 3, other: 4 },
   waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
   rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } };
 const view: AnalysisTasksView = {
@@ -38,7 +38,7 @@ const listed_ = { head, total: 1, rows: [row], cursor: null };
 const unit = { head, unit: { ...row, requestedAt: '2026-11-25T00:00:00.000Z', asked: 'T2' }, band: [], marks: [], time: accepted.time,
   submits: 1, questions: 0, sendBacks: 0, instructionsAtReview: 0, instructionsAfterAccept: 0, instructionsDuringWork: 0, answers: 0,
   waits: accepted.waits, answerItems: accepted.answerItems, decisions: accepted.decisions, questionsReplaced: 0,
-  workers: 0, children: 0, usage: counts, rounds: [], models: [], prs: [], skills: [], tools: [], tallied: { runs: 0, of: 0, since: '2026-11-25' } };
+  workers: 0, children: 0, usage: counts, rounds: [], models: [], deliverablePrs: [], skills: [], tools: [], tallied: { runs: 0, of: 0, since: '2026-11-25' } };
 const listOptions = () => resources.analysisList(index.root, { project: null, period: 'today', set: 'finished', limit: '100' });
 const options = () => resources.analysisView(index.root, 'tasks', { project: null, period: 'today', bucket: 'day', by: null }, analysisTasksViewSchema);
 

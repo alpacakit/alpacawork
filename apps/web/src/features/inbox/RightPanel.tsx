@@ -777,7 +777,7 @@ function ArtifactsScanList({
 }) {
   const { t } = useTranslation("reader");
   const [folder, setFolder] = useState("");
-  const { top, chip, inView, listed, rest } = useShelfSheet(shelves, folder);
+  const { top, chip, inView } = useShelfSheet(shelves, folder);
   const relative = (name: string) => (name.startsWith(folder) ? name.slice(folder.length) : name);
 
   const chipBtn = (path: string, label: string, count: number, quiet = false) => {
@@ -807,7 +807,7 @@ function ArtifactsScanList({
     <div className="flex flex-col gap-(--inbox-sp-2) pt-(--inbox-sp-0)">
       {(top.length > 0 || shelves.work.length > 0) && (
         <div role="toolbar" aria-label={t("files.path")} className="flex flex-wrap items-center gap-(--inbox-sp-1)">
-          {chipBtn("", t("files.all"), shelves.deliverables.length)}
+          {chipBtn("", t("files.all"), shelves.folder.length)}
           {top.map((item) => chipBtn(item.path, baseName(item.path), item.count))}
           {shelves.work.length > 0 && chipBtn(WORK_FOLDER, t("files.work"), shelves.work.length, true)}
         </div>
@@ -823,30 +823,9 @@ function ArtifactsScanList({
         </div>
       )}
 
-      {listed.length > 0 && (
+      {inView.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
-          {listed.map((item) => (
-            <li
-              key={item.file.name}
-            >
-              <ScanFileRow
-                task={task}
-                file={item.file}
-                title={item.label}
-                sub={relative(item.file.name)}
-                active={activePath === item.file.name}
-                inTab={openPaths.has(item.file.name)}
-                fresh={arrived(item.file.name)}
-                onClick={() => onOpenFile(item.file.name)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {rest.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
-          {rest.map((file) => (
+          {inView.map((file) => (
             <li
               key={file.name}
             >

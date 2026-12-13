@@ -77,9 +77,9 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
     <Lead name={t("until.lead")} value={<Value big kind="hours" value={accepted.leadMedianMs} onOpen={() => open({ set: "accepted", value: "lead" })} />}
       compare={accepted.leadMedianMs === null ? null : <Compare kind="hours" value={accepted.leadMedianMs} previous={acceptedBefore?.leadMedianMs ?? null} length={length} />}
       ever={ever && ever.accepted.leadMedianMs !== null ? format("hours", ever.accepted.leadMedianMs) : null} />
-    <Lead name={t("until.prs")} value={<Value big kind="prs" value={accepted.prs} onOpen={() => open({ set: "accepted", value: "prs" })} />}
-      compare={<Compare kind="prs" value={accepted.prs} previous={acceptedBefore?.prs ?? null} length={length} />}
-      ever={ever && format("prs", ever.accepted.prs)} />
+    <Lead name={t("until.deliverablePrs")} value={<Value big kind="prs" value={accepted.deliverablePrs} onOpen={() => open({ set: "accepted", value: "deliverablePrs" })} />}
+      compare={<Compare kind="prs" value={accepted.deliverablePrs} previous={acceptedBefore?.deliverablePrs ?? null} length={length} />}
+      ever={ever && format("prs", ever.accepted.deliverablePrs)} />
   </Leads>;
 
   const points = view.series?.points ?? [], today = view.head.today;
@@ -104,7 +104,7 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
     total: useScale(most(total_), HOUR, t("unit.hours"), false),
     submits: useScale(most(i => at(i).accepted.submits), 1, unitOf("times"), true),
     questions: useScale(most(i => at(i).accepted.questions), 1, unitOf("questions"), true),
-    prs: useScale(most(i => at(i).accepted.prs), 1, unitOf("prs"), true),
+    prs: useScale(most(i => at(i).accepted.deliverablePrs), 1, unitOf("prs"), true),
   };
   const faint = (i: number) => !steady(i), lineLabel = useLineLabel();
   const overlays = {
@@ -157,7 +157,7 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
       line: { name: t("line.perTask"), value: i => perText(lines.submits[i]!, "times"), base: acceptedBase } },
     { name: t("until.questions"), total: i => format("questions", at(i).accepted.questions), list: onBin("accepted", "questions"),
       line: { name: t("line.perTask"), value: i => perText(lines.questions[i]!, "questions"), base: acceptedBase } },
-    { name: t("until.prs"), total: i => format("prs", at(i).accepted.prs), list: onBin("accepted", "prs") },
+    { name: t("until.deliverablePrs"), total: i => format("prs", at(i).accepted.deliverablePrs), list: onBin("accepted", "deliverablePrs") },
   ];
   // A part of a row's whole on the left: its number, and (when there are any) its tasks, opened from anywhere on its line.
   const part = (kind: Kind, value: number, list: Parameters<Open>[0]) => ({ value: <Value small kind={kind} value={value} />, onOpen: value ? () => open(list) : undefined });
@@ -250,9 +250,9 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
       </>}>
         <BarChart row={6} height="h-16 narrow:h-13" scale={scales.questions} tone="turn" overlay={overlays.questions} values={i => [["", at(i).accepted.questions]]} />
       </Row>
-      <Row row={7} left={<Num className="" label={t("until.prs")} kind="prs" value={accepted.prs} previous={null} length={length}
-        onOpen={() => open({ set: "accepted", value: "prs" })} />}>
-        <BarChart row={7} height="h-16 narrow:h-13" scale={scales.prs} tone="muted" values={i => [["", at(i).accepted.prs]]} />
+      <Row row={7} left={<Num className="" label={t("until.deliverablePrs")} kind="prs" value={accepted.deliverablePrs} previous={null} length={length}
+        onOpen={() => open({ set: "accepted", value: "deliverablePrs" })} />}>
+        <BarChart row={7} height="h-16 narrow:h-13" scale={scales.prs} tone="muted" values={i => [["", at(i).accepted.deliverablePrs]]} />
         <DayAxis />
       </Row>
     </div>

@@ -1,3 +1,5 @@
+import type { CommandInput } from '@alpacawork/contract/commands';
+import { checklistDeliverableReferences, linkDeliverable, recordVerdictVersions, type Evidence } from './deliverable-checks.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
   type checklistAddInput, type checklistExcludeInput, type checklistReopenInput, type checklistOkInput,
@@ -19,7 +21,7 @@ type Change =
   | { kind: 'add'; input: Input<typeof checklistAddInput> }
   | { kind: 'exclude'; input: Input<typeof checklistExcludeInput> }
   | { kind: 'reopen'; input: Input<typeof checklistReopenInput> }
-  | { kind: 'ok' | 'ng'; input: Input<typeof checklistOkInput> }
+  | { kind: 'ok' | 'ng'; input: Omit<Input<typeof checklistOkInput>, 'evidence'> & { evidence?: Evidence[] } }
   | { kind: 'test'; input: Input<typeof checklistTestInput> };
 
 function checklistTask(db: DatabaseSync, task: string, write = false) {
@@ -77,7 +79,7 @@ export function readChecklist(db: DatabaseSync, task: string, item?: string, cal
   const items = checklistItems(events);
   if (item !== undefined) {
     const selected = requireItem(items, item);
-    return { task, item: selected, events,
+    return { task, item: selected, events, ...checklistDeliverableReferences(db, uuid, checklistNumber(item)),
       review: caller?.kind === 'run' && caller.taskId === task ? reviewPinsForRun(db, caller.runId, item)[0] ?? null : null };
   }
   return { task, summary: checklistSummary(items), groups: checklistGroups(items) };
@@ -203,12 +205,24 @@ function resultFor(db: DatabaseSync, caller: Extract<Caller, { kind: 'run' }>, i
     ...(exitCode !== undefined && { exitCode }), ...(kind === 'test' && { trial: change.input.trial }) } };
 }
 
+export function writeChecklistLink(root: string, taskId: string,
+  { item, deliverable, remove }: Omit<CommandInput<'task/checklist/link'>, 'task'>, caller: Extract<Caller, { kind: 'run' }>) {
+  return withControlWrite(root, (_tx, db) => {
+    const task = checklistTask(db, taskId, true);
+    const added = db.prepare("SELECT seq FROM checklist_events WHERE task_id=? AND item=? AND kind='added'")
+      .get(task.uuid, checklistNumber(item));
+    if (!added) throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist');
+    linkDeliverable(db, caller, Number(added.seq), Number(deliverable.slice(1)), !!remove, now(), runNumber(caller.runId));
+    return readChecklist(db, taskId, item, caller);
+  });
+}
+
 export function writeChecklist(root: string, taskId: string, change: Change, actor: TaskActor,
   caller: Extract<Caller, { kind: 'run' }>, opId: string, api = false) {
   return withControlWrite(root, (tx, db) => {
     const task = checklistTask(db, taskId, true);
-    const { input } = change;
     const at = now(), run = caller.runId;
+    const { input } = change;
     const because = change.kind === 'exclude' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
     const events = eventsOf(db, task.uuid);
     const items = checklistItems(events);
@@ -265,7 +279,11 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     } else {
       event = { ...identity, ...resultFor(db, caller, item, change, api) };
     }
-    appendChecklistEvent(db, task.uuid, event);
+    const seq = appendChecklistEvent(db, task.uuid, event);
+    if ((change.kind === 'ok' || change.kind === 'ng') && (change.input.saw?.length || change.input.evidence?.length)) {
+      const added = events.find(entry => entry.kind === 'added' && entry.item === identity.item)!;
+      recordVerdictVersions(db, caller, taskId, added.seq, seq, at, runNumber(run), change.input.saw ?? [], change.input.evidence ?? []);
+    }
     return readChecklist(db, taskId, item.id, caller);
   });
 }
