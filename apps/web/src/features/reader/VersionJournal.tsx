@@ -57,6 +57,8 @@ function countVerdicts(rows: readonly HistoryRow[]) {
   return { ok, ng };
 }
 
+export type HistoryFilter = "all" | "verdict";
+
 function VersionRow({
   id,
   row,
@@ -69,8 +71,7 @@ function VersionRow({
   onSelect: (n: number) => void;
 }) {
   const { t } = useTranslation("reader");
-  const hasOk = row.verdicts.some(v => v.kind === "ok");
-  const hasNg = row.verdicts.some(v => v.kind === "ng");
+  const { ok: okCount, ng: ngCount } = countVerdicts([row]);
   return (
     <li>
       <button
@@ -99,10 +100,20 @@ function VersionRow({
           <span className="flex items-center gap-1.5 text-xs">
             <b className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
             <time className="tabular-nums text-muted">{formatClock(row.created_at)}</time>
-            {(hasNg || hasOk) && (
-              <span className="ml-auto inline-flex items-center gap-1">
-                {hasNg && <VerdictSquare kind="ng" />}
-                {hasOk && <VerdictSquare kind="ok" />}
+            {(ngCount > 0 || okCount > 0) && (
+              <span className="ml-auto inline-flex items-center gap-1.5 tabular-nums">
+                {ngCount > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-(--sent-back)">
+                    <VerdictSquare kind="ng" />
+                    {ngCount > 1 && <span>{ngCount}</span>}
+                  </span>
+                )}
+                {okCount > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-done">
+                    <VerdictSquare kind="ok" />
+                    {okCount > 1 && <span>{okCount}</span>}
+                  </span>
+                )}
               </span>
             )}
           </span>
@@ -120,17 +131,20 @@ function VersionRow({
 export function VersionJournal({
   id,
   selected,
+  filter,
+  onFilterChange,
   onSelect,
   layout = "rail",
 }: {
   id: string;
   selected: number;
+  filter: HistoryFilter;
+  onFilterChange: (next: HistoryFilter) => void;
   onSelect: (n: number) => void;
   layout?: "rail" | "inline";
 }) {
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
-  const [filter, setFilter] = useState<"all" | "verdict">("all");
 
   const history = useInfiniteQuery({
     queryKey: ["deliverables", root, id, "history", filter],
@@ -165,15 +179,17 @@ export function VersionJournal({
       )}
     >
       <div className="sticky top-0 z-1 flex items-center gap-1 border-b border-rule bg-lit px-2.5 py-2">
-        <div role="group" aria-label={t("deliverable.history")} className="grid w-full grid-cols-[auto_minmax(0,1fr)] rounded-sm border border-lit-line bg-bg p-0.5 text-xs">
+        <div role="group" aria-label={t("deliverable.history")} className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-0.5 rounded-sm border border-lit-line bg-bg p-0.5 text-xs">
           <button
             type="button"
             data-history-filter="all"
             aria-pressed={filter === "all"}
-            onClick={() => { setFilter("all"); setOpenDay(undefined); setOpenHour(undefined); }}
+            onClick={() => { onFilterChange("all"); setOpenDay(undefined); setOpenHour(undefined); }}
             className={cn(
-              "min-h-7 cursor-pointer rounded-[3px] px-3 font-medium whitespace-nowrap transition-colors narrow:min-h-9",
-              filter === "all" ? "bg-lit text-ink shadow-xs" : "text-muted hover:text-ink",
+              "min-h-7 cursor-pointer rounded-[3px] px-3 whitespace-nowrap transition-colors narrow:min-h-9",
+              filter === "all"
+                ? "bg-[var(--inbox-tint,var(--hover))] font-semibold text-ink"
+                : "font-medium text-muted hover:text-ink",
             )}
           >
             {t("deliverable.allVersions")}
@@ -182,10 +198,12 @@ export function VersionJournal({
             type="button"
             data-history-filter="verdict"
             aria-pressed={filter === "verdict"}
-            onClick={() => { setFilter("verdict"); setOpenDay(undefined); setOpenHour(undefined); }}
+            onClick={() => { onFilterChange("verdict"); setOpenDay(undefined); setOpenHour(undefined); }}
             className={cn(
-              "min-h-7 cursor-pointer rounded-[3px] px-2 font-medium whitespace-nowrap transition-colors narrow:min-h-9",
-              filter === "verdict" ? "bg-lit text-ink shadow-xs" : "text-muted hover:text-ink",
+              "min-h-7 cursor-pointer rounded-[3px] px-2 whitespace-nowrap transition-colors narrow:min-h-9",
+              filter === "verdict"
+                ? "bg-[var(--inbox-tint,var(--hover))] font-semibold text-ink"
+                : "font-medium text-muted hover:text-ink",
             )}
           >
             {t("deliverable.verdictOnly")}

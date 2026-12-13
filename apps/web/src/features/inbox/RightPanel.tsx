@@ -616,6 +616,8 @@ export function Widgets({
   const activePage: InboxPage | null = activeTab?.kind === "page" ? activeTab.page : null;
   const openPaths = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "file" ? [tab.path] : []))), [tabs]);
   const openDeliverables = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "deliverable" ? [tab.deliverableId] : []))), [tabs]);
+  const openChecks = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "checklist" && tab.itemId ? [tab.itemId] : []))), [tabs]);
+  const sourceCheck = useInboxStore((state) => state.sourceCheckByTask[task.id] ?? null);
   const deliverableNames = useMemo(() => {
     const names = new Map<string, string>();
     for (const card of widgets) {
@@ -639,7 +641,12 @@ export function Widgets({
     switch (item.kind) {
       case "agent":
         return <AgentRow key={item.key} run={item.run} />;
-      case "check":
+      case "check": {
+        const isOrigin =
+          !activeCheck &&
+          activeDeliverable !== null &&
+          sourceCheck?.deliverableId === activeDeliverable &&
+          sourceCheck.itemId === item.key;
         return (
           <CheckRow
             key={item.key}
@@ -647,10 +654,12 @@ export function Widgets({
             verdictVersions={checklist?.verdictVersions}
             deliverableNames={deliverableNames}
             active={activeCheck === item.key}
+            inTab={openChecks.has(item.key) || isOrigin}
             fresh={isFresh}
             onOpen={() => openInboxCheck(task.id, item.key)}
           />
         );
+      }
       case "deliverable":
         return (
           <DeliverableEntityRow
@@ -1133,6 +1142,7 @@ function CheckRow({
   verdictVersions,
   deliverableNames,
   active,
+  inTab,
   fresh,
   onOpen,
 }: {
@@ -1140,6 +1150,7 @@ function CheckRow({
   verdictVersions?: Record<string, ChecklistVerdictVersionRef[]>;
   deliverableNames: ReadonlyMap<string, string>;
   active: boolean;
+  inTab: boolean;
   fresh: boolean;
   onOpen: () => void;
 }) {
@@ -1177,13 +1188,25 @@ function CheckRow({
         data-inbox-scan-row
         data-check-row={item.id}
         data-active={active || undefined}
+        data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left"
+        className={cn(
+          "flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left",
+          !active && inTab && "bg-[var(--inbox-hover)] ring-1 ring-inset ring-[var(--inbox-line-strong)]",
+        )}
       >
         <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span data-widget-row-title className={cn("line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
+          <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">
+            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
+            {inTab && !active && (
+              <span
+                aria-hidden
+                className="mt-1.5 size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
+              />
+            )}
+          </span>
           {(trail || subjectLabel || fresh) && (
             <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted tabular-nums">
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}

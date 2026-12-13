@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { Icon } from "@/components/ui/icon";
 import { useWorkspaceInfo } from "@/data/queries";
 import { api, FILE_READ_BYTES } from "@/data/resources";
 import { decodeText } from "@/domain/text-bytes";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 
 export type MediaAnnotation = {
@@ -16,27 +19,48 @@ export type MediaAnnotation = {
 };
 
 /**
- * Renders an inspected deliverable image with percentage-positioned callout frames
- * derived directly from stored area_x/y/w/h coordinates and natural image dimensions.
- * Pill placement adapts to box position so labels never obscure nearby UI text or clip at image edges.
+ * Single authoritative viewer for deliverable and check images:
+ * - Renders percentage-positioned NG/OK callout frames from stored area_x/y/w/h coordinates.
+ * - Enlarges inline inside the page layout (no modal/scrim/portal) while preserving every
+ *   annotation frame and label, and never displays internal part filenames.
  */
 export function AnnotatedImage({
   src,
   alt,
-  annotations,
-  onZoom,
+  annotations = [],
+  expanded: controlledExpanded,
+  onExpandedChange,
   maxHeightClass = "max-h-[28rem]",
   compact = false,
 }: {
   src: string;
   alt: string;
-  annotations: readonly MediaAnnotation[];
-  onZoom?: (from: HTMLElement) => void;
+  annotations?: readonly MediaAnnotation[];
+  expanded?: boolean;
+  onExpandedChange?: (next: boolean) => void;
   maxHeightClass?: string;
   compact?: boolean;
 }) {
+  const { t } = useTranslation("reader");
   const imgRef = useRef<HTMLImageElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [localExpanded, setLocalExpanded] = useState(false);
+
+  const isExpanded = controlledExpanded ?? localExpanded;
+  const setExpanded = (next: boolean) => {
+    if (onExpandedChange) onExpandedChange(next);
+    else setLocalExpanded(next);
+  };
+
+  useEffect(() => {
+    setLocalExpanded(false);
+  }, [src]);
+
+  useEscapeLayer(isExpanded, ESCAPE_LAYER.image, () => {
+    setExpanded(false);
+    return true;
+  });
 
   useEffect(() => {
     const img = imgRef.current;
@@ -63,61 +87,134 @@ export function AnnotatedImage({
       });
   }, [annotations, natural]);
 
+  const [expandedWidthPx, setExpandedWidthPx] = useState<number | undefined>(undefined);
+
+  // Measure the available frame width when expanded so inline zoom stays crisp (~1.75x, capped at 900px)
+  // even for 2x-DPR screenshots.
+  useEffect(() => {
+    if (!isExpanded || !scrollRef.current || !natural) {
+      setExpandedWidthPx(undefined);
+      return;
+    }
+    const container = scrollRef.current;
+    setExpandedWidthPx(Math.round(Math.min(Math.max(container.clientWidth * 1.75, 560), 900)));
+  }, [isExpanded, natural]);
+
+  // Once the expanded width has committed to the DOM, center the primary annotation box + label in view.
+  useEffect(() => {
+    if (!isExpanded || !expandedWidthPx || !scrollRef.current || !natural || boxes.length === 0) return;
+    const container = scrollRef.current;
+    const focusBox = boxes[0]!;
+    const targetH = expandedWidthPx * (natural.h / natural.w);
+    const pad = 12;
+    const centerX = pad + ((focusBox.left + focusBox.width / 2) / 100) * expandedWidthPx;
+    const centerY = pad + ((focusBox.top + focusBox.height / 2) / 100) * targetH + (focusBox.labelBelow ? 14 : -14);
+    container.scrollTo({
+      left: Math.max(0, centerX - container.clientWidth / 2),
+      top: Math.max(0, centerY - container.clientHeight / 2),
+    });
+  }, [isExpanded, expandedWidthPx, natural, boxes]);
+
   return (
-    <div className="flex w-full justify-center overflow-hidden rounded-md border border-rule bg-bg/60 p-2">
-      <div className="relative inline-block max-w-full align-top">
+    <div
+      data-inline-image-frame=""
+      data-expanded={isExpanded || undefined}
+      className={cn(
+        "relative w-full rounded-md border transition-colors",
+        isExpanded
+          ? "border-ink/40 bg-bg"
+          : "flex justify-center overflow-hidden border-rule bg-bg/60 p-2",
+      )}
+    >
+      {isExpanded && (
         <button
           type="button"
-          className="block max-w-full cursor-zoom-in p-0 text-left"
-          onClick={event => onZoom?.(event.currentTarget)}
+          data-inline-image-close=""
+          aria-label={t("imageSlider.closeImage")}
+          onClick={() => setExpanded(false)}
+          className="absolute top-2 right-2 z-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-sm border border-rule bg-lit/95 text-ink shadow-xs transition-colors hover:border-ink hover:bg-hover narrow:size-11"
         >
-          <img
-            ref={imgRef}
-            src={src}
-            alt={alt}
-            onLoad={event => {
-              const target = event.currentTarget;
-              if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-                setNatural({ w: target.naturalWidth, h: target.naturalHeight });
-              }
-            }}
-            className={cn("block max-w-full rounded-[3px] object-contain", maxHeightClass)}
-          />
+          <Icon name="close" className="size-4" />
         </button>
+      )}
 
-        {boxes.map(box => (
-          <div
-            key={box.id}
-            data-annotation={box.tone}
-            style={{
-              left: `${box.left}%`,
-              top: `${box.top}%`,
-              width: `${box.width}%`,
-              height: `${box.height}%`,
-            }}
+      <div
+        ref={scrollRef}
+        className={cn(
+          isExpanded
+            ? "max-h-[70vh] w-full overflow-auto p-3 narrow:max-h-[38vh]"
+            : "inline-flex max-w-full justify-center",
+        )}
+      >
+        <div
+          className={cn(
+            "relative inline-block align-top",
+            !isExpanded && "max-w-full",
+          )}
+          style={isExpanded && expandedWidthPx ? { width: `${expandedWidthPx}px` } : undefined}
+        >
+          <button
+            type="button"
+            data-inline-image-toggle=""
+            aria-expanded={isExpanded}
+            aria-label={alt}
             className={cn(
-              "pointer-events-none absolute rounded-[3px] border-2",
-              box.tone === "ng"
-                ? "border-(--sent-back) bg-(--sent-back)/10 shadow-[0_0_0_1px_rgba(255,255,255,0.9)]"
-                : "border-done bg-done/10 shadow-[0_0_0_1px_rgba(255,255,255,0.9)]",
+              "block p-0 text-left",
+              isExpanded ? "w-full cursor-zoom-out" : "max-w-full cursor-zoom-in",
             )}
+            onClick={() => setExpanded(!isExpanded)}
           >
-            {box.label && (
-              <span
-                data-annotation-label={box.tone}
-                className={cn(
-                  "absolute z-1 w-max max-w-44 truncate rounded-sm font-semibold leading-tight text-lit shadow-sm",
-                  compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[11px]",
-                  box.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
-                  box.labelBelow ? "top-full mt-1.5" : "bottom-full mb-1.5",
-                  box.alignRight ? "right-0" : "left-0",
-                )}
-              >
-                {box.label}
-              </span>
-            )}
-          </div>
-        ))}
+            <img
+              ref={imgRef}
+              src={src}
+              alt={alt}
+              onLoad={event => {
+                const target = event.currentTarget;
+                if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+                  setNatural({ w: target.naturalWidth, h: target.naturalHeight });
+                }
+              }}
+              className={cn(
+                "block rounded-[3px] object-contain",
+                isExpanded ? "h-auto w-full max-w-none" : cn("max-w-full", maxHeightClass),
+              )}
+            />
+          </button>
+
+          {boxes.map(box => (
+            <div
+              key={box.id}
+              data-annotation={box.tone}
+              style={{
+                left: `${box.left}%`,
+                top: `${box.top}%`,
+                width: `${box.width}%`,
+                height: `${box.height}%`,
+              }}
+              className={cn(
+                "pointer-events-none absolute rounded-[3px] border-2",
+                box.tone === "ng"
+                  ? "border-(--sent-back) bg-(--sent-back)/10 shadow-[0_0_0_1px_rgba(255,255,255,0.9)]"
+                  : "border-done bg-done/10 shadow-[0_0_0_1px_rgba(255,255,255,0.9)]",
+              )}
+            >
+              {box.label && (
+                <span
+                  data-annotation-label={box.tone}
+                  className={cn(
+                    "absolute z-1 w-max max-w-44 truncate rounded-sm font-semibold leading-tight text-lit shadow-sm",
+                    compact && !isExpanded ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[11px]",
+                    box.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
+                    box.labelBelow ? "top-full mt-1.5" : "bottom-full mb-1.5",
+                    box.alignRight ? "right-0" : "left-0",
+                  )}
+                >
+                  {box.label}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

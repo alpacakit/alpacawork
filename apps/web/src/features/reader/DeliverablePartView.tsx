@@ -467,18 +467,22 @@ export function DeliverablePartView({
   version,
   part,
   full,
-  openImage,
+  title,
   onFollow,
   imageAnnotations,
+  imageExpanded,
+  onImageExpandedChange,
   textHighlight,
 }: {
   id: string;
   version: number;
   part: StoredPart;
   full: boolean;
-  openImage: (from: HTMLElement, url: string) => void;
+  title?: string;
   onFollow?: (taskId: string) => void;
   imageAnnotations?: readonly MediaAnnotation[];
+  imageExpanded?: boolean;
+  onImageExpandedChange?: (next: boolean) => void;
   textHighlight?: TextHighlight | null;
 }) {
   const { t } = useTranslation("reader");
@@ -529,29 +533,18 @@ export function DeliverablePartView({
   if (kind === "html") return <HtmlFrame url={url} name={name} />;
 
   if (kind === "image") {
-    if (imageAnnotations && imageAnnotations.length > 0) {
-      return (
-        <AnnotatedImage
-          src={url}
-          alt={part.label}
-          annotations={imageAnnotations}
-          maxHeightClass={full ? "max-h-[28rem]" : "max-h-72"}
-          onZoom={el => openImage(el, url)}
-        />
-      );
-    }
+    const imageAlt = title
+      ? `${title} · ${t("deliverable.version", { n: version })}`
+      : t("deliverable.version", { n: version });
     return (
-      <button
-        type="button"
-        className="block w-full cursor-zoom-in overflow-hidden rounded-md border border-rule bg-bg/50 p-1.5"
-        onClick={event => openImage(event.currentTarget, url)}
-      >
-        <img
-          className={cn("mx-auto block max-w-full rounded-[3px] object-contain", !full && "max-h-72")}
-          src={url}
-          alt={part.label}
-        />
-      </button>
+      <AnnotatedImage
+        src={url}
+        alt={imageAlt}
+        annotations={imageAnnotations ?? []}
+        expanded={imageExpanded}
+        onExpandedChange={onImageExpandedChange}
+        maxHeightClass={full ? "max-h-[28rem]" : "max-h-72"}
+      />
     );
   }
 
@@ -628,25 +621,25 @@ export function DeliverablePartView({
 
 export function DeliverablePartCompare({
   id,
+  title,
   fromVersion,
   toVersion,
   fromPart,
   toPart,
   diff,
   changeParts,
-  openImage,
   onFollow,
   toImageAnnotations,
   toTextHighlight,
 }: {
   id: string;
+  title?: string;
   fromVersion: number;
   toVersion: number;
   fromPart: StoredPart | null;
   toPart: StoredPart | null;
   diff: string | null;
   changeParts?: readonly StoredPart[];
-  openImage: (from: HTMLElement, url: string) => void;
   onFollow?: (taskId: string) => void;
   toImageAnnotations?: readonly MediaAnnotation[];
   toTextHighlight?: TextHighlight | null;
@@ -657,6 +650,7 @@ export function DeliverablePartCompare({
   const textComparable = isTextComparableKind(kind);
   const prose = isProsePath(sample?.path);
   const [sideBySide, setSideBySide] = useState(false);
+  const [expandedSide, setExpandedSide] = useState<"from" | "to" | null>(null);
 
   const showUnifiedDiff = !!diff && textComparable && !sideBySide;
   const labeledDiff = useMemo(() => {
@@ -708,29 +702,40 @@ export function DeliverablePartCompare({
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
-          ] as const).map(([side, ver, part]) => (
-            <div key={side} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-rule bg-bg/30 p-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: ver })}</span>
-                {side === "to" && !fromPart && <span className="text-done">{t("deliverable.added", { n: ver })}</span>}
-                {side === "to" && !toPart && <span className="text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
+          ] as const).map(([side, ver, part]) => {
+            const isSideExpanded = expandedSide === side;
+            return (
+              <div
+                key={side}
+                className={cn(
+                  "flex min-w-0 flex-col gap-1.5 rounded-md border border-rule bg-bg/30 p-2.5",
+                  isSideExpanded && "col-span-full",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: ver })}</span>
+                  {side === "to" && !fromPart && <span className="text-done">{t("deliverable.added", { n: ver })}</span>}
+                  {side === "to" && !toPart && <span className="text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
+                </div>
+                {part ? (
+                  <DeliverablePartView
+                    id={id}
+                    version={ver}
+                    part={part}
+                    full
+                    title={title}
+                    onFollow={onFollow}
+                    imageAnnotations={side === "to" ? toImageAnnotations : undefined}
+                    imageExpanded={isSideExpanded}
+                    onImageExpandedChange={next => setExpandedSide(next ? side : null)}
+                    textHighlight={side === "to" ? toTextHighlight : undefined}
+                  />
+                ) : (
+                  <div className="py-6 text-center text-sm text-muted">—</div>
+                )}
               </div>
-              {part ? (
-                <DeliverablePartView
-                  id={id}
-                  version={ver}
-                  part={part}
-                  full
-                  openImage={openImage}
-                  onFollow={onFollow}
-                  imageAnnotations={side === "to" ? toImageAnnotations : undefined}
-                  textHighlight={side === "to" ? toTextHighlight : undefined}
-                />
-              ) : (
-                <div className="py-6 text-center text-sm text-muted">—</div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -745,7 +750,7 @@ export function DeliverablePartCompare({
                 version={toVersion}
                 part={cp}
                 full={false}
-                openImage={openImage}
+                title={title}
                 onFollow={onFollow}
               />
             ))}

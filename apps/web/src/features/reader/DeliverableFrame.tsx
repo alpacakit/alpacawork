@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverableComparison, deliverableFrame, deliverablePartPath, fileFormat, totalTokenCounters } from "@alpacawork/contract";
+import { deliverableComparison, deliverableFrame, totalTokenCounters } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { formatLogTime } from "@/domain/time";
@@ -8,9 +8,8 @@ import type { DeliverableMode } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { duration } from "../analysis/format";
 import { useDeliverableRead } from "./deliverable-data";
-import { DeliverablePartCompare, DeliverablePartView, type StoredPart } from "./DeliverablePartView";
+import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { openDeliverableView } from "./stage-navigation";
 
 export { useTaskDeliverables } from "./deliverable-data";
@@ -47,7 +46,6 @@ export function DeliverableLink({
  */
 export function DeliverableFrame(props: Props) {
   const { t, i18n } = useTranslation("reader");
-  const images = useImageViewer();
   const id = props.deliverable;
   const [version, setVersion] = useState(props.version);
   const [label, setLabel] = useState(props.part);
@@ -80,22 +78,6 @@ export function DeliverableFrame(props: Props) {
   const selected = label && options.includes(label) ? label : options[0];
   const part = displayParts.find(p => p.label === selected) ?? null;
   const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
-
-  const slides: SliderImage[] = [];
-  const include = (p: StoredPart | null, n: number) => {
-    if (p?.kind !== "file" || !p.path || fileFormat(p.path)?.kind !== "image") return;
-    const src = deliverablePartPath(id, n, p.label);
-    slides.push({ id: src, path: p.path, alt: `${p.label} · ${t("deliverable.version", { n })}`, src });
-  };
-  if (current && isComparing && base && pair) {
-    include(pair.from, base);
-    include(pair.to, current.number);
-    for (const p of changeParts) include(p, current.number);
-  } else if (current) {
-    for (const p of displayParts) include(p, current.number);
-  }
-  const openImage = (from: HTMLElement, url: string) =>
-    images.open(from, slides, Math.max(0, slides.findIndex(s => s.src === url)));
 
   const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
   const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
@@ -191,21 +173,25 @@ export function DeliverableFrame(props: Props) {
       {isComparing && current && base && pair ? (
         <DeliverablePartCompare
           id={id}
+          title={data.deliverable.name}
           fromVersion={base}
           toVersion={current.number}
           fromPart={pair.from}
           toPart={pair.to}
           diff={pair.diff}
           changeParts={changeParts}
-          openImage={openImage}
         />
       ) : current && part ? (
-        <DeliverablePartView id={id} version={current.number} part={part} full={props.size === "full"} openImage={openImage} />
+        <DeliverablePartView
+          id={id}
+          version={current.number}
+          part={part}
+          full={props.size === "full"}
+          title={data.deliverable.name}
+        />
       ) : !current ? (
         <p className="m-0 text-sm text-muted">{data.deliverable.note || t("deliverable.noVersion")}</p>
       ) : null}
-
-      {images.viewer}
     </section>
   );
 }

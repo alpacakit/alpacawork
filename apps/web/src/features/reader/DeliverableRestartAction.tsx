@@ -30,19 +30,15 @@ export function DeliverableRestartAction({
 
   const handleRestart = () => {
     const prompt = buildDeliverableRestartPrompt({
-      deliverableId,
       deliverableName,
       version,
       parts,
       labels: {
-        heading: (ref, name) => t("deliverable.restartPromptHeading", { ref, name }),
-        filesHeading: t("deliverable.restartPromptFiles"),
-        exportFolderPlaceholder: t("deliverable.restartExportFolder"),
+        heading: (name, n) => t("deliverable.restartPromptHeading", { name, n }),
         boundCommitsHeading: n => t("deliverable.restartPromptBoundCommits", { n }),
         carriedHeading: t("deliverable.restartPromptCarried"),
         carriedFrom: n => t("deliverable.restartPromptCarriedFrom", { n }),
         unrestorableHeading: t("deliverable.restartPromptUnrestorable"),
-        basedOnInstruction: ref => t("deliverable.restartPromptBasedOn", { ref }),
         reasonLine: t("deliverable.restartPromptReason"),
       },
     });

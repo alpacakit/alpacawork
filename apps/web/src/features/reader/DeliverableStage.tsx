@@ -19,11 +19,10 @@ import { duration } from "../analysis/format";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableRead } from "./deliverable-data";
 import { VerdictSquare } from "./DeliverableChecks";
-import { DeliverablePartCompare, DeliverablePartView, type StoredPart, type TextHighlight } from "./DeliverablePartView";
+import { DeliverablePartCompare, DeliverablePartView, type TextHighlight } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { openCheckView } from "./stage-navigation";
-import { VersionJournal } from "./VersionJournal";
+import { VersionJournal, type HistoryFilter } from "./VersionJournal";
 
 /**
  * Center-tab deliverable stage: displays the latest or selected version wide,
@@ -38,7 +37,6 @@ export function DeliverableStage({
   onFollow?: (taskId: string) => void;
 }) {
   const { t, i18n } = useTranslation("reader");
-  const images = useImageViewer();
   const narrow = useNarrow();
   const id = target.id;
 
@@ -46,7 +44,12 @@ export function DeliverableStage({
   const [comparing, setComparing] = useState<boolean>(target.mode === "compare" || target.mode === "change");
   const [label, setLabel] = useState<string | undefined>(undefined);
   const [journal, setJournal] = useState<boolean>(!!target.history);
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [metadata, setMetadata] = useState(false);
+
+  useEffect(() => {
+    setHistoryFilter("all");
+  }, [target.id]);
 
   useEffect(() => {
     setVersion(target.version);
@@ -186,23 +189,6 @@ export function DeliverableStage({
   const part = displayParts.find(p => p.label === selected) ?? null;
   const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
 
-  const slides: SliderImage[] = [];
-  const includeImage = (p: StoredPart | null, n: number) => {
-    if (p?.kind !== "file" || !p.path || fileFormat(p.path)?.kind !== "image") return;
-    const src = deliverablePartPath(id, n, p.label);
-    slides.push({ id: src, path: p.path, alt: `${p.label} · ${t("deliverable.version", { n })}`, src });
-  };
-  if (current && isComparing && base && pair) {
-    includeImage(pair.from, base);
-    includeImage(pair.to, current.number);
-    for (const p of changeParts) includeImage(p, current.number);
-  } else if (current) {
-    for (const p of displayParts) includeImage(p, current.number);
-  }
-
-  const openImage = (from: HTMLElement, url: string) =>
-    images.open(from, slides, Math.max(0, slides.findIndex(slide => slide.src === url)));
-
   const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
 
   const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
@@ -326,6 +312,8 @@ export function DeliverableStage({
           <VersionJournal
             id={id}
             selected={current.number}
+            filter={historyFilter}
+            onFilterChange={setHistoryFilter}
             layout={useDesktopSplit ? "rail" : "inline"}
             onSelect={n => {
               setVersion(n);
@@ -413,13 +401,13 @@ export function DeliverableStage({
           {isComparing && current && base && pair ? (
             <DeliverablePartCompare
               id={id}
+              title={data.deliverable.name}
               fromVersion={base}
               toVersion={current.number}
               fromPart={pair.from}
               toPart={pair.to}
               diff={pair.diff}
               changeParts={changeParts}
-              openImage={openImage}
               onFollow={onFollow}
               toImageAnnotations={versionImageAnnotations}
               toTextHighlight={versionTextHighlight}
@@ -432,7 +420,7 @@ export function DeliverableStage({
               version={current.number}
               part={part}
               full
-              openImage={openImage}
+              title={data.deliverable.name}
               onFollow={onFollow}
               imageAnnotations={versionImageAnnotations}
               textHighlight={versionTextHighlight}
@@ -442,8 +430,6 @@ export function DeliverableStage({
           ) : null}
         </div>
       </div>
-
-      {images.viewer}
     </div>
   );
 }

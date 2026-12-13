@@ -2,21 +2,17 @@ import { describe, expect, it } from "vitest";
 import { buildDeliverableRestartPrompt, type RestartPromptLabels } from "@/features/reader/deliverable-restart";
 
 const LABELS: RestartPromptLabels = {
-  heading: (ref, name) => `Please restart from ${ref} (${name}).`,
-  filesHeading: "Stored files (extract into an empty folder):",
-  exportFolderPlaceholder: "<empty-dir>",
+  heading: (name, n) => `Please restart from version ${n} of "${name}".`,
   boundCommitsHeading: n => `Commits bound at version ${n}:`,
   carriedHeading: "Commits and links carried over from earlier versions (may not have produced this version's files or images):",
   carriedFrom: n => `carried over from version ${n}`,
   unrestorableHeading: "Parts with no stored file or commit (cannot restore their state from that time):",
-  basedOnInstruction: ref => `When adding the new version after restarting, pass --based-on ${ref}.`,
   reasonLine: "Reason for restarting: ",
 };
 
 describe("buildDeliverableRestartPrompt", () => {
-  it("separates stored files, bound commits, carried-over commits/PRs, and unrestorable URLs", () => {
+  it("uses human-readable prose without CLI commands or file paths, keeping non-file part notes", () => {
     const prompt = buildDeliverableRestartPrompt({
-      deliverableId: "D12",
       deliverableName: "Settings screen",
       version: 3,
       parts: [
@@ -31,10 +27,10 @@ describe("buildDeliverableRestartPrompt", () => {
       labels: LABELS,
     });
 
-    expect(prompt).toContain("Please restart from D12@3 (Settings screen).");
-    expect(prompt).toContain("alpacawork deliverable export D12@3 --to <empty-dir>");
-    expect(prompt).toContain("- 390px (shots/settings-390.png)");
-    expect(prompt).toContain("- 1280px (shots/settings-1280.png)");
+    expect(prompt).toContain('Please restart from version 3 of "Settings screen".');
+    expect(prompt).not.toContain("alpacawork deliverable export");
+    expect(prompt).not.toContain("--based-on");
+    expect(prompt).not.toContain("shots/settings-390.png");
     expect(prompt).not.toContain("crop-save");
 
     expect(prompt).toContain("Commits bound at version 3:");
@@ -47,26 +43,22 @@ describe("buildDeliverableRestartPrompt", () => {
     expect(prompt).toContain("Parts with no stored file or commit");
     expect(prompt).toContain("- preview: https://preview.example.com/settings [carried over from version 1]");
 
-    expect(prompt).toContain("--based-on D12@3");
     expect(prompt.endsWith("Reason for restarting: ")).toBe(true);
   });
 
-  it("omits empty sections when only files exist", () => {
+  it("writes only the heading and reason line when only stored files exist", () => {
     const prompt = buildDeliverableRestartPrompt({
-      deliverableId: "D4",
       deliverableName: "Report",
       version: 2,
       parts: [
-        { label: "report.md", role: "whole", kind: "file", path: "report.md", bound_version: 2 },
+        { label: "screen", role: "whole", kind: "file", path: "screen.png", bound_version: 2 },
       ],
       labels: LABELS,
     });
 
-    expect(prompt).toContain("alpacawork deliverable export D4@2 --to <empty-dir>");
-    expect(prompt).toContain("- report.md");
-    expect(prompt).not.toContain("Commits bound at");
-    expect(prompt).not.toContain("carried over from earlier versions");
-    expect(prompt).not.toContain("Parts with no stored file or commit");
-    expect(prompt).toContain("--based-on D4@2");
+    expect(prompt).toBe('Please restart from version 2 of "Report".\n\nReason for restarting: ');
+    expect(prompt).not.toContain("alpacawork deliverable export");
+    expect(prompt).not.toContain("--based-on");
+    expect(prompt).not.toContain("screen.png");
   });
 });

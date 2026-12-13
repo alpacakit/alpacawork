@@ -16,8 +16,7 @@ import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation 
 import { useDeliverableRead } from "./deliverable-data";
 import { VerdictSquare } from "./DeliverableChecks";
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
-import { useImageViewer, type SliderImage } from "./ImageSlider";
-import { openDeliverableView } from "./stage-navigation";
+import { openDeliverableFromCheck } from "../inbox/state";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 
 type Verdict = z.infer<typeof checkItemHistory>["verdicts"][number];
@@ -81,7 +80,6 @@ export function CheckStage({
 }) {
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
-  const images = useImageViewer();
   const narrow = useNarrow();
 
   const historyRead = useDeliverableRead(checkItemHistory, { task: target.task, check: target.item });
@@ -93,10 +91,12 @@ export function CheckStage({
   const verdicts = historyRead.data?.verdicts ?? [];
   const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
+  const [expandedSide, setExpandedSide] = useState<"ng" | "ok" | null>(null);
 
   useEffect(() => {
     setSelectedSeq(target.seq);
     setHistoryOpen(!!target.seq);
+    setExpandedSide(null);
   }, [target.task, target.item, target.seq]);
 
   const checklistItem = useMemo(() => {
@@ -152,36 +152,6 @@ export function CheckStage({
   const title = historyRead.data?.text || checklistItem?.text || target.item;
   const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
   const showHistoryStrip = verdicts.length > 1 && historyOpen;
-
-  const slides: SliderImage[] = [];
-  const pushSlide = (src: string, path: string, alt: string) => {
-    if (slides.some(s => s.src === src)) return;
-    slides.push({ id: src, path, alt, src });
-  };
-  if (activeEntry) {
-    for (const s of activeEntry.verdict.subjects) {
-      if (s.preview?.kind === "file" && isImagePath(s.preview.path)) {
-        pushSlide(
-          deliverablePartPath(s.deliverable, s.version, s.preview.label),
-          s.preview.path!,
-          `${s.name} · ${t("deliverable.version", { n: s.version })}`,
-        );
-      }
-    }
-    if (pairedComparison) {
-      for (const s of [...pairedComparison.ng.subjects, ...pairedComparison.ok.subjects]) {
-        if (s.preview?.kind === "file" && isImagePath(s.preview.path)) {
-          pushSlide(
-            deliverablePartPath(s.deliverable, s.version, s.preview.label),
-            s.preview.path!,
-            `${s.name} · ${t("deliverable.version", { n: s.version })}`,
-          );
-        }
-      }
-    }
-  }
-  const openImage = (from: HTMLElement, src: string) =>
-    images.open(from, slides, Math.max(0, slides.findIndex(s => s.src === src)));
 
   const activeTextEvidence = activeEntry ? findTextEvidence(activeEntry.verdict) : null;
   const multipleDeliverablesInHistory = useMemo(() => {
@@ -296,6 +266,7 @@ export function CheckStage({
                       aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedSeq(verdict.seq);
+                        setExpandedSide(null);
                         if (narrow) setHistoryOpen(false);
                       }}
                       className={cn(
@@ -399,7 +370,7 @@ export function CheckStage({
                   <button
                     type="button"
                     data-open-inspected-deliverable=""
-                    onClick={() => openDeliverableView(primarySubject.deliverable, { version: primarySubject.version })}
+                    onClick={() => openDeliverableFromCheck(target.task, primarySubject.deliverable, target.item ?? "", { version: primarySubject.version })}
                     className="ml-auto inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-sm px-1.5 text-xs font-medium text-soft transition-colors hover:bg-hover hover:text-ink narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-rule narrow:px-2.5"
                   >
                     <span className="min-w-0 truncate">
@@ -429,7 +400,7 @@ export function CheckStage({
               {showSideBySideComparison && pairedComparison && ngSubject && okSubject ? (
                 <div className="flex min-w-0 flex-col gap-2.5" data-ng-ok-compare="">
                   <div className={cn("grid gap-3", narrow ? "grid-cols-1" : "grid-cols-2")}>
-                    <div className="flex min-w-0 flex-col gap-1.5">
+                    <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ng" && "col-span-full")}>
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-(--sent-back)">
                           <VerdictSquare kind="ng" />
@@ -444,13 +415,9 @@ export function CheckStage({
                         alt={`${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`}
                         annotations={ngAnnotations}
                         compact={!narrow}
+                        expanded={expandedSide === "ng"}
+                        onExpandedChange={next => setExpandedSide(next ? "ng" : null)}
                         maxHeightClass={narrow ? "max-h-[26rem]" : "max-h-72"}
-                        onZoom={el =>
-                          openImage(
-                            el,
-                            deliverablePartPath(ngSubject.deliverable, ngSubject.version, ngSubject.preview!.label),
-                          )
-                        }
                       />
                       {pairedComparison.ng.note && (
                         <p className="m-0 rounded-r-sm border-l-2 border-(--sent-back) bg-(--sent-back)/6 px-2.5 py-1.5 text-xs leading-relaxed text-ink">
@@ -459,7 +426,7 @@ export function CheckStage({
                       )}
                     </div>
 
-                    <div className="flex min-w-0 flex-col gap-1.5">
+                    <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ok" && "col-span-full")}>
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-done">
                           <VerdictSquare kind="ok" />
@@ -474,13 +441,9 @@ export function CheckStage({
                         alt={`${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`}
                         annotations={okMirrorAnnotations}
                         compact={!narrow}
+                        expanded={expandedSide === "ok"}
+                        onExpandedChange={next => setExpandedSide(next ? "ok" : null)}
                         maxHeightClass={narrow ? "max-h-[26rem]" : "max-h-72"}
-                        onZoom={el =>
-                          openImage(
-                            el,
-                            deliverablePartPath(okSubject.deliverable, okSubject.version, okSubject.preview!.label),
-                          )
-                        }
                       />
                     </div>
                   </div>
@@ -491,12 +454,6 @@ export function CheckStage({
                     src={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
                     alt={`${primarySubject.name} · ${t("deliverable.version", { n: primarySubject.version })}`}
                     annotations={ngAnnotations}
-                    onZoom={el =>
-                      openImage(
-                        el,
-                        deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview!.label),
-                      )
-                    }
                   />
                 </div>
               ) : primarySubject?.preview?.kind === "file" && isTextPath(primarySubject.preview.path) ? (
@@ -549,8 +506,6 @@ export function CheckStage({
           )}
         </div>
       </div>
-
-      {images.viewer}
     </div>
   );
 }
