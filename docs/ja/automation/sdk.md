@@ -98,7 +98,7 @@ for (;;) {
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `server` | `string \| URL` | 必須 | サーバーのオリジン（スキーム・ホスト・必要ならポート） |
-| `timeoutMs` | `number` | `65000` | 1回のメソッド呼び出しの制限時間（ミリ秒、再送と待ち時間を含む） |
+| `timeoutMs` | `number` | `65000` | 1回のメソッド呼び出しの制限時間（正の整数、ミリ秒。再送と待ち時間を含む） |
 | `fetch` | `typeof globalThis.fetch` | グローバルの `fetch` | 通信に使う `fetch` 実装 |
 
 - 同じ PC では `http://127.0.0.1:5499`（ポートを変更していればそのポート）を指定します。ループバック（`localhost`・`127.0.0.0/8`・`[::1]`）のみ `http:` を許可します。
@@ -112,7 +112,7 @@ for (;;) {
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `abortSignal` | `AbortSignal` | なし | 呼び出しを中断するシグナル |
-| `timeoutMs` | `number` | クライアントの `timeoutMs`（`sendHook` は `65000`） | 1回の呼び出しの制限時間（ミリ秒） |
+| `timeoutMs` | `number` | クライアントの `timeoutMs`（`sendHook` は `65000`） | 1回の呼び出しの制限時間（正の整数、ミリ秒） |
 
 ## 自動化を呼び出す
 
@@ -172,7 +172,7 @@ if (!delivered.automationEnabled) {
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `url` | `string \| URL` | 必須 | 発行済みの受信 URL（`<オリジン>/hooks/<トークン>`）。他のパス、クエリ、フラグメント、認証情報、ループバック以外の `http:` は送信前に `TypeError` |
-| `key` | `string` | 必須 | 重複防止キー（1〜512文字、前後の空白・改行なし）。`Idempotency-Key` ヘッダーで送信する。新しく実行したいときは別の値にする。規則外は送信前に `TypeError` |
+| `key` | `string` | 必須 | 重複防止キー（印刷可能な ASCII 1〜512文字、前後の空白なし）。`Idempotency-Key` ヘッダーで送信する。新しく実行したいときは別の値にする。規則外は送信前に `TypeError` |
 | `data` | [`Json`](README.md#json) | 必須 | 自動化へ渡す JSON（64 KiB まで、入れ子8段まで）。自動化側では `event.items[].data` に渡る |
 
 第2引数 `options`（`SendHookOptions`）には、`abortSignal`・`timeoutMs` に加えて `fetch` を指定できます。
@@ -297,7 +297,7 @@ if (run.state === 'waiting' || run.state === 'running') {
 
 ## 失敗したとき
 
-送信前の入力検証で断る場合（`server` や `url` の形式違反、ループバック以外の `http:`、`sendHook` の `key` の形式違反や JSON にできない `data` など）は、標準の `TypeError` を投げます。
+送信前の入力検証で断る場合（`server` や `url` の形式違反、ループバック以外の `http:`、正の整数でない `timeoutMs`、`sendHook` の `key` の形式違反や JSON にできない `data` など）は、項目名を示した標準の `TypeError` を投げます。
 
 呼び出し中の失敗はすべて `AlpacaworkRequestError` のサブクラスとして投げられます。すべての失敗に、次の行動を示す `retry` と、書き込みコマンドの操作 ID である `operationId`（読み取りと `sendHook` では `null`）が付きます。
 
@@ -305,8 +305,8 @@ if (run.state === 'waiting' || run.state === 'running') {
 | --- | --- | --- | --- |
 | `AlpacaworkRequestError` | すべての呼び出し失敗の基底クラス | サブクラスによる | `retry`、`operationId` |
 | `AlpacaworkApiError` | サーバーが応答して拒否した（`sendHook` の `408`・`429` を含む） | なし | `status`、`code`、`reason`、`issues`、`detail` |
-| `AlpacaworkConnectionError` | 読み取りや送信前の書き込みで、接続不能・応答なし・不正な応答・時間切れ・中断・リダイレクトが起きた | なし | `kind`（`'unreachable' \| 'no_answer' \| 'invalid_answer' \| 'timeout' \| 'aborted' \| 'redirected'`）。`redirected`（と書き込み前確認の `invalid_answer`）は `retry: 'fix'`、それ以外は `retry: 'later'` |
-| `AlpacaworkUnconfirmedWriteError` | 書き込みを送った後に結果が分からなくなった（応答切断・時間切れ・中断・alpacawork の形式でない応答や壊れた本文・`retry: 'check'`。後の試行が拒否された場合や `sendHook` で後から `204` が返った場合も含む） | あり | `retry`（常に `'check'`）、`operationId`、`cause`（最後の試行のエラー） |
+| `AlpacaworkConnectionError` | 読み取りや送信前の書き込みで、接続不能・応答なし・型と合わないまたは不正な応答・時間切れ・中断・リダイレクトが起きた | なし | `kind`（`AlpacaworkConnectionErrorKind`: `'unreachable' \| 'no_answer' \| 'invalid_answer' \| 'timeout' \| 'aborted' \| 'redirected'`）。`redirected`（と書き込み前確認の `invalid_answer`）は `retry: 'fix'`、それ以外は `retry: 'later'` |
+| `AlpacaworkUnconfirmedWriteError` | 書き込みを送った後に結果が分からなくなった（応答切断・時間切れ・中断・alpacawork の形式でない応答や型と合わない成功応答・壊れた本文・`retry: 'check'`。後の試行が拒否された場合や `sendHook` で後から `204` が返った場合も含む） | あり | `retry`（常に `'check'`）、`operationId`、`cause`（最後の試行のエラー） |
 
 `retry` の値に応じた対処です。
 
@@ -341,7 +341,7 @@ try {
 
 `AlpacaworkUnconfirmedWriteError` が出たときの対処は操作ごとに決まっています。
 
-- `automations.signal`: 受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）は、同じ `key` と同じ `data` で呼び直すと二重になりません。`error.operationId` を使って CLI で結果を確認することもできます。
+- `automations.signal`: 最初の呼び出しで `key` を明示しており、受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）は、同じ `key` と同じ `data` で呼び直すと二重になりません。`key` を省略した場合や、リストア後・保持期間の経過後は、先に実行履歴または CLI の `operation get` で結果を確認します。
   ```sh
   alpacawork --server https://work.example.ts.net operation get --op-id <operationId>
   ```
@@ -352,7 +352,7 @@ try {
 
 - 1回の呼び出しの中で、送った後に結果が分からなくなった場合のみ、初回を含め最大3回、全体の制限時間（既定 65 秒、1回の送信は最大 30 秒）の範囲で自動再送します（間隔は 250ms・1000ms）。`retry` が `fix`・`reread`・`later` のエラーは自動再送しません。
 - `automations.signal` と `automations.runs.stop` の自動再送では、呼び出しごとに発行した同じ操作 ID と同じ本文を使うため二重になりません。`sendHook` は渡された `key` と同じ本文で再送します。
-- 呼び出しをまたいで送り直す場合は、`automations.signal` と `sendHook` では同じ `key` と同じ `data` を渡します。`automations.runs.stop` では `expectedRunVersion` の照合により二重に中止しません。
+- 呼び出しをまたいで送り直す場合、`automations.signal`（最初の呼び出しで `key` を指定したとき）と `sendHook` は、受付記録が残っている間に同じ `key` と同じ `data` を渡せば二重になりません。リストア後や受付記録の保持期間を過ぎた後は、先に実行履歴を確認します。`automations.runs.stop` は `expectedRunVersion` の照合により二重に中止しません。
 - リストアからの保護は1回の書き込みの中だけで、呼び出しをまたいでは保証しません。
 
 ## 関数と型の一覧
