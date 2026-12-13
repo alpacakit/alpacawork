@@ -239,10 +239,6 @@ test('migrate plan inspects 0.1.15 schema, legacy artifact/pr usage, prior-doc c
   assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('no release switch journal')));
 
   writeFileSync(releaseJournalFile, releaseJournal());
-  mkdirSync(join(releases, '.updates'), { recursive: true });
-  writeFileSync(join(releases, '.updates', 'state.json'), JSON.stringify({ version: 3, offer: {}, operation: null, lastResult: null }));
-  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('pending offer or operation')));
-  rmSync(join(releases, '.updates'), { recursive: true, force: true });
 
   writeFileSync(join(releases, 'setup-skills.json'), JSON.stringify({
     version: 2, workspace, root: '/tmp',
@@ -252,8 +248,8 @@ test('migrate plan inspects 0.1.15 schema, legacy artifact/pr usage, prior-doc c
   rmSync(join(releases, 'setup-skills.json'), { force: true });
 
   mkdirSync(join(releases, '.updates'), { recursive: true });
-  writeFileSync(join(releases, '.updates', 'state.json'), JSON.stringify({ version: 2, offer: null, operation: null, lastResult: null }));
-  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('has version 2')));
+  writeFileSync(join(releases, '.updates', 'state.json'), JSON.stringify({ version: 3, offer: null, operation: null, lastResult: {} }));
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('rejected by the update reader')));
   rmSync(join(releases, '.updates'), { recursive: true, force: true });
 
   const detachedFile = join(releases, 'switch-0.1.x.json');
@@ -735,6 +731,22 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   assert.equal(handedOver?.previous, resolve(rel0115));
   assert.equal(handedOver?.skillsWriteStarted, true);
   assert.equal(existsSync(join(releases, 'switch-0.1.x.json')), true);
+
+  // Interrupt after the swap with only the locator and detached journal present; resume must finish the handover.
+  const interrupted = readMigrationJournal(migrationJournalPath(workspace));
+  assert.ok(interrupted);
+  rmSync(join(releases, 'switch.json'));
+  writeMigrationJournal(migrationJournalPath(workspace), {
+    ...interrupted,
+    phase: 'delta_copied',
+    releaseJournalHandedOver: false,
+  });
+  const resumedSwitch = await runMigrateSwitch({ workspace, env, resume: true, runtime: offlineRuntime() });
+  assert.equal(resumedSwitch.switched, true);
+  const resumedCurrent = linkTarget(releases, 'current');
+  assert.equal(resumedCurrent, resolve(rel020));
+  assert.equal(readManagedSwitch(releases, workspace, resumedCurrent!).journal.phase, 'committed');
+  assert.equal(workspaceJournal(workspace)?.phase, 'committed');
 
   const reverted = await runMigrateBack({ workspace, env, runtime: offlineRuntime() });
   assert.equal(reverted.reverted, true);

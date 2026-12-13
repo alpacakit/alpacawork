@@ -3,11 +3,13 @@
  * and the moved-vs-recreated workspace entry classification.
  */
 import { createHash } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
+import { loadJournal, type SwitchJournal } from '../release/journal.js';
+import { linkTarget } from '../release/layout.js';
 import type { ControlDbVersionInfo, MigrationJournal, MigrationVerifyMarker } from './types.js';
 
 /** Single helper for checking whether a table exists in a SQLite database. */
@@ -227,6 +229,84 @@ export function releaseJournalDigest(releasesDir: string | null): string | null 
 export function isLegacyReleaseJournal(path: string, digest: string | null | undefined): boolean {
   if (!digest || !existsSync(path)) return false;
   try { return sha256FileStream(path).digest === digest; } catch { return false; }
+}
+
+export type ReleaseJournalState =
+  | { kind: 'untouched' }
+  | { kind: 'legacy-detached'; path: string }
+  | { kind: 'partly-handed-over'; path: string }
+  | { kind: 'handed-over'; path: string }
+  | { kind: 'foreign'; path: string; reason: string };
+
+function sameRealPath(a: string, b: string): boolean {
+  try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); }
+}
+
+function locatorNamesReleases(workspace: string, releasesDir: string): boolean {
+  try {
+    const parsed = JSON.parse(readFileSync(join(resolve(workspace), '.alpacawork', 'release-location.json'), 'utf8')) as { releases?: unknown };
+    return !!parsed && typeof parsed === 'object' && typeof parsed.releases === 'string' && sameRealPath(parsed.releases, releasesDir);
+  } catch { return false; }
+}
+
+function currentSelects(releasesDir: string, targetRelease: string | null): boolean {
+  if (!targetRelease) return false;
+  try { const current = linkTarget(releasesDir, 'current'); return current !== null && sameRealPath(current, targetRelease); } catch { return false; }
+}
+
+function readHandoverJournal(releasesDir: string, workspace: string): SwitchJournal | null {
+  try { return loadJournal({ releases: releasesDir, workspace: resolve(workspace) }); } catch { return null; }
+}
+
+/**
+ * Single Owner of the release files a migration may change: the workspace locator,
+ * `<releases>/switch.json`, and `<releases>/switch-0.1.x.json`.
+ * The migration journal and its recorded digest say which of the fixed states they are in.
+ */
+export function releaseJournalState(input: {
+  releasesDir: string;
+  workspace: string;
+  migrationId: string | null;
+  targetRelease: string | null;
+  legacyReleaseJournalSha256: string | null | undefined;
+}): ReleaseJournalState {
+  const releasesDir = resolve(input.releasesDir);
+  const switchPath = releaseSwitchJournalPath(releasesDir);
+  const detachedPath = detachedReleaseSwitchJournalPath(releasesDir);
+  const digest = input.legacyReleaseJournalSha256 ?? null;
+  const switchExists = existsSync(switchPath);
+  const detachedExists = existsSync(detachedPath);
+  const detachedMatches = detachedExists && isLegacyReleaseJournal(detachedPath, digest);
+  if (detachedExists && !detachedMatches) {
+    return { kind: 'foreign', path: detachedPath, reason: 'the detached release switch journal does not match the digest recorded at preflight' };
+  }
+
+  const locatorNames = locatorNamesReleases(input.workspace, releasesDir);
+  if (switchExists) {
+    const journal = readHandoverJournal(releasesDir, input.workspace);
+    if (journal && journal.phase === 'committed' && journal.opId === input.migrationId
+        && sameRealPath(journal.workspace, input.workspace)
+        && input.targetRelease !== null && sameRealPath(journal.target, input.targetRelease)
+        && currentSelects(releasesDir, input.targetRelease) && locatorNames) {
+      return { kind: 'handed-over', path: switchPath };
+    }
+  }
+
+  if (detachedMatches) {
+    if (!switchExists) {
+      return locatorNames
+        ? { kind: 'partly-handed-over', path: detachedPath }
+        : { kind: 'legacy-detached', path: detachedPath };
+    }
+    return { kind: 'foreign', path: switchPath, reason: `both ${switchPath} and ${detachedPath} exist` };
+  }
+
+  if (digest === null) {
+    if (!switchExists) return { kind: 'untouched' };
+    return { kind: 'foreign', path: switchPath, reason: 'a release switch journal exists but the migration recorded none at preflight' };
+  }
+  if (isLegacyReleaseJournal(switchPath, digest)) return { kind: 'untouched' };
+  return { kind: 'foreign', path: switchPath, reason: 'the release switch journal does not match the digest recorded at preflight' };
 }
 
 /** Copy a file in fixed-size chunks while computing its SHA-256 digest and byte length in a single read pass. */
@@ -476,8 +556,25 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
   const marker = readVerifyMarker(full);
   const journalPath = marker?.journalPath ?? migrationJournalPath(full);
   const journal = readMigrationJournal(journalPath);
-  if (!marker && journal?.phase !== 'verifying') {
-    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode');
+  if (journal?.phase !== 'verifying') {
+    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode', { phase: journal?.phase ?? null });
+  }
+  if (journal.releasesDir) {
+    const state = releaseJournalState({
+      releasesDir: journal.releasesDir,
+      workspace: full,
+      migrationId: journal.migrationId,
+      targetRelease: journal.targetRelease,
+      legacyReleaseJournalSha256: journal.legacyReleaseJournalSha256,
+    });
+    if (state.kind !== 'handed-over') {
+      const detail = state.kind === 'foreign' ? `${state.path}: ${state.reason}` : state.kind;
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot open workspace: the release journal is not handed over (${detail}). Run \`alpacawork migrate back\` or restore the release journal.`,
+        { state },
+      );
+    }
   }
 
   const stagingDir = priorValuesStagingDir(full);

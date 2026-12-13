@@ -193,10 +193,12 @@ const removeOldEndpoint = withCliOutput(defineEntryEndpoint(removeOldEntry, {
 }), value => {
   const r = value as MigrateRemoveOldResult;
   if (r.removed) {
-    return [
+    const lines = [
       `Removed ${r.items.length} old migration item(s), freed ${formatBytes(r.freedBytes)}.`,
       ...r.items.map(i => `  - ${i.kind}: ${i.path} (${formatBytes(i.bytes)})`),
-    ].join('\n');
+    ];
+    if (r.kept.length > 0) lines.push('Kept:', ...r.kept.map(path => `  - ${path}`));
+    return lines.join('\n');
   }
   if (r.reason === 'confirmation_required') {
     return [

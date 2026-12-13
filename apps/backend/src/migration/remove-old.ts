@@ -38,6 +38,7 @@ export type MigrateRemoveOldResult =
       removed: true;
       workspace: string;
       items: RemovalItem[];
+      kept: string[];
       freedBytes: number;
     };
 
@@ -117,10 +118,17 @@ export async function runMigrateRemoveOld(options: {
     }
   }
 
+  const removed: RemovalItem[] = [];
+  const kept: string[] = [];
+  const itemFor = (kind: RemovalItem['kind']) => items.find(item => item.kind === kind);
+
   if (existsSync(oldWorkspace)) {
     rmSync(oldWorkspace, { recursive: true, force: true });
+    const item = itemFor('old_workspace');
+    if (item) removed.push(item);
   }
 
+  let legacyKept = false;
   if (journal.releasesDir && (removePreviousRelease || legacyReleaseJournal)) {
     const unlock = holdReleases(journal.releasesDir);
     try {
@@ -132,23 +140,41 @@ export async function runMigrateRemoveOld(options: {
             point(removePreviousRelease.releasesDir, 'previous', null);
           }
           rmSync(removePreviousRelease.path, { recursive: true, force: true });
+          const item = itemFor('previous_release');
+          if (item) removed.push(item);
+        } else {
+          kept.push(removePreviousRelease.path);
         }
       }
-      if (legacyReleaseJournal && isLegacyReleaseJournal(legacyReleaseJournal, legacyDigest)) {
-        rmSync(legacyReleaseJournal, { force: true });
-        syncFile(journal.releasesDir);
+      if (legacyReleaseJournal) {
+        if (isLegacyReleaseJournal(legacyReleaseJournal, legacyDigest)) {
+          rmSync(legacyReleaseJournal, { force: true });
+          syncFile(journal.releasesDir);
+          const item = itemFor('legacy_release_journal');
+          if (item) removed.push(item);
+        } else {
+          kept.push(legacyReleaseJournal);
+          legacyKept = true;
+        }
       }
     } finally {
       unlock();
     }
   }
 
-  removeMigrationJournal(journalFile);
+  if (existsSync(journalFile) && !legacyKept) {
+    removeMigrationJournal(journalFile);
+    const item = itemFor('journal');
+    if (item) removed.push(item);
+  } else if (existsSync(journalFile)) {
+    kept.push(journalFile);
+  }
 
   return {
     removed: true,
     workspace,
-    items,
-    freedBytes: totalBytes,
+    items: removed,
+    kept,
+    freedBytes: removed.reduce((sum, item) => sum + item.bytes, 0),
   };
 }

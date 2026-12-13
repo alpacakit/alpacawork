@@ -21,7 +21,8 @@ import {
 } from './state.js';
 import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
 import { TERMINAL_PHASES, type Phase } from '../release/journal.js';
-import { UPDATE_RECORD_VERSION } from '../release/update-record.js';
+import { readUpdateRecord } from '../release/update-record.js';
+import { linkTarget } from '../release/layout.js';
 import { readSetupSkills } from '../installation/setup-skills.js';
 import { estimateMigratedBlobBytes, scanDanglingRunReferences, schemaFieldIds, walkNestedLegacyKeys } from './transform-v020.js';
 import type { ControlDbVersionInfo, DanglingRunReference, InstallationTransition, MigrationPhase } from './types.js';
@@ -292,6 +293,10 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
   return findings;
 }
 
+function sameRealPath(a: string, b: string): boolean {
+  try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); }
+}
+
 /**
  * Single check for the release records that 0.2.0 reads at startup or at the next deploy.
  * Reads raw JSON because the 0.2.0 parser rejects the 0.1.x `control.version` marker.
@@ -325,7 +330,7 @@ export function detectReleaseRecordsBlockers(
       blockers.push(`Workspace has a release location at ${locatorPath} but no release switch journal at ${journalPath}; finish or remove that release switch before migrating.`);
     }
   } else {
-    let record: { version?: unknown; phase?: unknown; workspace?: unknown } = {};
+    let record: { version?: unknown; phase?: unknown; workspace?: unknown; target?: unknown } = {};
     try {
       const parsed = JSON.parse(readFileSync(journalPath, 'utf8')) as unknown;
       if (parsed !== null && typeof parsed === 'object') record = parsed as typeof record;
@@ -340,6 +345,13 @@ export function detectReleaseRecordsBlockers(
       if (!terminal || !sameWorkspace) {
         const detail = `phase ${typeof phase === 'string' ? `"${phase}"` : '(unreadable)'}, workspace ${typeof journalWorkspace === 'string' ? journalWorkspace : '(unreadable)'}`;
         blockers.push(`Existing release switch journal ${journalPath} is not a finished journal for this workspace (${detail}); finish or remove that release switch before migrating.`);
+      } else if (phase === 'committed') {
+        let current: string | null = null;
+        try { current = linkTarget(releasesDir, 'current'); } catch { current = null; }
+        const target = record.target;
+        if (!current || typeof target !== 'string' || !sameRealPath(current, target)) {
+          blockers.push(`Existing release switch journal ${journalPath} is committed but does not select the current release (${typeof target === 'string' ? target : '(unreadable target)'} vs ${current ?? '(none)'}); finish or remove that release switch before migrating.`);
+        }
       }
     }
   }
@@ -349,34 +361,33 @@ export function detectReleaseRecordsBlockers(
     blockers.push(`Unexpected detached release switch journal ${detachedPath}; finish or remove that release switch before migrating.`);
   }
 
-  if (platform.paths.contains(workspace, releasesDir)) {
-    blockers.push(`The releases directory ${releasesDir} is inside the workspace ${workspace}; move it outside the workspace before migrating.`);
+  try {
+    if (platform.paths.contains(realpathSync(workspace), realpathSync(releasesDir))) {
+      blockers.push(`The releases directory ${releasesDir} is inside the workspace ${workspace}; move it outside the workspace before migrating.`);
+    }
+  } catch {
+    blockers.push(`Cannot resolve the workspace ${workspace} and releases directory ${releasesDir} by real path; inspect them before migrating.`);
   }
 
-  const updateStatePath = join(releasesDir, '.updates', 'state.json');
-  if (existsSync(updateStatePath)) {
-    try {
-      const raw = JSON.parse(readFileSync(updateStatePath, 'utf8')) as { version?: unknown; offer?: unknown; operation?: unknown } | null;
-      if (!raw || typeof raw !== 'object') {
-        blockers.push(`Leftover update state at ${updateStatePath} is invalid; finish or clear it before migrating.`);
-      } else {
-        if (raw.version !== UPDATE_RECORD_VERSION) {
-          blockers.push(`Leftover update state at ${updateStatePath} has version ${String(raw.version)} (expected ${UPDATE_RECORD_VERSION}); finish or clear it before migrating.`);
-        }
-        if (raw.offer != null || raw.operation != null) {
-          blockers.push(`Leftover update state at ${updateStatePath} has a pending offer or operation; finish or clear it before migrating.`);
-        }
-      }
-    } catch {
-      blockers.push(`Leftover update state at ${updateStatePath} is invalid; finish or clear it before migrating.`);
+  try {
+    const state = readUpdateRecord(releasesDir);
+    if (state.offer || state.operation) {
+      blockers.push(`Leftover update state in ${releasesDir} has a pending offer or operation; finish or clear it before migrating.`);
     }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    blockers.push(`Leftover update state in ${releasesDir} is rejected by the update reader (${detail}); finish or clear it before migrating.`);
   }
 
   let pendingSetup = false;
   try { pendingSetup = readSetupSkills(releasesDir) !== null; } catch { pendingSetup = true; }
   if (pendingSetup) blockers.push(`A saved setup record in ${releasesDir} must be completed before migrating.`);
 
-  if (!targetRelease || dirname(resolve(targetRelease)) !== resolve(releasesDir)) {
+  let targetParent: string | null = targetRelease ? dirname(resolve(targetRelease)) : null;
+  if (targetRelease) {
+    try { targetParent = dirname(realpathSync(targetRelease)); } catch { /* use the resolved parent */ }
+  }
+  if (!targetParent || !sameRealPath(targetParent, releasesDir)) {
     blockers.push(`The planned target release ${targetRelease ?? '(none)'} is outside the releases directory ${releasesDir}. Run the migration from the packaged release (for example \`alpacawork release build\`, then \`node <release>/bin/backend.mjs migrate ...\`).`);
   }
 
