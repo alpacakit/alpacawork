@@ -1,13 +1,15 @@
 import { readFilePublication } from '../control/file-journal.js';
-import { isFolderWrite, type FolderSnapshot, type FolderWrite } from './bundle-folder.js';
+import { isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView,
+  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
 } from '@alpacawork/contract/automation-program';
+import { problemSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import { addAutomationStats, touch } from '@alpacawork/db';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
+import { operationErrorCode } from './bundle-ipc.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -259,20 +261,30 @@ export function failRunningOperations(db: DatabaseSync, key?: RunKey | { preview
   const [condition, values] = !key ? ['', []] : 'previewId' in key
     ? [' AND preview_id=?', [key.previewId]] : [' AND automation_id=? AND run_number=?', [key.uuid, key.number]];
   for (const operation of db.prepare(`SELECT id,name FROM automation_operations WHERE outcome='running'${condition}`).all(...values)) {
-    if (isFolderWrite(String(operation.name))) settleFolderWrite(db, String(operation.id));
+    const name = String(operation.name);
+    if (isFolderWrite(name)) settleFolderWrite(db, String(operation.id), name);
     else db.prepare("UPDATE automation_operations SET outcome='failed',code=? WHERE id=?")
       .run(operation.name === 'destinations.send' ? 'unknown_result' : 'temporary', operation.id!);
   }
 }
 
 /** Invocation errors, run settlement and recovery all follow the journal's publication state. */
-export function settleFolderWrite(db: DatabaseSync, id: string, failure = 'temporary'): FolderWrite | null {
+export function settleFolderWrite(db: DatabaseSync, id: string, name: FolderWriteOperation,
+  failure?: AutomationOperationRecordCode): FolderWrite | null {
   const publication = readFilePublication(db, id);
-  if (publication?.state === 'pending') return null;
+  const callerCode = failure === 'temporary' ? null : failure ?? null;
+  if (publication?.state === 'pending') {
+    // A later recovery can settle the write after the caller's error has been returned.
+    if (callerCode) db.prepare("UPDATE automation_operations SET code=? WHERE id=? AND outcome='running'").run(callerCode, id);
+    return null;
+  }
   const saved = publication?.state === 'committed' && publication.status < 400 ? publication.body as FolderWrite : null;
-  db.prepare(`UPDATE automation_operations SET outcome=?,code=?,duration_ms=coalesce(duration_ms,
-    max(0,CAST(round((julianday('now')-julianday(at))*86400000) AS INTEGER))) WHERE id=? AND outcome='running'`)
-    .run(saved ? 'done' : 'failed', saved ? null : publication ? 'temporary' : failure, id);
+  const receiptError = publication?.state === 'committed' && publication.status >= 400 ? problemSchema.safeParse(publication.body) : null;
+  const receiptCode = receiptError?.success ? operationErrorCode(name, receiptError.data.error.code) : null;
+  db.prepare(`UPDATE automation_operations SET outcome=?,code=CASE WHEN ? THEN NULL ELSE coalesce(?,code,?,'temporary') END,
+    duration_ms=coalesce(duration_ms,max(0,CAST(round((julianday('now')-julianday(at))*86400000) AS INTEGER)))
+    WHERE id=? AND outcome='running'`)
+    .run(saved ? 'done' : 'failed', +!!saved, callerCode, receiptCode, id);
   if (saved) db.prepare("UPDATE automation_operation_data SET data=json_set(data,'$.result',json(?)) WHERE operation_id=?")
     .run(JSON.stringify({ ...saved, path: redactSecrets(saved.path) }), id);
   return saved;
@@ -281,7 +293,10 @@ export function settleFolderWrite(db: DatabaseSync, id: string, failure = 'tempo
 export function settleRecoveredFolderWrites(db: DatabaseSync): void {
   const rows = db.prepare(`SELECT o.id,o.name FROM automation_operations o JOIN file_operations f ON f.op_id=o.id
     WHERE o.outcome='running'`).all();
-  for (const row of rows) if (isFolderWrite(String(row.name))) settleFolderWrite(db, String(row.id));
+  for (const row of rows) {
+    const name = String(row.name);
+    if (isFolderWrite(name)) settleFolderWrite(db, String(row.id), name);
+  }
 }
 
 export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {

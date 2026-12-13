@@ -436,3 +436,27 @@ test('moving a folder into project automation memory enforces its path, text and
   assert.equal(move('A1').state, 'published');
   assert.equal(String(journal.readTaskFile('P1', 'automations/A1/note.md')), 'Valid text');
 }));
+
+test('a move rejects a fourth-level automation file and a nested symbolic link', () => fixture(root => {
+  const journal = new FileJournal(root);
+  const source = 'tasks/P1/import', destination = 'tasks/P1/automations/A1';
+  const deep = join(root, source, 'one', 'two', 'three');
+  mkdirSync(deep, { recursive: true });
+  writeFileSync(join(deep, 'note.md'), 'A fourth path segment');
+  const move = () => journal.moveManagedFolder({ source, destination, opId: randomUUID(), result: null });
+  assert.throws(move, { code: 'invalid_input' });
+  assert.equal(existsSync(join(root, destination)), false);
+  assert.equal(existsSync(join(deep, 'note.md')), true);
+
+  rmSync(deep, { recursive: true });
+  const nested = join(deep, '..');
+  const note = join(nested, 'note.md'), link = join(nested, 'link.md');
+  writeFileSync(note, 'Within the limit');
+  symlinkSync(note, link);
+  assert.throws(move, { code: 'invalid_input' });
+  assert.equal(existsSync(join(root, destination)), false);
+
+  rmSync(link);
+  assert.equal(move().state, 'published');
+  assert.equal(String(journal.readTaskFile('P1', 'automations/A1/one/two/note.md')), 'Within the limit');
+}));

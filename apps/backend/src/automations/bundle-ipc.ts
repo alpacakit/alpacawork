@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperationErrorCodes, automationRunResultSchema, automationTriggerResultSchema,
+  automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationTriggerResultSchema,
   type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
@@ -22,6 +23,21 @@ export class AlpacaworkError extends Error {
     super(message);
   }
 }
+export function operationErrorCode(name: AutomationOperation, code: string): BundleOperationErrorCode {
+  const operation = automationOperations[name], folder = operation.grant === 'folder';
+  if (folder && code === PROBLEM_CODE.tooLarge) return 'limit';
+  if (folder && operation.write && (code === PROBLEM_CODE.conflict || code === PROBLEM_CODE.idempotencyConflict)) return 'conflict';
+  if (code === PROBLEM_CODE.forbidden || code === PROBLEM_CODE.notFound || folder && code === PROBLEM_CODE.unsafePath) return 'forbidden';
+  return code === PROBLEM_CODE.invalidInput ? 'invalid' : 'temporary';
+}
+
+export function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
+  if (error instanceof AlpacaworkError) return error;
+  if (error instanceof Problem)
+    return new AlpacaworkError(operationErrorCode(name, error.code), name, redactSecrets(error.message));
+  return new AlpacaworkError('temporary', name, 'The operation could not finish');
+}
+
 export type OperationFailure = Pick<AlpacaworkError, 'code' | 'operation' | 'message' | 'recordCode'>;
 
 export function bundleError(code: AutomationProgramErrorCode): BundleError {

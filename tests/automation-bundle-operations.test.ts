@@ -472,7 +472,7 @@ test('the built-in registers repeated guidance and uses only its authorized fold
   } finally { await f.close(); }
 });
 
-for (const interruption of ['reserved', 'receipted'] as const) {
+for (const interruption of ['reserved', 'receipted', 'conflict'] as const) {
   test(`the folder write record follows publication after an interruption at ${interruption}`, async t => {
     const f = await operationFixture(t);
     const journal = new FileJournal(f.root);
@@ -485,16 +485,18 @@ export async function trigger(_event, { folder }) {
     await folder.put({ path: 'notes.md', content: 'Saved note', expectedDigest: null });
     return { run: false, reason: 'Saved' };
   } catch (error) {
-    if (error.code !== 'temporary') throw error;
-    return { run: false, reason: 'Pending' };
+    if (!['temporary', 'conflict'].includes(error.code)) throw error;
+    return { run: false, reason: error.code };
   }
 }
 /** Intentionally skips. */
 export function run() {}
 `);
       const file = `automations/${automation}/notes.md`;
+      const absolute = join(f.root, 'tasks', f.project, file);
       const interrupted = t.mock.method(FileJournal.prototype, 'putTaskFile', function (this: FileJournal, input: Parameters<typeof original>[0]) {
         const writer = new FileJournal(this.root, phase => {
+          if (interruption === 'conflict' && phase === 'renamed') writeFileSync(absolute, 'Changed during publication');
           if (phase === interruption) throw new Error('Synthetic interruption');
         });
         return original.call(writer, input);
@@ -502,20 +504,23 @@ export function run() {}
       const number = await f.runNow(automation, 'interrupted write');
       const { run } = await f.finished(automation, number);
       const operation = run.operations.find(row => row.name === 'folder.put');
-      assert.equal(run.reason, interruption === 'reserved' ? 'Pending' : 'Saved');
-      assert.equal(operation?.outcome, interruption === 'reserved' ? 'running' : 'done');
+      assert.equal(run.reason, interruption === 'reserved' ? 'temporary' : interruption === 'conflict' ? 'conflict' : 'Saved');
+      assert.equal(operation?.outcome, interruption === 'receipted' ? 'done' : 'running');
       interrupted.mock.restore();
-      if (interruption === 'reserved') {
+      if (interruption !== 'receipted') {
         await f.close();
         const recovered = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' }, installBuiltinAutomations: false });
         try {
           const target = new URL('/api/commands/automation/run/get', recovered.url);
           target.search = new URLSearchParams({ automation, number: String(number) }).toString();
           const { run } = automationProgramRunViewSchema.parse(await f.json(fetch(target)));
-          assert.equal(run.operations.find(row => row.name === 'folder.put')?.outcome, 'done');
+          const operation = run.operations.find(row => row.name === 'folder.put');
+          assert.equal(operation?.outcome, interruption === 'conflict' ? 'failed' : 'done');
+          assert.equal(operation?.code, interruption === 'conflict' ? 'conflict' : null);
         } finally { await recovered.close(); }
       }
-      assert.equal(String(journal.readTaskFile(f.project, file)), 'Saved note');
+      if (interruption === 'conflict') assert.equal(readFileSync(absolute, 'utf8'), 'Changed during publication');
+      else assert.equal(String(journal.readTaskFile(f.project, file)), 'Saved note');
     } finally { await f.close(); }
   });
 }

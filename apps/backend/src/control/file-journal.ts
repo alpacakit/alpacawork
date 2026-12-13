@@ -120,6 +120,11 @@ function projectAutomationPath(path: string) {
     ? { project, name } : null;
 }
 
+function requireAutomationFilePath(path: string): void {
+  if (!automationFolderFilePathSchema.safeParse(path).success)
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use a relative text file path within the automation folder');
+}
+
 export function checkAutomationFolderSize(files: ReadonlyMap<string, number>, path: string, bytes: number) {
   if (bytes > AUTOMATION_FOLDER_LIMITS.fileBytes)
     throw new Problem(PROBLEM_CODE.tooLarge, 'Automation text files are limited to 64 KiB');
@@ -229,34 +234,25 @@ export class FileJournal {
   /** Serialize folder publications so paths, text and quotas are checked at reservation. */
   private checkAutomationFolderWrite(db: DatabaseSync, p: Prepare, path: string, project: string, name: string) {
     const [namespace, automation, ...parts] = name.split('/');
-    const relativePath = parts.join('/');
-    const move = p.kind === 'move';
-    const example = move ? [...parts, 'file.txt'].join('/') : relativePath;
-    if (namespace !== 'automations' || !automationIdSchema.safeParse(automation).success ||
-        !automationFolderFilePathSchema.safeParse(example).success)
+    if (namespace !== 'automations' || !automationIdSchema.safeParse(automation).success)
       throw new Problem(PROBLEM_CODE.invalidInput, 'Use automations/<automation ID>/<relative text file path>');
+    const relativePath = parts.join('/');
     const folder = this.folderPath(project, automation!);
     this.assertFolderAvailable(db, folder);
     const files = new Map(this.folderEntries(folder).map(file => [file.path, file.bytes]));
-    const add = (destination: string, source: string) => {
-      if (!automationFolderFilePathSchema.safeParse(destination).success)
-        throw new Problem(PROBLEM_CODE.invalidInput, 'Use a relative text file path within the automation folder');
-      this.assertDirectPath(folder + '/' + destination);
-      const absolute = join(this.root, source);
-      checkAutomationFolderSize(files, destination, statSync(absolute).size);
-      const bytes = readFileSync(absolute);
-      decodeFolderText(bytes);
-      files.set(destination, bytes.length);
-    };
-    if (!move) {
-      add(relativePath, p.stage!);
-      return;
+    if (p.kind === 'move') {
+      const source = p.source!;
+      if (overlaps(source, path)) throw new Problem(PROBLEM_CODE.invalidInput, 'An automation folder cannot be moved into itself');
+      for (const file of files.keys()) if (overlaps(folder + '/' + file, source)) files.delete(file);
+      const writer = new FileWriter(this.root);
+      try { return this.manifest(writer, source, path, files); }
+      finally { writer.close(); }
     }
-    const source = p.source!;
-    if (overlaps(source, path)) throw new Problem(PROBLEM_CODE.invalidInput, 'An automation folder cannot be moved into itself');
-    this.assertDirectPath(source);
-    for (const file of files.keys()) if ((folder + '/' + file).startsWith(source + '/')) files.delete(file);
-    for (const file of this.folderEntries(source)) add([...parts, file.path].join('/'), source + '/' + file.path);
+    requireAutomationFilePath(relativePath);
+    const staged = join(this.root, p.stage!);
+    checkAutomationFolderSize(files, relativePath, statSync(staged).size);
+    decodeFolderText(readFileSync(staged));
+    return null;
   }
 
   assertAvailable(path: string) {
@@ -359,7 +355,7 @@ export class FileJournal {
     const writer = new FileWriter(this.root);
     let manifest: string | null;
     try {
-      manifest = this.manifest(writer, input.source);
+      manifest = this.manifest(writer, input.source, input.destination);
       if (!manifest) throw new Problem(PROBLEM_CODE.notFound, 'Attachment folder does not exist', undefined, { reason: { kind: 'attachment_folder_does_not_exist' } });
       if (this.exists(writer, input.destination)) throw new Problem(PROBLEM_CODE.conflict, 'Destination attachment folder exists', undefined, { reason: { kind: 'destination_attachment_folder_exists' } });
     } finally { writer.close(); }
@@ -476,11 +472,13 @@ export class FileJournal {
     const ledger = db.prepare('SELECT fingerprint FROM cli_operations WHERE op_id=?').get(p.opId);
     if (ledger) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
     const paths = [p.source, p.destination].filter((path): path is string => !!path);
+    let automationMoveDigest: string | null = null;
     for (const path of paths) {
       const automation = projectAutomationPath(path);
       if (automation) {
         this.assertDirectPath(path);
-        if (path === p.destination) this.checkAutomationFolderWrite(db, p, path, automation.project, automation.name);
+        if (path === p.destination)
+          automationMoveDigest = this.checkAutomationFolderWrite(db, p, path, automation.project, automation.name);
       } else if (p.task) this.assertUnsentAttachment(db, p.task.id, path);
     }
     const reservations = reservedPaths(db);
@@ -493,7 +491,7 @@ export class FileJournal {
           { reason: { kind: 'file_name_case_collision', path: p.destination! } });
       if (p.kind==='put' && this.digestAt(writer,p.destination!)!==p.oldDigest ||
           p.kind==='delete' && this.digestAt(writer,p.source!)!==p.oldDigest ||
-          p.kind==='move' && (this.manifest(writer,p.source!)!==p.oldDigest || this.exists(writer,p.destination!)))
+          p.kind==='move' && ((automationMoveDigest ?? this.manifest(writer,p.source!,p.destination!))!==p.oldDigest || this.exists(writer,p.destination!)))
         throw new Problem(PROBLEM_CODE.conflict, 'File changed before reservation', undefined, { reason: { kind: 'file_changed_before_reservation' } });
     } finally { writer.close(); }
     const id = randomUUID();
@@ -546,7 +544,7 @@ export class FileJournal {
       platform.files.syncDirectory(dirname(source)); platform.files.syncDirectory(dirname(tombstone));
     } else {
       const source = join(writer.root, row.source_path!), destination = this.parent(writer,row.destination_path!,true);
-      if (this.manifest(writer,row.source_path!) !== row.old_digest || this.exists(writer,row.destination_path!))
+      if (this.manifest(writer,row.source_path!,row.destination_path!) !== row.old_digest || this.exists(writer,row.destination_path!))
         throw new Problem(PROBLEM_CODE.conflict, 'Attachment folder changed during move', undefined, { reason: { kind: 'attachment_folder_changed_during_move' } });
       platform.files.replace(source, join(destination.directory, destination.name));
       platform.files.syncDirectory(dirname(source)); platform.files.syncDirectory(destination.directory);
@@ -556,7 +554,9 @@ export class FileJournal {
     try { return statSync(join(writer.root, ...pathParts(path))).isDirectory(); }
     catch (error) { if (hasCode(error,'ENOENT')) return false; throw error; }
   }
-  private manifest(writer: FileWriter, path: string): string | null {
+  private manifest(writer: FileWriter, path: string, destination: string, files?: Map<string, number>): string | null {
+    const automation = projectAutomationPath(destination);
+    if (automation) return this.automationMoveManifest(writer, path, automation.name.split('/').slice(2), files);
     const directory = join(writer.root, ...pathParts(path));
     try {
       const files=writer.entries(directory).map(entry => {
@@ -566,6 +566,40 @@ export class FileJournal {
       }).sort((a,b)=>a[0].localeCompare(b[0]));
       return fingerprint(files);
     } catch (error) { if (hasCode(error,'ENOENT')) return null; throw error; }
+  }
+  /** A move into an automation folder validates and fingerprints the same tree. */
+  private automationMoveManifest(writer: FileWriter, path: string, prefix: string[], files = new Map<string, number>()): string | null {
+    requireAutomationFilePath([...prefix, 'file.txt'].join('/'));
+    this.assertDirectPath(path);
+    const root = join(writer.root, ...pathParts(path));
+    const entries: [string, string | null][] = [];
+    const walk = (directory: string, relativePath: string[]) => {
+      for (const { name, type } of writer.entries(directory)) {
+        const parts = [...relativePath, name];
+        const child = parts.join('/');
+        const target = [...prefix, ...parts].join('/');
+        if (type !== 4 && type !== 8)
+          throw new Problem(PROBLEM_CODE.invalidInput, 'An automation folder move accepts only regular files and directories');
+        assertCreatablePath(target);
+        this.assertDirectPath(path + '/' + child);
+        if (type === 4) {
+          requireAutomationFilePath(target + '/file.txt');
+          entries.push([child, null]);
+          walk(join(directory, name), parts);
+          continue;
+        }
+        requireAutomationFilePath(target);
+        const bytes = writer.readAt(directory, name, AUTOMATION_FOLDER_LIMITS.fileBytes);
+        if (!bytes) throw new Problem(PROBLEM_CODE.conflict, 'File changed during automation folder inspection');
+        checkAutomationFolderSize(files, target, bytes.length);
+        decodeFolderText(bytes);
+        files.set(target, bytes.length);
+        entries.push([child, fileDigest(bytes)]);
+      }
+    };
+    if (!lstatSync(root, { throwIfNoEntry: false })) return null;
+    walk(root, []);
+    return fingerprint(entries.sort((a, b) => a[0].localeCompare(b[0])));
   }
   private finish(row: Row): FileOutcome<unknown> {
     const writer=new FileWriter(this.root);
@@ -588,15 +622,15 @@ export class FileJournal {
           this.digestAt(writer,row.stage_path!) === null
         : row.kind === 'delete' ? this.digestAt(writer,row.source_path!) === null &&
           this.digestAt(writer,row.tombstone_path!) === row.old_digest
-        : this.manifest(writer,row.source_path!) === null &&
-          this.manifest(writer,row.destination_path!) === row.old_digest;
+        : this.manifest(writer,row.source_path!,row.destination_path!) === null &&
+          this.manifest(writer,row.destination_path!,row.destination_path!) === row.old_digest;
       if (!published()) {
         const before = row.kind === 'put' ? this.digestAt(writer,row.stage_path!) === row.new_digest &&
             this.digestAt(writer,row.destination_path!) === row.old_digest
           : row.kind === 'delete' ? this.digestAt(writer,row.source_path!) === row.old_digest &&
             this.digestAt(writer,row.tombstone_path!) === null
-          : this.manifest(writer,row.source_path!) === row.old_digest &&
-            this.manifest(writer,row.destination_path!) === null;
+          : this.manifest(writer,row.source_path!,row.destination_path!) === row.old_digest &&
+            this.manifest(writer,row.destination_path!,row.destination_path!) === null;
         if (!before) {
           this.markNeedsReview(row.id);
           return { state:'needs_review' };
@@ -775,14 +809,14 @@ export class FileJournal {
     try { store.read(db => {
       const rows=db.prepare('SELECT * FROM file_operations ORDER BY rowid').all() as Row[];
       for (const row of rows) if (row.state !== 'published') add('old_file_intent',row.id);
-      const expected=new Map<string,{digest:string|null;folder:boolean}>();
+      const expected=new Map<string,{digest:string|null;moveDestination:string|null}>();
       for (const row of rows) if (row.state === 'published') {
-        if (row.source_path) expected.set(row.source_path,{digest:null,folder:row.kind==='move'});
-        if (row.destination_path) expected.set(row.destination_path,{digest:row.kind==='move'?row.old_digest:row.new_digest,folder:row.kind==='move'});
+        if (row.source_path) expected.set(row.source_path,{digest:null,moveDestination:row.kind==='move'?row.destination_path:null});
+        if (row.destination_path) expected.set(row.destination_path,{digest:row.kind==='move'?row.old_digest:row.new_digest,moveDestination:row.kind==='move'?row.destination_path:null});
       }
       for (const [path,state] of expected) {
         try {
-          const actual=state.folder?this.manifest(writer,path):this.digestAt(writer,path);
+          const actual=state.moveDestination?this.manifest(writer,path,state.moveDestination):this.digestAt(writer,path);
           if (actual!==state.digest) add(actual===null?'missing_file':'changed_file',path,actual===null && state.digest!==null);
         } catch { add('unreadable_file',path); }
       }

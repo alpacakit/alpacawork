@@ -277,6 +277,8 @@ function folderTurn(requested: string, expectedModel: string | undefined, maxTur
 
 async function runFolderJudge(executable: string, input: string, signal: AbortSignal, expectedModel: string | undefined,
   options: ClaudeCallOptions, env: NodeJS.ProcessEnv): Promise<JudgeReply> {
+  // A turn emits init only after input. The launch flags pin the configurable capabilities,
+  // and we recheck the managed settings that can change after launch before sending real input.
   if (signal.aborted || !supportsUnmanagedJudge(env)) return { kind: 'failed' };
   const cwd = mkdtempSync(join(tmpdir(), 'automation-judge-'));
   const requested = expectedModel ?? options.model;
@@ -320,6 +322,7 @@ async function runFolderJudge(executable: string, input: string, signal: AbortSi
           if (row.session_id !== sessionId) { grant.revoke(); return false; }
           if (!verification) {
             verification = row;
+            if (!supportsUnmanagedJudge(env)) { grant.revoke(); return false; }
             observe = folderTurn(requested, expectedModel, maxTurns, true);
             return sendLast(streamMessage(input));
           }

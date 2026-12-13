@@ -8,7 +8,7 @@ import {
   automationJudgeAiSchema, automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
-import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
+import { redactSecrets } from '@alpacawork/core';
 import { questionText, type FieldItem } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
@@ -25,7 +25,7 @@ import { withControlWrite, type ControlTx } from '../control/task-transition.js'
 import { restoreId } from '../release/journal.js';
 import { createAutomationTaskAndRequest } from './automation-task.js';
 import { parseAnswerJson } from './answer-json.js';
-import { AlpacaworkError, type BundlePhase } from './bundle-ipc.js';
+import { AlpacaworkError, operationError, type BundlePhase } from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
 import type { FolderMcp } from './folder-mcp.js';
@@ -126,20 +126,6 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
     if (tokens > 0) addAutomationStats(db, { uuid: ctx.automation.uuid }, { tokens });
   }
   operationTouch(db, ctx);
-}
-
-export function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
-  if (error instanceof AlpacaworkError) return error;
-  if (error instanceof Problem) {
-    const folder = automationOperations[name].grant === 'folder';
-    const code = folder && error.code === PROBLEM_CODE.tooLarge ? 'limit'
-      : isFolderWrite(name) && [PROBLEM_CODE.conflict as string, PROBLEM_CODE.idempotencyConflict].includes(error.code) ? 'conflict'
-      : folder && error.code === PROBLEM_CODE.unsafePath ? 'forbidden'
-      : error.code === PROBLEM_CODE.forbidden || error.code === PROBLEM_CODE.notFound ? 'forbidden'
-      : error.code === PROBLEM_CODE.invalidInput ? 'invalid' : 'temporary';
-    return new AlpacaworkError(code, name, redactSecrets(error.message));
-  }
-  return new AlpacaworkError('temporary', name, 'The operation could not finish');
 }
 
 function permit(ctx: BundleOperationContext, db: DatabaseSync, phase: BundlePhase, name: AutomationOperation, signal: AbortSignal): void {
@@ -690,7 +676,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
             finishOperation(db, ctx, record, simulated && { value: simulated }, fault?.recordCode);
             return simulated;
           }
-          const published = settleFolderWrite(db, id, fault?.recordCode);
+          const published = settleFolderWrite(db, id, name, fault?.recordCode);
           operationTouch(db, ctx);
           return published;
         });

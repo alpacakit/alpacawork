@@ -84,9 +84,9 @@ printf '%s' '{"type":"tool_progress","tool_use_id":"synthetic","tool_name":"Bash
 test('the folder judge releases real input after verification in the same process', async t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-folder-judge-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const previous = process.env.XDG_STATE_HOME;
-  process.env.XDG_STATE_HOME = root;
-  t.after(() => { if (previous === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previous; });
+  const previous = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = root;
+  t.after(() => { if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = previous; });
   const executable = join(root, 'judge'), received = join(root, 'received');
   const model = 'claude-haiku-synthetic';
   const tools = ['list', 'get', 'put', 'edit'].map(name => 'mcp__folder__' + name);
@@ -99,9 +99,9 @@ test('the folder judge releases real input after verification in the same proces
   const use = { type: 'tool_use', name: 'mcp__folder__get', id: 'use-1' };
   const response = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'use-1' }] } };
   const output = (rows: unknown[]) => ["/bin/cat <<'END_OUTPUT'", ...rows.map(row => JSON.stringify(row)), 'END_OUTPUT'];
-  const emit = (first: unknown[], second: unknown[]) => writeFileSync(executable, [
+  const emit = (first: unknown[], second: unknown[], beforeResult: string[] = []) => writeFileSync(executable, [
     '#!/bin/sh', 'read -r first || exit 1', `printf '%s\n' "$first" >> '${received}'`,
-    ...output(first), 'read -r second || exit 1', `printf '%s\n' "$second" >> '${received}'`, ...output(second),
+    ...output(first.slice(0, -1)), ...beforeResult, ...output(first.slice(-1)), 'read -r second || exit 1', `printf '%s\n' "$second" >> '${received}'`, ...output(second),
   ].join('\n') + '\n', { mode: 0o700 });
   let opened = 0, verified = 0;
   const options = { model: 'haiku', effort: 'low', systemPrompt: 'Test', folder: { open() {
@@ -121,11 +121,18 @@ test('the folder judge releases real input after verification in the same proces
   emit(first, [{ ...init, tools: [...tools, 'Bash'] }, ...second.slice(1)]);
   assert.equal((await call()).kind, 'failed');
   assert.equal(verified, 0);
+  // Write the managed setting after startup, immediately before emitting the first result.
+  const managed = join(root, 'managed-settings.json');
+  emit(first, second, [`printf '{}' > '${managed}'`]);
+  assert.equal((await call()).kind, 'failed');
+  assert.equal(verified, 0);
+  assert.equal(receivedMessages().at(-1), 'Reply with OK.');
+  rmSync(managed);
   emit(first, second);
   const accepted = await call();
   assert.equal(accepted.kind, 'answer');
-  assert.equal(opened, 4);
+  assert.equal(opened, 5);
   assert.equal(verified, 1);
   assert.deepEqual(receivedMessages(), ['Reply with OK.', 'Reply with OK.', 'Reply with OK.', 'synthetic instruction',
-    'Reply with OK.', 'synthetic instruction']);
+    'Reply with OK.', 'Reply with OK.', 'synthetic instruction']);
 });
