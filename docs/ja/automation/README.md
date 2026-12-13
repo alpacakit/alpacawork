@@ -9,6 +9,7 @@
 - [トリガーと event](triggers.md) — `where` 条件と `event` の仕様
 - [context の操作](context.md) — `context` で利用できる操作、入力・戻り値・エラー仕様
 - [外部からの実行](external-calls.md) — 連携方法の一覧、CLI・MCP からの実行、リモート接続手順、実行履歴の取得
+- [SDK（ベータ）](sdk.md) — Node.js からの呼び出し、自動化・実行履歴の取得、実行の中止、受信 URL への送信
 - [受信 Webhook（HTTP 受信 URL）](incoming-webhook.md) — 受信 URL の作成・送信、受付結果、重複防止と HTTP ステータス
 - [送信 Webhook（外部への送信）](outgoing-webhook.md) — 送信先の条件、署名鍵の登録、送信例と署名検証
 
@@ -22,7 +23,7 @@
 | [状態変更](triggers.md#状態変更taskstate_changed) | タスクの状態が変わったとき | 完了したら Slack に通知する |
 | [指示・質問](triggers.md#指示質問taskmessage) | タスクに指示や質問が届いたとき | 質問が来たら外部へ通知する |
 | [AI の実行](triggers.md#ai-の実行runstate_changed) | AI の実行が開始または終了したとき | 実行が失敗したらコメントを残す |
-| [外部呼び出し](triggers.md#外部呼び出しsignal) | CLI・HTTP（受信 URL）・MCP から呼ばれたとき（[呼び出し方法](external-calls.md)） | CI の失敗から調査タスクを作成する |
+| [外部呼び出し](triggers.md#外部呼び出しsignal) | SDK・CLI・HTTP（受信 URL）・MCP から呼ばれたとき（[呼び出し方法](external-calls.md)） | CI の失敗から調査タスクを作成する |
 
 ## プログラムの構造
 

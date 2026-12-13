@@ -21,7 +21,7 @@ test("directory deltas retain unchanged rows and remove deleted rows without agg
 
 test("a version the coordinator saved says so, with the person's words it was asked in", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false };
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false } as AutomationVersion["facts"];
   const version = (savedBy: unknown) => toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy, files: [],
     facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null });
@@ -51,7 +51,7 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
       { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.create"], costHint: null },
       { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask", "run.ai.ask"], costHint: null },
       { name: "legacy", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
-      { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] };
+      { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] } as AutomationVersion["facts"];
   const shown = toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "main", provider: "claude", conversationId: "c1" },
     files: [], facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], missingDestinations: [],
     outsideEffects: [{ kind: "file", text: "Reads ~/.agents/skills" }], sourceRequest: { id: "m1", text: "only from 3 on" },
@@ -88,7 +88,7 @@ test("the AI daily limit keeps the configured value whether AI runs in condition
   const t = i18n.getFixedT("en", "automations");
   const { limitItems } = await import("../src/features/automations/words");
   const facts = (ai: { name: string; agent: string; model: string; effort: string; use?: "ask" | "task"; stage?: "condition" | "run" | "both"; costHint: null }[]) => ({
-    when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
+    when: { event: "signal" as const, where: {}, textKey: "trigger.signal", filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 12, tasksPerRun: 0, timezone: "UTC" },
     ai, outside: [], directNetwork: false,
   });

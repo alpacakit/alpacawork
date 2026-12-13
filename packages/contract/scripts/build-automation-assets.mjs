@@ -6,6 +6,7 @@ import {
   automationDeclarationTypeName, automationEvents, automationOperationErrorCodes, automationOperations,
   automationRunResultSchema, automationTriggerResultSchema,
 } from '../dist/automation-program.js';
+import { docComment, schemaTypes as renderSchemaTypes, typeName } from '../dist/declaration-types.js';
 
 // Put Zod's public declaration graph in private ambient modules. Type-only imports from the
 // generated SDK then resolve in an empty project without borrowing the author's node_modules.
@@ -30,110 +31,10 @@ function bundledZod() {
   return '/* Bundled Zod declarations\n' + notice.replaceAll('*/', '* /') + '\n*/\n' + [...modules.values()].join('\n\n');
 }
 
-const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const simpleArrayItem = /^(?:[A-Za-z_$][A-Za-z0-9_$]*)$/;
-const docComment = (text, indent = '') => {
-  if (!text) return '';
-  const clean = text.replaceAll('*/', '* /').replace(/\s+/g, ' ').trim();
-  return clean ? indent + '/** ' + clean + ' */\n' : '';
-};
-const formatKey = key => identifier.test(key) ? key : JSON.stringify(key);
 const indentLines = (text, prefix) => text.split('\n').map(line => line ? prefix + line : line).join('\n');
-
-// The contract uses the structural JSON Schema vocabulary below. Constraints such as byte sizes
-// and cross-field refinements are preserved by runtime Zod validation rather than exported as types.
-function schemaTypes(name, contract, io = 'output', exported = true, fieldTypes = {}) {
-  const schema = z.toJSONSchema(contract, {
-    io,
-    unrepresentable: 'any',
-    override: ({ zodSchema, jsonSchema }) => {
-      if (zodSchema instanceof z.ZodUndefined) jsonSchema.not = {};
-      const refName = automationDeclarationTypeName(zodSchema);
-      if (refName && refName !== name) {
-        const description = jsonSchema.description;
-        for (const key of Object.keys(jsonSchema)) delete jsonSchema[key];
-        if (description) jsonSchema.description = description;
-        jsonSchema.$ref = '#named/' + refName;
-      }
-    },
-  });
-  const aliases = new Map([['#', name]]);
-  let root = schema;
-  const rootDescription = schema.description ?? contract.description;
-  if (schema.$ref && schema.$ref.startsWith('#/$defs/')) {
-    const key = schema.$ref.slice('#/$defs/'.length);
-    const target = schema.$defs?.[key];
-    if (!target) throw new Error('Missing root $defs target for ' + name + ': ' + schema.$ref);
-    aliases.set(schema.$ref, name);
-    root = target;
-  }
-
-  function renderField(key, property, required, level) {
-    const pad = '  '.repeat(level);
-    const doc = docComment(property.description, pad);
-    const valueType = level === 1 && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : type(property, level);
-    return doc + pad + formatKey(key) + (required ? ': ' : '?: ') + valueType + ';';
-  }
-
-  function renderObject(properties, requiredList, additionalProperties, level) {
-    const required = new Set(requiredList ?? []);
-    const entries = Object.entries(properties ?? {});
-    const lines = entries.map(([key, property]) => renderField(key, property, required.has(key), level + 1));
-    if (additionalProperties && typeof additionalProperties === 'object') {
-      lines.push('  '.repeat(level + 1) + '[key: string]: ' + type(additionalProperties, level + 1) + ';');
-    }
-    if (!lines.length) return additionalProperties === false ? 'Record<string, never>' : 'Record<string, unknown>';
-    if (lines.length === 1 && !lines[0].includes('\n') && !lines[0].includes('/**')) {
-      return '{ ' + lines[0].trim().slice(0, -1) + ' }';
-    }
-    return '{\n' + lines.join('\n') + '\n' + '  '.repeat(level) + '}';
-  }
-
-  function type(node, level = 0) {
-    if (node === false || (node.not && Object.keys(node.not).length === 0)) return 'never';
-    if (node === true) return 'unknown';
-    if (node.$ref) {
-      if (node.$ref.startsWith('#named/')) return node.$ref.slice('#named/'.length);
-      const alias = aliases.get(node.$ref);
-      if (!alias) throw new Error('Unnamed schema reference in ' + name + ': ' + node.$ref);
-      return alias;
-    }
-    if ('const' in node) return JSON.stringify(node.const);
-    if (node.enum) return node.enum.map(value => JSON.stringify(value)).join(' | ') || 'never';
-    const alternatives = node.oneOf ?? node.anyOf;
-    if (alternatives) {
-      const rendered = alternatives.map(branch => type(branch, 0));
-      if (rendered.some(part => part.includes('\n'))) {
-        const pad = '  '.repeat(level + 1);
-        return '\n' + rendered.map(part => pad + '| ' + part.replace(/\n/g, '\n' + pad + '  ')).join('\n');
-      }
-      return rendered.join(' | ') || 'never';
-    }
-    if (node.allOf) return node.allOf.map(part => '(' + type(part, level) + ')').join(' & ');
-    if (Array.isArray(node.type)) return node.type.map(tag => type({ ...node, type: tag }, level)).join(' | ');
-    switch (node.type) {
-      case 'integer': return 'number';
-      case 'null':
-      case 'number':
-      case 'boolean':
-      case 'string': return node.type;
-      case 'array': {
-        const prefix = io === 'input' ? 'readonly ' : '';
-        if (node.prefixItems) return prefix + '[' + node.prefixItems.map(item => type(item, level)).join(', ') + ']';
-        const item = type(node.items ?? true, level);
-        return prefix + (simpleArrayItem.test(item) ? item : '(' + item + ')') + '[]';
-      }
-      case 'object':
-        return renderObject(node.properties, node.required, node.additionalProperties, level);
-      case undefined: return 'unknown';
-      default: throw new Error('Unsupported schema type for ' + name + ': ' + String(node.type));
-    }
-  }
-
-  return docComment(rootDescription) + (exported ? 'export ' : '') + 'type ' + name + ' = ' + type(root, 0) + ';';
-}
-
-const typeName = name => name.split(/[._-]/).map(word => word[0].toUpperCase() + word.slice(1)).join('');
+// The automation program declaration uses the automation contract's registered type names.
+const schemaTypes = (name, contract, io, exported, fieldTypes) =>
+  renderSchemaTypes(name, contract, automationDeclarationTypeName, io, exported, fieldTypes);
 
 function hasNoInput(contract) {
   const schema = z.toJSONSchema(contract, { io: 'input', unrepresentable: 'any' });

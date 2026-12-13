@@ -42,7 +42,7 @@ const jsonBytes = (max: number) => automationJson.refine(
   value => new TextEncoder().encode(JSON.stringify(value)).length <= max,
   `Use at most ${max} JSON bytes`,
 );
-const state = namedSchema('TaskState', z.enum(TASK_BASE_STATES)
+const state = namedSchema('TaskBaseState', z.enum(TASK_BASE_STATES)
   .describe('Base workflow state of a task (excludes the hold overlay).'), 'output');
 const nonblank = (max: number) => z.string().min(1).max(max).regex(/\S/);
 const origin = namedSchema('AutomationOrigin', z.strictObject({
@@ -118,7 +118,7 @@ const messageWhere = z.discriminatedUnion('by', [
   }),
 ]);
 export const automationRunStates = ['running', 'succeeded', 'failed', 'stopped'] as const;
-const runState = namedSchema('RunState', z.enum(automationRunStates)
+const runState = namedSchema('TaskRunState', z.enum(automationRunStates)
   .describe('Lifecycle state reported by a run.state_changed event.'), 'output');
 const runFailureReason = namedSchema('RunFailureReason', z.enum(RUN_STATE_REASONS.failed)
   .describe('Failure cause recorded when a run fails.'), 'output');
@@ -660,7 +660,7 @@ export const automationProgramLimitsSchema = z.strictObject({
   timeoutMinutes: positive, aiCallsPerDay: positive, tasksPerRun: count, timezone: z.string(),
 });
 export const automationProgramFactsSchema = z.strictObject({
-  when: z.strictObject({ event: z.string(), where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
+  when: z.strictObject({ event: automationEventKindSchema, where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
   limits: automationProgramLimitsSchema,
   ai: z.array(ai.extend({ name, uses: z.array(automationAiUseSchema).min(1).nullable(), costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable() })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),

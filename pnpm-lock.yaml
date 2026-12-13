@@ -320,6 +320,18 @@ importers:
         specifier: 5.0.3
         version: 5.0.3(@types/node@24.10.0)(jsdom@30.1.1)(vite@8.3.3(@types/node@24.10.0)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/alpacawork-sdk:
+    devDependencies:
+      '@alpacawork/contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@alpacawork/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+
   packages/cli-kit:
     dependencies:
       '@alpacakit/channels':

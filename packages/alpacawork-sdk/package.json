@@ -1,0 +1,40 @@
+{
+  "name": "@alpacakit/alpacawork-sdk",
+  "version": "0.1.0-beta.1",
+  "description": "Call alpacawork automations from Node.js: signal them, read their runs and stop them.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alpacakit/alpacawork.git",
+    "directory": "packages/alpacawork-sdk"
+  },
+  "homepage": "https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk.md",
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "generate": "node scripts/generate.ts"
+  },
+  "devDependencies": {
+    "@alpacawork/contract": "workspace:*",
+    "@alpacawork/core": "workspace:*",
+    "zod": "4.6.6"
+  }
+}

@@ -9,26 +9,26 @@ CI やスクリプト、ほかのサービスから自動化を実行し、実�
 | HTTP（受信 Webhook）で自動化を実行する | [受信 Webhook（HTTP 受信 URL）](incoming-webhook.md) |
 | CLI で自動化を実行する | [CLI からの実行](#cli-からの実行)（`automation signal`） |
 | AI ツール（MCP）から呼び出す | [MCP からの実行](#mcp-からの実行) |
-| 外部プロジェクトから SDK を `import` して呼び出す | なし。Node.js からは [CLI からの実行](#cli-からの実行) で起動するか、[受信 URL](incoming-webhook.md) へ送信する |
-| REST API で呼び出す | 外部向けの互換性を約束した公開 API はなし |
+| 外部プロジェクトから SDK を `import` して呼び出す | [SDK（ベータ）](sdk.md)（`@alpacakit/alpacawork-sdk`） |
+| REST API で呼び出す | HTTP API を直接呼ぶ形の互換性は約束しない。Node.js からは [SDK（ベータ）](sdk.md)、HTTP からの呼び出しには [受信 URL](incoming-webhook.md) を使う |
 | 自分のリポジトリで自動化を作成・登録する | [CLI での作成と有効化](README.md#cli-での作成と有効化) |
 | 自動化から外部へ送信する（送信 Webhook） | [送信 Webhook（外部への送信）](outgoing-webhook.md) |
-| 実行履歴を外部から取得する | [実行履歴の取得](#実行履歴の取得) |
+| 実行履歴を外部から取得する | [SDK（ベータ）](sdk.md#実行の履歴と結果を読む) または [実行履歴の取得](#実行履歴の取得)（CLI） |
 
 - 外部からの実行と実行履歴の取得は、alpacawork と同じ PC か、[ネットワーク要件とリモート接続手順](#ネットワーク要件とリモート接続手順) を満たす別の PC から利用できます。
-- 自動化の `main.ts` に書く `import type … from 'alpacawork'` は、`automation types` が書き出す型定義を参照するための書き方であり、外部から呼び出すライブラリではありません。
-- 画面と CLI が使う HTTP API はありますが、外部プログラム向けの公開 API としての互換性は約束していません。外部から HTTP で自動化を呼び出すには [受信 URL](incoming-webhook.md)、タスクの取得・依頼には CLI または [MCP](#mcp-からの実行) を使います。
+- 自動化の `main.ts` に書く `import type … from 'alpacawork'` は、`automation types` が書き出す型定義を参照するための書き方です。外部プログラムから呼び出す [SDK（`@alpacakit/alpacawork-sdk`）](sdk.md) とは別です。
+- タスクの取得・依頼には、CLI または [MCP](#mcp-からの実行) を使います。
 
 ## CI からの実行手順
 
-外部から `signal` を送信して実行できるのは、トリガーが外部呼び出し（`signal`）の自動化です。CLI・HTTP の受信 URL・MCP から送信できます。
+外部から `signal` を送信して実行できるのは、トリガーが外部呼び出し（`signal`）の自動化です。SDK・CLI・HTTP の受信 URL・MCP から送信できます。
 
 CI から自動化を実行するまでの手順です。
 
 1. トリガーが外部呼び出し（`signal`）の自動化を作成し、有効にします（[作成から有効化までの手順](README.md#作成から有効化までの手順)）。
-2. HTTP で呼び出す場合は、[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) の手順で受信 URL を作成して控えます。CLI で呼び出す場合は受信 URL は不要です。
+2. HTTP または SDK の `sendHook` で呼び出す場合は、[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) の手順で受信 URL を作成して控えます。CLI で呼び出す場合は受信 URL は不要です。
 3. alpacawork に接続できるランナーを使います。CLI で呼び出す場合は、そのランナーに CLI をインストールして接続先を指定します（[ネットワーク要件とリモート接続手順](#ネットワーク要件とリモート接続手順)）。
-4. `curl` なら [受信 URL](incoming-webhook.md#受信-url-の作成と送信) へ POST し、CLI なら [CLI からの実行](#cli-からの実行)（`automation signal`）を実行します。
+4. `curl` なら [受信 URL](incoming-webhook.md#受信-url-の作成と送信) へ POST し、Node.js なら [SDK の `sendHook`](sdk.md#受信-url-へ送る)、CLI なら [CLI からの実行](#cli-からの実行)（`automation signal`）を実行します。
    - alpacawork に接続できる環境では、受信 URL を知っていれば呼び出せるため、CI には受信 URL 全体をシークレットとして渡します。
    - `Idempotency-Key` や `--key` には、出来事ごとに異なり、同じ出来事を再送するときは変わらない値を指定します。
    - CI の1実行につき1件送信する場合は、実行 ID を使えます。
@@ -62,7 +62,7 @@ alpacawork automation signal --automation A1 \
 - サーバーと同じ PC では、既定で `http://127.0.0.1:5499` を使えます。別の PC から使う準備と接続先の指定は [ネットワーク要件とリモート接続手順](#ネットワーク要件とリモート接続手順) にあります。
 - 人・コーディネーター・同じプロジェクトのタスクの AI が `signal` を送信できます。ただし、自動化が作成したタスクの AI は送信できません。
 
-外部の Node.js スクリプトから呼び出す場合は、CLI を子プロセスとして起動し、標準出力を JSON として読み取れます。接続先は `ALPACAWORK_SERVER` で渡します。CLI がエラーで終了すると `execFileSync` は例外を投げ、標準エラーの JSON は例外の `stderr` に入ります。
+Node.js からは通常 [SDK（ベータ）](sdk.md) を使います。CLI を子プロセスとして起動する場合は、標準出力を JSON として読み取れます。接続先は `ALPACAWORK_SERVER` で渡します。CLI がエラーで終了すると `execFileSync` は例外を投げ、標準エラーの JSON は例外の `stderr` に入ります。
 
 ```js
 import { execFileSync } from 'node:child_process';
@@ -89,7 +89,7 @@ alpacawork setup --mcp on
 
 ## ネットワーク要件とリモート接続手順
 
-受信 URL・CLI・MCP は、いずれも alpacawork と同じ PC から呼び出せます。別の PC から呼び出すには、Tailscale Serve（Tailscale の VPN 内でサービスを HTTPS で利用できるようにする機能）などで設定した非公開の HTTPS ホストへ接続できる必要があります。サーバー全体のインターネット公開はサポート対象外です。
+受信 URL・SDK・CLI・MCP は、いずれも alpacawork と同じ PC から呼び出せます。別の PC から呼び出すには、Tailscale Serve（Tailscale の VPN 内でサービスを HTTPS で利用できるようにする機能）などで設定した非公開の HTTPS ホストへ接続できる必要があります。サーバー全体のインターネット公開はサポート対象外です。
 
 別の PC や CI から呼び出すまでの手順です（Tailscale を使う例）。
 
@@ -97,7 +97,7 @@ alpacawork setup --mcp on
 2. alpacawork を動かす PC で `alpacawork workspace url` を実行します。`publicUrl` に HTTPS の URL が出ており、呼び出し側からその URL を開ける場合は、手順5へ進みます。[スマートフォンで使う](../remote.md#スマートフォンで使う) の手順を済ませていれば、すでに設定されていることがあります。
 3. `tailscale serve status` で alpacawork 用の HTTPS の入口を確認します。すでにあればその URL を手順4で使います。なければ、`alpacawork workspace url` の `localUrl` に出力されるポートを使い、`tailscale serve --bg --https=443 http://127.0.0.1:<ポート>` で入口を作成します。Linux では `sudo` が必要なことがあります。HTTPS を有効にする案内の URL が出た場合は、開いて設定します。
 4. 出力された HTTPS URL から `https://` と末尾の `/` を除いた小文字の名前（例 `work.example.ts.net`、ポートがあればポートも）を、`alpacawork setup --yes --public-host <名前>`（[コマンド](../reference.md#コマンド)）に渡します。`setup` は設定を書き換え、alpacawork のサーバーを再起動します。
-5. HTTP で呼び出す場合は、alpacawork を動かす PC の、AI の実行や会話に紐づかない端末で `alpacawork automation hook get --automation A1` を実行し、返った受信 URL を呼び出し側に渡します。CLI で呼び出す場合は、呼び出し側で `--server` に手順2で確認した `publicUrl` または手順4で設定した `https://<名前>` を指定します。
+5. HTTP（`curl` や SDK の `sendHook`）で呼び出す場合は、alpacawork を動かす PC の、AI の実行や会話に紐づかない端末で `alpacawork automation hook get --automation A1` を実行し、返った受信 URL を呼び出し側に渡します。CLI または SDK の `AlpacaworkClient` で呼び出す場合は、呼び出し側で手順2で確認した `publicUrl` または手順4で設定した `https://<名前>` を指定します。
 
 別の PC（CI のランナーなど）で CLI を使うには、Node.js 24.16 以降を用意して CLI をインストールします。導入の詳しい手順は [はじめかた](../getting-started.md) にあります。稼働中の alpacawork に接続するだけなら、その PC で `alpacawork setup` は不要です。通常の CLI 接続に alpacawork のログインや API キーはありません。
 
@@ -118,7 +118,7 @@ GitHub のクラウド側 Webhook から非公開 URL へ直接は届きませ�
 
 ## 実行履歴の取得
 
-自動化の実行履歴は、CLI で JSON として取得できます。
+自動化の実行履歴は、CLI で JSON として取得できます。Node.js からは [SDK（ベータ）](sdk.md#実行の履歴と結果を読む) でも取得できます。
 
 ```sh
 alpacawork automation run list --automation A1 --limit 1
@@ -143,15 +143,6 @@ alpacawork automation run list --automation A1 --limit 1
 
 ### 実行状態の確認
 
-`run list` の `runs[]` と `run get` の `run` では、`state` と `finishedAt` で進行状況を確認できます。終了すると `finishedAt` に時刻が入ります。
-
-| `state` | 意味 |
-| --- | --- |
-| `waiting` | 待機中 |
-| `running` | 実行中 |
-| `done` | 完了 |
-| `skipped` | スキップ |
-| `failed` | 失敗 |
-| `stopped` | 中止 |
+`run list` の `runs[]` と `run get` の `run` では、`state` と `finishedAt` で進行状況を確認できます。終了すると `finishedAt` に時刻が入ります。`state` の値と意味は [実行の状態](sdk.md#実行の状態) にあります。
 
 `run` が返した要約は `runs[].summary` または `run.summary` に入ります。保存された詳細な報告は `run get` の `run.report`、失敗の詳細は `error` や `reason` で確認できます。
