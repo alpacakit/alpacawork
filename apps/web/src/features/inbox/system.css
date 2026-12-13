@@ -633,8 +633,9 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
            - on: a quiet button that is switched on carries --inbox-tint (auto swipe, a pin, the open view).
            - cannot act: no fill, --inbox-ink-3 (the send button with nothing to send), so a fill always means "this acts".
    Dark    the same roles; the tokens change, not the rules.
-   The reader fence holds what comes from the reader: History's controls and frame, and the files sheet drawn in its place.
-   The rest of a task's tabs have their own inbox buttons. */
+   The reader fence holds what the reader draws in the column: History's controls and frame, and the files sheet in its
+   place. A file viewer opened over that sheet stands outside it, on its own surface. The rest of a task's tabs have
+   their own inbox buttons. */
 
 /* Icon roles belong to the columns and to shared control regions. The reader and the overlays keep their own controls. */
 :is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]),

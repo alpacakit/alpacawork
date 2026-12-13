@@ -270,12 +270,15 @@ function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
   const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />, []);
-  // This pane is the reader's own files sheet, so it keeps the reader's style scope; the other tabs' bodies are not the reader's.
+  // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
+  // outside that scope, on its own opaque surface.
   return (
-    <div data-inbox-center className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3"
-        onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
-        <FilesTab task={task} path={path} />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div data-inbox-center className="contents">
+        <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3"
+          onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
+          <FilesTab task={task} path={path} />
+        </div>
       </div>
       <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />
     </div>
