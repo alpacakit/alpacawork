@@ -72,7 +72,7 @@
   /* Nothing of the conversation stands over the rail when it comes out. Main raises the row over the input (the way
      into the folded conversation) above everything it floats across; here that row has its own place in the column,
      so it stands on the conversation's layer, under the rail as the conversation, its top edge and the input do. */
-  [data-page][data-inbox][data-inbox-rail-mode="hover"] [data-coordinator-fold-area] {
+  [data-inbox="columns"][data-page][data-inbox-rail-mode="hover"] [data-coordinator-fold-area] {
     z-index: var(--layer-coordinator);
   }
 }
@@ -493,26 +493,26 @@
 }
 
 /* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
-[data-phone] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
   --spacing-list-icon: var(--inbox-list-icon);
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--inbox-list-icon) * 4 / 24);
 }
-[data-phone] :is([data-inbox-left-head], [data-inbox-search]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-ctrl-h: 44px;
   height: calc(var(--inbox-ctrl-h) + 2 * var(--inbox-hair));
   padding-inline: var(--inbox-gutter);
 }
-[data-phone] [data-inbox-search] input {
+[data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
 }
-[data-phone] [data-inbox-left-head] :is([data-bar-menu-trigger], [data-limits-trigger], [data-offline-mark]) {
+[data-inbox="sheet"] [data-inbox-left-head] :is([data-bar-menu-trigger], [data-limits-trigger], [data-offline-mark]) {
   min-width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
 }
-[data-phone] [data-inbox-task-list] {
+[data-inbox="sheet"] [data-inbox-task-list] {
   --inbox-row-h: 44px;
   --inbox-list-row-h: 44px;
   --inbox-chip-h: 44px;
@@ -529,7 +529,7 @@
     height: var(--inbox-ctrl-h);
   }
   /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
-  & [data-coordinator-panel] > div {
+  & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > div, [data-coordinator-phone]) {
     border-radius: var(--inbox-r-md);
     @apply shadow-float;
   }
@@ -551,8 +551,10 @@
     color: var(--inbox-ink-2);
     @apply shadow-none;
   }
-  & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
-    background: var(--inbox-hover);
+  @media (hover: hover) {
+    & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
+      background: var(--inbox-hover);
+    }
   }
   & [data-task-action-slot] {
     gap: var(--inbox-sp-1);
@@ -625,26 +627,32 @@
   & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not([data-ask-send]), [data-coordinator-status]) {
     border-radius: var(--inbox-r-sm);
   }
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send] {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send] {
     border-radius: var(--inbox-r-sm);
     background: var(--inbox-accent);
     border-color: transparent;
     color: var(--inbox-on-accent);
     transition: background-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
   }
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:not(:disabled):hover {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):hover {
     background: var(--inbox-accent-hover);
     color: var(--inbox-on-accent);
   }
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:not(:disabled):active {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):active {
     transform: translateY(var(--inbox-hair));
   }
   /* Nothing to send yet: no fill, so the filled button means "this will be sent". */
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:disabled {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:disabled {
     background: transparent;
     color: var(--inbox-ink-3);
     opacity: 1;
   }
+}
+
+/* The folded controls float over the reading sheet. Give them an opaque face so text stays legible. */
+[data-page][data-inbox="sheet"] [data-coordinator-fold-row] :is([data-coordinator-pill], [data-task-action-slot] button) {
+  border: var(--inbox-hair) solid var(--inbox-line-strong);
+  background: var(--inbox-raised);
 }
 
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */

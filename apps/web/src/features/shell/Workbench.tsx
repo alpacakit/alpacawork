@@ -26,6 +26,10 @@ import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { DialogHost } from "./DialogHost";
 import { useCoordinatorShortcut } from "@/features/coordinator/CoordinatorCard";
 import { GuideBalloon } from "@/features/guide/Guide";
+import "@/features/inbox/left.css";
+import "@/features/inbox/system.css";
+import "@/features/inbox/center.css";
+import "@/features/inbox/right.css";
 
 export type WorkbenchParts = {
   ready: boolean;

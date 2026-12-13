@@ -32,7 +32,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   useBarAutoHide(search || covered);
   useEffect(() => () => useBar.getState().setHidden(false), []);
 
-  return <div data-page data-phone style={barVars(height, hidden)}
+  return <div data-page data-inbox="sheet" style={barVars(height, hidden)}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
     <Bar inert={covered}>
       <PhoneListHeader ready={ready} />

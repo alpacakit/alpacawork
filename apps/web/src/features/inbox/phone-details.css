@@ -386,7 +386,7 @@
 }
 
 /* Stats and context pages inside the phone sheet inherit center.css's shared [data-widget-page] rules. */
-[data-phone] [data-reader-mode="sheet"] [data-widget-page] {
+[data-inbox] [data-reader-mode="sheet"] [data-widget-page] {
   padding-top: var(--inbox-sp-1);
 }
 

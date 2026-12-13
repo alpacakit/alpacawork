@@ -2,7 +2,7 @@
 
 /* Portals share the layout tokens through the document root. */
 
-html:has([data-phone], [data-inbox]) {
+html:has([data-inbox]) {
   /* Type: 8 steps, 3 weights. Letter-spacing is 0 everywhere. */
   --inbox-fs-micro: 0.6875rem;   --inbox-lh-micro: 1rem;       /* 11/16  digits in the count badge only */
   --inbox-fs-meta: 0.75rem;      --inbox-lh-meta: 1.125rem;    /* 12/18  ids, times, counts, captions, tooltips */
@@ -149,7 +149,7 @@ html:has([data-phone], [data-inbox]) {
   /* Layer of the rail while it lies over the list: above the conversation and its input, below dialogs and popovers. */
 }
 
-html[data-theme="dark"]:has([data-phone], [data-inbox]) {
+html[data-theme="dark"]:has([data-inbox]) {
   --inbox-ground: oklch(15% 0.012 262);
   --inbox-sheet: oklch(19.5% 0.012 262);
   --inbox-raised: oklch(23.5% 0.013 262);
@@ -185,7 +185,7 @@ html[data-theme="dark"]:has([data-phone], [data-inbox]) {
 
 /* Reduced motion: every transition in the inbox reads these tokens, so nothing else is needed. */
 @media (prefers-reduced-motion: reduce) {
-  html:has([data-phone], [data-inbox]) {
+  html:has([data-inbox]) {
     --inbox-dur: 1ms;
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
@@ -194,8 +194,8 @@ html[data-theme="dark"]:has([data-phone], [data-inbox]) {
   }
 }
 
-html:has([data-inbox]),
-html:has([data-inbox]) body {
+html:has([data-inbox="columns"]),
+html:has([data-inbox="columns"]) body {
   overflow-x: clip;
 }
 
@@ -205,26 +205,25 @@ html:has([data-inbox]) body {
 
 [data-inbox] {
   --inbox-here: var(--inbox-ground);
+  background: var(--inbox-here);
 }
-[data-phone],
+[data-inbox="sheet"],
 [data-inbox] [data-inbox-left] {
   --inbox-here: var(--inbox-inbox);
 }
-[data-phone] [data-reader-mode],
-[data-inbox] [data-inbox-col] {
+[data-inbox] :is([data-reader-mode="sheet"], [data-inbox-col]) {
   --inbox-here: var(--inbox-sheet);
 }
 /* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface. */
-:is([data-phone], [data-inbox]) :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
-html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
+[data-inbox] :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --inbox-here: var(--inbox-raised);
 }
 /* The ground. Every surface names it, History's ancestors included, so a part that paints the ground behind it (a
    sticky date heading, the ring round a dot on History's line) matches what it stands on. */
-:is([data-phone], [data-inbox]),
-[data-phone] [data-reader-mode],
-:is([data-phone], [data-inbox]) :is([data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
-html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
+[data-inbox],
+[data-inbox] :is([data-reader-mode="sheet"], [data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
   --lit: var(--inbox-here);
   --color-lit: var(--lit);
@@ -239,9 +238,9 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
    does everywhere else, so the look is never declared on one of History's ancestors: it goes on every part beside
    them, on the whole screen while no History is in it, and on what is portaled to <body>. What one of those ancestors
    paints itself (the phone sheet's edge) reads --inbox-* directly. */
-:is([data-phone], [data-inbox]):not(:has([data-report-feed])),
-:is([data-phone], [data-inbox], :is([data-phone], [data-inbox]) *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
-html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
+[data-inbox]:not(:has([data-report-feed])),
+:is([data-inbox], [data-inbox] *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
+html:has([data-inbox]) body > :not(:has([data-inbox])) {
   /* The parts beside History's ancestors name what is set into their surface for themselves (the ground, above). */
   --bg: var(--inbox-here);
   --color-bg: var(--bg);
@@ -284,31 +283,27 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --height-control-md: var(--inbox-ctrl-h);
   color: var(--inbox-ink);
 }
-/* On the phone two of History's ancestors paint with the app's variables, so they read the screen's values themselves:
-   the screen its ground, the sheet its edge (shown whole, the sheet has none: SHEET_SURFACE, TaskSheet.tsx). */
-[data-phone] {
-  background: var(--inbox-here);
-}
-[data-phone] :not([data-whole]:not([data-sheet-held])) > [data-reader-mode="sheet"] {
+/* A partially open sheet paints its edge without passing the inbox palette into History. */
+[data-inbox] :not([data-whole]:not([data-sheet-held])) > [data-reader-mode="sheet"] {
   border-top-color: var(--inbox-line-strong);
 }
 /* The phone shares the type scale, keeping the sheet and the capsule's own geometry. */
-html:has([data-phone]) {
+html:has([data-inbox="sheet"]) {
   --inbox-ctrl-h: 2.25rem;
 }
-[data-phone] [data-coordinator-card] {
+[data-inbox="sheet"] [data-coordinator-card] {
   --foot-ground: var(--inbox-inbox);
 }
-[data-phone]:has([data-reader-mode]) [data-coordinator-card] {
+[data-inbox="sheet"]:has([data-reader-mode]) [data-coordinator-card] {
   --foot-ground: var(--inbox-sheet);
 }
 /* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's
    scale on both, and so does the task's title over it (on a computer the reader's head is not among the parts named),
    so here too nothing is declared on an ancestor of either. */
-[data-phone]:not(:has([data-report-feed], [data-reader-title])),
-:is([data-phone], [data-phone] *):has([data-report-feed], [data-reader-title]) > :not([data-report-feed], [data-reader-title], :has([data-report-feed], [data-reader-title])),
+[data-inbox="sheet"]:not(:has([data-report-feed], [data-reader-title])),
+:is([data-inbox="sheet"], [data-inbox="sheet"] *):has([data-report-feed], [data-reader-title]) > :not([data-report-feed], [data-reader-title], :has([data-report-feed], [data-reader-title])),
 [data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-inbox-check-body], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
-html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
+html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
   --text-xs: var(--inbox-fs-meta);      --text-xs--line-height: var(--inbox-lh-meta);
   --text-sm: var(--inbox-fs-ui);        --text-sm--line-height: var(--inbox-lh-ui);
@@ -319,7 +314,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --text-heading: var(--inbox-fs-title);  --text-heading--line-height: var(--inbox-lh-title);
   --text-display: var(--inbox-fs-display);  --text-display--line-height: var(--inbox-lh-display);  --text-display--letter-spacing: 0em;
 
-  html:has([data-inbox]) & {
+  html:has([data-inbox="columns"]) & {
     --radius-pane: var(--inbox-r-lg);
     --spacing-list-mark: var(--inbox-list-mark);
     --spacing-list-lead: var(--inbox-list-lead);
@@ -333,10 +328,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
    by --inbox-gutter: the list on its own pale pane, the other two white. The list and the side column each keep one
    width; the middle takes the rest. */
 
-[data-inbox] {
-  background: var(--inbox-ground);
-}
-[data-page][data-inbox] main#main {
+[data-page][data-inbox="columns"] main#main {
   /* A compact stage reserves just the strip. Otherwise leave room to pin without moving the list. */
   --inbox-left-max: calc(var(--inbox-room) - var(--inbox-side-min) - var(--inbox-mid-min));
   --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
@@ -350,8 +342,8 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   grid-template-columns: var(--inbox-cols);
 }
 /* The third column names its own kind; no view or state changes a width. */
-[data-page][data-inbox] main#main:has(> [data-inbox-side="pinned"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-right-track); }
-[data-page][data-inbox] main#main:has(> [data-inbox-side="strip"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
+[data-page][data-inbox="columns"] main#main:has(> [data-inbox-side="pinned"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-right-track); }
+[data-page][data-inbox="columns"] main#main:has(> [data-inbox-side="strip"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
 
 /* ════════ 4. Roles ════════ */
 
@@ -489,18 +481,17 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 
 /* Role: row (left list rows, right-column rows, "n more", the links of the left column). */
-[data-inbox-task-list] li[data-row],
 [data-inbox] li[data-row],
-:is([data-inbox], [data-phone]) :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   border-radius: var(--inbox-r-row);
 }
-:is([data-inbox], [data-phone]) :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone]) :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):hover {
+  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):hover {
     background: var(--inbox-hover);
   }
 }
@@ -508,37 +499,37 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
    Press: --inbox-press on a row that is not selected, at once under a finger as under a pointer, leaving over --inbox-dur;
    the row it selects takes its tint from there. The selected row shows no press: it is where you are, and a phone keeps
    the tap that selected it pressed for a moment after, which would flash a second colour. */
-:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
   --soft: var(--inbox-ink-2);
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
-:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-row-title], [data-widget-row-title]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-row-title], [data-widget-row-title]) {
   font-weight: var(--inbox-fw-strong);
 }
-:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
   color: var(--inbox-ink-2);
 }
-:is([data-inbox], [data-phone]) :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
   background: var(--inbox-press);
   transition-duration: 0s;
 }
 /* Task row number and title: shared between the left list and phone details rows. */
-:is([data-inbox], [data-phone-details], [data-inbox-task-list]) [data-inbox-row-id] {
+[data-inbox] [data-inbox-row-id] {
   min-inline-size: var(--inbox-id-min);
   color: var(--inbox-ink-3);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
-:is([data-inbox], [data-phone-details], [data-inbox-task-list]) [data-inbox-row-title] {
+[data-inbox] [data-inbox-row-title] {
   color: var(--inbox-ink);
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
   font-weight: var(--inbox-fw-regular);
 }
 
-/* Role: section (a group of the right column). No card: a hairline starts every section but the first. */
-[data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
+/* Column widgets own their padding. In the sheet, the details layout sets the insets around its touch rows. */
+[data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
   flex: none;
   padding: var(--inbox-pad-section) var(--inbox-pad-side);
   background: transparent;
@@ -546,16 +537,16 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   border-radius: 0;
   @apply shadow-none;
 }
-[data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton]) + :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
+[data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) + :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
   border-top: var(--inbox-hair) solid var(--inbox-line);
 }
 /* A section that is itself a button (stats, context, phone files link) answers like a row: its wash is a row-shaped box inside the section,
    so every hover and selection in the column has one shape. */
-:is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]) {
+[data-inbox] :is(button[data-inbox-widget], [data-phone-link]) {
   position: relative;
   isolation: isolate;
 }
-:is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link])::before {
+[data-inbox] :is(button[data-inbox-widget], [data-phone-link])::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -564,25 +555,25 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):hover::before {
+  [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):hover::before {
     background: var(--inbox-hover);
   }
 }
-:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active] {
+[data-inbox] button[data-inbox-widget][data-active] {
   --soft: var(--inbox-ink-2);
 }
-:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
+[data-inbox] button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
   color: var(--inbox-ink-2);
 }
-:is([data-inbox], [data-phone-details]) button[data-inbox-widget][data-active]::before {
+[data-inbox] button[data-inbox-widget][data-active]::before {
   background: var(--inbox-tint);
 }
-:is([data-inbox], [data-phone-details]) :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
+[data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
   background: var(--inbox-press);
 }
 /* Section heading: left list and right column share it. */
 [data-inbox-task-list] [data-section] h2,
-:is([data-inbox], [data-phone-details]) [data-widget-caption-name] {
+[data-inbox] [data-widget-caption-name] {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   font-weight: var(--inbox-fw-strong);
@@ -595,7 +586,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
    travels between tabs of unlike widths, so a tab has a control's corners, not a row's.
    Press: as a row's, on a tab that is not open; it ends the moment the tab is chosen, where the mark is its ground
    (fading out on top of a mark placed at once, it darkened the tint for a frame). */
-:is([data-inbox], [data-phone]) [data-inbox-tab] {
+[data-inbox] [data-inbox-tab] {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   border: 0;
@@ -607,25 +598,25 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone]) [data-inbox-tab]:not([data-active]):hover {
+  [data-inbox] [data-inbox-tab]:not([data-active]):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-:is([data-inbox], [data-phone]) [data-tab-marker]:has(~ [data-inbox-tab]) {
+[data-inbox] [data-tab-marker]:has(~ [data-inbox-tab]) {
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-tint);
 }
-:is([data-inbox], [data-phone]) [data-inbox-tab][data-active] {
+[data-inbox] [data-inbox-tab][data-active] {
   --soft: var(--inbox-ink-2);
   color: var(--inbox-ink);
   font-weight: var(--inbox-fw-medium);
   transition-property: color;
 }
-:is([data-inbox], [data-phone]) [data-inbox-tab][data-active] [data-inbox-tab-close] {
+[data-inbox] [data-inbox-tab][data-active] [data-inbox-tab-close] {
   color: var(--inbox-ink-2);
 }
-:is([data-inbox], [data-phone]) [data-inbox-tab]:not([data-active]):not(:has([data-inbox-tab-close]:active)):active {
+[data-inbox] [data-inbox-tab]:not([data-active]):not(:has([data-inbox-tab-close]:active)):active {
   background: var(--inbox-press);
   transition-duration: 0s;
 }
@@ -642,11 +633,10 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
            - on: a quiet button that is switched on carries --inbox-tint (auto swipe, a pin, the open view).
            - cannot act: no fill, --inbox-ink-3 (the send button with nothing to send), so a fill always means "this acts".
    Dark    the same roles; the tokens change, not the rules.
-   Left out  the reader (InboxReader: the middle column, the window beside a face). History in it is the app's own part
-           (section 2), and the parts round History keep their button looks with it, joining the screen by the corner. */
+   The reader fence keeps the app's History controls and its frame controls. Task details have their own inbox buttons. */
 
 /* Role: icon button. */
-:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-center] *)),
+:is([data-inbox="columns"], [data-inbox-left-head], [data-inbox-search], [data-coordinator-card], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):where(:not([data-inbox-center] *), [data-phone-details] *),
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]) {
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
@@ -661,28 +651,28 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   border-radius: var(--inbox-r-row);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-center] *)):not(:disabled):hover,
+  :is([data-inbox="columns"], [data-inbox-left-head], [data-inbox-search], [data-coordinator-card], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):where(:not([data-inbox-center] *), [data-phone-details] *):not(:disabled):hover,
   [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-center] *)):not(:disabled):active,
+:is([data-inbox="columns"], [data-inbox-left-head], [data-inbox-search], [data-coordinator-card], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):where(:not([data-inbox-center] *), [data-phone-details] *):not(:disabled):active,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):active {
   background: var(--inbox-press);
 }
-:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-center] *)):disabled,
+:is([data-inbox="columns"], [data-inbox-left-head], [data-inbox-search], [data-coordinator-card], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):where(:not([data-inbox-center] *), [data-phone-details] *):disabled,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):disabled {
   opacity: 0.35;
   cursor: default;
 }
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"] {
+[data-inbox] [data-inbox-icon-button][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
 /* A switch that is on shows its press: turning it off is an act. The open view is a place, and shows none, as a
    selected row. */
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:disabled):active {
+[data-inbox] [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
 [data-inbox] [data-inbox-tabbar] [data-inbox-tab-close] {
@@ -692,57 +682,57 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 
 /* Role: button (the shared Button). */
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *)),
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"] {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *)),
+html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"] {
   border-radius: var(--inbox-r-sm);
   @apply shadow-none;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
 /* One height for every button with a face (an inline reference is words, not a button). */
-[data-inbox] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *)),
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *)),
+html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
 /* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
    screen's. */
-[data-inbox] [data-inbox-center] [data-slot="button"]:not([data-variant="ref"]):not(:where([data-report-feed] *)) {
+[data-inbox] [data-inbox-center] [data-slot="button"]:not([data-variant="ref"]):not(:where(:is([data-report-feed], [data-phone-details]) *)) {
   border-radius: var(--inbox-r-sm);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"],
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"] {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"],
+html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"] {
   background: var(--inbox-here);
   border-color: var(--inbox-line-strong);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):hover,
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):hover,
+html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
   background: var(--inbox-here-hover);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):active {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):active {
   background-image: linear-gradient(var(--inbox-press), var(--inbox-press));
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"],
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)) {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"],
+html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)) {
   background: var(--inbox-accent);
   border-color: var(--inbox-accent);
   color: var(--inbox-on-accent);
   font-weight: var(--inbox-fw-medium);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), border-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):hover,
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):hover {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):hover,
+html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):hover {
   background: var(--inbox-accent-hover);
   border-color: var(--inbox-accent-hover);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):active,
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):active {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):active,
+html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):active {
   transform: translateY(var(--inbox-hair));
 }
 
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
 [data-inbox-search] label,
-html:has([data-inbox]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
+html:has([data-inbox="columns"]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
@@ -754,17 +744,17 @@ html:has([data-inbox]) [data-slot="popover-content"] :is([data-slot="input"], [d
   height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="input"] {
+html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="input"] {
   height: var(--inbox-ctrl-h);
   padding-block: 0;
 }
 [data-inbox-search] label:focus-within,
 [data-inbox] :is([data-composer-frame], [data-coordinator-capsule]):focus-within,
-html:has([data-inbox]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
+html:has([data-inbox="columns"]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--inbox-ink-2);
   outline: none;
 }
-html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
+html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-inline-form] {
   background: transparent;
 }
 
@@ -779,10 +769,10 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
 }
 
 /* Role: chip / pill. */
-:is([data-inbox], [data-phone]) :is([data-inbox-fresh-badge], [data-inbox-check-status]) {
+[data-inbox] :is([data-inbox-fresh-badge], [data-inbox-check-status]) {
   border-radius: var(--inbox-r-full);
 }
-:is([data-inbox], [data-phone]) :is([data-inbox-fresh-badge], [data-inbox-check-status], [data-coordinator-pill]) {
+[data-inbox] :is([data-inbox-fresh-badge], [data-inbox-check-status], [data-coordinator-pill]) {
   white-space: nowrap;
 }
 [data-inbox] [data-inbox-fresh-badge] {
@@ -795,7 +785,7 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-medium);
 }
-:is([data-inbox], [data-phone]) [data-inbox-check-status] {
+[data-inbox] [data-inbox-check-status] {
   height: var(--inbox-chip-h);
   padding-inline: var(--inbox-sp-2);
   background: var(--inbox-fill);
@@ -814,23 +804,24 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
   background: var(--inbox-accent);
 }
 
-/* Role: popover / menu / dialog: one floating surface. Its rows and fields are controls (--inbox-r-sm, --inbox-ctrl-h);
+/* Role: popover / menu / dialog in the column layout. The sheet layout keeps the app's overlay controls.
+   One floating surface. Its rows and fields are controls (--inbox-r-sm, --inbox-ctrl-h);
    the row that is the current choice carries the tint, like the row of the open task. */
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"][data-popup], [data-inbox-popover], body > [role="listbox"]) {
+html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"][data-popup], [data-inbox-popover], body > [role="listbox"]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-lg);
   background: var(--inbox-raised);
   @apply shadow-float;
   color: var(--inbox-ink);
 }
-html:has([data-inbox]) body > [role="listbox"] {
+html:has([data-inbox="columns"]) body > [role="listbox"] {
   padding: var(--inbox-sp-1);
 }
-html:has([data-inbox]) :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"]) {
+html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"]) {
   min-height: var(--inbox-ctrl-h);
   border-radius: var(--inbox-r-sm);
 }
-html:has([data-inbox]) :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], [role="radio"][aria-checked="true"], [aria-current="true"]) {
+html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], [role="radio"][aria-checked="true"], [aria-current="true"]) {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
@@ -862,23 +853,23 @@ html:has([data-page]) [data-inbox-title-tip] {
 }
 
 /* Focus ring: instant, never animated, shown only during keyboard input (fields keep their ring always). */
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
-:root[data-input="keyboard"]:has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
+:root[data-input="keyboard"] :is([data-inbox="columns"], [data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-phone-details], [data-coordinator-card]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
+:root[data-input="keyboard"]:has([data-inbox="columns"]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-task-list]) :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox]):focus-visible {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-task-list]) :is(li[data-row], [data-inbox-scan-row]):has([data-inbox-line-open]:focus-visible) {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]):has([data-inbox-line-open]:focus-visible) {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: calc(-1 * var(--inbox-ring));
 }
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-task-list]) :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
   outline: none;
 }
-html:not([data-input="keyboard"]) :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
-html:not([data-input="keyboard"]):has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
+html:not([data-input="keyboard"]) :is([data-inbox="columns"], [data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-phone-details], [data-coordinator-card]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
+html:not([data-input="keyboard"]):has([data-inbox="columns"]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: none;
 }

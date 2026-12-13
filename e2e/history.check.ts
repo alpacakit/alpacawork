@@ -94,8 +94,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
         // The task's title over it, the same way.
         const title = () => { const style = getComputedStyle(document.querySelector('[data-reader-title]')!); return `${style.fontSize} / ${style.lineHeight}`; };
         const history = read(element), app = read(document.body), beside = read(document.querySelector('[data-reader-header]')!), inScreen = buttons(), titleInScreen = title();
-        const screen = document.querySelector('[data-inbox], [data-phone]')!;
-        for (const mark of ['data-inbox', 'data-phone']) screen.removeAttribute(mark);
+        const screen = document.querySelector('[data-inbox]')!;
+        screen.removeAttribute('data-inbox');
         return { history, app, beside, inScreen, alone: buttons(), titleInScreen, titleAlone: title() };
       });
       expect(look.history).toEqual(look.app);

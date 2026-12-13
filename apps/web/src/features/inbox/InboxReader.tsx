@@ -13,11 +13,7 @@ export function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTa
   const chrome: ReaderChrome = keepTabs ? "full" : showUrlViewer ? "history" : "background";
 
   return (
-    <div data-inbox-center className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <Reader
-        mode="embedded"
-        chrome={chrome}
-      />
+    <Reader mode="embedded" chrome={chrome}>
       {!hasContent && (
         <Column label={t("inbox.history")} className="flex-1 items-center justify-center p-8 text-center">
           <div className="flex max-w-sm flex-col items-center gap-2">
@@ -29,6 +25,6 @@ export function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTa
           </div>
         </Column>
       )}
-    </div>
+    </Reader>
   );
 }

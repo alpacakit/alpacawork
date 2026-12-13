@@ -12,7 +12,6 @@ import { dismissSearch, focusSearchInput } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { IconTip } from "./ui/tooltip";
-import "./left.css";
 
 export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
   ready: boolean;

@@ -84,14 +84,19 @@ export type ReaderInline = {
   render: (task: Task, pane: ReaderPane) => ReactNode;
 };
 
-export function Reader({ mode, chrome = "full", inline }: {
-  mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline;
+export function Reader({ mode, chrome = "full", inline, children }: {
+  mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline; children?: ReactNode;
 }) {
   const automation = useViewStore((state) => state.automation?.id ?? null);
   const whole = useViewStore((state) => state.reader.whole === true);
   // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
-  if (automation) return <ReaderFrame sheet={mode === "sheet"} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>;
-  return <TaskReader mode={mode} chrome={chrome} inline={inline} />;
+  const sheet = mode === "sheet";
+  return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
+    {automation
+      ? <ReaderFrame sheet={sheet} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>
+      : <TaskReader mode={mode} chrome={chrome} inline={inline} />}
+    {children}
+  </div>;
 }
 
 function TaskReader({ mode, chrome, inline }: {
@@ -365,8 +370,8 @@ function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolea
 }
 
 export function readerBox(mode: ReaderMode) {
-  if (mode === "sheet") return `group/reader ${SHEET_SURFACE}`;
-  return "group/reader relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lit";
+  return cn("group/reader", mode === "sheet"
+    ? SHEET_SURFACE : "relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lit");
 }
 
 /**

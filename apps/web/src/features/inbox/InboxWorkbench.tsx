@@ -15,9 +15,6 @@ import { InboxRightPanel } from "./RightPanel";
 import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./column-width";
 import { TenantRail } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
-import "./system.css";
-import "./center.css";
-import "./right.css";
 
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
   const readerOpen = useViewStore((state) => state.reader.open);
@@ -58,7 +55,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <div
       ref={pageRef}
       data-page
-      data-inbox
+      data-inbox="columns"
       data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
       className="flex h-dvh overflow-hidden"
     >
