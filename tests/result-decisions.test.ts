@@ -220,3 +220,17 @@ test('a user can stop and set aside an available result, and a retry keeps the o
   assert.deepEqual(view.reasons?.map(reason => [reason.log, reason.on, reason.taken?.code, reason.taken?.of?.run]),
     [[input.opId, 'stop', 'dropped', owner.runId]]);
 });
+
+test('a parent that adopted its child on completion asks the child again without judging that result twice', async t => {
+  const f = await taskFlow(t), parentTask = await f.task('Parent'), childTask = await f.task('Child', { parentId: parentTask.id });
+  const parent = await f.work(parentTask), child = await f.work(childTask, parent);
+  await f.report(child, 'done');
+  f.end(child);
+  const carrier = await f.receive(parent);
+  await f.report(carrier, 'done');
+  f.end(carrier);
+  const resumed = await f.work(parentTask);
+  await assert.rejects(decideTask(f.root, { task: childTask.id, result: child.runId, decision: 'dropped', cause: 'shortfall' },
+    randomUUID(), ...asRun(resumed)), { code: 'conflict' });
+  assert.ok((await f.request(childTask, resumed)).runId);
+});
