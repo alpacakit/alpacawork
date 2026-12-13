@@ -44,11 +44,11 @@ function linkedPane(value: string | null): ReaderPane | undefined {
   return value === "files" || value === "about" || value === "stats" ? value : "task";
 }
 
-function validPath(value: string | null, task: string | null, pane: ReaderPane, detail: TaskDetail | undefined, root: string): string | null {
+function validPath(value: string | null, task: string | null, pane: ReaderPane, detail: TaskDetail | undefined): string | null {
   if (value === null || !task || pane !== "files") return null;
   // A folder is also there when its sheet lists files: work/ lists the work files outside it too.
   return !detail || pathExists(value, detail.files.map(file => file.name))
-    || isFolderPath(value) && folderSheet(fileShelves(detail, root, location.origin), value).files.length > 0 ? value : null;
+    || isFolderPath(value) && folderSheet(fileShelves(detail), value).files.length > 0 ? value : null;
 }
 
 /**
@@ -57,9 +57,9 @@ function validPath(value: string | null, task: string | null, pane: ReaderPane, 
  * an old URL) shows it over the list holding it. Only an opening moves the folder: a folder chosen while a file stays
  * open in the viewer beside it is kept (a picture's slider covers the sheet, so its folder is always the one holding it).
  */
-function filesPlace(path: string | null, file: string | null, detail: TaskDetail | undefined, root: string): string | null {
+function filesPlace(path: string | null, file: string | null, detail: TaskDetail | undefined): string | null {
   if (!detail || !file || !detail.files.some(each => each.name === file)) return path;
-  const shelves = fileShelves(detail, root, location.origin);
+  const shelves = fileShelves(detail);
   if (folderSheet(shelves, path ?? "").files.some(each => each.name === file)) return path;
   return sheetOfFile(shelves, file) || null;
 }
@@ -70,12 +70,12 @@ function openFile(task: string | null, image: string | null, view: string | null
   return target?.kind === "file" && target.where === "task" && target.owner === task ? target.path : null;
 }
 
-function validImage(value: string | null, pane: ReaderPane, path: string | null, detail: TaskDetail | undefined, root: string): string | null {
+function validImage(value: string | null, pane: ReaderPane, path: string | null, detail: TaskDetail | undefined): string | null {
   if (!value || value.length > 512) return null;
   if (pane === "files") {
     if (!isMedia(value) || path && !isFolderPath(path)) return null;
     // A picture the sheet of the path shows: its slide is there.
-    if (detail && !folderSheet(fileShelves(detail, root, location.origin), path ?? "").files.some(file => file.name === value)) return null;
+    if (detail && !folderSheet(fileShelves(detail), path ?? "").files.some(file => file.name === value)) return null;
     return value;
   }
   if (pane !== "task") return null;
@@ -83,11 +83,14 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 }
 
 /**
- * A file can be read over any tab. A checklist belongs to the current Task's History.
+ * A file or deliverable can be read over the task's center workspace. A checklist belongs to the current Task's History.
  */
 function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
   const target = value && value.length <= 4096 ? viewerTarget(value) : null;
-  return target && (target.kind === "file" || target.task === task && pane === "task") ? value : null;
+  if (!target) return null;
+  if (target.kind === "file") return value;
+  if (target.kind === "deliverable") return task && pane === "task" ? value : null;
+  return target.task === task && pane === "task" ? value : null;
 }
 
 /** A report row's key (`log:T1:L2`, `request:Q1`, …) as the column draws it; one it does not have opens nothing. */
@@ -174,7 +177,7 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
   const pane = shown ? openingPane({ task: shown, ...target,
-    pane: target.pane ?? (addressedView?.kind === "checklist" && addressedView.task === shown ? "task" : undefined),
+    pane: target.pane ?? (addressedView?.kind === "deliverable" || (addressedView?.kind === "checklist" && addressedView.task === shown) ? "task" : undefined),
   }, from && { task: readerOn(from), pane: from.pane }) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
@@ -184,9 +187,9 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const folder = opening ? opening.path : named;
   // A URL opens the file its path names (fileOpening), and a picture; a file read beside a folder the URL names stays so.
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
-  const path = validPath(pane === "files" ? filesPlace(folder, opened, detail, root) : folder, shown, pane, detail, root);
+  const path = validPath(pane === "files" ? filesPlace(folder, opened, detail) : folder, shown, pane, detail);
   return { project, task, taskAddress, pane, path,
-    image: shown ? validImage(image, pane, path, detail, root) : null,
+    image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
     query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis };
@@ -202,7 +205,7 @@ function settleFilesPlace(was: Navigation, index: TaskIndex, root: string) {
   const opened = openFile(shown.task, shown.image, shown.view);
   if (!opened || was.task === shown.task && openFile(was.task, was.image, was.view) === opened) return;
   const detail = detailOf(shown.task, taskAtAddress(shown.task, index) ?? readerTask(queryClient, root, shown.task), root);
-  const place = filesPlace(shown.path, opened, detail, root);
+  const place = filesPlace(shown.path, opened, detail);
   if ((place ?? "") !== (shown.path ?? "")) useViewStore.setState({ filePath: { taskId: shown.task, path: place ?? "" } });
 }
 

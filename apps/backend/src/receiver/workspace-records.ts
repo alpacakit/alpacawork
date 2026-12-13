@@ -1,3 +1,4 @@
+import { visibleTaskDeliverable } from '../control/deliverable-summaries.js';
 /**
  * Immutable control facts and their reverse relations, advanced from the records a committed write named.
  *
@@ -25,6 +26,7 @@ import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest } from
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
+import { taskChecklistVerdictVersions } from '../control/deliverable-checks-read.js';
 import { readProjectionTask } from '../control/task-store.js';
 import { readRunActivityView } from '../agents/context-limits.js';
 import { failureAvailability, readRunFailure } from '../runs/error-cause.js';
@@ -143,8 +145,8 @@ function taskRun(fact: RunFact): WorkspaceRunRecord | undefined {
 }
 const freshBundle = (task: TaskBundle['task']): TaskBundle => ({ task, placements: [], runs: [], resultStates: new Map(),
   headRunIds: new Map(), requests: [], unclosedSent: [], returns: [], returnCauseTasks: new Map(), runFiles: new Map(), waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [],
-  dialogues: [], answerTexts: {}, requestedByUser: null, files: [], checklist: [] });
-const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files', 'checklist'];
+  dialogues: [], answerTexts: {}, requestedByUser: null, deliverableCount: 0, files: [], checklist: [] });
+const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files', 'checklist', 'deliverableCount'];
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
@@ -364,7 +366,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     yield;
     if (read.has('dialogues')) put('dialogues', dialoguesOf(db, [value.task]));
-    if (read.has('checklist')) put('checklist', deepFreeze(taskChecklistEvents(db, id)));
+    if (read.has('checklist')) {
+      put('checklist', deepFreeze(taskChecklistEvents(db, id)));
+      put('checklistVerdictVersions', deepFreeze(taskChecklistVerdictVersions(db, id)));
+    }
     if (read.has('answerTexts')) put('answerTexts', Object.fromEntries(db.prepare('SELECT log_id,text FROM log_texts WHERE log_id IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(value.task.meta.log.filter(entry => entry.kind === 'answered').map(entry => entry.id))).map(row => [String(row.log_id), String(row.text)])));
     if (read.has('requestedByUser')) {
@@ -372,6 +377,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       put('requestedByUser', requestedByUser(value.task.meta.log, message => at.get(message)));
     }
     yield;
+    if (read.has('deliverableCount')) {
+      const row = db.prepare(`SELECT count(*) AS count FROM deliverables d JOIN tasks t ON t.id=d.task_id
+        WHERE t.external_id=? AND ${visibleTaskDeliverable}`).get(id)!;
+      put('deliverableCount', Number(row.count));
+    }
     if (read.has('files')) put('files', structuredClone(this.observations.files?.(id) ?? []));
     return value;
   }
@@ -490,7 +500,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   *advanceSteps(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
     if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
     const keys = recordKeys(db, written);
-    const next = this.fork(pv), owners = new Set<TaskId>();
+    const next = this.fork(pv), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
     const changedRuns = new Set<RunId>(), messages = new Set<string>(), inputIds = new Set<string>();
     let projectFacts = false;
@@ -546,6 +556,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (row?.task_id != null) need(String(row.task_id), 'unclosedSent');
       }
       for (const id of ids) {
+        if (key.kind === 'deliverable') {
+          need(id, 'deliverableCount');
+          deliverableOwners.add(id);
+          continue;
+        }
         need(id);
         switch (key.kind) {
           case 'task': need(id, 'task'); break;
@@ -623,7 +638,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         yield;
         for (const key of keys) if (key.kind === 'field_def') for (const id of next.fieldUsers(key.id)) owners.add(id);
       }
-      return { keys, before: this, after: next, next, owners };
+      return { keys, before: this, after: next, next, owners, deliverableOwners };
     } finally { store.close(); }
   }
 

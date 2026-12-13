@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ControlStore, keepControlTables } from '@alpacawork/db';
@@ -43,7 +44,7 @@ test('sent candidates follow permanent closes without leaking rolled-back closes
     h.end(work.runId);
     assert.throws(() => writer.write(db => {
       db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
-        VALUES ('rolled-back-close',?,?,'succeeded',?,?)`).run(work.requestId, h.task.id, work.runId, new Date().toISOString());
+        VALUES ('rolled-back-close',?,?,'succeeded',?,?)`).run(work.requestId, h.task.id, runNumber(work.runId), new Date().toISOString());
       assert(!candidates(db).includes(work.requestId));
       throw new Error('rollback close');
     }), /rollback close/);

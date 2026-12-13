@@ -16,7 +16,9 @@ import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
 import { scrollReport } from "../scroll-report";
-import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
+import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline } from "./ChecklistTimeline";
+import { VerdictSquare } from "../VerdictSquare";
+import { ChecklistEventDeliverables, ChecklistVerdictVersions } from "./ChecklistDeliverableRefs";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
@@ -164,7 +166,9 @@ export function Folders({ list, shown, counts = false, inWell = false, headingAc
 }) {
   const tagged = madeMarked(list);
   const folders = checkFolders(list, shown);
-  return folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading} />);
+  return <ChecklistVerdictVersions.Provider value={list.verdictVersions}>
+    {folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading} />)}
+  </ChecklistVerdictVersions.Provider>;
 }
 
 /** Keep results and outstanding states together when the tally takes two lines. */
@@ -269,6 +273,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
         {current && <ResultTrail results={all} status={status} />}
       </span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
+    {state.standing && (state.standing.kind === "ok" || state.standing.kind === "ng") && <ChecklistEventDeliverables seq={state.standing.seq} compact />}
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. A record first says the result that set its mark, whole; the current
         list says it in its timeline row. Then every result as a row to read any of them in its place, then what it asks
@@ -353,7 +358,7 @@ function Said({ event, n, after, senders, saidRef, variant = "well" }: {
     <p ref={saidRef} tabIndex={-1}
       data-check-said-head
       className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
-      {variant === "page" && sent && <Icon data-check-said-icon name={CHECK_MARK[sent.kind]} className={CHECK_TONE[sent.kind]} />}
+      {variant === "page" && sent && <span data-check-said-icon className="inline-flex self-center"><VerdictSquare kind={sent.kind} /></span>}
       <span className={sent ? `font-semibold ${CHECK_TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}
@@ -379,6 +384,7 @@ export function ResultBody({ event, via = true }: { event: Sent; via?: boolean }
       <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
     {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
     {detail.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{detail.note}</p>}
+    <ChecklistEventDeliverables seq={event.seq} />
   </>;
 }
 
@@ -417,14 +423,14 @@ export function ResultTrail({ results, status }: { results: Try[]; status: Check
   return <span data-check-trail className="flex min-h-lh min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs whitespace-nowrap tabular-nums">
     {cut > 0 && <span aria-hidden className="text-muted">…</span>}
     {earlier.slice(cut).map(({ event, n }) => <span key={event.seq} className="flex flex-none items-center gap-1">
-      <VerdictDisc kind={event.kind} ground="ring-lit text-lit" />
+      <VerdictSquare kind={event.kind} size="sm" />
       <span className="sr-only">{t("turns.checklist.timeline.nthResult", { n, what: t(`turns.checklist.status.${event.kind}`) })}</span>
       {n !== latest.n - 1 && <span aria-hidden className="w-1 border-t border-line" />}
     </span>)}
     <span className="inline-flex flex-none items-center gap-1">
       <span aria-hidden className="text-muted">→</span>
       <span data-check-latest className={`inline-flex items-center gap-1 rounded-full border border-lit-line bg-well py-0.5 ps-1 pe-2 font-semibold ${CHECK_TONE[latest.event.kind]}`}>
-        <VerdictDisc kind={latest.event.kind} ground="ring-well text-well" />
+        <VerdictSquare kind={latest.event.kind} size="sm" />
         {t("turns.checklist.timeline.nthResult", { n: latest.n, what: t(`turns.checklist.status.${latest.event.kind}`) })}
       </span>
     </span>
@@ -434,7 +440,9 @@ export function ResultTrail({ results, status }: { results: Try[]; status: Check
 /** A check's state as every list of checks draws it: its mark on the first line of the words, and its state in words for a reader. */
 function CheckMark({ status }: { status: CheckStatus }) {
   const { t } = useTurnWords();
-  return <><span className={`flex h-lh flex-none items-center ${CHECK_TONE[status]}`}><Icon name={CHECK_MARK[status]} className="size-4" /></span>
+  return <><span className={`flex h-lh flex-none items-center ${CHECK_TONE[status]}`}>
+    {status === "ok" || status === "ng" ? <VerdictSquare kind={status} /> : <Icon name={CHECK_MARK[status]} className="size-4" />}
+  </span>
     <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span></>;
 }
 

@@ -162,7 +162,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
     <TabMarker current='[aria-current="true"]' />
-    {items.map(([key, name]) => <button key={key} type="button" aria-current={key === value ? "true" : undefined}
+    {items.map(([key, name]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
       className={cn(TAB, "text-base aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}

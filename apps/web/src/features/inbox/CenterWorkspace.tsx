@@ -29,7 +29,7 @@ export function InboxCenterWorkspace() {
   const readerOpen = useViewStore((state) => state.reader.open);
   const pane = useViewStore((state) => state.reader.pane);
   const view = useViewStore((state) => state.view);
-  const { task, detail, deliverables } = useSideTaskData();
+  const { task, detail, deliverables, deliverableEntities } = useSideTaskData();
   const openTask = readerOpen && task ? task : null;
   const tabs = useTaskTabs(openTask?.id);
   const catalogOpen = useCheckCatalog(state => !!openTask && state.place?.task === openTask.id);
@@ -51,6 +51,7 @@ export function InboxCenterWorkspace() {
             task={openTask}
             detail={detail}
             deliverables={deliverables}
+            deliverableEntities={deliverableEntities}
             tabs={tabs}
             activeTab={activeTab}
           />
@@ -84,9 +85,10 @@ function OpenTaskChrome({
   task,
   detail,
   deliverables,
+  deliverableEntities,
   tabs,
   activeTab,
-}: Pick<OpenTaskData, "detail" | "deliverables"> & {
+}: Pick<OpenTaskData, "detail" | "deliverables" | "deliverableEntities"> & {
   task: OpenTask;
   tabs: InboxTab[];
   activeTab: InboxTab | null;
@@ -170,8 +172,8 @@ function OpenTaskChrome({
           )}
         </button>
 
-        {/* Item tabs (Files & shared Checklist Detail / Page slots) */}
-        <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={deliverables} activeTab={activeTab} />
+        {/* Item tabs (Files, Deliverables & shared Checklist Detail / Page slots) */}
+        <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities} activeTab={activeTab} />
       </div>
 
       {/* The context strip keeps the task and its waiting question in sight. */}

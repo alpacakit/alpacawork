@@ -23,7 +23,7 @@ import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
-export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors'] };
+export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
 export interface ProjectionOptions {
   root: string; generation: string; log: ChangeLog; observations?: WorkspaceObservations;
   personal(): Promise<PersonalProjection>;
@@ -347,7 +347,9 @@ export class ProjectionOwner {
       ? pv : before!.meta.finishedMarksPv;
     // The automations are not Tasks: any write of one, or of a run, moves their one version.
     const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
-    const meta: ProjectionMeta = { ...environment, finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
+    const migrationVerify = personal.migrationVerify === true;
+    const meta: ProjectionMeta = { ...environment, writable: environment.writable && !migrationVerify, migrationVerify,
+      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,

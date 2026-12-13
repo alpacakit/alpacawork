@@ -50,3 +50,4 @@ export * from './first-run.js';
 export * from './skill-offers.js';
 export * from './documents.js';
 export * from './checklists.js';
+export * from './deliverables.js';

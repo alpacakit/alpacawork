@@ -1269,7 +1269,7 @@ test("an unavailable responsible seat asks to check both placement and launch se
 test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked; each opens as a step Back comes back from", async () => {
   await inEnglish();
   const title = "The task's own title";
-  const data = screenData(tree({ tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "b.md", size: 8, revision: "rev2", at }] })] }));
+  const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "work/b.md", size: 8, revision: "rev2", at }] })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
@@ -1280,7 +1280,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
   const entries = await waitFor(() => {
     const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 2", "Figures"]);
+    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 3", "Figures"]);
     return found;
   });
   expect(entries[0]!.getAttribute("aria-current")).toBe("page");
@@ -1293,6 +1293,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(useViewStore.getState().reader.pane).toBe("task");
   fireEvent.click(await waitFor(() => content.querySelector<HTMLElement>('[data-reader-entry="files"]')!));
   expect(useViewStore.getState().reader.pane).toBe("files");
+  await waitFor(() => expect(content.querySelector("[data-files-disclosure]")?.textContent).toMatch(/2$/));
   // The title and the tabs stay, the files marked; History goes back to the reports.
   expect(content.querySelector("[data-head-title] h2")!.textContent).toBe(title);
   expect(content.querySelector('[data-reader-entry="files"]')!.getAttribute("aria-current")).toBe("page");
@@ -1610,13 +1611,18 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(list.querySelector("[data-conversation-more]")!.textContent).toBe("21 more in History");
   const rows = [...list.querySelectorAll<HTMLElement>("[data-conversation-change]")];
   expect(rows.map(row => row.dataset.conversationChange)).toEqual(["compacted", "compacted", "new"]);
+  expect(rows.map(row => row.querySelector("[data-conversation-mark]")?.getAttribute("data-conversation-mark"))).toEqual(["compacted", "compacted", "new"]);
+  expect(list.querySelector(".text-conversation")).toBeNull();
   expect(rows[0]!.textContent).toContain("50%");
   expect(rows[0]!.textContent).toContain("10%");
   expect(rows[0]!.textContent).toContain("−400k");
   expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
   fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
-  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)"));
+  const help = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-help]")!);
+  expect(help.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)");
+  expect([...help.querySelectorAll("[data-conversation-mark]")].map(el => el.getAttribute("data-conversation-mark"))).toEqual(["compacted", "new"]);
+  expect(help.querySelector(".text-conversation")).toBeNull();
 });
 
 test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {

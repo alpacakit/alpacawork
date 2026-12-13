@@ -40,6 +40,7 @@ const buttonVariants = cva(
       size: {
         default: "",
         icon: "w-8 p-0 narrow:min-h-8 narrow:w-8",
+        touch: "min-h-11 min-w-11 narrow:min-h-11",
         bar: "w-8 p-0 narrow:size-11 narrow:min-h-11",
       },
     },

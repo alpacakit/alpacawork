@@ -47,6 +47,10 @@ function prepare(root: string) {
       db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run(answer, question);
       db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run(answer, 'A fixture answer');
     }
+    const deliverableId = Number(db.prepare(`INSERT INTO deliverables(task_id,name,note,created_at,created_run)
+      SELECT id,'Fixture deliverable','',?,? FROM tasks WHERE external_id=?`).run(instant(25), row.id, task).lastInsertRowid);
+    db.prepare(`INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id,change)
+      VALUES(?,1,NULL,?,'run',?,'Initial snapshot')`).run(deliverableId, instant(30), row.id);
   } finally { db.close(); }
   const folder = runFolder(root, run);
   mkdirSync(folder, { recursive: true });
@@ -111,6 +115,13 @@ test('analysis trace, findings and at answer one task\'s timeline over HTTP in t
       assert.ok(trace.coverage.summaries.known.includes(run));
       assert.deepEqual(trace.marks.filter(mark => mark.kind === 'test').map(mark => [mark.run, mark.step, mark.atSource]),
         [[run, 0, 'step']]);
+      assert.deepEqual(trace.deliverables, [{
+        id: 'D1', task, name: 'Fixture deliverable', dropped: false,
+        versions: [{ version: 'D1@1', number: 1, at: instant(30), source: 'run', run }],
+      }]);
+      assert.deepEqual(trace.marks.filter(mark => mark.kind === 'produced').filter(mark => mark.what === 'deliverable')
+        .map(mark => [mark.run, mark.ref, mark.step, mark.at, mark.atSource]),
+        [[run, 'D1@1', null, instant(30), 'recorded']]);
       const step = trace.spans.find(span => span.kind === 'step');
       assert.deepEqual(step && [step.run, step.step, step.from, step.to], [run, 0, instant(10), instant(40)]);
       assert.equal(trace.breakdown.categories.reduce((sum, part) => sum + part.ms, 0), trace.breakdown.wall);

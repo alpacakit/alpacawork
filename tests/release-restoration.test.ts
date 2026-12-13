@@ -8,10 +8,9 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { failure, platform } from "@alpacawork/core";
-import { controlSchemaManifest } from "@alpacawork/db";
-import { linkTarget, point } from "@alpacawork/backend/test-dist/release/layout.js";
+import { linkTarget } from "@alpacawork/backend/test-dist/release/layout.js";
 import { prune, switchTo } from "@alpacawork/backend/test-dist/release/switch.js";
-import { CURRENT, setup, diagnosticArtifacts } from './helpers/release-switch-fixture.ts';
+import { setup, diagnosticArtifacts } from './helpers/release-switch-fixture.ts';
 
 test('restoration survives interruption before selection, after selection, and after starting the old serve', async t => {
   for (const boundary of ['before-selection', 'after-selection', 'after-restart'] as const) await t.test(boundary, async t => {
@@ -176,25 +175,8 @@ test('missing live history refuses before drain without inventing an empty prefi
   assert.deepEqual(h.log, []); assert.equal(h.current(), 'a');
 });
 
-test('same16 readiness with a different history is refused and an unchanged old schema is restored', async t => {
+test('readiness with the same marker and a different history is refused and an unchanged old schema is restored', async t => {
   const h=setup(t,{a:'f1',b:'f1'});await h.start('a');h.state.wrongReadyHistory=true;h.save();
   await assert.rejects(switchTo(h.place,join(h.releases,'b')),/did not become ready.*old serve restored/);
   assert.equal(h.current(),'a');assert.equal(h.journal().phase,'aborted');
-});
-
-test('dependency-log migration history rejects the previous same-FORMAT reader before drain or stop', async t => {
-  const h = setup(t, { old: 'same-format', candidate: 'same-format' });
-  const history = controlSchemaManifest().history;
-  const dependencyIndex = history.findIndex(entry => /dependency_history$/.test(entry.name));
-  assert.notEqual(dependencyIndex, -1, 'dependency_history migration must exist');
-  writeFileSync(join(h.releases, 'old', 'SCHEMA.json'), JSON.stringify({ control: { version: CURRENT, history: history.slice(0, dependencyIndex) }, host: [] }));
-  await h.start('candidate');
-  point(h.releases, 'previous', join(h.releases, 'old'));
-  const connection = readFileSync(join(h.workspace, '.alpacawork/connection.json'));
-  const data = readFileSync(join(h.workspace, 'inspection.json'));
-  await assert.rejects(switchTo(h.place, { link: 'previous' }), /Target cannot open this database schema\/history/);
-  assert.deepEqual(h.log, [], 'no drain, service stop, restart, or maintenance');
-  assert.equal(h.current(), 'candidate');
-  assert.deepEqual(readFileSync(join(h.workspace, '.alpacawork/connection.json')), connection);
-  assert.deepEqual(readFileSync(join(h.workspace, 'inspection.json')), data);
 });

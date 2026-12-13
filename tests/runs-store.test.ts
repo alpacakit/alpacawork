@@ -281,8 +281,9 @@ test('filtered decision reads preserve full-snapshot decisions and required rela
     const fixture = store.write(tx => {
       const put = (extra: Partial<CreateRunFields> = {}, state = 'succeeded', reason: string | null = null) => {
         const run = createFixtureRun(store, tx, fields(extra), 'decision fixture');
-        tx.update({ ...run, state: 'running' });
-        const result = { ...run, state, reason, ended_at: ['succeeded', 'failed', 'cancelled'].includes(state) ? time : null } as typeof run;
+        const started = { ...run, state: 'running' as const, started_at: time };
+        tx.update(started);
+        const result = { ...started, state, reason, ended_at: ['succeeded', 'failed', 'cancelled'].includes(state) ? time : null } as typeof run;
         if (state === 'succeeded') tx.finish(result, { state: 'present', text: 'fixture reply' });
         else tx.update(result); return result;
       };

@@ -124,7 +124,6 @@ export function createSampleTasks(): SampleTask[] {
     goal: "Confirm invoice amounts for 12 synthetic vendors",
     conclusion: "10 synthetic vendors matched. Two need review.",
     remaining: ["Review duplicates for Sample Cedar Supplies and Sample Maple Delivery"],
-    artifact: ["Reconciliation sheet — September/invoices.xlsx"],
     notes: "Reconciled invoices from 12 synthetic vendors. Please review the two possible duplicates.\n\n## Reconciliation results\n| Scope | Result | Next step |\n| --- | --- | --- |\n| Sample Cedar Supplies | Two invoices for the same amount | Check the original |\n| Sample Maple Delivery | Duplicate invoice number | Check the reissued invoice |\n\n関連タスク: T114\n\n> Update the monthly report after deciding whether they are duplicates.\n\n```text\nItems reviewed: 12\nMatched: 10\nNeeds review: 2\n```",
   };
   const unassigned = get("T1/T1/T7");

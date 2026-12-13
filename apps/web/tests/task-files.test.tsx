@@ -4,52 +4,41 @@ import { taskFileLink } from "../src/data/task-file-url";
 
 const file = (name: string) => ({ name, size: 8, revision: "r", at: "2026-10-03T00:00:00.000Z" });
 
-const shelve = (names: string[], artifact?: string[]) => fileShelves(
-  { id: "T1", files: names.map(file), values: { values: artifact === undefined ? {} : { artifact }, fields: [], from: null, context: "" } },
-  "/ws", "http://screen.test");
+const shelve = (names: string[]) => fileShelves({ files: names.map(file) });
 const names = (files: readonly { name: string }[]) => files.map(f => f.name);
 
-test("the deliverables are the files the Deliverables field links, wherever they are, and the documents and media outside work/", () => {
+test("the folder shelf holds every file outside work/; only files under work/ go to work", () => {
   const shelves = shelve([
     "work/demo/phone.mp4", "work/demo/compare.png", "work/demo/README.md", "work/demo/log.txt", "work/notes.md",
-    "report.md", "result.json", "run.log", "shots/a.png", "homework/a.md", "notes/work/b.md",
-  ], [
-    "[Moving sample](work/demo/phone.mp4) — the fix",
-    "**[Before and after](work/demo/compare.png)**",
-    "[Check](/ws/tasks/T1/work/demo/README.md) and again [Same check](work/demo/README.md)",
-    "[Result](result.json)",
-    "[PR](https://example.com/pr/1), [code](/home/me/repo/src/a.ts), [folder](work/demo/), [gone](work/missing.md), [other task](/ws/tasks/T2/x.md)",
+    "report.md", "memo.txt", "result.json", "run.log", "shots/a.png", "homework/a.md", "notes/work/b.md",
   ]);
-  expect(shelves.listed.map(item => [item.label, item.file.name])).toEqual([
-    ["Moving sample", "work/demo/phone.mp4"], ["Before and after", "work/demo/compare.png"],
-    ["Check", "work/demo/README.md"], ["Result", "result.json"],
+  expect(names(shelves.folder)).toEqual([
+    "report.md", "memo.txt", "result.json", "run.log", "shots/a.png", "homework/a.md", "notes/work/b.md",
   ]);
-  expect(names(shelves.deliverables)).toEqual([
-    "work/demo/phone.mp4", "work/demo/compare.png", "work/demo/README.md", "report.md", "result.json", "shots/a.png", "homework/a.md", "notes/work/b.md",
+  // Every file is on exactly one shelf: only paths starting with work/ belong to work.
+  expect(names(shelves.work)).toEqual([
+    "work/demo/phone.mp4", "work/demo/compare.png", "work/demo/README.md", "work/demo/log.txt", "work/notes.md",
   ]);
-  // The rest are the work files: work/ unlisted, and data and logs anywhere. Every file is on exactly one shelf.
-  expect(names(shelves.work)).toEqual(["work/demo/log.txt", "work/notes.md", "run.log"]);
 });
 
-test("without a listed file, work files alone leave no deliverable; a folder link changes nothing", () => {
-  const shelves = shelve(["work/log.txt", "work/plan.md", "step1.txt"], ["[Work](work/)"]);
-  expect([shelves.listed, shelves.deliverables]).toEqual([[], []]);
-  expect(names(shelves.work)).toEqual(["work/log.txt", "work/plan.md", "step1.txt"]);
-  expect(shelve([], ["[Report](report.md)"])).toEqual({ listed: [], deliverables: [], work: [] });
+test("work files alone leave no folder files", () => {
+  const shelves = shelve(["work/log.txt", "work/plan.md"]);
+  expect(shelves.folder).toEqual([]);
+  expect(names(shelves.work)).toEqual(["work/log.txt", "work/plan.md"]);
+  expect(shelve([])).toEqual({ folder: [], work: [] });
 });
 
-test("a folder lists its deliverables, or its work files where it has none; a file opens over a list holding it", () => {
-  const shelves = shelve(["work/sub/x.md", "work/y.log", "work/keep.md", "work/demo/a.png", "work/demo/b.log", "logs/r.log", "data/a.json", "data/b.md", "c.md"],
-    ["[Keep](work/keep.md)", "[A](work/demo/a.png)"]);
+test("a folder lists its folder files, or its work files where it has none; a file opens over a list holding it", () => {
+  const shelves = shelve(["work/sub/x.md", "work/y.log", "demo/a.png", "demo/b.log", "logs/r.log", "data/a.json", "data/b.md", "c.md"]);
   const sheet = (folder: string) => { const { work, files } = folderSheet(shelves, folder); return [work, names(files)]; };
-  expect(sheet("")).toEqual([false, ["work/keep.md", "work/demo/a.png", "data/b.md", "c.md"]]);
-  expect(sheet("work/")).toEqual([true, ["work/sub/x.md", "work/y.log", "work/demo/b.log", "logs/r.log", "data/a.json"]]);
-  expect(sheet("work/demo/")).toEqual([false, ["work/demo/a.png"]]);
+  expect(sheet("")).toEqual([false, ["demo/a.png", "demo/b.log", "logs/r.log", "data/a.json", "data/b.md", "c.md"]]);
+  expect(sheet("work/")).toEqual([true, ["work/sub/x.md", "work/y.log"]]);
+  expect(sheet("demo/")).toEqual([false, ["demo/a.png", "demo/b.log"]]);
   expect(sheet("work/sub/")).toEqual([true, ["work/sub/x.md"]]);
-  expect(sheet("data/")).toEqual([false, ["data/b.md"]]);
-  expect(sheet("logs/")).toEqual([true, ["logs/r.log"]]);
-  expect(["work/demo/a.png", "work/keep.md", "work/demo/b.log", "data/a.json", "logs/r.log"].map(name => sheetOfFile(shelves, name)))
-    .toEqual(["work/demo/", "", "work/", "work/", "logs/"]);
+  expect(sheet("data/")).toEqual([false, ["data/a.json", "data/b.md"]]);
+  expect(sheet("logs/")).toEqual([false, ["logs/r.log"]]);
+  expect(["demo/a.png", "c.md", "work/y.log", "data/a.json", "logs/r.log"].map(name => sheetOfFile(shelves, name)))
+    .toEqual(["demo/", "", "work/", "data/", "logs/"]);
 });
 
 test("a path names the Task folder, a folder, or a file", () => {
@@ -125,11 +114,9 @@ test("every list is newest first; a set comes at its newest version and keeps it
   const at = (name: string, hour: number) => ({ ...file(name), at: `2026-10-03T${String(hour).padStart(2, "0")}:00:00.000Z` });
   const files = [at("a/old.png", 1), at("b/card-light.png", 2), at("b/card-dark.png", 5), at("a/new.png", 4), at("z/last.png", 3),
     at("old.md", 1), at("new.md", 6), at("listed-old.md", 2), at("listed-new.md", 3)];
-  const shelves = fileShelves({ id: "T1", files, values: { values: { artifact: ["[Old](listed-old.md)", "[New](listed-new.md)"] }, fields: [], from: null, context: "" } },
-    "/ws", "http://screen.test");
-  expect(shelves.listed.map(item => item.label)).toEqual(["New", "Old"]);
-  expect(names(shelves.deliverables).filter(name => name.endsWith(".md"))).toEqual(["new.md", "listed-new.md", "listed-old.md", "old.md"]);
-  expect(visibleFileMedia(shelves.deliverables).map(set => set.items.map(item => item.file.name))).toEqual([
+  const shelves = fileShelves({ files });
+  expect(names(shelves.folder).filter(name => name.endsWith(".md"))).toEqual(["new.md", "listed-new.md", "listed-old.md", "old.md"]);
+  expect(visibleFileMedia(shelves.folder).map(set => set.items.map(item => item.file.name))).toEqual([
     ["b/card-light.png", "b/card-dark.png"], ["a/new.png", "a/old.png"], ["z/last.png"],
   ]);
 });

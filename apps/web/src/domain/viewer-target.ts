@@ -1,18 +1,48 @@
 import { fileKind, isAbsolutePath } from "@alpacawork/contract";
 
 /**
- * What the viewer reads, as the URL's `view` names it: `<Task ID>/<path>`, a file of that Task's folder when the path is
- * relative, or a file of its projects' code locations when it is absolute (`T150//home/me/repo/src/a.ts`). The Task is
- * whose words named the file: the server reads a code file only inside that Task's code locations.
- *
- * How it is read follows from the file alone: a diff (`.diff`, `.patch`) as the diff it holds, any other as its text.
+ * What the viewer reads, as the URL's `view` names it:
+ * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
+ * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
+ * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1]`: a deliverable entity version.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
-export type ViewerTarget = FileViewerTarget | { kind: "checklist"; task: string; item?: string };
+export type DeliverableMode = "whole" | "change" | "compare";
+export type DeliverableViewerTarget = {
+  kind: "deliverable";
+  id: string;
+  version?: number;
+  mode?: DeliverableMode;
+  history?: boolean;
+};
+export type ChecklistViewerTarget = {
+  kind: "checklist";
+  task: string;
+  item?: string;
+  seq?: number;
+};
+export type ViewerTarget = FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget;
 
 export function viewerTarget(value: string): ViewerTarget | null {
-  const checklist = /^checklist:(T\d+)(?:\/(C\d+))?$/.exec(value);
-  if (checklist) return checklist[2] ? { kind: "checklist", task: checklist[1]!, item: checklist[2] } : { kind: "checklist", task: checklist[1]! };
+  const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?([a-z0-9=&_-]+))?$/.exec(value);
+  if (deliverable) {
+    const target: DeliverableViewerTarget = { kind: "deliverable", id: deliverable[1]! };
+    if (deliverable[2]) target.version = Number(deliverable[2]);
+    if (deliverable[3]) {
+      const params = new URLSearchParams(deliverable[3]);
+      const mode = params.get("mode");
+      if (mode === "whole" || mode === "change" || mode === "compare") target.mode = mode;
+      if (params.get("history") === "1") target.history = true;
+    }
+    return target;
+  }
+  const checklist = /^checklist:(T\d+)(?:\/(C\d+)(?:@([1-9]\d*))?)?$/.exec(value);
+  if (checklist) {
+    const target: ChecklistViewerTarget = { kind: "checklist", task: checklist[1]! };
+    if (checklist[2]) target.item = checklist[2];
+    if (checklist[3]) target.seq = Number(checklist[3]);
+    return target;
+  }
   const at = /^(T\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
@@ -21,7 +51,23 @@ export function viewerTarget(value: string): ViewerTarget | null {
 }
 
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
-export const checklistAddress = (task: string, item?: string) => item ? `checklist:${task}/${item}` : `checklist:${task}`;
+
+export function checklistAddress(task: string, item?: string, seq?: number): string {
+  if (!item) return `checklist:${task}`;
+  return seq ? `checklist:${task}/${item}@${seq}` : `checklist:${task}/${item}`;
+}
+
+export function deliverableAddress(
+  id: string,
+  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
+): string {
+  const base = options?.version ? `deliverable:${id}@${options.version}` : `deliverable:${id}`;
+  const params = new URLSearchParams();
+  if (options?.mode && options.mode !== "whole") params.set("mode", options.mode);
+  if (options?.history) params.set("history", "1");
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
+}
 
 /**
  * What copying the path of a file read whole in the viewer gives: a Task's file by its Task (`T151/samples/a.yml`, as a

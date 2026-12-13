@@ -246,3 +246,22 @@ export function exampleInDraft(words: string) {
   });
   if (unchanged || changed) focusCoordinator();
 }
+
+/**
+ * Inserts a task-addressed multi-line request template into the coordinator draft
+ * (replacing a prepared seed or appending after the user's own words) and focuses the input.
+ */
+export function taskTextInDraft(task: { id: string; title: string }, words: string): boolean {
+  const { root, conversation } = useConversation.getState();
+  const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
+  if (!writableEntry(key)) return false;
+  const textInlines: Inline[] = words.split('\n').flatMap((text, at) =>
+    [...at ? [{ type: 'hardBreak' as const }] : [], ...text ? [{ type: 'text' as const, text }] : []]);
+  const line: Document['content'][number] = {
+    type: 'paragraph',
+    content: [taskLabel(task), { type: 'text', text: ' ' }, ...textInlines],
+  };
+  const changed = mutateInput(key, visible => edited(visible, withLine(visible, line))?.values ?? null);
+  if (changed) focusCoordinator();
+  return changed;
+}

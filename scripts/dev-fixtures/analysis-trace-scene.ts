@@ -173,8 +173,9 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
     options: RequestOptions = {}) => {
     const id = `${task.key}-request-${runNumber + 1}`;
     const { placement = task.owner, author = human, cycle = null, reviewRun = null, decision } = options;
+    const headNumber = reviewRun === null ? null : Number(reviewRun.slice(1));
     insertRequest.run(id, task.id, placement, taskHash(task.key, 1), words,
-      options.purpose ?? (reviewRun ? 'review_send_back' : 'instruction'), JSON.stringify(author), clock(created), cycle, reviewRun, reviewRun);
+      options.purpose ?? (reviewRun ? 'review_send_back' : 'instruction'), JSON.stringify(author), clock(created), cycle, headNumber, headNumber);
     const runId = run(task, id, words, created, started, ended, options);
     if (!options.purpose) insertLog.run(id, task.key, task.ordinal++, null, id);
     if (decision) {

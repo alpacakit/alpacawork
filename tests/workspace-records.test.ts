@@ -159,7 +159,7 @@ test('key advances preserve old publications and agree with full reads across Ta
   assert.equal(resultHeadOf(records.run('R4')!)!.length, 300);
   assert.ok(records.sendersTo('T5').includes('T2'));
   assert.ok(records.targetsFromAll('T2').includes('T5'));
-  step([{ kind: 'return', id: 'new-close' }], () => h.db.prepare("INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at) VALUES ('new-close','fixture-request-4','T2','succeeded','R4',?)").run(at));
+  step([{ kind: 'return', id: 'new-close' }], () => h.db.prepare("INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at) VALUES ('new-close','fixture-request-4','T2','succeeded',4,?)").run(at));
   assert.equal(records.closedRequest('fixture-request-4'), true);
   assert.ok(!records.sendersTo('T5').includes('T2'));
   step([{ kind: 'delivery', id: 'new-close:fixture-request-1' }], () => h.db.prepare("INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES ('new-close','fixture-request-1',?)").run(at));

@@ -219,6 +219,7 @@ const WRITE_GUIDE = section('Writing records', [
 ]);
 
 export type StartTextInput = {
+  deliverables?: readonly string[];
   checklist?: ReturnType<typeof taskChecklistPreview>;
   review?: readonly string[];
   source: LaunchSource; taskId: string; responsible: boolean;
@@ -287,7 +288,7 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
 
 export function startText({ source, taskId, responsible, mode, at, body, condition, voidsEstimate = false, since,
   carried, openObligations, observedChildren, childVersions, previousChildren, heldSnapshot, onSnapshotSupplied,
-  author, checklist, review }: StartTextInput): string {
+  author, checklist, review, deliverables }: StartTextInput): string {
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
   // A new conversation's system instructions carry the policy chain; a continuation repeats it when it changed.
@@ -299,15 +300,19 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const policy: Part | null = changedPolicy && { full: () => changedPolicy.full, short: changedPolicy.short };
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
   const checks = checklistPart(checklist, review);
+  const artifacts = deliverables?.length ? {
+    full: () => section('Deliverables', deliverables.map(line => '- ' + line)),
+    short: section('Deliverables', ['Read with alpacawork deliverable get --task ' + taskId + '.']),
+  } : null;
   if (!responsible) {
     const head = `[alpacawork] Request for task ${taskId}.\n` +
       `Below are the records as of ${at}, when the request was accepted. When you need the task's values, read them with alpacawork task get --task ${taskId}.\n\n`;
     const parent = continued ? null : parentOf(tree, task);
     const guide = continued ? '' : READ_GUIDE;
     const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, !continued);
-    const [projects, original, checklistText, own, above] = fit(head + message + guide,
-      [policy, instructions, checks, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
-    return head + projects + original + own + above + checklistText + message + guide;
+    const [projects, original, checklistText, deliverableText, own, above] = fit(head + message + guide,
+      [policy, instructions, checks, artifacts, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
+    return head + projects + original + own + above + deliverableText + checklistText + message + guide;
   }
   const head = continued
     ? `[alpacawork] Request for task ${taskId} (continuing the same conversation).\n` +
@@ -319,14 +324,14 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const parent = continued ? null : parentOf(tree, task);
   const openWork = questionPart(source, taskId, sinceAt, carried);
   const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, true);
-  const [projects, kept, questions, obligations, original, checklistText, own, changes, above, examples] = fit(head + message + guide, [
-    policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks,
+  const [projects, kept, questions, obligations, original, checklistText, deliverableText, own, changes, above, examples] = fit(head + message + guide, [
+    policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks, artifacts,
     ownPart(source, task, continued && !source.errors.length ? heldSnapshot : undefined,
       !source.errors.length ? onSnapshotSupplied : undefined),
     childrenPart(source, taskId, sinceAt, childVersions, observedChildren, previousChildren),
     parent && taskPart(source, parent, 'Parent task'),
     condition && (!continued || voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
-  return head + projects + original + own + above + changes + kept + questions + obligations + examples + checklistText + message + guide;
+  return head + projects + original + own + above + changes + kept + questions + obligations + examples + deliverableText + checklistText + message + guide;
 }
 
 /** Open questions are supplied from their logs even after their notification was consumed, including handover. */

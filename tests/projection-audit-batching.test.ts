@@ -31,7 +31,7 @@ test('many closure references to one destination retain detection of both new an
 
   db.prepare("DELETE FROM returns WHERE id='fixture-return-2'").run();
   db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
-    VALUES ('fixture-return-4','fixture-request-4','T2','succeeded','R4','2026-11-16T00:00:00.000Z')`).run();
+    VALUES ('fixture-return-4','fixture-request-4','T2','succeeded',4,'2026-11-16T00:00:00.000Z')`).run();
   const result = new ProjectionAudit().tick(db, frame, () => seq, { limit: 8 });
   assert.equal(result.skipped, false);
   assert.deepEqual(new Set(result.tasks), new Set(records.taskIds()));

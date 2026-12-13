@@ -42,7 +42,7 @@ export function DelimitedFile({ taskId, file, url }: { taskId: string; file: Tas
  * revision). Every cell is its text as read, a line break or a leading 0 kept; a record's number is its place among
  * the records (the header is 1), not a line of the file, and stays whatever is chosen.
  */
-function DelimitedTable({ bytes, name, url }: { bytes: Uint8Array; name: string; url: string }) {
+export function DelimitedTable({ bytes, name, url }: { bytes: Uint8Array; name: string; url: string }) {
   const { t } = useTranslation("reader");
   const [header, setHeader] = useState(true);
   // Folded first: these files are mostly read for their words, and a whole long cell needs no sideways reading.

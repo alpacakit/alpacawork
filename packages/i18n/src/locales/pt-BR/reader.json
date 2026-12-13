@@ -1,4 +1,47 @@
 {
+  "deliverable": {
+    "history": "Histórico de versões",
+    "older": "Mostrar versões anteriores",
+    "import": "Importada na migração",
+    "person": "Adicionada manualmente",
+    "change": "Alterações",
+    "compare": "Comparar",
+    "compareWith": "Comparar com v{{n}}",
+    "production": "Dados de criação",
+    "open": "Abrir",
+    "latest": "Mais recente: versão {{n}}",
+    "added": "Adicionado na versão {{n}}",
+    "removed": "Removido na versão {{n}}",
+    "noVersion": "Ainda não há versões",
+    "onlyVersion": "Só v{{n}}",
+    "list": "Entregas",
+    "version": "Versão {{n}}",
+    "range": "Versão {{from}} → Versão {{to}}",
+    "model": "Modelo",
+    "effort": "Esforço",
+    "elapsed": "Tempo de execução",
+    "tokens": "Tokens",
+    "checksEmpty": "Nenhuma verificação inspecionou uma versão desta entrega ainda",
+    "addressedByNg": "Versão corrigida após este NG",
+    "nextChecked": "Próxima versão verificada",
+    "evidence": "Evidência",
+    "inspectedVersion": "Inspecionado",
+    "verdictOk": "OK",
+    "verdictNg": "NG",
+    "restart": "Refazer a partir daqui",
+    "restartPromptHeading": "Refaça o trabalho a partir da versão {{n}} de \"{{name}}\".",
+    "restartPromptBoundCommits": "Commits vinculados na versão {{n}}:",
+    "restartPromptCarried": "Commits e links trazidos de versões anteriores (podem não ter gerado os arquivos ou imagens desta versão):",
+    "restartPromptCarriedFrom": "trazido da versão {{n}}",
+    "restartPromptUnrestorable": "Partes sem arquivo nem commit salvo (não é possível restaurar o estado daquela época):",
+    "restartPromptReason": "Motivo para refazer: ",
+    "allVersions": "Todas",
+    "verdictOnly": "Só com avaliação",
+    "hourBucket": "{{hour}}h",
+    "sideBySide": "Lado a lado",
+    "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
+    "latestVerdict": "Mais recente: #{{n}} {{what}}"
+  },
   "answer": {
     "chosen": "Escolhida",
     "other": "Outra",
@@ -128,7 +171,7 @@
     "unfold": "Expandir as tarefas abaixo de {{title}}"
   },
   "files": {
-    "all": "Entregas",
+    "all": "Arquivos da tarefa",
     "copyLink": "Copiar link",
     "copyPath": "Copiar caminho",
     "documents": "Documentos",
@@ -144,15 +187,14 @@
     "images": "Imagens",
     "inFolder": "Em {{folder}}",
     "media": "Imagens, vídeos e áudio",
-    "onlyWork": "Ainda não há entregas.",
-    "onlyWorkHint": "Os arquivos de trabalho dos agentes estão em Arquivos de trabalho.",
     "otherIn": "Outros em {{folder}}",
     "otherMedia": "Outras mídias",
     "path": "Caminho",
     "removed": "Arquivo removido: {{name}}",
     "unavailable": "Não foi possível exibir o arquivo: {{name}}",
     "videos": "Vídeos",
-    "work": "Arquivos de trabalho"
+    "work": "Arquivos de trabalho",
+    "otherFiles": "Outros arquivos"
   },
   "frontMatter": {
     "invalid": "Não foi possível interpretar o YAML de abertura. O código-fonte dele aparece abaixo.",
@@ -166,7 +208,6 @@
     "position": "{{current}} / {{total}}"
   },
   "history": {
-    "approved": "Concluída",
     "reasons": {
       "conversation_busy": "Esta conversa já estava em uso, por isso o trabalho não pôde começar.",
       "exit": "O programa do agente encerrou antes da hora. O trabalho ficou inacabado.",
@@ -180,7 +221,6 @@
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
     },
-    "runError": "Erro",
     "waiting": {
       "held": "Adiada",
       "review": "$t(ui:state.waitingReview)"

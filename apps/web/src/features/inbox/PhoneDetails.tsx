@@ -11,9 +11,9 @@ import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
 import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, showsInlineItemBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
-import { hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
+import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
-import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
+import { expandMobileSheetIfNarrow, showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
 
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
@@ -45,11 +45,11 @@ export function usePhoneReaderInline(): ReaderInline {
         task={task}
         pane={currentPane}
         open={detailsOpen && detailsFor === task.id}
-        activeTab={tabFromView(task.id, currentPane, target)}
+        activeTab={task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target)}
         onChange={show => onChange(task.id, show)}
       />
     ),
-  }), [place, handlesUrlView, detailsOpen, detailsFor, target, onChange]);
+  }), [place, handlesUrlView, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
 }
 
 export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
@@ -73,6 +73,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   useEffect(() => {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
+  const stageId = activeTab?.kind === "deliverable" || activeTab?.kind === "checklist" ? activeTab.id : null;
+  useEffect(() => {
+    if (stageId) expandMobileSheetIfNarrow();
+  }, [stageId]);
 
   const history = !open && !activeTab && pane === "task";
   const openItemCount = countOpenTabs(tabs, activeTab);
@@ -162,7 +166,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       default:
         return (
           <span data-figure={card.key} data-tone={brief.tone}>
-            <span>{t(`inbox.widgets.card.${card.key}`)} {brief.value}</span>
+            <span>{cardLabel(card.key, t)} {brief.value}</span>
           </span>
         );
     }
@@ -187,7 +191,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
             <div ref={setItemStrip} data-phone-item-strip data-more={more} className="scroll-more-x">
               <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
                 <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
-                <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
+                <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} deliverableEntities={data.deliverableEntities} activeTab={activeTab} />
               </div>
             </div>
           </>

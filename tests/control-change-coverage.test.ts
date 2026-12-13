@@ -25,6 +25,9 @@ import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placeme
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { writeFieldDef, deleteFieldDef, writeProjectSchema, writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { linkDeliverable, recordVerdictVersions } from '@alpacawork/backend/test-dist/control/deliverable-checks.js';
+import { runNumber } from '@alpacawork/contract/run';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
@@ -221,7 +224,7 @@ export async function run(event, context) {
   }));
   await step('remove inherited schema', () => write(db => writeProjectSchema(db, 'P1', null)));
   await step('delete field values across Tasks', () => write(db => deleteFieldDef(db, field.id)));
-  await step('add a checklist item', () => write(db => appendChecklistEvent(db,
+  const itemSeq = await step('add a checklist item', () => write(db => appendChecklistEvent(db,
     String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id), { kind: 'added', item: 1,
       at: '2026-11-16T00:00:00Z', run: null, because: null,
       detail: { text: 'Audited check', pass: 'It holds', how: 'self', path: null, source: { kind: 'none' } } })));
@@ -268,6 +271,22 @@ export async function run(event, context) {
     expectedPlacementRevision: owner.revision }, human, human), ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('reserve live input', () => planInputs(runs));
   const caller = { kind: 'run', runId, placementId: owner.id, taskId: first.id, role: 'owner', responsible: true } as const;
+  const mutate = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(control, human, randomUUID(), input);
+  const { body: { id: deliverable } } = await step('publish a version', () => mutate({ kind: 'add',
+    target: { task: first.id, name: 'Preview' }, parts: [{ kind: 'url', role: 'whole', label: 'site', ref: 'https://example.test' }] }));
+  const verdictAt = date().toISOString();
+  for (const remove of [false, true]) await step(remove ? 'unlink checklist item' : 'link checklist item', () =>
+    write(db => linkDeliverable(db, caller, itemSeq, deliverable, remove, verdictAt, runNumber(runId))));
+  const verdict = await step('record a reviewed version', () => write(db => {
+    const internal = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id);
+    const seq = appendChecklistEvent(db, internal, { kind: 'ng', item: 1, at: verdictAt, run: runId, because: null,
+      detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: 'Needs a correction' } });
+    recordVerdictVersions(db, caller, first.id, itemSeq, seq, verdictAt, runNumber(runId), ['D' + deliverable + '@1'], []);
+    return seq;
+  }));
+  await step('publish a correction', () => mutate({ kind: 'add', target: { id: deliverable }, addresses: [String(verdict)] }));
+  await step('drop deliverable', () => mutate({ kind: 'drop', id: deliverable, reason: 'Withdrawn' }));
+  await step('restore deliverable', () => mutate({ kind: 'update', id: deliverable, restore: true }));
   const actor = { kind: 'placement', placementId: owner.id } as const;
   const question = randomUUID();
   await step('restore question value', () => control.write(db => writeTaskValues(db, first.id,
