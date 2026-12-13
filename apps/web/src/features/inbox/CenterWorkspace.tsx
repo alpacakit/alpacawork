@@ -57,10 +57,7 @@ export function InboxCenterWorkspace() {
         )}
 
         {/* History stays mounted at one position across empty -> open and tab switches so scroll position, disclosures and Reader never reset. */}
-        <div
-          data-inbox-history-host
-          className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !isHistory && "hidden")}
-        >
+        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !isHistory && "hidden")}>
           <InboxReader showUrlViewer={isHistory} />
         </div>
 

@@ -91,15 +91,18 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
           const style = getComputedStyle(button);
           return [style.borderRadius, style.minHeight, style.paddingInline, style.fontSize, style.borderColor, style.color].join(' | ');
         });
-        const history = read(element), app = read(document.body), beside = read(document.querySelector('[data-reader-header]')!), inScreen = buttons();
+        // The task's title over it, the same way.
+        const title = () => { const style = getComputedStyle(document.querySelector('[data-reader-title]')!); return `${style.fontSize} / ${style.lineHeight}`; };
+        const history = read(element), app = read(document.body), beside = read(document.querySelector('[data-reader-header]')!), inScreen = buttons(), titleInScreen = title();
         const screen = document.querySelector('[data-inbox], [data-phone]')!;
         for (const mark of ['data-inbox', 'data-phone']) screen.removeAttribute(mark);
-        return { history, app, beside, inScreen, alone: buttons() };
+        return { history, app, beside, inScreen, alone: buttons(), titleInScreen, titleAlone: title() };
       });
       expect(look.history).toEqual(look.app);
       expect(look.beside).not.toEqual(look.app);
       expect(look.inScreen.length).toBeGreaterThan(0);
       expect(look.inScreen).toEqual(look.alone);
+      expect(look.titleInScreen).toBe(look.titleAlone);
     });
   }
 }
@@ -241,7 +244,7 @@ const checklistTest = readOnlyTest(root => {
 checklistTest('the checklist opens from task details and returns focus when closed', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
-  const history = page.locator('[data-inbox-history-host] [data-reader-content]');
+  const history = page.locator('[data-inbox-center-pane] [data-inbox-center] [data-reader-content]');
   const check = page.locator('[data-inbox-right-panel]').getByRole('button', { name: 'Check the saved file' });
   await expect(check).toBeInViewport();
   await history.evaluate(element => { element.scrollTop = 400; });

@@ -159,6 +159,9 @@ function TaskReader({ mode, chrome, inline }: {
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
+  // The task's checklist and automation runs stand with its details: the side column beside the middle column, the
+  // details tab of a phone's sheet. A reader with its own tabs and neither beside it shows them over History.
+  const detailsOverHistory = tabs && !sheet;
   const inlinePlace = inline?.place ?? null;
   const handlesUrlView = inline?.handlesUrlView ?? false;
   const placing = useRef<string | null>(null);
@@ -254,7 +257,7 @@ function TaskReader({ mode, chrome, inline }: {
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <div data-widget-page="context"><ContextPage task={ready} onFollow={follow} /></div>
           : pane === "stats" ? <div data-widget-page="stats"><TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope></div>
-            : <LiveReaderPeople id={task.id}>{!sheet && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={tabs && !sheet} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}>{detailsOverHistory && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>
