@@ -1,6 +1,6 @@
 # 外から呼ぶ・外へ送る
 
-CI やスクリプト、ほかのサービスから自動化を動かす方法と、自動化の結果を外へ送る方法の一覧です。コマンド例の `A1`・`P1` は、接続先（alpacawork サーバーの URL）にある ID に置き換えて使います。プロジェクト ID は `alpacawork task list --kind project` で調べます（[コマンドで作る](automations.md#コマンドで作る)）。
+CI やスクリプト、ほかのサービスから自動化を動かす方法と、自動化の結果を外へ送る方法の一覧です。コマンド例の `A1`・`P1` は、自分の alpacawork にある自動化とプロジェクトの ID に置き換えて使います。プロジェクト ID は `alpacawork task list --kind project` で調べます（[コマンドで作る](automations.md#コマンドで作る)）。
 
 ## 方法の一覧
 
@@ -206,11 +206,11 @@ alpacawork setup --mcp on
 
 別の PC や CI から呼ぶまでの手順です。Tailscale を使う例です。
 
-1. alpacawork を動かす PC と、呼ぶ側の PC（CI のランナーなど）に Tailscale を入れ、同じアカウントでログインして Tailscale のネットワーク（tailnet）に参加させます。GitHub が用意するランナーの場合は、この節の GitHub Actions の段落にある方法を使います。
-2. alpacawork を動かす PC で `alpacawork workspace url` を実行します。`publicUrl` に HTTPS の URL が出れば設定済みで、手順5へ進みます。[スマートフォンで使う](remote.md#スマートフォンで使う)設定を済ませていれば、設定済みのことがあります。
-3. HTTPS の入口が無ければ、alpacawork を動かす PC で `tailscale serve --bg --https=443 http://127.0.0.1:<ポート>` を実行して作ります。ポートは `alpacawork workspace url` に出る値です。Linux では `sudo` が要ることがあります。Tailscale で HTTPS がまだ使えない状態なら、案内の URL が出るので開いて進めます。すでに入口がある（`status` が `serving` で `publicUrl` が `null`）なら、`tailscale serve status` に出る alpacawork 用の HTTPS URL を使います。
-4. 出た HTTPS URL から `https://` と末尾の `/` を除いた小文字の名前（例 `pc.tailnet.ts.net`、ポートがあればポートも）を、`alpacawork setup --yes --public-host <名前>`（[コマンド](reference.md#コマンド)）に渡します。
-5. 呼ぶ側では、HTTP なら `alpacawork automation hook get --automation A1` で受信 URL を取り直し、CLI なら `--server https://<名前>` を指定します。
+1. alpacawork を動かす PC と、呼ぶ側の PC（CI のランナーなど）を、同じ Tailscale のネットワーク（tailnet）に参加させます。手元の端末なら、Tailscale を入れて同じアカウントでログインします。GitHub が用意するランナーの場合は、この節の GitHub Actions の段落にある方法を使います。
+2. alpacawork を動かす PC で `alpacawork workspace url` を実行します。`publicUrl` に HTTPS の URL が出ていて、呼ぶ側からその URL を開ける場合は、手順5へ進みます。[スマートフォンで使う](remote.md#スマートフォンで使う) の手順を済ませていれば、すでに設定されていることがあります。
+3. `tailscale serve status` で alpacawork 用の HTTPS の入口を確認します。あればその URL を手順4で使います。なければ、`alpacawork workspace url` の `localUrl` に出るポートを使い、`tailscale serve --bg --https=443 http://127.0.0.1:<ポート>` で入口を作ります。Linux では `sudo` が要ることがあります。HTTPS を有効にする案内の URL が出たら、開いて設定します。
+4. 出た HTTPS URL から `https://` と末尾の `/` を除いた小文字の名前（例 `work.example.ts.net`、ポートがあればポートも）を、`alpacawork setup --yes --public-host <名前>`（[コマンド](reference.md#コマンド)）に渡します。
+5. HTTP で呼ぶ場合は、alpacawork を動かす PC の、AI の実行や会話に紐づかない端末で `alpacawork automation hook get --automation A1` を実行し、返った受信 URL を呼ぶ側に渡します。CLI で呼ぶ場合は、呼ぶ側で `--server` に手順2で確認した `publicUrl` または手順4で設定した `https://<名前>` を指定します。
 
 別の PC（CI のランナーなど）で CLI を使うには、Node.js 24.16 以降を用意して CLI を入れます。導入の詳しい手順は [はじめかた](getting-started.md) にあります。稼働中の alpacawork に接続するだけなら、その PC で `alpacawork setup` は不要です。通常の CLI 接続に alpacawork のログインや API キーはありません。
 
@@ -350,7 +350,7 @@ const server = createServer(async (req, res) => {
     const rawBody = Buffer.concat(chunks);
     if (!verifyWebhook(rawBody, req.headers, process.env.WEBHOOK_SECRET))
       return res.writeHead(401).end();
-    // ここで webhook-id を記録し、記録済みなら処理をとばす。
+    // webhook-id で処理済みか確かめ、処理が成功した配信だけを記録する。
     JSON.parse(rawBody.toString('utf8'));
     res.writeHead(204).end();
   } catch {
