@@ -8,6 +8,7 @@ import {
   classifyWorkspaceEntries,
   detachedReleaseSwitchJournalPath,
   directorySizeBytes,
+  entryExists,
   hasTable,
   inspectControlDatabaseVersion,
   isLegacyReleaseJournal,
@@ -357,7 +358,7 @@ export function detectReleaseRecordsBlockers(
   }
 
   const detachedPath = detachedReleaseSwitchJournalPath(releasesDir);
-  if (existsSync(detachedPath) && !isLegacyReleaseJournal(detachedPath, legacyDigest)) {
+  if (entryExists(detachedPath) && !isLegacyReleaseJournal(detachedPath, legacyDigest)) {
     blockers.push(`Unexpected detached release switch journal ${detachedPath}; finish or remove that release switch before migrating.`);
   }
 

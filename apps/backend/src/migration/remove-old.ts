@@ -13,6 +13,7 @@ import { formatBytes, resolveMigrationTarget } from './resolve.js';
 import {
   detachedReleaseSwitchJournalPath,
   directorySizeBytes,
+  entryExists,
   isLegacyReleaseJournal,
   isMigrationVerifying,
   migrationJournalPath,
@@ -32,7 +33,7 @@ export type MigrateRemoveOldResult =
       removed: false;
       reason: 'confirmation_required' | 'cancelled' | 'eof' | 'invalid_input' | 'interrupted' | 'not_terminal';
       confirm?: string;
-      plan?: { workspace: string; items: RemovalItem[]; totalBytes: number };
+      plan?: { workspace: string; items: RemovalItem[]; kept: string[]; totalBytes: number };
     }
   | {
       removed: true;
@@ -82,32 +83,42 @@ export async function runMigrateRemoveOld(options: {
     }
   }
 
+  const kept: string[] = [];
+  const keep = (path: string) => { if (!kept.includes(path)) kept.push(path); };
+
   const legacyDigest = journal.legacyReleaseJournalSha256 ?? null;
-  const legacyReleaseJournal = journal.releasesDir && legacyDigest !== null
-    && isLegacyReleaseJournal(detachedReleaseSwitchJournalPath(journal.releasesDir), legacyDigest)
-    ? detachedReleaseSwitchJournalPath(journal.releasesDir) : null;
-  if (legacyReleaseJournal) {
-    items.push({ kind: 'legacy_release_journal', path: legacyReleaseJournal, bytes: directorySizeBytes(legacyReleaseJournal) });
+  const legacyPath = journal.releasesDir ? detachedReleaseSwitchJournalPath(journal.releasesDir) : null;
+  const legacyMatches = !!legacyPath && isLegacyReleaseJournal(legacyPath, legacyDigest);
+  let legacyKept = false;
+  if (legacyMatches && legacyPath) {
+    items.push({ kind: 'legacy_release_journal', path: legacyPath, bytes: directorySizeBytes(legacyPath) });
+  } else if (legacyPath && entryExists(legacyPath)) {
+    keep(legacyPath);
+    legacyKept = true;
   }
 
   if (existsSync(journalFile)) {
-    items.push({ kind: 'journal', path: journalFile, bytes: directorySizeBytes(journalFile) });
+    if (legacyKept) keep(journalFile);
+    else items.push({ kind: 'journal', path: journalFile, bytes: directorySizeBytes(journalFile) });
   }
 
   const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
-  const preview = { action: 'migrate_remove_old', workspace, items, totalBytes };
+  const preview = { action: 'migrate_remove_old', workspace, items, kept, totalBytes };
   const confirmation = deployConfirmation(preview);
   const isTTY = Boolean((options.terminal?.input ?? process.stdin).isTTY && (options.terminal?.output ?? process.stdout).isTTY);
 
   if (options.confirm !== undefined) {
     assertDeployConfirmation(preview, options.confirm);
   } else if (!isTTY) {
-    return { removed: false, reason: 'confirmation_required', confirm: confirmation, plan: { workspace, items, totalBytes } };
+    return { removed: false, reason: 'confirmation_required', confirm: confirmation, plan: { workspace, items, kept, totalBytes } };
   } else {
     const approved = await confirmPrompt(
       {
         title: `Remove old 0.1.x migration backup (${formatBytes(totalBytes)})`,
-        rows: items.map(item => `${item.kind}: ${item.path} (${formatBytes(item.bytes)})`),
+        rows: [
+          ...items.map(item => `${item.kind}: ${item.path} (${formatBytes(item.bytes)})`),
+          ...kept.map(path => `kept: ${path}`),
+        ],
         note: 'This deletion cannot be undone.',
       },
       options.terminal,
@@ -119,7 +130,6 @@ export async function runMigrateRemoveOld(options: {
   }
 
   const removed: RemovalItem[] = [];
-  const kept: string[] = [];
   const itemFor = (kind: RemovalItem['kind']) => items.find(item => item.kind === kind);
 
   if (existsSync(oldWorkspace)) {
@@ -128,8 +138,7 @@ export async function runMigrateRemoveOld(options: {
     if (item) removed.push(item);
   }
 
-  let legacyKept = false;
-  if (journal.releasesDir && (removePreviousRelease || legacyReleaseJournal)) {
+  if (journal.releasesDir && (removePreviousRelease || legacyMatches)) {
     const unlock = holdReleases(journal.releasesDir);
     try {
       if (removePreviousRelease) {
@@ -143,17 +152,17 @@ export async function runMigrateRemoveOld(options: {
           const item = itemFor('previous_release');
           if (item) removed.push(item);
         } else {
-          kept.push(removePreviousRelease.path);
+          keep(removePreviousRelease.path);
         }
       }
-      if (legacyReleaseJournal) {
-        if (isLegacyReleaseJournal(legacyReleaseJournal, legacyDigest)) {
-          rmSync(legacyReleaseJournal, { force: true });
+      if (legacyMatches && legacyPath) {
+        if (entryExists(legacyPath) && isLegacyReleaseJournal(legacyPath, legacyDigest)) {
+          rmSync(legacyPath, { force: true });
           syncFile(journal.releasesDir);
           const item = itemFor('legacy_release_journal');
           if (item) removed.push(item);
-        } else {
-          kept.push(legacyReleaseJournal);
+        } else if (entryExists(legacyPath)) {
+          keep(legacyPath);
           legacyKept = true;
         }
       }
@@ -167,7 +176,7 @@ export async function runMigrateRemoveOld(options: {
     const item = itemFor('journal');
     if (item) removed.push(item);
   } else if (existsSync(journalFile)) {
-    kept.push(journalFile);
+    keep(journalFile);
   }
 
   return {

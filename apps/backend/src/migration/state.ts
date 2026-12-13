@@ -225,9 +225,17 @@ export function releaseJournalDigest(releasesDir: string | null): string | null 
   return existsSync(path) ? sha256FileStream(path).digest : null;
 }
 
+/** Any entry at a path, including a dangling symlink, counts as present. */
+export function entryExists(path: string): boolean {
+  try { lstatSync(path); return true; } catch { return false; }
+}
+
 /** Single identity check for the 0.1.x release journal this migration recorded at preflight. */
 export function isLegacyReleaseJournal(path: string, digest: string | null | undefined): boolean {
-  if (!digest || !existsSync(path)) return false;
+  if (!digest) return false;
+  let stat;
+  try { stat = lstatSync(path); } catch { return false; }
+  if (!stat.isFile() || stat.isSymbolicLink()) return false;
   try { return sha256FileStream(path).digest === digest; } catch { return false; }
 }
 
@@ -242,11 +250,16 @@ function sameRealPath(a: string, b: string): boolean {
   try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); }
 }
 
-function locatorNamesReleases(workspace: string, releasesDir: string): boolean {
+type LocatorState = 'absent' | 'matches' | 'foreign';
+
+function locatorState(workspace: string, releasesDir: string): LocatorState {
+  const path = join(resolve(workspace), '.alpacawork', 'release-location.json');
+  if (!entryExists(path)) return 'absent';
   try {
-    const parsed = JSON.parse(readFileSync(join(resolve(workspace), '.alpacawork', 'release-location.json'), 'utf8')) as { releases?: unknown };
-    return !!parsed && typeof parsed === 'object' && typeof parsed.releases === 'string' && sameRealPath(parsed.releases, releasesDir);
-  } catch { return false; }
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { releases?: unknown };
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.releases !== 'string') return 'foreign';
+    return sameRealPath(parsed.releases, releasesDir) ? 'matches' : 'foreign';
+  } catch { return 'foreign'; }
 }
 
 function currentSelects(releasesDir: string, targetRelease: string | null): boolean {
@@ -273,28 +286,33 @@ export function releaseJournalState(input: {
   const releasesDir = resolve(input.releasesDir);
   const switchPath = releaseSwitchJournalPath(releasesDir);
   const detachedPath = detachedReleaseSwitchJournalPath(releasesDir);
+  const locatorPath = join(resolve(input.workspace), '.alpacawork', 'release-location.json');
   const digest = input.legacyReleaseJournalSha256 ?? null;
-  const switchExists = existsSync(switchPath);
-  const detachedExists = existsSync(detachedPath);
+  const switchExists = entryExists(switchPath);
+  const detachedExists = entryExists(detachedPath);
   const detachedMatches = detachedExists && isLegacyReleaseJournal(detachedPath, digest);
   if (detachedExists && !detachedMatches) {
     return { kind: 'foreign', path: detachedPath, reason: 'the detached release switch journal does not match the digest recorded at preflight' };
   }
 
-  const locatorNames = locatorNamesReleases(input.workspace, releasesDir);
+  const locator = locatorState(input.workspace, releasesDir);
+  if (locator === 'foreign') {
+    return { kind: 'foreign', path: locatorPath, reason: 'the workspace locator names another releases directory or is invalid' };
+  }
   if (switchExists) {
     const journal = readHandoverJournal(releasesDir, input.workspace);
     if (journal && journal.phase === 'committed' && journal.opId === input.migrationId
         && sameRealPath(journal.workspace, input.workspace)
         && input.targetRelease !== null && sameRealPath(journal.target, input.targetRelease)
-        && currentSelects(releasesDir, input.targetRelease) && locatorNames) {
+        && currentSelects(releasesDir, input.targetRelease) && locator === 'matches'
+        && (digest === null || detachedMatches)) {
       return { kind: 'handed-over', path: switchPath };
     }
   }
 
   if (detachedMatches) {
     if (!switchExists) {
-      return locatorNames
+      return locator === 'matches'
         ? { kind: 'partly-handed-over', path: detachedPath }
         : { kind: 'legacy-detached', path: detachedPath };
     }

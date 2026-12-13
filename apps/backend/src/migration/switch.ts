@@ -24,6 +24,7 @@ import {
   classifyWorkspaceEntries,
   copyManifestPath,
   detachedReleaseSwitchJournalPath,
+  entryExists,
   hasTable,
   listStagedPriorDocTaskIds,
   migrationJournalPath,
@@ -254,6 +255,20 @@ export async function rollbackSwitch(
   const journalFile = migrationJournalPath(workspace);
   let restartRequired = false;
 
+  // 0. Refuse a foreign release state before stopping anything or changing pointers.
+  if (journal.releasesDir && journal.releaseChecksPassed) {
+    const state = releaseJournalState({
+      releasesDir: journal.releasesDir,
+      workspace,
+      migrationId: journal.migrationId,
+      targetRelease: journal.targetRelease,
+      legacyReleaseJournalSha256: journal.legacyReleaseJournalSha256,
+    });
+    if (state.kind === 'foreign') {
+      throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${state.path} is not this migration's (${state.reason}); refusing to roll back the release files.`);
+    }
+  }
+
   // 1. Stop the active server so files can be restored or a quiesced 0.1.15 server can be restarted cleanly.
   if (journal.phase === 'swapped' || journal.phase === 'verifying' || existsSync(oldWorkspace)) {
     await runtime.stopNewServer(journal);
@@ -281,7 +296,6 @@ export async function rollbackSwitch(
     const switchPath = releaseSwitchJournalPath(releasesDir);
     const detachedPath = detachedReleaseSwitchJournalPath(releasesDir);
     const digest = journal.legacyReleaseJournalSha256 ?? null;
-    const restorePointers = isManagedReleasePath(releasesDir, journal.previousRelease);
     const unlock = holdReleases(releasesDir);
     try {
       const state = releaseJournalState({
@@ -294,15 +308,11 @@ export async function rollbackSwitch(
       if (state.kind === 'foreign') {
         throw new Problem(PROBLEM_CODE.conflict, `Release switch journal ${state.path} is not this migration's (${state.reason}); refusing to roll back the release files.`);
       }
-      if (restorePointers) {
-        point(releasesDir, 'current', journal.previousRelease);
-        if (journal.previousBeforeSwitch !== undefined) {
-          point(releasesDir, 'previous', journal.previousBeforeSwitch);
-        }
-      }
+      point(releasesDir, 'current', journal.previousRelease);
+      point(releasesDir, 'previous', journal.previousBeforeSwitch ?? null);
       if (state.kind !== 'untouched') {
         if (digest !== null) {
-          if (!existsSync(detachedPath)) {
+          if (!entryExists(detachedPath)) {
             throw new Problem(PROBLEM_CODE.conflict, `Detached release switch journal ${detachedPath} is missing; refusing to restore the 0.1.x journal.`);
           }
           platform.files.replace(detachedPath, switchPath);

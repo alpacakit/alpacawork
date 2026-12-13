@@ -748,6 +748,18 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   assert.equal(readManagedSwitch(releases, workspace, resumedCurrent!).journal.phase, 'committed');
   assert.equal(workspaceJournal(workspace)?.phase, 'committed');
 
+  // A missing detached journal is foreign: back must refuse before moving current.
+  const detachedBytes = readFileSync(join(releases, 'switch-0.1.x.json'));
+  const currentBeforeMissing = linkTarget(releases, 'current');
+  assert.equal(currentBeforeMissing, resolve(rel020));
+  rmSync(join(releases, 'switch-0.1.x.json'));
+  await assert.rejects(
+    runMigrateBack({ workspace, env, runtime: offlineRuntime() }),
+    (err: unknown) => err instanceof Problem && err.code === PROBLEM_CODE.conflict,
+  );
+  assert.equal(linkTarget(releases, 'current'), currentBeforeMissing);
+  writeFileSync(join(releases, 'switch-0.1.x.json'), detachedBytes);
+
   const reverted = await runMigrateBack({ workspace, env, runtime: offlineRuntime() });
   assert.equal(reverted.reverted, true);
   assert.equal(isMigrationVerifying(workspace), false);
