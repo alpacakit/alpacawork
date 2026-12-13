@@ -209,7 +209,7 @@ alpacawork setup --mcp on
 1. alpacawork を動かす PC と、呼ぶ側の PC（CI のランナーなど）を、同じ Tailscale のネットワーク（tailnet）に参加させます。手元の端末なら、Tailscale を入れて同じアカウントでログインします。GitHub が用意するランナーの場合は、この節の GitHub Actions の段落にある方法を使います。
 2. alpacawork を動かす PC で `alpacawork workspace url` を実行します。`publicUrl` に HTTPS の URL が出ていて、呼ぶ側からその URL を開ける場合は、手順5へ進みます。[スマートフォンで使う](remote.md#スマートフォンで使う) の手順を済ませていれば、すでに設定されていることがあります。
 3. `tailscale serve status` で alpacawork 用の HTTPS の入口を確認します。あればその URL を手順4で使います。なければ、`alpacawork workspace url` の `localUrl` に出るポートを使い、`tailscale serve --bg --https=443 http://127.0.0.1:<ポート>` で入口を作ります。Linux では `sudo` が要ることがあります。HTTPS を有効にする案内の URL が出たら、開いて設定します。
-4. 出た HTTPS URL から `https://` と末尾の `/` を除いた小文字の名前（例 `work.example.ts.net`、ポートがあればポートも）を、`alpacawork setup --yes --public-host <名前>`（[コマンド](reference.md#コマンド)）に渡します。
+4. 出た HTTPS URL から `https://` と末尾の `/` を除いた小文字の名前（例 `work.example.ts.net`、ポートがあればポートも）を、`alpacawork setup --yes --public-host <名前>`（[コマンド](reference.md#コマンド)）に渡します。`setup` は設定を書き換えて、alpacawork のサーバーを再起動します。
 5. HTTP で呼ぶ場合は、alpacawork を動かす PC の、AI の実行や会話に紐づかない端末で `alpacawork automation hook get --automation A1` を実行し、返った受信 URL を呼ぶ側に渡します。CLI で呼ぶ場合は、呼ぶ側で `--server` に手順2で確認した `publicUrl` または手順4で設定した `https://<名前>` を指定します。
 
 別の PC（CI のランナーなど）で CLI を使うには、Node.js 24.16 以降を用意して CLI を入れます。導入の詳しい手順は [はじめかた](getting-started.md) にあります。稼働中の alpacawork に接続するだけなら、その PC で `alpacawork setup` は不要です。通常の CLI 接続に alpacawork のログインや API キーはありません。
