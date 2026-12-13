@@ -303,9 +303,10 @@ html:has([data-phone]) {
   --foot-ground: var(--inbox-sheet);
 }
 /* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's
-   scale on both, so here too nothing is declared on one of its ancestors. */
-[data-phone]:not(:has([data-report-feed])),
-:is([data-phone], [data-phone] *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
+   scale on both, and so does the task's title over it (on a computer the reader's head is not among the parts named),
+   so here too nothing is declared on an ancestor of either. */
+[data-phone]:not(:has([data-report-feed], [data-reader-title])),
+:is([data-phone], [data-phone] *):has([data-report-feed], [data-reader-title]) > :not([data-report-feed], [data-reader-title], :has([data-report-feed], [data-reader-title])),
 [data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-inbox-check-body], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
 html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
@@ -640,10 +641,12 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
            - quiet (no fill, --inbox-ink-2; --inbox-hover under the pointer): everything else, words or icon.
            - on: a quiet button that is switched on carries --inbox-tint (auto swipe, a pin, the open view).
            - cannot act: no fill, --inbox-ink-3 (the send button with nothing to send), so a fill always means "this acts".
-   Dark    the same roles; the tokens change, not the rules. */
+   Dark    the same roles; the tokens change, not the rules.
+   Left out  the reader (InboxReader: the middle column, the window beside a face). History in it is the app's own part
+           (section 2), and the parts round History keep their button looks with it, joining the screen by the corner. */
 
 /* Role: icon button. */
-:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)),
+:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-center] *)),
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]) {
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
@@ -654,86 +657,86 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   color: var(--inbox-ink-2);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-views] [data-inbox-icon-button]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-inbox-views] [data-inbox-icon-button] {
   border-radius: var(--inbox-r-row);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):hover,
+  :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-center] *)):not(:disabled):hover,
   [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):active,
+:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-center] *)):not(:disabled):active,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):active {
   background: var(--inbox-press);
 }
-:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-history-host] *)):disabled,
+:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-center] *)):disabled,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):disabled {
   opacity: 0.35;
   cursor: default;
 }
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)) {
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
 /* A switch that is on shows its press: turning it off is an act. The open view is a place, and shows none, as a
    selected row. */
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:where([data-inbox-history-host] *)):not(:disabled):active {
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
-[data-inbox] [data-inbox-tabbar] [data-inbox-tab-close]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-inbox-tabbar] [data-inbox-tab-close] {
   width: var(--inbox-ctrl-xs-h);
   height: var(--inbox-ctrl-xs-h);
   color: var(--inbox-ink-3);
 }
 
 /* Role: button (the shared Button). */
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *)),
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *)),
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"] {
   border-radius: var(--inbox-r-sm);
   @apply shadow-none;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
 /* One height for every button with a face (an inline reference is words, not a button). */
-[data-inbox] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-history-host] *)),
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *)),
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
 /* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
-   screen's. History itself is left as the app draws it. */
-[data-inbox] [data-inbox-history-host] [data-slot="button"]:not([data-variant="ref"]):not(:where([data-report-feed] *)) {
+   screen's. */
+[data-inbox] [data-inbox-center] [data-slot="button"]:not([data-variant="ref"]):not(:where([data-report-feed] *)) {
   border-radius: var(--inbox-r-sm);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"],
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"],
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"] {
   background: var(--inbox-here);
   border-color: var(--inbox-line-strong);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"]:not(:disabled):hover,
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:where([data-inbox-history-host] *)):not(:disabled):hover {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):hover,
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
   background: var(--inbox-here-hover);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"]:not(:disabled):active {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):active {
   background-image: linear-gradient(var(--inbox-press), var(--inbox-press));
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="default"],
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"],
+html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)) {
   background: var(--inbox-accent);
   border-color: var(--inbox-accent);
   color: var(--inbox-on-accent);
   font-weight: var(--inbox-fw-medium);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), border-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="default"]:not(:disabled):hover,
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-history-host] *)):not(:disabled):hover {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):hover,
+html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):hover {
   background: var(--inbox-accent-hover);
   border-color: var(--inbox-accent-hover);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="default"]:not(:disabled):active,
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-history-host] *)):not(:disabled):active {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):active,
+html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):active {
   transform: translateY(var(--inbox-hair));
 }
 

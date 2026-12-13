@@ -73,22 +73,38 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     }
   });
 
-  test(`History keeps the app's own look inside the screen around it at ${width}px`, async ({ page, runtime }) => {
-    await page.setViewportSize({ width, height });
-    await open(page, runtime, '?task=T111&agent=1');
-    const feed = page.locator('[data-reader-mode] [data-report-feed]');
-    await expect(feed).toBeVisible();
-    // Ink, lines, fills, a code block's ground, corners and type as the app defines them, whatever the screen sets for its own parts.
-    const look = await feed.evaluate((element) => {
-      const read = (from: Element) => {
-        const style = getComputedStyle(from);
-        return ['--ink', '--muted', '--line', '--work-frame', '--you-ground', '--bg', '--radius-md', '--text-base'].map(name => style.getPropertyValue(name));
-      };
-      return { history: read(element), app: read(document.body), beside: read(document.querySelector('[data-reader-header]')!) };
+  // Every place History stands: the phone's sheet, the middle column, the window beside a face.
+  for (const [place, query] of width === 390 ? [['the sheet', '?task=T111&agent=1']] : [['the middle column', '?task=T111&agent=1'], ['the window beside a face', '?face=analysis&task=T111&agent=1']]) {
+    test(`History keeps the app's own look in ${place} at ${width}px`, async ({ page, runtime }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, runtime, query);
+      const feed = page.locator('[data-reader-mode] [data-report-feed]');
+      await expect(feed).toBeVisible();
+      // Ink, lines, fills, a code block's ground, corners and type as the app defines them, whatever the screen sets for its own parts.
+      const look = await feed.evaluate((element) => {
+        const read = (from: Element) => {
+          const style = getComputedStyle(from);
+          return ['--ink', '--muted', '--line', '--work-frame', '--you-ground', '--bg', '--radius-md', '--text-base'].map(name => style.getPropertyValue(name));
+        };
+        // Its buttons as painted here, then with the screen's rules gone: the screen draws none of them.
+        const buttons = () => [...element.querySelectorAll('[data-slot="button"]')].map((button) => {
+          const style = getComputedStyle(button);
+          return [style.borderRadius, style.minHeight, style.paddingInline, style.fontSize, style.borderColor, style.color].join(' | ');
+        });
+        // The task's title over it, the same way.
+        const title = () => { const style = getComputedStyle(document.querySelector('[data-reader-title]')!); return `${style.fontSize} / ${style.lineHeight}`; };
+        const history = read(element), app = read(document.body), beside = read(document.querySelector('[data-reader-header]')!), inScreen = buttons(), titleInScreen = title();
+        const screen = document.querySelector('[data-inbox], [data-phone]')!;
+        for (const mark of ['data-inbox', 'data-phone']) screen.removeAttribute(mark);
+        return { history, app, beside, inScreen, alone: buttons(), titleInScreen, titleAlone: title() };
+      });
+      expect(look.history).toEqual(look.app);
+      expect(look.beside).not.toEqual(look.app);
+      expect(look.inScreen.length).toBeGreaterThan(0);
+      expect(look.inScreen).toEqual(look.alone);
+      expect(look.titleInScreen).toBe(look.titleAlone);
     });
-    expect(look.history).toEqual(look.app);
-    expect(look.beside).not.toEqual(look.app);
-  });
+  }
 }
 
 test("the History rail joins days and stays visible beside a stuck divider", async ({ page, runtime }) => {
@@ -228,7 +244,7 @@ const checklistTest = readOnlyTest(root => {
 checklistTest('the checklist opens from task details and returns focus when closed', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
-  const history = page.locator('[data-inbox-history-host] [data-reader-content]');
+  const history = page.locator('[data-inbox-center-pane] [data-inbox-center] [data-reader-content]');
   const check = page.locator('[data-inbox-right-panel]').getByRole('button', { name: 'Check the saved file' });
   await expect(check).toBeInViewport();
   await history.evaluate(element => { element.scrollTop = 400; });

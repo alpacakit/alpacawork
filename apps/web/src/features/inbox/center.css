@@ -37,21 +37,20 @@
   height: var(--inbox-ctrl-sm-h);
 }
 
-/* Reader heading */
-[data-inbox] [data-inbox-history-host] [data-reader-header] header {
+/* Reader heading: the reading inset of the middle column. */
+[data-inbox-center-pane] [data-inbox-center] [data-reader-header] header {
   padding: var(--inbox-sp-2) var(--inbox-pad-read) 0;
 }
-[data-inbox] [data-inbox-history-host] [data-reader-head-row] {
+[data-inbox-center-pane] [data-inbox-center] [data-reader-head-row] {
   margin-inline: calc(var(--inbox-sp-2) * -1);
   padding-inline-end: 0;
 }
-[data-inbox] [data-inbox-history-host] [data-reader-content] {
+[data-inbox-center-pane] [data-inbox-center] [data-reader-content] {
   padding-inline: var(--inbox-pad-read);
 }
-[data-inbox] [data-inbox-history-host] [data-head-title] {
+[data-inbox-center-pane] [data-inbox-center] [data-head-title] {
   margin-inline: calc(-1 * var(--inbox-pad-read));
   padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
-  border-bottom: var(--inbox-hair) solid var(--inbox-line);
 }
 
 /* File and checklist reading surfaces */
