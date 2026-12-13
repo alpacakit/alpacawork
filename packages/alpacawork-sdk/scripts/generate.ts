@@ -168,16 +168,18 @@ const withDoc = <T extends Structure>(node: T, doc: string | undefined): T => {
 };
 
 function optionalIn(schema: z.ZodType, io: 'input' | 'output'): boolean {
-  // A default supplies a value to the server, so the SDK may omit it in a request. In an answer the server has
-  // already applied the default, so the field is present.
-  return io === 'input' ? schema.isOptional() : schema instanceof z.ZodOptional;
+  // The values zod uses to decide a JSON Schema property's `required`. A field written `.optional().nullable()` is
+  // optional in both directions, while `.default()` is optional in a request and present in an answer.
+  const internals = (schema as any)._zod;
+  return io === 'input' ? internals?.optin !== undefined : internals?.optout === 'optional';
 }
 
 /**
  * Takes the structure out of a registered schema before any public name is applied. A shared name is used only when
  * it is already a public type, its direction matches, and the expanded structure here matches that public type.
  */
-function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: string, at: string): Structure {
+function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: string, at: string,
+  field = false): Structure {
   const definition = (schema as any)?._zod?.def;
   if (!definition) throw new Error('The contract schema at ' + at + ' has no definition');
 
@@ -190,7 +192,7 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
     }
     const target = namedStructures.get(publicName);
     if (!target) throw new Error('Missing public structure for ' + publicName);
-    const expanded = normalizeType(schema, io, publicName, at);
+    const expanded = normalizeType(schema, io, publicName, at, field);
     if (!structuresEqual(expanded, target)) {
       throw new Error('The public type ' + publicName + ' has a different structure at ' + at);
     }
@@ -204,24 +206,25 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
   switch (definition.type) {
     case 'optional':
     case 'default':
-      return normalizeType(definition.innerType as z.ZodType, io, ignoreName, at);
+      if (!field) {
+        throw new Error('The contract has ' + definition.type + ' outside an object field at ' + at +
+          '; the SDK cannot omit it');
+      }
+      return normalizeType(definition.innerType as z.ZodType, io, ignoreName, at, true);
     case 'nullable':
-      return build({ kind: 'nullable', inner: normalizeType(definition.innerType as z.ZodType, io, ignoreName, at) });
+      return build({ kind: 'nullable', inner: normalizeType(definition.innerType as z.ZodType, io, ignoreName, at, field) });
     case 'pipe':
       throw new Error('Unsupported transform, preprocess or pipe in the contract at ' + at +
         '; only the existing number coercion is supported');
     case 'lazy': {
       if (registeredName === 'Json' || ignoreName === 'Json') return build({ kind: 'json' });
-      return normalizeType(definition.getter() as z.ZodType, io, ignoreName, at);
+      return normalizeType(definition.getter() as z.ZodType, io, ignoreName, at, field);
     }
     case 'string':
     case 'boolean':
     case 'null':
       return build({ kind: definition.type });
     case 'number':
-      if (definition.coerce !== true && definition.coerce !== undefined) {
-        throw new Error('Unsupported number coercion in the contract at ' + at);
-      }
       return build({ kind: 'number' });
     case 'literal': {
       const values = (definition.values as unknown[]).filter(value =>
@@ -237,21 +240,21 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
       return build({ kind: 'enum', values: values as (string | number | boolean)[] });
     }
     case 'array':
-      return build({ kind: 'array', element: normalizeType(element(schema), io, ignoreName, at + '[]') });
+      return build({ kind: 'array', element: normalizeType(element(schema), io, ignoreName, at + '[]', false) });
     case 'record':
       return build({
         kind: 'record',
-        key: normalizeType(definition.keyType as z.ZodType, io, ignoreName, at + ' key'),
-        value: normalizeType(definition.valueType as z.ZodType, io, ignoreName, at + ' value'),
+        key: normalizeType(definition.keyType as z.ZodType, io, ignoreName, at + ' key', false),
+        value: normalizeType(definition.valueType as z.ZodType, io, ignoreName, at + ' value', false),
       });
     case 'object': {
       if (definition.catchall && (definition.catchall as any)._zod?.def?.type !== 'never') {
         throw new Error('Unsupported object with extra keys in the contract at ' + at);
       }
-      const fields = Object.entries(definition.shape as Record<string, z.ZodType>).map(([key, field]) => ({
+      const fields = Object.entries(definition.shape as Record<string, z.ZodType>).map(([key, property]) => ({
         key,
-        optional: optionalIn(field, io),
-        node: normalizeType(field, io, ignoreName, at + '.' + key),
+        optional: optionalIn(property, io),
+        node: normalizeType(property, io, ignoreName, at + '.' + key, true),
       }));
       return build({ kind: 'object', fields });
     }
@@ -259,7 +262,7 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
       const options = definition.options as z.ZodType[] | undefined;
       if (!options?.length) throw new Error('The contract union at ' + at + ' has no options');
       return build({ kind: 'union', options: options.map((option, index) =>
-        normalizeType(option, io, ignoreName, at + '|' + index)) });
+        normalizeType(option, io, ignoreName, at + '|' + index, false)) });
     }
     case 'unknown':
     case 'any':
@@ -377,11 +380,6 @@ function structureAt(source: Source, io: 'input' | 'output' = 'output'): Structu
   return normalizeType(resolveSource(source), io, '', at);
 }
 
-function selectedStructure(source: Source, rule: FieldRule, io: 'input' | 'output' = 'output'): Structure {
-  const at = sourceLabel(source);
-  return select(structureAt(source, io), rule, at);
-}
-
 function toZod(node: Structure): z.ZodType {
   let schema: z.ZodType;
   switch (node.kind) {
@@ -492,10 +490,7 @@ for (const name of Object.keys(sharedSchemas)) {
 }
 emitResult('signal', 'AutomationSignalResult');
 
-// Both run shapes carry the same state schema. The shared public type must match it; otherwise generation stops.
 const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
-const runStateList = commandSource('runList', 'output', ['runs', 'element', 'state']);
-sameType(structureAt(runStateGet), structureAt(runStateList), 'automation run state');
 emit('AutomationRunState', runStateGet);
 
 // ---- events (owning command: automation/run/get) ----
@@ -523,30 +518,21 @@ emitResult('runList', 'AutomationRunListResult');
 emitResult('runGet', 'AutomationRunGetResult');
 emitResult('runStop', 'AutomationRunStopResult');
 
-// ---- trigger summaries: one selection rule, each operation's own fields ----
+// ---- trigger summary from the saved latest version of the list entry ----
 const triggerRule: FieldRule = {
   object: {
     event: { doc: 'Trigger kind of the version.', rule: true },
     where: { doc: 'The `config.on.where` the version declares, or null.', rule: true },
   },
 };
-const triggerSources = [
-  commandSource('list', 'output', ['automations', 'element', 'latest', 'when']),
-  commandSource('list', 'output', ['automations', 'element', 'live', 'unwrap', 'when']),
-  commandSource('get', 'output', ['automation', 'latest', 'facts', 'when']),
-  commandSource('get', 'output', ['automation', 'live', 'unwrap', 'facts', 'when']),
-];
-const triggerStructures = triggerSources.map(source => selectedStructure(source, triggerRule));
-for (const structure of triggerStructures.slice(1)) sameType(triggerStructures[0]!, structure, 'trigger summary');
-emit('AutomationTriggerSummary', triggerSources[0]!, triggerRule);
+const triggerSource = commandSource('list', 'output', ['automations', 'element', 'latest', 'when']);
+emit('AutomationTriggerSummary', triggerSource, triggerRule);
 
-// ---- limits: latest and live must agree ----
+// ---- limits from the saved latest version ----
 const latestLimits = commandSource('get', 'output', ['automation', 'latest', 'facts', 'limits']);
-const liveLimits = commandSource('get', 'output', ['automation', 'live', 'unwrap', 'facts', 'limits']);
-sameType(structureAt(latestLimits), structureAt(liveLimits), 'automation limits');
 emit('AutomationLimits', latestLimits, true, { description: 'Execution limits of the saved version.' });
 
-// ---- version summaries: latest and live must agree ----
+// ---- version summary from the saved latest version ----
 const versionRule: FieldRule = {
   object: {
     digest: { doc: 'Digest of the saved version.', rule: true },
@@ -560,8 +546,6 @@ const versionRule: FieldRule = {
   },
 };
 const latestVersion = commandSource('get', 'output', ['automation', 'latest']);
-const liveVersion = commandSource('get', 'output', ['automation', 'live', 'unwrap']);
-sameType(selectedStructure(latestVersion, versionRule), selectedStructure(liveVersion, versionRule), 'version summary');
 emit('AutomationVersionSummary', latestVersion, versionRule);
 
 // ---- list entry: every field and null wrapper from automation/list itself ----

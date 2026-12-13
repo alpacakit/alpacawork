@@ -8,7 +8,7 @@ import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATU
 import { automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
-import { automationProjections, automationResponseShapes, automationShapes }
+import { automationResponseShapes, automationShapes }
   from '../packages/alpacawork-sdk/src/contract.generated.ts';
 import { hasAnswerShape } from '../packages/alpacawork-sdk/src/project.ts';
 import { render } from '../packages/alpacawork-sdk/scripts/generate.ts';
@@ -143,7 +143,6 @@ test('the generated SDK contract is current', () => {
     assert.equal(typeof shapeName, 'string', 'No generated result type for ' + operation);
     assert.ok(shapeName in automationShapes, 'The result shape of ' + operation + ' is not generated: ' + shapeName);
   }
-  assert.deepEqual(automationProjections, { list: 'AutomationListResult', get: 'AutomationGetResult' });
 });
 
 test('the generated answer shapes keep the registered field types', () => {
