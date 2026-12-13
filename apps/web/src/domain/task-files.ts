@@ -12,6 +12,15 @@ export type TaskFile = TaskDetail["files"][number];
 /** The work files' place: the agents keep there what only they use, and the Files tab opens it as the work files' list. */
 export const WORK_FOLDER = "work/";
 
+/** Documents a reader opens directly; combined with media, used as the fallback deliverable filter when a task has no recorded deliverables. */
+const READER_DOCUMENTS = new Set(["md", "markdown", "mdx", "html", "htm", "pdf", "diff", "patch"]);
+
+/** Whether a file is a reader-facing document or media (images, video, audio). */
+export function isReaderFile(name: string): boolean {
+  const own = baseName(name), dot = own.lastIndexOf(".");
+  return isMedia(name) || dot > 0 && READER_DOCUMENTS.has(own.slice(dot + 1).toLowerCase());
+}
+
 /** Newest first by the time a file was written; files written at the same time keep their order (the sort is stable). */
 const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
 

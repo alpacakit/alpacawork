@@ -7,10 +7,12 @@ import type {
   ChecklistTimelineEntry,
   TaskChecklistView,
 } from "@alpacawork/contract";
+import { ConversationMark } from "@/components/ui/conversation-mark";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TextMark } from "@/components/ui/text-mark";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
@@ -32,8 +34,8 @@ const TONE = { ok: "text-done", ng: "text-(--sent-back)" } as const;
 /** A result's mark: its verdict as a filled disc, the glyph cut out of it in the ground under the rail. */
 const DISC = { ok: "bg-done", ng: "bg-(--sent-back)" } as const;
 /**
- * A result as a filled disc, its verdict cut out in `ground` (the surface it stands on): the rail's mark on a timeline
- * row and the mark of a result in a checklist line are the same part.
+ * A result as a filled disc on a timeline rail, its verdict cut out in `ground` (the surface it stands on).
+ * Checklist rows draw `VerdictSquare` instead so the two surfaces stay distinct.
  */
 export function VerdictDisc({ kind, ground }: { kind: "ok" | "ng"; ground: string }) {
   return <span className={`flex size-4 items-center justify-center rounded-full ring-2 ${ground} ${DISC[kind]}`}>
@@ -557,9 +559,9 @@ function WorkLine({ work, at, said = false }: { work: Work; at?: string; said?: 
   const parts: React.ReactNode[] = [];
   if (work.started) parts.push(t("turns.checklist.timeline.runStart"));
   if (work.skills.length > 0) parts.push(<Use kind="skill" flow="line" names={work.skills.join(t("turns.and"))} />);
-  if (compacted.length > 0) parts.push(<><span className="text-conversation">{t("turns.compacted")}</span>
+  if (compacted.length > 0) parts.push(<><TextMark className="mr-1"><ConversationMark kind="compacted" /></TextMark><span className="text-ink">{t("turns.compacted")}</span>
     {once ? <>{once.because ? t(`turns.compactedBy.${once.because}`, { defaultValue: "" }) : null}{fill ? <> {t("turns.fill", { fill })}</> : null}</> : ` ×${compacted.length}`}</>);
-  if (anew.length > 0) parts.push(<><span className="text-conversation">{t("turns.anew")}</span>{anew.length > 1 ? ` ×${anew.length}` : null}</>);
+  if (anew.length > 0) parts.push(<><TextMark className="mr-1"><ConversationMark kind="new" /></TextMark><span className="text-ink">{t("turns.anew")}</span>{anew.length > 1 ? ` ×${anew.length}` : null}</>);
   // Words in a line of text, not boxes: wrapped, a part goes on where the last left off.
   return <span data-check-work className="min-w-0 wrap-anywhere text-soft">
     {at && <><TimeCell at={at} /> </>}

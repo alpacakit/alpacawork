@@ -18,12 +18,14 @@ import { act,fireEvent,render,within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
+import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
 import { useRightPeek } from "@/features/inbox/right-peek";
-import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { deliverablesOf } from "@/features/inbox/side-shared";
 import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
@@ -666,4 +668,29 @@ test("fitting the pinned column ends a temporary opening before the window narro
   view.rerender(<Panel pinned />);
   view.rerender(<Panel pinned={false} />);
   expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("tasks with no deliverable entities and only root logs/data omit the deliverables card and keep the Files entry", () => {
+  const mkFile = (name: string) => ({ name, size: 12, revision: "r1", at: "2026-12-12T00:00:00Z" });
+  const logOnly = [mkFile("run.log"), mkFile("result.json"), mkFile("retry.sh")];
+  const shelves = fileShelves({ files: logOnly });
+  // Only work/ belongs to work; root files stay on the folder shelf.
+  expect(shelves.work).toEqual([]);
+  expect(shelves.folder.map((f) => f.name)).toEqual(["run.log", "result.json", "retry.sh"]);
+  // Fallback deliverables exclude non-reader logs/data so the Files entry stands in for the missing card.
+  const fallback = deliverablesOf(shelves);
+  expect(fallback).toEqual([]);
+  const detail = { id: "T1", files: logOnly, values: {} } as unknown as NonNullable<WidgetFacts["detail"]>;
+  const widgets = widgetsOf(baseFacts({ detail, deliverables: fallback }));
+  expect(widgets.some((w) => w.key === "artifacts")).toBe(false);
+  expect(showsFilesEntry(widgets, detail)).toBe(true);
+
+  // Reader-facing documents and media outside work/ still appear in the fallback deliverables card.
+  const withReader = [...logOnly, mkFile("report.md"), mkFile("shot.png")];
+  const withReaderFallback = deliverablesOf(fileShelves({ files: withReader }));
+  expect(withReaderFallback.map((d) => d.file.name)).toEqual(["report.md", "shot.png"]);
+  const withReaderDetail = { id: "T1", files: withReader, values: {} } as unknown as NonNullable<WidgetFacts["detail"]>;
+  const withReaderWidgets = widgetsOf(baseFacts({ detail: withReaderDetail, deliverables: withReaderFallback }));
+  expect(withReaderWidgets.some((w) => w.key === "artifacts")).toBe(true);
+  expect(showsFilesEntry(withReaderWidgets, withReaderDetail)).toBe(false);
 });
