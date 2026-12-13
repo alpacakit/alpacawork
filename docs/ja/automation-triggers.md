@@ -367,15 +367,9 @@ export const config = {
 
 ## 外部呼び出し（signal）
 
-CLI または HTTP の受信 URL から呼ばれたときに動きます。[前の回や間隔を待つ間](automations.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
+CLI・受信 URL・MCP から外部呼び出しを送れます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](automations.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
 
-CLI から呼ぶ例です。再送時の重複を防ぐには `--key` に同じ値を渡します。
-
-```sh
-alpacawork automation signal --automation A1 --key build-42 --data '{"status":"failed"}'
-```
-
-受信 URL は、この自動化を HTTP で呼び出す専用の URL です。「概要」タブで作り、有効にした後に `Content-Type: application/json` で POST します。VPN の中からだけ届きます。
+呼び方と届く範囲は [外部から呼ぶ・外へ送る](automation-integrations.md#外から自動化を動かす) にあります。
 
 ### config の例
 
@@ -416,10 +410,12 @@ export const config = {
 
 | `by.kind` | 意味 | 追加の項目 |
 | --- | --- | --- |
-| `human` | あなたが CLI で呼んだ | なし |
+| `human` | 人の権限で呼ばれた | なし |
 | `coordinator` | コーディネーターが呼んだ | なし |
 | `webhook` | HTTP の受信 URL で呼ばれた | なし |
 | `task` | タスクの AI が呼んだ | `taskId`（タスクの ID） |
+
+外部スクリプトが通常の CLI を使った場合も、`by.kind` は `human` になります。
 
 ### event の例
 

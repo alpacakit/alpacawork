@@ -4,10 +4,11 @@
 
 画面の入力欄で頼めばコーディネーターが下書きを作ります。自分で書いてコマンドから入れることもできます。このページは、作られたコードを読むときと、自分で書いて有効にするときに使います。
 
-詳しい一覧は、次の2ページにあります。
+詳しい一覧は、次の3ページにあります。
 
 - [トリガーと event](automation-triggers.md) — 絞り込む条件と `event` の説明
 - [context の操作](automation-context.md) — できる操作と、その入力・戻り値・エラー
+- [外部から呼ぶ・外へ送る](automation-integrations.md) — CLI・HTTP（Webhook）・MCP からの呼び方と、外への送り方
 
 ## 動かせるタイミング
 
@@ -19,7 +20,7 @@
 | [状態変更](automation-triggers.md#状態変更taskstate_changed) | タスクの状態が変わったとき | 完了したら Slack に知らせる |
 | [指示・質問](automation-triggers.md#指示質問taskmessage) | タスクに指示や質問が届いたとき | 質問が来たら外部へ通知する |
 | [AI の実行](automation-triggers.md#ai-の実行runstate_changed) | AI の実行が始まった・終わったとき | 実行が失敗したらコメントを残す |
-| [外部呼び出し](automation-triggers.md#外部呼び出しsignal) | CLI か HTTP で呼ばれたとき | CI の失敗から調査タスクを作る |
+| [外部呼び出し](automation-triggers.md#外部呼び出しsignal) | CLI・受信 URL・MCP で呼ばれたとき（[呼び方](automation-integrations.md#外から自動化を動かす)） | CI の失敗から調査タスクを作る |
 
 ## プログラムの形
 

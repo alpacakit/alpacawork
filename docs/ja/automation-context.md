@@ -330,7 +330,7 @@ await context.tasks.comment({
 
 ## destinations.send
 
-`config.uses.destinations` に書いた送信先へ、JSON を送ります。`run` でだけ使えます。送信先の登録は [作ってから有効にするまで](automations.md#作ってから有効にするまで) にあります。
+`config.uses.destinations` に書いた送信先へ、JSON を送ります。`run` でだけ使えます。送信先の登録は [作ってから有効にするまで](automations.md#作ってから有効にするまで) にあります。宛先の条件と署名の仕組みは [外部から呼ぶ・外へ送る](automation-integrations.md#自動化から外へ送る) にあります。
 
 ### 呼び出しの例
 

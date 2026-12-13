@@ -12,6 +12,7 @@ alpacawork は、AI オーケストレーションツールです。PC の Claud
 - [自動化](automations.md) — 動かせるタイミング、プログラムの読み方、有効にするまで
   - [トリガーと event](automation-triggers.md) — 絞り込む条件と `event` の説明
   - [context の操作](automation-context.md) — `context` でできる操作とエラー
+  - [外部から呼ぶ・外へ送る](automation-integrations.md) — CI・スクリプト・HTTP（Webhook）から呼ぶ、外へ送る
 - [ブラウザとアプリを AI に操作させる](browser-and-desktop.md) — agent-browser と agent-desktop の入れ方、注意、消し方
 - [スマートフォンと通知](remote.md)
 - [困ったとき](troubleshooting.md) — タスクが止まった、画面が開かない
