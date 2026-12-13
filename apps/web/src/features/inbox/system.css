@@ -629,7 +629,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 /* Buttons: one policy for the whole screen.
    Size    32 high (--inbox-ctrl-h) everywhere, with a 16 icon; an icon-only button is a 32 square. 28 (--inbox-ctrl-sm-h) for
            tabs and what stands in a second bar, 20 (--inbox-ctrl-xs-h) inside a line of text. Nothing else.
-   Corner  8 (--inbox-r-sm) for what acts; round only for a place you are in (rows, tabs, the view buttons).
+   Corner  8 (--inbox-r-sm) for what acts; round only for a place you are in (rows, the view buttons); tabs take the 8 corner.
    Fill    by what the button does, most to least:
            - filled accent: the one thing this place is for, and only while it can act. On this screen that is the send
              button with something to send (and the confirming button of a dialog). Never two in sight of each other.
