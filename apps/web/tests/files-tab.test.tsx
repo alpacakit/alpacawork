@@ -19,26 +19,27 @@ const sheet = (names: string[], path = "") => {
 };
 const tab = () => document.querySelector<HTMLElement>('[data-reader-entry="files"]');
 
-test("task folder files count towards the folder chip; work files are listed apart", () => {
-  sheet(["shots/demo.webm", "work/log.txt", "report.md", "run.log"]);
+test("task folder files count towards the folder chip; only work/ files are listed apart", () => {
+  sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"]);
   expect(tab()!.getAttribute("aria-label")).toBeNull();
-  expect(document.querySelector('[data-files-chip=""]')?.textContent).toMatch(/^Task files\s*2$/);
+  expect(document.querySelector('[data-files-chip=""]')?.textContent).toMatch(/^Task files\s*3$/);
   expect(document.querySelector("[data-files-disclosure]")).toBeNull();
-  // Documents and media outside work/ are shown; the work files are not on this list.
+  // Every file outside work/ is shown in task files; work/ files stay under Work files.
   const rows = [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
-  expect(rows).toEqual(["report.md"]);
+  expect(rows).toEqual(["report.md", "memo.txt"]);
   expect(screen.getByRole("button", { name: "demo.webm" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^Work files\s*2$/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Work files\s*1$/ })).toBeTruthy();
   cleanup();
-  sheet(["shots/demo.webm", "work/log.txt", "report.md", "run.log"], "work/");
-  expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt", "run.log"]);
+  sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"], "work/");
+  expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt"]);
 });
 
-test("work files alone show the tab without a number and lead to them; no file keeps the tab, numberless, saying so", () => {
+test("work files alone open straight onto them without an empty screen; no file keeps the tab, numberless, saying so", () => {
   sheet(["work/log.txt"]);
   expect(tab()!.getAttribute("aria-label")).toBeNull();
-  expect(screen.getByText(i18n.t("reader:files.onlyWork"))).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^Work files\s*1$/ })).toBeTruthy();
+  expect(document.querySelector('[data-files-chip=""]')).toBeNull();
+  expect(screen.getByRole("button", { name: /^Work files\s*1$/ }).getAttribute("aria-pressed")).toBe("true");
+  expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt"]);
   cleanup();
   // Every task has the same tabs, so the row does not change as its reads arrive.
   sheet([]);

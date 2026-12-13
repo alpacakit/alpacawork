@@ -12,30 +12,24 @@ export type TaskFile = TaskDetail["files"][number];
 /** The work files' place: the agents keep there what only they use, and the Files tab opens it as the work files' list. */
 export const WORK_FOLDER = "work/";
 
-/** What a reader opens to read or look at: written words, a page, a printed page, a change, or media. */
-const DOCUMENTS = new Set(["md", "markdown", "mdx", "html", "htm", "pdf", "diff", "patch"]);
-const forReader = (name: string) => {
-  const own = baseName(name), dot = own.lastIndexOf(".");
-  return isMedia(name) || dot > 0 && DOCUMENTS.has(own.slice(dot + 1).toLowerCase());
-};
-
 /** Newest first by the time a file was written; files written at the same time keep their order (the sort is stable). */
 const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
 
 /**
- * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which the user looks at, and the work files (`work`), which only the agents use. Work files are the files in `work/`
- * or that are not a document, image, video or sound. Every list is newest first, so what was made last is seen first.
+ * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which are everything outside
+ * `work/`, and the work files (`work`), which are only the files under `work/`. Every list is newest first, so what was
+ * made last is seen first.
  */
 export type FileShelves = { folder: TaskFile[]; work: TaskFile[] };
 export type ShelvedTask = Pick<TaskDetail, "files">;
 
 /**
- * Sort a Task's files into task folder files (`folder`: documents and media outside `work/`) and work files (`work`).
+ * Sort a Task's files into task folder files (`folder`: everything outside `work/`) and work files (`work`: under `work/`).
  */
 export function fileShelves(task: ShelvedTask): FileShelves {
   const folder: TaskFile[] = [], work: TaskFile[] = [];
   for (const file of [...task.files].sort(newestFirst))
-    (!file.name.startsWith(WORK_FOLDER) && forReader(file.name) ? folder : work).push(file);
+    (!file.name.startsWith(WORK_FOLDER) ? folder : work).push(file);
   return { folder, work };
 }
 

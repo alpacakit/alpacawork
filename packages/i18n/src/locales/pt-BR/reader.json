@@ -187,8 +187,6 @@
     "images": "Imagens",
     "inFolder": "Em {{folder}}",
     "media": "Imagens, vídeos e áudio",
-    "onlyWork": "Não há arquivos da tarefa.",
-    "onlyWorkHint": "Os arquivos de trabalho dos agentes estão em Arquivos de trabalho.",
     "otherIn": "Outros em {{folder}}",
     "otherMedia": "Outras mídias",
     "path": "Caminho",

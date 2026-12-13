@@ -161,8 +161,6 @@
     "images": "画像",
     "inFolder": "{{folder}} の中",
     "media": "画像・動画・音声",
-    "onlyWork": "タスクのファイルはありません。",
-    "onlyWorkHint": "担当の作業ファイルは「作業ファイル」にあります。",
     "otherIn": "{{folder}} フォルダのその他",
     "otherMedia": "その他の画像・動画・音声",
     "path": "場所",

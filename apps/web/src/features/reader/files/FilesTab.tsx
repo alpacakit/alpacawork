@@ -1,5 +1,7 @@
 import { deliverablePartPath } from "@alpacawork/contract";
 import { useTaskDeliverables } from "../deliverable-data";
+import { deliverableTypeBadge } from "../DeliverablePartView";
+import { VerdictSquare } from "../VerdictSquare";
 import { openInboxDeliverable } from "../../inbox/state";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -55,7 +57,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const openImage = useOpenUrlImage();
   const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
   const shelves = useFileShelves(task)!;
-  const { top, chip, inView } = useShelfSheet(shelves, folder);
+  const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
   const sets = useMemo(() => visibleFileMedia(inView), [inView]);
   const slides = useMemo(() => {
@@ -63,24 +65,36 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
     return sets.flatMap(set => set.items.map(item => slide(item.file, set.single ? baseName(item.file.name)
       : [set.label, versionOf(item, set, t)].filter(Boolean).join(" ")))).filter(item => item !== null);
   }, [sets, t, task.id]);
-  // The work files' list holds files outside work/ too: those keep their whole path.
-  const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
+  const relative = (name: string) => name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
     {!!deliverables.data?.length && <div>
       <h4 className="m-0 flex items-baseline gap-(--inbox-sp-2) border-b border-line pb-(--inbox-sp-2) text-sm font-semibold text-ink">{t("deliverable.list")}
         <span className="text-xs font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
-      <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-line">
-        <button type="button" className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-(--inbox-sp-3) py-(--inbox-sp-3) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover"
-          onClick={() => openInboxDeliverable(task.id, item.id)}>
-          {item.latest && item.thumbnail ? <img className="aspect-[4/3] w-[4.5rem] rounded-(--inbox-r-sm) object-cover" alt="" loading="lazy"
-            src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5 text-muted" />}
-          <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-(--inbox-sp-2) text-xs tabular-nums text-muted">
-            <WrittenAt at={item.updated_at} />{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
-            <strong className="block truncate text-base font-semibold">{item.name}</strong>
-            {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
-          <Icon name="right" className="size-4 text-muted group-hover:text-ink" />
-        </button>
-      </li>)}</ul>
+      <ul className="m-0 list-none p-0">{deliverables.data.map(item => {
+        const ng = item.verdict_summary?.ng ?? 0;
+        const hasThumb = item.latest !== null && !!item.thumbnail;
+        return <li key={item.id} className="border-b border-line">
+          <button type="button" className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-(--inbox-sp-3) py-(--inbox-sp-3) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover"
+            onClick={() => openInboxDeliverable(task.id, item.id)}>
+            <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-xs font-semibold text-muted">
+              {hasThumb ? <img className="size-full object-cover" alt="" loading="lazy"
+                src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)} />
+                : <span className="font-mono">{deliverableTypeBadge(item.primary_path)}</span>}
+            </span>
+            <span className="min-w-0"><span className="mb-1 flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-0.5 text-xs tabular-nums text-muted">
+              <WrittenAt at={item.updated_at} />
+              <span>{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
+              {ng > 0 && <span className="inline-flex items-center gap-1 font-medium text-(--sent-back)">
+                <VerdictSquare kind="ng" />
+                <span>NG {ng}</span>
+              </span>}
+            </span>
+              <strong className="block truncate text-base font-semibold">{item.name}</strong>
+              {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
+            <Icon name="right" className="size-4 text-muted group-hover:text-ink" />
+          </button>
+        </li>;
+      })}</ul>
     </div>}
     {deliverables.error && <ReadFailure error={deliverables.error} retry={() => deliverables.refetch()} />}
     <UrlImageSlider images={slides} />
@@ -93,17 +107,16 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-      <Chip path="" current={chip === ""} onClick={() => onOpen("")} label={t("files.all")} count={shelves.folder.length} />
+      {shelves.folder.length > 0 && <Chip path="" current={chip === ""} onClick={() => onOpen("")} label={t("files.all")} count={shelves.folder.length} />}
       {top.map(item => <Chip key={item.path} path={item.path} current={chip === item.path} onClick={() => onOpen(item.path)} label={baseName(item.path)} count={item.count} />)}
       {shelves.work.length > 0 && <Chip path={WORK_FOLDER} current={chip === WORK_FOLDER} onClick={() => onOpen(WORK_FOLDER)} label={t("files.work")} count={shelves.work.length} quiet />}
       </div>
-      <Button variant="ghost" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} className={cn(HEAD_MARK, "flex-none")} onClick={() => copyLink(task.id, folder)}>
+      <Button variant="ghost" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} className={cn(HEAD_MARK, "flex-none")} onClick={() => copyLink(task.id, activeFolder)}>
         <Icon name="copy" className="size-3.5" />
       </Button>
     </div>
-    {folder !== chip && <p className="-mt-3 m-0 text-sm text-muted">{t("files.inFolder", { folder })}</p>}
-    {!inView.length && (shelves.work.length && folder === "" ? <Message tone="empty" icon="folder" title={t("files.onlyWork")} description={t("files.onlyWorkHint")} />
-      : <Message tone="empty" icon="folder" title={t("files.empty")} />)}
+    {activeFolder !== chip && <p className="-mt-3 m-0 text-sm text-muted">{t("files.inFolder", { folder: activeFolder })}</p>}
+    {!inView.length && <Message tone="empty" icon="folder" title={t("files.empty")} />}
     {documents.length > 0 && <div>
       <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("files.documents")}</h4>
       <ul className="m-0 flex list-none flex-col border-t border-rule p-0">

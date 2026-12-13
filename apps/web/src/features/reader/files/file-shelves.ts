@@ -8,8 +8,9 @@ export function useFileShelves(task: ShelvedTask | undefined): FileShelves | und
 
 /** The folder chips and files shown on the active Files tab sheet. */
 export function useShelfSheet(shelves: FileShelves, folder: string) {
+  const activeFolder = folder === "" && shelves.folder.length === 0 && shelves.work.length > 0 ? WORK_FOLDER : folder;
   const top = useMemo(() => listFolder("", shelves.folder).folders.filter(item => item.path !== WORK_FOLDER), [shelves]);
-  const { work, files: inView } = useMemo(() => folderSheet(shelves, folder), [shelves, folder]);
-  const chip = work ? WORK_FOLDER : top.find(item => folder.startsWith(item.path))?.path ?? "";
-  return { top, chip, inView };
+  const { work, files: inView } = useMemo(() => folderSheet(shelves, activeFolder), [shelves, activeFolder]);
+  const chip = work ? WORK_FOLDER : top.find(item => activeFolder.startsWith(item.path))?.path ?? "";
+  return { top, chip, inView, activeFolder };
 }

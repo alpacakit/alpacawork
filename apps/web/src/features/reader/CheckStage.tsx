@@ -218,7 +218,7 @@ export function CheckStage({
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit
-            ? cn("grid overflow-hidden", showHistoryStrip ? "grid-cols-[minmax(12.5rem,14.5rem)_minmax(0,1fr)]" : "grid-cols-1")
+            ? cn("grid overflow-hidden", showHistoryStrip ? "grid-cols-[minmax(12rem,13.5rem)_minmax(0,1fr)]" : "grid-cols-1")
             : "overflow-y-auto",
         )}
       >
@@ -291,7 +291,7 @@ export function CheckStage({
           </aside>
         )}
 
-        <div className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4) px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("@container/check-detail flex min-w-0 flex-col gap-(--inbox-sp-4) px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           {isPastVerdict && activeEntry && latestEntry && (
             <div
               data-past-verdict-banner=""
@@ -320,7 +320,7 @@ export function CheckStage({
             <>
               {/* Active verdict header + clean deliverable link without internal IDs */}
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
                   <VerdictSquare kind={activeEntry.verdict.kind} />
                   <span className={CHECK_TONE[activeEntry.verdict.kind]}>
                     {t("turns.checklist.timeline.nthResult", {
@@ -329,12 +329,13 @@ export function CheckStage({
                     })}
                   </span>
                 </span>
-                <time className="text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
+                <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
                   {formatLogTime(activeEntry.verdict.at, i18n.language)}
                 </time>
                 {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
                   <Tag
                     className={cn(
+                      "whitespace-nowrap",
                       pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
                     )}
                   >
@@ -346,7 +347,7 @@ export function CheckStage({
                     variant="quiet"
                     data-open-inspected-deliverable=""
                     onClick={() => openDeliverableFromCheck(target.task, primarySubject.deliverable, target.item ?? "", { version: primarySubject.version })}
-                    className="ml-auto min-h-(--inbox-ctrl-h) max-w-full gap-1 px-2 text-xs font-medium text-muted hover:text-ink narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-line narrow:px-2.5"
+                    className="ml-auto min-h-(--inbox-ctrl-h) max-w-full gap-1 px-2 text-xs font-medium text-muted hover:text-ink @max-[30rem]/check-detail:ml-0 @max-[30rem]/check-detail:w-full @max-[30rem]/check-detail:justify-between @max-[30rem]/check-detail:border @max-[30rem]/check-detail:border-line @max-[30rem]/check-detail:px-2.5 narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-line narrow:px-2.5"
                   >
                     <span className="min-w-0 truncate">
                       {primarySubject.name} · {t("deliverable.version", { n: primarySubject.version })}
@@ -374,7 +375,7 @@ export function CheckStage({
               {/* Visual / text inspection area */}
               {showSideBySideComparison && pairedComparison && ngSubject && okSubject ? (
                 <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)" data-ng-ok-compare="">
-                  <div className={cn("grid gap-(--inbox-sp-3)", narrow ? "grid-cols-1" : "grid-cols-2")}>
+                  <div className={cn("grid gap-(--inbox-sp-3)", narrow ? "grid-cols-1" : "grid-cols-2 @max-[30rem]/check-detail:grid-cols-1")}>
                     <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ng" && "col-span-full")}>
                       <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-(--sent-back)">
@@ -389,10 +390,10 @@ export function CheckStage({
                         src={deliverablePartPath(ngSubject.deliverable, ngSubject.version, ngSubject.preview!.label)}
                         alt={`${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`}
                         annotations={ngAnnotations}
-                        compact={!narrow}
+                        compact={!narrow && !showHistoryStrip}
                         expanded={expandedSide === "ng"}
                         onExpandedChange={next => setExpandedSide(next ? "ng" : null)}
-                        maxHeightClass={narrow ? "max-h-[26rem]" : "max-h-72"}
+                        maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
                       />
                       {pairedComparison.ng.note && (
                         <p className="m-0 rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2.5 py-1.5 text-xs text-ink">
@@ -415,10 +416,10 @@ export function CheckStage({
                         src={deliverablePartPath(okSubject.deliverable, okSubject.version, okSubject.preview!.label)}
                         alt={`${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`}
                         annotations={okMirrorAnnotations}
-                        compact={!narrow}
+                        compact={!narrow && !showHistoryStrip}
                         expanded={expandedSide === "ok"}
                         onExpandedChange={next => setExpandedSide(next ? "ok" : null)}
-                        maxHeightClass={narrow ? "max-h-[26rem]" : "max-h-72"}
+                        maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
                       />
                     </div>
                   </div>
