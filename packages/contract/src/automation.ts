@@ -10,11 +10,14 @@ const date = z.iso.datetime();
 const revision = z.number().int().positive();
 
 export const signalSenderSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('human') }),
-  z.strictObject({ kind: z.literal('coordinator') }),
-  z.strictObject({ kind: z.literal('webhook') }),
-  z.strictObject({ kind: z.literal('task'), taskId: taskIdSchema }),
-]);
+  z.strictObject({ kind: z.literal('human').describe('Signal sent by a person.') }),
+  z.strictObject({ kind: z.literal('coordinator').describe('Signal sent by the coordinator.') }),
+  z.strictObject({ kind: z.literal('webhook').describe('Signal sent through the HTTP webhook URL.') }),
+  z.strictObject({
+    kind: z.literal('task').describe('Signal sent by a task run.'),
+    taskId: taskIdSchema.describe('ID of the task whose run sent the signal.'),
+  }),
+]).describe('Who sent a signal delivery.');
 export type SignalSender = z.infer<typeof signalSenderSchema>;
 type SignalJson = z.infer<ReturnType<typeof z.json>>;
 export type AutomationSignalData = Record<string, SignalJson>;

@@ -1,4 +1,4 @@
-import type { Config, RunInput, RunResult } from 'alpacawork';
+import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'schedule', where: { cron: '0 9 * * *' } },
@@ -12,9 +12,9 @@ export const config = {
  *
  * @returns A report with task titles and identifiers.
  */
-export async function run({ sdk }: RunInput<typeof config>): Promise<RunResult> {
-  const { tasks } = await sdk.tasks.list({ state: 'waiting', limit: 20 });
+export const run: RunHandler<typeof config> = async (_event, context) => {
+  const { tasks } = await context.tasks.list({ state: 'waiting', limit: 20 });
   if (!tasks.length) return { summary: 'No tasks are waiting for review.' };
   const report = tasks.map(task => `- ${task.id} ${task.title}`).join('\n');
   return { summary: `Found ${tasks.length} recent tasks waiting for review.`, report, notify: true };
-}
+};

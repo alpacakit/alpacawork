@@ -323,7 +323,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_operations SET outcome='failed', code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE outcome='running'{{}}",
+    "sql": "UPDATE automation_operations SET outcome='failed', code=CASE WHEN name='destinations.send' THEN 'unknown_result' ELSE 'temporary' END WHERE outcome='running'{{}}",
     "table": "automation_operations",
     "line": 203,
     "status": "touch"

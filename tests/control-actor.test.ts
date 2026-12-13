@@ -189,7 +189,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.hook.rotate', call: post('/api/commands/automation/hook/rotate', automationVersion), allow: ['human'] },
     { act: 'automation.hook.delete', call: post('/api/commands/automation/hook/delete', automationVersion), allow: ['human'] },
     { act: 'automation.hook.get', call: { ...get(`/api/automations/${automation}/hook`), allowed: [404] }, allow: ['human'] },
-    { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'disable', input: {} }), allow: [] },
+    { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'automation.disable', input: {} }), allow: [] },
     { act: 'automation.run.stop', call: { ...post('/api/commands/automation/run/stop', {
       automation, number: 1, expectedRunVersion: 1,
     }), allowed: [404] }, allow: proxies },

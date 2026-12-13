@@ -1,4 +1,4 @@
-import { AUTOMATION_SDK_CONTRACT_VERSION, type ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
+import { type ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
 import { type ChangeLog } from '@alpacawork/db';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { taskEventTail } from '../control/task-history.js';
@@ -6,7 +6,7 @@ import { advanceEvents, eventCursor, readTaskEvents, type TaskEvent } from './ev
 import { bundleEventReader } from './bundle-readers.js';
 import { bundleNowWrite } from './bundle-runtime.js';
 import { bundleLimit, enqueueBundleRun, pruneBundleHistory } from './bundle-runs.js';
-import { activeBundlePrograms, bundleLifecycle } from './bundle-store.js';
+import { activeBundlePrograms, bundleLifecycle, isCurrentAutomationContract } from './bundle-store.js';
 
 const EVENT_BATCH = 128;
 type OrderedWrite = <T>(work: () => T | Promise<T>) => Promise<T>;
@@ -51,7 +51,7 @@ export class BundleEngine {
       const start = eventCursor(db), tail = Math.min(taskEventTail(db), start + EVENT_BATCH);
       const events = new Map<number, TaskEvent[]>();
       for (const { automation, version } of active) {
-        if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) {
+        if (!isCurrentAutomationContract(version.contractVersion)) {
           bundleLifecycle(db, this.root, automation, { kind: 'disabled', reason: 'program_contract_changed' }, { kind: 'system' }, now);
           continue;
         }

@@ -144,7 +144,7 @@ export function appendBundleSignal(db: DatabaseSync, automation: BundleAutomatio
 
 export type BundleSettlement = {
   state: 'done' | 'skipped' | 'failed' | 'stopped';
-  kind?: string; reason?: string; trigger?: AutomationProgramRun['trigger']; summary?: string; report?: string; notify?: true;
+  kind?: string; reason?: string; trigger?: AutomationProgramRun['trigger']; summary?: string; report?: string; notify?: boolean;
   error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'trigger' | 'run'; resolveTrigger?: boolean;
 };
 
@@ -232,7 +232,7 @@ export function failRunningOperations(db: DatabaseSync, key?: RunKey | { preview
   const [condition, values] = !key ? ['', []] : 'previewId' in key
     ? [' AND preview_id=?', [key.previewId]] : [' AND automation_id=? AND run_number=?', [key.uuid, key.number]];
   db.prepare(`UPDATE automation_operations SET outcome='failed',
-    code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END
+    code=CASE WHEN name='destinations.send' THEN 'unknown_result' ELSE 'temporary' END
     WHERE outcome='running'${condition}`).run(...values);
 }
 
@@ -325,14 +325,14 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     )
     SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
       CASE WHEN o.name='tasks.create' THEN json_extract(d.data,'$.input.title') END AS title,
-      CASE WHEN o.name IN ('send','fetch') THEN json_extract(d.data,'$.result.status') END AS status,
+      CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status,
       ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN json_extract(d.data,'$.input.ai') END AS ai_alias," : ''}
       ${forView === 'history' ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
     ${forView === 'history' ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
     WHERE (o.name='tasks.create' AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
-      (o.outcome='failed' AND (o.name IN ('send','fetch')
+      (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
         ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.create') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
   for (const row of rows) {
@@ -341,7 +341,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     if (row.name === 'tasks.create' && row.task_id !== null) {
       item.tasks.push({ id: String(row.task_id), title: text(row.title) ?? '', state: row.base_state === null ? null
         : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
-    } else if (row.name === 'send' || row.name === 'fetch') {
+    } else if (row.name === 'destinations.send' || row.name === 'destinations.get') {
       item.destinationFailed = true;
       item.httpStatus = typeof row.status === 'number' ? row.status : null;
     }

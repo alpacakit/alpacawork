@@ -177,8 +177,7 @@ function taskRecords(db: DatabaseSync, taskUuid: string): TaskView['records'] {
     if (kind === 'question' && record.decide)
       body = [record.description, questionText(record.decide as FieldItem[])].filter(Boolean).join('\n\n');
     const { shortened, truncated } = bounded(typeof body === 'string' ? body : record.description ?? '', 16_384);
-    return [{ at: new Date(record.at).toISOString(), by, kind, title: record.title ?? '', description: shortened,
-      ...(truncated ? { truncated: true } : {}) }];
+    return [{ at: new Date(record.at).toISOString(), by, kind, title: record.title ?? '', description: shortened, truncated }];
   });
 }
 
@@ -202,13 +201,13 @@ function previewTask(db: DatabaseSync, ctx: BundleOperationContext, task: string
   return { id: task, title: String(saved.title), state: 'todo', userRequested: false, origin, records: [], skills: null, preview: true };
 }
 
-function findTask(db: DatabaseSync, ctx: BundleOperationContext, { task }: Input<'tasks.get'>): TaskView {
-  const simulated = previewTask(db, ctx, task);
+function findTask(db: DatabaseSync, ctx: BundleOperationContext, { taskId }: Input<'tasks.get'>): TaskView {
+  const simulated = previewTask(db, ctx, taskId);
   if (simulated) return simulated;
-  const row = scopedTask(db, ctx, 'tasks.get', task);
-  return { id: task, title: String(row.title), userRequested: Boolean(row.user_requested),
+  const row = scopedTask(db, ctx, 'tasks.get', taskId);
+  return { id: taskId, title: String(row.title), userRequested: Boolean(row.user_requested),
     state: String(row.base_state) as TaskView['state'], origin: publicOrigin(row.origin),
-    records: taskRecords(db, String(row.id)), skills: taskSkills(db, task) };
+    records: taskRecords(db, String(row.id)), skills: taskSkills(db, taskId), preview: false };
 }
 
 function findTasks(db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.list'>, at: Date) {
@@ -267,9 +266,9 @@ function checkCreate(root: string, db: DatabaseSync, ctx: BundleOperationContext
 function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext,
   input: Input<'tasks.create'>, at: Date): OperationResult {
   const ai = checkCreate(root, db, ctx, input);
+  if (!ctx.project) throw new AlpacaworkError('invalid', 'tasks.create', 'A global automation without a task event cannot create a task');
   if (hasPreview(ctx)) return { value: { id: `preview-${createdTasks(db, ctx) + 1}`, preview: true } };
   const { automation } = ctx, actor = operationActor(ctx);
-  if (!ctx.project) throw new AlpacaworkError('invalid', 'tasks.create', 'A global automation without a task event cannot create a task');
   const { kind: _kind, ...reference } = actor;
   const { trial, digest } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
   const options = { title: input.title, awaitReview: input.awaitReview ?? false };
@@ -288,12 +287,12 @@ function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOp
       .run(created.task.id, JSON.stringify(input.data), at.toISOString());
     touch(db, { kind: 'task', id: created.task.id });
   }
-  return { value: { id: created.task.id }, task: created.task.id, request: created.firstRequestId,
+  return { value: { id: created.task.id, preview: false }, task: created.task.id, request: created.firstRequestId,
     urgent: !trial && !!created.firstRequestId && !!input.urgent };
 }
 
 function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, name:
-  Exclude<AutomationOperation, 'ai.ask' | 'fetch' | 'send'>, values: unknown, record: OperationRecord): OperationResult {
+  Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, values: unknown, record: OperationRecord): OperationResult {
   switch (name) {
     case 'tasks.get': {
       const value = findTask(db, ctx, values as Input<'tasks.get'>);
@@ -305,23 +304,23 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
       return createTask(root, tx, db, ctx, values as Input<'tasks.create'>, record.at);
     case 'tasks.comment': {
       const input = values as Input<'tasks.comment'>;
-      allowedComment(db, ctx, input.task);
+      allowedComment(db, ctx, input.taskId);
       if (!record.replaced) {
-        const task = readTask(db, input.task, 'none', root);
-        comment(tx, { actor: operationActor(ctx), runId: null, taskId: input.task, opId: record.id,
+        const task = readTask(db, input.taskId, 'none', root);
+        comment(tx, { actor: operationActor(ctx), runId: null, taskId: input.taskId, opId: record.id,
           expectedTaskHash: task.hash, title: input.title, description: input.description });
       }
-      return { value: { at: record.at.toISOString(), ...(record.replaced ? { preview: true } : {}) } };
+      return { value: { at: record.at.toISOString(), preview: record.replaced } };
     }
-    case 'disable':
+    case 'automation.disable':
       if (!record.replaced) bundleLifecycle(db, root, readBundleAutomation(db, ctx.automation!.id),
         { kind: 'disabled' }, operationActor(ctx), record.at);
-      return { value: record.replaced ? { preview: true } : {} };
+      return { value: { preview: record.replaced } };
   }
 }
 
 const destinationHeaderSchema = z.strictObject({ name: z.string(), value: z.string() });
-function readDeclaredDestination(root: string, db: DatabaseSync, ctx: BundleOperationContext, name: 'fetch' | 'send', to: string): Destination {
+function readDeclaredDestination(root: string, db: DatabaseSync, ctx: BundleOperationContext, name: 'destinations.get' | 'destinations.send', to: string): Destination {
   if (!ctx.project) throw new AlpacaworkError('temporary', name, 'The destination is not configured', 'destination_missing');
   const row = db.prepare(`SELECT d.host,d.version,s.url,s.header,s.signing_key,s.version AS secret_version,s.restore_id
     FROM automation_destinations d JOIN automation_destination_secrets s USING(project_task_id,name)
@@ -339,7 +338,7 @@ function readDeclaredDestination(root: string, db: DatabaseSync, ctx: BundleOper
   return { url, header, version: Number(row.version), host: String(row.host), signingKey: String(row.signing_key) };
 }
 
-function destinationPath(destination: URL, path: string | undefined, name: 'fetch' | 'send'): URL {
+function destinationPath(destination: URL, path: string | undefined, name: 'destinations.get' | 'destinations.send'): URL {
   if (!path) return destination;
   const invalid = () => new AlpacaworkError('invalid', name, 'Use a path within the declared destination');
   const prefix = destination.pathname.endsWith('/') ? destination.pathname : destination.pathname + '/';
@@ -496,9 +495,9 @@ function destinationEvidence(value: unknown, destination: Destination, url: URL)
     [scrubDestination(key, destination, url), destinationEvidence(part, destination, url)]));
 }
 
-function destinationHeaders(name: 'fetch' | 'send', destination: Destination, id: string, body: string): Record<string, string> {
+function destinationHeaders(name: 'destinations.get' | 'destinations.send', destination: Destination, id: string, body: string): Record<string, string> {
   const headers: Record<string, string> = destination.header ? { [destination.header.name]: destination.header.value } : {};
-  if (name === 'send' && destination.signingKey) {
+  if (name === 'destinations.send' && destination.signingKey) {
     const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = createHmac('sha256', Buffer.from(destination.signingKey, 'base64'))
       .update(`${id}.${timestamp}.${body}`).digest('base64');
@@ -510,17 +509,17 @@ function retryDelay(retryAfter: number | undefined, attempt: number) {
   return retryAfter === undefined ? 250 * (2 ** (attempt - 1)) : retryAfter * 1000;
 }
 
-async function askDestination(root: string, ctx: BundleOperationContext, phase: BundlePhase, name: 'fetch' | 'send',
-  input: Input<'fetch'> | Input<'send'>, evidence: Evidence, deps: OperatorDependencies, signal: AbortSignal,
+async function askDestination(root: string, ctx: BundleOperationContext, phase: BundlePhase, name: 'destinations.get' | 'destinations.send',
+  input: Input<'destinations.get'> | Input<'destinations.send'>, evidence: Evidence, deps: OperatorDependencies, signal: AbortSignal,
   failedBeforeReserve: { value: boolean }): Promise<unknown> {
-  if (!ctx.config.uses?.send?.includes(input.to))
+  if (!ctx.config.uses?.destinations?.includes(input.to))
     throw new AlpacaworkError('forbidden', name, 'Use a destination declared by this automation');
   const { record, destination, url } = withControlWrite(root, (_tx, db) => {
     permit(ctx, db, phase, name, signal);
     let destination: Destination | null = null;
     try { destination = readDeclaredDestination(root, db, ctx, name, input.to); }
     catch (error) {
-      if (!(error instanceof AlpacaworkError) || name !== 'send' || !hasPreview(ctx)) throw error;
+      if (!(error instanceof AlpacaworkError) || name !== 'destinations.send' || !hasPreview(ctx)) throw error;
     }
     const url = destinationPath(destination?.url ?? new URL('https://preview.invalid/'), input.path, name);
     const record = { ...evidence, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx),
@@ -533,7 +532,7 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
   let lastEvidence: unknown = null;
   try {
     if (record.replaced) {
-      const result = { status: null, body: null, preview: true };
+      const result = { preview: true as const, status: null, body: null };
       withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value: result }));
       return result;
     }
@@ -541,7 +540,7 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
     const started = Date.now();
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
     const body = 'body' in input && input.body !== undefined ? JSON.stringify(input.body) : '';
-    const method = name === 'fetch' ? 'GET' : 'method' in input ? input.method ?? 'POST' : 'POST';
+    const method = name === 'destinations.get' ? 'GET' : 'method' in input ? input.method ?? 'POST' : 'POST';
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (deadline.aborted) throw new AlpacaworkError('temporary', name, 'The destination did not answer within one minute');
       // Resolve and authorize again before every request, including after a retry delay.
@@ -556,14 +555,17 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
         { method, responseBytes: HTTP_BODY_BYTES + 1, signal: deadline }) : prepared;
       if (outcome.kind === 'invalid_destination')
         throw new AlpacaworkError('temporary', name, 'Save a reachable HTTPS destination');
-      if (outcome.kind === 'unknown' && name === 'send')
+      if (outcome.kind === 'unknown' && name === 'destinations.send')
         throw new AlpacaworkError('unknown_result', name, 'The delivery could not be confirmed');
       if (outcome.kind === 'response') {
         lastEvidence = { status: outcome.status, body: outcome.body === null ? null
           : bounded(scrubDestination(outcome.body, destination, url), HTTP_RESPONSE_BYTES).shortened };
         if (outcome.status !== 429 && outcome.status < 500) {
-          const value = { status: outcome.status, body: outcome.body === null ? null
-            : bounded(scrubDestination(outcome.body, destination, url, false), HTTP_BODY_BYTES).shortened };
+          const responseBody = outcome.body === null ? null
+            : bounded(scrubDestination(outcome.body, destination, url, false), HTTP_BODY_BYTES).shortened;
+          const value = name === 'destinations.send'
+            ? { preview: false as const, status: outcome.status, body: responseBody }
+            : { status: outcome.status, body: responseBody };
           withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value, evidence: lastEvidence }));
           return value;
         }
@@ -598,15 +600,16 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       let result: unknown;
       if (contract.grant === 'ai') {
         result = await askAi(root, ctx, phase, parsed as Input<'ai.ask'>, evidence, deps, signal, failedBeforeReserve);
-      } else if (contract.grant === 'send') {
-        result = await askDestination(root, ctx, phase, name as 'fetch' | 'send', parsed as Input<'fetch'> | Input<'send'>,
+      } else if (contract.grant === 'destinations') {
+        result = await askDestination(root, ctx, phase, name as 'destinations.get' | 'destinations.send',
+          parsed as Input<'destinations.get'> | Input<'destinations.send'>,
           evidence, deps, signal, failedBeforeReserve);
       } else {
         result = withControlWrite(root, (tx, db) => {
           permit(ctx, db, phase, name, signal);
           const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          const outcome = localOperation(root, tx, db, ctx, name as Exclude<AutomationOperation, 'ai.ask' | 'fetch' | 'send'>, parsed, record);
+          const outcome = localOperation(root, tx, db, ctx, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, parsed, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
           return value;
@@ -619,11 +622,11 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         if (!ctx.permit(db, phase)) return;
         const started = { ...(evidence ?? { target: null, input: null, replaced: false }), name, id: randomUUID(),
           at: new Date(), ordinal: nextOrdinal(db, ctx) };
-        if (contract.grant === 'send') {
+        if (contract.grant === 'destinations') {
           started.input = null;
           const destination = started.target?.name;
           // An unrecognized destination argument may contain a private URL rather than a saved name.
-          if (typeof destination !== 'string' || !ctx.config.uses?.send?.includes(destination)) started.target = null;
+          if (typeof destination !== 'string' || !ctx.config.uses?.destinations?.includes(destination)) started.target = null;
         }
         reserveOperation(db, ctx, started);
         finishOperation(db, ctx, started, null, fault.recordCode);

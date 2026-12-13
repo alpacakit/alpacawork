@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { stringify } from 'yaml';
+import { z } from 'zod';
+import {
+  automationEvents, automationOperations,
+} from '@alpacawork/contract/automation-program';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -29,17 +33,26 @@ test('the distributed examples and built-in program pass the save checks', t => 
   });
   assert.deepEqual(prepared.map(({ config }) => config.on.event).sort(), kinds);
 
-  const mainFiles = (['en', 'ja'] as const).map(locale => {
-    const { files } = instructionLessons(locale);
-    const preparedBuiltin = prepareAutomationVersion(root, files);
-    assert.equal(preparedBuiltin.config.on.event, 'task.message');
-    assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
-    assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
-    const dir = join(root, locale);
+  const exampleMainFiles = automationExamples.map(({ name, files }) => {
+    const dir = join(root, 'example-' + name);
     mkdirSync(dir);
     for (const { path, source } of files) writeFileSync(join(dir, path), source);
     return join(dir, 'main.ts');
   });
+  const mainFiles = [
+    ...exampleMainFiles,
+    ...(['en', 'ja'] as const).map(locale => {
+      const { files } = instructionLessons(locale);
+      const preparedBuiltin = prepareAutomationVersion(root, files);
+      assert.equal(preparedBuiltin.config.on.event, 'task.message');
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
+      const dir = join(root, locale);
+      mkdirSync(dir);
+      for (const { path, source } of files) writeFileSync(join(dir, path), source);
+      return join(dir, 'main.ts');
+    }),
+  ];
   writeFileSync(join(root, 'package.json'), '{"type":"module"}');
   for (const index of [0, 1] as const) {
     const { path, source } = automationDeclarations[index];
@@ -57,4 +70,83 @@ test('the distributed examples and built-in program pass the save checks', t => 
   const invalid = instructionLessons('en').files
     .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
   assert.throws(() => prepareAutomationVersion(root, invalid), /Fix the issues/);
+});
+
+test('values received by automation programs have no optional fields', () => {
+  const optional: string[] = [];
+  const visit = (node: unknown, path: string, seen: Set<object>) => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    const schema = node as Record<string, unknown>;
+    if (schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)) {
+      const required = new Set(Array.isArray(schema.required) ? schema.required : []);
+      for (const [key, property] of Object.entries(schema.properties as Record<string, unknown>)) {
+        if (!required.has(key)) optional.push(`${path}.${key}`);
+        visit(property, `${path}.${key}`, seen);
+      }
+    }
+    if (schema.items) visit(schema.items, `${path}[]`, seen);
+    if (Array.isArray(schema.prefixItems)) schema.prefixItems.forEach((item, index) => visit(item, `${path}[${index}]`, seen));
+    if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+      visit(schema.additionalProperties, `${path}[*]`, seen);
+    }
+    for (const key of ['anyOf', 'oneOf', 'allOf'] as const) {
+      const branches = schema[key];
+      if (Array.isArray(branches)) branches.forEach((branch, index) => visit(branch, `${path}|${index}`, seen));
+    }
+    if (schema.$defs && typeof schema.$defs === 'object' && !Array.isArray(schema.$defs)) {
+      for (const [name, def] of Object.entries(schema.$defs as Record<string, unknown>)) {
+        visit(def, `${path}#$defs.${name}`, seen);
+      }
+    }
+  };
+  const subjects: [string, z.ZodType][] = [
+    ...Object.entries(automationEvents).map(([kind, row]): [string, z.ZodType] => [`event:${kind}`, row.event]),
+    ...Object.entries(automationOperations).map(([name, row]): [string, z.ZodType] => [`output:${name}`, row.output]),
+  ];
+  for (const [label, contract] of subjects) {
+    visit(z.toJSONSchema(contract, { io: 'output', unrepresentable: 'any' }), label, new Set());
+  }
+  assert.deepEqual(optional, []);
+});
+
+test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', () => {
+  const taskOnly = [{ path: 'main.ts', source: `
+    export const config = {
+      on: { event: 'signal' },
+      limits: { perDay: 5, tasksPerRun: 1 },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
+    };
+    /** Request a task using a task-only AI with default model and effort. */
+    export const run = async (_event: unknown, context: { tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
+      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+      return { summary: 'done' };
+    };
+  ` }];
+  const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(saved.aiUses, { worker: ['tasks.create'] });
+
+  const alsoAsks = [{ path: 'main.ts', source: `
+    export const config = {
+      on: { event: 'signal' },
+      limits: { perDay: 5, tasksPerRun: 1 },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
+    };
+    /** Ask and request a task with the same AI. */
+    export const run = async (_event: unknown, context: {
+      ai: { ask: (x: unknown) => Promise<string> };
+      tasks: { create: (x: unknown) => Promise<{ id: string }> };
+    }) => {
+      await context.ai.ask({ ai: 'worker', prompt: 'Check' });
+      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+      return { summary: 'done' };
+    };
+  ` }];
+  assert.throws(
+    () => prepareAutomationVersion('/unused', alsoAsks, new Date('2026-12-13T00:00:00Z'), false),
+    (error: unknown) => {
+      const issues = (error as { issues?: { message: string }[] }).issues ?? [];
+      return issues.some(issue => issue.message === 'Specify the model and effort for an AI unless it is used only to request a task');
+    },
+  );
 });
