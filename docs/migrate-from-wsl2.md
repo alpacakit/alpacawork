@@ -2,23 +2,24 @@
 
 This guide is for people using alpacawork 0.1.x in WSL2 who want to move to native Windows (0.2.0 or later).
 The move has three parts: install on Windows (section 1), paste one prompt into an AI CLI on Windows and answer its questions (section 2), and remove WSL2 later (section 3). If you have repositories that exist only in WSL2, you also clone or copy them to Windows yourself.
-If you move tasks, the AI stops the WSL2 server first. The AI asks which data to move, asks you to confirm before removing the Windows install, and asks which environment variables to bring.
-Copy time depends on your data folder (the folder with your tasks, history, and files; `~/alpacawork` by default). Check its size with `du -sh ~/alpacawork` in WSL2. Windows needs free space at least the size of the data folder.
+If you move tasks, the AI stops the WSL2 server first and sets up Windows again on your copied folder. That uninstall removes the install record, auto-start, and config folder, and keeps the data folders and the `alpacawork` command. During section 2, the AI asks which data to move, asks you to confirm before that uninstall, and asks which environment variables to bring.
+Copy time depends on your data folder (the folder with your tasks, history, and files; `~/alpacawork` by default). Check its size in WSL2 with `du -sh <data folder>` (for example, `du -sh ~/alpacawork`). Windows needs free space at least the size of the data folder.
 Typical problems are file names Windows cannot hold, repositories that exist only in WSL2, and the WSL2 server starting again by itself.
 Nothing in WSL2 is deleted until section 3, so your WSL2 copy stays as a backup until then.
 
 ## If Windows does not work (until section 3)
 
-1. Run `alpacawork uninstall` on Windows if it is installed. It removes auto-start and keeps your Windows data folder.
+1. Run `alpacawork uninstall` on Windows if it is installed (it asks you to confirm). It removes auto-start and the Windows config folder (including `env`), and keeps your Windows data folder. If it refuses because Runs are active, wait for them to finish and run it again.
 2. Run `alpacawork start` inside WSL2.
 
 Tasks and history you created on Windows after the copy are not copied back to WSL2.
 Never run both servers at the same time; they keep separate data and would start the same scheduled work twice.
+To use Windows again later, run `alpacawork setup --workspace "<your Windows data folder>"`.
 
 ## 1. Install on Windows
 
 Install alpacawork 0.2.0 (or later) fresh on native Windows (not inside WSL2): follow [1. Install](getting-started.md#1-install).
-This gives you the `alpacawork` command on Windows. If you plan to move tasks in section 2, do not create tasks here first (moving tasks removes this installation and sets it up again on your copied folder).
+This gives you the `alpacawork` command on Windows. If you plan to move tasks in section 2, do not create tasks here first. Moving tasks removes that install record, auto-start, and config folder (keeping the data folders and the `alpacawork` command) and sets Windows up again on your copied folder.
 Agent CLIs (Claude Code, Codex and others) and their sign-ins are not moved. Install and sign in on Windows as the install guide says.
 
 ## 2. Bring your data from WSL2 (skip to start fresh)
@@ -26,21 +27,26 @@ Agent CLIs (Claude Code, Codex and others) and their sign-ins are not moved. Ins
 If you want to start fresh on Windows, skip this section. Otherwise, you can bring over any subset of:
 
 - **Tasks, history, and files** — your whole WSL2 data folder (there is no per-task export).
-- **Settings** — your agent settings and limits from WSL2. Moving tasks also brings your settings, so pick this only when you are not moving tasks.
+- **Settings** — your agent settings and limits from WSL2. Moving tasks also brings your settings, so you do not need to pick this when moving tasks.
 - **Environment file** — API keys and other variables from `~/.config/alpacawork/env` in WSL2.
 - **Skills you made** — your own skill folders from WSL2.
-- **Project folders** — each project stores the folder of its repository. After you move tasks, every project still points at a WSL2 path, so no Run can start until you give each project a Windows folder.
+- **Project folders** — each project stores the folder of its repository. When you move tasks, the AI updates every project to a Windows folder anyway (no Run can start before this), so you do not need to pick this separately.
 
-Before you open the AI CLI, put any repository that exists only in WSL2 onto Windows. Push from WSL2 and clone on Windows. For a repository with no remote, copy the whole folder including `.git` with File Explorer from `\\wsl$\<distro>\home\<you>\...` to a local Windows folder.
+Before you open the AI CLI, put any repository that exists only in WSL2 onto Windows:
+
+1. In each WSL2-only repository that has a remote, commit and push any uncommitted changes and unpushed branches first. Otherwise they do not reach Windows.
+2. If the repository has a remote, clone it on Windows.
+3. If the repository has no remote, copy the whole folder (`.git` included) with File Explorer from `\\wsl$\<distro>\home\<you>\...` to a local Windows folder. Then run `git status` in the copy to catch dropped files. A linked worktree folder (its `.git` is a file) cannot be copied this way; clone it instead.
 
 To bring your data over:
 
 1. Open an AI CLI on native Windows, outside alpacawork (Claude Code or Codex in PowerShell or Windows Terminal).
 2. Paste the prompt below.
-3. Answer which kinds of data to move (if unsure, pick all five).
-4. If you move tasks, confirm when the AI asks before it runs `alpacawork uninstall` on Windows.
-5. When the AI asks, open the alpacawork screen and check that your past tasks and history appear.
-6. If you move tasks, tell the AI each project's Windows folder when it asks. Runs in those projects cannot start before this.
+3. Answer which kinds of data to move. If you move tasks, you do not need to pick Settings or Project folders. If unsure, pick tasks, environment file, and skills.
+4. If you move tasks, wait for active WSL2 Runs to finish; if the AI reports a Run waiting for review, accept or send it back in the WSL2 screen.
+5. If you move tasks, answer where to copy the data folder (the AI suggests `C:\alpacawork`), and confirm before it runs `alpacawork uninstall` on Windows.
+6. When the AI asks, open the alpacawork screen and check that your past tasks and history appear.
+7. If you move tasks, tell the AI each project's Windows folder when it asks. Runs in those projects cannot start before this.
 
 ```text
 Help me move selected data from my WSL2 alpacawork installation to my native Windows alpacawork installation.
@@ -104,16 +110,16 @@ Leave WSL2 as it is until you have used alpacawork on Windows and confirmed all 
 
 - Past tasks and history appear on Windows (if you moved them).
 - Your own skills work on Windows (if you moved them, start a Run that uses one).
-- Your API keys are loaded on Windows (only if you moved your environment file): open the URL from `alpacawork status` with `/api/environment-file` added, and confirm `"state": "read"` and an empty `skipped`.
+- Your API keys are loaded on Windows (only if you moved your environment file): open the URL from `alpacawork status` in a browser, add `/api/environment-file` right after the port number, and confirm `"state": "read"` and an empty `skipped`.
 - A Run completes in a project you use.
 
 Until you remove WSL2, the WSL2 server starts again whenever WSL starts. Run `alpacawork status` inside WSL2 to check, and run `alpacawork stop` there if it is running.
-Anything you did not move to Windows is lost in these steps: your tasks and history in step 5, and the API keys in WSL2's `env` file in step 2.
+Anything you did not move to Windows is lost in these steps. The `alpacawork uninstall` step removes `~/.config/alpacawork` (`env` with API keys and `client.json`). The `rm -rf` step removes everything in the data folder (tasks, history, files, and `config.yaml` settings). Your own skills and repositories are not touched.
 
 Run these steps inside WSL2:
 
 1. Note your data folder path. It is `~/alpacawork` unless you chose another folder at setup (shown as `workspace` in `~/.config/alpacawork/installation.json`).
-2. Run `alpacawork uninstall`. After this, `alpacawork start` no longer works in WSL2 because the install record and `~/.config/alpacawork` (including any `env` file with API keys) are removed. Your data folder stays until step 5.
+2. Run `alpacawork uninstall` (it asks you to confirm). This removes the install record and `~/.config/alpacawork` (including any `env` file with API keys). After this, `alpacawork start` no longer works in WSL2, while your data folder stays until step 5.
 3. When step 2 has finished, run `npm uninstall -g alpacawork`.
 4. Run `ls -a <path>` and confirm that `<path>/.alpacawork` exists. If it is missing, stop and check the path from step 1; do not run step 5.
 5. Run `rm -rf <path>` (for example, `rm -rf ~/alpacawork`).
