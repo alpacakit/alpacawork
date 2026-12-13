@@ -134,7 +134,7 @@ export async function runMigrateRemoveOld(options: {
           rmSync(removePreviousRelease.path, { recursive: true, force: true });
         }
       }
-      if (legacyReleaseJournal) {
+      if (legacyReleaseJournal && isLegacyReleaseJournal(legacyReleaseJournal, legacyDigest)) {
         rmSync(legacyReleaseJournal, { force: true });
         syncFile(journal.releasesDir);
       }

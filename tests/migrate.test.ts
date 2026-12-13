@@ -250,6 +250,36 @@ test('migrate plan inspects 0.1.15 schema, legacy artifact/pr usage, prior-doc c
   }));
   assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('saved setup record')));
   rmSync(join(releases, 'setup-skills.json'), { force: true });
+
+  mkdirSync(join(releases, '.updates'), { recursive: true });
+  writeFileSync(join(releases, '.updates', 'state.json'), JSON.stringify({ version: 2, offer: null, operation: null, lastResult: null }));
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('has version 2')));
+  rmSync(join(releases, '.updates'), { recursive: true, force: true });
+
+  const detachedFile = join(releases, 'switch-0.1.x.json');
+  writeFileSync(detachedFile, 'stray\n');
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('Unexpected detached release switch journal')));
+  rmSync(detachedFile, { force: true });
+
+  const otherReleases = join(root, 'other-releases');
+  mkdirSync(otherReleases, { recursive: true });
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), JSON.stringify({ releases: otherReleases }) + '\n');
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('not the installation releases directory')));
+
+  const insideReleases = join(workspace, 'releases-inside');
+  mkdirSync(insideReleases, { recursive: true });
+  writeFileSync(recordFile, JSON.stringify({
+    version: installationVersion,
+    home: env.HOME!,
+    owner: platform.user.owner(),
+    nodeExecutable: process.execPath,
+    releases: insideReleases,
+    workspace,
+    workspaceIdentity: readRawWorkspaceIdentity(workspace),
+    service: null,
+  }) + '\n', { mode: 0o600 });
+  writeFileSync(join(workspace, '.alpacawork', 'release-location.json'), JSON.stringify({ releases: insideReleases }) + '\n');
+  assert.ok(runMigratePlan({ workspace, env }).blockers.some(blocker => blocker.includes('inside the workspace')));
 });
 
 test('migrate switch, open, and back are refused inside an alpacawork Run (ALPACAWORK_RUN or ALPACAWORK_RUN_TOKEN)', async t => {

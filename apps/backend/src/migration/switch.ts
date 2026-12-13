@@ -17,7 +17,7 @@ import { InstallationStore, installationPath, type Installation } from '../insta
 import { loadJournal, migrationCommittedJournal, saveJournal, type SwitchJournal } from '../release/journal.js';
 import { holdReleases, linkTarget, point } from '../release/layout.js';
 import { buildStagedCopy } from './copy.js';
-import { runMigratePlan, type LegacyFieldFinding } from './plan.js';
+import { detectReleaseRecordsBlockers, runMigratePlan, type LegacyFieldFinding } from './plan.js';
 import { assertNotInsideRun, planInstallationTransition, probeLocalServer, resolveMigrationTarget } from './resolve.js';
 import {
   assertNoMovedEntriesIn,
@@ -709,7 +709,8 @@ export async function runMigrateSwitch(options: {
       await runtime.afterPhase?.('delta_copied', journal);
     }
 
-    // Phase 4: swapped — record move plan before any rename, swap directories, move entries, update release links, installation record & service definition
+    // Phase 4: swapped — record move plan before any rename, re-check release records under the
+    // releases lock, swap directories, move entries, update release links, installation record & service definition
     if (needsPhase('swapped')) {
       say('Swapping workspace directories into verification mode...');
       if (!journal.plannedMoveRootEntries || !journal.plannedMoveDataEntries) {
@@ -720,59 +721,80 @@ export async function runMigrateSwitch(options: {
         writeMigrationJournal(journalFile, journal);
       }
 
-      if (existsSync(nextWorkspace) && !existsSync(oldWorkspace)) {
-        writeVerifyMarker(nextWorkspace, {
-          version: 1,
-          migrationId: journal.migrationId,
-          startedAt: journal.startedAt,
-          fromVersion: journal.fromVersion,
-          toVersion: journal.toVersion,
-          journalPath: journalFile,
-        });
-        renameSync(workspace, oldWorkspace);
-        renameSync(nextWorkspace, workspace);
-      } else if (existsSync(oldWorkspace) && existsSync(nextWorkspace) && !existsSync(workspace)) {
-        renameSync(nextWorkspace, workspace);
-      }
-
-      // Move all pre-recorded non-recreated root and .alpacawork entries from oldWorkspace into workspace.
-      for (const name of journal.plannedMoveRootEntries) {
-        const from = join(oldWorkspace, name);
-        const to = join(workspace, name);
-        if (existsSync(from) && !existsSync(to)) {
-          renameSync(from, to);
-          if (!journal.movedRootEntries.includes(name)) {
-            journal.movedRootEntries.push(name);
-            writeMigrationJournal(journalFile, journal);
+      const releaseLock = journal.releasesDir ? holdReleases(journal.releasesDir) : null;
+      try {
+        if (journal.releasesDir) {
+          const blockers = detectReleaseRecordsBlockers(
+            journal.releasesDir,
+            workspace,
+            journal.targetRelease,
+            journal.legacyReleaseJournalSha256,
+          );
+          if (blockers.length > 0) {
+            throw new Problem(PROBLEM_CODE.conflict, blockers.join('\n'), {
+              blockers,
+              releasesDir: journal.releasesDir,
+            });
+          }
+          if (!isManagedReleasePath(journal.releasesDir, journal.targetRelease)) {
+            throw new Problem(
+              PROBLEM_CODE.conflict,
+              `Target release ${journal.targetRelease ?? '(none)'} is not present inside the releases directory ${journal.releasesDir}; restore it before resuming the switch.`,
+              { releasesDir: journal.releasesDir, targetRelease: journal.targetRelease },
+            );
           }
         }
-      }
-      const targetDataDir = join(workspace, '.alpacawork');
-      mkdirSync(targetDataDir, { recursive: true });
-      for (const name of journal.plannedMoveDataEntries) {
-        const from = join(oldWorkspace, '.alpacawork', name);
-        const to = join(targetDataDir, name);
-        if (existsSync(from) && !existsSync(to)) {
-          renameSync(from, to);
-          if (!journal.movedDataEntries.includes(name)) {
-            journal.movedDataEntries.push(name);
-            writeMigrationJournal(journalFile, journal);
+
+        if (existsSync(nextWorkspace) && !existsSync(oldWorkspace)) {
+          writeVerifyMarker(nextWorkspace, {
+            version: 1,
+            migrationId: journal.migrationId,
+            startedAt: journal.startedAt,
+            fromVersion: journal.fromVersion,
+            toVersion: journal.toVersion,
+            journalPath: journalFile,
+          });
+          renameSync(workspace, oldWorkspace);
+          renameSync(nextWorkspace, workspace);
+        } else if (existsSync(oldWorkspace) && existsSync(nextWorkspace) && !existsSync(workspace)) {
+          renameSync(nextWorkspace, workspace);
+        }
+
+        // Move all pre-recorded non-recreated root and .alpacawork entries from oldWorkspace into workspace.
+        for (const name of journal.plannedMoveRootEntries) {
+          const from = join(oldWorkspace, name);
+          const to = join(workspace, name);
+          if (existsSync(from) && !existsSync(to)) {
+            renameSync(from, to);
+            if (!journal.movedRootEntries.includes(name)) {
+              journal.movedRootEntries.push(name);
+              writeMigrationJournal(journalFile, journal);
+            }
           }
         }
-      }
+        const targetDataDir = join(workspace, '.alpacawork');
+        mkdirSync(targetDataDir, { recursive: true });
+        for (const name of journal.plannedMoveDataEntries) {
+          const from = join(oldWorkspace, '.alpacawork', name);
+          const to = join(targetDataDir, name);
+          if (existsSync(from) && !existsSync(to)) {
+            renameSync(from, to);
+            if (!journal.movedDataEntries.includes(name)) {
+              journal.movedDataEntries.push(name);
+              writeMigrationJournal(journalFile, journal);
+            }
+          }
+        }
 
-      // Switch managed release links if targetRelease lives inside releasesDir.
-      if (isManagedReleasePath(journal.releasesDir, journal.targetRelease)) {
-        const unlock = holdReleases(journal.releasesDir!);
-        try {
+        if (journal.releasesDir) {
           if (journal.previousRelease && journal.previousRelease !== journal.targetRelease) {
-            point(journal.releasesDir!, 'previous', journal.previousRelease);
+            point(journal.releasesDir, 'previous', journal.previousRelease);
           }
-          point(journal.releasesDir!, 'current', journal.targetRelease);
+          point(journal.releasesDir, 'current', journal.targetRelease!);
 
           // Hand the release journal over: keep the 0.1.x journal beside `switch.json`,
           // then publish this migration's committed 0.2.0 journal and locator.
-          const released = journal.releasesDir!;
+          const released = journal.releasesDir;
           const releaseJournal = releaseSwitchJournalPath(released);
           const detachedJournal = detachedReleaseSwitchJournalPath(released);
           const digest = journal.legacyReleaseJournalSha256 ?? null;
@@ -819,24 +841,24 @@ export async function runMigrateSwitch(options: {
             journal.releaseJournalHandedOver = true;
             writeMigrationJournal(journalFile, journal);
           }
-        } finally {
-          unlock();
         }
-      }
 
-      // Update installation record and OS service definition to the 0.2.0 values.
-      if (journal.targetInstallation && journal.installationRecordPath) {
-        say('Updating installation record for 0.2.0...');
-        await saveInstallationRecord(journal.installationRecordPath, journal.targetInstallation);
-      }
-      if (journal.targetServiceDefinition) {
-        say('Updating OS service definition for 0.2.0...');
-        await runtime.updateServiceDefinition(journal.targetServiceDefinition, journal.previousServiceDefinition ?? null);
-      }
+        // Update installation record and OS service definition to the 0.2.0 values.
+        if (journal.targetInstallation && journal.installationRecordPath) {
+          say('Updating installation record for 0.2.0...');
+          await saveInstallationRecord(journal.installationRecordPath, journal.targetInstallation);
+        }
+        if (journal.targetServiceDefinition) {
+          say('Updating OS service definition for 0.2.0...');
+          await runtime.updateServiceDefinition(journal.targetServiceDefinition, journal.previousServiceDefinition ?? null);
+        }
 
-      journal.phase = 'swapped';
-      writeMigrationJournal(journalFile, journal);
-      await runtime.afterPhase?.('swapped', journal);
+        journal.phase = 'swapped';
+        writeMigrationJournal(journalFile, journal);
+        await runtime.afterPhase?.('swapped', journal);
+      } finally {
+        releaseLock?.();
+      }
     }
 
     // Phase 5: verifying — start new server in read-only verification mode
