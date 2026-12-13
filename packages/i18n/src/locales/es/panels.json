@@ -80,7 +80,7 @@
       "emptyValue": "Hay un valor vacío (comas seguidas, o una coma al principio o al final).",
       "fixedEnv": "alpacawork siempre pasa {{name}}, así que no se puede incluir aquí.",
       "invalidBase": "No se pudo confirmar la versión de las opciones de inicio. Restaura los valores predeterminados y vuelve a editar.",
-      "invalidCommand": "Escribe el ejecutable como una ruta absoluta (que empiece por /) y sin argumentos.",
+      "invalidCommand": "Escribe el ejecutable como una ruta absoluta y sin argumentos (p. ej. /usr/local/bin/codex o C:\\Tools\\codex.exe).",
       "invalidEnv": "{{name}} no se puede usar como nombre de variable de entorno. Empieza por una letra o un guion bajo y usa letras, dígitos o guiones bajos.",
       "invalidKey": "{{name}} no se puede usar como clave. Evita los nombres reservados; empieza por una letra minúscula y usa letras minúsculas, dígitos o guiones bajos.",
       "invalidName": "Empieza los nombres por una letra minúscula y usa letras, dígitos, guiones o guiones bajos. Para usar el nombre de un adaptador, elige ese adaptador.",

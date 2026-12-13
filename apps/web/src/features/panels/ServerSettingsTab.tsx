@@ -17,10 +17,11 @@ import { AiStack, stackHeadingId, stackTitleKey, type StackKind } from './AiStac
 import { activeStackRows, followAgentCards, pinStackOrder, savedStackRows, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
 import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from './EnvironmentFile';
-import { validateAgentsDraft, type AgentsDraft } from './agent-settings-draft';
+import { validateAgentsDraft, type AgentDraftIssue, type AgentsDraft } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { STACK_FIELDS, serverAgentDraftSchema, serverAgentsYaml, stackKind, type StackField } from './server-agent-draft';
-import { apiError } from "@/data/client";
+import { ApiError, apiError } from "@/data/client";
+import type { Issue } from "@alpacawork/contract/problem";
 import type { WriteBasis } from "@/data/connection";
 import { useAgentStatus, useSaveServerSettings, useServerSettings, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
@@ -63,13 +64,23 @@ const partOf = (name: string) => Object.hasOwn(DRAFT_PARTS, name) ? DRAFT_PARTS[
  * The draft field a path serve names stands for: a limit by its name, a stack's row by its number, the agents as a
  * whole (their cards say which value). None: said in the save row.
  */
-function draftFieldOf(path: string): FieldPath<ServerDraft> | undefined {
-  const [head = "", next] = path.split(".");
+function draftFieldOf(path: string): FieldPath<ServerDraft> | null | undefined {
+  const [head = "", next, field] = path.split(".");
   const part = partOf(head);
   if (!part) return undefined;
   if (part.field === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ServerDraft> : "limits";
-  if (part.field === "agents") return "agents";
+  // An agent's command belongs to that card's control, which the AI tab draws from the refused issue itself.
+  if (part.field === "agents") return field === "command" ? null : "agents";
   return next !== undefined && /^\d+$/.test(next) ? `${part.field}.${Number(next)}` as FieldPath<ServerDraft> : part.field;
+}
+/** Serve's command refusals, put on the card that owns the field rather than the save row. */
+function refusedCommands(issues: readonly Issue[], agents: AgentsDraft): AgentDraftIssue[] {
+  return issues.flatMap(issue => {
+    const [head, name, field] = issue.path.split(".");
+    if (head !== "agents" || field !== "command" || !name) return [];
+    const agent = agents.agents.find(agent => agent.name === name);
+    return agent ? [{ agentId: agent.id, field: "command" as const, message: issue.message, path: [name, "command"] }] : [];
+  });
 }
 
 /** After the tab just shown has drawn. */
@@ -101,6 +112,9 @@ type ServerDraftContextValue = {
   setAdvancedOpen: (open: boolean) => void;
   commandTimeoutUnavailable: boolean;
   environmentFile: ReturnType<typeof useEnvironmentFile>["data"];
+  /** Serve's command refusal, shown by the card that owns the field until the draft changes. */
+  agentRefusals: AgentDraftIssue[];
+  clearAgentRefusals: () => void;
 };
 const ServerDraftContext = createContext<ServerDraftContextValue | null>(null);
 const useServerDraft = () => {
@@ -124,6 +138,9 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const loaded = readableSettings(server.data) ? server.data : undefined;
   const [initial] = useState(() => loaded && { hash: loaded.hash, draft: serverDraft(loaded) });
   const [hash, setHash] = useState<string | null>(initial?.hash ?? null);
+  /** Serve's command refusal, kept until the draft changes or a save succeeds. */
+  const [agentRefusals, setAgentRefusals] = useState<AgentDraftIssue[]>([]);
+  const clearAgentRefusals = useCallback(() => setAgentRefusals([]), []);
   const environmentFile = useEnvironmentFile().data;
   const root = useWorkspaceInfo(info => info.root);
   const writeDisabled = useWriteDisabled();
@@ -145,7 +162,20 @@ export function ServerDraftProvider({ show, focusStack, children }: {
       const config = { yaml: configYaml(valid), agents: agents.value, expected: hash };
       const saving = intent.submit(() => config, send);
       if (saving === undefined) return false;
-      const saved = await saving;
+      setAgentRefusals([]);
+      let saved: ServerSettings;
+      try { saved = await saving; }
+      catch (error) {
+        if (error instanceof ApiError && valid.agents.ok) {
+          const refused = refusedCommands(error.issues, valid.agents.value);
+          if (refused.length) {
+            setAgentRefusals(refused);
+            show("ai");
+            afterPaint(() => form.setFocus("agents"));
+          }
+        }
+        throw error;
+      }
       if (!answer.sameDraft()) return;
       applySettings(saved, saved.hash ?? hash);
     },
@@ -157,6 +187,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const applySettings = useCallback((settings: ServerSettings, nextHash: string) => {
     reset(serverDraft(settings, getValues()));
     setHash(nextHash);
+    setAgentRefusals([]);
   }, [getValues, reset]);
   const ready = hash !== null;
   // A cached copy opens the editor. Only a clean draft can pick up a new baseline in the background.
@@ -211,7 +242,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   };
   const save = () => void form.save().then(saved => { if (!saved) showRefusal(); });
   // A stale baseline or an unknown write still needs recovery after its local edits are discarded.
-  const discard = () => form.reset(undefined, { keepErrors: form.blocked });
+  const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); clearAgentRefusals(); };
   useSettingsDraft({ dirty: isDirty, busy: !actions.reread, tabs: SERVER_DRAFT_TABS, discard });
 
   // Marked while it runs, so neither place reads again or saves meanwhile.
@@ -237,7 +268,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 
   return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
     readFailure: recovery ? null : readFailure, recovery, save, discard, showStack, advancedOpen, setAdvancedOpen,
-    environmentFile, commandTimeoutUnavailable: loaded?.commandTimeoutUnavailable === true }}>
+    environmentFile, commandTimeoutUnavailable: loaded?.commandTimeoutUnavailable === true, agentRefusals, clearAgentRefusals }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
 }
@@ -296,10 +327,11 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
   const { control, getValues, setValue } = useFormContext<ServerDraft>();
   const draft = useWatch({ control }) as ServerDraft;
   const { errors } = useFormState({ control });
+  const { agentRefusals, clearAgentRefusals } = useServerDraft();
   // Read beside the form, not before it: it waits on each agent's own checks.
   const status = useAgentStatus().data;
   const reportedContext = useServerSettings().data?.reportedContext;
-  const agentIssues = draft.agents.ok ? validateAgentsDraft(draft.agents.value) : draft.agents.issues;
+  const agentIssues = draft.agents.ok ? [...validateAgentsDraft(draft.agents.value), ...agentRefusals] : draft.agents.issues;
   const updateStacks = (agents: AgentsDraft, rows: (field: StackField) => StackRowDraft[]) => {
     const next = syncAiStacks({ aiStack: rows('aiStack'), coordinatorAiStack: rows('coordinatorAiStack') }, agents.agents);
     for (const field of STACK_FIELDS) setValue(field, next[field], { shouldDirty: true, shouldValidate: true });
@@ -345,6 +377,7 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
       ? <AgentObservationsProvider value={status && !status.error ? status : undefined}>
         <AgentSettings ref={field.ref} draft={field.value.value} issues={agentIssues} disabled={disabled} environmentFile={environmentFile} reportedContext={reportedContext}
           onChange={value => {
+            clearAgentRefusals();
             const before = field.value;
             field.onChange({ ok: true, value });
             updateStacks(value, key => {
