@@ -339,12 +339,14 @@ export function run() { return { summary: 'Ready' }; }
     assert.equal(second.trigger?.reason, 'updated safely');
     assert.equal(String(journal.readTaskFile(f.project, path)), 'note note');
 
-    const queued = f.store(store => store.write(db => {
+    const control = new ControlStore(f.root);
+    t.after(() => control.close());
+    const queued = control.write(db => {
       const owner = readBundleAutomation(db, automation);
       const snapshot = JSON.parse(String(db.prepare("SELECT result FROM automation_previews WHERE json_extract(result,'$.hash')=?")
         .get(second.hash)!.result)).folderSnapshot;
       return enqueueBundleRun(db, owner, version, event, 'trial', new Date(), null, snapshot);
-    }));
+    });
     writeFileSync(file, 'changed while queued');
     const stopped = await f.finished(automation, queued.number);
     assert.equal(stopped.run.state, 'skipped');
@@ -353,12 +355,12 @@ export function run() { return { summary: 'Ready' }; }
     writeFileSync(file, 'note note');
     const saved = await f.finished(automation, await f.runNow(automation, 'skip'));
     // Now exercise the receipt reconciliation at the point where the file is already published.
-    f.store(store => store.write(db => {
+    control.write(db => {
       const owner = readBundleAutomation(db, automation);
       db.prepare("UPDATE automation_operations SET outcome='running' WHERE automation_id=? AND run_number=? AND name='folder.edit' AND outcome='done'")
         .run(owner.uuid, saved.run.number);
       failRunningOperations(db, { uuid: owner.uuid, number: saved.run.number });
-    }));
+    });
     assert.equal(String(journal.readTaskFile(f.project, path)), 'updated safely');
     assert.notEqual(skipped.run.number, saved.run.number);
     assert.equal((await f.readRun(automation, saved.run.number)).run.operations.some(row => row.name === 'folder.edit' && row.outcome === 'done'), true);
@@ -443,13 +445,13 @@ test('the built-in registers repeated guidance and uses only its authorized fold
       return run;
     };
     const ref = randomUUID();
-    assert.equal((await submit(first, ref)).state, 'skipped');
+    assert.equal((await submit(first.id, ref)).state, 'skipped');
     assert.equal((await closed!()).status, 403);
-    assert.equal((await submit(first, ref)).state, 'skipped');
-    const ready = await submit(second, randomUUID());
+    assert.equal((await submit(first.id, ref)).state, 'skipped');
+    const ready = await submit(second.id, randomUUID());
     assert.equal(ready.state, 'done', ready.reason ?? undefined);
     assert.equal(ready.operations.filter(operation => operation.name === 'tasks.create' && operation.outcome === 'done').length, 1);
-    const blocked = await submit(second, randomUUID());
+    const blocked = await submit(second.id, randomUUID());
     assert.equal(blocked.state, 'skipped');
     assert.match(blocked.reason ?? '', /registration task is in progress|登録のタスクが動いています/);
     const content = String(new FileJournal(f.root).readTaskFile(f.project, 'automations/A1/memory.md'));
