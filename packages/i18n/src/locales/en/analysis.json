@@ -241,7 +241,6 @@
     "more_one": "Show {{count}} more",
     "more_other": "Show {{count}} more",
     "outcome": "Outcome",
-    "resize": "Width (left and right arrow keys)",
     "task": "Task",
     "usedTitle": "{{name}}"
   },

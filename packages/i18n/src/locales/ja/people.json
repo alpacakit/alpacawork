@@ -78,7 +78,6 @@
   },
   "finish": {
     "after": "{{time}}以降",
-    "bandOver": "{{length}}超過",
     "done": "完了 {{time}}",
     "end": "報告見込み {{time}}",
     "long": {

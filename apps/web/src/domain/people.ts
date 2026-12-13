@@ -1,6 +1,5 @@
-import type { ProjectedIndexDTO, LiveRunDTO, LivePlacementDTO, TaskRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
+import type { ProjectedIndexDTO, LiveRunDTO, LivePlacementDTO, TaskRowDTO } from "@alpacawork/contract/control";
 import { runFailureResolution } from "@alpacawork/contract/run";
-import type { TimelineLog, TimelineRun } from "./history";
 import { sameValue } from "./history-rows";
 
 /**
@@ -195,17 +194,4 @@ export const crewOf = (taskId: string, people: PeopleIndex): Crew => people.crew
 export function placedOn(taskId: string, people: PeopleIndex): LivePlacementDTO[] {
   const crew = crewOf(taskId, people);
   return crew.responsible ? [crew.responsible, ...crew.members] : crew.members;
-}
-
-/** Chronology has only the Run and placement facts needed to draw intervals. */
-export type TimeTaskRow = Omit<TaskRowDTO, "stateLog"> & { stateLog: TimelineLog[] };
-export type TimePeopleIndex = {
-  tasks: ReadonlyMap<string, TimeTaskRow>;
-  placements: ReadonlyMap<string, TaskTimelineLaneDTO["placements"][number]>;
-  runsByTask: ReadonlyMap<string, TimelineRun[]>;
-};
-export function indexTimePeople(tasks: TimeTaskRow[], runs: TimelineRun[],
-  placements: TaskTimelineLaneDTO["placements"]): TimePeopleIndex {
-  return { tasks: new Map(tasks.map(task => [task.id, task])),
-    placements: new Map(placements.map(placement => [placement.id, placement])), runsByTask: groupBy(runs, run => run.taskId) };
 }

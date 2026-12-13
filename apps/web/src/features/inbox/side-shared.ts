@@ -23,7 +23,7 @@ export function useSideTaskData() {
   const lists = useMemo(() => (task ? relatedListsOf(task, index) : null), [task, index]);
   const shelves = useFileShelves(detail);
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
-  return { task, detail, index, lists, deliverables };
+  return { task, detail, index, lists, shelves, deliverables };
 }
 
 /** Ordered list of user-facing deliverables: listed deliverables first (preserving custom labels), then remaining files. */

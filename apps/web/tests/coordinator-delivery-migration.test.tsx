@@ -3,13 +3,11 @@ import { queryClient } from '../src/data/query-client';
 import { snapshotJson, messageJson, servedJson } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 /** Render the real editor and thread against controlled transport ordering. */
-import { useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { CoordinatorThread } from '../src/features/coordinator/CoordinatorThread';
-import { ThreadQueue } from '../src/features/coordinator/ThreadQueue';
 import { ShownConversationProvider } from '../src/features/coordinator/shown';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { textDocument } from '../src/features/coordinator/editor/document';
@@ -31,10 +29,9 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 const NO_TURNS: never[] = [];
 function Surface() {
   const turns = useConversation(state => state.conversation?.turns ?? NO_TURNS);
-  const area = useRef<HTMLDivElement>(null);
-  return <TestWorkspace><ShownConversationProvider><div ref={area}>
+  return <TestWorkspace><ShownConversationProvider>
     <CoordinatorThread turns={turns} retry={() => {}} />
-  </div><ThreadQueue area={area} /><Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
+    <Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
 beforeEach(() => {

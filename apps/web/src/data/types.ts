@@ -24,7 +24,7 @@ export type TaskChange = {
   detail: ChangeDetail;
 };
 
-/** A task as the index has it: what the tree, the cards, the time view and the notices read. */
+/** A task as the index has it: what the tree, the cards and the notices read. */
 export type Task = {
   id: string;
   /** Its parent in the list's tree: null for a task right below its project (the list shows no project rows). */

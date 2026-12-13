@@ -22,14 +22,14 @@ const onHandle = (target: EventTarget | null) => !!(target as Partial<Element> |
 
 /**
  * Pinch-zoomed, the page is the browser's: a finger or a trackpad pans it up, down and sideways as on any site, and
- * none of the app's own gestures (a swipe, a drag, a pinch or wheel zoom on the time strip, a long press) start, but for
+ * none of the app's own gestures (a swipe, a drag, a long press) start, but for
  * a sheet's handle (`data-sheet-handle`), which keeps its finger at any zoom. One
  * guard per window keeps that for every gesture, so none checks the zoom itself. While zoomed, the window's
  * `<body data-pinch-zoomed>` lets the browser pan and zoom on every element (styles.css), and the window's capture
  * phase, ahead of every element and React, stops the events in GESTURES. A press, a lift, a cancel and the click a
  * tap makes still arrive, so a tap, a button and a press outside to close work as at normal scale. A gesture that
  * decides on a held press alone (a timer from pointerdown, as `useLongPress`) is not held back: it reads the mark itself.
- * On a computer zoomed by a trackpad pinch, ctrl or ⌘ + wheel is then the browser's zoom, not the time strip's.
+ * On a computer zoomed by a trackpad pinch, ctrl or ⌘ + wheel is then the browser's zoom.
  */
 export function guardPinchZoom(view: Window) {
   const body = view.document.body;

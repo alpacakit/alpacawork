@@ -2,7 +2,6 @@ import { commandPost } from "./command-post.ts";
 import type { Page } from "@playwright/test";
 import { test, expect, open, openCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
-import { settingsEntry } from "./perf/bar-entries.ts";
 import type { Runtime } from "./server.ts";
 
 /**
@@ -25,7 +24,9 @@ test("the tutorial keeps keyboard focus when the exit confirmation is cancelled 
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
   const showAgain = async (tab: Page) => {
-    await (await settingsEntry(tab)).click();
+    await tab.locator('[data-inbox-rail]').hover();
+    await tab.locator('[data-guide-part=settings]').click();
+    await tab.getByRole('button', { name: 'All settings…' }).click();
     await tab.getByRole("tab", { name: "General", exact: true }).click();
     await tab.locator('button[aria-describedby="setting-guide-label"]').click();
   };
@@ -83,11 +84,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     configureCoordinator(runtime.root);
     await page.setViewportSize({ width, height });
     await open(page, runtime);
-    // No section but Awaiting review is drawn empty: each heading counts something (Done, its finished or shelved Tasks).
-    await expect(page.locator("[data-section]").first()).toBeVisible();
-    const counts = await page.locator("[data-section]").evaluateAll(heads => heads.map(head =>
-      [head.getAttribute("data-section"), head.querySelector(".tabular-nums")?.textContent] as const));
-    for (const [section, count] of counts) if (section !== "done" && section !== "review") expect(count, String(section)).not.toBe("0");
+    await expect(page.locator("[data-inbox-task-list]")).toBeVisible();
     await expect(page.locator("[data-welcome]")).toHaveCount(0);
 
     const { task: project } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Empty one" });
@@ -97,7 +94,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     await expect(welcome.getByRole("heading", { name: "Welcome to alpacawork" })).toBeVisible();
     await expect(welcome.locator("[data-welcome-picture-part]")).toHaveCount(4);
     await expect(page.locator("[data-section]")).toHaveCount(0);
-    await expect(page.locator("[data-time-corner]")).toHaveCount(0);
+    await expect(page.locator("[data-inbox-task-list]")).toHaveCount(0);
 
     // The conversation opens over the list and offers its examples there. An example only goes into the input.
     await openCoordinator(page);
@@ -127,10 +124,10 @@ for (const [width, height] of [[1440, 900]] as const) {
     // A Task an agent made is a Task too: no welcome, and as a top Task it is a row like the user's.
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "Agent's own", fromUser: false });
     await expect(welcome).toHaveCount(0);
-    await expect.poll(() => sections(page)).toEqual(["review", "todo"]);
-    await expect(page.locator("[data-time-corner]")).toHaveCount(1);
+    await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
+    await page.locator("[data-inbox-open-other]").click();
+    await expect.poll(() => sections(page)).toEqual(["todo"]);
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "First one" });
-    await expect(page.locator('[data-section="todo"] + ol [data-row]')).toHaveCount(2);
-    expect(await sections(page)).toEqual(["review", "todo"]);
+    await expect(page.locator('[data-inbox-section="todo"] [data-row]')).toHaveCount(2);
   });
 }

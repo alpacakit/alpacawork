@@ -53,7 +53,7 @@ function openReader(taskId: string, pane: ReaderPane | undefined = undefined, tr
   const selectedPane = pane ?? "task";
   useViewStore.setState({ selected: taskId, reader: { ...useViewStore.getInitialState().reader, open: true, pane: selectedPane } });
   const data = fixtureScreen(tree);
-  return render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  return render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
 }
 const composer = () => screen.getByRole("textbox", { name: "Request to codex(unknown)" });
 
@@ -400,14 +400,14 @@ test("a parent change made elsewhere is shown, a move against it is refused, the
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url) === "/api/commands/task/move" ? answer() : json({ run: "R2", files: [] }));
   useViewStore.setState({ selected: "T12", reader: { ...useViewStore.getInitialState().reader, open: true } });
   const opened = fixtureScreen();
-  const view = render(<TestWorkspace data={opened}><Reader mode="docked" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={opened}><Reader mode="embedded" /></TestWorkspace>);
   act(() => openInput({ form: "move", taskId: "T12" }));
   let select = await screen.findByRole("combobox", { name: "New parent" }) as HTMLSelectElement;
   fireEvent.change(select, { target: { value: PROJECT_TASK } });
   // Another writer moves T12 elsewhere: the tree now has a new hash and parent for it.
   const T3 = { ...canonical.tasks[0]!, id: "T3", title: "Other parent", hash: "d".repeat(64), log: canonical.tasks[0]!.log };
   const movedTree = { ...canonical, tasks: [...canonical.tasks.map((task) => task.id === "T12" ? { ...task, parentId: "T3", hash: "c".repeat(64) } : task), T3] };
-  view.rerender(<TestWorkspace data={fixtureScreen(movedTree)}><Reader mode="docked" /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={fixtureScreen(movedTree)}><Reader mode="embedded" /></TestWorkspace>);
   expect(screen.getByText(/The parent changed elsewhere after this form opened \(then: Parent, now: Other parent\)/)).toBeTruthy();
   expect(select.value).toBe(PROJECT_TASK);
   fireEvent.click(screen.getByRole("button", { name: "Move" }));

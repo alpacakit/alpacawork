@@ -135,7 +135,7 @@ try {
       await run(`chat-close-${round}`, () => foldChat(page));
       await page.keyboard.press('Escape');
       await run(`list-scroll-${round}`, async () => {
-        const box = await page.locator('[data-time-tree]').boundingBox();
+        const box = await page.locator('[data-inbox-task-list]').boundingBox();
         if (!box) throw Error('No tree');
         await page.mouse.move(box.x + box.width / 2, box.y + 150); await page.mouse.wheel(0, 500); await page.waitForTimeout(150); await page.mouse.wheel(0, -500);
       });

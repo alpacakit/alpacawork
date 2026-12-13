@@ -46,7 +46,7 @@ test("the table puts those asking for a look first, shows the run that failed, a
 test("one pressed on the home opens in the reader's window over the home, never moving to the automations face", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine, failing]));
-  render(<TestWorkspace data={data}><AutomationAttentionRows width={{}} edge={false} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
   expect([...document.querySelectorAll("[data-home-automation]")].map(row => row.getAttribute("data-home-automation"))).toEqual(["A7"]);
   act(() => fireEvent.click(document.querySelector('[data-home-automation="A7"] button')!));
   expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "about" }, null]);
@@ -56,7 +56,7 @@ const unread = { state: "fix" as const, findings: [{ level: "must" as const, fil
 
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
-  render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
 
 test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
   const data = screenData();
@@ -498,7 +498,7 @@ test("two or more automations needing attention collapse into one summary row on
     attention: [{ kind: "awaiting_enable", at: "2026-11-27T01:00:00.000Z", run: null, reasonKind: null, reasonText: null }] });
   const data = screenData();
   seedAutomations(data, listOf([failing, awaiting]));
-  render(<TestWorkspace data={data}><AutomationAttentionRows width={{}} edge={false} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
   expect(document.querySelectorAll("[data-home-automation]")).toHaveLength(0);
   const summary = document.querySelector("[data-home-automation-summary] button")!;
   expect(summary).not.toBeNull();
@@ -649,7 +649,7 @@ test("a message trigger names the senders the configuration allows, not only the
     }) });
     seedAutomations(data, listOf([item]));
     useViewStore.setState({ automation: { id, pane: "about" } });
-    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
     const line = document.querySelector('[data-automation-stage="start"] p')?.textContent ?? "";
     // One named sender keeps that sender's own words; every other case must name each sender it takes.
     if (one.is === null) for (const word of one.has) expect(line, one.name).toContain(word);
@@ -671,7 +671,7 @@ test("automation list and detail window display cumulative calls, execution time
   expect(text("[data-automation-row='A2'] [data-automation-row-stats]")).toBe("—");
   unmount();
 
-  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="docked" canDock /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" /></TestWorkspace>);
   expect(text("[data-automation-stat='calls']")).toBe("12 runs");
   expect(text("[data-automation-stat='duration']")).toBe("3 min");
   expect(text("[data-automation-stat='tokens']")).toBe("125k");

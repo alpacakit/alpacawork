@@ -1,28 +1,39 @@
-import { test, expect, open } from './fixtures.ts';
+import { commandPost } from './command-post.ts';
+import { test, expect, open, settleMotion } from './fixtures.ts';
 
-test.use({ locale: 'ja-JP', viewport: { width: 900, height: 700 } });
+test.use({ locale: 'ja-JP', isolated: true, viewport: { width: 900, height: 700 } });
 
-/**
- * With a task open beside the list at the widest the window docks, the title column is at its narrowest. A day's line
- * there keeps its name on one line and grows downward, so its words never spill over the line above.
- */
 test("a day's line in the narrowest title column keeps its name on one line and its words inside the line", async ({ page, runtime }) => {
-  await page.addInitScript(() => localStorage.setItem('alpacawork.screen.width', '5000'));
-  await open(page, runtime, '?task=T11');
-  const lines = page.locator('[data-list-day], [data-none-line]');
+  await page.addInitScript(() => {
+    localStorage.setItem('alpacawork.inbox.leftWidth', '240');
+    localStorage.setItem('alpacawork.homeSections', '{"review/earlier":true}');
+  });
+  const settings = `${runtime.origin}/api/commands/settings`;
+  const { revision } = await (await page.request.get(`${settings}/get`)).json();
+  const language = await commandPost(page.request, `${settings}/set`, {
+    data: { key: 'language', value: 'ja', expectedRevision: revision },
+  });
+  expect(language.ok(), await language.text()).toBe(true);
+  await open(page, runtime, '?agent=1');
+  const list = page.locator('[data-inbox-left]');
+  const lines = list.locator('[data-inbox-day-line]');
   await expect(lines.getByText('確認待ちのタスクはありません')).toBeVisible();
-  const drawn = await lines.evaluateAll((all) => all.map((line) => {
-    const text = line.firstElementChild!.firstElementChild!;
-    const words = document.createRange();
-    words.selectNodeContents(text);
-    const name = text.querySelector('span > span');
-    const nameRange = document.createRange();
-    if (name) nameRange.selectNodeContents(name);
-    return { text: (line as HTMLElement).innerText, top: words.getBoundingClientRect().top, lineTop: line.getBoundingClientRect().top,
-      nameLines: name ? new Set([...nameRange.getClientRects()].map((rect) => Math.round(rect.top))).size : 1 };
+  await settleMotion(page, list, true);
+  expect(Math.round((await list.boundingBox())!.width)).toBe(240);
+  const drawn = await lines.evaluateAll(all => all.map(line => {
+    const name = document.createRange();
+    name.selectNodeContents(line.querySelector('[data-inbox-day-name]')!);
+    const bounds = line.getBoundingClientRect();
+    const labels = [...line.querySelectorAll('span')].filter(label => label.childElementCount === 0 && label.textContent?.trim());
+    const inside = labels.every(label => {
+      const words = label.getBoundingClientRect();
+      return words.top >= bounds.top && words.bottom <= bounds.bottom && words.left >= bounds.left && words.right <= bounds.right;
+    });
+    return { text: name.toString(), inside,
+      nameLines: new Set([...name.getClientRects()].map(rect => Math.round(rect.top))).size };
   }));
   for (const line of drawn) {
-    expect(line.top, line.text).toBeGreaterThanOrEqual(line.lineTop);
+    expect(line.inside, line.text).toBe(true);
     expect(line.nameLines, line.text).toBe(1);
   }
 });

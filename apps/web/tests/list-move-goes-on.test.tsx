@@ -9,23 +9,16 @@ afterEach(() => {
   for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
 });
 
-/** The home list: a row that goes because its task finished is drawn in the list and held across. */
 function List({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()], undefined, undefined, { justFinished: () => true });
+  useListMotion(box, [rows.join()]);
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
 /** A list in a column whose width is drawn as told (a scrollbar coming and going). */
 function Column({ rows, wide }: { rows: string[]; wide: number }) {
-  const column = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join(), wide], undefined, undefined, { within: column });
-  return <div ref={column} data-wide={wide}><div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div></div>;
-}
-/** A list read in a column, itself wider than it by what it holds (the time strip). */
-function WideList({ rows }: { rows: string[] }) {
-  const column = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()], undefined, undefined, { within: column });
-  return <div ref={column}><div ref={box} data-wide={rows.length}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div></div>;
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join(), wide]);
+  return <div ref={box} data-wide={wide}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
 
 function stubMotion() {
@@ -62,17 +55,6 @@ test("a row on its way keeps its one move when another change leaves where it la
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
   expect(moves.find(({ key }) => key === "d")).toMatchObject({ from: "translateY(45px)", startTime: null });
-});
-
-test("rows glide though the list's own width changed with what it holds", () => {
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
-    return 800 + Number((this as HTMLElement).dataset.wide ?? 0);
-  });
-  const { moves, at } = stubMotion();
-  const { rerender } = render(<WideList rows={["a", "b", "c"]} />);
-  at(2000);
-  rerender(<WideList rows={["b", "c"]} />);
-  expect(moves.map(({ key }) => key)).toEqual(["b", "c"]);
 });
 
 test("changes drawn before a frame is painted move the rows from where the painted frame showed them", () => {
@@ -223,32 +205,6 @@ test("rows going together are all put where they stood before any is measured, s
   rerender(<List rows={["a", "d"]} />);
   expect(standing.length).toBeGreaterThan(1);
   for (const standingThen of standing) expect(standingThen).toBe(2);
-});
-
-test("a row that goes is put back where it stood when the list scrolls under its picture", () => {
-  const { at } = stubMotion();
-  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
-  // A box that holds its fixed pictures (some browsers do): scrolling carries them, and a place read off it is off by that.
-  let carried = 0;
-  layout.mockImplementation(function (this: Element) {
-    const box = measure.call(this);
-    if (this.getAttribute("aria-hidden") === "true" && (this as HTMLElement).style.position === "fixed") {
-      const left = (Number.parseFloat((this as HTMLElement).style.left) || 0) + carried;
-      return { ...box, left, x: left, right: left, width: 0 } as DOMRect;
-    }
-    return box;
-  });
-  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
-  at(2000);
-  rerender(<List rows={["a", "c"]} />);
-  const [picture] = pictures(container);
-  expect(picture).toBeDefined();
-  // The list scrolls under it: put it back before the next frame, across only.
-  const { top } = picture!.style;
-  carried = 200;
-  picture!.parentElement!.dispatchEvent(new Event("scroll"));
-  expect(picture!.style.left).toBe("-200px");
-  expect(picture!.style.top).toBe(top);
 });
 
 test("a row that goes fades in the list's box, over its own ground", () => {

@@ -81,7 +81,7 @@ for (const screen of [
       expect(hits).toEqual({ upper: true, lower: true, input: true });
       await page.screenshot({ path: testInfo.outputPath('phone-half.png') });
     } else {
-      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'docked');
+      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'embedded');
       await expect(page.locator('[data-sheet]')).toHaveCount(0);
       expect(await page.evaluate(key => localStorage.getItem(key), heightKey)).toBeNull();
       // The detail docks beside the conversation and its input, covering neither, which stand one over the other.
@@ -103,12 +103,13 @@ for (const screen of [
     if (screen.phone) { await openCoordinator(page); await revealReplies(page); }
     await settleMotion(page);
     await follow(context);
-    await expect(reader(page).locator('[data-reader-entry="about"][aria-current="page"]')).toBeVisible();
+    await expect(page.locator('[data-task-about]')).toBeVisible();
+    await expect(page.locator('[data-inbox-tab="page"][data-active]')).toBeVisible();
     if (screen.phone) {
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
       expect(Math.abs((await panel(page).boundingBox())!.y - screen.height / 2)).toBeLessThanOrEqual(1);
     } else {
-      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'docked');
+      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'embedded');
     }
     // Browser Back closes the detail; on a phone it folds the conversation too.
     await page.goBack();
@@ -123,14 +124,16 @@ for (const screen of [
     expect(await page.evaluate(key => localStorage.getItem(key), heightKey)).toBe(saved);
     await page.goForward();
     await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
-    await expect(reader(page).locator('[data-reader-entry="about"][aria-current="page"]')).toBeVisible();
+    await expect(page.locator('[data-task-about]')).toBeVisible();
+    await expect(page.locator('[data-inbox-tab="page"][data-active]')).toBeVisible();
 
     if (screen.phone) {
-      // This Context link opened the reader from the list, so its Back closes the reader directly.
-      await reader(page).locator('[data-reader-back]').tap();
+      // On a phone sheet opened directly from the list, Close details closes the reader (header Back is reserved for cross-task steps).
+      await expect(reader(page).locator('[data-reader-back]')).toHaveCount(0);
+      await reader(page).getByRole('button', { name: 'Close details', exact: true }).tap();
       await expect(reader(page)).toHaveCount(0);
-      await page.locator('[data-read="T113"]:visible').first().tap();
-      await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T113');
+      await page.locator('[data-inbox-task-list] [data-read="T11"]').tap();
+      await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
       await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
     }
   });

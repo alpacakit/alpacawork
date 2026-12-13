@@ -168,7 +168,7 @@ export function Rules({ children }: { children: ReactNode }) {
   const { t } = useTranslation("analysis");
   const narrow = useNarrow();
   // Folded on a phone, the heading is in the fold's summary, which takes the focus itself: nothing in it may.
-  const heading = <h2 id={RULES} tabIndex={narrow ? undefined : -1} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] text-heading font-semibold outline-none">{t("tasks.howCounted")}</h2>;
+  const heading = <h2 id={RULES} tabIndex={narrow ? undefined : -1} className="scroll-mt-6 text-heading font-semibold outline-none">{t("tasks.howCounted")}</h2>;
   const cards = <div className="mt-4 grid grid-cols-3 items-start gap-6 @max-5xl:grid-cols-2 narrow:grid-cols-1 narrow:gap-3">{children}</div>;
   return <section aria-labelledby={RULES} className="mt-16 narrow:mt-12">
     {narrow

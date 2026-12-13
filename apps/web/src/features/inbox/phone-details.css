@@ -1,0 +1,419 @@
+/* Phone task details sheet geometry and touch-target adaptations.
+ * Shared role styling (tabs, rows, button-sections, headings, icon buttons, check status pills, focus rings)
+ * lives in system.css, right.css, and center.css.
+ */
+[data-phone-details] {
+  --inbox-row-h: var(--inbox-bar-h);
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Remove the outer title hairline so the unified tab bar owns one steady hairline across every view. */
+[data-head-title]:has([data-phone-details]) {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+[data-head-title]:has([data-phone-reading="inline"]) {
+  margin-bottom: 0;
+}
+
+/* Keep the unified tab strip reachable while reading details, files, checks, stats or context. */
+[data-phone-reading="inline"] [data-phone-nav],
+[data-head-title]:has([data-phone-reading="page"]) {
+  position: sticky;
+  top: calc(var(--reader-head-over, 0px) - var(--reader-header-h, 0px) - 0.5rem);
+  transition: top var(--motion-base) var(--ease-out);
+  z-index: 2;
+  background: var(--inbox-here);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-phone-reading="inline"] [data-phone-nav],
+  [data-head-title]:has([data-phone-reading="page"]) {
+    transition: none;
+  }
+}
+
+[data-phone-nav] {
+  margin-inline: calc(-1 * var(--inbox-sp-3));
+  padding-inline: var(--inbox-sp-3);
+  border-bottom: var(--inbox-hair) solid var(--inbox-line);
+}
+
+/* Unified single-row tab strip: History and Task details stay anchored at 12px; only opened item tabs scroll. */
+[data-phone-details] [data-phone-tabbar] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--inbox-gap-seg);
+  min-height: var(--inbox-bar-h);
+}
+
+[data-phone-details] [data-phone-tabbar] [data-inbox-tab] {
+  height: var(--inbox-sp-8);
+  white-space: nowrap;
+}
+
+[data-phone-details] [data-phone-tab] {
+  position: relative;
+  flex: none;
+}
+
+/* Keep a 44px touch target inside the 44px bar while drawing a 32px pill matching header controls. */
+[data-phone-details] [data-phone-tab]::after,
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"]::after,
+[data-phone-item-tabs] [data-inbox-tab-close]::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);
+  inset-inline: 0;
+}
+
+[data-phone-tab-sep] {
+  flex: none;
+  width: var(--inbox-hair);
+  height: var(--inbox-sp-4);
+  margin-inline: var(--inbox-sp-1);
+  background: var(--inbox-line);
+}
+
+[data-phone-item-strip] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--inbox-bar-h);
+  margin-inline-end: calc(-1 * var(--inbox-sp-3));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+[data-phone-item-tabs] {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-gap-seg);
+  min-height: var(--inbox-bar-h);
+  padding-inline-end: var(--inbox-sp-3);
+}
+
+[data-phone-item-tabs][data-count="one"] {
+  width: 100%;
+  min-width: 0;
+}
+
+[data-phone-item-tabs][data-count="many"] {
+  width: max-content;
+  min-width: 100%;
+}
+
+[data-phone-details] [data-phone-item-tabs] [data-inbox-tab] {
+  padding-inline: 0;
+}
+
+[data-phone-item-tabs][data-count="one"] [data-inbox-tab] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-inline-size: 100%;
+}
+
+[data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
+  flex: none;
+  max-inline-size: 9.25rem;
+}
+
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"] {
+  position: relative;
+  height: 100%;
+  padding-inline: var(--inbox-sp-2) var(--inbox-sp-1);
+  white-space: nowrap;
+}
+
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"] > svg {
+  flex: none;
+}
+
+/* Keep the close button at a 32x32 visual box (32x44 touch target via ::after) inside the 32px tab pill. */
+[data-phone-details] [data-phone-item-tabs] [data-inbox-tab] [data-inbox-tab-close] {
+  position: relative;
+  z-index: 1;
+  width: var(--inbox-sp-8);
+  height: 100%;
+  border-radius: var(--inbox-r-row);
+}
+
+[data-phone-item-tabs] [data-inbox-tab-close] svg {
+  width: var(--inbox-sp-3);
+  height: var(--inbox-sp-3);
+}
+
+/* Tappable labelled summary at the right of the tab bar when viewing History with no open item tabs. */
+[data-phone-summary] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--inbox-bar-h);
+  margin-inline-start: auto;
+  padding-inline: var(--inbox-sp-2);
+  margin-inline-end: calc(-1 * var(--inbox-sp-2));
+  border-radius: var(--inbox-r-sm);
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-medium);
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  [data-phone-details] [data-phone-summary]:hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+
+[data-phone-details] [data-phone-summary]:active {
+  background: var(--inbox-press);
+}
+
+[data-phone-figures],
+[data-phone-figures] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--inbox-sp-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+[data-phone-figures] {
+  gap: var(--inbox-sp-1);
+  overflow: hidden;
+}
+
+[data-phone-figure-sep] {
+  color: var(--inbox-ink-3);
+  flex: none;
+}
+
+[data-phone-running-mark] {
+  width: var(--inbox-mark);
+  height: var(--inbox-mark);
+  flex: none;
+  border-radius: var(--inbox-r-mark);
+  background: var(--working);
+}
+
+[data-phone-figures] svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+  flex: none;
+}
+
+[data-phone-figures] strong {
+  color: var(--sent-back);
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-phone-figures] [data-tone="ng"] svg {
+  color: var(--sent-back);
+}
+
+/* Match desktop right strip and History tally: only the icon takes --done while the text stays neutral. */
+[data-phone-figures] [data-tone="done"] svg {
+  color: var(--done);
+}
+
+[data-phone-figures] [data-tone="working"] {
+  color: var(--working);
+}
+
+/* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. */
+[data-phone-details] [data-widget-right] > * + * {
+  border-top: var(--inbox-hair) solid var(--inbox-line);
+}
+
+[data-phone-details] [data-inbox-widget] {
+  padding-block: var(--inbox-sp-3);
+}
+
+/* Row-ending sections already carry 11px of touch-row breathing room below their last line; tighten bottom padding so dividers look 12px above and below. */
+[data-phone-details] section[data-inbox-widget] {
+  padding-block-end: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-inbox-widget="context"] {
+  min-height: var(--inbox-bar-h);
+  height: auto;
+  padding-block: var(--inbox-sp-3);
+}
+
+/* Button-sections carry no horizontal padding inside the 12px sheet column, so bleed ::before outward like rows. */
+[data-phone-details] :is(button[data-inbox-widget], [data-phone-link]) {
+  border-radius: 0;
+}
+
+[data-phone-details] :is(button[data-inbox-widget], [data-phone-link])::before {
+  inset-inline: calc(-1 * var(--inbox-row-inset));
+}
+
+[data-phone-details] [data-widget-caption] {
+  margin-bottom: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-inbox-widget="stats"] [data-widget-caption],
+[data-phone-details] [data-inbox-widget="checklist"] [data-widget-caption] {
+  margin-bottom: 0;
+}
+
+[data-phone-details] [data-widget-right] [data-widget-static-row] {
+  padding-block: var(--inbox-sp-2);
+}
+
+/* Inline task tree: no nested scroll container, full 44px touch rows; horizontal inset inherits right.css (-8px) to match other rows. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-panel] > div:last-child {
+  max-height: none;
+  overflow: visible;
+}
+
+/* The tree has no scroll of its own here, so its root row moves with the sheet instead of sticking over its children. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-head] {
+  position: relative;
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
+  height: var(--inbox-bar-h);
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-go] {
+  gap: var(--inbox-sp-2);
+  padding-inline-end: var(--inbox-sp-3);
+}
+
+/* Phone touch feedback on tree rows (desktop right.css has no :active rule on tree rows). */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:active) {
+  background: var(--inbox-press);
+}
+
+[data-phone-details] [data-widget-empty] {
+  padding: var(--inbox-sp-4) 0;
+}
+
+[data-phone-skeleton] {
+  padding-block: var(--inbox-sp-3);
+}
+
+[data-phone-link] {
+  display: flex;
+  align-items: center;
+  gap: var(--inbox-sp-2);
+  width: 100%;
+  min-height: var(--inbox-bar-h);
+  padding-block: var(--inbox-sp-3);
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+
+[data-phone-link] > span:first-of-type {
+  flex: 1;
+  text-align: start;
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-phone-link] > svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+  color: var(--inbox-ink-3);
+}
+
+[data-phone-details] button {
+  cursor: pointer;
+}
+
+/* Opened item body (file preview or checklist detail) */
+[data-phone-item] {
+  --inbox-pad-read: var(--inbox-sp-3);
+  margin-inline: calc(-1 * var(--inbox-pad-read));
+}
+
+[data-phone-item] [data-inbox-subbar] {
+  --item-tool-size: var(--inbox-ctrl-h);
+  --item-tool-reach: calc(var(--item-tool-size) + var(--inbox-sp-3));
+  min-height: var(--item-tool-reach);
+  padding-inline: var(--inbox-pad-read);
+  border-block-end: var(--inbox-hair) solid var(--inbox-line);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+}
+
+/* Leave room between controls for the 44px tap targets. */
+[data-phone-item] [data-inbox-subbar] > div:last-child,
+[data-phone-item] [data-inbox-subbar] [role="group"] {
+  gap: var(--inbox-sp-2);
+}
+
+[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--item-tool-size);
+  height: var(--item-tool-size);
+  min-height: var(--item-tool-size);
+  padding: 0;
+}
+
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+}
+
+[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--item-tool-size) - var(--item-tool-reach)) / 2);
+  inset-inline: calc(-1 * var(--inbox-sp-1));
+}
+
+[data-phone-item] [data-inbox-check-body] {
+  padding: var(--inbox-sp-5) var(--inbox-pad-read);
+}
+
+[data-phone-item] [data-inbox-check-body] > div {
+  gap: var(--inbox-sp-3);
+}
+
+/* The phone reader owns the inset; the page only adds room above the contents. */
+[data-inbox="sheet"] [data-widget-page] {
+  padding-top: var(--inbox-sp-1);
+}
+
+/* Compact phones (360px and below): keep both fixed tabs and active item tab readable without clipping. */
+@media (width < 375px) {
+  [data-phone-details] [data-phone-tab] {
+    padding-inline: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  }
+  [data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
+    max-inline-size: 7.75rem;
+  }
+}
+
+@media (width < 345px) {
+  [data-phone-figures] > [data-phone-figure-sep],
+  [data-phone-figures] > [data-phone-figure-sep] ~ * {
+    display: none;
+  }
+}
+
+/* Let rows and documents scroll clear of the floating input and sheet control. */
+html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-content]:has([data-phone-reading]) {
+  margin-bottom: calc(var(--coordinator-dock) + var(--sheet-close-room));
+  padding-bottom: var(--foot-gap);
+  scroll-padding-bottom: var(--foot-gap);
+}

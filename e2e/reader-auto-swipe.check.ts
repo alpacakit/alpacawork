@@ -1,6 +1,6 @@
 import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import type { Locator, Page } from "@playwright/test";
-import { test as base, expect as baseExpect, keepShot, settleMotion, visibleReaderContentTop } from "./fixtures.ts";
+import { test as base, expect as baseExpect, keepShot, settleMotion, visibleReaderContentTop, writeCoordinator } from "./fixtures.ts";
 import { start, type Runtime } from "./server.ts";
 import { holdCoordinatorPosts, startFakeCoordinator } from "./coordinator-fixture.ts";
 import { patchTask, seedQuestion, seedReview } from "./fixture/task-state.ts";
@@ -72,9 +72,9 @@ async function begin(page: Page, runtime: Runtime, project: string, task: string
   await expect(shown(page)).toHaveText(task);
   await settleMotion(page);
 }
-/** Opens the folded input from its capsule, writes `words` for the card and sends them with the send button or Enter. */
+/** Writes for the current card and sends with the send button or Enter. */
 async function write(page: Page, words: string, by: "button" | "enter" = "button") {
-  await page.locator("[data-coordinator-write]").click();
+  await writeCoordinator(page);
   const input = page.locator("[data-one-input]");
   await expect(input).toBeEditable();
   await input.press("End");

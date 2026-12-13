@@ -296,7 +296,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
                 const nodeCommand = JSON.parse(readFileSync('package.json', 'utf8')).scripts['test:node'];
                 stages.unshift(['node', ['sh', '-c', nodeCommand]]);
                 stages.push(['web', ['pnpm', 'test:web']], ['web-utc', ['env', 'TZ=UTC', 'pnpm', 'test:web',
-                  'tests/task-domain.test.tsx', 'tests/time-rules.test.tsx', 'tests/time-view-rows.test.tsx', 'tests/report-feed.test.tsx',
+                  'tests/task-domain.test.tsx', 'tests/home-list.test.tsx', 'tests/report-feed.test.tsx',
                   'tests/coordinator-read-line.test.tsx', 'tests/coordinator-consumer.test.tsx', 'tests/offline-mark.test.tsx', 'tests/coordinator-delivery-migration.test.tsx']],
                 ['i18n', [...queue, 'typecheck', '--', 'pnpm', 'i18n:check']], ['acceptance', ['pnpm', 'test:acceptance:run']],
                 ['e2e-fixtures', ['pnpm', 'test:e2e:fixtures']], ['e2e-offline', ['pnpm', 'test:e2e:offline']]);

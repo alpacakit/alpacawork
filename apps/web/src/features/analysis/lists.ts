@@ -1,5 +1,5 @@
 import { i18n } from "@alpacawork/i18n";
-import { analysisUsageValues, analysisWaitKinds } from "@alpacawork/contract/analysis";
+import { analysisWaitKinds } from "@alpacawork/contract/analysis";
 import { dayWithWeekday, duration, format, waitDuration, type Kind } from "./format";
 import type { ListValue } from "./contract";
 import type { ListPlace } from "./place";
@@ -41,7 +41,6 @@ function measureOf({ set, value, group }: ListPlace): Measure | null {
   if (value === "calls" && group === "skill") return { ...MEASURES.calls, name: "usage.skillUses" };
   return value ? MEASURES[value] : set === "judged" ? judgmentMeasure : set === "waitingForUser" ? waitMeasure : null;
 }
-const USAGE = new Set<ListValue>(analysisUsageValues);
 
 /** What a list lists (the number it was opened from): a count's own name, or, for an amount of the AI's use, the tasks it went to. */
 export function listTitle(list: ListPlace): string {
@@ -64,7 +63,6 @@ export function listTitle(list: ListPlace): string {
 export const listHeading = (list: ListPlace, count: number) => `${listTitle(list)}${word("sep")}${word("list.count", { count, n: count.toLocaleString(i18n.resolvedLanguage ?? "en") })}`;
 export const waitingListTime = (day: string, today: string) =>
   day === today ? word("list.asOfNow") : word("list.asOfDay", { day: dayWithWeekday(day) });
-export const usageValue = (value: ListValue | null) => value !== null && USAGE.has(value);
 
 export function listMeasure(list: ListPlace) {
   const measure = measureOf(list);

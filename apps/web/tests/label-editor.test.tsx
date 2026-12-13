@@ -11,7 +11,7 @@ import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsO
 import { Reader } from '../src/features/reader/Reader';
 import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
 import { automationInDraft, automationLeftDraft, replyInDraft, useInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
@@ -255,7 +255,7 @@ test('the project Task the screen is narrowed to seeds a task badge, removable l
   onTestFinished(() => { vi.unstubAllGlobals(); useViewStore.setState(useViewStore.getInitialState()); });
   useViewStore.setState({ project: PROJECT_TASK, selected: null, navigationReady: true });
   setConversationState({ open: true, read: true, error: null });
-  render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   const badge = await waitFor(() => {
     const found = document.querySelector<HTMLElement>('[data-label=task]');
     expect(found).not.toBeNull();
@@ -405,7 +405,7 @@ test('# list marks the viewed task first, filters it, follows another panel and 
         description: null, fromState: null, toState: null, actor: { kind: 'human' }, userRequested: false }] })),
   ];
   useViewStore.getState().openTask('T11', { reader: true });
-  render(<TestWorkspace data={screenData(tree({ tasks }))}><Reader mode="docked" /><Harness /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks }))}><Reader mode="embedded" /><Harness /></TestWorkspace>);
   const enter = (text: string) => act(() => { current().commands.setContent(textDocument(text)); current().commands.focus('end'); });
   const options = () => screen.getAllByRole('option');
   const ids = () => options().map(row => row.children[1]!.textContent);

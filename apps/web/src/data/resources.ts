@@ -2,7 +2,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
-import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
@@ -14,8 +14,7 @@ import { decodeText } from "@/domain/text-bytes";
 import { isWorking } from "@/domain/working";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
 import { z } from "zod";
-import { taskCodeUrl, taskFileUrl } from "./task-file-url";
-import { LANE_READ_GAP, laneBatches } from "./lane-batch";
+import { taskCodeUrl,taskFileUrl } from "./task-file-url";
 
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
@@ -25,7 +24,6 @@ import { skillCatalogSchema } from './skill-catalog';
 type Query = QueryRecord<any, any, any, any>;
 export const api = createApi();
 const readLiveIndex = (signal?: AbortSignal) => api.request("workspace/live", projectedIndexSchema, signal);
-const readTimelineLane = laneBatches((path, signal) => api.request(path, taskTimelineLanesSchema, signal));
 
 /**
  * What the screen reads, each with its key, how it is fetched and how long it is kept.
@@ -113,30 +111,6 @@ export const resources = {
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextAfter ?? undefined,
     staleTime: Infinity,
-  }),
-  /** The rows' full-lifetime activity (the axis): read again when any of its rows' versions moves. */
-  timelineAxis: (root: string, lanes: string[]) => queryOptions({
-    queryKey: ["task-timeline", root, "axis", lanes.join(",")] as const,
-    // Let a compact axis read finish within the HTTP deadline when the list unmounts. Returning can join the same Query.
-    queryFn: ({ client, queryKey }) => readTimeline(client, queryKey, lanes, () => api.request(`task/timeline-axis?lanes=${encodeURIComponent(lanes.join(","))}`,
-      taskProjectedTimelineAxisSchema)),
-    staleTime: Infinity,
-  }),
-  /**
-   * One row's time strip over a range, whole. It is read again only when its row's version moves; the rows asked for
-   * together go out as one read (lane-batch), and each names the strip it holds so only what changed is sent.
-   */
-  timelineLane: (root: string, lane: string, from: string, to: string) => queryOptions({
-    queryKey: ["task-timeline", root, "lane", lane, from, to] as const,
-    queryFn: ({ client, queryKey, signal }) => readTimeline(client, queryKey, [lane], async () => {
-      // A strip read again waits out the gap from its last arrival (lane-batch).
-      const own = readQuery(client, queryKey)?.state;
-      const held = own?.data as TaskTimelineLaneDTO | undefined ?? heldLane(client, root, lane);
-      const patch = await readTimelineLane(lane, from, to, signal, own?.data === undefined ? 0 : own.dataUpdatedAt + LANE_READ_GAP, held?.token ?? null);
-      return applyTimelinePatch(patch.base === null ? null : held ?? null, patch);
-    }),
-    // The batch the row is read in retries as one read (lane-batch).
-    staleTime: Infinity, retry: false,
   }),
   notices: (root: string) => queryOptions({
     queryKey: ["person-notices", root] as const,
@@ -390,7 +364,7 @@ function applyWrittenTask(client: QueryClient, task: ControlTaskHeadDTO) {
   const acquiredAt = earlier ? getReadProof(query)?.acquiredAt : undefined;
   const written: TaskRead = { kind: 'written', task, ...(earlier ? { earlier } : {}) };
   publishReadReceipt(client, taskKey, written, () => ({ ...captureReadProof(index, taskKey), minimumVersion: task.version, receiptAwaitingIndex: true, ...(acquiredAt !== undefined ? { acquiredAt } : {}), uncertain: true }));
-  // The receipt asks for its own view. Its History, pages, searches and time lines are read again when the patch of
+  // The receipt asks for its own view. Its History, pages and searches are read again when the patch of
   // this write raises their required versions, as for any other write.
   requestRead(query);
   void client.refetchQueries({ queryKey: taskKey, exact: true, type: 'active' }, { cancelRefetch: false });
@@ -429,15 +403,6 @@ export function assessRead(client: QueryClient, query: Query) {
       return { ...base, state: 'unverified' as const, project: false, needsRead: true };
   }
   return base;
-}
-/**
- * The newest read under `prefix` that can be shown, among those `accept` takes: what stands in for the read of what is in
- * view while that one has not arrived (a restart out of reach, a range or a set of rows not read yet).
- */
-export function newestHeldRead(client: QueryClient, prefix: QueryKey, accept: (query: Query) => boolean = () => true) {
-  return client.getQueryCache().findAll({ queryKey: prefix })
-    .filter(query => query.state.data !== undefined && accept(query) && assessRead(client, query).display)
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0];
 }
 const writtenRows = new WeakMap<object, TaskRowDTO>();
 /** Reader-only row; never enters serverReadFacts, counts, people or the current index. */
@@ -496,25 +461,6 @@ export function admitResourceRead(client: QueryClient, started: ReturnType<typeo
     return false;
   }
   return true;
-}
-/**
- * The newest strip this list holds for a row, of any range, for a range not held yet: the server compares item by
- * item, so what another range adds, leaves out or shows otherwise comes as changes like any other.
- */
-function heldLane(client: QueryClient, root: string, lane: string): TaskTimelineLaneDTO | undefined {
-  return client.getQueryCache().findAll({ queryKey: ['task-timeline', root, 'lane', lane] })
-    .filter(query => query.queryKey.length === 6 && query.state.data !== undefined)
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]?.state.data as TaskTimelineLaneDTO | undefined;
-}
-/** A lane selection belongs to the server's current rows. An index can retire it before React replaces the
- * observer's key; refreshing that old selection would ask the server for IDs it has already removed. */
-function readTimeline<T>(client: QueryClient, key: QueryKey, lanes: readonly string[], fetch: () => Promise<T>) {
-  const facts = serverReadFacts(client);
-  if (facts && facts.root === key[1]) {
-    const rows = new Set(facts.tasks.map(row => row.id));
-    if (lanes.some(id => !rows.has(id))) return discardResourceRead(readQuery(client, key));
-  }
-  return readResource(client, key, fetch);
 }
 /**
  * What the AI the conversation's next message goes to can use now, read fresh: for the shared Query, and on its own for
@@ -760,7 +706,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
     if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) {
       // When a Run ends, read each History whose server marker moved without the coalescing delay.
       const background = continuing && read.isActive() && read.state.status === 'success'
-        && (read.queryKey[0] === 'task-timeline' || read.queryKey[0] === 'task-history' && !endedWorkingRun);
+        && read.queryKey[0] === 'task-history' && !endedWorkingRun;
       if (background) {
         if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
       } else clearLiveWindowRead(read);
@@ -933,7 +879,7 @@ function observeLaterReadDemand(client: QueryClient) {
     queueMicrotask(() => queueMicrotask(drain));
   });
 }
-function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-files', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search', 'task-timeline'].includes(String(key[0])); }
+function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-files', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search'].includes(String(key[0])); }
 
 /** Root/generation session pins required person reads through real observers, before live recovery. */
 export function startRequiredReadSession(client: QueryClient): () => void {

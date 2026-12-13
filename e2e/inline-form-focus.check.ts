@@ -1,8 +1,8 @@
 /** Later native keyboard focus cancels the common form's pending opening request. */
 import { test, expect, open, settleMotion } from './fixtures.ts';
-import { seedTimelineStories, STORY } from './fixture/timeline-story.ts';
+import { seedReviewStories, STORY } from './fixture/review-story.ts';
 import { writeFileSync } from 'node:fs';
-test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(seedTimelineStories); } });
+test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(seedReviewStories); } });
 
 test('ordinary parent form focuses its select, cancels by keyboard and reopens before Escape', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 320, height: 900 }); await page.emulateMedia({ reducedMotion: 'reduce' });

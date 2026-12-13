@@ -28,8 +28,6 @@
            ease-unfold  a disclosure's height, both ways: moving from its first frame, so a press is answered at once,
                         then settling; as long as the way it goes, base to slow (components/ui/disclosure.tsx)
            ease-pop     a small overshoot, only for something landing (a new time mark, a copy's ✓, the all-answered ring)
-   Aside   stepping aside for reading: the bar over the list and its frozen heads slide away over
-           --motion-base in-out and come back over --motion-base out (state/bar.ts `barVars`)
    Answer choice: on a computer, one card becomes its input chip along a gently raised cubic arc,
            cubic-bezier(0.3,0,0.2,1), slow ×1.6–2.2 by distance; a turn carries its current velocity into the new leg.
            Card words fade over 0–13% of the way; chip words appear over 14–35%. Other chips slide over base.
@@ -44,13 +42,6 @@
            during fetches): a read that ends while they come in is hardly seen, and what it read is drawn at once
            (Loadable holds nothing). What a panel reads for the first time is one wait with one placeholder; once data
            arrives it renders immediately without an extra competing fade.
-   Panel   the reader and the diff beside it. The reader comes in from its side, shift-far over base, ease-out, solid by
-           halfway, moving only transform and opacity (lib/motion.ts appear); the diff rises into place as the conversation does (arise: shift-far and
-           a little smaller), over slow, starting fast/2 after the reader starts to move, so the reader leads into the
-           room it leaves. Going, a still copy goes the way it came over base: the reader out to its side, ease-in;
-           the diff sinks (lib/motion.ts leave). Making room, a panel moves to its other place over slow, ease-move,
-           by transform alone and laid out once (lib/motion.ts moveAcross): the reader moves left as the diff opens
-           beside it and back as it closes. The list under them stays seen while the reader moves over it (data-panel-moving).
    Closing is not animated: what the person dismissed goes at once (but a grown surface folds back into its button,
            a surface that rose sinks, and a panel goes back the way it came).
    Switching tasks or tabs in an already-open reader updates the live reader directly without cloning the previous DOM
@@ -64,13 +55,6 @@
            not move), and its grip fades in where the edge lands (lib/motion.ts `glideTop`)
    Light    what moves on its own moves only what the compositor draws (transform, translate, scale, opacity, clip-path),
            so it goes on smoothly while script runs and lays nothing out each frame; a size is set once, where it lands
-   Entrance the list coming back in the analysis's place: the headings and rows in sight come in from the top in turn,
-           all started within slow; each title rises by shift over base, out, as its strip uncovers its time from left
-           to right over slow ×2, out (a clip). Only on that change of face, once, before the list is first painted;
-           reduced motion only fades them (features/tree/list-entrance.ts)
-   Edge note a time strip's note at its edge (Not started · … since) rides with the strip while it scrolls or is held; once it rests
-           it glides to the edge over slow out, or, out of sight, comes in from its side by shift-far, fading in
-           (features/tree/time-line.tsx useEdgeRest)
    Carried  a picture copied to the clipboard (the share card): a still copy of it lifts off the picture and shrinks
            into the ✓ drawn where it was taken (the post's box, the Copy button), over slow ×1.5, in-out, fading over
            the last part as the ✓ lands with ease-pop over base. Reduced motion: the ✓ only fades in (lib/motion.ts carry)
@@ -92,7 +76,6 @@
      out a theme curve no class names. */
   --ease-stamp: cubic-bezier(0.3, 1.35, 0.5, 1);
   --ease-fling: cubic-bezier(0.3, 0.3, 0.8, 0.6);
-  /* A panel's move across the screen (lib/motion.ts moveAcross): also only script reads it. */
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.2, 0, 0, 1);
@@ -123,10 +106,9 @@
   --animate-pop: motion-pop var(--motion-fast) var(--ease-pop) both;
   /* A surface growing out of what opened it (the state form out of Change state), from its transform origin. */
   --animate-grow: motion-grow var(--motion-base) var(--ease-out) both;
+  --animate-drawer: motion-drawer var(--motion-base) var(--ease-out) both;
   /* The phone's sheet: up from the screen's foot. */
   --animate-sheet: motion-sheet var(--motion-slow) var(--ease-out) both;
-  /* The folded bar's menu: in from the screen's start edge. */
-  --animate-drawer: motion-drawer var(--motion-base) var(--ease-out) both;
   /* Something still at work that turns (the pull's ring while it refreshes); still under reduced motion. */
   --animate-spin: motion-spin 0.8s linear infinite;
   /* Something still at work: it pulses. */
@@ -143,11 +125,6 @@
   /* Backwards only: once grown, a bar is no longer animated, and the browser stops keeping each as a layer of its own. */
   --animate-bar: motion-bar var(--motion-slow) var(--ease-out) backwards;
   @keyframes motion-bar { from { scale: 1 0; } }
-  /* The analysis's window: comes in from the side it stands on, as the reader does. Backwards only: still moved once
-     in, it would hold its edge, fixed outside it (docked-window.tsx), as its own child and clip it away. */
-  --animate-side: motion-side var(--motion-slow) var(--ease-out) backwards;
-  @keyframes motion-drawer { from { opacity: 0; translate: calc(-1 * var(--motion-shift-far)) 0; } }
-  @keyframes motion-side { from { opacity: 0; translate: var(--motion-shift-far) 0; } }
   /* The time left before a share card's post opens: a bar running down to nothing at an even pace (its length is set
      where it is used). */
   --animate-lead: motion-lead linear forwards;
@@ -162,6 +139,7 @@
   @keyframes motion-sheet { from { translate: 0 var(--motion-sheet); } }
   @keyframes motion-pop { from { opacity: 0; scale: 0.75; } }
   @keyframes motion-grow { from { opacity: 0; scale: 0.9; } }
+  @keyframes motion-drawer { from { opacity: 0; translate: calc(-1 * var(--motion-shift-far)) 0; } }
   @keyframes motion-pulse { 50% { opacity: 0.5; } }
   /* An agent at work: the work mark's three dots go once round, then in to the centre, a breath as one dot, and out
      again. They rest, then go (a long ease both ways). Only rotate and translate move, on boxes of their own, so the

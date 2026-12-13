@@ -1,24 +1,24 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { afterEach,beforeEach,expect,test,vi } from 'vitest';
+import { QueryClient,QueryObserver } from '@tanstack/react-query';
 import { applyConnection } from '../src/data/connection';
-import { observeReadProofs, READ_BUNDLE_AGE, READ_MAX_BYTES } from '../src/data/read-model';
+import { observeReadProofs,READ_BUNDLE_AGE,READ_MAX_BYTES } from '../src/data/read-model';
 import { startReadRetention } from '../src/data/read-retention';
 import { restoreReadPersistence } from '../src/data/read-persistence';
-import { api, resources } from '../src/data/resources';
+import { api,resources } from '../src/data/resources';
 import { searchAnswer } from './fixtures';
 
 // These reads stand for a page that already has its index, not one still opening.
 beforeEach(() => applyConnection({ state: 'live', fresh: true, writable: true }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-for (const kind of ['search', 'axis'] as const) for (const dbUnavailable of [false, true]) test(`${kind} has one finite memory timer after release, independent of disk (${dbUnavailable})`, async () => {
+for (const dbUnavailable of [false, true]) test(`search has one finite memory timer after release, independent of disk (${dbUnavailable})`, async () => {
   vi.useFakeTimers();
   if (dbUnavailable) vi.stubGlobal('indexedDB', { open() { throw new DOMException('Unavailable', 'UnknownError'); } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   observeReadProofs(client);
   if (dbUnavailable) await restoreReadPersistence(client);
-  const options = kind === 'search' ? resources.taskSearch('/workspace', 'words', null) : resources.timelineAxis('/workspace', []);
-  const lifetime = kind === 'search' ? 60_000 : READ_BUNDLE_AGE;
-  const fetcher = vi.spyOn(api, 'request').mockResolvedValue(kind === 'search' ? searchAnswer([]) : { ranges: [], start: null, end: null });
+  const options = resources.taskSearch('/workspace', 'words', null);
+  const lifetime = 60_000;
+  const fetcher = vi.spyOn(api, 'request').mockResolvedValue(searchAnswer([]));
   const observer = new QueryObserver(client, options as any);
   const stop = observer.subscribe(() => {});
   try {
@@ -40,18 +40,18 @@ for (const kind of ['search', 'axis'] as const) for (const dbUnavailable of [fal
   } finally { stop(); observer.destroy(); client.clear(); }
 });
 
-for (const kind of ['search', 'axis'] as const) test(`${kind} protects an inactive fetch until it settles`, async () => {
+test(`search protects an inactive fetch until it settles`, async () => {
   vi.useFakeTimers();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); observeReadProofs(client);
-  const options = kind === 'search' ? resources.taskSearch('/workspace', 'words', null) : resources.timelineAxis('/workspace', []);
+  const options = resources.taskSearch('/workspace', 'words', null);
   let release!: (value: unknown) => void;
   vi.spyOn(api, 'request').mockImplementation(() => new Promise(resolve => { release = resolve; }));
   const fetch = client.fetchQuery(options as any);
   try {
     await vi.advanceTimersByTimeAsync(READ_BUNDLE_AGE);
     expect(client.getQueryCache().find({ queryKey: options.queryKey, exact: true })).toBeDefined();
-    release(kind === 'search' ? searchAnswer([]) : { ranges: [], start: null, end: null }); await fetch;
-    await vi.advanceTimersByTimeAsync((kind === 'search' ? 60_000 : READ_BUNDLE_AGE) - 1);
+    release(searchAnswer([])); await fetch;
+    await vi.advanceTimersByTimeAsync((60_000) - 1);
     expect(client.getQueryData(options.queryKey)).toBeDefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(client.getQueryData(options.queryKey)).toBeUndefined();

@@ -56,7 +56,7 @@ function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
       <p className="m-0 text-sm text-soft">{t("checkCatalog.scope", { project: project?.title ?? place.project })}</p>
       <label className="mt-3 mb-2 flex h-9 items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-ink narrow:h-11">
         <Icon name="search" className="size-4 flex-none text-soft" />
-        <input type="search" value={words} onChange={event => setWords(event.target.value)} placeholder={t("checkCatalog.search")}
+        <input type="search" name="check-search" value={words} onChange={event => setWords(event.target.value)} placeholder={t("checkCatalog.search")}
           aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base outline-none" /></label>
       <CheckFolder key={text} project={place.project} path="" text={text} focus={text ? undefined : place} top />
     </div>

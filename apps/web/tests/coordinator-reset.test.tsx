@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
+import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { CoordinatorStatus } from "../src/features/coordinator/CoordinatorStatus";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { resetReason } from "../src/features/coordinator/reset-words";
@@ -25,7 +25,7 @@ const resetId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const reset = (n: number, before: string | null, reason: CoordinatorReset["reason"] = { kind: "asked" }): CoordinatorReset =>
   ({ id: resetId(n), beforeRequestId: before, at: at(30), reason });
 const json = (body: unknown) => new Response(snapshotJson(body), { status: 200 });
-const card = () => render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><CoordinatorCard /></TestWorkspace>);
+const card = () => render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><TestCoordinatorCard /></TestWorkspace>);
 const thread = () => document.querySelector<HTMLElement>("[data-coordinator-thread]")!;
 /** The thread's rows top to bottom: each message by its ID, each reset line by its kind. */
 const order = () => [...thread().children].map(row => (row as HTMLElement).dataset.coordinatorMessage ?? (row as HTMLElement).dataset.coordinatorResetLine

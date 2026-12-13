@@ -47,7 +47,7 @@ test('unreadable reviews are a failure', () => {
   expect(screen.getByRole('alert').textContent).toContain('Could not load items awaiting review');
 });
 
-for (const state of ['waiting', 'held'] as const) test(`the ${state} current Task review has exactly one confirmation in its existing slot and no projected inline controls`, async () => {
+for (const state of ['waiting', 'held'] as const) test(`the ${state} current Task review has exactly one confirmation in its existing slot`, async () => {
   const own = logEntry({ id: 'ownReview', kind: 'reported', fromState: 'doing', toState: 'waiting', title: 'Own result', description: 'Review the current Task result.' });
   const data = screenData(tree({ tasks: [taskFixture({ id: 'T1', state, baseState: 'waiting', log: [own, ...state === 'held' ? [logEntry({ id: 'ownHold', kind: 'reported', fromState: 'waiting', toState: 'held' })] : []], ball: userBall('review', 'ownReview', at) })],
     userReviews: { T1: [{ id: 'ownReview', taskId: 'T1', taskTitle: 'Current Task', title: 'Own result', summary: own.description!, submittedAt: at }] },
@@ -59,8 +59,6 @@ for (const state of ['waiting', 'held'] as const) test(`the ${state} current Tas
   await waitFor(() => expect(document.querySelectorAll('[data-task-done]')).toHaveLength(1));
   expect(document.querySelector('[data-task-done]')?.closest('[data-task-action-slot]')).not.toBeNull();
   expect(document.querySelector('[data-task-done]')?.hasAttribute('disabled')).toBe(false);
-  expect(document.querySelector('[data-review-report-actions]')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Send back…' })).toBeNull();
   expect(document.querySelectorAll('[data-report-key="log:T1:ownReview"]')).toHaveLength(1);
   expect(screen.getByText('Review the current Task result.')).toBeTruthy();
 });

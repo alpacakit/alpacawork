@@ -1,5 +1,5 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
-import { snapshotJson, SERVED } from './conversation-fixture';
+import { snapshotJson,SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { answerTask } from './fixtures';
 /**
@@ -8,24 +8,24 @@ import { answerTask } from './fixtures';
  * admission has already moved the reader. Returning to the source before navigating exercises the same
  * history boundaries, and the later delivery must never retire that new opening.
  */
-import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { beforeAll,beforeEach,afterEach,expect,test,vi } from 'vitest';
+import { act,cleanup,fireEvent,render,waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
 import { Workbench } from '../src/features/shell/Workbench';
 import { useViewStore } from '../src/state/view-store';
 import { useConversation } from '../src/features/coordinator/coordinator';
-import { setAutoSwipe, useSitting } from '../src/features/reader/next-question';
+import { setAutoSwipe,useSitting } from '../src/features/reader/next-question';
 import { queryClient } from '../src/data/query-client';
-import { TestWorkspace, dto, homeFixture, screenData, taskFixture, tree, narrowScreen, logEntry, at, userBall, decideItem, questionFixture, viewsOf, openReference } from './fixtures';
+import { TestWorkspace,dto,homeFixture,screenData,taskFixture,tree,narrowScreen,logEntry,at,userBall,decideItem,questionFixture,viewsOf,openReference } from './fixtures';
 import { api } from '../src/data/resources';
-import { choiceAnswer, toggleAnswer } from '../src/features/coordinator/editor/document';
+import { choiceAnswer,toggleAnswer } from '../src/features/coordinator/editor/document';
 import { decideOf } from '../src/domain/questions';
+import { fakeNavigation,sessionHistory } from './navigation-fake';
+import { closeReaderStep,closeImage } from '../src/state/history-step';
 const asked = [decideItem('Proceed?', [['Yes', 'Proceed']])];
 const question = decideOf(asked)[0]!;
 const flush = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 const conversation = {id:'review7',nextLaunch: { agent: 'claude', values: {} },...SERVED, busy: false,cancelled:[],turns:[{id:'old',at,ask:'before',attachments:[],status:'succeeded', waiting: false,answer:'before',seen:false,answeredAt:at,error:null,result:{writes:[],refused:[],automations:[]}}]};
-import { fakeNavigation, sessionHistory } from './navigation-fake';
-import { closeReaderStep, closeImage } from '../src/state/history-step';
 let nav: ReturnType<typeof fakeNavigation>;
 let release:()=>void;
 beforeAll(() => startI18n());
@@ -33,7 +33,7 @@ beforeEach(() => {
   // Its sends from the input are read leaving their cards: auto-swipe on.
   setAutoSwipe(true);
   queryClient.clear(); useSitting.setState(useSitting.getInitialState()); history.replaceState(null, '', '/?task=T1'); useViewStore.setState(useViewStore.getInitialState());
-  sessionHistory(); nav=fakeNavigation({held:true}); setConversationState({...useConversation.getInitialState(),conversation:conversation as any,open:false,read:true,error:null});
+  sessionHistory(); nav=fakeNavigation({held:true}); setConversationState({...useConversation.getInitialState(),conversation:conversation as any,open:true,engaged:true,read:true,error:null});
 });
 afterEach(async () => { release?.(); await flush(); cleanup(); queryClient.clear(); setConversationState({conversation:null,open:false,read:true,error:null}); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 for (const delivery of ['running','queued then running'] as const) for (const meanwhile of ['none','reader','reference','reference and back','close before receipt','close then receipt then person Back','image close before receipt','person Back before receipt','closed before receipt','person Back unresolved task before receipt','x unresolved task before receipt'] as const) test(`real sender, admitted POST, navigation=${meanwhile}, delivery=${delivery}: an old receipt does not move the reader`, async () => {
@@ -65,7 +65,6 @@ for (const delivery of ['running','queued then running'] as const) for (const me
     render(<TestWorkspace data={data}><Workbench /></TestWorkspace>); await flush();
     if(meanwhile.includes('unresolved')){act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
     else if(meanwhile.includes('person Back')) {act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
-    fireEvent.click(document.querySelector('[data-coordinator-write]')!);
     await waitFor(()=>expect(document.querySelector('[data-one-input]')).toBeTruthy());
     const input=document.querySelector('[data-one-input]') as HTMLElement & {editor:any};
     await waitFor(()=>expect(input.getAttribute('contenteditable')).toBe('true'));

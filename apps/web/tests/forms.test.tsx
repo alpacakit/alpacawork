@@ -1,52 +1,46 @@
-import { indexTasks } from '../src/domain/tasks';
-import { served, snapshotJson, SERVED } from './conversation-fixture';
+import { served,snapshotJson,SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
-import { serverView, jsonAnswer } from './receipt-fixture';
-import { readerPresentation, readQuery, readIndex, refuseRead } from '../src/data/read-model';
+import { readQuery,readIndex,refuseRead } from '../src/data/read-model';
 import { resources } from '../src/data/resources';
-import { serverReadFacts } from '../src/data/read-model';
-import { controlIndexSchema } from '@alpacawork/contract/control';
 import { submittedReaderTurn } from '../src/features/reader/submitted-turns';
-import { intentKey, useWriteIntentStore } from '../src/data/write-intent';
+import { intentKey,useWriteIntentStore } from '../src/data/write-intent';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { readerTurn } from '../src/features/reader/submission';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { freeze, holdsReaderTurn } from '../src/features/coordinator/editor/outbox';
+import { freeze } from '../src/features/coordinator/editor/outbox';
 import { compositionClock } from "./timing";
-import { test, expect, vi, onTestFinished } from "vitest";
+import { test,expect,vi,onTestFinished } from "vitest";
 import type { ReactNode } from "react";
-import { cleanup, render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { cleanup,render,screen,fireEvent,waitFor,act } from "@testing-library/react";
 import { i18n } from "@alpacawork/i18n";
-import type { CoordinatorMessageInput, CoordinatorResult } from "@alpacawork/contract/coordinator";
+import type { CoordinatorMessageInput,CoordinatorResult } from "@alpacawork/contract/coordinator";
 import type { CoordinatorConversation } from "../src/data/coordinator";
 import { StateControl } from "../src/features/forms/ReportInputs";
 import { useTitleKeys } from "../src/features/forms/title-keys";
 import type { Task } from "../src/data/types";
 import { Reader } from "../src/features/reader/Reader";
 import { TaskActions } from "../src/features/reader/TaskActions";
-import { TaskActionSlot, useTaskActionSlot } from "../src/features/coordinator/task-action-slot";
+import { TaskActionSlot,useTaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { HoldKey } from "../src/features/reader/HoldKey";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useReaderSend } from "../src/features/coordinator/reader-send";
-import { AppBar } from "../src/features/chrome/AppBar";
 import { Toaster } from "../src/components/ui/toaster";
-import { indexKey } from "../src/data/resources";
-import type { ControlIndexDTO, PlacementDTO } from "@alpacawork/contract/control";
+import type { PlacementDTO } from "@alpacawork/contract/control";
 import { reasonedTurn } from "../src/domain/lead";
 import { useDialogStore } from "../src/state/dialog-store";
-import { closeInput, openInput } from "../src/state/open-input";
+import { closeInput,openInput } from "../src/state/open-input";
 import { useViewStore } from "../src/state/view-store";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
-import { upNext, useSitting } from "../src/features/reader/next-question";
-import { controlTreeSchema, type ControlTreeDTO } from "@alpacawork/contract/control";
+import { upNext,useSitting } from "../src/features/reader/next-question";
+import { controlTreeSchema,type ControlTreeDTO } from "@alpacawork/contract/control";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { headOf, TestWorkspace, at, homeFixture, indexOf, PROJECT_TASK, screenData, taskFixture, tree, dto, logEntry, run, userBall } from "./fixtures";
-import { setupForms, errorToasts, refusal, written, submit, body, unconfirmed, reportData, reportPopup, reportTitleField, reportDescriptionField, enter } from "./forms-fixture";
+import { headOf,TestWorkspace,at,homeFixture,screenData,taskFixture,tree,dto,logEntry,run,userBall } from "./fixtures";
+import { setupForms,written,submit,reportData,reportPopup,reportTitleField,reportDescriptionField } from "./forms-fixture";
 import { problemResponse } from "./problem";
 
 
@@ -214,7 +208,7 @@ test("a ✔ the coordinator did not carry out (refused for an older version) bri
     home: homeFixture([{ taskId: "T1", section: "review" }, { taskId: "T2", section: "review" }]) });
   const data = screenData(value);
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  const { reports, finish } = withInput(data, <Reader mode="docked" />, true);
+  const { reports, finish } = withInput(data, <Reader mode="embedded" />, true);
   fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
   // Serve holds it: its card leaves, and the reader is on the next question.
   await waitFor(() => expect(useViewStore.getState().selected).toBe("T2"));
@@ -404,7 +398,7 @@ test.each(["offline", "read-only"])("%s blocks sending and the inline frame refu
   useConnection.setState({ offline: reason === "offline" });
   const task = data.tasks[0]!;
   useViewStore.getState().openReader(task.id);
-  const { view, fetcher } = withInput(data, <><AppBar /><Reader mode="docked" /></>);
+  const { view, fetcher } = withInput(data, <Reader mode="embedded" />);
   // The reader's direct ✔ shares the workspace's write availability.
   const names = ["Mark this task done"];
   const buttons = screen.getAllByRole("button").filter((button) => names.includes(button.textContent?.trim() ?? "") || names.includes(button.getAttribute("aria-label") ?? ""));
@@ -512,7 +506,7 @@ test('Done needs a displayed row and is absent for ended tasks even with a stale
 test('a submitted reader turn disables its state form while another Task remains actionable', async()=>{
  const data=screenData(tree({tasks:[awaiting('T1'),awaiting('T2')],home:homeFixture([{taskId:'T1',section:'review'},{taskId:'T2',section:'review'}])}));
  act(()=>useViewStore.getState().openTask('T1',{reader:true}));
- const {reports}=withInput(data,<Reader mode="docked"/>);
+ const {reports}=withInput(data,<Reader mode="embedded"/>);
  fireEvent.click(screen.getByRole('button',{name:'Mark this task done'}));
  await waitFor(()=>expect(useViewStore.getState().selected).toBe('T2'));
  await waitFor(()=>expect(reports).toHaveLength(1));

@@ -11,7 +11,9 @@ const fake = new URL('../tests/fixtures/fake-coordinator-agent.mjs', import.meta
 test.use({ isolated: true, viewport: { width: 1280, height: 720 } });
 
 async function openAgent(page: Page) {
+  await page.locator('[data-inbox-rail]').hover();
   await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.getByRole('button', { name: 'All settings…' }).click();
   await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await page.getByRole('button', { name: 'Expand fake' }).click();
   return page.locator('[data-agent-name="fake"]');
@@ -34,7 +36,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   let agent = await openAgent(page);
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
-  const cards = page.locator('[data-agent-name]');
+  const cards = page.getByRole('dialog', { name: 'Settings', exact: true }).locator('[data-agent-name]');
   const standard = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'];
   await expect.poll(() => cards.evaluateAll(items => items.map(item => item.getAttribute('data-agent-name'))))
     .toEqual([...standard, 'fake']);

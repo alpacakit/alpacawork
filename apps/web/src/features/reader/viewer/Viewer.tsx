@@ -34,7 +34,7 @@ import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
-import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel, type ViewerPlace } from "./ViewerPanel";
+import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 
 /**
@@ -71,15 +71,15 @@ export type ViewerDocument =
 export const openView = (owner: string, path: string) => useViewStore.getState().setView(viewerAddress(owner, path));
 
 /** The URL names the viewer's content, and its current browser entry keeps the place being read. */
-export function UrlViewer({ task, renderProse, onFollow, place }: Reading & { task: { id: string }; place: ViewerPlace }) {
+export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: { id: string } }) {
   const address = useViewStore(state => state.view);
   const target = address ? viewerTarget(address) : null;
   if (!address || target?.kind !== "file") return null;
-  return <OpenViewer key={task.id} target={target} address={address} place={place} renderProse={renderProse} onFollow={onFollow} />;
+  return <OpenViewer key={task.id} target={target} address={address} renderProse={renderProse} onFollow={onFollow} />;
 }
 
-function OpenViewer({ target, address, place, renderProse, onFollow }: Reading & {
-  target: FileViewerTarget; address: string; place: ViewerPlace;
+function OpenViewer({ target, address, renderProse, onFollow }: Reading & {
+  target: FileViewerTarget; address: string;
 }) {
   const at = useSurfaceDocument();
   const { t } = useTranslation("reader");
@@ -93,9 +93,9 @@ function OpenViewer({ target, address, place, renderProse, onFollow }: Reading &
   if (sheet) return <ViewerEntryId key={key} value={entry}>
     <ViewerDialog target={target} reading={reading} address={address} />
   </ViewerEntryId>;
-  return <ViewerPanel kind={target.reads} label={t("viewer.label")} place={place}>
+  return <ViewerPanel kind={target.reads} label={t("viewer.label")}>
     <ViewerEntryId key={key} value={entry}>
-      <FileViewer target={target} reading={reading} desktop={place} address={address} />
+      <FileViewer target={target} reading={reading} desktop address={address} />
     </ViewerEntryId>
   </ViewerPanel>;
 }
@@ -208,7 +208,7 @@ function ViewerDialog({ target, reading, address }: { target: FileViewerTarget; 
         // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
         className="flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
       <div ref={inside} className="contents" />
-      <FileViewer target={target} reading={reading} desktop={null} address={address} />
+      <FileViewer target={target} reading={reading} desktop={false} address={address} />
     </DialogContent>
   </DialogPrimitive.Root>;
 }
@@ -242,7 +242,7 @@ function useSlideAway() {
 }
 
 function FileViewer({ target, reading, desktop, address }: {
-  target: FileViewerTarget; reading: Reading; desktop: ViewerPlace | null; address: string;
+  target: FileViewerTarget; reading: Reading; desktop: boolean; address: string;
 }) {
   const { doc, failure, range, takes } = useViewerRead(target, reading);
   const attach = useViewerScroll(useViewerReading());
@@ -254,7 +254,7 @@ function FileViewer({ target, reading, desktop, address }: {
     <ViewerHead desktop={desktop} takes={takes} title={pendingDiff ? <span aria-hidden="true" className="invisible">0</span> : <FileTitle path={target.path} />}
       // A computer's head keeps the row its diff's reading and looks will stand on, so its rule does not move as they come.
       nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-6" /> : undefined}
-      below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={!!desktop} />} />
+      below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={desktop} />} />
     <div ref={attach} data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
   </div>;
 }
@@ -280,10 +280,10 @@ const HEAD_ENTRY = "flex h-6 min-h-0 flex-none items-center gap-1 rounded-sm px-
  * are one line.
  */
 function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below: ReactNode; nav?: ReactNode;
-  takes: Takes; desktop: ViewerPlace | null; named?: boolean; under?: ReactNode }) {
+  takes: Takes; desktop: boolean; named?: boolean; under?: ReactNode }) {
   const { t } = useTranslation();
   const Title = desktop ? "h2" : DialogTitle;
-  const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={!!desktop} />;
+  const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={desktop} />;
   if (desktop) {
     const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1.5">
       {nav}<span className="flex min-w-0 flex-1 items-center justify-end gap-2">{taken}{actions}</span></div>;
@@ -409,7 +409,7 @@ export function HeadTakes({ takes: { text, save }, words }: { takes: Takes; word
  * the heading pressed stays where it stands, and what it opens or closes does so under it (keepHeading).
  */
 function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<ViewerDocument, { kind: "pages" }>; range: Read["range"]; takes: Takes;
-  desktop: ViewerPlace | null; address: string | null; copy: string | null }) {
+  desktop: boolean; address: string | null; copy: string | null }) {
   const { t } = useTranslation("reader");
   const { pages } = doc;
   const layout = viewerLayout(pages.length, doc.lines);
@@ -432,8 +432,8 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const scrollport = useCallback((node: HTMLDivElement | null) => { body.current = node; attach(node); }, [attach]);
   // How it is read on a computer: as chosen, else side by side once the frame is wide enough (readsSideBySide).
   const choice = useLookChoice();
-  const width = useWidth(body, !!desktop);
-  const look: Look = { split: !!desktop && doc.looks.split && readsSideBySide(choice.split, width, doc.looks.code), source: doc.looks.source && choice.source };
+  const width = useWidth(body, desktop);
+  const look: Look = { split: desktop && doc.looks.split && readsSideBySide(choice.split, width, doc.looks.code), source: doc.looks.source && choice.source };
   // Start its colour worker as the pages open; text is readable while its colours arrive.
   useEffect(() => { void import("../diff/diff-runtime").then(runtime => runtime.startPainting()); }, []);
   // Opened on a computer, the keys go to what is read: the arrows and space scroll it.
@@ -573,7 +573,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
       // A computer: how far the reading has come, on the row of the reader's tabs beside it, as quiet as their words.
       nav={viewedCount}
       actions={looks}
-      below={<><HeadLine path={only ? only.path : null} copy={copy} range={range} desktop={!!desktop} />{phoneLooks}</>} />
+      below={<><HeadLine path={only ? only.path : null} copy={copy} range={range} desktop={desktop} />{phoneLooks}</>} />
     {list}
   </div>;
 }

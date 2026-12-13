@@ -120,7 +120,7 @@ const ResultRow = memo(function ResultRow({ task, current, hit, needle, place }:
   // state's word; a Task said as waiting, as an error over its state or as a question is said as everywhere else.
   const known = useFinishWords(task.id), finish = stated ? known : null;
   return <li><Button variant="ghost" data-result={task.id} aria-current={current || undefined}
-    className="relative flex w-full scroll-mt-(--bar-in) items-start justify-normal gap-2.5 rounded-none border-b border-solid border-line px-2 py-2.5 text-left whitespace-normal before:absolute before:inset-y-0 before:left-0 before:w-0.5 aria-[current]:bg-hover aria-[current]:before:bg-ink"
+    className="relative flex w-full items-start justify-normal gap-2.5 rounded-none border-b border-solid border-line px-2 py-2.5 text-left whitespace-normal before:absolute before:inset-y-0 before:left-0 before:w-0.5 aria-[current]:bg-hover aria-[current]:before:bg-ink"
     onClick={() => openGathered(task.id)}>
     <TextMark className="self-baseline"><TaskIcon task={task} className="size-3.5" /></TextMark>
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-baseline">

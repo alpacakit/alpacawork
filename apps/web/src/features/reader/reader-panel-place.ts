@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useBar } from "@/state/bar";
 import { useReaderPanel } from "./reader-panel";
 
 /**
@@ -52,14 +51,13 @@ export const OPEN_GAP = 4;
  * own margin, left of its reading column, when the reader is the whole screen. Its top is where it would stand under the
  * entry (the reader's slot, as the reader is at its top), so it opens on the same line beside the reader as in it, and
  * reading on does not move it; it reaches down as far as the reader allows. It follows the reader as it is widened,
- * narrowed or turned to the whole screen, its title as it wraps, the bar as it grows (a notice), and the window as it is resized.
+ * narrowed or turned to the whole screen, its title as it wraps, and the window as it is resized.
  */
 type Beside = { left: number; top: number; width: number; height: number };
 export function useBesidePlace(active: boolean): Beside | null {
   const [beside, setBeside] = useState<Beside | null>(null);
   const watched = useRef<Element[]>([]);
   const watch = useRef<ResizeObserver | null>(null);
-  useBar((state) => state.hidden ? 0 : state.height);   // the bar changing draws the panel again, which measures again
   const measure = () => setBeside((before) => {
     const next = besidePlace();
     return before && next && before.left === next.left && before.top === next.top && before.width === next.width
@@ -108,13 +106,11 @@ function besidePlace(): Beside | null {
   const from = outside ? 0 : box.left;
   const width = Math.min(BESIDE_WIDTH, right - from - BESIDE_GAP);
   if (width < BESIDE_LEAST) return null;
-  const bar = useBar.getState(), under = bar.hidden ? 0 : bar.height;
   // The slot's place with what scrolls it at rest and at its top: scrolled, the slot moves up and the panel stays.
   const slot = useReaderPanel.getState().slot;
   const line = !content ? box.top
     : restingTop(content) + (slot ? slot.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop : 0);
-  // Over the list it stays under the list's bar (its search and buttons stay in reach); in the reader's margin the bar is under the reader.
-  const top = Math.max(line + OPEN_GAP, box.top, outside ? under : 0);
+  const top = Math.max(line + OPEN_GAP, box.top, 0);
   const bottom = outside ? box.bottom : box.bottom - BESIDE_GAP;
   return { left: Math.round(right - width), top: Math.round(top), width: Math.round(width), height: Math.max(0, Math.round(bottom - top)) };
 }

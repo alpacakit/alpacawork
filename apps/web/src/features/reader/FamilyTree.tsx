@@ -145,7 +145,9 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     redraw((n) => n + 1);
   };
 
-  const step = narrow ? 14 : wideStep, mark = narrow ? 40 : 28;
+  const step = narrow && !standing ? 14 : wideStep;
+  let mark = 28;
+  if (narrow) mark = standing ? 32 : 40;
   const depthOf = (id: string) => pathTo(id, index).length - 1;
   const branch = (task: Task): ReactNode => {
     const depth = depthOf(task.id), indent = Math.min(depth, FAMILY_INDENT_CAP);
@@ -177,7 +179,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
   return <div data-family-panel className={cn("flex flex-col", form !== "under" && "min-h-0 flex-1")}>
     {/* On a phone the strip around the grip is held to size the sheet, as the conversation's head is (PhoneSheet: data-card-grab):
         tall enough for a finger, as a browser moves a press near a button onto it. */}
-    {narrow && <div data-card-grab className="h-8 flex-none touch-none" />}
+    {narrow && !standing && <div data-card-grab className="h-8 flex-none touch-none" />}
     {/* scroll-pt: a row the keyboard's focus comes to stops under the root's row, not behind it. */}
     <div ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
       onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!restoring.current) shape.position.scroll = event.currentTarget.scrollTop; }}

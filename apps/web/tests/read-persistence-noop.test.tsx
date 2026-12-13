@@ -1,13 +1,13 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach,expect,test,vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { getReadProof, readAcquisition, readIndex, readQuery, recordReadProof, READ_TASK_AGE, READ_MAX_BYTES } from '../src/data/read-model';
-import { applyReadEvidence, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
-import { restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
+import { QueryClient,QueryObserver } from '@tanstack/react-query';
+import { getReadProof,readAcquisition,readIndex,readQuery,recordReadProof,READ_TASK_AGE,READ_MAX_BYTES } from '../src/data/read-model';
+import { applyReadEvidence,onReadEvent,receiveFullIndex,resources } from '../src/data/resources';
+import { restoreReadPersistence,startReadPersistence,useReadPersistence } from '../src/data/read-persistence';
 import * as retention from '../src/data/read-retention';
 import { checkpointFixture } from './checkpoint-fixture';
-import { dto, indexOf, timelineAnswer, tree, viewsOf } from './fixtures';
+import { dto,indexOf,tree,viewsOf } from './fixtures';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(stop => stop()); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -33,18 +33,15 @@ async function fixture(clock = Date.now()) {
     if (path === '/api/commands/settings/get') return Response.json({ values: {}, revision: index.person.settings });
     if (path === '/api/person/notices') return Response.json({ state: null, revision: index.person.notices });
     if (path === '/api/task/view') return Response.json(view);
-    if (path === '/api/task/timeline') return Response.json(timelineAnswer(source, ['T1']));
     throw new Error('Unexpected noop fixture HTTP ' + input);
   });
   const value = client(); await restoreReadPersistence(value); receiveFullIndex(value, index);
   await value.fetchQuery(resources.personalSettings(index.root)); await value.fetchQuery(resources.notices(index.root));
   await value.fetchQuery(resources.taskView(index.root, 'T1'));
-  const timeline = resources.timelineLane(index.root, 'T1', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z');
-  await value.fetchQuery(timeline);
   const writer = start(value); writer.flush();
-  await waitFor(() => expect(slot(storage.read(), 'task-timeline')).toBeDefined());
+  await waitFor(() => expect(slot(storage.read())).toBeDefined());
   const query = readQuery(value, ['task', index.root, 'T1'])!;
-  return { storage, value, index, query, writer, timeline, advance: (ms = 1000) => { now += ms; return now; },
+  return { storage, value, index, query, writer, advance: (ms = 1000) => { now += ms; return now; },
     changeBody: (body: string) => { view = { ...view, task: { ...view.task, values: { notes: body } } }; } };
 }
 async function flush(h: { storage: ReturnType<typeof checkpointFixture>; writer: ReturnType<typeof start> }) {
@@ -59,7 +56,7 @@ function writes(h: Awaited<ReturnType<typeof fixture>>, before: ReturnType<Retur
 
 test('inactive no-op flushes retain the exact committed snapshots, put only control and never stringify shared payloads', async () => {
   const h = await fixture(), disk = h.storage.read();
-  const data = [h.query.state.data, h.value.getQueryData(h.timeline.queryKey)];
+  const data = [h.query.state.data];
   const stringify = vi.spyOn(JSON, 'stringify');
   for (let at = 0; at < 2; at++) {
     const now = h.advance(), before = await flush(h); writes(h, before, 0);
@@ -129,7 +126,6 @@ test('an active slot saves usedAt and its fresh serialization time once a step o
   const now = h.advance(10 * 60_000), before = await flush(h); writes(h, before, 1);
   expect(slot(h.storage.read())).toMatchObject({ usedAt: now, query: { dehydratedAt: now } });
   expect(slot(h.storage.read()).acquisitionId).toBe(slot(disk).acquisitionId);
-  expect(slot(h.storage.read(), 'task-timeline')).toEqual(slot(disk, 'task-timeline'));
 });
 
 test('non-checkpoint Query updates and observers do not schedule active payload rewrites', async () => {
@@ -201,7 +197,6 @@ test('inactive no-ops do not renew the retention deadline', async () => {
   const h = await fixture(), raw = h.storage.read(); h.advance(READ_TASK_AGE + 1);
   const before = await flush(h); writes(h, before, 0);
   expect(slot(h.storage.read())).toBeUndefined();
-  expect(slot(h.storage.read(), 'task-timeline')).toEqual(slot(raw, 'task-timeline'));
 });
 
 test('budget selection counts the retained snapshot timestamp even when a fresh timestamp would exceed the exact byte limit', async () => {
@@ -244,59 +239,8 @@ test('refusal, root generation and stop still withdraw old writes without a snap
   await h.value.fetchQuery({ ...resources.personalSettings(h.index.root), staleTime: 0 });
   await h.value.fetchQuery({ ...resources.notices(h.index.root), staleTime: 0 }); h.writer.flush();
   await waitFor(() => expect(slot(h.storage.read(), 'index').query.state.data.generation).toBe('new-generation'));
-  expect(slot(h.storage.read())).toBeUndefined(); expect(slot(h.storage.read(), 'task-timeline')).toBeUndefined();
+  expect(slot(h.storage.read())).toBeUndefined()
   h.writer.stop(); const disk = h.storage.read(), counts = h.storage.counts(); h.advance(); h.writer.flush();
   await new Promise(resolve => setTimeout(resolve, 0)); expect(h.storage.read()).toEqual(disk); expect(h.storage.counts()).toEqual(counts);
   expect(readIndex(h.value)?.generation).toBe('new-generation');
-});
-
-describe('chronology windows', () => {
-  const windows = (disk: any) => disk.slots.filter((value: any) => value.key[0] === 'task-timeline').map((value: any) => `${value.key[4]}..${value.key[5]}`).sort();
-  const FROM = '2026-01-01T00:00:00.000Z', TO = '2026-01-02T00:00:00.000Z', LATER = '2026-01-02T00:05:00.000Z';
-  async function saveWindow(h: Awaited<ReturnType<typeof fixture>>, from: string, to: string) {
-    h.advance(); await h.value.fetchQuery(resources.timelineLane(h.index.root, 'T1', from, to)); await flush(h);
-  }
-
-  test('a turn of the window end leaves one stored copy, and a restart restores that one', async () => {
-    const h = await fixture(Date.parse(FROM));
-    await saveWindow(h, FROM, LATER);
-    expect(windows(h.storage.read())).toEqual([`${FROM}..${LATER}`]);
-    h.writer.stop();
-    const next = client(); await restoreReadPersistence(next);
-    expect(next.getQueryData(resources.timelineLane(h.index.root, 'T1', FROM, LATER).queryKey)).toBeDefined();
-    expect(next.getQueryData(h.timeline.queryKey)).toBeUndefined();
-    expect(h.storage.read().control.cut).toBe(false);
-  });
-
-  test('a checkpoint already holding both windows restores only the later one', async () => {
-    const h = await fixture(Date.parse(FROM)), raw = h.storage.readRaw(), stored = raw.slots.find((value: any) => value.key[0] === 'task-timeline');
-    const key = [...stored.key.slice(0, 5), LATER], hash = JSON.stringify(key);
-    raw.slots.push({ ...stored, key, hash, slotId: 'later-slot', query: { ...stored.query, queryKey: key, queryHash: hash } });
-    h.writer.stop(); h.storage.replaceRaw(raw);
-    const next = client(); await restoreReadPersistence(next);
-    expect(next.getQueryData(key)).toBeDefined();
-    expect(next.getQueryData(h.timeline.queryKey)).toBeUndefined();
-  });
-
-  test('a later window acquired before the earlier one proves nothing about it: both are restored', async () => {
-    const h = await fixture(Date.parse(FROM)), raw = h.storage.readRaw(), stored = raw.slots.find((value: any) => value.key[0] === 'task-timeline');
-    const key = [...stored.key.slice(0, 5), LATER], hash = JSON.stringify(key), acquiredAt = stored.acquiredAt - 5000;
-    raw.slots.push({ ...stored, key, hash, slotId: 'later-slot', acquiredAt, qualification: { ...stored.qualification, proof: { ...stored.qualification.proof, acquiredAt } },
-      query: { ...stored.query, queryKey: key, queryHash: hash } });
-    h.writer.stop(); h.storage.replaceRaw(raw);
-    const next = client(); await restoreReadPersistence(next);
-    expect(next.getQueryData(key)).toBeDefined();
-    expect(next.getQueryData(h.timeline.queryKey)).toBeDefined();
-  });
-
-  test('a window that adds something stays: another start, or one still shown', async () => {
-    const h = await fixture(Date.parse(FROM));
-    await saveWindow(h, '2025-12-01T00:00:00.000Z', TO);
-    expect(windows(h.storage.read())).toEqual(['2025-12-01T00:00:00.000Z..' + TO, `${FROM}..${TO}`]);
-
-    const shown = new QueryObserver(h.value, h.timeline); cleanup.push(shown.subscribe(() => {}));
-    await saveWindow(h, FROM, LATER);
-    expect(windows(h.storage.read())).toContain(`${FROM}..${TO}`);
-    cleanup.pop()!();
-  });
 });

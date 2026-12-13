@@ -39,7 +39,7 @@ const move = (step: () => void) => act(async () => {
   step(); await arrived;
 });
 
-for (const mode of ['docked', 'sheet'] as const) {
+for (const mode of ['embedded', 'sheet'] as const) {
   test(`${mode}: a human press focuses the Reader title`, async () => {
     const narrow = narrowScreen(mode === 'sheet');
     try {
@@ -88,7 +88,7 @@ test('switching tasks or restoring a browser entry during the heading paint show
     }));
     const first = () => body()?.querySelector('[data-report-key="log:T1:L1"]');
     const second = () => body()?.querySelector('[data-report-key="log:T2:L2"]');
-    mount('docked', '?agent=1', Fragment, data);
+    mount('embedded', '?agent=1', Fragment, data);
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(title()).not.toBeNull();
     expect(body()).toBeNull();
@@ -111,7 +111,7 @@ test('Back from a closed reader brings History back with the heading', async () 
     const data = screenData(tree({ history: {
       T1: historyFixture([{ id: 'L1', kind: 'comment', title: 'First history' }]),
     } }));
-    mount('docked', '?agent=1', Fragment, data);
+    mount('embedded', '?agent=1', Fragment, data);
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(title()).not.toBeNull();
     expect(body()).toBeNull();
@@ -140,7 +140,7 @@ test('only a fresh, open History entry without a selected event stages its body'
 test('Back and Forward preserve input DOM, value and selection while using the active input focus rule', async () => {
   const narrow = narrowScreen(false);
   try {
-    const input = mount('docked', '?agent=1&task=T1');
+    const input = mount('embedded', '?agent=1&task=T1');
     await waitFor(() => expect(title()).not.toBeNull());
     act(() => openScreenLink('/?agent=1'));
     await waitFor(() => expect(title()).toBeNull());
@@ -168,7 +168,7 @@ for (const active of ['body', 'svg', 'result'] as const) {
   test(`a press with ${active} active preserves the current main focus boundary`, async () => {
     const narrow = narrowScreen(false);
     try {
-      const input = mount('docked');
+      const input = mount('embedded');
       const opener = screen.getByRole('button', { name: 'Open task' });
       let previous: Element;
       if (active === 'svg') {
@@ -194,7 +194,7 @@ const moveField = () => document.querySelector('[data-inline-form] select');
 for (const strict of [false, true]) test(`an input ending in the open reader begins nothing; a real next opening does, StrictMode=${strict}`, async () => {
   const narrow = narrowScreen(false);
   try {
-    const input = mount('docked', '?agent=1', strict ? StrictMode : Fragment);
+    const input = mount('embedded', '?agent=1', strict ? StrictMode : Fragment);
     const opener = screen.getByRole('button', { name: 'Open task' });
     opener.focus(); fireEvent.click(opener);
     await waitFor(() => expect(document.activeElement).toBe(title()));

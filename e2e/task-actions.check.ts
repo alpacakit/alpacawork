@@ -32,7 +32,7 @@ test('the conversation foot words its tools where they fit', async ({ page, runt
   await open(page, runtime, '?agent=1');
   const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
   expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'markdown-answer number 1', attachments: [] } })).ok()).toBe(true);
-  await page.evaluate(() => localStorage.setItem('alpacawork.coordinatorFrame', JSON.stringify({ side: 'right', x: 16, edge: 'bottom', y: 12, width: 640, height: 400 })));
+  await page.evaluate(() => localStorage.setItem('alpacawork.inbox.leftWidth', '640'));
   await open(page, runtime, '?task=T112&agent=1');
   await openCoordinator(page);
   const foot = page.locator('[data-coordinator-end]'), state = foot.locator('[data-task-state]');
@@ -67,8 +67,8 @@ test('in its own window the foot words its tools while they fit, and narrowed th
 test('folded over the input, the tools are marks where their words do not fit and stay inside the row', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?agent=1');
-  const frame = (width: number) => page.evaluate(w => localStorage.setItem('alpacawork.coordinatorFrame', JSON.stringify({ side: 'left', x: 16, edge: 'bottom', y: 12, width: w, height: 400 })), width);
-  await frame(340);
+  const listWidth = (width: number) => page.evaluate(w => localStorage.setItem('alpacawork.inbox.leftWidth', String(w)), width);
+  await listWidth(340);
   await open(page, runtime, '?task=T112&agent=1');
   const row = page.locator('[data-coordinator-fold-row]'), state = row.locator('[data-task-state]');
   await expect(row.locator('[data-task-done]')).toBeVisible();
@@ -76,7 +76,7 @@ test('folded over the input, the tools are marks where their words do not fit an
   const inside = await row.evaluate(line => { const box = line.getBoundingClientRect();
     return [...line.querySelectorAll('button')].every(button => { const at = button.getBoundingClientRect(); return !at.width || at.left >= box.left - 1 && at.right <= box.right + 1 && at.height <= 40; }); });
   expect(inside).toBe(true);
-  await frame(700);
+  await listWidth(700);
   await open(page, runtime, '?task=T112&agent=1');
   await expect(state).toHaveText('Change state');
 });

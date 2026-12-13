@@ -125,7 +125,7 @@ test("a service's button says what became of the picture, then opens that servic
   await expect(card.getByRole("button", { name: "Open Threads" })).toBeVisible();
 });
 
-test("the share card keeps room at its foot for the coordinator only where the coordinator stands over it", async ({ page, runtime }) => {
+test("the share card stays beside the coordinator at both widths", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1024, height: 640 });
   await page.goto(`${runtime.origin}/?face=analysis`);
   await page.getByRole("button", { name: "Share", exact: true }).click();
@@ -143,10 +143,8 @@ test("the share card keeps room at its foot for the coordinator only where the c
   const beside = await edges();
   expect(beside.inputRight).toBeLessThanOrEqual(beside.panelLeft);
   expect(beside.panelBottom - beside.bodyBottom).toBeLessThan(24);
-  // Too narrow for both: the card covers the page as the details window does, the input stands over it at its usual
-  // width (not squeezed left of a window that starts at the screen's edge), and what scrolls ends above it.
   await page.setViewportSize({ width: 760, height: 540 });
-  await expect.poll(async () => { const over = await edges(); return over.inputRight > over.panelLeft && over.inputRight - over.inputLeft > 400 && over.bodyBottom <= over.inputTop; }).toBe(true);
+  await expect.poll(async () => { const at = await edges(); return at.inputRight <= at.panelLeft; }).toBe(true);
 });
 
 test("the analysis keeps its scrollbar's room beside its charts, not over them", async ({ page, runtime }) => {
@@ -158,7 +156,7 @@ test("the analysis keeps its scrollbar's room beside its charts, not over them",
   expect(room).toBeGreaterThanOrEqual(12);
 });
 
-test("the analysis's window is resized by its edge as the details window is, and past its limit takes the screen", async ({ page, runtime }) => {
+test("resizing the analysis window leaves room for the charts", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);
   // The card stands in the window a number's tasks open in.
@@ -167,9 +165,9 @@ test("the analysis's window is resized by its edge as the details window is, and
   await expect(panel).toBeVisible();
   await settleMotion(page, panel);
   const width = async () => Math.round((await panel.boundingBox())!.width);
-  const start = await width(), from = (await panel.locator("[data-window-width]").boundingBox())!;
+  const start = await width(), from = (await page.locator("[data-face-window-edge]").boundingBox())!;
   const drag = async (to: number) => {
-    const edge = (await panel.locator("[data-window-width]").boundingBox())!;
+    const edge = (await page.locator("[data-face-window-edge]").boundingBox())!;
     await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
     await page.mouse.down();
     await page.mouse.move(to, edge.y + 200, { steps: 6 });
@@ -183,9 +181,9 @@ test("the analysis's window is resized by its edge as the details window is, and
     const charts = (await page.locator("[data-chart-row]").first().boundingBox())!;
     return charts.x + charts.width <= (await panel.boundingBox())!.x;
   }).toBe(true);
-  // Far past the limit it takes the whole screen, as the details window does.
   await drag(20);
-  await expect.poll(width).toBe(1600);
+  const stage = (await page.locator("[data-inbox-face-stage]").boundingBox())!;
+  await expect.poll(width).toBe(Math.round(stage.width - 480));
 });
 
 test.describe("phone", () => {

@@ -53,7 +53,7 @@ test(`403 A → ${loss} → old page/GET cannot revive actual Reader details; B 
   });
   useViewStore.setState(state => ({ selected: a.id, reader: { ...state.reader, open: true, pane: 'about' } }));
   observeReadRefusals(client);
-  render(<TestWorkspace data={data}><Reader mode="docked" />{/* Another input mounted beside the Reader: it keeps its DOM, text and selection. */}<textarea aria-label="本文" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" />{/* Another input mounted beside the Reader: it keeps its DOM, text and selection. */}<textarea aria-label="本文" /></TestWorkspace>);
   await settle();
   expect(document.body.textContent).toContain(String(a.values?.notes));
   await act(async () => { useViewStore.setState(state => ({ reader: { ...state.reader, pane: 'task' } })); });

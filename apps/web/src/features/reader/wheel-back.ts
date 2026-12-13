@@ -2,10 +2,8 @@ import { useEffect, type RefObject } from "react";
 import { browserBack } from "@/state/reader-position";
 
 /**
- * A sideways trackpad swipe over the reader is the browser's Back. The reader is a window fixed over the page and
- * scrolls nothing of its own sideways, so the reader had no part in such a swipe: whether it went back was left to the
- * browser's own gesture, which on the person's computer did not go back (why, in that browser, is not known here). The
- * reader takes the swipe itself and goes back by the browser's history, as the browser's Back does: what the URL then
+ * A sideways trackpad swipe over the reader is the browser's Back. The
+ * reader handles the swipe and goes back by the browser's history: what the URL then
  * names is shown, as for every Back (lib/history.ts). A swipe something inside can still scroll toward its start (a
  * wide table or code) or that starts in a field stays the browser's; so do up and down, Shift with a wheel (a mouse's
  * sideways scrolling) and zooming. A touch screen sends no wheel: its finger is the card's (swipe-answer).

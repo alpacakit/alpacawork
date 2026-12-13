@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-/** An edge's handle, the reader's here and the coordinator's (frame-hand.tsx): quiet, shown while its band (`group/edge`) is pointed at. */
-export const EDGE_HANDLE = "bg-muted/45 opacity-0 transition-opacity duration-100 group-hover/edge:opacity-100";
+/** An edge's handle: quiet, shown while its band (`group/edge`) is pointed at. */
+const EDGE_HANDLE = "bg-muted/45 opacity-0 transition-opacity duration-100 group-hover/edge:opacity-100";
 /** That handle along a side: a short, thin bar. */
-export const SIDE_BAR = "h-14 max-h-full w-[3px] rounded-full";
+const SIDE_BAR = "h-14 max-h-full w-[3px] rounded-full";
 
 /**
  * The edge a window is resized by: a drag reports how far the pointer has moved along its axis since it
  * took the edge (`onPointer`, with the edge), an arrow key steps it (`onStep` gets -1 or 1: back or forward, and the edge),
- * a double press gives the default size back. Its handle is the coordinator's side handle (frame-hand.tsx): a short,
- * thin, quiet bar in the middle of the band, shown while the band is pointed at, focused or held.
+ * a double press gives the default size back. Its handle is a short, thin, quiet bar in the middle of the band,
+ * shown while the band is pointed at, focused or held.
  */
 export function ResizeEdge({ orientation = "vertical", children, label, onPointer, onStep, onReset, onHold, className, ...props }: {
   orientation?: "horizontal" | "vertical";

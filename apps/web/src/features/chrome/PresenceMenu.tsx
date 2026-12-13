@@ -1,7 +1,7 @@
 import { ApiError } from '@/data/client';
 import { postPresence } from '@/data/presence';
 import type * as React from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { moveMenuFocus } from './menu-move';
 import { useTranslation } from 'react-i18next';
 import { morningUntil, type PauseChoice } from '@alpacawork/contract';
@@ -67,62 +67,16 @@ export function usePresenceWords() {
   return { presence, until, short, title };
 }
 
-/** The bar's notification button and its menu (PresencePopup). `present` is the page's own (AppBar, usePresenceActivity). */
-export function PresenceMenu({ present }: { present: () => Promise<void> }) {
-  const { presence, title } = usePresenceWords();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-presence-trigger
-      aria-label={title} title={title} aria-haspopup="menu" aria-expanded={open}
-      onClick={() => setOpen(value => !value)} className={cn('text-muted narrow:w-9', CUT_ON_HOVER)}>
-      <PresenceGlyph state={presence.state} />
-    </Button>
-    {open && <PresencePopup anchorRef={trigger} present={present} onClose={() => setOpen(false)} />}
-  </>;
-}
-
 /**
  * The notification state's menu: present or away, a pause, and the notification settings. It stands by what opened it
- * (`anchorRef`, a button that is seen: the bar's own, or the folded bar's menu button) and closes by `onClose`.
+ * (`anchorRef`, a button that is seen: the drawer or the project rail) and closes by `onClose`.
  * Present is `present`: the page reports its presence from the bar whether or not this button is in it.
  */
-export function usePresenceControls({ anchorRef, present, onClose }: {
-  anchorRef: React.RefObject<HTMLElement | null>; present: () => Promise<void>; onClose: () => void;
-}) {
-  const now = Date.now();
-  const { t, i18n } = useTranslation('chrome');
-  const { presence, until, short } = usePresenceWords();
-  const settings = usePersonalSettings();
-  const [busy, setBusy] = useState(false);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    try { await action(); onClose(); }
-    // The menu stays open to try again; what failed is said as the app says any, not in the menu.
-    catch (error) { notify.failure(error, { about: 'presence', ...(error instanceof ApiError && error.code === 'restore_changed' ? {} : { text: t('presence.saveFailed') }), from: anchorRef.current }); }
-    finally { setBusy(false); }
-  };
-  const mute = (choice: PauseChoice) => run(() => postPresence('/pause', { duration: choice, timeZone: zone }, true));
-  // Only the open menu names the next morning; the trigger's paused-until text uses the saved instant above.
-  const morningParts = formatUntil(new Date(morningUntil(now, { ...settings.values, 'push.timeZone': zone })).toISOString(),
-    zone, i18n.language, now);
-  const pauses = [
-    { id: 'hour', label: t('presence.pauseHour') },
-    { id: 'two-hours', label: t('presence.pauseTwoHours') },
-    { id: 'morning', label: morningParts.tomorrow ? t('presence.pauseMorning', { time: morningParts.time })
-      : t('presence.pauseMorningToday', { time: morningParts.time }) },
-  ] as const;
-  return { presence, until, short, busy, pauses, mute,
-    resume: () => run(() => postPresence('/resume', undefined, true)),
-    here: () => run(present), away: () => run(() => postPresence('/away')) };
-}
-
 export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; align?: 'start' | 'end'; present: () => Promise<void>; onClose: () => void;
 }) {
   const { t } = useTranslation('chrome');
-  const { presence, until, busy, pauses, mute, resume, here, away } = usePresenceControls({ anchorRef, present, onClose });
+  const { presence, until, busy, pauses, mute, resume, here, away } = usePresenceControls({ open: true, anchorRef, present, onClose });
   const item = (id: string, label: string, action: () => void, icon = false) =>
     <Button key={id} variant="ghost" role="menuitem" disabled={busy} data-presence-item={id}
       onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
@@ -150,7 +104,7 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
         {radio('away', t('presence.away'), t('presence.sentImmediately'), away)}
       </div>}
       <div role="group" className="mt-1 border-t border-line pt-1">
-        {pauses.map(({ id, label }, index) => item(id, label, () => void mute(id), index === 0))}
+        {pauses.map(({ id, label }) => item(id, label, () => void mute(id), id === 'hour'))}
       </div>
       <div role="group" className="mt-1 border-t border-line pt-1">
         {item('settings', t('presence.settings'), () => {
@@ -159,4 +113,35 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
       </div>
     </div>
   </Popup>;
+}
+
+export function usePresenceControls({ open, anchorRef, present, onClose }: {
+  open: boolean; anchorRef: React.RefObject<HTMLElement | null>; present: () => Promise<void>; onClose: () => void;
+}) {
+  const now = Date.now();
+  const { t, i18n } = useTranslation('chrome');
+  const { presence, until, short, title } = usePresenceWords();
+  const settings = usePersonalSettings();
+  const [busy, setBusy] = useState(false);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    try { await action(); onClose(); }
+    // The menu stays open to try again; what failed is said as the app says any, not in the menu.
+    catch (error) { notify.failure(error, { about: 'presence', ...(error instanceof ApiError && error.code === 'restore_changed' ? {} : { text: t('presence.saveFailed') }), from: anchorRef.current }); }
+    finally { setBusy(false); }
+  };
+  const mute = (choice: PauseChoice) => run(() => postPresence('/pause', { duration: choice, timeZone: zone }, true));
+  // Only the open menu names the next morning; the trigger's paused-until text uses the saved instant above.
+  const morningParts = open && formatUntil(new Date(morningUntil(now, { ...settings.values, 'push.timeZone': zone })).toISOString(),
+    zone, i18n.language, now);
+  const pauses = !morningParts ? [] as const : [
+    { id: 'hour', label: t('presence.pauseHour') },
+    { id: 'two-hours', label: t('presence.pauseTwoHours') },
+    { id: 'morning', label: morningParts.tomorrow ? t('presence.pauseMorning', { time: morningParts.time })
+      : t('presence.pauseMorningToday', { time: morningParts.time }) },
+  ] as const;
+  return { presence, until, short, title, busy, pauses, mute,
+    resume: () => run(() => postPresence('/resume', undefined, true)),
+    here: () => run(present), away: () => run(() => postPresence('/away')) };
 }

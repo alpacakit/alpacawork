@@ -80,8 +80,7 @@ function keepFoot(sheet: HTMLElement, grew: number) {
  * The coordinator's conversation on a phone: a sheet standing `below` px over the screen's foot (over the input), as tall
  * as the hand made it by its grip at the top (or any part of what it holds marked `data-card-grab`; a button there is
  * still a button). The keyboard coming up does not shrink it: it keeps its height, and only where that is more than the
- * room above the keyboard does it take all that room, under
- * the bar over the list while it is shown (--bar-in). Pulled down past its least it follows the hand and fades.
+ * room above the keyboard does it take all that room. Pulled down past its least it follows the hand and fades.
  * Let go, the way the hand flicked decides first, whatever the height: flicked down it is closed (`onLetGo`, from the
  * height it was let go at), flicked up it opens to its tallest. Else let go LET_GO under its least (or under the
  * height it was taken at, when a low screen draws it shorter) it is closed, and
@@ -157,8 +156,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   // Gliding, it is laid out as tall as the taller end of the way, and a clip shows as much of it as the edge has come to.
   const height = held !== null ? Math.round(Math.max(0, Math.min(held, most))) : glideFrom !== null ? Math.max(glideFrom, resting) : resting;
   const least = Math.min(LEAST, most);
-  // As tall as it is drawn for a height: no more than the room over the input, under the entrance's room and the bar over the
-  // list (while it is shown), so neither stands over the other's controls.
+  // As tall as it is drawn for a height: no more than the room over the input, clear of the entrance.
   const cap = (h: number) => `${Math.min(h, most)}px`;
   const latest = useRef({ least, most, onLetGo, cap, resting, expanded, below, store });
   latest.current = { least, most, onLetGo, cap, resting, expanded, below, store };
@@ -232,7 +230,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       setHeld(null);
     };
     // The one hand that sizes it, for a pointer pressed at `y` (at `at`): taken from the height it is drawn at (under the
-    // entrance's room and the bar it may be shorter than the height it keeps), so the hand moves it from where it is seen.
+    // entrance's room it may be shorter than the height it keeps), so the hand moves it from where it is seen.
     // It takes the focus: a keyboard dismissed by that can enlarge the room, and it keeps following the height it took.
     const begin = (id: number, x: number, y: number, at: number, pull = false, gain = 1, tip = false) => {
       // Taken on its glide, it is where the glide goes.

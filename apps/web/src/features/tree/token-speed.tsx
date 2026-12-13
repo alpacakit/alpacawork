@@ -158,13 +158,16 @@ export function SpeedLane({ width, className, children }: { width: number; class
 }
 
 /**
- * A wide row's speed in the column: the number and the minute's bars, 0 over an empty baseline while it is silent.
+ * A working row's speed: in the column beside the minute's bars, or inline with its time and agents.
  */
-export function RowTokenSpeed({ task, compact }: { task: Task; compact: boolean }) {
+export function RowTokenSpeed({ task, compact, inline }: { task: Task; compact?: boolean; inline?: boolean }) {
   const { t } = useTranslation("tree");
   const key = useSpeedKey(rowKey(task));
   if (!key) return null;
   const row = JSON.parse(key) as RowShown;
+  if (inline) return <span data-token-speed title={rowTip(t, row)} className="inline-block min-w-[5ch] text-right tabular-nums">
+    <span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
+  </span>;
   return <span data-token-speed title={rowTip(t, row)} className={cn("flex items-baseline whitespace-nowrap", compact ? "gap-1" : "gap-2")}>
     <RateNumber rate={row.rate} live={row.live} />
     {!compact && <MinuteBars bars={row.bars} scale={row.scale} />}
@@ -254,9 +257,6 @@ export function TimeRoom({ align = "end", className, children, ...rest }: { alig
     {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
   </span>;
 }
-/** The speed's slot on a phone, held while agents run so the columns stay put before a count arrives. */
-const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
-
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */
 const KINDS_SHOWN = 3;
 /** Where each kind stands, so an AI keeps its order from row to row; agents of no known kind come after them. */
@@ -296,34 +296,10 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   </span></CapCentred>;
 }
 
-/** The heading's agents in all, as the rows say theirs (with, on a phone, the total speed and the speed's help). */
-export function HeadingAgents({ tops, narrow, timeApart }: { tops: readonly Task[]; narrow: boolean; timeApart?: boolean }) {
-  const agents = tops.reduce((sum, task) => sum + runningRunsSaid(task), 0);
-  if (!agents) return null;
-  // The heading stands on the rows' grid: its agents over theirs, its total over their speeds, and on a phone the help
-  // in the column the rows give their time (the heading has none).
-  return <span data-heading-agents className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-xs font-normal tabular-nums text-muted">
+/** The heading's agents in all, as the rows say theirs. */
+export function HeadingAgents({ tops }: { tops: readonly Task[] }) {
+  if (!tops.some(task => runningRunsSaid(task) > 0)) return null;
+  return <span data-heading-agents className="flex min-w-0 items-baseline whitespace-nowrap text-xs font-normal tabular-nums text-muted">
     <AgentCounts tasks={tops} />
-    {narrow && <NarrowTotal tops={tops} />}
-    {narrow ? <TimeRoom align="start"><SpeedHelp bars={false} /></TimeRoom> : !timeApart && <TimeRoom />}
-  </span>;
-}
-
-function NarrowTotal({ tops }: { tops: readonly Task[] }) {
-  const { t } = useTranslation("tree");
-  const key = useSpeedKey(totalKey(tops));
-  const total = key ? JSON.parse(key) as TotalShown : null;
-  return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>}
-  </span>;
-}
-
-/** On a phone, where the rows lie across the strips: the speed in its own slot after the square, 0 while silent. */
-export function NarrowTokenSpeed({ task }: { task: Task }) {
-  const { t } = useTranslation("tree");
-  const key = useSpeedKey(rowKey(task));
-  const row = key ? JSON.parse(key) as RowShown : null;
-  return <span title={row ? rowTip(t, row) : undefined} className={NARROW_SPEED_SLOT}>
-    {row && <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span></>}
   </span>;
 }

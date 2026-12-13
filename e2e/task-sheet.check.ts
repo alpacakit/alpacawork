@@ -23,7 +23,7 @@ const reader = (page: Page) => page.locator("[data-sheet] aside[data-reader-mode
 const shown = (page: Page) => reader(page).locator("header [data-reader-task-id]");
 const row = (page: Page, id: string) => page.locator(`[data-read="${id}"]`);
 const top = async (box: Locator) => (await box.boundingBox())!.y;
-const listScroller = (page: Page) => page.locator("[data-time-tree]");
+const listScroller = (page: Page) => page.locator("[data-inbox-list-scroll]");
 
 async function openList(page: Page, runtime: Parameters<typeof open>[1]) {
   await open(page, runtime, "?");
@@ -88,8 +88,8 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   // A press on nothing behind it takes it away. The next opening starts in History.
   await page.touchscreen.tap(...await emptyBehind(page));
   await expect(reader(page)).toHaveCount(0);
-  await row(page, "T114").tap();
-  await expect(shown(page)).toHaveText("T114");
+  await row(page, "T113").tap();
+  await expect(shown(page)).toHaveText("T113");
   expect(tab()).toBeNull();
   await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
 });

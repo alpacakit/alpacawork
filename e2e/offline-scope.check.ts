@@ -28,7 +28,7 @@ async function bind(page: Page) {
   });
 }
 async function shot(page: Page, name: string) { await page.screenshot({ path: test.info().outputPath(name + '.png') }); }
-for (const width of [1280]) test(`acquired list/detail/timeline/chat survive offline browser restart, writes stop (${width})`, async ({ page, context, runtime }) => {
+for (const width of [1280]) test(`acquired list/detail/chat survive offline browser restart, writes stop (${width})`, async ({ page, context, runtime }) => {
   await page.setViewportSize({ width, height: 844 });
   await open(page, runtime, '?agent=1&task=T113'); await controlledPwa(page);
   await expect(page.locator('[data-report-feed]')).toContainText('Please review');
@@ -36,8 +36,6 @@ for (const width of [1280]) test(`acquired list/detail/timeline/chat survive off
     if (count) await page.locator('[data-reader-close]').first().click();
     else await reader(page).getByRole('button', { name: 'Close details' }).click();
   });
-  if (width === 390) await page.locator('[data-strips]').click();
-  await expect(page.locator('[data-time-clock]').first()).toBeVisible();
   await openCoordinator(page);
   const input = page.locator('[data-one-input]').first(); await input.fill('Offline retained chat');
   await page.locator('[data-ask-send]').click();
@@ -48,15 +46,14 @@ for (const width of [1280]) test(`acquired list/detail/timeline/chat survive off
   await expect.poll(async () => {
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     const saved = await disk(page), kinds = saved.slots.map((slot: any) => slot.key[0]);
-    return ['task', 'task-history', 'task-timeline', 'coordinator'].every(kind => kinds.includes(kind))
-      && saved.slots.some((slot: any) => slot.key[0] === 'task-timeline' && slot.key[2] === 'axis');
+    return ['task', 'task-history', 'coordinator'].every(kind => kinds.includes(kind));
   }).toBe(true);
   const before = await disk(page); await shot(page, 'online-list');
   const writes: string[] = []; context.on('request', request => { if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(request.method() + ' ' + request.url()); });
   await context.setOffline(true);
   await expect(page.locator('[data-offline-mark]').first()).toBeVisible();
   await expect(page.locator('[data-read="T113"]')).toBeVisible();
-  await expect(page.locator('[data-time-clock]').first()).toBeVisible(); await shot(page, 'offline-list');
+  await shot(page, 'offline-list');
   await page.locator('[data-read="T113"]').first().click();
   await expect(page.locator('[data-report-feed]')).toContainText('Please review'); await shot(page, 'offline-detail');
   const actions = page.locator('[data-task-state]');
@@ -88,7 +85,7 @@ for (const width of [1280]) test(`acquired list/detail/timeline/chat survive off
   expect(await next.evaluate(() => navigator.onLine)).toBe(false);
   await bind(next);
   const restored = await next.evaluate(() => (window as any).scopedClient.getQueryCache().getAll().filter((query: any) => query.state.data !== undefined).map((query: any) => ({ key: query.queryKey, data: query.state.data })));
-  for (const kind of ['task', 'task-history', 'coordinator', 'task-timeline']) {
+  for (const kind of ['task', 'task-history', 'coordinator']) {
     const saved = before.slots.filter((slot: any) => slot.key[0] === kind);
     for (const slot of saved) expect(restored.find((query: any) => JSON.stringify(query.key) === JSON.stringify(slot.key))?.data).toEqual(slot.query.state.data);
   }
@@ -96,15 +93,11 @@ for (const width of [1280]) test(`acquired list/detail/timeline/chat survive off
   await shot(next, 'offline-restarted-detail');
   await next.goto(runtime.origin + '/?agent=1');
   await expect(next.locator('[data-read="T113"]')).toBeVisible();
-  if (width === 390 && await next.locator('[data-strips]').getAttribute('aria-pressed') !== 'true') await next.locator('[data-strips]').click();
-  await expect(next.locator('[data-time-clock]').first()).toBeVisible();
-  await expect(next.locator('[data-row] svg[data-time-strip]').first()).toBeVisible();
   await expect(next.getByText('The time view is not saved on this device.', { exact: false })).toHaveCount(0);
   await expect(next.getByText('Could not load extraction settings.', { exact: true })).toHaveCount(0);
   await bind(next);
-  expect(await next.evaluate(() => (window as any).scopedClient.getQueryCache().getAll().some((query: any) => query.queryKey[0] === 'task-timeline' && query.queryKey[2] === 'lane' && query.isActive() && query.state.data !== undefined))).toBe(true);
   await expect(next.locator('[data-offline-mark]').first()).toBeVisible();
-  await shot(next, 'offline-restarted-list-timeline');
+  await shot(next, 'offline-restarted-list');
   await openCoordinator(next); await revealReplies(next);
   await expect(next.locator('[data-coordinator-thread]')).toContainText('Offline retained chat');
   await next.locator('[data-offline-mark]').last().click(); await expect(next.locator('[data-offline-explanation]')).toContainText("You can't send or change anything");

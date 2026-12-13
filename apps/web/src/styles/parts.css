@@ -44,7 +44,7 @@
 }
 /* A press whose face is smaller than a finger: on a phone it keeps its face and reaches 44px each way, inward and up and
    down, so it takes a finger's place beside its neighbours and nothing of it stands past a line's end (as the bar's Time,
-   AppBar). Its width is --edge-press, as press-end reads it. */
+   the toolbar). Its width is --edge-press, as press-end reads it. */
 @utility press-reach {
   position: relative;
   @variant narrow {

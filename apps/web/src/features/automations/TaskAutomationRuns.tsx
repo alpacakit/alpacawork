@@ -9,7 +9,8 @@ import { openAutomation } from "./open";
 import { outcomeWord } from "./words";
 
 /**
- * Compact strip at the top of a task's History when live automations ran in response to events on this task.
+ * Compact strip at the top of a task's History when live automations ran in response to events on this task, where no
+ * task details stand beside the reader (there the details list the same runs: RightPanel's automations part).
  * Skipped runs are excluded to avoid noise; clicking any row jumps straight to that run in the automation window.
  */
 export function TaskAutomationRuns({ taskId }: { taskId: string }) {
@@ -30,7 +31,7 @@ export function TaskAutomationRuns({ taskId }: { taskId: string }) {
         return <li key={`${run.automationId}:${run.number}`}>
           <button type="button" data-task-automation-run={`${run.automationId}:${run.number}`}
             onClick={() => openAutomation(run.automationId, "log", run.number)}
-            className="flex w-full items-baseline gap-2 rounded-sm py-1 text-start text-xs hover:bg-row-hover narrow:min-h-10 narrow:items-center">
+            className="flex w-full items-baseline gap-2 rounded-sm py-1 text-start text-xs hover:bg-row-hover">
             <span className="flex-none rounded-sm px-1 text-xs text-muted ring-1 ring-line">{t("origin.chip")}</span>
             <span className="min-w-0 flex-1 truncate text-ink">
               <TaskId id={run.automationId} className="text-muted tabular-nums" />{name ? ` ${name}` : ""}
@@ -44,7 +45,7 @@ export function TaskAutomationRuns({ taskId }: { taskId: string }) {
       })}
     </ul>
     {hidden > 0 && <button type="button" onClick={() => setExpanded(true)}
-      className="mt-0.5 text-xs text-muted hover:text-ink narrow:min-h-9">
+      className="mt-0.5 text-xs text-muted hover:text-ink">
       {t("taskRuns.more", { count: hidden })}
     </button>}
   </section>;

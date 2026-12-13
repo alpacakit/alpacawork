@@ -12,7 +12,7 @@ import { turnResources } from "@/data/turns";
 import type { Task, TaskDetail } from "@/data/types";
 import { agentModelName } from "@/domain/agent-label";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
-import { WORK_FOLDER, baseName, folderOf, isMedia, type TaskFile } from "@/domain/task-files";
+import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { childProgress, type TaskIndex } from "@/domain/tasks";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
@@ -24,7 +24,7 @@ import { FamilyTree } from "@/features/reader/FamilyTree";
 import { liveRuns } from "@/domain/working";
 import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
-import { useFileShelves, useShelfSheet } from "@/features/reader/files/file-shelves";
+import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
@@ -34,6 +34,7 @@ import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
+import type { RightPlacement } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxCheck,
@@ -91,8 +92,6 @@ type Widget = {
   signature?: string;
 };
 
-type StatsRead = { runs: number; tokens: number; tokensUnknown: number; ms: number } | null;
-
 export type WidgetFacts = {
   task: Task;
   detail: TaskDetail | undefined;
@@ -103,7 +102,7 @@ export type WidgetFacts = {
   agentRuns: readonly AgentRun[];
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
-  stats: StatsRead | undefined;
+  hasStats: boolean;
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -127,7 +126,7 @@ function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Part
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, stats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats } = facts;
   const list: Widget[] = [];
 
   if (agentRuns.length) {
@@ -212,7 +211,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   ];
   if (dependencies.length) list.push(widget("dependencies", "swap", dependencies, { count: dependencies.length }));
 
-  if ((stats && stats.runs > 0) || agentRuns.length) list.push(widget("stats", "activity", []));
+  if (hasStats || agentRuns.length) list.push(widget("stats", "activity", []));
 
   const context = detail?.values.context;
   if (typeof context === "string" && context.trim()) list.push(widget("context", "file", []));
@@ -223,7 +222,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
-function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) {
+export function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) {
   const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
   const history = useTaskHistory(root, id);
@@ -241,27 +240,16 @@ function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) 
   const people = usePeopleFor(id);
   const agentRuns = useMemo(() => liveRuns(people.runsByTask.get(id) ?? []), [people, id]);
   const { self } = useTaskMarks(id);
-  const statsQuery = useQuery({ ...turnResources.stats(root, id, "self", self ?? ""), enabled: self !== undefined });
-  const line = statsQuery.data?.stats;
-  const stats = useMemo<StatsRead | undefined>(
-    () =>
-      self === undefined
-        ? null
-        : line
-          ? { runs: line.runs, tokens: totalTokenCounters(line.tokens), tokensUnknown: line.tokensUnknown, ms: line.ms }
-          : undefined,
-    [self, line],
-  );
+  const hasStats = self !== undefined;
   const checklist = checkQuery.data?.checklist;
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, stats }),
-    [task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, stats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats }),
+    [task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats],
   );
   const detailLoading = !detail || detail.id !== id;
-  const statsLoading = self !== undefined && statsQuery.isPending;
   const automationLoading = automationQuery.isLoading;
-  return { widgets, loading: detailLoading || checksLoading || statsLoading || automationLoading, checklist, stats };
+  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist };
 }
 
 /**
@@ -322,13 +310,13 @@ function FreshMark() {
   );
 }
 
-export function InboxRightPanel() {
+export function InboxRightPanel({ placement }: { placement: RightPlacement }) {
   const data = useSideTaskData();
   const { t } = useTranslation("ui");
   return data.task ? (
-    <TaskRightPanel data={{ ...data, task: data.task }} />
+    <TaskRightPanel placement={placement} data={{ ...data, task: data.task }} />
   ) : (
-    <RightPanel widgets={[]}>
+    <RightPanel placement={placement} widgets={[]}>
       {() => <p data-widget-empty className="m-0">{t("inbox.nothingChosen")}</p>}
     </RightPanel>
   );
@@ -337,21 +325,21 @@ export function InboxRightPanel() {
 type ReadySnapshot = {
   task: Task;
   detail: TaskDetail | undefined;
+  shelves: FileShelves | undefined;
   index: TaskIndex;
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
-  stats: StatsRead | undefined;
 };
 
-function TaskRightPanel({ data }: { data: OpenTaskData }) {
-  const { task, detail, index, lists } = data;
-  const { widgets, loading, checklist, stats } = useWidgets(data);
+function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
+  const { task, detail, shelves, index, lists } = data;
+  const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses.
   const waited = useWaited(loading);
-  const ready = useMemo(() => loading ? null : { task, detail, index, lists, widgets, checklist, stats },
-    [loading, task, detail, index, lists, widgets, checklist, stats]);
+  const ready = useMemo(() => loading ? null : { task, detail, shelves, index, lists, widgets, checklist },
+    [loading, task, detail, shelves, index, lists, widgets, checklist]);
   const [held, setHeld] = useState<ReadySnapshot | null>(null);
   useLayoutEffect(() => {
     if (ready || waited) setHeld(ready);
@@ -361,6 +349,7 @@ function TaskRightPanel({ data }: { data: OpenTaskData }) {
 
   return (
     <RightPanel
+      placement={placement}
       arrivalsTask={shown?.task}
       widgets={shown?.widgets ?? []}
       busy={holding}
@@ -378,11 +367,11 @@ function TaskRightPanel({ data }: { data: OpenTaskData }) {
             key={shown.task.id}
             task={shown.task}
             detail={shown.detail}
+            shelves={shown.shelves}
             index={shown.index}
             lists={shown.lists}
             widgets={shown.widgets}
             checklist={shown.checklist}
-            stats={shown.stats}
             arrived={arrived}
           />
         </TurnWordsScope>
@@ -392,25 +381,28 @@ function TaskRightPanel({ data }: { data: OpenTaskData }) {
 }
 
 function RightPanel({
+  placement,
   arrivalsTask,
   widgets,
   busy = false,
   children,
 }: {
+  placement: RightPlacement;
   arrivalsTask?: Task;
   widgets: Widget[];
   busy?: boolean;
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
   const { t } = useTranslation("ui");
-  const interaction = useRightPeek();
+  const interaction = useRightPeek(placement === "pinned");
   const { mode, pinned, peek, instant } = interaction;
   const arrivals = useArrivals(arrivalsTask, widgets, pinned || peek);
   const label = t("inbox.side");
   // One press handler for the pin for as long as the column stands, so the pin is not drawn again with each task.
   const togglePin = useRef(interaction.togglePin);
   togglePin.current = interaction.togglePin;
-  const onPin = useCallback(() => togglePin.current(), []);
+  const pin = useCallback(() => togglePin.current(), []);
+  const onPin = placement === "compact" ? undefined : pin;
   return (
     <div
       data-inbox-right={mode}
@@ -440,10 +432,10 @@ function RightPanel({
       >
         <header data-inbox-right-head>
           <h2 data-inbox-right-title>{label}</h2>
-          <PinButton pinned={pinned} onClick={onPin} />
+          {onPin && <PinButton pinned={pinned} onClick={onPin} />}
         </header>
         <div data-widget-right aria-busy={busy || undefined} inert={busy}>
-          {children(arrivals)}
+          {(pinned || peek) && children(arrivals)}
         </div>
       </aside>
     </div>
@@ -527,13 +519,13 @@ function RightStrip({
   fresh: (key: InboxSectionKey) => boolean;
   peek: boolean;
   busy: boolean;
-  onPin: () => void;
+  onPin?: () => void;
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useTranslation("ui");
   return (
     <section data-inbox-right-strip aria-label={label}>
-      <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />
+      {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
       <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
         {widgets.map((card) => {
           const buttonLabel = stripButtonLabel(card, t);
@@ -569,24 +561,26 @@ function RightStrip({
 }
 
 /** Keyed by task so expanded lists fold back when another task opens. */
-function Widgets({
+export function Widgets({
+  phone,
   task,
   detail,
+  shelves,
   index,
   lists,
   widgets,
   checklist,
-  stats,
   arrived,
 }: {
   task: Task;
   detail: TaskDetail | undefined;
+  shelves: FileShelves | undefined;
   index: TaskIndex;
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
-  stats: StatsRead | undefined;
   arrived: Arrived;
+  phone?: boolean;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -667,8 +661,8 @@ function Widgets({
             <StatsCard
               key={card.key}
               taskId={task.id}
-              stats={stats}
               active={activePage === "stats"}
+              showChevron={phone}
               onOpen={() => openInboxPage(task.id, "stats")}
             />
           );
@@ -689,6 +683,9 @@ function Widgets({
             </button>
           );
         }
+        const artifactFiles = card.key === "artifacts" && detail && shelves ? { task: detail, shelves } : null;
+        // Count hidden deliverables as usual, or work files when they are the only reason to expand.
+        const moreCount = card.rest.length || (artifactFiles?.shelves.work.length ?? 0);
         const moreKey = `${card.key}:more`;
         const okKey = `${card.key}:ok`;
         const moreOpen = !!expanded[moreKey];
@@ -699,7 +696,7 @@ function Widgets({
           <section key={card.key} data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
             <Caption icon={card.icon} label={label} count={card.count} />
             {card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
-            {card.key === "artifacts" && detail && card.rest.length > 0 ? (
+            {artifactFiles && moreCount > 0 ? (
               <>
                 <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                   <ul className="m-0 flex list-none flex-col p-0">
@@ -708,7 +705,7 @@ function Widgets({
                 </DisclosureBody>
                 <DisclosureBody open={moreOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                   <ArtifactsScanList
-                    task={detail}
+                    {...artifactFiles}
                     activePath={activeFile}
                     openPaths={openPaths}
                     arrived={(name) => arrived(card.key, name)}
@@ -721,7 +718,7 @@ function Widgets({
                 <ul className="m-0 flex list-none flex-col p-0">
                   {card.rows.map((item) => row(card, item))}
                 </ul>
-                {card.rest.length > 0 && (
+                {moreCount > 0 && (
                   <DisclosureBody open={moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                     <ul className="m-0 flex list-none flex-col p-0">
                       <Grouped card={card} items={card.rest} row={row} />
@@ -730,9 +727,9 @@ function Widgets({
                 )}
               </>
             )}
-            {card.rest.length > 0 && (
+            {moreCount > 0 && (
               <MoreLine
-                label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: card.rest.length })}
+                label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
                 open={moreOpen}
                 fresh={!moreOpen && restFresh}
                 onClick={() => toggle(moreKey)}
@@ -765,12 +762,14 @@ function Widgets({
  */
 function ArtifactsScanList({
   task,
+  shelves,
   activePath,
   openPaths,
   arrived,
   onOpenFile,
 }: {
   task: TaskDetail;
+  shelves: FileShelves;
   activePath: string | null;
   openPaths: ReadonlySet<string>;
   arrived: (name: string) => boolean;
@@ -778,7 +777,6 @@ function ArtifactsScanList({
 }) {
   const { t } = useTranslation("reader");
   const [folder, setFolder] = useState("");
-  const shelves = useFileShelves(task)!;
   const { top, chip, inView, listed, rest } = useShelfSheet(shelves, folder);
   const relative = (name: string) => (name.startsWith(folder) ? name.slice(folder.length) : name);
 
@@ -933,12 +931,13 @@ function ScanFileRow({
   );
 }
 
-function Caption({ icon, label, count }: { icon: IconName; label: string; count?: number | string }) {
+function Caption({ icon, label, count, end }: { icon: IconName; label: string; count?: number | string; end?: ReactNode }) {
   return (
     <div data-widget-caption className="flex flex-none items-center">
       <Icon name={icon} data-widget-caption-icon />
       <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
       {count !== undefined && <span data-widget-caption-count className="flex-none tabular-nums">{count}</span>}
+      {end}
     </div>
   );
 }
@@ -1129,17 +1128,22 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
 /** Work time and tokens at a glance; the whole card opens the full stats in the middle. */
 function StatsCard({
   taskId,
-  stats,
   active,
+  showChevron,
   onOpen,
 }: {
   taskId: string;
-  stats: StatsRead | undefined;
   active: boolean;
+  showChevron?: boolean;
   onOpen: () => void;
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
+  const root = useWorkspaceInfo(info => info.root);
+  const { self } = useTaskMarks(taskId);
+  const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
+  const stats = query.data?.stats;
+  if (self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
   const runs = stats?.runs ?? 0;
   return (
     <button
@@ -1149,7 +1153,11 @@ function StatsCard({
       onClick={onOpen}
       className="flex w-full flex-none cursor-pointer flex-col text-left"
     >
-      <Caption icon="activity" label={tu("inbox.widgets.card.stats")} />
+      <Caption
+        icon="activity"
+        label={tu("inbox.widgets.card.stats")}
+        end={showChevron ? <Icon name="right" data-widget-caption-icon /> : undefined}
+      />
       <dl data-widget-figures className="m-0 pt-(--inbox-sp-2)">
         <div className="contents">
           <dt data-widget-meta>{t("turns.columns.time")}</dt>
@@ -1160,10 +1168,10 @@ function StatsCard({
         <div className="contents">
           <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
           <dd data-widget-figure className="m-0 tabular-nums">
-            {stats && stats.tokens === 0 && stats.tokensUnknown > 0 ? (
+            {stats && totalTokenCounters(stats.tokens) === 0 && stats.tokensUnknown > 0 ? (
               <span data-widget-meta className="font-(--inbox-fw-regular)">{tu("inbox.widgets.noRecord")}</span>
             ) : (
-              tokenText(stats?.tokens ?? 0)
+              tokenText(stats ? totalTokenCounters(stats.tokens) : 0)
             )}
           </dd>
         </div>

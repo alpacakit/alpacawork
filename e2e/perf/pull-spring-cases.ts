@@ -4,22 +4,20 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {chromium} from '@playwright/test';
 import {start} from '../server.ts';
-import {seedTimelineScroll} from '../fixture/timeline-scroll.ts';
-import { setStrips } from './bar-entries.ts';
+import {seedListScroll} from '../fixture/list-scroll.ts';
 const out=resolve(process.argv[2]!);mkdirSync(out,{recursive:true});
 const browser=await chromium.launch();let runtime:Awaited<ReturnType<typeof start>>|undefined;
 const results:any[]=[];
-try{runtime=await start(undefined,seedTimelineScroll,resolve('.local/pull-loading-runtime/cases-'+Date.now()));
+try{runtime=await start(undefined,seedListScroll,resolve('.local/pull-loading-runtime/cases-'+Date.now()));
 for(const reduced of [false,true])for(const kind of ['fast','slow','failure','cancel','pinch','disable']){
  const context=await browser.newContext({viewport:{width:390,height:900},hasTouch:true,isMobile:true,reducedMotion:reduced?'reduce':'no-preference',serviceWorkers:'block'});
  let open=()=>{};
  try{
- const page=await context.newPage();await page.goto(runtime.origin+'/?agent=1&zoom=1800000');await page.locator('[data-time-tree]').waitFor();
- await setStrips(page,true);
- await page.locator('[data-span]').waitFor();await page.waitForTimeout(600);
+ const page=await context.newPage();await page.goto(runtime.origin+'/?agent=1');await page.locator('[data-inbox-task-list]').waitFor();
+ await page.locator('[data-inbox-task-list]').waitFor();await page.waitForTimeout(600);
  const c=await context.newCDPSession(page);
  const send=async(type:'touchStart'|'touchMove'|'touchEnd'|'touchCancel',points:{x:number;y:number;id?:number}[])=>c.send('Input.dispatchTouchEvent',{type,touchPoints:points});
- const snap=()=>page.evaluate(()=>{const m=document.querySelector<HTMLElement>('[data-pull-mark]')!,s=document.querySelector('[data-time-tree]')!.children[1] as HTMLElement,t=m.querySelector<HTMLElement>('[data-pull-turn]')!;const transform=getComputedStyle(s).transform;
+ const snap=()=>page.evaluate(()=>{const m=document.querySelector<HTMLElement>('[data-pull-mark]')!,s=document.querySelector('[data-inbox-task-list]')!.children[1] as HTMLElement,t=m.querySelector<HTMLElement>('[data-pull-turn]')!;const transform=getComputedStyle(s).transform;
  return{phase:m.dataset.phase,y:transform==='none'?0:new DOMMatrixReadOnly(transform).m42,inline:s.style.transform,reserve:s.style.willChange,opacity:getComputedStyle(m).opacity,animations:s.getAnimations().length,spin:getComputedStyle(t).animationName};});
  const calls:string[]=[];page.on('request',r=>{if(new URL(r.url()).pathname==='/api/events')calls.push(r.url())});
  const gate=new Promise<void>(done=>{open=done});
@@ -41,10 +39,10 @@ for(const reduced of [false,true])for(const kind of ['fast','slow','failure','ca
  if(kind==='disable'){
  await context.setOffline(true);await page.waitForFunction(()=>{const m=document.querySelector<HTMLElement>('[data-pull-mark]');return !m||m.dataset.phase==='rest'});
  await context.setOffline(false);await page.waitForTimeout(800);
- const state=await page.locator('[data-time-tree]').evaluate(el=>({transform:(el.children[1] as HTMLElement).style.transform,animations:el.children[1]!.getAnimations().length}));assert.equal(state.transform,'');assert.equal(state.animations,0);results.push({reduced,kind,state});continue;
+ const state=await page.locator('[data-inbox-task-list]').evaluate(el=>({transform:(el.children[1] as HTMLElement).style.transform,animations:el.children[1]!.getAnimations().length}));assert.equal(state.transform,'');assert.equal(state.animations,0);results.push({reduced,kind,state});continue;
  }
  if(kind==='fast'&&!reduced){
- await page.waitForFunction(()=>{const m=document.querySelector<HTMLElement>('[data-pull-mark]')!,s=document.querySelector('[data-time-tree]')!.children[1]!;return m.dataset.phase==='done'&&s.getAnimations().length>0});
+ await page.waitForFunction(()=>{const m=document.querySelector<HTMLElement>('[data-pull-mark]')!,s=document.querySelector('[data-inbox-task-list]')!.children[1]!;return m.dataset.phase==='done'&&s.getAnimations().length>0});
  const before=await snap();const count=calls.length;await send('touchStart',[{x:195,y:300}]);await send('touchMove',[{x:195,y:340}]);const during=await snap();await send('touchEnd',[]);
  assert.equal(calls.length,count);assert(during.y<=before.y+.5);results.push({reduced,kind,returnTouch:{before,during}});
  }
@@ -53,8 +51,7 @@ for(const reduced of [false,true])for(const kind of ['fast','slow','failure','ca
  if(kind==='cancel'||kind==='pinch')assert.equal(calls.length,0);
  if(reduced)assert.equal(released.animations,0);
  // Native popup stays native and keyboard-operable.
- const select=page.locator('[data-span]'),value=await select.inputValue();await select.click();await page.screenshot({path:out+`/${reduced}-${kind}-native.png`});await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');const selected=await select.inputValue();assert.notEqual(selected,value);await select.selectOption(value);
- results.push({reduced,kind,released,rest,refreshRequests:calls.length,native:{value,selected}});
+ results.push({reduced,kind,released,rest,refreshRequests:calls.length});
  }finally{open();await context.close()}
 }
 }finally{await browser.close();await runtime?.stop();writeFileSync(out+'/results.json',JSON.stringify(results,null,2))}

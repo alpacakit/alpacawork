@@ -19,9 +19,9 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
       actor: { kind: 'human' }, fromState: 'doing', toState: 'error' }] });
   await page.setViewportSize({ width, height: 900 });
   await open(page, runtime, '?agent=1');
-  await expect(page.locator(`[data-row="${asking.id}"][data-row-section="review"]`)).toBeVisible();
-  await expect(page.locator(`[data-section="error"] + ol [data-row="${asking.id}"]`)).toHaveCount(0);
-  await expect(page.locator(`[data-section="error"] + ol [data-row="${failed.id}"]`)).toBeVisible();
+  const inbox = page.locator('[data-inbox-section="review"]');
+  await expect(inbox.locator(`[data-row="${asking.id}"][data-row-section="review"]`)).toBeVisible();
+  await expect(inbox.locator(`[data-row="${failed.id}"][data-row-section="error"]`)).toBeVisible();
   await expect(page.locator(`[data-row="${failed.id}"][data-row-section="review"]`)).toHaveCount(0);
   const askedRow = page.locator(`[data-row="${asking.id}"]`);
   await expect(askedRow.locator('[data-icon="question"]')).toHaveClass(/text-turn/);
@@ -35,7 +35,7 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   const { keepShot } = await import('./fixtures.ts');
   await keepShot(page, `your-turn-error-${width}`);
   await page.locator(`[data-read="${asking.id}"]`).click();
-  const reader = page.getByRole('complementary');
+  const reader = page.locator('aside[data-reader-mode=embedded]');
   await expect(reader.getByText('Keep the unanswered question', { exact: true }).first()).toBeVisible();
   // The question stays the user's turn, yet the failure is still said under the title with its continue and Stop actions.
   const failure = reader.locator('[data-turn-reason="failed"]');

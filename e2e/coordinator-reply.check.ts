@@ -91,9 +91,8 @@ for (const phone of [false]) test.describe(phone ? 'phone reply' : 'pc reply', (
     await expect(labelLayer(field).locator('[data-label=reply]')).toHaveCount(1); await expect(field).toContainText('reply words');
     await replyButton.click();
     await foldConversation(page);
-    await page.keyboard.press('Escape'); // The header folds the conversation; Escape also puts its input down.
-    await expect(page.locator('[data-capsule-label=replyLabel]')).toBeVisible();
-    await expect(page.locator('[data-coordinator-write]')).toHaveAccessibleName(/Reply at.*reply words/);
+    await expect(labelLayer(field).locator('[data-label=reply]')).toBeVisible();
+    await expect(field).toContainText('reply words');
     await page.reload(); await openCoordinator(page);
     await expect(labelLayer(field).locator('[data-label=reply]')).toHaveCount(1); await expect(field).toContainText('reply words');
     // The outgoing HTTP reference is the Request ID, never parsed label text.

@@ -84,7 +84,6 @@
   },
   "finish": {
     "after": "After {{time}}",
-    "bandOver": "{{length}} overdue",
     "done": "Done {{time}}",
     "end": "Expected report {{time}}",
     "long": {

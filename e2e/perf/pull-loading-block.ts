@@ -4,19 +4,17 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { start } from '../server.ts';
-import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
-import { setStrips } from './bar-entries.ts';
+import { seedListScroll } from '../fixture/list-scroll.ts';
 const output=resolve(process.argv[2]!);mkdirSync(output,{recursive:true});
 const browser=await chromium.launch();let runtime: Awaited<ReturnType<typeof start>> | undefined;
 const expiry=setTimeout(()=>process.exit(3),12*60_000);const results:any[]=[];
-try{runtime=await start(undefined,seedTimelineScroll,resolve('.local/pull-loading-runtime',basename(output)+'-'+Date.now()));
+try{runtime=await start(undefined,seedListScroll,resolve('.local/pull-loading-runtime',basename(output)+'-'+Date.now()));
 for(const rate of [1,4])for(const phase of ['release','loading','return']){
  const context=await browser.newContext({viewport:{width:390,height:900},hasTouch:true,isMobile:true,serviceWorkers:'block',locale:'en-US',timezoneId:'Asia/Tokyo'});
  let open=()=>{};
  try{
-  const page=await context.newPage();await page.goto(runtime.origin+'/?agent=1&zoom=1800000');await page.locator('[data-pull-mark]').waitFor();
-  await setStrips(page,true);
-  await page.locator('[data-span]').waitFor();await page.waitForTimeout(800);
+  const page=await context.newPage();await page.goto(runtime.origin+'/?agent=1');await page.locator('[data-pull-mark]').waitFor();
+  await page.locator('[data-inbox-task-list]').waitFor();await page.waitForTimeout(800);
   const gate=new Promise<void>(done=>{open=done});await page.route('**/api/events',async route=>{await gate;await route.continue();});
   const c=await context.newCDPSession(page);await c.send('Emulation.setCPUThrottlingRate',{rate});await c.send('Page.enable');
   await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:195,y:300}]});const t=Date.now()/1000;
@@ -31,7 +29,7 @@ for(const rate of [1,4])for(const phase of ['release','loading','return']){
   if(phase==='release')await page.waitForTimeout(50);
   else{await page.waitForTimeout(700);if(phase==='return'){open();await page.waitForFunction(()=>document.querySelector('[data-pull-mark]')?.getAttribute('data-phase')==='done');}
    await capture();await page.waitForTimeout(phase==='return'?360:100);}
-  const before=await page.evaluate(()=>{const mark=document.querySelector('[data-pull-mark]')!,sheet=document.querySelector('[data-time-tree]')!.children[1] as HTMLElement;
+  const before=await page.evaluate(()=>{const mark=document.querySelector('[data-pull-mark]')!,sheet=document.querySelector('[data-inbox-task-list]')!.children[1] as HTMLElement;
    return{phase:mark.getAttribute('data-phase'),mark:mark.getBoundingClientRect().toJSON(),ring:mark.querySelector('span')!.getBoundingClientRect().toJSON(),sheet:sheet.getBoundingClientRect().toJSON(),transform:sheet.style.transform,spin:mark.querySelector('[style*=rotate]')!.getBoundingClientRect().toJSON()};});
   const dispatchedAt=Date.now()/1000;
   const blocked=await page.evaluate(()=>{const start=Date.now()/1000;const until=performance.now()+500;while(performance.now()<until){}return{start,end:Date.now()/1000};});

@@ -230,7 +230,6 @@
     "empty": "没有任务",
     "more_other": "显示其余 {{count}} 个",
     "outcome": "结果",
-    "resize": "宽度（左右方向键）",
     "task": "任务",
     "usedTitle": "{{name}} 的任务"
   },

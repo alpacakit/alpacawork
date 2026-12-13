@@ -8,6 +8,7 @@ import { CHECK_MARK, CHECK_TONE, CheckDetailBody, checkFolders, checkLead, Resul
 import { useChecklistTimeline } from "@/features/reader/turns/ChecklistTimeline";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
+import { ViewerEntryId, useViewerEntry, useViewerReading } from "@/features/reader/viewer/reading";
 import { IconTip } from "./ui/tooltip";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
@@ -36,17 +37,19 @@ export function ChecklistDetailTab({
   loading: boolean;
   onPickItem: (nextItemId: string) => void;
 }) {
+  const entry = useViewerEntry();
   return (
     <TurnWordsScope>
-      <ChecklistDetailContent
-        key={itemId}
-        taskId={taskId}
-        projectId={projectId}
-        itemId={itemId}
-        list={list}
-        loading={loading}
-        onPickItem={onPickItem}
-      />
+      <ViewerEntryId key={`${entry ?? ""}:${itemId}`} value={entry}>
+        <ChecklistDetailContent
+          taskId={taskId}
+          projectId={projectId}
+          itemId={itemId}
+          list={list}
+          loading={loading}
+          onPickItem={onPickItem}
+        />
+      </ViewerEntryId>
     </TurnWordsScope>
   );
 }
@@ -68,7 +71,8 @@ function ChecklistDetailContent({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const [picked, setPicked] = useState<number | null>(null);
+  const reading = useViewerReading();
+  const [picked, setPicked] = useState<number | null | undefined>(undefined);
   const saidRef = useRef<HTMLParagraphElement>(null);
 
   const ordered = useMemo(() => (list ? orderedCheckItems(list) : []), [list]);
@@ -103,7 +107,12 @@ function ChecklistDetailContent({
   const prevItem = idx > 0 ? ordered[idx - 1]!.item : null;
   const nextItem = idx < ordered.length - 1 ? ordered[idx + 1]!.item : null;
 
-  const state = checkLead(item, undefined, picked);
+  const selectedSeq = picked !== undefined ? picked : (reading.initial?.checks?.[item.id] ?? null);
+  const state = checkLead(item, undefined, selectedSeq);
+  const pick = (seq: number | null) => {
+    setPicked(seq);
+    reading.noteChecks(item.id, true, seq);
+  };
   const statusLabel = t(`turns.checklist.status.${item.status}`);
   const prevLabel = tu("inbox.tabs.prevItem");
   const nextLabel = tu("inbox.tabs.nextItem");
@@ -112,7 +121,7 @@ function ChecklistDetailContent({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Slim toolbar: folder breadcrumb + Prev/Next item stepper so scanning multiple items needs no zigzagging */}
       <div data-inbox-subbar className="flex flex-none items-center gap-(--inbox-sp-3)">
-        <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
+        <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-muted">
           {item.source.kind !== "catalog" && (
             <Icon name="madeHere" className="size-(--inbox-list-icon) text-soft" />
           )}
@@ -122,7 +131,7 @@ function ChecklistDetailContent({
         </span>
         {ordered.length > 1 && (
           <div className="flex flex-none items-center gap-(--inbox-sp-1)">
-            <span className="me-(--inbox-sp-1) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] tabular-nums text-soft">
+            <span className="me-(--inbox-sp-1) tabular-nums text-soft">
               {tu("inbox.tabs.itemIndex", { current: idx + 1, total: ordered.length })}
             </span>
             <IconTip label={prevLabel}>
@@ -187,7 +196,7 @@ function ChecklistDetailContent({
             inWell={false}
             scope={{ task: taskId, project: projectId }}
             saidRef={saidRef}
-            onPick={setPicked}
+            onPick={pick}
           />
         </div>
       </div>

@@ -6,7 +6,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { Editor } from '@tiptap/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { Reader } from '../src/features/reader/Reader';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { useViewStore } from '../src/state/view-store';
 import { useOutbox } from '../src/features/coordinator/editor/outbox';
@@ -58,6 +58,6 @@ export function transport() {
 }
 export async function mountCoordinator(reader = false) {
   await readConversationThroughOwner(conversation);
-  return render(<TestWorkspace data={screenData(value())}><>{reader && <Reader mode="docked" />}<CoordinatorCard /></></TestWorkspace>);
+  return render(<TestWorkspace data={screenData(value())}><>{reader && <Reader mode="embedded" />}<TestCoordinatorCard /></></TestWorkspace>);
 }
 export const openTask = (id: string) => act(() => useViewStore.getState().openTask(id, { reader: true }));

@@ -1,33 +1,22 @@
-import { useWriteIntentStore, intentKey } from '../src/data/write-intent';
-import { beforeAll, beforeEach, afterEach, test, expect, vi } from "vitest";
-import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
-import { notify, useToasts } from "../src/lib/notify";
+import { beforeAll,beforeEach,afterEach,test,expect,vi } from "vitest";
+import { act,cleanup,render,screen,fireEvent,waitFor,within } from "@testing-library/react";
+import { startI18n } from "@alpacawork/i18n";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
-import { openInput } from "../src/state/open-input";
 import { useViewStore } from "../src/state/view-store";
+import { useConversation } from "../src/features/coordinator/coordinator";
 import { navigate } from "../src/lib/history";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
-import { TestWorkspace, homeFixture, narrowScreen, pointerCanHover, screenData, tree, dto } from "./fixtures";
-import { problemResponse } from "./problem";
-import * as readerModule from "../src/features/reader/Reader";
-import * as appBarModule from "../src/features/chrome/AppBar";
-import * as timeTreeModule from "../src/features/tree/TimeTree";
-import * as coordinatorCardModule from "../src/features/coordinator/CoordinatorCard";
-import { useSitting } from "../src/features/reader/next-question";
-import { readerWidth } from "../src/state/screen-settings";
+import { TestWorkspace,homeFixture,narrowScreen,pointerCanHover,screenData,tree,dto } from "./fixtures";
 
-/**
- * The page as a whole: the full text is one element whatever its form, so an
- * input drawn in it survives a change of width.
- */
+// Exercise the shared workbench across the desktop columns and phone sheet.
 beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear();
   useConnection.setState({ offline: false });
   useDialogStore.setState({ dialog: null });
+  useConversation.setState(useConversation.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
 });
@@ -46,61 +35,7 @@ const mount = (workspace = data()) => {
   act(() => { navigate(() => useViewStore.setState({ ...view, navigationReady: true })); useDialogStore.setState({ dialog }); });
   return rendered;
 };
-const editor = () => screen.getByRole("textbox", { name: "本文" }) as HTMLTextAreaElement;
 const reader = () => screen.getByRole("complementary", { name: "Full text of the task" });
-const save = () => screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
-const mockWriteRefusal = (response: Response) => vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-  String(input).includes("/api/task/timeline") ? new Response(JSON.stringify({ lanes: [], gone: [] }),
-    { headers: { "Content-Type": "application/json" } }) : response.clone());
-const writes = (fetcher: ReturnType<typeof mockWriteRefusal>) => fetcher.mock.calls.filter(([input, init]) =>
-  init?.method === "POST" && !String(input).includes("/api/presence"));
-
-test("opening, switching and closing the docked reader redraws no unrelated page chrome or list tree, and sitting redraws no reader", async () => {
-  const previousWidth = innerWidth;
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
-  const appBar = vi.spyOn(appBarModule, "AppBar");
-  const renderReader = vi.spyOn(readerModule, "Reader");
-  const timeTree = vi.spyOn(timeTreeModule.TimeTree as unknown as { type: (...args: unknown[]) => unknown }, "type");
-  const coordinatorCard = vi.spyOn(coordinatorCardModule, "CoordinatorCard");
-  mockWriteRefusal(problemResponse("save_unconfirmed", "Unknown"));
-  try {
-    mount();
-    expect(appBar).toHaveBeenCalled();
-    expect(timeTree).toHaveBeenCalled();
-    expect(coordinatorCard).toHaveBeenCalled();
-    expect(document.querySelector("[data-page]")?.hasAttribute("data-docked")).toBe(false);
-    appBar.mockClear();
-    timeTree.mockClear();
-    coordinatorCard.mockClear();
-    act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    await act(async () => {});
-    expect(reader().querySelector("[data-reader-task-id]")?.textContent).toBe("T1");
-    expect(document.querySelector("[data-page]")?.hasAttribute("data-docked")).toBe(true);
-    expect(appBar).not.toHaveBeenCalled();
-    expect(timeTree).not.toHaveBeenCalled();
-    expect(coordinatorCard).not.toHaveBeenCalled();
-    act(() => useViewStore.getState().openTask("T11", { reader: true }));
-    await act(async () => {});
-    expect(reader().querySelector("[data-reader-task-id]")?.textContent).toBe("T11");
-    expect(appBar).not.toHaveBeenCalled();
-    expect(timeTree).not.toHaveBeenCalled();
-    expect(coordinatorCard).not.toHaveBeenCalled();
-    renderReader.mockClear();
-    act(() => useSitting.setState({ order: ["T11"] }));
-    await act(async () => {});
-    expect(renderReader).not.toHaveBeenCalled();
-    act(() => useViewStore.getState().closeReader());
-    await act(async () => {});
-    expect(screen.queryByRole("complementary", { name: "Full text of the task" })).toBeNull();
-    expect(document.querySelector("[data-page]")?.hasAttribute("data-docked")).toBe(false);
-    expect(appBar).not.toHaveBeenCalled();
-    expect(timeTree).not.toHaveBeenCalled();
-    expect(coordinatorCard).not.toHaveBeenCalled();
-  } finally {
-    cleanup();
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
-  }
-});
 
 test("the C title key on a list row opens nothing: the screen makes no Task, even under a task with a responsible", () => {
   const responsible = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
@@ -114,10 +49,6 @@ test("the C title key on a list row opens nothing: the screen makes no Task, eve
   expect(useDialogStore.getState().dialog).toBeNull();
 });
 
-// Another task's edit and every way the full text closes.
-/** A refusal as the server answers it: 400 a refused input, 404 a missing Task, 409 a changed Task, 503 an unconfirmed save. */
-const refusal = (status: 400 | 404 | 409 | 503) =>
-  problemResponse(({ 400: "invalid_input", 404: "not_found", 409: "conflict", 503: "save_unconfirmed" } as const)[status], "Server refusal");
 const twoTasks = () => screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body one\n" }), dto({ id: "T2", title: "Task two", hash: "b".repeat(64), body: "Body two\n" })],
   home: homeFixture(["T1", "T2"].map((taskId) => ({ taskId, section: "doing" as const }))) }));
 const title = (id: string) => document.querySelector<HTMLElement>(`[data-read="${id}"]`)!;
@@ -144,12 +75,128 @@ test("the path in the full text's header follows the ancestor and offers a retur
   expect(history.state.behind).toMatchObject({ task: "T11", pane: "task" });
 });
 
-test("on the narrow width the closed full text gives the focus to the task's title", async () => {
+test("a work file can be opened from the right column with just one deliverable", async () => {
+  useViewStore.getState().openReader("T1");
+  const at = "2026-09-24T09:00:00Z";
+  mount(screenData(tree({
+    tasks: [dto({ hash: "a".repeat(64), files: [
+      { name: "report.md", size: 8, revision: "r", at },
+      { name: "work/log.txt", size: 8, revision: "w", at },
+    ] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  })));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Deliverables 1" }));
+  const artifacts = within(await screen.findByRole("region", { name: "Deliverables" }));
+  fireEvent.click(artifacts.getByRole("button", { name: "1 more" }));
+  fireEvent.click(artifacts.getByRole("button", { name: /^Work files\s*1$/ }));
+  fireEvent.click(artifacts.getByRole("button", { name: /^log\.txt/ }));
+
+  expect(screen.getByRole("tab", { name: "log.txt", selected: true })).toBeTruthy();
+  expect(new URLSearchParams(location.search).get("view")).toBe("T1/work/log.txt");
+});
+
+test("the phone opens details over the list, lets the reader reach files and restores title focus on close", async () => {
   const narrow = narrowScreen(true);
   try {
     useViewStore.getState().openReader("T1");
-    mount();
+    mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+      files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+      home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+    expect(title("T1")).toBeTruthy();
+    expect(reader().dataset.readerMode).toBe("sheet");
+    // The sheet's tab row leads to the task's details, whose rows open its files beside History.
+    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    expect(within(reader()).getByRole("tab", { name: "notes.md" }).getAttribute("aria-selected")).toBe("true");
+    // The tab row leads back to History, so the sheet's head offers no Back for a step inside the task.
+    expect(within(reader()).queryByRole("button", { name: "Back" })).toBeNull();
+    // Escape dismisses only the opened item, keeping the phone sheet open and returning focus to the active tab.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    expect(useViewStore.getState().reader.open).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
+    // Closing an opened item via its tab × restores focus to the active tab.
+    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    const closeTab = within(reader()).getByRole("button", { name: "Close notes.md" });
+    closeTab.focus();
+    fireEvent.click(closeTab);
+    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(document.activeElement).toBe(title("T1")));
   } finally { narrow.restore(); }
+});
+
+test("the phone's sheet offers Back after following to another task", () => {
+  const narrow = narrowScreen(true);
+  try {
+    useViewStore.getState().openTask("T11", { reader: true });
+    mount();
+    fireEvent.click(within(within(reader()).getByRole("navigation")).getByRole("button", { name: /Task one$/ }));
+    expect(useViewStore.getState().selected).toBe("T1");
+    expect(within(reader()).getByRole("button", { name: "Back" })).toBeTruthy();
+  } finally { narrow.restore(); }
+});
+
+test("Escape inside search leaves the current task open", () => {
+  const { container } = mount();
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  fireEvent.click(container.querySelector("[data-search-toggle]")!);
+  const input = container.querySelector<HTMLInputElement>("[data-search-input]")!;
+  fireEvent.change(input, { target: { value: "pending" } });
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(container.querySelector("[data-search-input]")).toBeNull();
+  expect(useViewStore.getState().selected).toBe("T1");
+  expect(reader()).toBeTruthy();
+});
+
+test("phone Escape yields to an open coordinator over a file and returns Context/Stats to History without closing the sheet", async () => {
+  const narrow = narrowScreen(true);
+  try {
+    useViewStore.getState().openReader("T1");
+    mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+      files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+      home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+    // Open a file tab on phone, then open the coordinator sheet over it.
+    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    act(() => { useConversation.setState({ open: true, expanded: true }); });
+    // First Escape folds the coordinator sheet while keeping the file tab open underneath.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(useConversation.getState().expanded).toBe(false);
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    // Second Escape closes the folded coordinator bar, still keeping the file tab open.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(useConversation.getState().open).toBe(false);
+    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
+    // Third Escape returns from the file tab to History without closing the phone sheet.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
+    // Context and Stats tabs also return to History on Escape instead of closing the phone sheet.
+    for (const pane of ["about", "stats"] as const) {
+      act(() => useViewStore.getState().setReaderPane(pane));
+      expect(useViewStore.getState().reader).toMatchObject({ open: true, pane });
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
+    }
+  } finally { narrow.restore(); }
+});
+
+test("closing a desktop item tab via × restores focus to the active tab", async () => {
+  useViewStore.getState().openReader("T1");
+  mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+    files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+  act(() => useViewStore.getState().setView("T1/notes.md", "task"));
+  const closeTab = await screen.findByRole("button", { name: "Close notes.md" });
+  closeTab.focus();
+  fireEvent.click(closeTab);
+  expect(new URLSearchParams(location.search).get("view")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" })));
 });

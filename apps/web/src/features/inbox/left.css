@@ -25,7 +25,7 @@
 /* The rail out of the way: its place in the row is the frame gap at the window's start edge, where the pointer calls
    it. It comes out over the list once the pointer has rested there, and stays while the pointer is on it, while the
    keyboard's focus is in it (its buttons stay in the tab order while it is away) and while its menu is open. */
-@media (hover: hover) and (min-width: 701px) {
+@media (hover: hover) {
   [data-inbox] [data-inbox-rail-pin] {
     display: flex;
   }
@@ -72,7 +72,7 @@
   /* Nothing of the conversation stands over the rail when it comes out. Main raises the row over the input (the way
      into the folded conversation) above everything it floats across; here that row has its own place in the column,
      so it stands on the conversation's layer, under the rail as the conversation, its top edge and the input do. */
-  [data-page][data-inbox][data-inbox-rail-mode="hover"] [data-coordinator-fold-area] {
+  [data-inbox="columns"][data-page][data-inbox-rail-mode="hover"] [data-coordinator-fold-area] {
     z-index: var(--layer-coordinator);
   }
 }
@@ -184,33 +184,25 @@
   cursor: ns-resize;
   user-select: none;
 }
-/* At a phone's width the conversation has no edge to pull, so a height kept on this device in a wider window does
-   not apply either. */
-@media (max-width: 700px) {
-  [data-inbox] [data-inbox-chat-edge] {
-    display: none;
-  }
-  [data-inbox] [data-inbox-left] > [data-chat-slot="chat"] {
-    --inbox-chat-asked: var(--inbox-chat-first);
-  }
-}
 /* While the chat panel is open, pad the list scroller so its last rows can scroll above the panel. */
 [data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-list-scroll] {
   padding-bottom: var(--coordinator-slot-chat-height);
 }
 /* The header and the search line reach the pane's edges, so their hairline meets the middle's. */
-[data-inbox] :is([data-inbox-left-head], [data-inbox-search]) {
+[data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
   margin-inline: calc(-1 * var(--inbox-col-pad));
   padding-inline: var(--inbox-col-pad);
 }
 /* The project's name starts on the rows' text line and is the pane's heading: a step above a row's title. */
-[data-inbox] [data-inbox-left-head] {
+[data-inbox-left] [data-inbox-left-head] {
+  padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
+}
+[data-inbox-left-head] {
   container: inbox-list-head / inline-size;
   --inbox-project-pad: var(--inbox-sp-2);
-  padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
   gap: var(--inbox-sp-1);
 }
-[data-inbox] [data-inbox-left-head] [data-project-trigger] {
+[data-inbox-left-head] [data-project-trigger] {
   margin: 0;
   height: var(--inbox-ctrl-h);
   max-width: 100%;
@@ -223,17 +215,17 @@
   color: var(--inbox-ink);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-left-head] [data-project-trigger]:hover {
+[data-inbox-left-head] [data-project-trigger]:hover {
   background: var(--inbox-hover);
 }
-[data-inbox] [data-inbox-views] {
+[data-inbox-views] {
   background: transparent;
   border: 0;
   padding: 0;
   margin: 0;
   gap: var(--inbox-gap-seg);
 }
-[data-inbox] [data-inbox-view-count] {
+[data-inbox-view-count] {
   position: absolute;
   inset-block-start: calc(var(--inbox-sp-0) * -1);
   inset-inline-end: calc(var(--inbox-sp-0) * -1);
@@ -250,16 +242,16 @@
 }
 
 /* Search line: the field's look is in system.css; the input only drops its own chrome. */
-[data-inbox] [data-inbox-search] [data-search-input] {
+[data-inbox-search] [data-search-input] {
   height: 100%;
   padding-inline: 0;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox] [data-inbox-search] [data-search-input]:focus-visible {
+[data-inbox-search] [data-search-input]:focus-visible {
   outline: none;
 }
-[data-inbox] [data-inbox-search] [data-search-input]::-webkit-search-cancel-button {
+[data-inbox-search] [data-search-input]::-webkit-search-cancel-button {
   appearance: none;
 }
 
@@ -271,14 +263,14 @@
    4 row end  — why it waits and for how long (meta); the time stands in one column to the row's end
    Everything that is words starts on the text line (--spacing-list-text) and ends on the row's end inset; only the
    marks that say "new" or name a section's colour hang before that line. */
-[data-inbox] [data-inbox-task-list] [data-inbox-list-scroll] {
+[data-inbox-task-list] [data-inbox-list-scroll] {
   padding-block-start: var(--inbox-sp-1);
 }
 /* Level 1. Between two sections, and before the list's last line: a step of space and one hairline over the words. */
-[data-inbox] [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
+[data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
   margin-block-start: var(--inbox-list-gap-section);
 }
-[data-inbox] [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer])::before {
+[data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer])::before {
   content: "";
   display: block;
   height: var(--inbox-hair);
@@ -286,22 +278,22 @@
   margin-block-end: var(--inbox-sp-1);
   background: var(--inbox-line);
 }
-[data-inbox] [data-inbox-task-list] [data-section] {
+[data-inbox-task-list] [data-section] {
   border: 0;
 }
-[data-inbox] [data-inbox-task-list] [data-section] h2 {
+[data-inbox-task-list] [data-section] h2 {
   min-height: var(--inbox-row-h);
   align-items: center;
 }
 /* SectionHead does not yet expose a hook for its count: the number after the name, in the fold button or bare. */
-[data-inbox] [data-inbox-task-list] [data-section] h2 > :is(button[aria-expanded] > span, span:first-child) > .tabular-nums {
+[data-inbox-task-list] [data-section] h2 > :is(button[aria-expanded] > span, span:first-child) > .tabular-nums {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-medium);
   color: var(--inbox-ink-2);
 }
 /* The press of a heading, of the fold of earlier days and of the list's last line: one chip, its words on the text line. */
-[data-inbox] [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]) {
+[data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]) {
   height: var(--inbox-chip-h);
   min-height: 0;
   border-radius: var(--inbox-r-sm);
@@ -310,34 +302,34 @@
   margin-inline: calc(var(--inbox-sp-1) * -1);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):hover {
+[data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):hover {
   background: var(--inbox-hover);
   text-decoration: none;
 }
-[data-inbox] [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):active {
+[data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):active {
   background: var(--inbox-press);
 }
-[data-inbox] [data-inbox-task-list] [data-section] h2 button[aria-expanded] * {
+[data-inbox-task-list] [data-section] h2 button[aria-expanded] * {
   transition-property: none;
 }
 /* The folded In progress heading's figure: a square for each working agent, ending on the rows' end inset. */
-[data-inbox] [data-inbox-running-marks] > :last-child {
+[data-inbox-running-marks] > :last-child {
   align-items: center;
   gap: var(--inbox-sp-1);
 }
-[data-inbox] [data-inbox-running-mark] {
+[data-inbox-running-mark] {
   width: var(--inbox-mark);
   height: var(--inbox-mark);
   border-radius: var(--inbox-r-mark);
 }
-[data-inbox] [data-inbox-running-mark="running"] {
+[data-inbox-running-mark="running"] {
   background: var(--working);
 }
-[data-inbox] [data-inbox-running-mark="queued"] {
+[data-inbox-running-mark="queued"] {
   border: var(--inbox-hair) solid var(--working);
 }
 /* A count beside a name that is not a section's: quiet. */
-[data-inbox] [data-inbox-count] {
+[data-inbox-count] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-regular);
@@ -345,7 +337,7 @@
 }
 
 /* Level 2. A day's line; after a day's rows it stands a step off them, so a day and its rows read as one block. */
-[data-inbox] [data-inbox-day-line] {
+[data-inbox-day-line] {
   min-height: var(--inbox-ctrl-sm-h);
   padding-inline-end: var(--inbox-row-inset);
   font-size: var(--inbox-fs-meta);
@@ -354,26 +346,25 @@
   letter-spacing: 0;
   color: var(--inbox-ink-3);
 }
-[data-inbox] [data-inbox-day-line] h3 {
+[data-inbox-day-line] h3 {
   font: inherit;
 }
-[data-inbox] ul + [data-inbox-day-line] {
+[data-inbox-task-list] ul + [data-inbox-day-line] {
   margin-block-start: var(--inbox-list-gap-day);
 }
-[data-inbox] [data-inbox-day-name] {
+[data-inbox-day-name] {
   color: var(--inbox-ink-2);
   font-weight: var(--inbox-fw-medium);
 }
 /* The date ends on the rows' end inset: a full-width closing bracket is set half-width, so its empty half does not
    hold the date off that line. */
-[data-inbox] [data-inbox-day-date] {
+[data-inbox-day-date] {
   font-feature-settings: "halt";
 }
 
-/* The list's last line: the way to the other tasks. It stays in view at the foot of a list longer than its pane, on
-   the pane's own ground, and stands after the last section otherwise. The scroller ends with it (no padding under it,
-   where rows would show again; its own foot leaves room for the focus ring). */
-[data-inbox] [data-inbox-other-footer] {
+/* The list's last line stays at the foot when the list overflows. On the phone the scroller's bottom padding
+   reserves the space covered by the input and sheet, and also sets the edge for this sticky row. */
+[data-inbox-other-footer] {
   display: block;
   position: sticky;
   inset-block-end: 0;
@@ -384,30 +375,30 @@
 }
 /* While the conversation covers the list's foot, the last line is where the list ends, under the conversation: pinned
    it would stand a row above the conversation, with rows showing between the two. */
-[data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-other-footer] {
+[data-inbox-left][data-inbox-talking] [data-inbox-other-footer] {
   position: static;
 }
-[data-inbox] [data-inbox-section] + [data-inbox-other-footer]::before {
+[data-inbox-section] + [data-inbox-other-footer]::before {
   margin-inline-start: 0;
 }
-[data-inbox] [data-inbox-open-other] {
+[data-inbox-open-other] {
   margin-block: calc((var(--inbox-row-h) - var(--inbox-chip-h)) / 2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   font-weight: var(--inbox-fw-medium);
   color: var(--inbox-ink-2);
 }
-[data-inbox] [data-inbox-open-other] svg {
+[data-inbox-open-other] svg {
   color: var(--inbox-ink-3);
 }
 
 /* The other tasks' list: the way back at the start of its first line, the list's name and count at its end. */
-[data-inbox] [data-inbox-other-bar] {
+[data-inbox-other-bar] {
   height: var(--inbox-row-h);
   padding: 0 var(--inbox-row-inset) 0 0;
   border: 0;
 }
-[data-inbox] [data-inbox-back-inbox] {
+[data-inbox-back-inbox] {
   height: var(--inbox-row-h);
   padding-inline: var(--inbox-list-lead) var(--inbox-row-inset);
   font-size: var(--inbox-fs-ui);
@@ -415,7 +406,7 @@
   font-weight: var(--inbox-fw-regular);
   color: var(--inbox-ink-2);
 }
-[data-inbox] [data-inbox-list-name] {
+[data-inbox-list-name] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-medium);
@@ -423,76 +414,122 @@
 }
 
 /* Rows: the role draws the row; here are its height and the parts of its line. */
-[data-inbox] [data-inbox-task-list] li[data-row] {
+[data-inbox-task-list] li[data-row] {
   margin-inline: 0;
   height: var(--inbox-list-row-h);
 }
-[data-inbox] [data-inbox-row-body] {
+[data-inbox-row-body] {
   padding-inline-end: var(--inbox-row-inset);
 }
-[data-inbox] [data-inbox-row-id] {
-  min-inline-size: var(--inbox-id-min);
-  color: var(--inbox-ink-3);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] [data-picked] [data-inbox-row-id] {
+[data-inbox-task-list] [data-picked] [data-inbox-row-id] {
   color: var(--inbox-ink-2);
 }
-[data-inbox] [data-inbox-row-title] {
-  color: var(--inbox-ink);
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
-  font-weight: var(--inbox-fw-regular);
-}
-[data-inbox] [data-picked] [data-inbox-row-title] {
+[data-inbox-task-list] [data-picked] [data-inbox-row-title] {
   font-weight: var(--inbox-fw-strong);
 }
-[data-inbox] [data-inbox-task-list] li[data-row] [data-row-end] {
+[data-inbox-task-list] li[data-row] [data-row-end] {
   color: var(--inbox-ink-2);
 }
-[data-inbox] [data-inbox-task-list] [data-row-end] :is([data-row-progress], [data-row-status]) {
+[data-inbox-task-list] [data-row-end] :is([data-row-progress], [data-row-status]) {
   color: var(--inbox-ink-3);
 }
-[data-inbox] [data-inbox-task-list] li[data-row][data-picked] [data-row-end] :is([data-row-progress], [data-row-status], time) {
+[data-inbox-task-list] li[data-row][data-picked] [data-row-end] :is([data-row-progress], [data-row-status], time) {
   color: var(--inbox-ink-2);
 }
 /* The row end's parts give way by RowStatus's weights. Where the reason or the awaited badge is the only part that can
    give way, its small weight adds up to less than one: it would give up only that share and push the children's count
    and the age past the row. There it takes a whole weight, so the count and the age always stay inside. */
-[data-inbox] [data-inbox-task-list] [data-row-end]:not(:has([data-row-note], [data-row-waited])) > :is([data-row-kind], :has(> [data-row-awaited])) {
+[data-inbox-task-list] [data-row-end]:not(:has([data-row-note], [data-row-waited])) > :is([data-row-kind], :has(> [data-row-awaited])) {
   flex-shrink: 1;
 }
 
-/* A narrow list (its rows under 344 wide): the title comes first. The reason's words leave the line and its mark, the
-   children's count and the age stay; the words are still read out with the row. The project's name steps down to a
-   row's size, as on a phone (the header's own box is the rows' width less its insets, hence 334). */
-[data-inbox] [data-inbox-task-list] {
-  container: inbox-list / inline-size;
+/* The wide row aligns the times at the end of the list. */
+[data-inbox-task-list] [data-row-end] > [data-row-status] {
+  min-inline-size: var(--inbox-time-col);
+  text-align: end;
 }
-/* Level 4, where the reasons' words are on the line: the row's time stands in one column to the row's end, so the words
-   before it end on one line. A narrow list has no words to line up and gives that width to the title. */
-@container inbox-list (inline-size >= 344px) {
-  [data-inbox] [data-inbox-task-list] [data-row-end] > [data-row-status] {
-    min-inline-size: var(--inbox-time-col);
-    text-align: end;
-  }
+
+/* Preserve the app's type steps and colors for the two-line row inside the inbox surface. */
+:root {
+  --stacked-row-bg: var(--bg);
+  --app-ink: var(--ink);
+  --app-lit: var(--lit);
+  --stacked-row-muted: var(--muted);
+  --stacked-row-soft: var(--soft);
+  --stacked-row-aside: var(--aside);
+  --stacked-row-rule: var(--rule);
+  --stacked-row-micro: var(--text-micro);
+  --stacked-row-xs: var(--text-xs);
+  --stacked-row-xs-leading: var(--text-xs--line-height);
+  --stacked-row-sm: var(--text-sm);
+  --stacked-row-sm-leading: var(--text-sm--line-height);
 }
-@container inbox-list (inline-size < 344px) {
-  [data-inbox] [data-row-end] :is([data-row-kind]:not([data-row-cause]), [data-row-cause] > :first-child) {
-    position: absolute;
-    width: var(--inbox-hair);
-    height: var(--inbox-hair);
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+[data-inbox-task-list] li[data-row][data-inbox-stacked-row] {
+  --bg: var(--stacked-row-bg);
+  --ink: var(--app-ink);
+  --muted: var(--stacked-row-muted);
+  --soft: var(--stacked-row-soft);
+  --aside: var(--stacked-row-aside);
+  --rule: var(--stacked-row-rule);
+  --text-micro: var(--stacked-row-micro);
+  --text-micro--line-height: 1;
+  --text-xs: var(--stacked-row-xs);
+  --text-xs--line-height: var(--stacked-row-xs-leading);
+  --text-sm: var(--stacked-row-sm);
+  --text-sm--line-height: var(--stacked-row-sm-leading);
+  --text-base: var(--text-phone-base);
+  --text-base--line-height: var(--text-phone-base--line-height);
+  --spacing-list-mark: calc(var(--spacing) * 3.75);
+  --spacing-list-lead: calc(var(--spacing) * 5.5);
+  --spacing-list-icon: calc(var(--spacing) * 4);
+  height: auto;
+  border-radius: 0;
+  border-block-end: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
+[data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
+  background: var(--changed);
+}
+/* The list header's title steps down to fit its own box. */
 @container inbox-list-head (inline-size < 334px) {
-  [data-inbox] [data-inbox-left-head] [data-project-trigger] {
+  [data-inbox-left-head] [data-project-trigger] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
+}
+
+/* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) {
+  --spacing-list-mark: var(--inbox-list-mark);
+  --spacing-list-lead: var(--inbox-list-lead);
+  --spacing-list-icon: var(--inbox-list-icon);
+  --spacing-list-text: calc(var(--inbox-list-lead) + var(--inbox-list-icon) * 4 / 24);
+}
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
+  --inbox-ctrl-h: 44px;
+  height: calc(var(--inbox-ctrl-h) + 2 * var(--inbox-hair));
+  padding-inline: var(--inbox-gutter);
+}
+[data-inbox="sheet"] [data-inbox-search] input {
+  font-size: 16px;
+}
+[data-inbox="sheet"] [data-inbox-left-head] :is([data-bar-menu-trigger], [data-limits-trigger], [data-offline-mark]) {
+  min-width: var(--inbox-ctrl-h);
+  height: var(--inbox-ctrl-h);
+  margin-inline: 0;
+}
+[data-inbox="sheet"] [data-inbox-task-list] {
+  --inbox-row-h: 44px;
+  --inbox-list-row-h: 44px;
+  --inbox-chip-h: 44px;
+  --inbox-ctrl-sm-h: 44px;
+}
+/* Rows being scrolled past the sticky footer must not reappear below it in the reserved space. */
+[data-inbox-task-list="inbox"] [data-under-bar] {
+  clip-path: inset(0 0 var(--list-foot));
 }
 
 /* The bar above the input and the composer. */
@@ -501,7 +538,7 @@
     height: var(--inbox-ctrl-h);
   }
   /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
-  & [data-coordinator-panel]:not([data-coordinator-phone]) > div {
+  & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > div, [data-coordinator-phone]) {
     border-radius: var(--inbox-r-md);
     @apply shadow-float;
   }
@@ -513,18 +550,26 @@
     font-size: var(--inbox-fs-ui);
     line-height: var(--inbox-lh-ui);
   }
+  & [data-coordinator-fold-area] [data-coordinator-pill],
+  & [data-task-action-slot] button {
+    border-radius: var(--inbox-r-sm);
+    @apply shadow-none;
+  }
+}
+
+[data-page][data-inbox="columns"] {
   & [data-coordinator-fold-area] [data-coordinator-pill] {
     height: var(--inbox-ctrl-h);
     /* Its mark stands on the rows' mark line. */
     padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
     border: 0;
-    border-radius: var(--inbox-r-sm);
     background: transparent;
     color: var(--inbox-ink-2);
-    @apply shadow-none;
   }
-  & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
-    background: var(--inbox-hover);
+  @media (hover: hover) {
+    & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
+      background: var(--inbox-hover);
+    }
   }
   & [data-task-action-slot] {
     gap: var(--inbox-sp-1);
@@ -533,8 +578,6 @@
   & [data-task-action-slot] button {
     height: var(--inbox-ctrl-h);
     border: 0;
-    border-radius: var(--inbox-r-sm);
-    @apply shadow-none;
     background: transparent;
     color: var(--inbox-ink-2);
     padding-inline: var(--inbox-sp-3);
@@ -587,6 +630,9 @@
     color: var(--done);
     opacity: 1;
   }
+}
+
+[data-page][data-inbox] {
   & [data-coordinator-card] [data-composer-frame] [data-label-editor] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
@@ -594,47 +640,38 @@
   & [data-coordinator-card] [data-composer-frame] [data-placeholder] {
     color: var(--inbox-ink-3);
   }
-  & [data-coordinator-card] [data-composer-frame] :is([data-frame-ground] button:not([data-ask-send]), [data-coordinator-status]) {
+  & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not([data-ask-send]), [data-coordinator-status]) {
     border-radius: var(--inbox-r-sm);
   }
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send] {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send] {
     border-radius: var(--inbox-r-sm);
     background: var(--inbox-accent);
     border-color: transparent;
     color: var(--inbox-on-accent);
     transition: background-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
   }
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:not(:disabled):hover {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):hover {
     background: var(--inbox-accent-hover);
     color: var(--inbox-on-accent);
   }
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:not(:disabled):active {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):active {
     transform: translateY(var(--inbox-hair));
   }
   /* Nothing to send yet: no fill, so the filled button means "this will be sent". */
-  & [data-coordinator-card] [data-composer-frame] [data-ask-send]:disabled {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:disabled {
     background: transparent;
     color: var(--inbox-ink-3);
     opacity: 1;
   }
 }
 
+/* The phone's filled completion action uses the app's foreground and its inverse. */
+[data-inbox="sheet"] [data-task-action-slot] [data-task-done] {
+  --ink: var(--app-ink);
+  --lit: var(--app-lit);
+}
+
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
-}
-
-@media (max-width: 700px) {
-  [data-inbox] [data-inbox-left-head] {
-    --inbox-project-pad: var(--inbox-sp-1);
-  }
-  [data-inbox] [data-inbox-left-head] [data-project-trigger] {
-    font-size: var(--inbox-fs-body);
-    line-height: var(--inbox-lh-body);
-  }
-  /* The band the input stands on is the list's pane. */
-  [data-inbox] [data-coordinator-card] {
-    --foot-ground: var(--inbox-inbox);
-    padding-inline: 0;
-  }
 }

@@ -4,7 +4,7 @@ import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { begin, freeze, outgoingKey, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { textDocument } from '../src/features/coordinator/editor/document';
@@ -48,7 +48,7 @@ afterEach(({ task }) => {
       if (url.includes('/skills')) return response({ status: 'unavailable', profile: 'claude', skills: [] });
       return response(conversation([failed]));
     }));
-    render(<TestWorkspace data={data}><CoordinatorCard /></TestWorkspace>);
+    render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
     const retry = await screen.findByRole('button', { name: 'Send again' });
     expect(canSendWrites(detailWriteBasis('T1', detail.task.hash))).toBe(true);
     await act(async () => { await queryClient.fetchQuery({ ...resources.taskView(root, 'T1'), staleTime: 0 }).catch(() => {}); });
@@ -96,7 +96,7 @@ for (const meaning of ['answers', 'intent'] as const) for (const matches of [tru
       if (url.includes('/skills')) return response({ status: 'unavailable', profile: 'claude', skills: [] });
       return response(conversation());
     }));
-    render(<TestWorkspace data={data}><CoordinatorCard /></TestWorkspace>);
+    render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
     await act(async () => { await queryClient.fetchQuery({ ...resources.taskView(root, 'T1'), staleTime: 0 }).catch(() => {}); });
     expect(canSendWrites()).toBe(true); expect(canSendWrites(detailWriteBasis('T1', data.tasks[0]!.hash))).toBe(false);
     const check = document.querySelector('[data-coordinator-resend]')!; expect(check).toBeTruthy();
@@ -129,7 +129,7 @@ for (const raw of [JSON.stringify({task:'T1',action:'approve'}), '{broken JSON']
    if(init?.method==='POST' && url === '/api/coordinator/messages')posts.push(JSON.parse(String(init.body)));
    return response(url.includes('/skills')?{status:'unavailable',profile:'claude',skills:[],reason:'fixture unavailable'}:conversation());
   }));
-  const view=render(<TestWorkspace data={data}><CoordinatorCard/></TestWorkspace>);
+  const view=render(<TestWorkspace data={data}><TestCoordinatorCard/></TestWorkspace>);
   const send=view.container.querySelector<HTMLButtonElement>('[data-ask-send]')!;
   await waitFor(()=>expect(send.disabled).toBe(false));
   fireEvent.click(send);

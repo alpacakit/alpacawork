@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { ShownConversationProvider, useShownConversation } from '../src/features/coordinator/shown';
 import { SentMessage as MessageParts, useMessageParts } from '../src/features/coordinator/SentMessage';
 import { useReaderTask, useWriteDisabled, useTaskReadState } from '../src/data/queries';
@@ -32,7 +32,7 @@ test('an unrelated parent commit retains the shown context and formats no messag
   const {data,turn}=setup(); const seen=vi.fn();
   const Probe=memo(function Probe(){seen(useShownConversation());return null;});
   const formatted=vi.spyOn(times,'messageTime');
-  const ui=()=> <TestWorkspace data={data}><ShownConversationProvider><Probe /></ShownConversationProvider><CoordinatorCard /></TestWorkspace>;
+  const ui=()=> <TestWorkspace data={data}><ShownConversationProvider><Probe /></ShownConversationProvider><TestCoordinatorCard /></TestWorkspace>;
   const view=render(ui());await waitFor(()=>expect(formatted).toHaveBeenCalledWith(turn.at,'en'));
   const value=seen.mock.calls.at(-1)![0];seen.mockClear();formatted.mockClear();
   view.rerender(ui());
@@ -44,7 +44,7 @@ test('the Card parent still propagates local day and runtime zone changes throug
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-03T01:00:00Z'));
   const {data}=setup(); const Native=Intl.DateTimeFormat;let zone='UTC';
   vi.spyOn(Intl,'DateTimeFormat').mockImplementation(function(locales,options){return new Native(locales,{...options,timeZone:zone});});
-  const formatted=vi.spyOn(times,'messageTime');const ui=()=> <TestWorkspace data={data}><CoordinatorCard /></TestWorkspace>;
+  const formatted=vi.spyOn(times,'messageTime');const ui=()=> <TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>;
   const view=render(ui());expect(formatted).toHaveBeenCalled();formatted.mockClear();
   vi.setSystemTime(new Date('2026-11-04T01:00:00Z'));view.rerender(ui());expect(formatted).toHaveBeenCalled();formatted.mockClear();
   zone='Asia/Tokyo';view.rerender(ui());expect(formatted).toHaveBeenCalled();

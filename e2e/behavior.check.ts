@@ -96,7 +96,7 @@ async function holdControl(root: string) {
     const served = async () => await (await fetch(`${runtime.origin}/api/workspace/live`)).json() as { runs: { id: string }[]; tasks: { id: string; path: string }[] };
     const before = await served();
     await open(page, runtime, `?task=${task}`);
-    const reader = page.getByRole("complementary");
+    const reader = page.locator("aside[data-reader-mode]");
     await expect(reader).toBeVisible();
     const decide = async (profile: string) => {
       // Deciding or changing the responsible person uses the row's A key; usable again once the feed is live.
@@ -126,7 +126,7 @@ async function holdControl(root: string) {
     const subscriptions: string[] = [];
     page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/events") subscriptions.push(request.url()); });
     await open(page, runtime, ROW_T112);
-    const reader = page.getByRole("complementary");
+    const reader = page.locator("aside[data-reader-mode]");
     await expect(reader).toBeVisible();
     await taskKey(page, "m");
     const section = reader.locator("[data-move-section]");
@@ -194,7 +194,7 @@ async function holdControl(root: string) {
     seedReview(runtime.root, task, { title: "Please review", description: "Please review the results." });
     await expect.poll(async () => (await current()).state, { timeout: 15_000 }).toBe("waiting");
     await open(page, runtime, `?task=${task}`);
-    const reader = page.getByRole("complementary");
+    const reader = page.locator("aside[data-reader-mode]");
     await expect(reader).toBeVisible();
     /** An agent's retitle (`task update --title`); the screen only reads titles. */
     const retitle = async (title: string) => {

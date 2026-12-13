@@ -1,17 +1,14 @@
-import { snapshotJson, SERVED } from './conversation-fixture';
+import { snapshotJson,SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 /** On a phone, what is open for a moment over the reader (the model picker, a task label's card) closes on Back with the page's step. */
-import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { i18n, startI18n } from '@alpacawork/i18n';
+import { beforeAll,beforeEach,afterEach,expect,test,vi } from 'vitest';
+import { act,cleanup,fireEvent,render } from '@testing-library/react';
+import { i18n,startI18n } from '@alpacawork/i18n';
 import { Workbench } from '../src/features/shell/Workbench';
 import { useViewStore } from '../src/state/view-store';
-import { useConversation } from '../src/features/coordinator/coordinator';
 import { queryClient } from '../src/data/query-client';
 import { useSitting } from '../src/features/reader/next-question';
-import { textDocument, taskLabel } from '../src/features/coordinator/editor/document';
-import { TestWorkspace, dto, screenData, tree, narrowScreen, at } from './fixtures';
-import * as reads from '../src/state/read-store';
+import { TestWorkspace,dto,screenData,tree,narrowScreen,at } from './fixtures';
 const flush = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
 const conversation = {id:'audit',nextLaunch: { agent: 'claude', values: {} },...SERVED, busy: false,admitted: {}, cancelled: [],turns:[]};
 const f = (name:string) => ({name,size:10,at,revision:'r1'});
@@ -36,7 +33,7 @@ async function reader(){act(()=>useViewStore.getState().openTask('T1',{reader:tr
 
 test('task badge card closes on browser Back, with the conversation folded',async()=>{
  mount();await reader();act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();
- fireEvent.click(document.querySelector('[data-coordinator-write]')!);await flush();
+
  await unfold();
  fireEvent.click(document.querySelector('[data-label-layer] [data-label="task"] button')!);await flush();
  expect(document.querySelector('[data-badge-card]')).toBeTruthy();

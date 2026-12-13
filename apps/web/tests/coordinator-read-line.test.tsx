@@ -3,7 +3,7 @@ import { setConversationState } from './conversation-fixture';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
+import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { allRead, opening } from "../src/features/coordinator/read-boundary";
 import type { CoordinatorConversation, CoordinatorTurn } from "../src/data/coordinator";
@@ -21,7 +21,7 @@ function show(turns: CoordinatorTurn[]) {
   vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => Promise.resolve(new Response(snapshotJson(url.endsWith("/read") ? JSON.parse(String(init?.body)) : useConversation.getState().conversation)))));
   setConversationState({ conversation: conversation(turns) });
   setConversationState({ open: true, expanded: true, opening: opening(turns) });
-  render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   // A person is at the page: only then does an open conversation read.
   fireEvent.pointerDown(document);
 }

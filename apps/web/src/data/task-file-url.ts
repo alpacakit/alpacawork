@@ -27,7 +27,6 @@ export function taskFileLink(taskId: string, file: { name: string; size: number;
 /** A file of a Task's code locations (code-files.ts on the server), by its absolute path. */
 export const taskCodeUrl = (taskId: string, path: string) => `/api/tasks/${encodeURIComponent(taskId)}/code?path=${encodeURIComponent(path)}`;
 
-/** The file sheet replaces the report column while it is open. */
 const FILES_TAB = "files";
 
 /** The screen opened on a path of a Task's folder, as it opens there (fileOpening): a folder, a picture, or a file read in the viewer. */

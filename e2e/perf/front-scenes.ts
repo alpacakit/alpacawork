@@ -4,8 +4,8 @@
  * primary result on this shared machine; run times only as alternating rounds (`--rounds`, one checkout at a time).
  *
  *   node e2e/perf/front-scenes.ts --release <built checkout> --out <new dir> [--rounds 3] [--throttle 4] [--widths 1440,390]
- *     [--scenes cold,warm,open,type,type-live,live,live-list,scroll,idle,tick,read-scroll,search,type-long,timeline,conversation,conversation-history]
- *     (live also measures updates of the open task as live-open) [--strips] [--renders] [--coverage] [--seed synthetic-v1]
+ *     [--scenes cold,warm,open,type,type-live,live,live-list,scroll,idle,tick,read-scroll,search,type-long,conversation,conversation-history]
+ *     (live also measures updates of the open task as live-open) [--renders] [--coverage] [--seed synthetic-v1]
  *
  * `--turns <n>` fills the conversation. `--retained` collects garbage after each window and reads the heap. `--callers` names who spent each JSON.stringify (a stack per call, so counts only). `--renders` walks the fibers on each commit and `--coverage` runs V8 precise coverage: both cost CPU, so read only their
  * counts from those runs and take times from a run without them. Component names need a `--mode profiling` build.
@@ -15,7 +15,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
-import { openControlDatabase } from '@alpacawork/db';
 import { commandHeaders } from '../../tests/helpers/command-fetch.ts';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 
@@ -23,8 +22,7 @@ const { values: args } = parseArgs({ options: {
   release: { type: 'string' }, out: { type: 'string' }, rounds: { type: 'string', default: '3' }, throttle: { type: 'string', default: '4' },
   widths: { type: 'string', default: '1440,390' }, scenes: { type: 'string', default: 'cold,warm,open,type,live,scroll,idle' },
   renders: { type: 'boolean', default: false }, coverage: { type: 'boolean', default: false }, seed: { type: 'string', default: 'synthetic-v1' },
-  cache: { type: 'string' }, cpu: { type: 'boolean', default: false }, callers: { type: 'boolean', default: false }, retained: { type: 'boolean', default: false }, turns: { type: 'string', default: '0' }, 'timeline-limit': { type: 'string' },
-  strips: { type: 'boolean', default: false },
+  cache: { type: 'string' }, cpu: { type: 'boolean', default: false }, callers: { type: 'boolean', default: false }, retained: { type: 'boolean', default: false }, turns: { type: 'string', default: '0' },
 } });
 if (!args.release || !args.out) throw new Error('--release and --out are required');
 const release = resolve(args.release), out = resolve(args.out), throttle = Number(args.throttle);
@@ -182,26 +180,11 @@ async function serve(root: string) {
   return { url, cpuMs, close: () => new Promise<void>(done => { child.removeAllListeners('exit'); child.once('exit', () => done()); child.kill('SIGTERM'); }) };
 }
 const original = createOriginal({ ...profiles.perf, seed: args.seed }, args.cache ?? join(process.env.HOME!, '.cache/alpacawork-fixtures'));
-/** The common fixture's ended Runs have zero duration. Only the disposable timeline copy adds drawable intervals. */
-function timelineIntervals(root: string) {
-  const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    const update = db.prepare('UPDATE runs SET record=? WHERE id=?');
-    for (const row of db.prepare('SELECT id, record FROM runs').all()) {
-      const run = JSON.parse(String(row.record));
-      const start = Date.parse('2026-11-02T09:00:00Z') + Number(row.id) % 20 * 30_000;
-      Object.assign(run, { created_at: new Date(start - 60_000).toISOString(), started_at: new Date(start).toISOString(), ended_at: new Date(start + 20 * 60_000).toISOString() });
-      update.run(JSON.stringify(run), Number(row.id));
-    }
-    db.exec('COMMIT');
-  } finally { db.close(); }
-}
 const browser = await chromium.launch();
 const results: { round: number; width: number; scene: string; [key: string]: unknown }[] = [];
 const save = () => writeFileSync(join(out, 'results.json'), JSON.stringify({ release, throttle, renders: args.renders, coverage: args.coverage,
-  turns, strips: args.strips, scenes: [...scenes], cpu: args.cpu, callers: args.callers, retained: args.retained,
-  fixture: { key: original.key, counts: original.counts, seed: args.seed, timelineIntervals: scenes.has('timeline') }, at: new Date().toISOString(), results }, null, 1));
+  turns, scenes: [...scenes], cpu: args.cpu, callers: args.callers, retained: args.retained,
+  fixture: { key: original.key, counts: original.counts, seed: args.seed }, at: new Date().toISOString(), results }, null, 1));
 
 const fresh = async (width: number) => {
   const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width < 700, isMobile: width < 700, locale: 'en-US', timezoneId: 'Asia/Tokyo' });
@@ -223,12 +206,6 @@ const attach = async (context: BrowserContext) => {
   await cdp.send('Performance.enable');
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   const network = await watchNetwork(cdp);
-  // To compare page sizes without another build.
-  if (args['timeline-limit']) await page.route('**/api/task/timeline?**', route => {
-    const url = new URL(route.request().url());
-    url.searchParams.set('limit', args['timeline-limit']!);
-    return route.continue({ url: url.toString() });
-  });
   return { page, cdp, network };
 };
 const firstRow = (page: Page) => page.locator('[data-read]').first();
@@ -250,9 +227,8 @@ try {
     const root = join(out, `workspace-${round}-${width}`);
     rmSync(root, { recursive: true, force: true });
     copyWorkspace(original.root, root);
-    if (scenes.has('timeline')) timelineIntervals(root);
     const app = await serve(root);
-    const url = new URL(args.strips ? '?agent=1&strip=on' : '?agent=1', app.url).toString();
+    const url = new URL('?agent=1', app.url).toString();
     let serverAt = app.cpuMs();
     const record = (scene: string, data: Record<string, unknown>) => { const server = app.cpuMs(); results.push({ round, width, scene, serverCpuMs: server - serverAt, ...data }); serverAt = app.cpuMs(); save(); console.error(`[front-scenes] round ${round} ${width} ${scene}`); };
     try {
@@ -364,7 +340,7 @@ try {
       if (scenes.has('live-list')) {
         // Nothing open, every section unfolded: what an update costs the list itself.
         await settle(page);
-        for (const head of await page.locator('[data-time-tree] button[aria-expanded="false"]').all()) await head.click().catch(() => undefined);
+        for (const head of await page.locator('[data-inbox-task-list] button[aria-expanded="false"]').all()) await head.click().catch(() => undefined);
         await settle(page);
         const rows = await page.locator('[data-read]').count();
         const ids = await page.locator('[data-read]').evaluateAll(all => all.map(row => row.getAttribute('data-read')!).slice(0, 6));
@@ -433,38 +409,6 @@ try {
           return { steps: 30 };
         });
         record('scroll', scrolled);
-      }
-      if (scenes.has('timeline')) {
-        await page.goto(new URL('?agent=1&strip=on', app.url).toString());
-        await firstRow(page).waitFor();
-        const period = page.locator('[data-time-period] select');
-        await period.waitFor({ state: 'visible' });
-        await settle(page);
-        record('timeline-fit', await windowOf(page, cdp, network, () => profiled(cdp, 'timeline-fit', async () => {
-          await period.selectOption('all');
-          await settle(page, 1200);
-          return { scale: await period.inputValue(), strips: await page.locator('[data-time-strip]').count() };
-        })));
-        const sheet = page.locator('[data-time-tree]');
-        record('timeline-pan-zoom', await windowOf(page, cdp, network, () => profiled(cdp, 'timeline-pan-zoom', async () => {
-          // One step from All time can still fit the entire folded chronology. Choose a concrete period first.
-          await period.selectOption('1800000'); await settle(page, 800);
-          await sheet.focus(); await page.keyboard.press('+'); await page.waitForTimeout(350);
-          const scale = await period.inputValue();
-          if (scale === 'all') throw new Error(`Timeline zoom did not leave All time: ${page.url()} ${JSON.stringify(await sheet.evaluate(el => ({ width: el.clientWidth, scrollWidth: el.scrollWidth })))}`);
-          const box = await sheet.boundingBox();
-          if (!box) throw new Error('Timeline has no scroll area');
-          await page.mouse.move(box.x + box.width - 35, box.y + Math.min(180, box.height / 2));
-          const beforePan = await sheet.evaluate(el => el.scrollLeft);
-          await page.mouse.wheel(-180, 0); await page.waitForTimeout(350);
-          const afterPan = await sheet.evaluate(el => el.scrollLeft);
-          if (Math.abs(afterPan - beforePan) < 1) throw new Error('Timeline did not pan');
-          await page.mouse.wheel(180, 0); await page.waitForTimeout(200);
-          await sheet.focus(); await page.keyboard.press('-'); await page.keyboard.press('0');
-          await settle(page, 1200);
-          return { scale, beforePan, afterPan, restored: await period.inputValue() };
-        })));
-        await page.reload(); await firstRow(page).waitFor();
       }
       if (scenes.has('conversation') || scenes.has('conversation-history')) {
         await settle(page);

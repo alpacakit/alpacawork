@@ -1,17 +1,17 @@
 import { startTransition, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
+import { faceOf, useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { registerSearchClose } from "./search-ref";
 
 export type SearchScope = "auto" | "tasks" | "automations";
 
 /**
- * The search box (⌘K): in the app bar when it fits; otherwise the bar's button opens its row.
+ * The search box (⌘K): the bar's button opens its row.
  * A search shows results in the list's place; the groups of the list stand in for a state filter.
  */
-export function useSearchWords(scope: SearchScope = "auto") {
+function useSearchWords(scope: SearchScope = "auto") {
   const { t } = useTranslation(["chrome", "automations"]);
   const automations = useViewStore(state => !!state.automations);
   const forAutomations = scope === "automations" || (scope === "auto" && automations);
@@ -91,11 +91,4 @@ export function SearchField({ className, scope = "auto", compact = false }: {
       {!compact && activeScope && <span className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
     </label>
   );
-}
-
-/** The search row is behind the compact bar's button, so the list starts higher; a search keeps it shown. */
-export function NarrowSearchRow() {
-  const shown = useViewStore(isSearchShown);
-  if (!shown) return null;
-  return <div data-search-row className="hidden flex-none pb-2 compactbar:flex"><SearchField className="h-11 flex-1" /></div>;
 }

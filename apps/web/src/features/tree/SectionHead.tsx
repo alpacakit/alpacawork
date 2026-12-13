@@ -4,11 +4,8 @@ import { TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 
 /**
- * A heading's line: its square, name, count and way in on one baseline, the marks centred on the words' capitals. On a phone it is a finger's 44px, and its words sit
- * low in it, 6px over the rule as on a computer (h-8 pb-1.5), so a heading stands with the rows under it, not halfway
- * between the groups. The 44px and the rule are the heading's height either way.
+ * A heading's line: its square, name, count and way in on one baseline, the marks centred on the words' capitals.
  */
-const HEAD_LINE = "flex items-center gap-1.5 narrow:min-h-11 narrow:pt-3 narrow:pb-0.5";
 export const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
 export const SECTION_MARK = { error: "bg-error", review: "bg-turn", muted: "bg-muted", working: "bg-working", todo: "bg-todo", done: "bg-done" } as const;
 /** A group heading, with a disclosure when the group can be collapsed. Its caller supplies the words, colour, and any measurements alongside them. */
@@ -33,8 +30,8 @@ export function SectionHead({ id, first, compact = false, name, count, mark, ope
       className,
     )}>
       <h2 className={cn("m-0 flex min-w-0 flex-1 items-baseline pr-2 text-base font-semibold",
-        !onToggle && "gap-x-3 narrow:flex-col narrow:items-start")}>
-        {onToggle ? <button type="button" aria-expanded={open} onClick={onToggle} className={cn(HEAD_LINE, HEAD_PRESS, "flex-none")}>
+        !onToggle && cn("gap-x-3", !compact && "narrow:flex-col narrow:items-start"))}>
+        {onToggle ? <button type="button" aria-expanded={open} onClick={onToggle} className={cn("flex flex-none items-center gap-1.5", HEAD_PRESS, !compact && "narrow:min-h-11 narrow:pt-3 narrow:pb-0.5")}>
           {words}
         </button> : words}
         {children}
