@@ -184,7 +184,7 @@ uses: {
    alpacawork automation destination set --under P1 --name slack \
      --url https://hooks.example.com/... --header "Authorization: Bearer ..."
    ```
-4. 定期実行以外は、まず `--event` なしで候補のイベント ID（`ref`）を見ます。ここではプログラムは動きません。候補がないときは、`--event-file` で自分で書いた `event` の JSON を渡します。形は各トリガーの [event の例](automation-triggers.md#トリガーの一覧) と同じです。
+4. 定期実行以外は、まず `--event` なしで候補のイベント ID（`ref`）を見ます。ここではプログラムは動きません。候補がないときは、手順5で `--event` の代わりに `--event-file` を使い、自分で書いた `event` の JSON のファイルを渡します。形は各トリガーの [event の例](automation-triggers.md#トリガーの一覧) と同じです。
    ```sh
    alpacawork automation preview --automation A1
    ```
@@ -200,7 +200,7 @@ uses: {
    ```sh
    alpacawork automation get --automation A1
    ```
-   状態が `running` の間は有効にできません。`ok` ならそのまま `automation.hash` を渡して有効にします。`fix`（指摘あり）か `unavailable`（レビュー不可）のときは内容を確かめます。有効にするには `--acknowledge-review` を付けます。見た後に自動化が変わっていると断られます。
+   状態が `running` の間は有効にできません。`ok` ならそのまま `automation.hash` を渡して有効にします。`fix`（指摘あり）か `unavailable`（レビュー不可）のときは、内容を確かめたうえで `--acknowledge-review` を付けます。見た後に自動化が変わっていると断られます。
    ```sh
    alpacawork automation enable --automation A1 --expected-hash <値>
    ```
