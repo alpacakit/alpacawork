@@ -29,7 +29,8 @@ export class TaskRequestService {
   async answer(input: TaskAnswerInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
       const questionId = input.question;
       return withControlWrite(this.root, (tx, db) => {
-        const { runs } = tx, tasks = new TaskRepository(this.root, db), task = tasks.get(input.task);
+        const { runs } = tx, tasks = new TaskRepository(this.root, db);
+        const task = tasks.get(input.task);
         const question = replyQuestion(task.id, task.meta.log, questionId);
         const closing = question.closing;
         const isAnswer = closing === null || closing.id === input.opId && closing.kind === 'answered';
@@ -67,7 +68,7 @@ export class TaskRequestService {
     const { expectedTaskHash, expectedPlacementRevision } = input;
     const { ignoredDecision, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
-      targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
+      targetPlacementId: input.agent, review: input.review, lendTask: input.lendTask, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
       selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
     { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,

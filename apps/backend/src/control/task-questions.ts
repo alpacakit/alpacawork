@@ -84,12 +84,16 @@ export function ask(tx: ControlTx, input: { actor: TaskActor; runId: RunId; task
   const unsaid = decide.findIndex(item => !(QUESTION_KINDS as readonly unknown[]).includes(item.decide_kind));
   if (unsaid !== -1) throw new Problem(PROBLEM_CODE.invalidInput, `Question ${unsaid + 1} in the decide value has no decide_kind; write accept or choose before asking`,
     { task: task.id }, { reason: { kind: 'question_kind_missing', n: String(unsaid + 1) } });
-  const project = tasks.projectFor(task.id), askedTo = questionDestination(input.askTo, task.id, questionSnapshot(tasks.related(task.id).tasks));
+  const project = tasks.projectFor(task.id), askedTo = questionDestination(input.askTo, task.id, questionSnapshot(tasks.related(task.id).tasks),
+    id => tx.runs.responsiblePlacements(project, [id]).length > 0);
   transition.appendRecord(tx, task.id, { id: input.opId, kind: 'asked', at: now(), title: input.title,
     description: input.description, actor: input.actor, fromState: null, toState: null, runId: input.runId, askedTo,
     decide, ...(reason && { reason }), operationFingerprint: fingerprint, ...(checkpoint ? { checkpoint } : {}) }, undefined,
     written === undefined ? undefined : { values: written });
-  if (askedTo !== null) notify(tx, project, 'question', askedTo, input.opId);
+  if (askedTo !== null) {
+    transition.reopenForQuestion(tx, askedTo, input.opId, input.actor);
+    notify(tx, project, 'question', askedTo, input.opId);
+  }
 }
 
 /**

@@ -51,6 +51,7 @@ Keep the making and the judgment about the next step with the same agent. Whoeve
 
 - A child that has only been created is a plan (not started, with no owner). Before you request work from it, assign it an owner with `agent assign`. A task with no owner cannot be put to work, and no children can be created under it.
 - When the user asks this task for an additional result, it arrives as an ordinary instruction to you. Decide whether children are needed as "Choosing who does the work" above says. Only you (this task's owner) can create children.
+- When you own a project, the top tasks you create are your children: create one with `task new --parent <project> --expected-parent-hash <hash>`, assign and instruct its owner, and handle the results and failures of the requests you send. A task the user asked for, and a task working on a request the user sent to it directly, stay with the user and the coordinator; when one of them asks the project a question, answer it with `task answer`. Report done on the project when your own work and the requests you sent are complete: the other tasks under the project do not hold it back, and the next request resumes the project. The project's done report adopts no result, so judge each result you received with `--decision` or `task decide` before it. A project has no checklist; the checks belong to the tasks under it.
 
 ## Waking and waiting
 

@@ -93,7 +93,7 @@ test('release preserves the placement as inactive history', async t => {
   finally { store.close(); }
 });
 
-test('each placement change is one record on its Task by the actor it was decided for; a project holds none', async t => {
+test('each placement change is one record on its Task by the actor it was decided for', async t => {
   const h = await setup(t);
   const tasks = new ControlTaskStore(h.root);
   const placed = await h.commands.placeNewResponsible({ taskId: h.task.id, profileKey: 'codex', expectedTaskHash: h.task.hash }, human);
@@ -112,6 +112,4 @@ test('each placement change is one record on its Task by the actor it was decide
       member.placement.revision, 'member', null],
     ['responsible_changed', human, placed.placement.id, released.placement.revision, 'released', null],
   ]);
-  await assert.rejects(h.commands.placeNewResponsible({ taskId: h.project, profileKey: 'codex',
-    expectedTaskHash: (await tasks.get(h.project)).hash }, human), { code: 'invalid_input' });
 });

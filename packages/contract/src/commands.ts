@@ -255,7 +255,7 @@ const reportTitle = text('title', `One plain-text line, display width up to ${RE
 const descriptionFile = file('description', MAX_DETAIL_LENGTH * 4, 'Description in Markdown');
 /** Where a writer reads how to write a Task's values, and a project's own (no Task's schema names those). */
 const TASK_VALUES_GUIDE = 'field get';
-const PROJECT_VALUES_GUIDE = `${TASK_VALUES_GUIDE}; a project's own values, ${PROJECT_SCHEMA.join(' and ')}: field list`;
+const PROJECT_VALUES_GUIDE = `${TASK_VALUES_GUIDE}; for project metadata (${PROJECT_SCHEMA.join(' and ')}), see field list`;
 /** A write's values: only the fields it changes, as `guide` describes them. */
 const valuesFile = (description: string, guide = TASK_VALUES_GUIDE) => file('values', MAX_CONTROL_BODY, `${description}: JSON from field IDs to values. ` +
   `Omit to keep or use null to clear. Lists replace (${guide})`, { jsonFile: true });
@@ -610,6 +610,7 @@ const definitions = {
     file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
     text('agent', 'Member placement receiving the instruction'),
     list('review', 'Independent review item IDs for that member'),
+    text('lendTask', 'Another direct child the recipient may instruct while this request is open (parent responsible only)'),
     boolean('newConversation', 'Begin a new conversation'),
     boolean('compact', 'Compact the conversation before this instruction (it spends tokens; see below)'),
     text('compactFocus', 'What the compaction\'s summary should keep in focus (Claude, Copilot and pi)'),
@@ -627,6 +628,9 @@ const definitions = {
     'If you have decided to use the result as delivered, choose adopted. If you are still deciding, choose continue.',
     'AI actors give --decision when following up on a result that the requester received and has yet to judge.',
     'AI actors provide --placed-as when using --selected or --ai-stack.',
+    'Use --lend-task for a direct child that serves the recipient’s work. A Task the user asked for, or one working on a request the user sent to it directly, cannot be lent.',
+    'As the borrower, request the lent Task normally. Act on each result and report the combined outcome to your parent. If a request is refused, use its reason to ask your parent for help.',
+    'Coordinators can use a project ID for work that needs delegation or coordination across top-level Tasks. First assign its responsible using agent assign.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
     'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
       'including when a custom resume command cannot pass the new values.',
@@ -674,7 +678,7 @@ const definitions = {
         'To accept a review, use task decide --decision adopted. The user can close their open question and finish with --state done.',
         'Completing a question and unholding need neither title nor description.',
         'Managers return a hold with --state <current baseState>. This only lifts the hold. A held Task’s own progress and questions keep the hold; Runs, requests and children stay. A hold does not change what a parent’s owner, a person or the coordinator may stop (see Access); the stop lifts the hold too.',
-        'Stopped stops the Task, its subtree and their Runs. To set aside its result as part of the stop, supply --decision dropped and --cause.',
+        'Stopped stops an ordinary Task, its subtree and their Runs. To set aside its result as part of the stop, supply --decision dropped and --cause. A project is not stopped: to stop its responsible’s Run, use run stop.',
         ...directionGuide, ...causeMeanings,
         'With --next-conversation compact the next conversation goes on compacted first, the agent summarizing it with its own model; --compact-focus names what the summary must keep. An instruction that arrives after the save cancels it, as for new.',
         COMPACTION_COST, COMPACTION_REFUSALS),

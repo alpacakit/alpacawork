@@ -10,6 +10,8 @@ import { questionSnapshot, questionReturnApplicable } from './question-rules.js'
 import type { ProblemReason } from '@alpacawork/core';
 import { touch, type ChangeKey } from '@alpacawork/db';
 import { routingRequests, type RoutingTasks } from './routing-work.js';
+import { loanWork } from './request-loans.js';
+import { userWorkRequestIds } from './live-endpoints.js';
 import { returnHold } from '@alpacawork/runs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
@@ -22,8 +24,8 @@ import type { TaskDecisionFacts } from './routing-facts.js';
 import { isUnfinished, PROJECT_REQUESTS_SQL, type ReturnDelivery, type RunTransaction, type StoredPlacement, type StoredRequest,
   type StoredReturn } from '@alpacawork/runs';
 import { resolveUncertainInputs } from '../runs/execution-control.js';
-import { arrivingRequests, awaitsClosure, closureOf, cycleClosed, openRequests as openRequestsOf, ranToSuccess, requesterSeat,
-  returnFacts, returnIdOf, openRequestsBySeat, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
+import { arrivingRequests, awaitsClosure, closedBy, closureOf, cycleClosed, failureRequester, openRequests as openRequestsOf, ranToSuccess, requesterOf as requesterOfIn, requesterSeat,
+  returnFacts, returnIdOf, openRequestsBySeat, taskFailure, userControlsWork, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from './wake.js';
 
 /** What a return's delivery and resolution facts make of it; there is no writable status. */
@@ -43,7 +45,7 @@ type ReleaseReason = 'not_delivered' | 'unsuccessful' | 'seat_failed' | 'resent_
 export function returnDisposition(row: StoredReturn): ReturnDisposition {
   if (row.resolution || row.deliveries.some(d => d.consumedAt)) return 'disposed';
   if (row.deliveries.some(d => !d.releasedAt)) return 'in_flight';
-  return row.deliveries.some(d => d.releaseReason !== 'not_delivered') ? 'carried' : 'pending';
+  return row.deliveries.some(d => !d.priorSeat && d.releaseReason !== 'not_delivered') ? 'carried' : 'pending';
 }
 export function activeDelivery(row: StoredReturn) { return row.deliveries.find(d => !d.releasedAt && !d.consumedAt); }
 
@@ -189,9 +191,12 @@ export class ReturnLifecycle {
     }
     return [...records.values()].sort(compareRunIds);
   }
+  /** The routing view, with a failed Task's user Requests that decide whether the user directs it (hasUserWork). */
   private get requests() {
     this.refresh();
-    return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root);
+    return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root,
+      this.tasks.filter(task => this.routing.tasks.has(task.id) && task.meta.baseState === 'error')
+        .flatMap(task => userWorkRequestIds(this.db, this.root, task.id, taskFailure(task.meta.log))));
   }
   private get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
   /** The return rules' facts of this read point, indexed once; a Task is responsible while a responsible holds it. */
@@ -233,11 +238,11 @@ export class ReturnLifecycle {
   }
 
   /** All return writes invalidate the derived rows and record their changed facts in the transaction's ChangeScope. */
-  private change(key: ChangeKey, sql: string, ...values: SQLInputValue[]): void {
-    if (this.db.prepare(sql).run(...values).changes) {
-      this.shared.revision++;
-      touch(this.db, key);
-    }
+  private change(key: ChangeKey, sql: string, ...values: SQLInputValue[]): boolean {
+    if (!this.db.prepare(sql).run(...values).changes) return false;
+    this.shared.revision++;
+    touch(this.db, key);
+    return true;
   }
   /** An abort changed Runs and Requests: they are read again. */
   private runsChanged(): void {
@@ -271,7 +276,20 @@ export class ReturnLifecycle {
     }
   }
   private release(id: string, wakeRequestId: string, reason: ReleaseReason): void {
-    this.change({ kind: 'delivery', id: JSON.stringify([id, wakeRequestId]) }, `UPDATE return_deliveries SET released_at=?,release_reason=? WHERE return_id=? AND wake_request_id=? AND consumed_at IS NULL AND released_at IS NULL`, new Date().toISOString(), reason, id, wakeRequestId);
+    const released = this.change({ kind: 'delivery', id: JSON.stringify([id, wakeRequestId]) }, `UPDATE return_deliveries SET released_at=?,release_reason=? WHERE return_id=? AND wake_request_id=? AND consumed_at IS NULL AND released_at IS NULL`, new Date().toISOString(), reason, id, wakeRequestId);
+    if (released) this.handBack(id);
+  }
+  /**
+   * An unprocessed result goes to the seat that holds its Request now: the lender once the loan it was sent with ended
+   * (loan_handbacks). The end of the loan and every release of a delivery ask here, so a result the borrower's Run took
+   * and did not finish with, or one a person sends again, follows the Request.
+   */
+  private handBack(id: string): void {
+    this.change({ kind: 'return', id }, `UPDATE returns SET hold_reason=NULL,
+        to_task_id=(SELECT h.lender_task_id FROM loan_handbacks h WHERE h.request_id=returns.request_id)
+      WHERE id=? AND EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=returns.request_id AND h.lender_task_id<>returns.to_task_id)
+        AND NOT EXISTS (SELECT 1 FROM return_deliveries d WHERE d.return_id=returns.id AND d.released_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM return_resolutions s WHERE s.return_id=returns.id)`, id);
   }
   private resolve(id: string, reason: ResolutionReason): void {
     this.change({ kind: 'resolution', id }, 'INSERT INTO return_resolutions(return_id,reason,at) VALUES (?,?,?)', id, reason, new Date().toISOString());
@@ -367,6 +385,7 @@ export class ReturnLifecycle {
   }
   private reconcileSelected(work?: RoutingTasks): { runs: RunRecord[]; requests: StoredRequest[]; returns: StoredReturn[] } {
     this.reconcileDeliveries(work);
+    this.settleLoans(loanWork(this.db, [...work?.tasks ?? this.routing.tasks]), new Date().toISOString());
     this.close(this.requests, work);
     const [condition, parameters]: [string, string[]] = work
       ? ['AND task_id IN (SELECT value FROM json_each(?))', [JSON.stringify([...work.tasks])]]
@@ -405,8 +424,8 @@ export class ReturnLifecycle {
    * (question, answer, urgent), task-reports (urgent), task-commands and TaskTransition (work_changed) and placement-commands (handover)
    * call it.
    */
-  notice(kind: ReturnNotice, toTaskId: string, causeLogId: string): void {
-    const id = returnIdOf({ causeLogId, outcome: kind });
+  notice(kind: ReturnNotice, toTaskId: string, causeLogId: string, multipleDestinations = false): void {
+    const id = returnIdOf({ causeLogId, outcome: kind, ...(multipleDestinations ? { toTaskId } : {}) });
     this.change({ kind: 'return', id }, 'INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES (?,?,?,?,?)',
       id, toTaskId, kind, causeLogId, new Date().toISOString());
   }
@@ -417,7 +436,83 @@ export class ReturnLifecycle {
   private workChangedSelected(taskId: string, causeLogId: string): void {
     const facts = this.facts;
     const requests = this.requests.filter(request => request.taskId === taskId && facts.runOf.get(request.id)?.role === 'owner');
-    for (const seat of openRequestsBySeat(requests, facts).keys()) this.notice('work_changed', seat, causeLogId);
+    const seats = openRequestsBySeat(requests, facts);
+    for (const seat of seats.keys()) this.notice('work_changed', seat, causeLogId, seats.size > 1);
+  }
+  /** Whether the user controls this Task, an open instruction, or the current failure. */
+  hasUserWork(task: TaskDecisionFacts): boolean {
+    const view = this.seat(task.id), facts = view.facts;
+    const failure = task.meta.baseState === 'error' ? taskFailure(task.meta.log) : undefined;
+    return userControlsWork(task.id, failure?.id, view.requests, facts);
+  }
+
+  /** The seat that directs the Task's work now: null for the user's work (hasUserWork), else its requester. */
+  directedBy(taskId: string): string | null {
+    const view = this.seat(taskId), task = this.tasks.find(item => item.id === taskId)!;
+    return this.hasUserWork(task) ? null : requesterOfIn(taskId, view.requests, view.facts);
+  }
+  /**
+   * Closing returns go to the seats that hold the Requests a failure closed. Whoever decides on it (failureRequester,
+   * as the ball reads it) gets a notice when none of those returns reaches it. Call it in the write of the failure,
+   * before any Request the failure closes gets its return: a returned Request is read without its Run from then on.
+   */
+  notifyFailure(task: TaskDecisionFacts, entry: TaskLog): void {
+    const view = this.seat(task.id);
+    const target = failureRequester(task.id, entry, view.requests, view.facts);
+    if (target === null) return;
+    const routed = closedBy(task.id, entry.id, view.requests, view.facts).some(request => requesterSeat(request, view.facts) === target);
+    if (!routed) this.notice('work_changed', target, entry.id);
+  }
+  /**
+   * Apply the ordinary request closure at the write that can end a loan or its borrowed work (`loanWork` of the Tasks
+   * that changed). A loan ends when the Request that granted it closes, or when the lent Task is no longer an active
+   * child of the lender. The caller supplies fresh Task facts; a replaced responsible still holds the same seat.
+   */
+  settleLoans({ loans, borrowed }: ReturnType<typeof loanWork>, at: string): void {
+    for (const grant of loans) {
+      const loan = this.tx.getRequest(grant.id)!;
+      const closure = closureOf(loan, this.facts);
+      if (grant.lendable && !closure && loan.deliveryState !== DELIVERY_STATE.aborted && !this.facts.closedRequests.has(loan.id)) continue;
+      this.endLoan(loan, at, closure?.outcome === 'succeeded');
+    }
+    if (borrowed.length) this.close([...this.tx.getRequests(borrowed).values()]);
+  }
+  /**
+   * The lender holds every Request the loan carried from here on (loan_handbacks reads it from the loan's end), and
+   * receives the results the borrower had not processed (handBack). A delivery still out stays where it is when its
+   * receipt is unknown (a person sends it again) or when the borrower finished (its Run took it: the Run's success
+   * consumes it); the release of either hands the result back. Any other delivery is withdrawn now.
+   */
+  private endLoan(loan: StoredRequest, at: string, finished: boolean): void {
+    this.change({ kind: 'request', id: loan.id }, 'UPDATE requests SET loan_ended_at=? WHERE id=?', at, loan.id);
+    const uses = this.db.prepare(`SELECT q.id,r.id AS result FROM requests q LEFT JOIN returns r ON r.request_id=q.id
+      WHERE q.loan_request_id=? AND q.delivery_state<>'aborted'`).all(loan.id);
+    if (!uses.length) return;
+    for (const use of uses) touch(this.db, { kind: 'request', id: String(use.id) });
+    if (!finished) this.reconcileDeliveries({ tasks: new Set([loan.taskId]) });
+    const results = uses.flatMap(use => use.result === null ? [] : this.tx.getReturn(String(use.result)) ?? [])
+      .filter(result => returnDisposition(result) !== 'disposed');
+    const unknown = finished ? new Set<string>() : unknownReceipts(this.db, results.flatMap(result => activeDelivery(result) ?? []));
+    for (const result of results) {
+      const delivery = activeDelivery(result);
+      if (!delivery) { this.handBack(result.id); continue; }
+      if (finished || unknown.has(delivery.wakeRequestId)) continue;
+      this.release(result.id, delivery.wakeRequestId, 'not_delivered');
+      this.cancelUndeliveredWake(delivery.wakeRequestId);
+    }
+    this.shared.revision++;
+    this.runsChanged();
+  }
+
+  /** A saved but unsent continuation contains the old destination's result text. Draw its input again. */
+  private cancelUndeliveredWake(requestId: string): void {
+    const request = this.tx.getRequest(requestId);
+    if (!request?.runId || !isSeatContinuation(request.purpose)) return;
+    const run = this.tx.get(request.runId);
+    if (run?.state !== 'queued') return;
+    this.tx.abortRequest(run, requestId);
+    for (const row of this.rows) this.release(row.id, requestId, 'not_delivered');
+    this.runsChanged();
   }
   /**
    * A Request on the user's behalf to a Task's responsible sends again what its agent may not have taken: the

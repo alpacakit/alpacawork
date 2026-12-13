@@ -214,13 +214,14 @@ export const taskReportInput = taskReportShape.superRefine((value, context) => {
 export { ANSWER_DECISIONS };
 export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
 export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
-  agent: nonempty.optional(), review: z.array(checklistIdSchema).min(1).max(50).optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
+  agent: nonempty.optional(), review: z.array(checklistIdSchema).min(1).max(50).optional(), lendTask: taskIdSchema.optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...writeRecordShape,
   expectedTaskHash: digestSchema, expectedPlacementRevision: revision,
   expectedHeadRun: runIdSchema.optional(), ...decisionFields, decision: z.enum(REQUEST_DECISIONS).optional(), ...placementFields });
 type RequestChecks = Omit<z.output<typeof taskRequestShape>, 'selected' | 'aiStack'> & { selected?: unknown; aiStack?: unknown };
 export const taskRequestRules: readonly InputRule<RequestChecks>[] = [
+  { kind: 'forbidden', scope: 'With {agent}', applies: value => value.agent !== undefined, keys: ['lendTask'] },
   { kind: 'forbidden', scope: 'With {newConversation}', applies: value => value.newConversation === true, keys: ['compact'] },
   { kind: 'forbidden', scope: 'Without {compact}', applies: value => value.compact !== true, keys: ['compactFocus'] },
   { kind: 'required', scope: 'With {compact}', applies: value => value.compact === true, keys: ['expectedHeadRun'] },

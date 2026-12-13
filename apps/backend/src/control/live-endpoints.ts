@@ -1,5 +1,6 @@
 /** Branch rules and routing share the same live relationship boundary; only branch writes include descendants. */
 import type { DatabaseSync } from 'node:sqlite';
+import type { TaskLog } from '@alpacawork/raw';
 import { latestUserRequests, admissionFacts, returnCauseIds, UNFINISHED_SQL, type AdmissionFacts } from '@alpacawork/runs';
 
 import { controlReadContext } from './read-context.js';
@@ -12,12 +13,23 @@ function admissions(db: DatabaseSync, root: string, seats: readonly string[]): A
   context?.remember('routing_admissions', facts);
   return facts;
 }
+/**
+ * The user's Requests that decide whether the user directs a Task's work (return-rules userControlsWork): the latest
+ * one, and the latest one sent by the time of the Task's current failure, the one that failure closed if it was open.
+ * An earlier one is open, or closed by that failure, only when the one chosen here is. Readers that do not hold every
+ * Request of the Task (the permission check, a seat's routing view) add these, so they judge as the ball does.
+ */
+export function userWorkRequestIds(db: DatabaseSync, root: string, taskId: string, failure?: Pick<TaskLog, 'at' | 'causeAt'>): string[] {
+  const latest = latestUserRequests(db, root, [taskId]).get(taskId)?.id;
+  const failed = failure && latestUserRequests(db, root, [taskId], new Map([[taskId, failure.causeAt ?? failure.at]])).get(taskId)?.id;
+  return [...new Set([latest, failed].flatMap(id => id ?? []))];
+}
 /** Incoming accounting starts at the last user reset; live work and outgoing obligations are retained explicitly. */
 export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly string[], extra: readonly string[] = []): string[] {
   const facts = admissions(db, root, seats), sent = seats.flatMap(seat => facts.sent.get(seat) ?? []);
-  const ancestry = db.prepare(`WITH RECURSIVE up(seed,id,external_id,parent_id) AS (
-    SELECT external_id,id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
-    UNION SELECT up.seed,t.id,t.external_id,t.parent_id FROM up JOIN tasks t ON t.id=up.parent_id
+  const ancestry = db.prepare(`WITH RECURSIVE up(seed,id,external_id,parent_id,kind) AS (
+    SELECT external_id,id,external_id,parent_id,kind FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT up.seed,t.id,t.external_id,t.parent_id,t.kind FROM up JOIN tasks t ON t.id=up.parent_id WHERE up.kind='task'
   ) SELECT seed,external_id FROM up`).all(JSON.stringify(seats));
   const resets = latestUserRequests(db, root, [...new Set(ancestry.map(row => String(row.external_id)))]);
   const bySeat = new Map<string, { id: string; at: string }>();

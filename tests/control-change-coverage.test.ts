@@ -484,6 +484,37 @@ export async function run({ event, sdk, signal }) {
   assert.equal(latest(), 'dropped', 'Copilot cannot compact on its automatic choice of model');
 
 
+  // A lent sibling's result that the borrower has not taken goes to the lender when the borrower stops.
+  const lender = await newTask('Loan audit');
+  const loanSeats = new Map<string, { id: string; revision: number }>();
+  const seatLoan = async (id: string) => loanSeats.set(id, await step('place a loan owner', async () => assignResponsible(root, await tasks.get(id), 'fake')));
+  await seatLoan(lender.id);
+  const [borrower, lent] = (await step('create the siblings of a loan', () => commands.create({ parentId: lender.id,
+    userRequested: false, tasks: [{ title: 'Borrowing sibling' }, { title: 'Lent sibling', values: { conclusion: 'Checked', left_running: ['none'] } }] }))).tasks;
+  await seatLoan(borrower!.id); await seatLoan(lent!.id);
+  const ownerRun = (task: string, run: string) => [{ kind: 'placement', placementId: loanSeats.get(task)!.id },
+    { kind: 'run', runId: run, placementId: loanSeats.get(task)!.id, taskId: task, role: 'owner', responsible: true }] as const;
+  const instruct = (name: string, task: string, from: readonly [Parameters<TaskRequestService['request']>[1], Parameters<TaskRequestService['request']>[2]], lendTask?: string) => step(name, async () => {
+    const { outcome } = await new TaskRequestService(root).request({ task, body: 'Do synthetic work', opId: randomUUID(), lendTask,
+      expectedTaskHash: (await tasks.get(task)).hash, expectedPlacementRevision: loanSeats.get(task)!.revision }, ...from);
+    if (outcome.kind !== 'request_accepted') throw new Error('Expected an accepted Request');
+    runs.write(tx => tx.update({ ...tx.get(outcome.request.runId)!, state: 'running', started_at: new Date().toISOString() }));
+    return outcome.request.runId;
+  }, returnKinds);
+  const lending = await instruct('admit the lender work', lender.id, [human, human]);
+  const borrowing = await instruct('lend a sibling with an instruction', borrower!.id, ownerRun(lender.id, lending), lent!.id);
+  const checking = await instruct('instruct the lent sibling', lent!.id, ownerRun(borrower!.id, borrowing));
+  await step('report the lent work done', async () => new TaskReportService(root).report({ task: lent!.id, state: 'done',
+    title: 'Checked', description: 'Synthetic check', opId: randomUUID(), expectedTaskHash: (await tasks.get(lent!.id)).hash },
+  ...ownerRun(lent!.id, checking)), returnKinds);
+  await step('finish the lent Run', () => runs.write(tx => tx.finish({ ...tx.get(checking)!, state: 'succeeded',
+    ended_at: new Date().toISOString() }, { state: 'present', text: 'Synthetic check' })));
+  await step('return the lent result to the borrower', () => lifecycle(owner => owner.reconcile()), returnKinds);
+  await step('stop the borrower before it takes the result', async () => new TaskReportService(root).report({ task: borrower!.id,
+    state: 'stopped', title: 'Stop the borrower', opId: randomUUID(), expectedTaskHash: (await tasks.get(borrower!.id)).hash },
+  human, human), returnKinds);
+  assert.equal(runs.readReturns().find(row => row.requestId === runs.get(checking)!.requestId)?.toTaskId, lender.id);
+
   const missing = inventory.filter(site => trackedSite(site) && !observed.seen.has(siteId(site)));
   assert.deepEqual(missing.map(site => `${site.file}:${site.line} ${site.sql}`), [], 'every write site classified for exercise executes at least once');
   await t.test('return routing records carry every committed journal key', () => {

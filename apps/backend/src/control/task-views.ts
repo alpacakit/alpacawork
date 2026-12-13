@@ -17,7 +17,7 @@ import { taskReasons } from './action-reasons.js';
  * A read takes the scope authorize gave its caller (readScope: a Run's project) and compares no membership itself.
  */
 import { Problem, PROBLEM_CODE, hasCode, type ProblemReason } from '@alpacawork/core';
-import { PROJECT_SUMMARY, questionText, reviewTarget, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
+import { isProjectValue, PROJECT_SUMMARY, questionText, reviewTarget, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
 import { taskGetRunOf } from '@alpacawork/contract/control';
 import { contextPercent, conversationBoundary } from '@alpacawork/contract/agent-context';
 import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
@@ -149,12 +149,19 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
   });
   const read = scope ?? project;
   // authorize supplies a project for a Run; a direct connection derives the Task's own.
-  const snapshot = await new ControlTaskStore(root).viewSnapshot({ task: id }, taskIds === undefined ? read : undefined, taskIds, histories ?? 'all');
+  const inheritedPolicy = scope !== null && scope !== project;
+  const snapshot = await new ControlTaskStore(root).viewSnapshot({ task: id }, taskIds === undefined ? read : undefined, taskIds,
+    inheritedPolicy ? 'none' : histories ?? 'all');
   const task = snapshot.tasks.find(item => item.id === id);
-  const words = readWords(root, markMessages(task ? [task.meta.log] : []), options.question);
+  if (inheritedPolicy && task?.values) task.values = Object.fromEntries(Object.entries(task.values)
+    .filter(([key]) => isProjectValue(key)));
+  // A project above the Run's own shows its summary and policy only: no option reaches its questions, history or checks.
+  const shown = inheritedPolicy ? {} : options;
+  const words = readWords(root, markMessages(task ? [task.meta.log] : []), shown.question);
   const view = taskView(own
     ? sourceFromSnapshot(root, snapshot, read, words, [id], scope)
-    : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, options);
+    : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, shown);
+  if (inheritedPolicy) return readControl(root, db => ({ ...view, dependencies: dependencyStatus(db, id) }));
   const submissions = new Set([
     ...view.questions.map(question => question.id),
     ...(view.task.log ?? []).filter(entry => entry.kind === 'asked' ||

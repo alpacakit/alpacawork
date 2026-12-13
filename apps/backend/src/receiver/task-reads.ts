@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
-import { PROJECT_VALUES } from '../control/task-values-store.js';
+import { ownSchema } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
@@ -204,6 +204,13 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     yield;
     if (request.purpose === 'return_continuation') continue;
     const record = references.get(request.id);
+    if (request.lentTaskId) {
+      const loan = { task: request.lentTaskId, phase: 'granted' as const };
+      events.push({ ...event(`loan:${request.id}`, 'changed', request.submittedAt, '', '', null, request.author), loan });
+      if (request.loanEndedAt)
+        events.push({ ...event(`loan-ended:${request.id}`, 'changed', request.loanEndedAt, '', ''),
+          loan: { ...loan, phase: 'ended' } });
+    }
     const recipient = placements.get(request.placementId);
     const accepted = context.firstRun(request);
     // The request row shows the original recipient. The handoff row shows the replacement.
@@ -243,7 +250,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   const passesOnViewWords = (item: HistoryEvent) => item.kind === 'request' && !!item.message && viewWords.has(item.message);
   if (!fromChild) return events;
   const repliedTo = new Set(events.flatMap(item => item.answers && (item.kind === 'answer' || item.kind === 'request') ? [item.answers] : []));
-  return events.filter(item => passesOnViewWords(item) || withRequests && item.kind === 'request' && item.recipient?.role !== 'member' ||
+  return events.filter(item => passesOnViewWords(item) || withRequests && (!!item.loan || item.kind === 'request' && item.recipient?.role !== 'member') ||
     PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
     (item.kind !== 'question' || item.askedTo !== 'user' || repliedTo.has(item.id)));
 }
@@ -369,8 +376,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
     ? currentReview(task, bundle.runs.some(run => !isRunEnded(run.state))) : null;
   const placements = [...derived.placements];
   const ids = currentPlacementRunIds(placements, derived.runs);
-  const schema = task.kind === 'project' ? PROJECT_VALUES
-    : records.schemaOf(records.projectOf(id));
+  const schema = ownSchema(task.kind, records.schemaOf(records.projectOf(id)));
   const reports = viewReportLog(task.log, new Set(placements.filter(item => item.responsible).map(item => item.id)));
   return { generation: frame.generation, sourcePv: frame.pv,
     task: { ...task, log: reports },
@@ -749,6 +755,7 @@ export class ProjectedHistory {
     });
     const named = new Set(events.filter(event => event.turn?.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
+      ...(event.loan ? [event.loan.task] : []),
       ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
     const bundles = [...named].flatMap(key => {
       const bundle = frame.records.bundle(key);

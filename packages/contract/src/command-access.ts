@@ -39,6 +39,10 @@ export type TaskFacts = {
   baseState: TaskBaseState; hold: boolean;
   /** Derived from the Task's own log; absence does not authorize question completion. */
   openUserQuestion?: boolean;
+  /** Direct user work under a project is outside the project's parent authority. */
+  parentManages?: boolean;
+  /** The sibling Tasks whose responsible holds a live loan on this Task from their common parent. */
+  lentTo?: readonly string[];
 };
 /** What a decision reads besides the caller and the action. */
 export type Facts = {
@@ -71,8 +75,8 @@ export type Action =
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
   | { name: 'automation.disable'; automation?: string }
-  /** One Task: task get, task returns, a question's text, a file read; run get reads its Run's Task. */
-  | { name: 'task.read' }
+  /** One Task: task get and a question's text (task.read); its returns, files, Runs and history (task.read.work). */
+  | { name: 'task.read' | 'task.read.work' }
   /** The tree (task list): a Run reads its own project's. */
   | { name: 'task.list' }
   /** task new, --plan-file too: --from-user (true), --no-from-user (false), or neither (null). */
@@ -87,6 +91,8 @@ export type Action =
   | { name: 'task.comment'; urgent: boolean }
   /** task request to the Task's responsible, or to a worker of the Task that --agent names. */
   | { name: 'task.request'; worker: boolean }
+  /** dependency set and clear: the order the parent's children start in. A loan lends instructions, not the order. */
+  | { name: 'task.order' }
   /** The original destination of a question (null: the user). */
   | { name: 'task.decide' }
   | { name: 'task.answer'; askedTo: string | null; closed?: boolean }
@@ -113,7 +119,8 @@ export type Action =
   | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'coordinator.message' | 'runtime' | 'config.inspect' | 'config.set' | 'admin' | 'release' };
 
 /**
- * Who a grant names. own: the Task's responsible Run. parent: the responsible Run of the Task's parent. placement: a
+ * Who a grant names. own: the Task's responsible Run. parent: the responsible Run of the Task's parent. borrower: the
+ * responsible Run of a sibling Task the parent lent the Task to, while that loan is open. placement: a
  * Run of a current placement of the Task. asked: whoever the question asked. responsible: the responsible Run of any
  * Task. user: a person or coordinator (raw speaksForUser).
  */
@@ -168,6 +175,8 @@ export const ACTIONS = {
   'automation.run.now': { grants: [['human']] },
   /** A Run reads its own project, and the projects above it whose policies its launches carry. */
   'task.read': { grants: [['run', 'same_project'], ['run', 'project_above'], ['user']], whileHeld: true },
+  /** A Task's work (its returns, files, Runs, value history and analysis): a Run reads it only in its own project. */
+  'task.read.work': { grants: [['run', 'same_project'], ['user']], whileHeld: true },
   'task.list': { grants: [['run'], ['user']], whileHeld: true },
   /** Directly below a project. Children have their own grant. */
   'task.new': { grants: [['own'], ['user']] },
@@ -175,14 +184,14 @@ export const ACTIONS = {
   /** A task requested by the user, as the person or coordinator records it. */
   'task.new.from_user': { grants: [['user']] },
   'task.new.project': { grants: [['user']] },
-  'task.update.title': { grants: [['own'], ['parent'], ['user']] },
-  /** A Task's values; a project's are its summary and its policy. */
-  'task.update.values': { grants: [['own'], ['parent'], ['user']] },
-  'task.update.analysisSubject': { grants: [['own'], ['parent'], ['user']] },
+  'task.update.title': { grants: [['own'], ['parent', 'same_project'], ['user']] },
+  /** Working values, plus a project's summary and policy when the user's proxy sets them. */
+  'task.update.values': { grants: [['own'], ['parent', 'same_project'], ['user']] },
+  'task.update.analysisSubject': { grants: [['own'], ['parent', 'same_project'], ['user']] },
   'task.update.cwd': { grants: [['user']] },
   'task.update.color': { grants: [['user']] },
   'task.update.userRequested': { grants: [['user']] },
-  'task.move': { grants: [['parent', 'within'], ['user']] },
+  'task.move': { grants: [['parent', 'same_project', 'within'], ['user']] },
   'task.archive': { grants: [['user']] },
   'task.delete': { grants: [['user']] },
   'task.restore': { grants: [['user']] },
@@ -195,29 +204,31 @@ export const ACTIONS = {
   'task.checkpoint': { grants: [['own']] },
   /** The user's proxy can complete a Task with an open user question. Review approval uses task decide. */
   'task.confirm': { grants: [['user']] },
-  'task.report.stopped': { grants: [['own'], ['parent'], ['user']] },
-  'task.report.restore': { grants: [['parent', 'held'], ['user', 'held']] },
+  'task.report.stopped': { grants: [['own'], ['parent', 'same_project'], ['user']] },
+  'task.report.restore': { grants: [['parent', 'same_project', 'held'], ['user', 'held']] },
   'task.report.held': { grants: [['user']] },
   'task.withdraw': { grants: [['own']], whileHeld: true },
   'task.comment': { grants: [['run', 'same_project'], ['user']], whileHeld: true },
   'task.comment.urgent': { grants: [['own']], whileHeld: true },
-  /** A parent responsible, person or coordinator instructs the Task's responsible. */
-  'task.request': { grants: [['parent'], ['user']] },
+  /** A parent responsible, a borrower, a person or the coordinator instructs the Task's responsible. */
+  'task.request': { grants: [['parent', 'same_project'], ['borrower'], ['user']] },
   'task.request.worker': { grants: [['own']] },
+  'task.order': { grants: [['parent', 'same_project'], ['user']] },
   /**
    * A failed request from the user is retried only by their proxy. Stopping a waiting review also remains their
    * decision; an ordinary instruction to that waiting Task uses the usual parent/user grant.
    */
   'task.request.user': { grants: [['user']] },
   'task.report.stopped.user': { grants: [['user']] },
-  'task.decide': { grants: [['own'], ['parent'], ['user']] },
+  /** Whoever may instruct the Task judges its result, and its responsible a member's. */
+  'task.decide': { grants: [['own'], ['parent', 'same_project'], ['borrower'], ['user']] },
   'task.answer': { grants: [['asked']] },
-  'agent.assign': { grants: [['parent'], ['user']] },
-  'agent.handover': { grants: [['parent'], ['user']] },
-  'agent.release': { grants: [['parent'], ['user']] },
+  'agent.assign': { grants: [['parent', 'same_project'], ['user']] },
+  'agent.handover': { grants: [['parent', 'same_project'], ['user']] },
+  'agent.release': { grants: [['parent', 'same_project'], ['user']] },
   'agent.assign.worker': { grants: [['own'], ['user']] },
   'agent.release.worker': { grants: [['own'], ['user']] },
-  'run.stop': { grants: [['parent'], ['user']] },
+  'run.stop': { grants: [['parent', 'same_project'], ['user']] },
   'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon']], whileHeld: true },
   'field.list': { grants: [['run'], ['user']], whileHeld: true },
   /** Field definitions are shared by every project: only a person or the coordinator changes them. */
@@ -315,7 +326,8 @@ const responsibleRun = (caller: Caller, taskId: string | null | undefined) =>
 function seated(seat: Seat, caller: Caller, actor: TaskActor, action: Action, task: TaskFacts | null): boolean {
   switch (seat) {
     case 'own': return responsibleRun(caller, task?.id);
-    case 'parent': return responsibleRun(caller, task?.parentId);
+    case 'parent': return task?.parentManages !== false && responsibleRun(caller, task?.parentId);
+    case 'borrower': return caller.kind === 'run' && responsibleRun(caller, caller.taskId) && !!task?.lentTo?.includes(caller.taskId);
     case 'placement': return caller.kind === 'run' && (caller.role === 'worker' || caller.responsible) &&
       caller.taskId === task?.id;
     // An answer goes to the question's askedTo, fixed when it was asked: the user's proxy, or that Task's responsible.
@@ -347,6 +359,7 @@ function meets(condition: Condition, caller: Caller, action: Action, facts: Fact
 export const SEAT_TEXT: Record<Seat, string> = {
   own: "the Task's responsible Run",
   parent: "the responsible Run of the Task's parent",
+  borrower: "the responsible Run of a sibling Task that the Task is lent to",
   placement: "a Run of the Task's current placement",
   asked: "whoever the question asked",
   responsible: 'a responsible Run',
@@ -411,7 +424,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
 }
 
 /** Commands whose validated input determines an authorization action. */
-export type AccessCommand = 'task.new' | 'task.update' | 'task.report' | 'task.request' | 'task.answer' | 'task.decide' | 'task.comment' |
+export type AccessCommand = 'task.new' | 'task.update' | 'task.report' | 'task.request' | 'task.order' | 'task.answer' | 'task.decide' | 'task.comment' |
   'task.move' | 'task.archive' | 'task.delete' | 'task.restore' | 'agent.assign' | 'agent.handover' | 'agent.release' | 'run.stop';
 export type CommandFacts = { worker?: boolean; askedTo?: string | null; closed?: boolean; to?: readonly string[] };
 const UPDATE_FIELDS: readonly UpdateField[] = ['title', 'values', 'cwd', 'color', 'userRequested', 'analysisSubject'];
@@ -437,7 +450,7 @@ export function commandAction(command: AccessCommand, input: Readonly<Record<str
     case 'task.answer':
       if (facts.askedTo === undefined) throw new Error('An answer requires the question destination');
       return { name: command, askedTo: facts.askedTo, closed: facts.closed };
-    case 'task.decide': return { name: command };
+    case 'task.decide': case 'task.order': return { name: command };
     case 'task.comment': return { name: command, urgent: input.urgent !== undefined };
     case 'task.move': {
       if (input.parent !== 'none' && facts.to === undefined) throw new Error('A move requires destination ancestors');

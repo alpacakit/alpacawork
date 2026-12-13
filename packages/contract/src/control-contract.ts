@@ -354,6 +354,7 @@ export const controlRequestSchema = z.object({
   recipientRole: runRoleSchema.nullable(),
   mode: requestModeSchema, body: z.string().min(1),
   submittedAt: z.iso.datetime({ offset: true }), deliveryState: deliveryStateSchema,
+  lentTaskId: taskIdSchema.optional(), loanEndedAt: z.iso.datetime({ offset: true }).optional(),
 }).strict();
 /** Status of each Task's latest final owner Run; fetch its text by Run ID when opened. */
 export const controlReplySchema = z.object({
@@ -787,6 +788,7 @@ export const requestInputSchema = z.object({
   expectedPlacementRevision: z.number().int().positive(), expectedHeadRunId: runIdSchema.nullable().optional(),
   targetPlacementId: z.string().min(1).optional(),
   review: z.array(checklistIdSchema).min(1).max(50).optional(),
+  lendTask: taskIdSchema.optional(),
   selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(),
   /** Compact the conversation before this instruction, keeping `focus` in the summary. */
   compact: z.object({ focus: z.string().min(1).nullable() }).strict().optional(),

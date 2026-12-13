@@ -76,7 +76,7 @@ export class TaskReportService {
     const prior = task.meta.log.find(each => each.id === input.opId);
     const replayed = prior !== undefined;
     const path = new TaskRepository(this.root, tx.store.connection).ancestry(task.id);
-    const written = input.values !== undefined && !replayed ? writtenValues(tx.store.connection, path, task, input.values) : undefined;
+    const written = input.values !== undefined && !replayed ? writtenValues(tx.store.connection, path, task, input.values, actor) : undefined;
     const checkpoint = written !== undefined
       ? checkpointForReport(tx, task, reportingRun(caller), written, input.nextConversation, input.compactFocus) : undefined;
     if (!reportCallerRules.askTo.allows(input, caller))

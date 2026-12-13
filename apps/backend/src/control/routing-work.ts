@@ -12,7 +12,7 @@ export type RoutingTasks = Pick<RoutingWorkSet, 'tasks'>;
 /** The project entry points still in use during integration expand once, outside the scoped routing path. */
 export function routingTasks(db: DatabaseSync, work: RoutingTasks | string): RoutingTasks {
   if (typeof work !== 'string') return work;
-  return { tasks: new Set(db.prepare(`SELECT external_id FROM tasks WHERE project_task_id=
+  return { tasks: new Set(db.prepare(`SELECT external_id FROM tasks WHERE coalesce(project_task_id, id)=
     (SELECT id FROM tasks WHERE external_id=?) ORDER BY number`).all(work).map(row => String(row.external_id))) };
 }
 
@@ -29,10 +29,13 @@ export function* routingContextSteps(root: string, db: DatabaseSync, work: Routi
   return yield* readRoutingTaskSteps(db, ids, [...work.tasks], root, context);
 }
 
-/** Incoming Requests and those sent by these seats, plus their ancestors' user resets for the automatic limit. */
+/**
+ * Incoming Requests and those sent by these seats, plus their ancestors' user resets for the automatic limit, and the
+ * `extra` Requests a caller's rule needs beyond them.
+ */
 export function routingRequests(db: DatabaseSync, tx: Pick<RunTransaction, 'getRequests'>, work: RoutingTasks,
-  root = ''): StoredRequest[] {
-  const ids = liveRequestIds(db, root, [...work.tasks]);
+  root = '', extra: readonly string[] = []): StoredRequest[] {
+  const ids = liveRequestIds(db, root, [...work.tasks], extra);
   const requests = tx.getRequests(ids);
   return ids.map(id => requests.get(id)!);
 }

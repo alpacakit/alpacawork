@@ -5,7 +5,7 @@ import { Problem } from '@alpacawork/core';
 import type { RunRecord } from '@alpacawork/contract/run';
 import type { TaskLog } from '@alpacawork/raw';
 import { record, ended, time } from './runs-fixtures.ts';
-import { closureOf, cycleClosed, openRequests, openRequestsBySeat, requesterOf, requesterSeat, returnFacts, returnIdOf,
+import { closureOf, cycleClosed, failureRequester, openRequests, openRequestsBySeat, requesterOf, requesterSeat, returnFacts, returnIdOf,
   urgentTarget, type RequestFacts, type TaskFacts } from '@alpacawork/backend/test-dist/control/return-rules.js';
 
 const at = (minutes: number) => new Date(Date.parse(time) + minutes * 60_000).toISOString();
@@ -145,6 +145,32 @@ test('the requester is the user for the user\'s Task or open Request, else the o
   assert.equal(requesterOf('T2', [], facts({})), null, 'the parent of a top Task is a project');
   assert.throws(() => requesterOf('T5', [], facts({})), { code: 'parent_unavailable' });
   assert.throws(() => requesterOf('T6', [], facts({})), { code: 'not_found' });
+});
+
+test('a failure is decided by the seat holding the latest Request it closed, else by the requester now', () => {
+  // T2 lent its child T3 to its other child T5, whose Run R5 asked T3 (R3). T3 went on by itself (R6), and that Run failed.
+  const failure = log('Lfail', 20, { toState: 'error', runId: 'R6' });
+  const facts = (lent: Partial<TaskFacts> = {}) => returnFacts(
+    [project, task('T2'), task('T4'), task('T5', { parentId: 'T2' }), task('T3', { parentId: 'T2', log: [failure], ...lent })],
+    [seatRun, record('R5', { task: 'T5', requestId: 'loan', caller: { run: 'R2' } }), childRun({ caller: { run: 'R5' } }),
+      record('R6', { task: 'T3', requestId: 'wake', caller: { run: 'R3' }, state: 'failed', reason: 'exit', ended_at: at(20) }),
+      record('R7', { task: 'T3', requestId: 'own', caller: { run: 'R2' } })]);
+  const used = (fields: Partial<RequestFacts> = {}) => request('ask', 'T3', 'placement', { loanRequestId: 'loan', ...fields });
+  const wake = request('wake', 'T3', 'returns'), own = request('own', 'T3', 'placement', { submittedAt: at(10) });
+  assert.equal(failureRequester('T3', failure, [used(), wake], facts()), 'T5', 'the Request the failure closed, not the one its Run carried');
+  assert.equal(failureRequester('T3', failure, [used({ returnTaskId: 'T2' }), wake], facts()), 'T2', 'the loan ended: the lender holds the Request');
+  assert.equal(failureRequester('T3', failure, [used({ returnTaskId: 'T2' }), wake], facts({ parentId: 'T4' })), 'T2',
+    'the Task moved away: its failure stays with the seat that holds the Request');
+  assert.equal(failureRequester('T3', failure, [used({ returnTaskId: 'T2' }), wake], facts({ parentId: 'P1' })), null,
+    'no seat instructs the Task now: the user decides');
+  assert.equal(failureRequester('T3', failure, [used(), own], facts()), 'T2', 'the lender asked later');
+  assert.equal(failureRequester('T3', failure, [own, used({ submittedAt: at(12) })], facts()), 'T5', 'the borrower asked later');
+  const tied = [used({ submittedAt: at(10) }), own];
+  for (const order of [tied, [...tied].reverse()])
+    assert.equal(failureRequester('T3', failure, order, facts()), 'T2', 'Requests of one instant keep one order, by time then ID');
+  assert.equal(failureRequester('T3', failure, [used(), request('person', 'T3', 'human')],
+    returnFacts([...facts().tasks.values()], [...facts().runs.values(), record('R8', { task: 'T3', requestId: 'person' })])), null,
+    'the user asked too: the retry is theirs');
 });
 
 test('an urgent note goes to a requester seat and is refused when the requester is the user', () => {

@@ -21,11 +21,13 @@ type StopResult = { result: { cancelled: string[]; stop_requested: string[] }; l
 
 /**
  * `roots` and the Runs below them down the caller chain, oldest first: what a stop reads, never the workspace's other
- * Runs. A coordinator's Run is no Task's, so it is not read (tx.get) and calls none.
+ * Runs. A coordinator's Run is no Task's, so it is not read (tx.get) and calls none. A Run of a borrowed Request whose
+ * loan ended is its lender's (loan_handbacks), so a stop of the borrower no longer reaches it.
  */
 function calledFrom(store: RunStore, tx: RunTransaction, roots: readonly RunId[]): RunRecord[] {
   return store.connection.prepare(`WITH RECURSIVE below(id) AS (SELECT value FROM json_each(?)
     UNION SELECT r.id FROM runs r JOIN below b ON r.caller_run = 'R' || b.id
+      WHERE NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id)
     UNION SELECT next.id FROM runs current JOIN below b ON current.id=b.id
       JOIN runs next ON 'R'||next.id=json_extract(current.record,'$.supersededBy')) SELECT id FROM below ORDER BY id`)
     .all(JSON.stringify(roots.map(runNumber))).flatMap(row => tx.get(`R${Number(row.id)}`) ?? []);

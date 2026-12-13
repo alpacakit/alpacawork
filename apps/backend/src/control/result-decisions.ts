@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { currentReview, isReviewMark } from '@alpacawork/contract';
+import { currentReview, hasRequesterSeat, isReviewMark } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
 import { compareRunIds } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -8,7 +8,7 @@ import { touch } from '@alpacawork/db';
 import { DECISION_CODES, REQUEST_DECISIONS, resultDecisionSchema, settlesResult, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
   type TakenReason, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import { asksToAccept, canJudgeAnswer, hasOpenUserQuestion, type AskedLog } from '@alpacawork/raw/questions';
-import { awaitsClosure, closureOf, returnFacts, returnIdOf } from './return-rules.js';
+import { awaitsClosure, closableBy, closedBy, closureOf, requesterSeat, returnFacts, returnIdOf, type Seat } from './return-rules.js';
 import type { ControlTx } from './task-transition.js';
 
 export type DecisionOptions = { decision?: typeof REQUEST_DECISIONS[number]; cause?: NonNullable<TakenReason['cause']>;
@@ -108,21 +108,43 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
   while (requesting?.caller && tx.runs.get(requesting.caller.run)?.task === task.id &&
       tx.runs.getRequest(requesting.requestId)?.purpose === 'return_continuation')
     requesting = tx.runs.get(requesting.caller.run);
-  const callerTask = requesting?.caller ? tx.runs.get(requesting.caller.run)?.task ?? null : null;
   const request = requesting && tx.runs.getRequest(requesting.requestId);
-  const fromSeat = actor.kind === 'placement' ? callerTask === seat : request?.author.kind !== 'placement';
+  // A seat judges a result that closed a Request it holds; the parent may also judge any other result of its child.
+  const closed = actor.kind === 'placement' ? closedSeats(tx, task, report) : [];
+  const held = closed.filter(each => each.holder === seat);
+  const foreign = actor.kind === 'placement' && seat !== task.meta.parentId && !held.length;
   // A user's review can receive an ordinary instruction without a verdict on its submission.
   const reviewing = input.origin === 'request' && speaksForUser(actor) && currentReview(task.meta) === report;
-  return { subject, returned: !reviewing && !!request && awaitsClosure(request) && fromSeat };
+  const returned = actor.kind === 'placement' ? held.length > 0 : !reviewing && !!request && awaitsClosure(request) && request.author.kind !== 'placement';
+  // Each Request the result closed is judged once, by whoever held it then: its sender, or the lender after the loan.
+  const judges = held.length ? held.map(each => [each.sender, each.holder]) : [[seat]];
+  return { subject, returned, foreign, judges };
+}
+
+/**
+ * The seats of the instructions this record of the Task closed (closedBy): each one's sender, and its holder now, the
+ * lender once the loan it was sent with ended. A Request a person sent closes into no seat. It reads the Requests the
+ * record may have closed (closableBy), not the Task's history.
+ */
+function closedSeats(tx: ControlTx, task: ControlTask, report: TaskLog): { sender: Seat; holder: Seat }[] {
+  const requests = [...tx.runs.getRequests(closableBy(task.meta.log, report.id)).values()]
+    .filter(request => hasRequesterSeat(request));
+  const carried = tx.runs.getMany(requests.flatMap(request => request.runId ?? []));
+  const callers = tx.runs.getMany([...carried.values()].flatMap(run => run.caller?.run ?? []));
+  const facts = returnFacts([{ ...task.meta, responsible: true }], [...carried.values(), ...callers.values()]);
+  return closedBy(task.id, report.id, requests, facts).map(request => ({
+    sender: requesterSeat({ ...request, returnTaskId: undefined }, facts), holder: requesterSeat(request, facts) }));
 }
 
 const settlingCodes = DECISION_CODES.filter(settlesResult);
 
-function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?: ResultDecision['actor'], seat?: string | null): boolean {
+/** Whether one of `seats` (null for the user and the coordinator) gave the subject a settling verdict. */
+function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?: ResultDecision['actor'], seats: readonly Seat[] = [null]): boolean {
   return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=? AND code IN (${settlingCodes.map(() => '?').join(',')})
     AND (subject_log_id=? OR (subject_log_id IS NULL AND (? IS NOT NULL AND subject_run_id=? OR subject_run_id IS NULL AND subject_request_id=?)))
-    AND (? IS NULL OR origin <> 'answer' AND (CASE WHEN actor_kind='agent' THEN actor_task_id IS ? ELSE ? IS NULL END)) LIMIT 1`)
-    .get(task, ...settlingCodes, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
+    AND (? IS NULL OR origin <> 'answer' AND (CASE WHEN actor_kind='agent' THEN actor_task_id IN (SELECT value FROM json_each(?)) ELSE ? END)) LIMIT 1`)
+    .get(task, ...settlingCodes, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null,
+      JSON.stringify(seats.filter(seat => seat !== null)), Number(seats.includes(null))) !== undefined;
 }
 
 function answerSubject(tx: ControlTx, actor: TaskActor, asked: AskedLog, code: AnswerDecisionOptions['decision']) {
@@ -156,7 +178,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
     case 'review': case 'own_done':
       subject = subjectOf(tx, input.report);
       options = { decision: 'adopted' };
-      if (alreadyDecided(db, task.id, subject, origin === 'review' ? kind : undefined, seat)) {
+      if (alreadyDecided(db, task.id, subject, origin === 'review' ? kind : undefined, [seat])) {
         if (origin === 'review') throw unavailableResult(subject.subjectLog ?? undefined);
         return undefined;
       }
@@ -170,7 +192,10 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       const result = previousResult(tx, context, input, seat);
       const adviseCompletion = origin === 'standalone' && speaksForUser(actor) && options.decision === 'adopted' && hasOpenUserQuestion(task.meta.log);
       if (options.result !== undefined) assertDecisionTarget(db, options.result, result?.subject, adviseCompletion);
-      if (!result || alreadyDecided(db, task.id, result.subject, kind, seat)) {
+      if (result && 'foreign' in result && result.foreign && options.decision)
+        throw new Problem(PROBLEM_CODE.forbidden, `The latest result of ${task.id} closed no Request this Task holds; the seat whose Request it closed judges it. Send a Request without --decision instead.`,
+          { task: task.id });
+      if (!result || ('judges' in result ? result.judges : [[seat]]).every(seats => alreadyDecided(db, task.id, result.subject, kind, seats))) {
         if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result, adviseCompletion);
         return undefined;
       }
