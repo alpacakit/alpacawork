@@ -600,7 +600,7 @@ export function DeliverablePartCompare({
           />
         )
       ) : (
-        <div className="grid grid-cols-2 gap-(--inbox-sp-3) @max-[35rem]/comparison:grid-cols-1">
+        <div className="grid grid-cols-2 gap-(--inbox-sp-3) @max-[30rem]/comparison:grid-cols-1">
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
