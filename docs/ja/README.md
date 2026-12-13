@@ -13,6 +13,7 @@ alpacawork は、AI オーケストレーションツールです。PC の Claud
   - [トリガーと event](automation/triggers.md) — `where` 条件と `event` の仕様
   - [context の操作](automation/context.md) — `context` で利用できる操作とエラー仕様
   - [外部からの実行](automation/external-calls.md) — 連携方法の一覧、CLI・MCP からの実行、リモート接続手順、実行履歴の取得
+  - [SDK（ベータ）](automation/sdk.md) — Node.js からの呼び出し、自動化・実行履歴の取得、実行の中止、受信 URL への送信
   - [受信 Webhook（HTTP 受信 URL）](automation/incoming-webhook.md) — 受信 URL の作成・送信、受付結果、重複防止と HTTP ステータス
   - [送信 Webhook（外部への送信）](automation/outgoing-webhook.md) — 送信先の条件、署名鍵の登録、送信例と署名検証
 - [ブラウザとアプリを AI に操作させる](browser-and-desktop.md) — agent-browser と agent-desktop の入れ方、注意、消し方
