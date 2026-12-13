@@ -17,8 +17,8 @@ export type InboxTab =
   | { id: "checklist"; kind: "checklist"; itemId: string; seq?: number; lastUsed: number }
   | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number };
 
-/** History is always tab #1; up to 3 item tabs sit beside it so the bar never overflows or demands manual cleanup. */
-const MAX_EXTRA_TABS = 3;
+/** History is always tab #1; one detail slot sits beside it so opening checks or deliverables never piles up tabs. */
+const MAX_EXTRA_TABS = 1;
 const CHECKLIST_TAB_ID = "checklist";
 const PAGE_TAB_ID = "page";
 const fileTabId = (path: string) => `file:${path}`;

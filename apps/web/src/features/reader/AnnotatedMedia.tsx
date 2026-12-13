@@ -151,8 +151,130 @@ export function lineMatchesEvidence(line: string, needles: readonly string[]): b
   return needles.some(needle => candidate.includes(needle) || needle.includes(candidate));
 }
 
+export type ProseLine =
+  | { kind: "blank" }
+  | { kind: "heading"; level: 1 | 2 | 3; text: string }
+  | { kind: "bullet"; text: string }
+  | { kind: "paragraph"; text: string };
+
+/** Parses a single Markdown/prose line into human-readable form without raw syntax markers. */
+export function parseProseLine(raw: string): ProseLine {
+  const trimmed = raw.trim();
+  if (!trimmed) return { kind: "blank" };
+  const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+  if (heading) {
+    return { kind: "heading", level: heading[1]!.length as 1 | 2 | 3, text: heading[2]!.trim() };
+  }
+  const bullet = trimmed.match(/^[-*•]\s+(.+)$/);
+  if (bullet) {
+    return { kind: "bullet", text: bullet[1]!.trim() };
+  }
+  return { kind: "paragraph", text: trimmed };
+}
+
 /**
- * Renders a text/Markdown deliverable with offending lines highlighted for NG verdicts
+ * Renders a prose/Markdown deliverable as readable document copy (no raw syntax, no line numbers,
+ * no internal filename header) while highlighting offending lines directly inline.
+ */
+export function AnnotatedDocument({
+  url,
+  excerptUrl,
+  label,
+  tone,
+}: {
+  url: string;
+  excerptUrl?: string | null;
+  label?: string;
+  tone: "ng" | "ok";
+}) {
+  const root = useWorkspaceInfo(info => info.root);
+  const contentQuery = useQuery({
+    queryKey: ["deliverable-content", root, url],
+    enabled: !!root,
+    staleTime: Infinity,
+    queryFn: ({ signal }) => api.requestBytes(url, FILE_READ_BYTES, signal),
+  });
+  const needles = useEvidenceNeedles(excerptUrl);
+
+  const lines = useMemo(() => {
+    const raw = contentQuery.data ? decodeText(contentQuery.data) : null;
+    if (raw === null) return null;
+    return raw.split(/\r?\n/);
+  }, [contentQuery.data]);
+
+  const highlightSet = useMemo(() => {
+    const set = new Set<number>();
+    if (!lines || needles.length === 0) return set;
+    for (let i = 0; i < lines.length; i++) {
+      if (lineMatchesEvidence(lines[i]!, needles)) set.add(i);
+    }
+    return set;
+  }, [lines, needles]);
+
+  if (contentQuery.isPending) return <div className="py-4 text-sm text-muted">…</div>;
+  if (!lines) return null;
+
+  return (
+    <div
+      data-annotated-document=""
+      className="flex flex-col gap-1 rounded-md border border-rule bg-lit px-4 py-3.5 font-sans text-sm leading-relaxed text-ink"
+    >
+      {lines.map((raw, idx) => {
+        const parsed = parseProseLine(raw);
+        if (parsed.kind === "blank") return <div key={idx} className="h-1.5" aria-hidden="true" />;
+        const hit = highlightSet.has(idx);
+        const body =
+          parsed.kind === "heading" ? (
+            <span
+              className={cn(
+                "block font-semibold text-ink",
+                parsed.level === 1 ? "text-base" : parsed.level === 2 ? "mt-1 text-sm" : "text-sm text-soft",
+              )}
+            >
+              {parsed.text}
+            </span>
+          ) : parsed.kind === "bullet" ? (
+            <span className="flex items-start gap-2">
+              <span aria-hidden="true" className="select-none text-muted">・</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{parsed.text}</span>
+            </span>
+          ) : (
+            <span className="block wrap-anywhere">{parsed.text}</span>
+          );
+
+        return (
+          <div
+            key={idx}
+            data-annotated-line={hit ? tone : undefined}
+            className={cn(
+              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-r-sm px-2.5 py-1",
+              hit
+                ? tone === "ng"
+                  ? "border-l-2 border-(--sent-back) bg-(--sent-back)/10 text-ink"
+                  : "border-l-2 border-done bg-done/10 text-ink"
+                : "border-l-2 border-transparent text-ink",
+            )}
+          >
+            <div className="min-w-0 flex-1">{body}</div>
+            {hit && label && (
+              <span
+                className={cn(
+                  "shrink-0 self-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-lit",
+                  tone === "ng" ? "bg-(--sent-back)" : "bg-done",
+                )}
+              >
+                {label}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Renders a code/technical text deliverable with offending lines highlighted for NG verdicts
  * (or resolved lines highlighted in green for OK verdicts).
  */
 export function AnnotatedText({

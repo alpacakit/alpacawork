@@ -152,7 +152,7 @@ export function OpenItemTabs({
           const entity = entityById.get(shown.deliverableId);
           name = entity?.name ?? shown.deliverableId;
           icon = entity?.thumbnail ? "image" : "file";
-          tip = shown.version ? `${shown.deliverableId}@${shown.version} · ${name}` : `${shown.deliverableId} · ${name}`;
+          tip = name;
           break;
         }
         case "page":

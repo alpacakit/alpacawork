@@ -42,19 +42,9 @@
     "allVersions": "All",
     "verdictOnly": "With verdicts",
     "hourBucket": "{{hour}}:00",
-    "diffView": "Diff",
     "sideBySide": "Side by side",
-    "largeView": "Large",
-    "rendered": "Rendered",
-    "source": "Source",
-    "checkHistory": "Verdict history",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
-    "latestVerdict": "Latest: #{{n}} {{what}}",
-    "ngPoint": "NG location",
-    "afterFix": "After fix",
-    "criteriaAndMethod": "Criteria & method",
-    "openCheck": "View check",
-    "ngFlagged": "NG flagged"
+    "latestVerdict": "Latest: #{{n}} {{what}}"
   },
   "answer": {
     "chosen": "Chosen",

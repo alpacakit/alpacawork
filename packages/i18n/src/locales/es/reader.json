@@ -42,19 +42,9 @@
     "allVersions": "Todas",
     "verdictOnly": "Solo con dictamen",
     "hourBucket": "{{hour}}:00",
-    "diffView": "Diferencias",
     "sideBySide": "Lado a lado",
-    "largeView": "Grande",
-    "rendered": "Vista",
-    "source": "Origen",
-    "checkHistory": "Historial de dictámenes",
     "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
-    "latestVerdict": "Más reciente: #{{n}} {{what}}",
-    "ngPoint": "Punto NG",
-    "afterFix": "Tras corregir",
-    "criteriaAndMethod": "Criterios y método",
-    "openCheck": "Ver verificación",
-    "ngFlagged": "Señalado NG"
+    "latestVerdict": "Más reciente: #{{n}} {{what}}"
   },
   "answer": {
     "chosen": "Elegida",

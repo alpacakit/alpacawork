@@ -151,11 +151,16 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
       .filter((entry) => entry.item.status !== "excluded")
       .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
+    const pending = all.filter((entry) => entry.item.status !== "ok");
+    const passed = all.filter((entry) => entry.item.status === "ok");
+    const shown = pending.length > 0 ? pending : passed;
+    const folded = pending.length > 0 ? passed : [];
     list.push(
-      widget("checklist", "checks", all, {
+      widget("checklist", "checks", shown, {
+        folded,
         brief: { value: `${capCount(ok)}/${capCount(total)}`, ...(tone ? { tone } : {}), ...(ng > 0 ? { ng } : {}) },
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
-      }, 6),
+      }, pending.length > 0 ? AT_REST : 6),
     );
   }
 
@@ -611,6 +616,23 @@ export function Widgets({
   const activePage: InboxPage | null = activeTab?.kind === "page" ? activeTab.page : null;
   const openPaths = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "file" ? [tab.path] : []))), [tabs]);
   const openDeliverables = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "deliverable" ? [tab.deliverableId] : []))), [tabs]);
+  const deliverableNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const card of widgets) {
+      if (card.key !== "artifacts") continue;
+      for (const item of [...card.rows, ...card.rest]) {
+        if (item.kind === "deliverable") names.set(item.item.id, item.item.name);
+      }
+    }
+    return names;
+  }, [widgets]);
+
+  useEffect(() => {
+    if (!activeCheck) return;
+    const checkCard = widgets.find((card) => card.key === "checklist");
+    if (!checkCard?.folded.some((item) => item.kind === "check" && item.key === activeCheck)) return;
+    setExpanded((prev) => (prev["checklist:ok"] ? prev : { ...prev, "checklist:ok": true }));
+  }, [activeCheck, widgets]);
 
   const row = (card: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
@@ -623,6 +645,7 @@ export function Widgets({
             key={item.key}
             item={item.item}
             verdictVersions={checklist?.verdictVersions}
+            deliverableNames={deliverableNames}
             active={activeCheck === item.key}
             fresh={isFresh}
             onOpen={() => openInboxCheck(task.id, item.key)}
@@ -1026,7 +1049,6 @@ function DeliverableEntityRow({
   const hasThumb = item.latest !== null && !!item.thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
   const ng = item.verdict_summary?.ng ?? 0;
-  const ok = item.verdict_summary?.ok ?? 0;
 
   return (
     <li>
@@ -1037,9 +1059,9 @@ function DeliverableEntityRow({
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) !rounded-(--inbox-r-md) text-left"
       >
-        <span className="mt-0.5 grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-[10px] font-semibold tracking-tight text-muted">
+        <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-[10px] font-semibold tracking-tight text-muted">
           {hasThumb ? (
             <img
               alt=""
@@ -1052,7 +1074,7 @@ function DeliverableEntityRow({
           )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex min-w-0 items-center gap-(--inbox-sp-1)">
+          <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
             <span
               data-widget-row-title
               className={cn(
@@ -1066,51 +1088,57 @@ function DeliverableEntityRow({
             {inTab && !active && (
               <span
                 aria-hidden
-                className="size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
+                className="size-(--inbox-dot) flex-none self-center rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
               />
             )}
-          </span>
-          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-muted tabular-nums">
-            {item.latest !== null && <span>{t("deliverable.version", { n: item.latest })}</span>}
             {item.updated_at && (
-              <>
-                <span aria-hidden>·</span>
-                <time dateTime={item.updated_at}>{formatLogTime(item.updated_at, i18n.language)}</time>
-              </>
+              <time
+                dateTime={item.updated_at}
+                className="flex-none text-[11px] leading-tight text-muted tabular-nums"
+              >
+                {formatLogTime(item.updated_at, i18n.language)}
+              </time>
             )}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted tabular-nums">
+            {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
             {ng > 0 && (
-              <span className="inline-flex items-center gap-0.5 font-medium text-(--sent-back)">
+              <span className="inline-flex flex-none items-center gap-0.5 font-medium text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 <span>NG {ng}</span>
               </span>
             )}
-            {ng === 0 && ok > 0 && (
-              <span className="inline-flex items-center gap-0.5 font-medium text-done">
-                <VerdictSquare kind="ok" />
-                <span>OK</span>
+            {item.change && (
+              <span className="min-w-0 flex-1 truncate text-soft" title={item.change}>
+                · {item.change}
               </span>
             )}
           </span>
-          {item.change && (
-            <span data-widget-meta className="min-w-0 truncate">
-              {item.change}
-            </span>
-          )}
         </span>
       </button>
     </li>
   );
 }
 
+function parseDeliverableVersionRef(raw: string | undefined): { id: string; version: number | null } | null {
+  if (!raw) return null;
+  const at = raw.lastIndexOf("@");
+  if (at <= 0) return { id: raw, version: null };
+  const n = Number(raw.slice(at + 1));
+  return { id: raw.slice(0, at), version: Number.isFinite(n) ? n : null };
+}
+
 function CheckRow({
   item,
   verdictVersions,
+  deliverableNames,
   active,
   fresh,
   onOpen,
 }: {
   item: CheckItem;
   verdictVersions?: Record<string, ChecklistVerdictVersionRef[]>;
+  deliverableNames: ReadonlyMap<string, string>;
   active: boolean;
   fresh: boolean;
   onOpen: () => void;
@@ -1119,6 +1147,8 @@ function CheckRow({
   const verdicts = item.events.filter((e) => e.kind === "ok" || e.kind === "ng");
   const latest = verdicts.at(-1);
   const subjectRef = latest ? verdictVersions?.[String(latest.seq)]?.find((ref) => ref.role === "subject") : undefined;
+  const parsedSubject = parseDeliverableVersionRef(subjectRef?.version);
+  const subjectName = parsedSubject ? deliverableNames.get(parsedSubject.id) ?? null : null;
   const ngCount = verdicts.filter((v) => v.kind === "ng").length;
   const trail =
     verdicts.length > 1
@@ -1130,6 +1160,14 @@ function CheckRow({
             n: verdicts.length,
             what: t(item.status === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
           })
+      : null;
+
+  const subjectLabel = subjectName
+    ? !trail && parsedSubject?.version != null
+      ? `${subjectName} · ${t("deliverable.version", { n: parsedSubject.version })}`
+      : subjectName
+    : parsedSubject?.version != null
+      ? t("deliverable.version", { n: parsedSubject.version })
       : null;
 
   return (
@@ -1146,10 +1184,11 @@ function CheckRow({
         <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span data-widget-row-title className={cn("line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
-          {(trail || subjectRef || fresh) && (
-            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-muted tabular-nums">
-              {trail && <span className={item.status === "ng" ? "text-(--sent-back)" : undefined}>{trail}</span>}
-              {subjectRef && <span className="font-mono text-soft">{subjectRef.version}</span>}
+          {(trail || subjectLabel || fresh) && (
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted tabular-nums">
+              {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
+              {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
+              {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
               {fresh && <FreshMark />}
             </span>
           )}

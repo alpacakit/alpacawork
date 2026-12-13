@@ -42,19 +42,9 @@
     "allVersions": "Todas",
     "verdictOnly": "Só com avaliação",
     "hourBucket": "{{hour}}h",
-    "diffView": "Diferença",
     "sideBySide": "Lado a lado",
-    "largeView": "Grande",
-    "rendered": "Visualização",
-    "source": "Código",
-    "checkHistory": "Histórico de avaliações",
     "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
-    "latestVerdict": "Mais recente: #{{n}} {{what}}",
-    "ngPoint": "Ponto NG",
-    "afterFix": "Após correção",
-    "criteriaAndMethod": "Critérios e método",
-    "openCheck": "Ver verificação",
-    "ngFlagged": "Apontado NG"
+    "latestVerdict": "Mais recente: #{{n}} {{what}}"
   },
   "answer": {
     "chosen": "Escolhida",

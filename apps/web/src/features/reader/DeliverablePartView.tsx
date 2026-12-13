@@ -10,7 +10,15 @@ import { api, FILE_READ_BYTES } from "@/data/resources";
 import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
-import { AnnotatedImage, AnnotatedText, lineMatchesEvidence, useEvidenceNeedles, type MediaAnnotation } from "./AnnotatedMedia";
+import {
+  AnnotatedDocument,
+  AnnotatedImage,
+  AnnotatedText,
+  lineMatchesEvidence,
+  parseProseLine,
+  useEvidenceNeedles,
+  type MediaAnnotation,
+} from "./AnnotatedMedia";
 import { CODE_CORNER, CodeBlock, CodeCopy, CodeFrame } from "./CodeBlock";
 import { WrapToggle } from "./WrapToggle";
 import { useDiffColours } from "./diff/diff-colours";
@@ -65,6 +73,11 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
 
 export function isTextComparableKind(kind: PartMediaKind): boolean {
   return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
+}
+
+export function isProsePath(path: string | null | undefined): boolean {
+  if (!path) return false;
+  return /\.(md|mdx|markdown|txt)$/i.test(path);
 }
 
 function usePartBytes(url: string, enabled: boolean) {
@@ -309,7 +322,7 @@ export function DeliverableTextDiff({
                     textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                   )}
                 >
-                  {textHighlight.label || t("deliverable.ngFlagged")}
+                  {textHighlight.label || t("deliverable.verdictNg")}
                 </span>
               )}
             </div>
@@ -317,6 +330,135 @@ export function DeliverableTextDiff({
         })}
       </div>
     </CodeFrame>
+  );
+}
+
+/**
+ * Human-readable prose diff for Markdown and plain-text deliverables.
+ * Keeps the single diff parser (`describeDiff`) while stripping developer diff chrome
+ * (filename headers, +/- counts, hunk line numbers, wrap/copy toolbar, raw Markdown syntax).
+ */
+export function DocumentTextDiff({
+  text,
+  textHighlight,
+}: {
+  text: string;
+  textHighlight?: TextHighlight | null;
+}) {
+  const { t } = useTranslation("reader");
+  const diff = useMemo(() => describeDiff(text), [text]);
+  const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
+
+  type Row = {
+    key: string;
+    kind: "add" | "del" | "ctx" | "hunk" | "raw";
+    body: string;
+  };
+
+  const rows = useMemo<Row[]>(() => {
+    const out: Row[] = [];
+    if (diff.kind === "structured") {
+      for (const part of diff.parts) {
+        if (part.kind === "file") continue;
+        if (part.kind === "body") {
+          const src = diff.lines[part.line]!;
+          const rawLine = diff.text.slice(src.start, src.contentEnd);
+          const hasPrefix = part.change === "add" || part.change === "del" || part.change === "ctx";
+          out.push({ key: `b-${part.line}`, kind: part.change, body: hasPrefix ? rawLine.slice(1) : rawLine });
+        } else if (part.kind === "hunk" && out.length > 0) {
+          out.push({ key: `h-${part.hunk}`, kind: "hunk", body: "" });
+        } else if (part.kind === "raw") {
+          for (let i = part.source[0]; i < part.source[1]; i++) {
+            const src = diff.lines[i]!;
+            out.push({ key: `r-${i}`, kind: "raw", body: diff.text.slice(src.start, src.contentEnd) });
+          }
+        }
+      }
+      return out;
+    }
+    if (diff.kind === "lines") {
+      diff.changes.forEach((kind, line) => {
+        const src = diff.lines[line]!;
+        const rawLine = diff.text.slice(src.start, src.contentEnd);
+        const hasPrefix = kind === "add" || kind === "del" || kind === "ctx";
+        out.push({ key: `l-${line}`, kind, body: hasPrefix ? rawLine.slice(1) : rawLine });
+      });
+      return out;
+    }
+    text.split(/\r?\n/).forEach((line, idx) => out.push({ key: `p-${idx}`, kind: "raw", body: line }));
+    return out;
+  }, [diff, text]);
+
+  return (
+    <div
+      data-document-diff=""
+      className="flex flex-col gap-1 rounded-md border border-rule bg-lit px-4 py-3.5 font-sans text-sm leading-relaxed text-ink"
+    >
+      {rows.map(row => {
+        if (row.kind === "hunk") {
+          return <hr key={row.key} className="my-1.5 border-0 border-t border-dashed border-rule" />;
+        }
+        const parsed = parseProseLine(row.body);
+        if (parsed.kind === "blank") return <div key={row.key} className="h-1.5" aria-hidden="true" />;
+        const flagged =
+          !!textHighlight &&
+          (row.kind === "add" || row.kind === "ctx") &&
+          lineMatchesEvidence(row.body, needles);
+        const isDel = row.kind === "del";
+        const isAdd = row.kind === "add";
+
+        const content =
+          parsed.kind === "heading" ? (
+            <span
+              className={cn(
+                "block font-semibold",
+                parsed.level === 1 ? "text-base" : "text-sm",
+                isDel ? "line-through text-muted" : "text-ink",
+              )}
+            >
+              {parsed.text}
+            </span>
+          ) : parsed.kind === "bullet" ? (
+            <span className="flex items-start gap-2">
+              <span aria-hidden="true" className="select-none text-muted">・</span>
+              <span className={cn("min-w-0 flex-1 wrap-anywhere", isDel && "line-through text-muted")}>
+                {parsed.text}
+              </span>
+            </span>
+          ) : (
+            <span className={cn("block wrap-anywhere", isDel && "line-through text-muted")}>{parsed.text}</span>
+          );
+
+        return (
+          <div
+            key={row.key}
+            data-diff-line={row.kind}
+            data-diff-flagged={flagged ? textHighlight.tone : undefined}
+            className={cn(
+              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-r-sm px-2.5 py-1",
+              flagged && (textHighlight.tone === "ng"
+                ? "border-l-2 border-(--sent-back) bg-(--sent-back)/12 text-ink"
+                : "border-l-2 border-done bg-done/12 text-ink"),
+              !flagged && isAdd && "border-l-2 border-done/60 bg-diff-add text-ink",
+              !flagged && isDel && "border-l-2 border-error/50 bg-diff-del text-muted",
+              !flagged && !isAdd && !isDel && "border-l-2 border-transparent text-soft",
+            )}
+          >
+            <div className="min-w-0 flex-1">{content}</div>
+            {flagged && (
+              <span
+                className={cn(
+                  "shrink-0 self-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-lit",
+                  textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
+                )}
+              >
+                {textHighlight.label || t("deliverable.verdictNg")}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -340,7 +482,6 @@ export function DeliverablePartView({
   textHighlight?: TextHighlight | null;
 }) {
   const { t } = useTranslation("reader");
-  const [viewMode, setViewMode] = useState<"rendered" | "source">("rendered");
   const name = part.path ?? part.label;
   const kind = classifyPart(part);
   const url = deliverablePartPath(id, version, part.label);
@@ -351,7 +492,7 @@ export function DeliverablePartView({
     if (!bytes.data) return null;
     const text = decodeText(bytes.data);
     if (text === null) return null;
-    if (kind === "json" && viewMode === "rendered") {
+    if (kind === "json") {
       try {
         return JSON.stringify(JSON.parse(text), null, 2);
       } catch {
@@ -359,7 +500,7 @@ export function DeliverablePartView({
       }
     }
     return text;
-  }, [bytes.data, kind, viewMode]);
+  }, [bytes.data, kind]);
 
   if (part.kind !== "file") {
     const href = part.kind === "commit" ? null : part.ref;
@@ -422,70 +563,36 @@ export function DeliverablePartView({
     if (bytes.data && formattedText !== null) {
       if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} />;
       if (kind === "markdown") {
+        if (textHighlight) {
+          return (
+            <AnnotatedDocument
+              url={url}
+              excerptUrl={textHighlight.excerptUrl}
+              label={textHighlight.label}
+              tone={textHighlight.tone}
+            />
+          );
+        }
         return (
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-xs text-muted">{name}</span>
-              <SegmentedSwitch
-                label={t("viewer.sourceGroup")}
-                value={viewMode}
-                onChange={setViewMode}
-                options={[
-                  { value: "rendered", label: t("deliverable.rendered") },
-                  { value: "source", label: t("deliverable.source") },
-                ]}
-              />
-            </div>
-            {viewMode === "rendered" ? (
-              <div className={cn("rounded-md border border-rule bg-lit px-4 py-3 text-sm", !full && "max-h-80 overflow-auto")}>
-                <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
-              </div>
-            ) : textHighlight ? (
-              <AnnotatedText
-                url={url}
-                fileName={name}
-                excerptUrl={textHighlight.excerptUrl}
-                label={textHighlight.label}
-                tone={textHighlight.tone}
-              />
-            ) : (
-              <CodeBlock text={formattedText} path={name} className={cn(!full && "max-h-80 overflow-auto")} />
-            )}
+          <div className={cn("rounded-md border border-rule bg-lit px-4 py-3 text-sm", !full && "max-h-80 overflow-auto")}>
+            <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
           </div>
         );
       }
       if (kind === "delimited") {
-        return (
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-xs text-muted">{name}</span>
-              <SegmentedSwitch
-                label={t("viewer.sourceGroup")}
-                value={viewMode}
-                onChange={setViewMode}
-                options={[
-                  { value: "rendered", label: t("deliverable.rendered") },
-                  { value: "source", label: t("deliverable.source") },
-                ]}
-              />
-            </div>
-            {viewMode === "rendered" ? (
-              <DelimitedTable bytes={bytes.data} name={name} url={url} />
-            ) : textHighlight ? (
-              <AnnotatedText
-                url={url}
-                fileName={name}
-                excerptUrl={textHighlight.excerptUrl}
-                label={textHighlight.label}
-                tone={textHighlight.tone}
-              />
-            ) : (
-              <CodeBlock text={formattedText} path={name} className={cn(!full && "max-h-80 overflow-auto")} />
-            )}
-          </div>
-        );
+        return <DelimitedTable bytes={bytes.data} name={name} url={url} />;
       }
       if (textHighlight) {
+        if (isProsePath(name)) {
+          return (
+            <AnnotatedDocument
+              url={url}
+              excerptUrl={textHighlight.excerptUrl}
+              label={textHighlight.label}
+              tone={textHighlight.tone}
+            />
+          );
+        }
         return (
           <AnnotatedText
             url={url}
@@ -498,7 +605,6 @@ export function DeliverablePartView({
       }
       return (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="font-mono text-xs text-muted">{name}</span>
           <CodeBlock text={formattedText} path={name} className={cn(!full && "max-h-80 overflow-auto")} />
         </div>
       );
@@ -527,6 +633,7 @@ export function DeliverablePartCompare({
   fromPart,
   toPart,
   diff,
+  changeParts,
   openImage,
   onFollow,
   toImageAnnotations,
@@ -538,6 +645,7 @@ export function DeliverablePartCompare({
   fromPart: StoredPart | null;
   toPart: StoredPart | null;
   diff: string | null;
+  changeParts?: readonly StoredPart[];
   openImage: (from: HTMLElement, url: string) => void;
   onFollow?: (taskId: string) => void;
   toImageAnnotations?: readonly MediaAnnotation[];
@@ -547,9 +655,10 @@ export function DeliverablePartCompare({
   const sample = toPart ?? fromPart;
   const kind = sample ? classifyPart(sample) : "binary";
   const textComparable = isTextComparableKind(kind);
-  const [compareLook, setCompareLook] = useState<"diff" | "sideBySide">(diff ? "diff" : "sideBySide");
+  const prose = isProsePath(sample?.path);
+  const [sideBySide, setSideBySide] = useState(false);
 
-  const effectiveLook = diff && textComparable ? compareLook : "sideBySide";
+  const showUnifiedDiff = !!diff && textComparable && !sideBySide;
   const labeledDiff = useMemo(() => {
     if (!diff) return null;
     const targetPath = sample?.path;
@@ -562,31 +671,38 @@ export function DeliverablePartCompare({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="font-semibold text-ink">{t("deliverable.range", { from: fromVersion, to: toVersion })}</span>
-          {sample?.path && <span className="font-mono text-xs text-muted">{sample.path}</span>}
-        </div>
+        <span className="text-sm font-semibold tabular-nums text-ink">
+          {t("deliverable.range", { from: fromVersion, to: toVersion })}
+        </span>
         {diff && textComparable && (
-          <SegmentedSwitch
-            label={t("deliverable.compare")}
-            value={compareLook}
-            onChange={setCompareLook}
-            options={[
-              { value: "diff", label: t("deliverable.diffView") },
-              { value: "sideBySide", label: t("deliverable.sideBySide") },
-            ]}
-          />
+          <button
+            type="button"
+            data-compare-side-by-side=""
+            aria-pressed={sideBySide}
+            onClick={() => setSideBySide(prev => !prev)}
+            className={cn(
+              "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium whitespace-nowrap transition-colors narrow:min-h-11",
+              sideBySide ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
+            )}
+          >
+            <Icon name="columns" className="size-3.5" />
+            <span>{t("deliverable.sideBySide")}</span>
+          </button>
         )}
       </div>
 
-      {effectiveLook === "diff" && labeledDiff ? (
-        <div className="min-w-0 overflow-hidden rounded-md border border-rule">
-          <DeliverableTextDiff
-            text={labeledDiff}
-            fileName={sample?.path ?? sample?.label}
-            textHighlight={toTextHighlight}
-          />
-        </div>
+      {showUnifiedDiff && labeledDiff ? (
+        prose ? (
+          <DocumentTextDiff text={labeledDiff} textHighlight={toTextHighlight} />
+        ) : (
+          <div className="min-w-0 overflow-hidden rounded-md border border-rule">
+            <DeliverableTextDiff
+              text={labeledDiff}
+              fileName={sample?.path ?? sample?.label}
+              textHighlight={toTextHighlight}
+            />
+          </div>
+        )
       ) : (
         <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
           {([
@@ -595,7 +711,7 @@ export function DeliverablePartCompare({
           ] as const).map(([side, ver, part]) => (
             <div key={side} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-rule bg-bg/30 p-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-ink">{t("deliverable.version", { n: ver })}</span>
+                <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: ver })}</span>
                 {side === "to" && !fromPart && <span className="text-done">{t("deliverable.added", { n: ver })}</span>}
                 {side === "to" && !toPart && <span className="text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
               </div>
@@ -616,6 +732,25 @@ export function DeliverablePartCompare({
             </div>
           ))}
         </div>
+      )}
+
+      {changeParts && changeParts.length > 0 && (
+        <section aria-label={t("deliverable.change")} className="flex min-w-0 flex-col gap-2 border-t border-rule pt-3">
+          <span className="text-xs font-medium text-muted">{t("deliverable.change")}</span>
+          <div className="flex flex-col gap-2">
+            {changeParts.map(cp => (
+              <DeliverablePartView
+                key={cp.label}
+                id={id}
+                version={toVersion}
+                part={cp}
+                full={false}
+                openImage={openImage}
+                onFollow={onFollow}
+              />
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

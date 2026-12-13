@@ -42,19 +42,9 @@
     "allVersions": "すべて",
     "verdictOnly": "判定のある版だけ",
     "hourBucket": "{{hour}}時台",
-    "diffView": "差分",
     "sideBySide": "並べて比較",
-    "largeView": "大きく表示",
-    "rendered": "表示",
-    "source": "原文",
-    "checkHistory": "判定の履歴",
     "viewingPastVerdict": "過去の判定（{{n}}回目 {{what}}）を表示中",
-    "latestVerdict": "最新: {{n}}回目 {{what}}",
-    "ngPoint": "NG 指摘箇所",
-    "afterFix": "修正後",
-    "criteriaAndMethod": "合格条件・確認方法",
-    "openCheck": "チェック詳細へ",
-    "ngFlagged": "NG 指摘"
+    "latestVerdict": "最新: {{n}}回目 {{what}}"
   },
   "answer": {
     "chosen": "選択済み",

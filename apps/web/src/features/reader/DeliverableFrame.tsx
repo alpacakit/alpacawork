@@ -51,7 +51,9 @@ export function DeliverableFrame(props: Props) {
   const id = props.deliverable;
   const [version, setVersion] = useState(props.version);
   const [label, setLabel] = useState(props.part);
-  const [show, setShow] = useState<DeliverableMode>(props.show ?? (props.against ? "compare" : "whole"));
+  const [comparing, setComparing] = useState<boolean>(
+    props.show === "compare" || props.show === "change" || !!props.against,
+  );
   const [metadata, setMetadata] = useState(false);
 
   const read = useDeliverableRead(deliverableFrame, version ? { id, version: String(version) } : { id });
@@ -62,19 +64,21 @@ export function DeliverableFrame(props: Props) {
   const comparison = useDeliverableRead(
     deliverableComparison,
     { id, from: String(base), to: String(current?.number) },
-    show === "compare" && !!base && !!current,
+    comparing && !!base && !!current,
   );
 
-  if (read.isPending && !data) return <div className="py-3 text-sm text-muted">{id}…</div>;
+  if (read.isPending && !data) return <div className="py-3 text-sm text-muted">…</div>;
   if (!data) return <div className="py-3 text-sm text-error">{read.error?.message ?? id}</div>;
 
   const changeParts = data.parts.filter(p => p.role === "change");
   const wholeParts = data.parts.filter(p => p.role === "whole");
+  const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
   const pairs = comparison.data?.parts.filter(p => p.from?.role === "whole" || p.to?.role === "whole") ?? [];
-  const activeParts = show === "change" ? changeParts : wholeParts;
-  const options = (show === "compare" ? pairs : activeParts).map(p => p.label);
+  const canCompare = !!base && !!current;
+  const isComparing = comparing && canCompare;
+  const options = (isComparing ? pairs : displayParts).map(p => p.label);
   const selected = label && options.includes(label) ? label : options[0];
-  const part = activeParts.find(p => p.label === selected) ?? null;
+  const part = displayParts.find(p => p.label === selected) ?? null;
   const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
 
   const slides: SliderImage[] = [];
@@ -83,17 +87,16 @@ export function DeliverableFrame(props: Props) {
     const src = deliverablePartPath(id, n, p.label);
     slides.push({ id: src, path: p.path, alt: `${p.label} · ${t("deliverable.version", { n })}`, src });
   };
-  if (current && show === "compare" && base && pair) {
+  if (current && isComparing && base && pair) {
     include(pair.from, base);
     include(pair.to, current.number);
+    for (const p of changeParts) include(p, current.number);
   } else if (current) {
-    for (const p of activeParts) include(p, current.number);
+    for (const p of displayParts) include(p, current.number);
   }
   const openImage = (from: HTMLElement, url: string) =>
     images.open(from, slides, Math.max(0, slides.findIndex(s => s.src === url)));
 
-  const canChange = !!current?.change || changeParts.length > 0;
-  const canCompare = !!base && !!current;
   const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
   const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
   const tokens =
@@ -130,44 +133,45 @@ export function DeliverableFrame(props: Props) {
               onRestart={props.onRestart}
             />
           )}
+          {canCompare && (
+            <Button
+              variant="quiet"
+              aria-pressed={isComparing}
+              className={cn(
+                "min-h-8 border px-2 text-xs",
+                isComparing ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
+              )}
+              onClick={() => setComparing(v => !v)}
+            >
+              <Icon name="columns" className="size-3.5" />
+              <span>{t("deliverable.compare")}</span>
+            </Button>
+          )}
+          {current && (
+            <button
+              type="button"
+              aria-expanded={metadata}
+              aria-label={t("deliverable.production")}
+              title={t("deliverable.production")}
+              onClick={() => setMetadata(v => !v)}
+              className={cn(
+                "inline-flex size-8 cursor-pointer items-center justify-center rounded-sm border transition-colors",
+                metadata ? "border-ink bg-hover text-ink" : "border-transparent text-muted hover:border-rule hover:text-ink",
+              )}
+            >
+              <Icon name="info" className="size-3.5" />
+            </button>
+          )}
           <Button
             variant="quiet"
             className="min-h-8 border border-rule px-2 text-xs text-soft hover:border-ink hover:text-ink"
-            onClick={() => openDeliverableView(id, { version: current?.number, mode: show })}
+            onClick={() => openDeliverableView(id, { version: current?.number, mode: isComparing ? "compare" : "whole" })}
           >
             <Icon name="expand" className="size-3.5" />
             <span>{t("deliverable.open")}</span>
           </Button>
         </span>
       </div>
-
-      {current && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule text-xs">
-          {(["whole", "change", "compare"] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={show === mode}
-              disabled={(mode === "change" && !canChange) || (mode === "compare" && !canCompare)}
-              onClick={() => setShow(mode)}
-              className={cn(
-                "min-h-8 cursor-pointer border-b-2 px-1 transition-colors disabled:opacity-40",
-                show === mode ? "border-ink font-semibold text-ink" : "border-transparent text-muted hover:text-ink",
-              )}
-            >
-              {t(`deliverable.${mode}`)}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-expanded={metadata}
-            onClick={() => setMetadata(v => !v)}
-            className="ml-auto min-h-8 cursor-pointer text-muted hover:text-ink"
-          >
-            {t("deliverable.production")}
-          </button>
-        </div>
-      )}
 
       {metadata && current && (
         <div className="rounded-sm border border-rule bg-bg/60 px-2.5 py-1.5 text-xs text-soft">
@@ -184,7 +188,7 @@ export function DeliverableFrame(props: Props) {
 
       {current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
 
-      {show === "compare" && current && base && pair ? (
+      {isComparing && current && base && pair ? (
         <DeliverablePartCompare
           id={id}
           fromVersion={base}
@@ -192,6 +196,7 @@ export function DeliverableFrame(props: Props) {
           fromPart={pair.from}
           toPart={pair.to}
           diff={pair.diff}
+          changeParts={changeParts}
           openImage={openImage}
         />
       ) : current && part ? (

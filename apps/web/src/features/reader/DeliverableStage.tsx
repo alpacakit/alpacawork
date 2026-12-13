@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
-import type { DeliverableMode, DeliverableViewerTarget } from "@/domain/viewer-target";
+import type { DeliverableViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { duration } from "../analysis/format";
@@ -43,21 +43,28 @@ export function DeliverableStage({
   const id = target.id;
 
   const [version, setVersion] = useState<number | undefined>(target.version);
-  const [show, setShow] = useState<DeliverableMode>(target.mode ?? "whole");
+  const [comparing, setComparing] = useState<boolean>(target.mode === "compare" || target.mode === "change");
   const [label, setLabel] = useState<string | undefined>(undefined);
   const [journal, setJournal] = useState<boolean>(!!target.history);
   const [metadata, setMetadata] = useState(false);
 
   useEffect(() => {
     setVersion(target.version);
-    setShow(target.mode ?? "whole");
+    setComparing(target.mode === "compare" || target.mode === "change");
     setJournal(!!target.history);
     setLabel(undefined);
   }, [target.id, target.version, target.mode, target.history]);
 
-  const read = useDeliverableRead(deliverableFrame, version ? { id, version: String(version) } : { id });
+  const read = useDeliverableRead(
+    deliverableFrame,
+    version ? { id, version: String(version) } : { id },
+  );
+  const [held, setHeld] = useState<typeof read.data>(undefined);
+  useEffect(() => {
+    if (read.data) setHeld(read.data);
+  }, [read.data]);
   const checksRead = useDeliverableRead(deliverableChecks, { id, checks: "true" });
-  const data = read.data;
+  const data = read.data ?? (held?.deliverable.id === id ? held : undefined);
   const current = data?.version ?? null;
   const run = data?.run ?? null;
   const base = current?.based_on ?? (current && current.number > 1 ? current.number - 1 : null);
@@ -65,7 +72,7 @@ export function DeliverableStage({
   const comparison = useDeliverableRead(
     deliverableComparison,
     { id, from: String(base), to: String(current?.number) },
-    (show === "compare" || show === "change") && !!base && !!current,
+    comparing && !!base && !!current,
   );
 
   const versionVerdicts = useMemo(() => {
@@ -143,7 +150,7 @@ export function DeliverableStage({
           if (fmt?.kind === "image" || fmt?.kind === "video" || fmt?.kind === "audio") continue;
           return {
             excerptUrl: deliverablePartPath(ev.deliverable, ev.version, evPart.label),
-            label: `${verdict.item} NG · ${evPart.label}`,
+            label: evPart.label,
             tone: "ng",
           };
         }
@@ -170,11 +177,13 @@ export function DeliverableStage({
 
   const changeParts = data.parts.filter(p => p.role === "change");
   const wholeParts = data.parts.filter(p => p.role === "whole");
+  const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
   const pairs = comparison.data?.parts.filter(p => p.from?.role === "whole" || p.to?.role === "whole") ?? [];
-  const activeParts = show === "change" ? changeParts : wholeParts;
-  const options = (show === "compare" ? pairs : activeParts).map(p => p.label);
+  const canCompare = !!base && !!current;
+  const isComparing = comparing && canCompare;
+  const options = (isComparing ? pairs : displayParts).map(p => p.label);
   const selected = label && options.includes(label) ? label : options[0];
-  const part = activeParts.find(p => p.label === selected) ?? null;
+  const part = displayParts.find(p => p.label === selected) ?? null;
   const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
 
   const slides: SliderImage[] = [];
@@ -183,18 +192,17 @@ export function DeliverableStage({
     const src = deliverablePartPath(id, n, p.label);
     slides.push({ id: src, path: p.path, alt: `${p.label} · ${t("deliverable.version", { n })}`, src });
   };
-  if (current && show === "compare" && base && pair) {
+  if (current && isComparing && base && pair) {
     includeImage(pair.from, base);
     includeImage(pair.to, current.number);
+    for (const p of changeParts) includeImage(p, current.number);
   } else if (current) {
-    for (const p of activeParts) includeImage(p, current.number);
+    for (const p of displayParts) includeImage(p, current.number);
   }
 
   const openImage = (from: HTMLElement, url: string) =>
     images.open(from, slides, Math.max(0, slides.findIndex(slide => slide.src === url)));
 
-  const canChange = !!current?.change || changeParts.length > 0 || !!base;
-  const canCompare = !!base && !!current;
   const taskId = typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : "";
 
   const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
@@ -209,13 +217,27 @@ export function DeliverableStage({
 
   return (
     <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {/* Header */}
-      <header className="flex-none border-b border-rule bg-lit px-4 pt-2.5 pb-0 narrow:px-3">
+      {/* Header: two clean rows, zero redundant mode tabs, zero internal IDs */}
+      <header className="flex-none border-b border-rule bg-lit px-4 py-2.5 narrow:px-3">
         <div className="flex min-h-9 items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="shrink-0 font-mono text-xs text-muted">{id}</span>
-            <h2 className="m-0 min-w-0 truncate text-base font-semibold text-ink">{data.deliverable.name}</h2>
-          </div>
+          <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+            {data.deliverable.name}
+          </h2>
+          {canCompare && (
+            <Button
+              variant="quiet"
+              data-deliverable-compare=""
+              aria-pressed={isComparing}
+              onClick={() => setComparing(prev => !prev)}
+              className={cn(
+                "min-h-8 shrink-0 gap-1.5 border px-2.5 text-xs font-medium whitespace-nowrap narrow:min-h-11",
+                isComparing ? "border-ink bg-hover text-ink" : "border-rule text-soft hover:border-ink hover:text-ink",
+              )}
+            >
+              <Icon name="columns" className="size-3.5" />
+              <span>{t("deliverable.compare")}</span>
+            </Button>
+          )}
           {hasMultipleVersions && (
             <Button
               variant="quiet"
@@ -232,16 +254,35 @@ export function DeliverableStage({
               <span className="tabular-nums text-muted">{data.latest}</span>
             </Button>
           )}
+          {current && (
+            <button
+              type="button"
+              data-production-toggle=""
+              aria-expanded={metadata}
+              aria-label={t("deliverable.production")}
+              title={t("deliverable.production")}
+              onClick={() => setMetadata(prev => !prev)}
+              className={cn(
+                "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm border transition-colors narrow:size-11",
+                metadata ? "border-ink bg-hover text-ink" : "border-transparent text-muted hover:border-rule hover:text-ink",
+              )}
+            >
+              <Icon name="info" className="size-4" />
+            </button>
+          )}
         </div>
 
-        {/* Version & action strip */}
+        {/* Version & restart strip */}
         {current && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pb-2 text-xs">
-            <span className="inline-flex items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
+            <span className="inline-flex items-baseline gap-1.5">
               <strong className="text-sm font-semibold tabular-nums text-ink">
                 {t("deliverable.version", { n: current.number })}
               </strong>
-              <time className="tabular-nums text-muted" dateTime={current.created_at}>
+              {hasMultipleVersions && data.latest !== null && (
+                <span className="tabular-nums text-muted">/ {data.latest}</span>
+              )}
+              <time className="ml-1 tabular-nums text-muted" dateTime={current.created_at}>
                 {formatLogTime(current.created_at, i18n.language)}
               </time>
             </span>
@@ -256,32 +297,8 @@ export function DeliverableStage({
               </Button>
             )}
 
-            {versionVerdicts.length > 0 && (
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {versionVerdicts.map(v => (
-                  <button
-                    key={`${v.item}-${v.seq}`}
-                    type="button"
-                    data-version-verdict={`${v.item}:${v.kind}`}
-                    onClick={() => openCheckView(v.task, v.item, v.seq)}
-                    className={cn(
-                      "inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-medium transition-colors narrow:min-h-11",
-                      v.kind === "ng"
-                        ? "border-(--sent-back)/40 bg-(--sent-back)/8 text-(--sent-back) hover:border-(--sent-back)"
-                        : "border-done/40 bg-done/8 text-done hover:border-done",
-                    )}
-                    title={v.text}
-                  >
-                    <VerdictSquare kind={v.kind} />
-                    <span className="font-mono">{v.item}</span>
-                    <span>{v.kind === "ok" ? t("deliverable.verdictOk") : t("deliverable.verdictNg")}</span>
-                  </button>
-                ))}
-              </span>
-            )}
-
             {taskId && isPast && (
-              <span className="ml-auto">
+              <span className="ml-auto narrow:ml-0 narrow:w-full">
                 <DeliverableRestartAction
                   taskId={taskId}
                   deliverableId={id}
@@ -293,40 +310,6 @@ export function DeliverableStage({
               </span>
             )}
           </div>
-        )}
-
-        {/* Mode bar */}
-        {current && (
-          <nav aria-label={data.deliverable.name} className="flex items-center gap-x-4">
-            {(["whole", "change", "compare"] as const).map(mode => (
-              <button
-                key={mode}
-                type="button"
-                data-deliverable-mode={mode}
-                aria-pressed={show === mode}
-                disabled={(mode === "change" && !canChange) || (mode === "compare" && !canCompare)}
-                onClick={() => setShow(mode)}
-                className={cn(
-                  "min-h-9 cursor-pointer whitespace-nowrap border-b-2 px-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 narrow:min-h-11",
-                  show === mode ? "border-ink font-semibold text-ink" : "border-transparent text-muted hover:text-ink",
-                )}
-              >
-                {t(`deliverable.${mode}`)}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-expanded={metadata}
-              onClick={() => setMetadata(prev => !prev)}
-              className={cn(
-                "ml-auto inline-flex min-h-9 cursor-pointer items-center gap-1 whitespace-nowrap px-1.5 text-xs transition-colors narrow:min-h-11",
-                metadata ? "font-semibold text-ink" : "text-muted hover:text-ink",
-              )}
-            >
-              <span>{t("deliverable.production")}</span>
-              <Icon name={metadata ? "up" : "down"} className="size-3.5" />
-            </button>
-          </nav>
         )}
       </header>
 
@@ -347,6 +330,7 @@ export function DeliverableStage({
             onSelect={n => {
               setVersion(n);
               setLabel(undefined);
+              if (narrow) setJournal(false);
             }}
           />
         )}
@@ -385,32 +369,24 @@ export function DeliverableStage({
             <p className="mt-0 mb-3 text-sm font-medium text-ink">{current.change}</p>
           )}
 
-          {/* Version-level NG reason callouts (also reflected as red frames / line highlights below) */}
+          {/* Version-level NG reason callout: single clickable banner without internal check IDs */}
           {ngVerdicts.length > 0 && (
             <div data-version-ng-callout="" className="mb-3 flex flex-col gap-2">
               {ngVerdicts.map(v => (
-                <div
+                <button
                   key={`${v.item}-${v.seq}`}
-                  className="flex flex-col gap-1 rounded-r-md border-l-2 border-(--sent-back) bg-(--sent-back)/8 px-3 py-2 text-xs"
+                  type="button"
+                  data-version-verdict={`${v.item}:ng`}
+                  onClick={() => openCheckView(v.task, v.item, v.seq)}
+                  className="flex w-full cursor-pointer flex-col gap-1 rounded-r-md border border-transparent border-l-2 border-l-(--sent-back) bg-(--sent-back)/8 px-3 py-2 text-left text-xs transition-colors hover:border-(--sent-back)/30 hover:bg-(--sent-back)/12"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-(--sent-back)">
-                      <VerdictSquare kind="ng" />
-                      <span className="shrink-0 whitespace-nowrap font-mono">{v.item}</span>
-                      <span className="shrink-0 whitespace-nowrap">{t("deliverable.verdictNg")}</span>
-                      <span className="truncate font-normal text-soft">· {v.text}</span>
-                    </span>
-                    <Button
-                      variant="quiet"
-                      className="min-h-8 shrink-0 gap-1 whitespace-nowrap border border-(--sent-back)/30 px-2 text-xs text-(--sent-back) hover:border-(--sent-back) narrow:min-h-9"
-                      onClick={() => openCheckView(v.task, v.item, v.seq)}
-                    >
-                      <span>{t("deliverable.openCheck")}</span>
-                      <Icon name="right" className="size-3.5" />
-                    </Button>
-                  </div>
-                  {v.note && <p className="m-0 text-sm leading-relaxed text-ink">{v.note}</p>}
-                </div>
+                  <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
+                    <VerdictSquare kind="ng" />
+                    <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
+                    <Icon name="right" className="size-3.5 shrink-0 text-muted" />
+                  </span>
+                  {v.note && <span className="text-sm leading-relaxed font-normal text-ink">{v.note}</span>}
+                </button>
               ))}
             </div>
           )}
@@ -434,7 +410,7 @@ export function DeliverableStage({
             </div>
           )}
 
-          {show === "compare" && current && base && pair ? (
+          {isComparing && current && base && pair ? (
             <DeliverablePartCompare
               id={id}
               fromVersion={base}
@@ -442,26 +418,14 @@ export function DeliverableStage({
               fromPart={pair.from}
               toPart={pair.to}
               diff={pair.diff}
+              changeParts={changeParts}
               openImage={openImage}
               onFollow={onFollow}
               toImageAnnotations={versionImageAnnotations}
               toTextHighlight={versionTextHighlight}
             />
-          ) : show === "compare" ? (
+          ) : isComparing ? (
             <p className="text-sm text-muted">{comparison.error?.message ?? "…"}</p>
-          ) : show === "change" && !part && current && base && pair?.diff ? (
-            <DeliverablePartCompare
-              id={id}
-              fromVersion={base}
-              toVersion={current.number}
-              fromPart={pair.from}
-              toPart={pair.to}
-              diff={pair.diff}
-              openImage={openImage}
-              onFollow={onFollow}
-              toImageAnnotations={versionImageAnnotations}
-              toTextHighlight={versionTextHighlight}
-            />
           ) : current && part ? (
             <DeliverablePartView
               id={id}

@@ -42,19 +42,9 @@
     "allVersions": "全部",
     "verdictOnly": "仅含判定",
     "hourBucket": "{{hour}}点档",
-    "diffView": "差异",
     "sideBySide": "并排对比",
-    "largeView": "大图",
-    "rendered": "渲染",
-    "source": "原文",
-    "checkHistory": "判定历史",
     "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
-    "latestVerdict": "最新：第{{n}}次 {{what}}",
-    "ngPoint": "NG 指出位置",
-    "afterFix": "修正后",
-    "criteriaAndMethod": "通过标准与确认方法",
-    "openCheck": "查看检查详情",
-    "ngFlagged": "NG 指出"
+    "latestVerdict": "最新：第{{n}}次 {{what}}"
   },
   "answer": {
     "chosen": "已选择",
