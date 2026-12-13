@@ -516,7 +516,7 @@ export const automationOperations = {
     }).describe('Input for ai.ask.'),
     output: automationJson.describe('Validated JSON value or string returned by ai.ask.'), phase: 'both', write: false, grant: 'ai',
     record: ({ ai }: RecordedInput) => recordNamedInput(ai, { ai }),
-    description: 'Ask the declared AI once without tools. Supply a Zod schema for a validated JSON reply. ' +
+    description: 'Ask the declared AI without tools. Supply a Zod schema for a validated JSON reply. ' +
       'Throws "invalid" if the schema cannot be converted to JSON Schema, prompt and data exceed 16 KiB, or the reply fails validation; ' +
       '"limit" at the daily cap; and "temporary" if the AI is unavailable or times out (30s).',
   },
