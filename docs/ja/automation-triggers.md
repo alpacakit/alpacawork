@@ -12,7 +12,7 @@
 | [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変わった後の状態・役割 |
 | [外部呼び出し](#外部呼び出しsignal) | `signal` | なし |
 
-自動化が作ったタスクや自動化の操作では、既定では動きません。動かすときは `where` に `includeAutomated: true` を書きます。
+自動化が作ったタスクでは、既定では動きません。含めるには `where` に `includeAutomated: true` を書きます。
 
 ## どの event にもある項目
 
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | `id` | `string` | タスクの ID（例 `T12`） |
 | `title` | `string` | タスクの今の題 |
-| `state` | `TaskState` | 起きたときのタスクの状態 |
+| `state` | [`TaskState`](#taskstate) | 起きたときのタスクの状態 |
 | `userRequested` | `boolean` | あなたが直接頼んだタスクか |
 | `origin` | `AutomationOrigin \| null` | 作った自動化。自動化以外なら `null` |
 
@@ -45,7 +45,9 @@
 | `name` | `string` | 作ったときの自動化の名前 |
 | `runNumber` | `number` | 作った回の番号 |
 
-`TaskState` の値と状態の表示名です。
+### TaskState
+
+状態の表示名との対応です。
 
 | 値 | 状態の表示名 |
 | --- | --- |
@@ -100,7 +102,7 @@ export const config = {
 
 ## 状態変更（task.state_changed）
 
-タスクの状態が変わったときに動きます。後回しにする「保留」の切り替えだけでは動きません。
+タスクの状態が変わったときに動きます。タスクを後回しにする印（「保留」）の切り替えだけでは動きません。
 
 ### config の例
 
@@ -120,13 +122,13 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `from` | [`TaskState`](#eventtask-の中身) か配列 | どの状態からでも | 変わる前の状態 |
-| `to` | [`TaskState`](#eventtask-の中身) か配列 | 必須 | 変わった後の状態 |
+| `from` | [`TaskState`](#taskstate) か配列 | どの状態からでも | 変わる前の状態 |
+| `to` | [`TaskState`](#taskstate) か配列 | 必須 | 変わった後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接頼んだタスクだけにするか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに絞る |
 | `includeAutomated` | `boolean` | `false` | 自動化が作ったタスクや自動化の操作も含めるか |
 
-`skills` は AI が実行で使ったスキル名です。発生から60秒以内に集計できたときだけ動きます。
+`skills` で絞ったときは、AI が使ったスキルを発生から60秒以内に集計できた場合だけ動きます。
 
 ### event
 
@@ -138,8 +140,8 @@ export const config = {
 | `title` | `string` | 記録の題。無ければタスクの題 |
 | `description` | `string` | 記録の本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切ったか |
-| `from` | [`TaskState`](#eventtask-の中身) | 変わる前の状態 |
-| `to` | [`TaskState`](#eventtask-の中身) | 変わった後の状態 |
+| `from` | [`TaskState`](#taskstate) | 変わる前の状態 |
+| `to` | [`TaskState`](#taskstate) | 変わった後の状態 |
 
 ### event の例
 
@@ -254,7 +256,7 @@ export const config = {
 
 タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに動きます。
 
-失敗して予備の AI へ自動で引き継いだときは、その失敗と、引き継いだ実行の開始では動きません。
+止まったときに引き継ぐ[予備の AI](projects.md#モデルを選ぶ)へ自動で切り替わったときは、元の失敗と引き継ぎ実行の開始では動きません。
 
 ### config の例
 
@@ -305,16 +307,18 @@ export const config = {
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `id` | `string` | 依頼の最初の実行 ID（例 `R1`） |
+| `id` | `string` | 実行の ID（例 `R1`） |
 | `role` | `AiRole` | 責任者かメンバーか |
 | `agent` | `string` | AI エージェントの名前（例 `claude`） |
-| `model` | `string \| null` | 起動時に選んだモデル名。未指定なら `null` |
+| `model` | `string \| null` | 起動時に指定したモデル名（例 `opus`）。未指定なら `null` |
 | `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
-| `reason` | `RunFailureReason \| null` | 失敗の理由。失敗以外は `null` |
+| `reason` | `RunFailureReason \| null` | 失敗のときは必ず入る。それ以外は `null` |
 | `startedAt` | `string \| null` | 開始時刻。始まらなかったときは `null` |
 | `endedAt` | `string \| null` | 終了時刻。実行中や未記録なら `null` |
 
-予備の AI に引き継いだ後も、`id` は最初の実行の ID のままです。ほかの項目は、最後に動いた実行の値です。
+- 予備の AI に引き継いだときも、`id` は最初の実行の ID のままです。ほかの項目は、そのイベントが起きた回の値です。
+- `model` が `null` のとき、実際に使われたモデル名は `event` からは分かりません。
+- `where` で `to: 'failed'` に絞っても、`reason` の型は `null` を含んだままです。
 
 `reason`（`RunFailureReason`）の値です。
 
@@ -404,7 +408,7 @@ export const config = {
 | `at` | `string` | 届いた時刻 |
 | `by` | `SignalSender` | 呼び出した相手 |
 | `key` | `string \| null` | 重複防止キー。無ければ `null` |
-| `data` | [`Json`](automations.md#trigger-で絞り込む) | `--data` や HTTP 本文の JSON（64 KiB まで） |
+| `data` | [`Json`](automations.md#json) | `--data` や HTTP 本文の JSON（64 KiB まで） |
 
 `by`（`SignalSender`）の形です。
 

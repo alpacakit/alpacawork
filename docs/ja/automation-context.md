@@ -22,7 +22,7 @@
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `preview` | `boolean` | プレビューの中なら `true` |
-| `triggerData` | [`Json`](automations.md#trigger-で絞り込む) | `trigger` が返した `data`。無ければ `null`（`run` だけ） |
+| `triggerData` | [`Json`](automations.md#json) | `trigger` が返した `data`。無ければ `null`（`run` だけ） |
 | `abortSignal` | `AbortSignal` | 止められたか時間切れのときに中止を知らせる |
 | `z` | `typeof z` | `ai.ask` の答えの形を書くための Zod |
 
@@ -38,7 +38,7 @@
 | `temporary` | 一時的に使えない | 失敗になる |
 | `unknown_result` | 送信後に応答が途切れ、届いたか不明 | 失敗になる |
 
-`limit` で中止になっても、[自動無効になる失敗](automations.md#動いた後に確かめる)には数えません。実行が中止されたときは、`AbortError` が投げられることもあります。
+`limit` で中止になっても、[自動無効になる失敗](automations.md#動いた後に確かめる)には数えません。実行が中止されたときは、`AbortError` が投げられることもあります。送信先への通信で 429・500 番台・通信失敗が起きたときは、初回を含め最大3回・全体で60秒まで自動でやり直します。
 
 `AlpacaworkError` は型だけなので、`import type` で取り込みます。
 
@@ -76,7 +76,7 @@ const task = await context.tasks.get({ taskId: event.task.id });
 | --- | --- | --- |
 | `id` | `string` | タスクの ID。プレビューで作ったものは `preview-1` など |
 | `title` | `string` | タスクの題 |
-| `state` | [`TaskState`](automation-triggers.md#eventtask-の中身) | 今のタスクの状態 |
+| `state` | [`TaskState`](automation-triggers.md#taskstate) | 今のタスクの状態 |
 | `userRequested` | `boolean` | あなたが直接頼んだタスクか |
 | `origin` | [`AutomationOrigin`](automation-triggers.md#eventtask-の中身) \| `null` | 作った自動化。自動化以外なら `null` |
 | `records` | `TaskRecord[]` | 最近の記録（新しい順に50件まで） |
@@ -136,7 +136,7 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 | --- | --- | --- | --- |
 | `createdByThis` | `boolean` | `false` | この自動化が作ったタスクだけにするか |
 | `title` | `string` | 絞らない | 完全一致で探すタスクの題 |
-| `state` | [`TaskState`](automation-triggers.md#eventtask-の中身) か配列 | すべての状態 | 絞り込むタスクの状態 |
+| `state` | [`TaskState`](automation-triggers.md#taskstate) か配列 | すべての状態 | 絞り込むタスクの状態 |
 | `since` | `string` | 絞らない | この時刻より後のタスク（ISO 8601、UTC） |
 | `createdToday` | `boolean` | `false` | 今日作られたタスクだけ（`config.timezone` 基準） |
 | `limit` | `number` | `20` | 返す件数の上限（1〜100） |
@@ -153,7 +153,7 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 | --- | --- | --- |
 | `id` | `string` | タスクの ID（例 `T12`） |
 | `title` | `string` | タスクの題 |
-| `state` | [`TaskState`](automation-triggers.md#eventtask-の中身) | 今のタスクの状態 |
+| `state` | [`TaskState`](automation-triggers.md#taskstate) | 今のタスクの状態 |
 | `origin` | [`AutomationOrigin`](automation-triggers.md#eventtask-の中身) \| `null` | 作った自動化。自動化以外なら `null` |
 
 ### エラー
@@ -183,7 +183,7 @@ const answer = await context.ai.ask({
 | --- | --- | --- | --- |
 | `ai` | `string` | 必須 | `uses.ai` に書いた AI の名前 |
 | `prompt` | `string` | 必須 | AI への指示（4 KiB まで） |
-| `data` | [`Json`](automations.md#trigger-で絞り込む) | なし | 指示ではなく参考として渡す JSON |
+| `data` | [`Json`](automations.md#json) | なし | 指示ではなく参考として渡す JSON |
 | `schema` | `z.ZodType` | 文字列で受ける | JSON Schema に変換できる `context.z` のスキーマ |
 
 - `uses.ai` で Claude を選び、`model` と `effort` を指定する必要があります。
@@ -239,7 +239,7 @@ const response = await context.destinations.get({
 | --- | --- |
 | `invalid` | `path` が決まりに合わない |
 | `forbidden` | `uses.destinations` に無い名前を指した |
-| `temporary` | 未設定か、初回含め最大3回・60秒でも 429・500 番台・通信失敗 |
+| `temporary` | 送信先が未設定、または 429・500 番台・通信失敗が続いた |
 
 ## tasks.create
 
@@ -263,12 +263,12 @@ const created = await context.tasks.create({
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `title` | `string` | 必須 | 新しいタスクの題 |
-| `instruction` | `string` | `request: false` だけ任意 | AI への依頼の本文（160 KiB まで、空白のみ不可） |
+| `instruction` | `string` | `request: false` だけ任意 | AI への依頼の本文（160 KiB まで、依頼時は空白不可） |
 | `ai` | `string` | `request: false` だけ任意 | `uses.ai` に書いた AI の名前 |
 | `request` | `boolean` | `true` | 作ってすぐ AI に頼むか |
 | `awaitReview` | `boolean` | `false` | 終わったら確認待ちにするか |
 | `urgent` | `boolean` | `false` | 急ぎの依頼にするか（テストでは無視） |
-| `data` | [`Json`](automations.md#trigger-で絞り込む) | なし | タスクに添える参考の JSON（64 KiB まで） |
+| `data` | [`Json`](automations.md#json) | なし | タスクに添える参考の JSON（64 KiB まで） |
 
 `request: false` にすると、AI を置かずにタスクだけ作ります。プロジェクトに属さない自動化の `schedule`・`signal` では作れません。
 
@@ -347,7 +347,7 @@ return { summary: 'Sent to Slack.' };
 | `to` | `string` | 必須 | `uses.destinations` に書いた名前 |
 | `path` | `string` | 送信先の URL のまま | URL の後ろに足す相対パス |
 | `method` | `'POST' \| 'PUT' \| 'PATCH'` | `'POST'` | HTTP のメソッド |
-| `body` | [`Json`](automations.md#trigger-で絞り込む) | 空の本文 | 送る JSON（64 KiB まで） |
+| `body` | [`Json`](automations.md#json) | 空の本文 | 送る JSON（64 KiB まで） |
 
 `path` は相対パスだけです。`..` と `#` は使えません。
 
@@ -371,14 +371,14 @@ return { summary: 'Sent to Slack.' };
 | --- | --- |
 | `invalid` | `path` 不正、または `body` が 64 KiB 超（プレビューも） |
 | `forbidden` | `uses.destinations` に無い名前を指した |
-| `temporary` | 実送信で未設定か、初回含め最大3回・60秒でも 429・500 番台・通信失敗 |
+| `temporary` | 実送信で未設定、または 429・500 番台・通信失敗が続いた |
 | `unknown_result` | 実送信後に応答が途切れ、届いたか不明 |
 
 `unknown_result` のときは、相手側で届いたかを確かめてから送り直します。
 
 ## automation.disable
 
-この自動化を無効にし、進行中の実行も止めます。テスト実行からでも本当に無効になります。`run` でだけ使えます。
+この自動化を無効にし、進行中の実行も止めます。テストからでも本当に無効になります。`run` でだけ使えます。
 
 ### 呼び出しの例
 
