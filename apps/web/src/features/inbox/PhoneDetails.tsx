@@ -11,7 +11,7 @@ import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
 import { countOpenTabs, ItemTab, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
-import { stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
+import { showsFilesEntry, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
@@ -75,7 +75,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
 
-  const files = widgets.find(card => card.key === "artifacts");
+  const filesEntry = showsFilesEntry(widgets, data.detail);
   const history = !open && !activeTab && pane === "task";
   const openItemCount = countOpenTabs(tabs, activeTab) + (pane === "files" ? 1 : 0);
   const hasItemTabs = openItemCount > 0;
@@ -231,12 +231,12 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       <div data-widget-right hidden={!open} aria-busy={loading}>
         {loading && widgets.length === 0 ? (
           <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
-        ) : widgets.length === 0 && !data.detail?.files.length ? (
+        ) : widgets.length === 0 && !filesEntry ? (
           <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
         ) : (
           <>
             <Widgets {...data} widgets={widgets} checklist={checklist} arrived={() => false} phone />
-            {!files && !!data.detail?.files.length && (
+            {filesEntry && (
               <button type="button" data-phone-link data-reader-entry="files" onClick={() => useViewStore.getState().setReaderPane("files")}>
                 <Icon name="folder" /><span>{filesName}</span><Icon name="right" />
               </button>

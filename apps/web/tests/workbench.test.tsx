@@ -96,6 +96,27 @@ test("a work file can be opened from the right column with just one deliverable"
   expect(new URLSearchParams(location.search).get("view")).toBe("T1/work/log.txt");
 });
 
+test("the right column offers Files when a task has work files and no deliverable", async () => {
+  // The column stands as a strip here; hovering it opens the cards and the entry they end with.
+  pointerCanHover();
+  useViewStore.getState().openReader("T1");
+  mount(screenData(tree({
+    tasks: [dto({ hash: "a".repeat(64), files: [
+      { name: "work/notes.md", size: 8, revision: "w", at: "2026-09-24T09:00:00Z" },
+      { name: "work/log.txt", size: 8, revision: "w", at: "2026-09-24T09:00:00Z" },
+    ] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  })));
+
+  // No deliverable card: the only way to the files is the entry that stands in its place.
+  expect(screen.queryByRole("button", { name: /^Deliverables/ })).toBeNull();
+  fireEvent.pointerOver(document.querySelector("[data-inbox-right-strip]")!, { pointerType: "mouse" });
+  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+
+  expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "files" });
+  expect(new URLSearchParams(location.search).get("tab")).toBe("files");
+});
+
 test("the phone opens details over the list, lets the reader reach files and restores title focus on close", async () => {
   const narrow = narrowScreen(true);
   try {

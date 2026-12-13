@@ -219,6 +219,14 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   return list;
 }
 
+/**
+ * Whether the Files entry stands where the artifacts card would be: the task has files to open, but its card has no
+ * deliverable to list them under. The phone's details and the desktop's right column read the same rule.
+ */
+export function showsFilesEntry(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
+  return !widgets.some((card) => card.key === "artifacts") && !!detail?.files.length;
+}
+
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
@@ -336,6 +344,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
   const { task, detail, shelves, index, lists } = data;
   const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
+  const { t: reader } = useTranslation("reader");
   // Keep the last complete set inert until the shared loading delay elapses.
   const waited = useWaited(loading);
   const ready = useMemo(() => loading ? null : { task, detail, shelves, index, lists, widgets, checklist },
@@ -346,6 +355,8 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
   }, [ready, waited]);
   const shown = waited ? null : ready ?? held;
   const holding = loading && shown !== null;
+  // A task whose only files are work files still gets a way to them, in place of the artifacts card.
+  const filesEntry = shown ? showsFilesEntry(shown.widgets, shown.detail) : false;
 
   return (
     <RightPanel
@@ -359,7 +370,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
           <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="rows" /></div>
           <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="rows" /></div>
         </>
-      ) : shown.widgets.length === 0 ? (
+      ) : shown.widgets.length === 0 && !filesEntry ? (
         <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
       ) : (
         <TurnWordsScope>
@@ -374,6 +385,19 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
             checklist={shown.checklist}
             arrived={arrived}
           />
+          {filesEntry && (
+            <button
+              type="button"
+              data-inbox-widget="files"
+              data-reader-entry="files"
+              onClick={() => useViewStore.getState().setReaderPane("files")}
+              className="flex w-full cursor-pointer items-center text-left"
+            >
+              <Icon name="folder" data-widget-caption-icon />
+              <span data-widget-caption-name className="min-w-0 flex-1 truncate">{reader("entries.files")}</span>
+              <Icon name="right" data-widget-caption-icon />
+            </button>
+          )}
         </TurnWordsScope>
       )}
     </RightPanel>
