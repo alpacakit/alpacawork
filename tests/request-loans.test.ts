@@ -196,6 +196,54 @@ test('a verdict the borrower gave goes with the borrowed request to the lender',
   await request(h, b, lender);
 });
 
+test('a verdict the lender gave before holding a borrowed request does not judge that request', async t => {
+  const { h, a, b, parent, pass, wakes } = await setup(t);
+  const loan = await request(h, a, parent.runId, b.id);
+  h.start(loan.runId);
+  const asked = await request(h, b, loan.runId);
+  h.end(loan.runId);
+  h.start(asked.runId);
+  await h.report(asked.runId, b.id, 'done');
+  h.end(asked.runId);
+  await wakes(a.id);
+  // The parent judges its child's result on its own while the borrower holds the request.
+  await call(h.root, ['task', 'decide', '--task', b.id, '--decision', 'adopted',
+    '--expected-task-hash', (await h.current(b.id)).hash], asRun(h.root, parent.runId));
+  h.end(parent.runId);
+  await cli(h.root, 'task', 'move', '--task', a.id, '--parent', h.U.id, '--expected-task-hash', (await h.current(a.id)).hash);
+  const lender = (await pass()).acceptedRequestIds.map(id => h.store.getRequest(id)!).find(row => row.taskId === h.T.id)!.runId!;
+  h.start(lender);
+  await assert.rejects(request(h, b, lender), { code: 'invalid_input' });
+  await request(h, b, lender, undefined, 'adopted');
+});
+
+test('a result that closed requests of two loans is judged by each holder', async t => {
+  const { h, a, b, parent, pass } = await setup(t);
+  const first = await request(h, a, parent.runId, b.id);
+  h.end(parent.runId);
+  h.start(first.runId);
+  const old = await request(h, b, first.runId);
+  h.start(old.runId);
+  // The first loan ends while its request is still at work, and the parent lends the sibling again.
+  h.end(first.runId);
+  await cli(h.root, 'task', 'move', '--task', a.id, '--parent', h.U.id, '--expected-task-hash', (await h.current(a.id)).hash);
+  const lender = (await pass()).acceptedRequestIds.map(id => h.store.getRequest(id)!).find(row => row.taskId === h.T.id)!.runId!;
+  h.start(lender);
+  await cli(h.root, 'task', 'move', '--task', a.id, '--parent', h.T.id, '--expected-task-hash', (await h.current(a.id)).hash);
+  const second = await request(h, a, lender, b.id);
+  h.start(second.runId);
+  const added = await request(h, b, second.runId);
+  h.store.write(tx => tx.finish({ ...tx.get(added.runId)!, state: 'joined', into: old.runId,
+    ended_at: new Date().toISOString() }, { state: 'missing', text: null }));
+  await h.report(old.runId, b.id, 'done');
+  h.end(old.runId);
+  const decide = async (run: string) => call(h.root, ['task', 'decide', '--task', b.id, '--decision', 'adopted',
+    '--expected-task-hash', (await h.current(b.id)).hash], asRun(h.root, run));
+  await decide(second.runId);
+  await assert.rejects(request(h, b, lender), { code: 'invalid_input' });
+  await decide(lender);
+});
+
 test('a borrowed result reaches the lender when the Run that took it reports done and then fails', async t => {
   const { h, a, b, parent, pass, wakes } = await setup(t);
   const loan = await request(h, a, parent.runId, b.id);

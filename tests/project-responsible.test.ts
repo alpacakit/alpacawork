@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';
+import { decide } from '@alpacawork/backend/test-dist/runs/scheduler.js';
+import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { authorize, type Action } from '@alpacawork/backend/test-dist/control/authorize.js';
@@ -253,6 +255,24 @@ test('a failed user request stays the user\'s when the retry has not started bef
   flow.end(await flow.work(users), 'failed');
   const retry = await flow.request(users);
   assert.equal(flow.run(retry).state, 'queued');
+  await flow.commands.move({ id: users.id, parentId: project.id, expectedTaskHash: (await flow.get(users.id)).hash });
+  const moved = (await flow.get(users.id)).meta.log.findLast(entry => entry.kind === 'moved');
+  assert.equal((await readWorkspaceProjection(flow.root)).view(users.id).row.ball?.holder, 'user');
+  assert.ok(!flow.store(store => store.readReturns()).some(row => row.causeLogId === moved?.id));
+  await assert.rejects(flow.request(users, project), { code: 'forbidden' });
+});
+
+test('a failed user request stays the user\'s after a later one was cancelled by an ancestor move', async t => {
+  const flow = await taskFlow(t), project = await flow.work(await projectSeat(flow));
+  const formerParent = await flow.task('Former parent'), other = await flow.task('Other parent');
+  const users = await flow.task('User assignment', { parentId: formerParent.id });
+  const first = await flow.work(users);
+  const retry = await flow.request(users);
+  await flow.commands.move({ id: formerParent.id, parentId: other.id, expectedTaskHash: (await flow.get(formerParent.id)).hash });
+  flow.store(store => store.write(tx => decide(tx, { store, settings: readAgentsSettings(flow.root), releaseLocks: new Map(), launches: [],
+    prepared: new Set(), folderFailures: new Map(), unmanaged: new Map() })));
+  assert.equal(flow.run(retry).reason, 'scope_invalidated');
+  flow.end(first, 'failed');
   await flow.commands.move({ id: users.id, parentId: project.id, expectedTaskHash: (await flow.get(users.id)).hash });
   const moved = (await flow.get(users.id)).meta.log.findLast(entry => entry.kind === 'moved');
   assert.equal((await readWorkspaceProjection(flow.root)).view(users.id).row.ball?.holder, 'user');

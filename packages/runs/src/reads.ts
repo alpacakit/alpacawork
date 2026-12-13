@@ -266,36 +266,40 @@ function requestPrefix(db: DatabaseSync, root: string) {
       FROM requests q WHERE q.rowid > ? ORDER BY q.rowid`).all(through)));
   return { table, read };
 }
-/**
- * The latest eligible user Request to each of `seats`, sent at or before `until`'s time for that seat when it names
- * one. A normal read checks one immutable user head per Task; it reads back past a head only while the head is not
- * eligible or is later than `until`, one Request at a time, so the read follows what it skips, not the Task's history.
- */
-export function latestUserRequests(db: DatabaseSync, root: string, seats: readonly string[],
-  until: ReadonlyMap<string, string> = new Map()): Map<string, { id: string; at: string }> {
+/** Only current delivery eligibility is mutable: a normal read checks one immutable user head per Task. */
+export function latestUserRequests(db: DatabaseSync, root: string, seats: readonly string[]): Map<string, { id: string; at: string }> {
   const { read } = requestPrefix(db, root), latest = new Map<string, { id: string; at: string }>();
-  const within = (seat: string, at: string) => !until.has(seat) || Date.parse(at) <= Date.parse(until.get(seat)!);
-  if (!read) {
-    for (const row of db.prepare(`SELECT id,task_id,submitted_at FROM requests
-      WHERE task_id IN (SELECT value FROM json_each(?)) AND json_extract(author,'$.kind') IN ('human','main')
-        AND delivery_state NOT IN ('aborted','recorded_unconfirmed') ORDER BY submitted_at,id`).all(JSON.stringify(seats))) {
+  const choose = (rows: readonly Record<string, unknown>[]) => {
+    for (const row of rows) {
       const task = String(row.task_id), at = String(row.submitted_at), prior = latest.get(task);
-      if (within(task, at) && (!prior || at.localeCompare(prior.at) >= 0)) latest.set(task, { id: String(row.id), at });
+      if (!prior || at.localeCompare(prior.at) >= 0) latest.set(task, { id: String(row.id), at });
     }
+  };
+  const eligible = (ids: readonly string[]) => db.prepare(`SELECT id,task_id,submitted_at FROM requests
+    WHERE id IN (SELECT value FROM json_each(?)) AND delivery_state NOT IN ('aborted','recorded_unconfirmed')
+    ORDER BY submitted_at,id`).all(JSON.stringify(ids));
+  if (!read) {
+    choose(db.prepare(`SELECT id,task_id,submitted_at FROM requests
+      WHERE task_id IN (SELECT value FROM json_each(?)) AND json_extract(author,'$.kind') IN ('human','main')
+        AND delivery_state NOT IN ('aborted','recorded_unconfirmed') ORDER BY submitted_at,id`).all(JSON.stringify(seats)));
     return latest;
   }
-  const eligible = db.prepare(`SELECT 1 FROM requests WHERE id=? AND delivery_state NOT IN ('aborted','recorded_unconfirmed')`);
-  const own = read.own.flatMap(row => { const user = userRequest(row); return user ? [user] : []; });
+  const heads = new Map<string, UserRequest>();
   for (const seat of seats) {
-    const kept = read.kept.users.get(seat), mine = own.filter(user => user.taskId === seat);
-    const head = [kept?.latest, ...mine].filter(user => user !== undefined && (user.row <= read.through || mine.includes(user)))
-      .sort((a, b) => afterUser(b!, a!))[0];
-    // Only an ineligible head, an older snapshot or a time bound needs earlier user candidates; continuations never join this list.
-    const candidates = head && within(seat, head.at) && eligible.get(head.id) ? [head]
-      : [...(kept?.all ?? []).filter(user => user.row <= read.through), ...mine].sort((a, b) => afterUser(b, a));
-    const found = candidates.find(user => within(seat, user.at) && eligible.get(user.id) !== undefined);
-    if (found) latest.set(seat, { id: found.id, at: found.at });
+    const head = read.kept.users.get(seat)?.latest;
+    if (head && head.row <= read.through) heads.set(seat, head);
   }
+  const own = read.own.flatMap(row => { const user = userRequest(row); return user ? [user] : []; });
+  for (const user of own) if (seats.includes(user.taskId)) {
+    const prior = heads.get(user.taskId);
+    if (!prior || afterUser(user, prior) > 0) heads.set(user.taskId, user);
+  }
+  choose(eligible([...heads.values()].map(user => user.id)));
+  // Only an ineligible head or an older snapshot needs earlier user candidates; continuations never join this list.
+  const missing = seats.filter(seat => !latest.has(seat));
+  const candidates = missing.flatMap(seat => (read.kept.users.get(seat)?.all ?? []).filter(user => user.row <= read.through));
+  candidates.push(...own.filter(user => missing.includes(user.taskId)));
+  if (candidates.length) choose(eligible(candidates.map(user => user.id)));
   return latest;
 }
 

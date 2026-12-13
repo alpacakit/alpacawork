@@ -5,9 +5,8 @@ import { RunStore } from '@alpacawork/runs';
 import { type TaskActor, type TaskKind, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import { ACTIONS, actsOf, decide, type Caller, type Action, type Decision, type Quote, type Row, type Seat, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
-import { userWorkRequestIds } from './live-endpoints.js';
 import { loanFor } from './request-loans.js';
-import { returnFacts, taskFailure, userControlsWork } from './return-rules.js';
+import { returnFacts, taskFailure, userControlsWork, workDecidingRequests } from './return-rules.js';
 import { projectsAbove, readTask } from './task-store.js';
 export * from '@alpacawork/contract/command-access';
 
@@ -66,12 +65,12 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
   return { actor: decision.actor, task: target.task };
 }
 
-/** Whether the user directs a top Task's work (`userControlsWork`), from the user's Requests that decide it. */
+/** Whether the user directs a top Task's work (`userControlsWork`), from the Requests that decide it. */
 function projectWorkBelongsToUser(db: DatabaseSync, task: TaskFacts): boolean {
   if (task.userRequested) return true;
   const { meta } = readTask(db, task.id, 'none');
   const failure = task.baseState === 'error' ? taskFailure(meta.log) : undefined;
-  const ids = userWorkRequestIds(db, '', task.id, failure);
+  const ids = workDecidingRequests(meta.log, failure?.id);
   if (!ids.length) return false;
   const store = new RunStore('', { busyTimeoutMs: 0 }, true, db);
   try {

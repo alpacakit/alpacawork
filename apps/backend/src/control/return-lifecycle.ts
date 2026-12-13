@@ -11,7 +11,6 @@ import type { ProblemReason } from '@alpacawork/core';
 import { touch, type ChangeKey } from '@alpacawork/db';
 import { routingRequests, type RoutingTasks } from './routing-work.js';
 import { loanWork } from './request-loans.js';
-import { userWorkRequestIds } from './live-endpoints.js';
 import { returnHold } from '@alpacawork/runs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
@@ -25,8 +24,11 @@ import { isUnfinished, PROJECT_REQUESTS_SQL, type ReturnDelivery, type RunTransa
   type StoredReturn } from '@alpacawork/runs';
 import { resolveUncertainInputs } from '../runs/execution-control.js';
 import { arrivingRequests, awaitsClosure, closedBy, closureOf, cycleClosed, failureRequester, openRequests as openRequestsOf, ranToSuccess, requesterOf as requesterOfIn, requesterSeat,
-  returnFacts, returnIdOf, openRequestsBySeat, taskFailure, userControlsWork, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
+  returnFacts, returnIdOf, openRequestsBySeat, taskFailure, userControlsWork, workDecidingRequests, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from './wake.js';
+
+/** The record of a failed Task's current failure. */
+const failureOf = (task: TaskDecisionFacts) => task.meta.baseState === 'error' ? taskFailure(task.meta.log)?.id : undefined;
 
 /** What a return's delivery and resolution facts make of it; there is no writable status. */
 type ReturnDisposition = 'pending' | 'carried' | 'in_flight' | 'disposed';
@@ -191,12 +193,11 @@ export class ReturnLifecycle {
     }
     return [...records.values()].sort(compareRunIds);
   }
-  /** The routing view, with a failed Task's user Requests that decide whether the user directs it (hasUserWork). */
+  /** The routing view, with the Requests that decide whether the user directs each Task (hasUserWork). */
   private get requests() {
     this.refresh();
     return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root,
-      this.tasks.filter(task => this.routing.tasks.has(task.id) && task.meta.baseState === 'error')
-        .flatMap(task => userWorkRequestIds(this.db, this.root, task.id, taskFailure(task.meta.log))));
+      this.tasks.filter(task => this.routing.tasks.has(task.id)).flatMap(task => workDecidingRequests(task.meta.log, failureOf(task))));
   }
   private get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
   /** The return rules' facts of this read point, indexed once; a Task is responsible while a responsible holds it. */
@@ -442,8 +443,7 @@ export class ReturnLifecycle {
   /** Whether the user controls this Task, an open instruction, or the current failure. */
   hasUserWork(task: TaskDecisionFacts): boolean {
     const view = this.seat(task.id), facts = view.facts;
-    const failure = task.meta.baseState === 'error' ? taskFailure(task.meta.log) : undefined;
-    return userControlsWork(task.id, failure?.id, view.requests, facts);
+    return userControlsWork(task.id, failureOf(task), view.requests, facts);
   }
 
   /** The seat that directs the Task's work now: null for the user's work (hasUserWork), else its requester. */

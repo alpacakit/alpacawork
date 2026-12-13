@@ -1,6 +1,5 @@
 /** Branch rules and routing share the same live relationship boundary; only branch writes include descendants. */
 import type { DatabaseSync } from 'node:sqlite';
-import type { TaskLog } from '@alpacawork/raw';
 import { latestUserRequests, admissionFacts, returnCauseIds, UNFINISHED_SQL, type AdmissionFacts } from '@alpacawork/runs';
 
 import { controlReadContext } from './read-context.js';
@@ -12,17 +11,6 @@ function admissions(db: DatabaseSync, root: string, seats: readonly string[]): A
   const facts = admissionFacts(db, root, [...new Set([...prior?.sent.keys() ?? [], ...seats])]);
   context?.remember('routing_admissions', facts);
   return facts;
-}
-/**
- * The user's Requests that decide whether the user directs a Task's work (return-rules userControlsWork): the latest
- * one, and the latest one sent by the time of the Task's current failure, the one that failure closed if it was open.
- * An earlier one is open, or closed by that failure, only when the one chosen here is. Readers that do not hold every
- * Request of the Task (the permission check, a seat's routing view) add these, so they judge as the ball does.
- */
-export function userWorkRequestIds(db: DatabaseSync, root: string, taskId: string, failure?: Pick<TaskLog, 'at' | 'causeAt'>): string[] {
-  const latest = latestUserRequests(db, root, [taskId]).get(taskId)?.id;
-  const failed = failure && latestUserRequests(db, root, [taskId], new Map([[taskId, failure.causeAt ?? failure.at]])).get(taskId)?.id;
-  return [...new Set([latest, failed].flatMap(id => id ?? []))];
 }
 /** Incoming accounting starts at the last user reset; live work and outgoing obligations are retained explicitly. */
 export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly string[], extra: readonly string[] = []): string[] {
