@@ -13,7 +13,7 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 | `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | 自動化の呼び出し・一覧・詳細・履歴の読み取り・実行の中止 |
 | `sendHook({ url, key, data })` | CI や外部スクリプト | 発行済みの受信 URL | 発行先の1つの自動化を呼び出すだけ |
 
-alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ HTTPS の入口で受けています。そのため、サーバーの URL に届く環境（tailnet に参加させた CI ランナーを含む）からは、タスクや設定の変更を含めすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じです）。`sendHook` を使うことで CI 側へ渡す設定を受信 URL だけに絞れますが、ネットワーク上サーバーへ届く範囲（権限そのもの）を絞る手段は現時点ではありません。
+alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ HTTPS の入口で受けています。そのため、サーバーの URL に届く環境（tailnet に参加させた CI ランナーを含む）からは、タスクや設定の変更を含めすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じです）。`sendHook` を使うことで CI 側へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーへ届く範囲（権限そのもの）を絞る手段は現時点ではありません。
 
 `AlpacaworkClient` と `sendHook` はどちらも、alpacawork と同じ PC か、非公開の HTTPS 接続を用意した別の PC から使えます。別の PC から接続する準備は [ネットワーク要件とリモート接続手順](external-calls.md#ネットワーク要件とリモート接続手順) にあります。
 
@@ -41,7 +41,7 @@ const key = 'build-42';
 const sent = await client.automations.signal({
   automation: 'A1',
   key,
-  data: { status: 'failed' },
+  data: { status: 'failed' }, // 呼ぶ自動化が受け取る任意の JSON
 });
 
 if (sent.receipt.status === 'skipped') {
@@ -76,7 +76,10 @@ if (runNumber === null) {
 for (;;) {
   const { run } = await client.automations.runs.get({ automation: 'A1', number: runNumber });
   if (run.finishedAt !== null) {
-    console.log({ state: run.state, summary: run.summary, report: run.report, error: run.error });
+    console.log({
+      state: run.state, summary: run.summary, report: run.report,
+      reasonKind: run.reasonKind, reason: run.reason, error: run.error,
+    });
     break;
   }
   await new Promise(resolve => setTimeout(resolve, 2000));
@@ -89,7 +92,7 @@ for (;;) {
 - `coalesced`: 待機中の回にまとめられており、その回の結果はまとめられた呼び出しすべてに共通です。送った `key` と `runs.get` の `event.items[].key` を照合します。
 - `skipped`: 受付時にスキップされて回は始まらないため、`sent.receipt.reasonKind` で理由を確認します。
 
-受付結果の仕様は [受付結果](incoming-webhook.md#受付結果)、回の探し方の詳細は [呼び出しに対応する回の検索](external-calls.md#呼び出しに対応する回の検索) にあります。対応する回が見つからない場合（スキップされて既存の履歴にまとまった、または `items` の20件から外れた場合）は、`runs.list` の直近の履歴や画面の「履歴」タブで確認します。
+受付結果の仕様は [受付結果](incoming-webhook.md#受付結果)、回の探し方の詳細は [呼び出しに対応する回の検索](external-calls.md#呼び出しに対応する回の検索) にあります。対応する回が見つからない場合（スキップで同じ理由の回にまとめられた、または `items` の20件から外れた場合）は、受付時刻（`sent.receipt.at`）の前後の回を `runs.list` や画面の「履歴」タブで確認します。
 
 ## サーバーを指定する
 
@@ -121,7 +124,7 @@ for (;;) {
 const sent = await client.automations.signal({
   automation: 'A1',
   key: 'build-42',
-  data: { status: 'failed' },
+  data: { status: 'failed' }, // 呼ぶ自動化が受け取る任意の JSON
 });
 ```
 
@@ -158,7 +161,7 @@ import { sendHook } from '@alpacakit/alpacawork-sdk';
 const delivered = await sendHook({
   url: process.env.ALPACAWORK_HOOK_URL!,
   key: `deploy-${process.env.GITHUB_SHA!}`,
-  data: { status: 'failed' },
+  data: { status: 'failed' }, // 呼ぶ自動化が受け取る任意の JSON
 });
 
 if (!delivered.automationEnabled) {
@@ -258,7 +261,7 @@ const { run, event } = await client.automations.runs.get({ automation: 'A1', num
 | `trigger` | `{ run: boolean; reason: string } \| null` | `trigger` 関数の判定結果（`run: false` でスキップした理由を確認できる） |
 | `error` | `AutomationRunError \| null` | `failed` のときの詳細（`code`・`message`・`file`・`line`）。失敗以外は `null` |
 | `operations` | `AutomationRunOperation[]` | `context` の各操作の記録（`name`・`outcome`・`result`・`code`・`taskState` など） |
-| `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー（原因調査のログ確認に使う） |
+| `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
 
 `runs.list` の各行（`AutomationRunSummary`）には `report`・`operations`・`output` は含まれず、`automationId`・`tasks`・`httpStatus` が含まれます。`operations[].taskState` と `tasks[].state` は保留（`held`）を含む `TaskState | null` で、イベント内のタスク状態は `held` を含まない `TaskBaseState` です。
 
@@ -316,7 +319,7 @@ if (run.state === 'waiting' || run.state === 'running') {
 | `fix` | 入力や設定の誤り、リダイレクト（`redirected`）、リストア後の不整合（`restore_changed`）などで拒否された。原因を直してから呼び直す |
 | `reread` | 対象の状態が変わった（`conflict`）か、同じキーに別の本文が登録済み（`idempotency_conflict`）。最新の状態を読み直して判断する |
 | `later` | 一時的な混雑（`busy`、`sendHook` の `408`・`429`）、接続不能（`unreachable`）や時間切れなどの通信失敗（`redirected` を除く）。時間をおいて同じ内容で呼び直せる |
-| `check` | `AlpacaworkUnconfirmedWriteError` のみで返る。保存されたか未確認のため、下の対処に従う |
+| `check` | `AlpacaworkUnconfirmedWriteError` のみで返る。保存されたか未確認のため、`AlpacaworkUnconfirmedWriteError` の対処に従う |
 
 ```ts
 import {
