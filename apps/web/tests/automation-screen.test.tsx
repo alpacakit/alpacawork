@@ -183,7 +183,8 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     sent.push({ path, body, operationId });
     if (path.includes("automation/trial-candidates")) return { candidates: [serverCandidate("s1")], example: { service: "api" }, trial: { directEffects: false } };
     if (path.includes("automation/preview")) return { trial: { directEffects: false }, preview: { ...serverPreview(++previews === 1 ? "s1" : "s1-fresh", previews === 1 ? "service is api" : "checked again", [{ name: "tasks.create", target: null, input: { title: "Check the API", instruction: "Verify the API response.", ai: null },
-        request: false, httpStatus: null, code: null, outcome: "done" }], "created"),
+        request: false, httpStatus: null, code: null, outcome: "done" },
+      { name: "folder.edit", target: null, input: { path: "memory.md" }, request: null, httpStatus: null, code: null, outcome: "done" }], "created"),
       judgments: [{ result: "API needs review", usage: { model: "haiku", costUsd: 0.01 }, durationMs: 51 }] } };
     if (path.endsWith("automation/try")) {
       if (++attempts === 1) throw new ApiError("Preview changed", "conflict", "reread", { kind: "automation_preview_expired" });
@@ -209,6 +210,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     { automation: "A2", trial: true, version: fine.latest.digest, event: "s1" },
   ]);
   const execute = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
+  expect(execute.textContent).toContain("write to the automation folder (automations/A2)");
   const writes = () => sent.filter(call => call.path.endsWith("automation/try"));
   const reads = () => sent.filter(call => /automation\/(list|get|run\/list)\?/.test(call.path));
   const before = reads().length;

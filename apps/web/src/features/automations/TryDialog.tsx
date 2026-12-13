@@ -64,7 +64,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
     tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
     intents.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
-    intents.some(operation => operation.outcome === "done" && (operation.name === "folder.put" || operation.name === "folder.edit"))
+    intents.some(operation => !operation.failed && (operation.name === "folder.put" || operation.name === "folder.edit"))
       ? t("try.willWriteFolder", { path: automationFolderPath(automation.id) }) : "",
     intents.some(operation => operation.name === "automation.disable") ? t("try.willDisable") : "",
   ].filter(Boolean);
