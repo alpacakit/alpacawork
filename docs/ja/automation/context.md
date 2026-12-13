@@ -10,7 +10,7 @@
 | [`tasks.list`](#taskslist) | 条件に合うタスクを検索する | 可 | 可 |
 | [`ai.ask`](#aiask) | AI に問い合わせる | 可 | 可 |
 | [`destinations.get`](#destinationsget) | 送信先から HTTP GET で取得する | 可 | 可 |
-| [`tasks.create`](#taskscreate) | タスクを作成し、必要に応じて AI に依頼する | 不可 | 可 |
+| [`tasks.create`](#taskscreate) | タスクを作成し、AI に依頼する（作成のみも可） | 不可 | 可 |
 | [`tasks.comment`](#taskscomment) | タスクにコメントを記録する | 不可 | 可 |
 | [`destinations.send`](#destinationssend) | 送信先へ JSON を送信する | 不可 | 可 |
 | [`automation.disable`](#automationdisable) | この自動化を無効にする | 不可 | 可 |
@@ -36,11 +36,11 @@
 | `forbidden` | 許可されていない対象または操作 | 失敗 |
 | `invalid` | 入力が不正 | 失敗 |
 | `temporary` | 一時的に利用できない | 失敗 |
-| `unknown_result` | 送信時に HTTP ステータスを受け取れず、到達を確認できない | 失敗 |
+| `unknown_result` | 送信時に HTTP ステータスを受け取れず、届いたか確認できない | 失敗 |
 
 `limit` で中止になっても、[自動無効になる失敗](README.md#実行履歴の確認)には数えません。実行が中止された場合は、`AbortError` が投げられることもあります。
 
-429 や 500 番台など再送可能な通信エラーは、初回を含め最大3回、全体で60秒まで自動で再送します。`destinations.send` で到達を確認できない場合は、再送せず `unknown_result` を投げます。
+429 や 500 番台など再送可能な通信エラーは、初回を含め最大3回、全体で60秒まで自動で再送します。`destinations.send` で届いたか確認できない場合は、再送せず `unknown_result` を投げます。
 
 `AlpacaworkError` は型定義のみのため、`import type` で取り込みます。
 
@@ -60,7 +60,7 @@ try {
 
 ## tasks.get
 
-自動化のプロジェクト内のタスクと最近の記録を取得します。プロジェクトに属さない自動化では、タスクのイベントならそのタスクのプロジェクト、それ以外は全体が対象です。`trigger` と `run` の両方で使用できます。
+自動化のプロジェクト内のタスクと最近の記録を取得します。プロジェクトに属さない自動化では、タスクのイベントならそのタスクのプロジェクト、それ以外は全体が対象です。`trigger` と `run` の両方で使えます。
 
 ### 呼び出し例
 
@@ -84,7 +84,7 @@ const task = await context.tasks.get({ taskId: event.task.id });
 | `userRequested` | `boolean` | あなたが直接依頼したタスクか |
 | `origin` | [`AutomationOrigin`](triggers.md#eventtask-の構造) \| `null` | 作成した自動化。自動化以外なら `null` |
 | `records` | `TaskRecord[]` | 最近の記録（新しい順に50件まで） |
-| `skills` | `TaskSkills \| null` | 使用したスキル。未集計なら `null` |
+| `skills` | `TaskSkills \| null` | 使ったスキル。未集計なら `null` |
 | `preview` | `boolean` | プレビューで作成した仮のタスクなら `true` |
 
 `records` の各要素（`TaskRecord`）の項目です。
@@ -114,7 +114,7 @@ const task = await context.tasks.get({ taskId: event.task.id });
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `names` | `string[]` | 使用したスキル名の一覧（重複なし） |
+| `names` | `string[]` | 使ったスキル名の一覧（重複なし） |
 | `complete` | `boolean` | すべての実行の集計が完了しているか |
 
 ### エラー
@@ -126,7 +126,7 @@ const task = await context.tasks.get({ taskId: event.task.id });
 
 ## tasks.list
 
-アーカイブされていないタスクから、条件に合うものを新しい順に検索します。対象範囲は `tasks.get` と同じで、引数なしでも呼び出せます。`trigger` と `run` の両方で使用できます。
+アーカイブされていないタスクから、条件に合うものを新しい順に検索します。対象範囲は `tasks.get` と同じで、引数なしでも呼び出せます。`trigger` と `run` の両方で使えます。
 
 ### 呼び出し例
 
@@ -168,7 +168,7 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 
 ## ai.ask
 
-`config.uses.ai` に定義した AI に、ツールなしで問い合わせます。1回の呼び出しの上限は30秒です。`trigger` と `run` の両方で使用できます。
+`config.uses.ai` に定義した AI に、ツールなしで問い合わせます。1回の呼び出しの上限は30秒です。`trigger` と `run` の両方で使えます。
 
 ### 呼び出し例
 
@@ -208,7 +208,7 @@ AI の応答そのものを返します。`schema` を省略した場合は文�
 
 ## destinations.get
 
-`config.uses.destinations` に定義した送信先から HTTP GET でデータを取得します。`trigger` と `run` の両方で使用できます。
+`config.uses.destinations` に定義した送信先から HTTP GET でデータを取得します。`trigger` と `run` の両方で使えます。
 
 ### 呼び出し例
 
@@ -226,7 +226,7 @@ const response = await context.destinations.get({
 | `to` | `string` | 必須 | `uses.destinations` に定義した名前 |
 | `path` | `string` | 送信先の URL のまま | URL の末尾に追加する相対パス |
 
-`path` には相対パスのみ指定できます。`..` と `#` は使用できません。
+`path` には相対パスのみ指定できます。`..` と `#` は使えません。
 
 ### 戻り値
 
@@ -247,9 +247,9 @@ const response = await context.destinations.get({
 
 ## tasks.create
 
-タスクを1件作成し、必要に応じて AI に作業を依頼します。`run` でのみ使用できます。
+タスクを1件作成し、AI に作業を依頼します（`request: false` で作成のみも可）。`run` のみで使えます。
 
-使用するには `config.limits.tasksPerRun` に1以上を指定します。`includeAutomated: true` とは併用できません。
+使うには `config.limits.tasksPerRun` に1以上を指定します。`includeAutomated: true` とは併用できません。
 
 ### 呼び出し例
 
@@ -294,7 +294,7 @@ const created = await context.tasks.create({
 
 ## tasks.comment
 
-トリガーとなったタスク、またはこの自動化が作成したタスクにコメントを記録します。`run` でのみ使用できます。
+トリガーとなったタスク、またはこの自動化が作成したタスクにコメントを記録します。`run` のみで使えます。
 
 ### 呼び出し例
 
@@ -330,7 +330,7 @@ await context.tasks.comment({
 
 ## destinations.send
 
-`config.uses.destinations` に定義した送信先へ JSON を送信します。`run` でのみ使用できます。署名鍵を付けない送信先は、画面からも登録できます（[作成から有効化までの手順](README.md#作成から有効化までの手順)）。署名鍵付きの登録と、送信先の条件・署名の仕組みは [外部への送信（送信 Webhook）](outgoing-webhook.md) にあります。
+`config.uses.destinations` に定義した送信先へ JSON を送信します。`run` のみで使えます。署名鍵を付けない送信先は、画面からも登録できます（[作成から有効化までの手順](README.md#作成から有効化までの手順)）。署名鍵付きの登録と、送信先の条件・署名の仕組みは [送信 Webhook（外部への送信）](outgoing-webhook.md) にあります。
 
 ### 呼び出し例
 
@@ -353,7 +353,7 @@ return { summary: 'Sent to Slack.' };
 | `method` | `'POST' \| 'PUT' \| 'PATCH'` | `'POST'` | HTTP メソッド |
 | `body` | [`Json`](README.md#json) | 空の本文 | 送信する JSON（64 KiB まで） |
 
-`path` には相対パスのみ指定できます。`..` と `#` は使用できません。
+`path` には相対パスのみ指定できます。`..` と `#` は使えません。
 
 ### 戻り値
 
@@ -376,13 +376,13 @@ return { summary: 'Sent to Slack.' };
 | `invalid` | `path` 不正、または `body` が 64 KiB 超過（プレビュー時も対象） |
 | `forbidden` | `uses.destinations` に定義のない名前を指定した |
 | `temporary` | 実送信時に送信先が未設定、または 429・500 番台・通信エラーが続いた |
-| `unknown_result` | 送信時に HTTP ステータスを受け取れず、到達を確認できない |
+| `unknown_result` | 送信時に HTTP ステータスを受け取れず、届いたか確認できない |
 
-`unknown_result` の場合は、受信側で到達を確認してから再送します。
+`unknown_result` の場合、alpacawork は自動で再送しません。手動で再送する前に受信側を確認し、届いていないと確認できた場合だけ再送します。
 
 ## automation.disable
 
-この自動化を無効にし、進行中の実行も停止します。テスト実行時でも実際に無効になります。`run` でのみ使用できます。
+この自動化を無効にし、進行中の実行も停止します。テスト実行時でも実際に無効になります。`run` のみで使えます。
 
 ### 呼び出し例
 

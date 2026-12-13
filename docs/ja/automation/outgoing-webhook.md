@@ -1,4 +1,4 @@
-# 外部への送信（送信 Webhook）
+# 送信 Webhook（外部への送信）
 
 受信 URL や `automation signal` の応答で分かるのは呼び出しの受付状況であり、実行結果は履歴に残ります。登録した HTTPS サービスへ通知やデータを送信するには、`run` で `context.destinations.send` を呼び出します。送信する本文は `run` の中で自分で決めます。
 
@@ -6,7 +6,7 @@
 
 ## 送信先の条件
 
-- 送信先は、サーバーから到達できる公開 IP の HTTPS ホストが必要です。
+- 送信先は、サーバーから接続できる公開 IP の HTTPS ホストが必要です。
 - ループバック、プライベートアドレス、Tailscale のアドレス帯などは拒否され、リダイレクトは追いません。
 
 ## 署名鍵の生成と登録
@@ -31,7 +31,7 @@ alpacawork automation destination set --under P1 --name notify \
 
 - `--signing-key` には、`whsec_` に続けて Base64 で表した24〜64バイトの共有鍵を登録できます。
 - 画面に署名鍵の入力欄はありません。鍵を付けずに送信先を保存し直すと、既存の鍵は外れます。
-- 署名鍵がある送信先への実送信では `webhook-id`、`webhook-timestamp`、`webhook-signature` が付与されます。テストでの実送信にも付与されます。
+- 署名鍵がある送信先への実送信では `webhook-id`、`webhook-timestamp`、`webhook-signature` が付きます。テストでの実送信にも付きます。
 - `destinations.get` に署名は付きません。`--header` で `webhook-` から始まるヘッダーを上書きすることはできません。
 
 ## 送信コードの例
@@ -63,15 +63,15 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 ## 配信仕様と再送
 
-`body` は `JSON.stringify` した UTF-8 の本文として送信され、`Content-Type: application/json`、バイト数を示す `Content-Length`、登録していれば送信先の認証ヘッダーが付与されます。HTTP の送受信は1回10秒までです。
+`body` は `JSON.stringify` した UTF-8 の本文として送信され、`Content-Type: application/json`、バイト数を示す `Content-Length`、登録していれば送信先の認証ヘッダーが付きます。HTTP の送受信は1回10秒までです。
 
 `429`・`500` 以上の応答や、名前解決の失敗・接続拒否などでは、初回を含め最大3回、全体で60秒まで試行します。再送までの待ち時間は通常1回目が250ミリ秒、2回目が500ミリ秒で、有効な `Retry-After` があればその指定に従います。
 
-届いたか確認できず `unknown_result`（[操作のエラー](context.md#操作のエラー)）になった場合は再送しません。受信側で処理した後に `5xx` が返るなどして同じ配信が再び届くことがあるため、署名付きの配信は同じ `webhook-id` で重複を判定できます。
+届いたか確認できず `unknown_result`（[操作のエラー](context.md#操作のエラー)）になった場合、alpacawork は自動で再送しません。受信側で処理した後に `5xx` が返るなどして同じ配信が再び届くことがあるため、署名付きの配信は同じ `webhook-id` で重複を判定できます。
 
 ## 受信側での署名検証
 
-受信側には、送信先に登録した `whsec_` 付きの共有鍵を設定します。HMAC-SHA256 の鍵には、`whsec_` を取り除いた部分を Base64 でデコードしたバイト列を使用します。`webhook-timestamp` は Unix 時刻の秒です。`webhook-id`、`webhook-timestamp`、受け取ったままの本文をピリオドでつないで署名を計算し、`webhook-signature` と照合します。
+受信側には、送信先に登録した `whsec_` 付きの共有鍵を設定します。HMAC-SHA256 の鍵には、`whsec_` を取り除いた部分を Base64 でデコードしたバイト列を使います。`webhook-timestamp` は Unix 時刻の秒です。`webhook-id`、`webhook-timestamp`、受け取ったままの本文をピリオドでつないで署名を計算し、`webhook-signature` と照合します。
 
 alpacawork が送信する署名は `v1,<Base64の署名>` の1つです。[Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures) では、鍵の切り替えなどで1つのヘッダーに複数の署名が空白区切りで入ることがあります。受信側は、信頼する鍵でいずれかの署名を検証できれば受け付けます。
 
@@ -107,7 +107,7 @@ function verifyWebhook(rawBody, headers, secret) {
 }
 ```
 
-受信サーバーの例です。前述の `verifyWebhook` と同じファイルに配置し、`WEBHOOK_SECRET` に共有鍵を設定します。インターネットに公開した HTTPS の入口（リバースプロキシなど）から、ローカルで動くこのサーバーに転送します。
+受信サーバーの例です。`verifyWebhook` と同じファイルに置き、`WEBHOOK_SECRET` に共有鍵を設定します。インターネットに公開した HTTPS の入口（リバースプロキシなど）から、ローカルで動くこのサーバーに転送します。
 
 ```js
 import { createServer } from 'node:http';
