@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TurnJob } from "@alpacawork/contract";
+import { ConversationMark } from "@/components/ui/conversation-mark";
 import { tokenText } from "@/domain/tokens";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import type { PlacedMark } from "@/domain/turn-flow-layout";
@@ -24,19 +25,12 @@ function eventWords({ at, change }: Event, { clock, t }: Words) {
       ? t("turns.fill", { fill: `${tokenText(beforeTokens)} → ${tokenText(afterTokens)}` }) + percentages : "" };
 }
 
-function ConversationGlyph({ kind }: { kind: Event["change"]["change"] }) {
-  return <svg aria-hidden viewBox="0 0 12 12" className="size-3 flex-none text-(--flow-working)" fill="none" stroke="currentColor">
-    {kind === "new" ? <><path d="M2.5 2.5h7" strokeWidth="2" strokeLinecap="round" /><path d="M6 2.5V12" strokeWidth="3" /></>
-      : <><path d="M6 0v2.5m0 7V12" strokeWidth="3" /><path d="M6 2.5v7M1.5 3.5 4 6l-2.5 2.5m9 0L8 6l2.5-2.5" strokeWidth="1.25" /></>}
-  </svg>;
-}
-
 export function ConversationEvents({ events }: { events: readonly Event[] }) {
   const words = useTurnWords();
   return <ul className="m-0 list-none space-y-1 p-0">{events.map((event, index) => {
     const { title, detail } = eventWords(event, words);
     return <li key={`${event.at}:${index}`} className="flex min-w-0 items-start gap-1.5">
-      <span className="mt-0.5"><ConversationGlyph kind={event.change.change} /></span>
+      <span className="mt-0.5"><ConversationMark kind={event.change.change} /></span>
       <span className="min-w-0 wrap-anywhere tabular-nums">{title}{detail && <span className="block text-soft">{detail}</span>}</span>
     </li>;
   })}</ul>;

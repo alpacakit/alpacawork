@@ -302,7 +302,7 @@ html:has([data-inbox="sheet"]) {
    so here too nothing is declared on an ancestor of either. */
 [data-inbox="sheet"]:not(:has([data-report-feed], [data-reader-title])),
 :is([data-inbox="sheet"], [data-inbox="sheet"] *):has([data-report-feed], [data-reader-title]) > :not([data-report-feed], [data-reader-title], :has([data-report-feed], [data-reader-title])),
-[data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-inbox-check-body], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
+[data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
 html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
   --text-xs: var(--inbox-fs-meta);      --text-xs--line-height: var(--inbox-lh-meta);
@@ -484,6 +484,11 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 [data-inbox] li[data-row],
 [data-inbox] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   border-radius: var(--inbox-r-row);
+}
+/* Multi-line right-column rows (deliverables with thumbnails, two-line checks) take box corners rather than pill ends. */
+[data-inbox] [data-inbox-scan-row="card"] {
+  border-radius: var(--inbox-r-md);
+  border: var(--inbox-hair) solid transparent;
 }
 [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   font-size: var(--inbox-fs-body);

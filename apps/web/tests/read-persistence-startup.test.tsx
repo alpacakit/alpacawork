@@ -47,8 +47,6 @@ test('an old checkpoint gives the list and details a clean start from the server
   await firstVisit(storage);
   const previous = storage.read();
   previous.control.format = 18;
-  const oldIndex = previous.slots.find((slot: { key: string[] }) => slot.key[0] === 'index');
-  oldIndex.query.state.data.requiredPv.timeline = { T1: 1 };
   storage.replace(previous);
 
   const visit = client(), fault = vi.fn();

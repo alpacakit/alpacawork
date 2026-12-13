@@ -162,25 +162,29 @@ test("the Files tab keeps its folder path while image slides replace one history
   expect([...new URL(location.href).searchParams.keys()]).toEqual(["task", "tab"]);
 });
 
-test("the work files' sheet opens from the URL when every work file lies outside work/", () => {
+test("the work files' sheet opens from the URL only when files exist under work/", () => {
   const file = (name: string) => ({ name, size: 8, revision: "a".repeat(64), at });
-  const data = screenData(tree({ tasks: [dto({ files: [file("report.md"), file("run.log")] })] }));
+  const withoutWork = screenData(tree({ tasks: [dto({ files: [file("report.md"), file("run.log")] })] }));
   history.replaceState(null, "", "/?task=T1&tab=files&path=work%2F");
-  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  render(<TestWorkspace data={withoutWork}><Workbench /></TestWorkspace>);
+  expect(useViewStore.getState().filePath).toBeNull();
+  cleanup();
+  const withWork = screenData(tree({ tasks: [dto({ files: [file("report.md"), file("work/run.log")] })] }));
+  history.replaceState(null, "", "/?task=T1&tab=files&path=work%2F");
+  render(<TestWorkspace data={withWork}><Workbench /></TestWorkspace>);
   expect(useViewStore.getState().filePath).toEqual({ taskId: "T1", path: "work/" });
 });
 
-test("a listed picture in work/ opens in the slider from its folder's URL, and from the shared one over the deliverables", async () => {
+test("a picture opens in the slider from its folder URL, and a work picture opens from work/", async () => {
   const file = (name: string) => ({ name, size: 8, revision: "a".repeat(64), at });
-  const data = screenData(tree({ tasks: [dto({ files: [file("work/demo/shot.png"), file("work/sample.png"), file("work/log.txt")],
-    values: { artifact: ["[Shot](work/demo/shot.png)", "[Sample](work/sample.png)"] } })] }));
-  history.replaceState(null, "", "/?task=T1&tab=files&path=work%2Fdemo%2F&image=work%2Fdemo%2Fshot.png");
+  const data = screenData(tree({ tasks: [dto({ files: [file("demo/shot.png"), file("work/sample.png"), file("work/log.txt")] })] }));
+  history.replaceState(null, "", "/?task=T1&tab=files&path=demo%2F&image=demo%2Fshot.png");
   render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
-  expect([useViewStore.getState().filePath?.path, useViewStore.getState().image]).toEqual(["work/demo/", "work/demo/shot.png"]);
+  expect([useViewStore.getState().filePath?.path, useViewStore.getState().image]).toEqual(["demo/", "demo/shot.png"]);
   await waitFor(() => expect(document.querySelector("[data-image-slider-modal]")).toBeTruthy());
   history.replaceState({ alpacaworkNavigation: 1 }, "", "/?task=T1&tab=files&path=work%2F&image=work%2Fsample.png");
   act(() => window.dispatchEvent(new PopStateEvent("popstate")));
-  expect([useViewStore.getState().filePath?.path ?? "", useViewStore.getState().image]).toEqual(["", "work/sample.png"]);
+  expect([useViewStore.getState().filePath?.path ?? "", useViewStore.getState().image]).toEqual(["work/", "work/sample.png"]);
 });
 
 test("with a document open beside the Files tab, its chips still move to their lists", async () => {

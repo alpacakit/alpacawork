@@ -223,10 +223,6 @@
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",
   "defaultField": {
-    "artifact": {
-      "hint": "One per deliverable: `[name](location) — what it is, revision`. The location is a relative path inside the task folder, an absolute path for code, otherwise a URL or a branch and commit. Put the description of the contents in the linked file. Attach a diff as `![diff](changes.patch)` only when the user decides by reading the wording itself.",
-      "title": "Deliverables"
-    },
     "conclusion": {
       "hint": "What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
       "title": "Conclusion"
@@ -278,16 +274,12 @@
       "title": "Running processes"
     },
     "notes": {
-      "hint": "What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder, linked from the deliverables.",
+      "hint": "What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder.",
       "title": "Notes"
     },
     "policy": {
       "hint": "Key points of how this task is approached. History and reasons go in the notes. Do not copy the project policy.",
       "title": "Policy"
-    },
-    "pr": {
-      "hint": "Only when a PR (MR) was opened: one URL per PR.",
-      "title": "PR (MR)"
     },
     "project_policy": {
       "hint": "What you write here goes as is into the instructions of every piece of work in this project. For example: how you like work done (what may be left to agents and what to ask you about), and what must not be done.",
@@ -507,8 +499,6 @@
       "analysis": "Analysis",
       "automations": "Automations"
     },
-    "runningFolded": "Expand {{count}} running",
-    "others": "Other {{count}}",
     "backToInbox": "Back to inbox",
     "otherHeading": "Other tasks",
     "searchOpen": "Search",
@@ -525,9 +515,6 @@
       "close": "Close {{name}}",
       "waitingQuestion": "Question",
       "checklistTab": "Check detail",
-      "prevItem": "Previous check",
-      "nextItem": "Next check",
-      "itemIndex": "{{current}} / {{total}}",
       "emptyCheck": "Check item not found"
     },
     "page": {
@@ -570,6 +557,10 @@
     "nothingChosen": "No task selected",
     "none": "None",
     "emptyTitle": "Select a task to view its history",
-    "runningNoActivity": "Working on task"
+    "runningNoActivity": "Working on task",
+    "others_one": "Other {{count}}",
+    "others_other": "Other {{count}}",
+    "runningFolded_one": "Expand {{count}} running",
+    "runningFolded_other": "Expand {{count}} running"
   }
 }

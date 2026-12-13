@@ -5,8 +5,6 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { packagedMigrations } from '@alpacawork/db';
 import { DEFAULT_SCHEMA, renderContext, SYSTEM_FIELDS } from '@alpacawork/contract';
-import { migrateChecklistConditions } from '@alpacawork/backend/test-dist/control/checklist-migration.js';
-import { readChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import * as storeRuntime from '@alpacawork/backend/test-dist/control/task-values-store.js';
 const { readFieldCatalog, writeFieldDef, deleteFieldDef, readProjectSchemas, writeProjectSchema, readTaskValues,
   writeTaskValues, patchedValues, readValuesAt, valuesWriteTime } = storeRuntime as typeof import('../apps/backend/src/control/task-values-store.js');
@@ -16,8 +14,7 @@ function database() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
   for (const item of packagedMigrations('control'))
-    db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8')
-      .replaceAll(/SELECT alpacawork_data_migration\('[^']*'\);/g, ''));
+    db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8'));
   db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
     VALUES('p','project',1,NULL,NULL,'Synthetic','active','todo',0,'{"color":"#39659b"}',1,?,?),
           ('t','task',2,'p','p','Synthetic','active','doing',0,NULL,1,?,?)`).run(at, at, at, at);
@@ -77,7 +74,7 @@ test('values before the Task existed or before versions were kept are not known,
 
 test('a write checked against the schema keeps unsent fields and refuses with issues at the wrong value', () => {
   const catalog = readFieldCatalog(database()), schema = { fields: DEFAULT_SCHEMA, from: null };
-  assert.deepEqual(patchedValues('T2', { goal: 'g', notes: 'n' }, { notes: null, pr: ['u'] }, schema, catalog), { goal: 'g', pr: ['u'] });
+  assert.deepEqual(patchedValues('T2', { goal: 'g', notes: 'n' }, { notes: null, policy: ['Review changes'] }, schema, catalog), { goal: 'g', policy: ['Review changes'] });
   assert.throws(() => patchedValues('T2', {}, { policy: ['x'.repeat(801)] }, schema, catalog),
     (error: { reason?: { kind: string }; issues?: { path: string }[] }) =>
       error.reason?.kind === 'values_invalid' && error.issues?.[0]?.path === 'policy.0');
@@ -146,35 +143,4 @@ test('a field with stored values keeps its type, list shape and members; with no
   writeTaskValues(db, 'T2', {});
   writeFieldDef(db, { ...risk, many: false, maxItems: null }, at);
   assert.equal(readFieldCatalog(db).get('risk')?.many, false);
-});
-
-test('the retired field migrates recognized status words and preserves every original condition', t => {
-  const db = database();
-  t.after(() => db.close());
-  const verified = [
-    ['Open the link', ' — met (browser — manual inspection)'], ['Inspect the output', ' —充足（記録済み）'],
-    ['Read the file', '— 已满足'], ['Validate the result', ' — atendida'], ['Check the report', ' — cumplida'],
-    ['Read the test log', ' — met, see PR'], ['Inspect the change', ' — met — checked in the PR'],
-    ['Confirm the reply', ' — 対応済み'], ['Check the input', ' — 充足・確認済み'], ['Run the check', ' — ✅'],
-  ];
-  const unverified = [['The result is stable', ' — not met, see PR'], ['The link works', ' — 未充足'],
-    ['Record the result', ''], ['Check these two details — keyboard access and labels', ''],
-    ['Dialog — OK closes it', ''], ['保存 — 完了 の表示が出る', ''], ['A — OK ではない', '']];
-  const conditions = [...verified, ...unverified];
-  db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)")
-    .run(JSON.stringify(conditions.map(([text, suffix]) => text + suffix)));
-  db.exec('BEGIN IMMEDIATE');
-  migrateChecklistConditions(db);
-  db.exec('COMMIT');
-  const summary = { ok: verified.length, unchecked: unverified.length, ng: 0, excluded: 0 };
-  assert.deepEqual(readChecklist(db, 'T2'), {
-    task: 'T2', summary,
-    groups: [{ path: null, summary,
-      items: conditions.map(([text, suffix], index) => ({
-        id: 'C' + (index + 1), text, pass: text,
-        how: 'self', path: null, source: { kind: 'migration', original: text + suffix },
-        version: 1, generation: 0, status: index < verified.length ? 'ok' : 'unchecked',
-      })) }],
-  });
-  assert.deepEqual(readTaskValues(db, ['T2']).get('T2') ?? {}, {});
 });

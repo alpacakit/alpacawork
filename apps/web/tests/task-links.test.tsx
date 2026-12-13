@@ -391,6 +391,7 @@ test("Context and the files stand as entries under the title, each a step Back c
   expect(param("tab")).toBeNull();
   fireEvent.click(document.querySelector<HTMLElement>('[data-reader-entry="files"]')!); await flush();
   expect(param("tab")).toBe("files");
+  fireEvent.click(screen.getByRole("button", { name: /Task files/ }));
   fireEvent.click(screen.getByRole("button", { name: /notes\.md/ })); await flush();
   expect(param("view")).toBe("T1/notes.md");
   await browserBack(); await flush();

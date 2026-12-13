@@ -50,7 +50,7 @@ export function cardFacts(record: Answer<TasksView> | null, tasksAnswer: Answer<
   // The most-used model is the first row of the usage's breakdown by model, as its table shows it first.
   const model = usage.breakdown?.by === "model" ? usage.breakdown.rows[0]?.model?.name ?? null : null;
   return { from: days.from, to: days.to, tokens: analysisTokenTotal(usage.counts.value.tokens), finished: tasks.counts.value.finished,
-    share: tasks.counts.value.share, runMs: usage.counts.value.runMs, prs: tasks.accepted.value.prs, model,
+    share: tasks.counts.value.share, runMs: usage.counts.value.runMs, prs: tasks.accepted.value.deliverablePrs, model,
     grass: grassWeeks(tasks.grass, tasks.head) };
 }
 

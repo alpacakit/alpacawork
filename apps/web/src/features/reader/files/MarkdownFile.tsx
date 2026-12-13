@@ -8,7 +8,7 @@ import { MarkdownBody, type MarkdownTask } from "../MarkdownBody";
 
 /** A file's metadata and body share the original file identity for relative links and images. */
 export function MarkdownFile({ text, task, sourceFile, onFollow }: {
-  text: string; task: MarkdownTask; sourceFile: string; onFollow: (id: string) => void;
+  text: string; task: MarkdownTask | null; sourceFile: string; onFollow: (id: string) => void;
 }) {
   const { t } = useTranslation("reader");
   const result = useMemo(() => frontMatter(text), [text]);

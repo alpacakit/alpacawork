@@ -1,8 +1,14 @@
 import { create } from "zustand";
-import { checklistAddress, viewerAddress, viewerTarget } from "@/domain/viewer-target";
+import { checklistAddress, deliverableAddress, viewerAddress, viewerTarget, type DeliverableMode } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomations } from "@/features/automations/open";
-import { useViewStore, type ReaderPane } from "@/state/view-store";
+import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
+
+export function expandMobileSheetIfNarrow() {
+  if (typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches && !useViewStore.getState().reader.whole) {
+    useViewStore.getState().setReaderWhole(true);
+  }
+}
 
 export type InboxListMode = "inbox" | "other";
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
@@ -12,7 +18,8 @@ export type InboxPage = "stats" | "context";
 
 export type InboxTab =
   | { id: string; kind: "file"; path: string; lastUsed: number }
-  | { id: "checklist"; kind: "checklist"; itemId: string; lastUsed: number }
+  | { id: string; kind: "deliverable"; deliverableId: string; version?: number; mode?: DeliverableMode; history?: boolean; lastUsed: number }
+  | { id: "checklist"; kind: "checklist"; itemId: string; seq?: number; lastUsed: number }
   | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number }
   | { id: "files"; kind: "files"; lastUsed: number };
 
@@ -22,6 +29,7 @@ const CHECKLIST_TAB_ID = "checklist";
 const PAGE_TAB_ID = "page";
 const FILES_TAB_ID = "files";
 const fileTabId = (path: string) => `file:${path}`;
+const deliverableTabId = (id: string) => `deliverable:${id}`;
 
 const EMPTY_TABS: InboxTab[] = [];
 
@@ -57,8 +65,19 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
       // Diffs, code files, and other tasks stay with the reader's UrlViewer.
       return null;
     }
+    if (target.kind === "deliverable") {
+      return {
+        id: deliverableTabId(target.id),
+        kind: "deliverable",
+        deliverableId: target.id,
+        version: target.version,
+        mode: target.mode,
+        history: target.history,
+        lastUsed: 0,
+      };
+    }
     if (target.kind === "checklist" && target.task === taskId) {
-      return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", lastUsed: 0 };
+      return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", seq: target.seq, lastUsed: 0 };
     }
   }
   if (pane === "about") return { id: PAGE_TAB_ID, kind: "page", page: "context", lastUsed: 0 };
@@ -79,6 +98,9 @@ type InboxState = {
   tabsByTask: Record<string, InboxTab[]>;
   recordTab: (taskId: string, tab: InboxTab) => void;
   removeTab: (taskId: string, tabId: string) => void;
+  /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
+  sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
+  setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -115,6 +137,11 @@ export const useInboxStore = create<InboxState>((set) => ({
       if (!tabs.some((entry) => entry.id === tabId)) return state;
       return { tabsByTask: { ...state.tabsByTask, [taskId]: tabs.filter((entry) => entry.id !== tabId) } };
     }),
+  sourceCheckByTask: {},
+  setSourceCheck: (taskId, source) =>
+    set((state) => ({
+      sourceCheckByTask: { ...state.sourceCheckByTask, [taskId]: source },
+    })),
 }));
 
 export function useTaskTabs(taskId: string | undefined): InboxTab[] {
@@ -122,21 +149,68 @@ export function useTaskTabs(taskId: string | undefined): InboxTab[] {
 }
 
 export function openInboxFile(taskId: string, path: string) {
+  useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, { id: fileTabId(path), kind: "file", path, lastUsed: 0 });
   useViewStore.getState().setView(viewerAddress(taskId, path), "task");
 }
 
-export function openInboxCheck(taskId: string, itemId: string) {
-  useInboxStore.getState().recordTab(taskId, { id: CHECKLIST_TAB_ID, kind: "checklist", itemId, lastUsed: 0 });
-  useViewStore.getState().setView(checklistAddress(taskId, itemId || undefined), "task");
+export function openInboxDeliverable(
+  taskId: string | null | undefined,
+  deliverableId: string,
+  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
+) {
+  const resolvedTask = taskId || useViewStore.getState().selected;
+  if (resolvedTask) {
+    useInboxStore.getState().setSourceCheck(resolvedTask, null);
+    useInboxStore.getState().recordTab(resolvedTask, {
+      id: deliverableTabId(deliverableId),
+      kind: "deliverable",
+      deliverableId,
+      version: options?.version,
+      mode: options?.mode,
+      history: options?.history,
+      lastUsed: 0,
+    });
+  }
+  useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
+  expandMobileSheetIfNarrow();
+}
+
+export function openDeliverableFromCheck(
+  taskId: string,
+  deliverableId: string,
+  itemId: string,
+  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
+) {
+  useInboxStore.getState().setSourceCheck(taskId, { itemId, deliverableId });
+  useInboxStore.getState().recordTab(taskId, {
+    id: deliverableTabId(deliverableId),
+    kind: "deliverable",
+    deliverableId,
+    version: options?.version,
+    mode: options?.mode,
+    history: options?.history,
+    lastUsed: 0,
+  });
+  useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
+  expandMobileSheetIfNarrow();
+}
+
+export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
+  useInboxStore.getState().setSourceCheck(taskId, null);
+  useInboxStore.getState().recordTab(taskId, { id: CHECKLIST_TAB_ID, kind: "checklist", itemId, seq, lastUsed: 0 });
+  useViewStore.getState().setView(checklistAddress(taskId, itemId || undefined, seq), "task");
+  expandMobileSheetIfNarrow();
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
+  useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, { id: PAGE_TAB_ID, kind: "page", page, lastUsed: 0 });
   useViewStore.getState().setReaderPane(page === "context" ? "about" : "stats");
 }
 
 export function openInboxFiles(taskId: string) {
+  useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, { id: FILES_TAB_ID, kind: "files", lastUsed: 0 });
   useViewStore.getState().setReaderPane("files");
 }
@@ -150,8 +224,15 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
     case "file":
       openInboxFile(taskId, tab.path);
       return;
+    case "deliverable":
+      openInboxDeliverable(taskId, tab.deliverableId, {
+        version: tab.version,
+        mode: tab.mode,
+        history: tab.history,
+      });
+      return;
     case "checklist":
-      openInboxCheck(taskId, tab.itemId);
+      openInboxCheck(taskId, tab.itemId, tab.seq);
       return;
     case "page":
       openInboxPage(taskId, tab.page);

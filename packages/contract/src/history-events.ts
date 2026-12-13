@@ -40,8 +40,6 @@ export const historyLinksSchema = z.object({
   }).strict().nullable().optional(),
   /** The Coordinator's Run at the record's Coordinator end (what answered a screen message); omitted when none is linked. */
   coordinator: z.object(historyAgentFields).strict().optional(),
-  /** Equal dialogue words have the same key for grouping in History. */
-  wordsKey: z.string().min(1).optional(),
   answers: z.string().min(1).optional(), message: z.string().min(1).optional(),
   askedTo: z.union([z.literal('user'), taskIdSchema]).optional(),
   /** Membership in humanDecisionViews' userQuestions, not inferred from an open question's recipient. */

@@ -511,7 +511,7 @@ export const taskRowSchema = z.object({
    */
   madeBy: automationOriginSchema.optional(),
 }).strict();
-/** A closed Task's list row. Chronology is fetched for the visible time range. */
+/** A closed Task's list row, with only its current state and latest report marks. */
 export const taskPageRowSchema = taskRowSchema.omit({ stateLog: true, ball: true, question: true, startOrder: true }).extend({
   startOrder: startOrderSchema.nullable().optional(),
   ball: ballSchema.nullable().optional(),
@@ -552,6 +552,8 @@ const indexFields = {
   profiles: controlTreeSchema.shape.profiles,
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,
   errors: controlTreeSchema.shape.errors, writable: z.boolean(),
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
   /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */
@@ -757,6 +759,7 @@ export const fieldUseResultSchema = taskWriteResultSchema;
 /** `task new --plan-file` returns the heads of the sibling Tasks it created. */
 export const taskPlanResultSchema = z.object({ tasks: z.array(controlTaskHeadSchema).min(1) }).strict();
 export const taskReportResultSchema = taskWriteResultSchema.extend({
+  unversionedDeliverables: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   checklist: checklistSubmissionSchema.optional(),
   ignoredTrigger: z.literal(true).optional(), ignoredDecision: z.literal(true).optional(),
   outcome: z.discriminatedUnion('kind', [
@@ -919,6 +922,7 @@ export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
   task: viewedTaskSchema,
+  deliverableCount: z.number().int().nonnegative(),
   row: taskViewRowSchema,
   runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */

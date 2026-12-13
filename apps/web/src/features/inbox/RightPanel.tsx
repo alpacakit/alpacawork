@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { totalTokenCounters, type ChecklistSummary, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
@@ -32,12 +32,15 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
-import { useSideTaskData, type SideDeliverable } from "./side-shared";
+import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
+import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
+import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxCheck,
+  openInboxDeliverable,
   openInboxFile,
   openInboxFiles,
   openInboxPage,
@@ -60,6 +63,7 @@ type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: T
 type Item =
   | { kind: "agent"; key: string; run: AgentRun }
   | { kind: "check"; key: string; item: CheckItem; path: string | null }
+  | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
   | { kind: "made"; key: string; automationId: string; name: string }
   | { kind: "run"; key: string; run: AutomationRun }
@@ -100,6 +104,7 @@ export type WidgetFacts = {
   lists: Lists;
   checklist: TaskChecklistView | undefined;
   deliverables: readonly SideDeliverable[];
+  deliverableEntities?: readonly DeliverableSummary[];
   agentRuns: readonly AgentRun[];
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
@@ -127,7 +132,7 @@ function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Part
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats } = facts;
   const list: Widget[] = [];
 
   if (agentRuns.length) {
@@ -145,21 +150,37 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
-      .filter((entry) => entry.item.status !== "excluded");
-    const open = all
-      .filter((entry) => entry.item.status !== "ok")
+      .filter((entry) => entry.item.status !== "excluded")
       .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
+    const pending = all.filter((entry) => entry.item.status !== "ok");
     const passed = all.filter((entry) => entry.item.status === "ok");
+    const shown = pending.length > 0 ? pending : passed;
+    const folded = pending.length > 0 ? passed : [];
     list.push(
-      widget("checklist", "checks", open, {
+      widget("checklist", "checks", shown, {
+        folded,
         brief: { value: `${capCount(ok)}/${capCount(total)}`, ...(tone ? { tone } : {}), ...(ng > 0 ? { ng } : {}) },
-        folded: passed,
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
-      }),
+      }, pending.length > 0 ? AT_REST : 6),
     );
   }
 
-  if (deliverables.length) {
+  if (deliverableEntities && deliverableEntities.length > 0) {
+    const ordered: Item[] = [...deliverableEntities]
+      .sort((a, b) => {
+        const dropDiff = Number(!!a.dropped_at) - Number(!!b.dropped_at);
+        if (dropDiff !== 0) return dropDiff;
+        return (b.updated_at ?? "").localeCompare(a.updated_at ?? "");
+      })
+      .map((item): Item => ({ kind: "deliverable", key: item.id, item }));
+    list.push(
+      widget("artifacts", "folder", ordered, {
+        count: deliverableEntities.length,
+        brief: { value: capCount(deliverableEntities.length) },
+        signature: signatureOf(ordered, (entry) => (entry.kind === "deliverable" ? `${entry.item.latest ?? 0}:${entry.item.updated_at ?? ""}` : "")),
+      }, 6),
+    );
+  } else if (deliverables.length) {
     const newest = [...deliverables]
       .sort((a, b) => b.file.at.localeCompare(a.file.at))
       .map((entry): Item => ({ kind: "file", key: entry.file.name, file: entry.file, label: entry.label }));
@@ -228,6 +249,14 @@ export function showsFilesEntry(widgets: readonly Widget[], detail: TaskDetail |
   return !widgets.some((card) => card.key === "artifacts") && !!detail?.files.length;
 }
 
+/**
+ * Without deliverable entities, expanding the card lists every task file, so "more" counts all files beyond the
+ * visible rows: the hidden deliverables, the folder's other files (logs, data) and the work files.
+ */
+export function filesBeyondRows(card: Widget, shelves: FileShelves): number {
+  return Math.max(0, shelves.folder.length + shelves.work.length - card.rows.length);
+}
+
 /** Whether the column has anything to draw: a card, or the Files entry standing in for a missing one. */
 export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
   return widgets.length > 0 || showsFilesEntry(widgets, detail);
@@ -236,7 +265,7 @@ export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail |
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
-export function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) {
+export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities }: OpenTaskData) {
   const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
   const history = useTaskHistory(root, id);
@@ -258,8 +287,8 @@ export function useWidgets({ task, detail, index, lists, deliverables }: OpenTas
   const checklist = checkQuery.data?.checklist;
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats }),
-    [task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats],
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
@@ -494,10 +523,25 @@ const PinButton = memo(function PinButton({
 type Words = ReturnType<typeof useTranslation<"ui">>["t"];
 
 /** A card's name. The tree and the dependencies keep the names main gives them (reader). */
-function cardLabel(key: InboxSectionKey, t: Words) {
-  if (key === "family") return t("family.entry", { ns: "reader" });
-  if (key === "dependencies") return t("entries.dependencies", { ns: "reader" });
-  return t(`inbox.widgets.card.${key}`);
+export function cardLabel(key: InboxSectionKey, t: Words) {
+  switch (key) {
+    case "family":
+      return t("family.entry", { ns: "reader" });
+    case "dependencies":
+      return t("entries.dependencies", { ns: "reader" });
+    case "running":
+      return t("inbox.widgets.card.running");
+    case "checklist":
+      return t("inbox.widgets.card.checklist");
+    case "artifacts":
+      return t("inbox.widgets.card.artifacts");
+    case "automations":
+      return t("inbox.widgets.card.automations");
+    case "stats":
+      return t("inbox.widgets.card.stats");
+    case "context":
+      return t("inbox.widgets.card.context");
+  }
 }
 
 /** "Children 1/2 done", for the tree's heading and its strip button; nothing for a task without children. */
@@ -604,23 +648,64 @@ export function Widgets({
   const tabs = useTaskTabs(task.id);
   const activeTab = useMemo(() => tabFromView(task.id, pane, view), [task.id, pane, view]);
   const activeFile = activeTab?.kind === "file" ? activeTab.path : null;
+  const activeDeliverable = activeTab?.kind === "deliverable" ? activeTab.deliverableId : null;
   const activeCheck = activeTab?.kind === "checklist" ? activeTab.itemId : null;
   const activePage: InboxPage | null = activeTab?.kind === "page" ? activeTab.page : null;
   const openPaths = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "file" ? [tab.path] : []))), [tabs]);
+  const openDeliverables = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "deliverable" ? [tab.deliverableId] : []))), [tabs]);
+  const openChecks = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "checklist" && tab.itemId ? [tab.itemId] : []))), [tabs]);
+  const sourceCheck = useInboxStore((state) => state.sourceCheckByTask[task.id] ?? null);
+  const deliverableNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const card of widgets) {
+      if (card.key !== "artifacts") continue;
+      for (const item of [...card.rows, ...card.rest]) {
+        if (item.kind === "deliverable") names.set(item.item.id, item.item.name);
+      }
+    }
+    return names;
+  }, [widgets]);
+
+  useEffect(() => {
+    if (!activeCheck) return;
+    const checkCard = widgets.find((card) => card.key === "checklist");
+    if (!checkCard?.folded.some((item) => item.kind === "check" && item.key === activeCheck)) return;
+    setExpanded((prev) => (prev["checklist:ok"] ? prev : { ...prev, "checklist:ok": true }));
+  }, [activeCheck, widgets]);
 
   const row = (card: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
       case "agent":
         return <AgentRow key={item.key} run={item.run} />;
-      case "check":
+      case "check": {
+        const isOrigin =
+          !activeCheck &&
+          activeDeliverable !== null &&
+          sourceCheck?.deliverableId === activeDeliverable &&
+          sourceCheck.itemId === item.key;
         return (
           <CheckRow
             key={item.key}
             item={item.item}
+            verdictVersions={checklist?.verdictVersions}
+            deliverableNames={deliverableNames}
             active={activeCheck === item.key}
+            inTab={openChecks.has(item.key) || isOrigin}
             fresh={isFresh}
             onOpen={() => openInboxCheck(task.id, item.key)}
+          />
+        );
+      }
+      case "deliverable":
+        return (
+          <DeliverableEntityRow
+            key={item.key}
+            item={item.item}
+            active={activeDeliverable === item.item.id}
+            inTab={openDeliverables.has(item.item.id)}
+            fresh={isFresh}
+            onOpen={() => openInboxDeliverable(task.id, item.item.id)}
           />
         );
       case "file":
@@ -697,9 +782,14 @@ export function Widgets({
             </button>
           );
         }
+        const hasDeliverableEntities =
+          card.key === "artifacts" &&
+          (card.rows.some((item) => item.kind === "deliverable") || card.rest.some((item) => item.kind === "deliverable"));
         const artifactFiles = card.key === "artifacts" && detail && shelves ? { task: detail, shelves } : null;
-        // Count hidden deliverables as usual, or work files when they are the only reason to expand.
-        const moreCount = card.rest.length || (artifactFiles?.shelves.work.length ?? 0);
+        const otherFilesCount = artifactFiles ? artifactFiles.shelves.folder.length + artifactFiles.shelves.work.length : 0;
+        const otherFilesKey = `${card.key}:otherFiles`;
+        const otherFilesOpen = !!expanded[otherFilesKey];
+        const moreCount = hasDeliverableEntities || !artifactFiles ? card.rest.length : filesBeyondRows(card, artifactFiles.shelves);
         const moreKey = `${card.key}:more`;
         const okKey = `${card.key}:ok`;
         const moreOpen = !!expanded[moreKey];
@@ -710,7 +800,7 @@ export function Widgets({
           <section key={card.key} data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
             <Caption icon={card.icon} label={label} count={card.count} />
             {card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
-            {artifactFiles && moreCount > 0 ? (
+            {!hasDeliverableEntities && artifactFiles && moreCount > 0 ? (
               <>
                 <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
                   <ul className="m-0 flex list-none flex-col p-0">
@@ -748,6 +838,29 @@ export function Widgets({
                 fresh={!moreOpen && restFresh}
                 onClick={() => toggle(moreKey)}
               />
+            )}
+            {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
+              <>
+                <DisclosureBody open={otherFilesOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+                  <ArtifactsScanList
+                    {...artifactFiles}
+                    activePath={activeFile}
+                    openPaths={openPaths}
+                    arrived={(name) => arrived(card.key, name)}
+                    onOpenFile={(path) => openInboxFile(task.id, path)}
+                  />
+                </DisclosureBody>
+                <MoreLine
+                  label={
+                    otherFilesOpen
+                      ? t("inbox.widgets.collapse")
+                      : `${t("reader:files.otherFiles")} (${otherFilesCount})`
+                  }
+                  open={otherFilesOpen}
+                  fresh={false}
+                  onClick={() => toggle(otherFilesKey)}
+                />
+              </>
             )}
             {card.folded.length > 0 && (
               <>
@@ -807,8 +920,8 @@ function ArtifactsScanList({
 }) {
   const { t } = useTranslation("reader");
   const [folder, setFolder] = useState("");
-  const { top, chip, inView, listed, rest } = useShelfSheet(shelves, folder);
-  const relative = (name: string) => (name.startsWith(folder) ? name.slice(folder.length) : name);
+  const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
+  const relative = (name: string) => (name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name);
 
   const chipBtn = (path: string, label: string, count: number, quiet = false) => {
     const current = chip === path;
@@ -837,7 +950,7 @@ function ArtifactsScanList({
     <div className="flex flex-col gap-(--inbox-sp-2) pt-(--inbox-sp-0)">
       {(top.length > 0 || shelves.work.length > 0) && (
         <div role="toolbar" aria-label={t("files.path")} className="flex flex-wrap items-center gap-(--inbox-sp-1)">
-          {chipBtn("", t("files.all"), shelves.deliverables.length)}
+          {shelves.folder.length > 0 && chipBtn("", t("files.all"), shelves.folder.length)}
           {top.map((item) => chipBtn(item.path, baseName(item.path), item.count))}
           {shelves.work.length > 0 && chipBtn(WORK_FOLDER, t("files.work"), shelves.work.length, true)}
         </div>
@@ -845,38 +958,13 @@ function ArtifactsScanList({
 
       {!inView.length && (
         <div className="px-(--inbox-sp-2) py-(--inbox-sp-4)">
-          {shelves.work.length && folder === "" ? (
-            <Message tone="empty" icon="folder" title={t("files.onlyWork")} description={t("files.onlyWorkHint")} />
-          ) : (
-            <Message tone="empty" icon="folder" title={t("files.empty")} />
-          )}
+          <Message tone="empty" icon="folder" title={t("files.empty")} />
         </div>
       )}
 
-      {listed.length > 0 && (
+      {inView.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
-          {listed.map((item) => (
-            <li
-              key={item.file.name}
-            >
-              <ScanFileRow
-                task={task}
-                file={item.file}
-                title={item.label}
-                sub={relative(item.file.name)}
-                active={activePath === item.file.name}
-                inTab={openPaths.has(item.file.name)}
-                fresh={arrived(item.file.name)}
-                onClick={() => onOpenFile(item.file.name)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {rest.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
-          {rest.map((file) => (
+          {inView.map((file) => (
             <li
               key={file.name}
             >
@@ -999,31 +1087,174 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
   );
 }
 
-function CheckRow({
+function DeliverableEntityRow({
   item,
   active,
+  inTab,
   fresh,
   onOpen,
 }: {
-  item: CheckItem;
+  item: DeliverableSummary;
   active: boolean;
+  inTab: boolean;
   fresh: boolean;
   onOpen: () => void;
 }) {
+  const { t, i18n } = useTranslation("reader");
+  const hasThumb = item.latest !== null && !!item.thumbnail;
+  const badge = deliverableTypeBadge(item.primary_path);
+  const ng = item.verdict_summary?.ng ?? 0;
+
   return (
     <li>
       <button
         type="button"
-        data-inbox-scan-row
+        data-inbox-scan-row="card"
+        data-deliverable-row={item.id}
         data-active={active || undefined}
+        aria-current={active ? "true" : undefined}
+        onClick={onOpen}
+        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
+      >
+        <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-micro font-semibold text-muted">
+          {hasThumb ? (
+            <img
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+              src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)}
+            />
+          ) : (
+            <span className="font-mono">{badge}</span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
+          <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
+            <span
+              data-widget-row-title
+              className={cn(
+                "min-w-0 flex-1 truncate text-ink",
+                item.dropped_at && "line-through opacity-60",
+                !active && fresh && "font-(--inbox-fw-medium)",
+              )}
+            >
+              {item.name}
+            </span>
+            {inTab && !active && (
+              <span
+                aria-hidden
+                className="size-(--inbox-dot) flex-none self-center rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
+              />
+            )}
+            {item.updated_at && (
+              <time
+                dateTime={item.updated_at}
+                data-widget-meta
+                className="flex-none tabular-nums"
+              >
+                {formatLogTime(item.updated_at, i18n.language)}
+              </time>
+            )}
+          </span>
+          <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
+            {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
+            {ng > 0 && (
+              <span className="inline-flex flex-none items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
+                <VerdictSquare kind="ng" />
+                <span>NG {ng}</span>
+              </span>
+            )}
+            {item.change && (
+              <span className="min-w-0 flex-1 truncate text-soft" title={item.change}>
+                · {item.change}
+              </span>
+            )}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function CheckRow({
+  item,
+  verdictVersions,
+  deliverableNames,
+  active,
+  inTab,
+  fresh,
+  onOpen,
+}: {
+  item: CheckItem;
+  verdictVersions?: Record<string, ChecklistVerdictVersionRef[]>;
+  deliverableNames: ReadonlyMap<string, string>;
+  active: boolean;
+  inTab: boolean;
+  fresh: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation("reader");
+  const verdicts = item.events.filter((e) => e.kind === "ok" || e.kind === "ng");
+  const latest = verdicts.at(-1);
+  const subjectRef = latest ? verdictVersions?.[String(latest.seq)]?.find((ref) => ref.role === "subject") : undefined;
+  const subjectName = subjectRef ? (subjectRef.name ?? deliverableNames.get(subjectRef.deliverable) ?? null) : null;
+  const subjectVersion = subjectRef?.number ?? null;
+  const ngCount = verdicts.filter((v) => v.kind === "ng").length;
+  const trail =
+    verdicts.length > 1
+      ? ngCount > 0 && item.status === "ok"
+        ? ngCount > 1
+          ? `NG ×${ngCount} → OK`
+          : "NG → OK"
+        : t("turns.checklist.timeline.nthResult", {
+            n: verdicts.length,
+            what: t(item.status === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+          })
+      : null;
+
+  const subjectLabel = subjectName
+    ? !trail && subjectVersion != null
+      ? `${subjectName} · ${t("deliverable.version", { n: subjectVersion })}`
+      : subjectName
+    : subjectVersion != null
+      ? t("deliverable.version", { n: subjectVersion })
+      : null;
+
+  return (
+    <li>
+      <button
+        type="button"
+        data-inbox-scan-row="card"
+        data-check-row={item.id}
+        data-active={active || undefined}
+        data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
         className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
       >
-        <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
-        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-1)">
-          <span data-widget-row-title className={cn("line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
-          {fresh && <FreshMark />}
+        {item.status === "ok" || item.status === "ng" ? (
+          <VerdictSquare kind={item.status} className="mt-0.5" />
+        ) : (
+          <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
+        )}
+        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
+          <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">
+            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
+            {inTab && !active && (
+              <span
+                aria-hidden
+                className="mt-(--inbox-sp-1) size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
+              />
+            )}
+          </span>
+          {(trail || subjectLabel || fresh) && (
+            <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
+              {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
+              {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
+              {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
+              {fresh && <FreshMark />}
+            </span>
+          )}
         </span>
       </button>
     </li>

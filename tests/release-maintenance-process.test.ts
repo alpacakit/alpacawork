@@ -12,9 +12,9 @@ import { packageEnvironment } from '@alpacawork/backend/test-dist/release/packag
 test('maintenance streams progress and waits for its final verification JSON', async () => {
   const progress: string[] = [];
   const result = await runMaintenance(process.execPath, ['-e',
-    "console.error('before verification');setTimeout(()=>{console.error('verification done');console.log(JSON.stringify({schema:16}));},100)"],
+    "console.error('before verification');setTimeout(()=>{console.error('verification done');console.log(JSON.stringify({schema:17}));},100)"],
   process.env, line => progress.push(line));
-  assert.deepEqual(JSON.parse(result), { schema: 16 });
+  assert.deepEqual(JSON.parse(result), { schema: 17 });
   assert.match(progress.join('\n'), /before verification[\s\S]*verification done[\s\S]*completed in/);
 });
 

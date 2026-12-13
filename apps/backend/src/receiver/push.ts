@@ -203,14 +203,14 @@ export class PushStore {
     this.file = join(root, META_DIRECTORY, PUSH_FILE);
   }
   /** Reads or creates `push.json`; a file that cannot be read or parsed is a start-up failure. */
-  static async open(root: string, options: { subject: string; sender?: PushSender; log?: (line: string) => void; writer?: PushFileWriter }): Promise<PushStore> {
+  static async open(root: string, options: { subject: string; sender?: PushSender; log?: (line: string) => void; writer?: PushFileWriter; readOnly?: boolean }): Promise<PushStore> {
     const store = new PushStore(root, options.subject, options.sender ?? defaultSender, options.log ?? (line => console.error(line)), options.writer ?? replacePushFile);
     let raw: unknown;
     try { raw = JSON.parse(readFileSync(store.file, 'utf8')); }
     catch (error) {
       if (!hasCode(error, 'ENOENT')) throw pushUnavailable(error);
       store.data = { version: PUSH_VERSION, vapid: await generateVapid(), subscriptions: [], events: [], seen: [] };
-      await store.persist(store.data);
+      if (!options.readOnly) await store.persist(store.data);
       return store;
     }
     try { store.data = fileSchema.parse(raw); }

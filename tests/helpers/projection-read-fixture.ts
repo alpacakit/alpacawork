@@ -18,7 +18,7 @@ export function bundle(id: string, parent = 'P1', log: TaskLog[] = [], fields: P
   Object.assign(task.meta, { log }, fields);
   return { task, placements: [], runs: [], requests: [], returns: [], headRunIds: new Map(), resultStates: new Map(),
     waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [], dialogues: [], answerTexts: {},
-    requestedByUser: null, files: [] };
+    requestedByUser: null, deliverableCount: 0, files: [] };
 }
 
 const environment = { root: '/synthetic-projection-read', profiles: [], attachmentBytes: 1024, errors: [], writable: true };

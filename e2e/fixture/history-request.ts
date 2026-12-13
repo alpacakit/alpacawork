@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 import { RunStore } from '@alpacawork/runs';
@@ -27,7 +28,7 @@ export function seedHistoryRequest(root: string, supplements = 85) {
     db.exec('PRAGMA foreign_keys=OFF; DELETE FROM run_sequence; DELETE FROM task_sequence; DELETE FROM workspace_identity');
     // Preserve the legacy schema and adapt its Request vocabulary for the current fixture.
     const data = readFileSync('tests/fixtures/control-v8-data.sql', 'utf8').split('\n').map(line => {
-      if (line.startsWith('INSERT INTO "requests"')) return line.replace('"origin"', '"purpose"')
+      if (line.startsWith('INSERT INTO "requests"')) return line.replace('"origin"', '"purpose"').replace(/,'R(\d+)','new',/, ',$1,\'new\',')
         .replace(/,'(human|main|placement|review|returns)',/g, (_, origin: string) =>
           `,'${origin === 'review' ? 'review_send_back' : origin === 'returns' ? 'return_continuation' : 'instruction'}',`);
       // Its Tasks have empty bodies; the current tasks table has no body column (Task values live apart).
@@ -46,7 +47,7 @@ export function seedHistoryRequest(root: string, supplements = 85) {
     const focalAuthor = { ...head.author, ...(typeof head.author.quote === 'object' ? { quote: head.author.quote.text } : {}) };
     const review = db.prepare("SELECT * FROM requests WHERE id='v6-review'").get()!;
     db.prepare('UPDATE requests SET id=?,placement_id=?,head_run_id=?,about_run_id=?,mode=?,body=?,author=?,submitted_at=? WHERE id=?')
-      .run(id, review.placement_id!, log.runId, log.runId, head.mode, body, JSON.stringify(focalAuthor), head.submittedAt, 'v6-review');
+      .run(id, review.placement_id!, runNumber(log.runId), runNumber(log.runId), head.mode, body, JSON.stringify(focalAuthor), head.submittedAt, 'v6-review');
     const prior = db.prepare("SELECT * FROM requests WHERE task_id='T9001' AND id<>?").get(id)!;
     for (const row of db.prepare('SELECT id,record FROM runs').all()) {
       const run = JSON.parse(String(row.record));
@@ -98,7 +99,7 @@ export function seedHistoryRequest(root: string, supplements = 85) {
     assert.equal(reference.entry, null);
     assert.equal(db.prepare('SELECT body FROM requests WHERE id=?').get(id)!.body, body);
     assert.equal(reference.request_id, id);
-    assert.equal(db.prepare('SELECT head_run_id FROM requests WHERE id=?').get(id)!.head_run_id, 'R9001');
+    assert.equal(db.prepare('SELECT head_run_id FROM requests WHERE id=?').get(id)!.head_run_id, 9001);
     assert.equal(db.prepare('SELECT id FROM runs WHERE request_id=?').get(id)!.id, 9002);
     assertInertFixtureRuns(db.prepare('SELECT record FROM runs').all().map(row => JSON.parse(String(row.record))));
     writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude') } }));

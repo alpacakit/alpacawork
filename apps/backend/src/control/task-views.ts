@@ -1,3 +1,4 @@
+import { activeDeliverableLines } from './deliverable-summaries.js';
 import { checklistSubmission, taskChecklistPreview } from './checklist-events.js';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { createHash } from 'node:crypto';
@@ -162,7 +163,7 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
     ...(view.result ? [view.result] : []),
     ...(options.question ? [options.question] : []),
   ]);
-  return readControl(root, db => ({ ...view, dependencies: dependencyStatus(db, id),
+  return readControl(root, db => ({ ...view, dependencies: dependencyStatus(db, id), deliverables: activeDeliverableLines(db, id),
     checklist: taskChecklistPreview(db, id),
     checklistSubmissions: Object.fromEntries([...submissions].flatMap(log => {
       const snapshot = checklistSubmission(db, log);

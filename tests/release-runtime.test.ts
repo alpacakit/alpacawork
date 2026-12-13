@@ -413,7 +413,7 @@ syncBuiltinESMExports();process.on('exit',()=>fs.writeFileSync(${JSON.stringify(
     writeFileSync(join(target, 'SOURCE'), String(index + 2).repeat(40));
     point(releases, 'previous', old); point(releases, 'current', target);
     saveJournal({ releases, workspace: h.workspace }, { version: 4, skillsWriteStarted: false, opId: randomUUID(), workspace: h.workspace,
-      old, target, previous: null, phase: 'committed', schema: 16 });
+      old, target, previous: null, phase: 'committed', schema: 17 });
     active = await startPackagedServer(target, h.workspace, 0); h.servers.push(active!);
     const invoke = async (args: string[], identity: NodeJS.ProcessEnv, unrelatedFd: boolean) => {
       const fd = unrelatedFd ? openSync(file, 'r') : -1;

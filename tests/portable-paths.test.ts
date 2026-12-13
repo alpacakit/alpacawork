@@ -11,7 +11,6 @@ import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.
 import { saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { fileReference } from '@alpacawork/backend/test-dist/analysis/deliverables.js';
 import { absolutePath } from '@alpacawork/backend/test-dist/installation/files.js';
 import { validateSetupLocations, workspaceArgument } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
@@ -125,7 +124,7 @@ test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attac
   assert.equal(claudeManaged.some(path => path.endsWith('/CLAUDE.md')), true);
 });
 
-test('workspace argument, setup containment, and deliverable references enforce host path boundaries', t => {
+test('workspace argument and setup containment enforce host path boundaries', t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-ws-loc-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = join(dir, 'home');
@@ -135,10 +134,4 @@ test('workspace argument, setup containment, and deliverable references enforce 
     assert.throws(() => workspaceArgument(foreign, dir, home), /Windows drive and UNC path syntax/);
   assert.throws(() => validateSetupLocations(join(dir, 'ws'), join(dir, 'ws', 'releases'), false));
   assert.doesNotThrow(() => validateSetupLocations(join(dir, 'ws'), join(dir, 'ws-releases'), false));
-
-  assert.equal(fileReference(dir, 'T1', 'notes/report.md'), join(dir, 'tasks', 'T1', 'notes', 'report.md'));
-  assert.equal(fileReference(dir, 'T1', '../T2/secret.md'), null);
-  assert.equal(fileReference(dir, 'T1', '.'), null);
-  assert.equal(fileReference(dir, 'T1', 'https://example.com/report.md'), null);
-  assert.equal(fileReference(dir, 'T1', join(dir, 'outside.md')), join(dir, 'outside.md'));
 });

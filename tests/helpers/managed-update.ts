@@ -33,7 +33,7 @@ export async function managedUpdateFixture(t: TestContext, options:{prepare?:(bu
   const { ordinaryFiles, internalLinks } = assembleFixtureDistribution(repo,built,release,sha,built=>{prepareUpdateFixtureRuntime(built,root);options.prepare?.(built);});
   symlinkSync(sha, join(releases, 'current'));
   const journal = { version: 4, skillsWriteStarted: false, opId: randomUUID(), workspace, old: null as string | null, target: release, previous: null,
-    phase: 'committed', schema: 16 };
+    phase: 'committed', schema: 17 };
   const saveJournal = () => writeFileSync(join(releases, 'switch.json'), JSON.stringify(journal), { mode: 0o600 }); saveJournal();
   const writer={root:join(home,'.agents/skills')},skills=writer.root,control=join(skills,'.alpacawork');
   const installationEnvironment={HOME:home,XDG_CONFIG_HOME:join(home,'.config'),XDG_DATA_HOME:join(home,'.local/share'),XDG_STATE_HOME:join(home,'.local/state'),XDG_CACHE_HOME:join(home,'.cache'),PATH:dirname(process.execPath)+':/usr/bin:/bin'};

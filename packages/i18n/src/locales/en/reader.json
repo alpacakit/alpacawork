@@ -1,4 +1,47 @@
 {
+  "deliverable": {
+    "history": "Version history",
+    "older": "Show earlier versions",
+    "import": "Imported on migration",
+    "person": "Added manually",
+    "change": "Changes",
+    "compare": "Compare",
+    "compareWith": "Compare with v{{n}}",
+    "production": "Creation info",
+    "open": "Open",
+    "latest": "Latest: Version {{n}}",
+    "added": "Added in version {{n}}",
+    "removed": "Removed in version {{n}}",
+    "noVersion": "No versions yet",
+    "onlyVersion": "Show only v{{n}}",
+    "list": "Deliverables",
+    "version": "Version {{n}}",
+    "range": "Version {{from}} → Version {{to}}",
+    "model": "Model",
+    "effort": "Effort",
+    "elapsed": "Run time",
+    "tokens": "Tokens",
+    "checksEmpty": "No checks have inspected a version of this deliverable yet",
+    "addressedByNg": "Fixed after this NG",
+    "nextChecked": "Next checked version",
+    "evidence": "Evidence",
+    "inspectedVersion": "Inspected",
+    "verdictOk": "OK",
+    "verdictNg": "NG",
+    "restart": "Restart from here",
+    "restartPromptHeading": "Please restart from version {{n}} of \"{{name}}\".",
+    "restartPromptBoundCommits": "Commits bound at version {{n}}:",
+    "restartPromptCarried": "Commits and links carried over from earlier versions (may not have produced this version's files or images):",
+    "restartPromptCarriedFrom": "carried over from version {{n}}",
+    "restartPromptUnrestorable": "Parts with no stored file or commit (cannot restore their state from that time):",
+    "restartPromptReason": "Reason for restarting: ",
+    "allVersions": "All",
+    "verdictOnly": "With verdicts",
+    "hourBucket": "{{hour}}:00",
+    "sideBySide": "Side by side",
+    "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
+    "latestVerdict": "Latest: #{{n}} {{what}}"
+  },
   "answer": {
     "chosen": "Chosen",
     "other": "Other",
@@ -115,7 +158,7 @@
     "unfold": "Expand tasks under {{title}}"
   },
   "files": {
-    "all": "Deliverables",
+    "all": "Task files",
     "copyLink": "Copy link",
     "copyPath": "Copy path",
     "documents": "Documents",
@@ -131,15 +174,14 @@
     "images": "Images",
     "inFolder": "In {{folder}}",
     "media": "Images, videos and audio",
-    "onlyWork": "No deliverables yet.",
-    "onlyWorkHint": "The agents’ working files are in Work files.",
     "otherIn": "Other in {{folder}}",
     "otherMedia": "Other media",
     "path": "Path",
     "removed": "File removed: {{name}}",
     "unavailable": "Could not display file: {{name}}",
     "videos": "Videos",
-    "work": "Work files"
+    "work": "Work files",
+    "otherFiles": "Other files"
   },
   "frontMatter": {
     "invalid": "The opening YAML could not be parsed. Its source is shown below.",
@@ -153,7 +195,6 @@
     "position": "{{current}} / {{total}}"
   },
   "history": {
-    "approved": "Done",
     "reasons": {
       "conversation_busy": "This conversation was already in use, so work could not start.",
       "exit": "The agent program ended early. Work remains unfinished.",
@@ -167,7 +208,6 @@
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
     },
-    "runError": "Error",
     "waiting": {
       "held": "On hold",
       "review": "$t(ui:state.waitingReview)"

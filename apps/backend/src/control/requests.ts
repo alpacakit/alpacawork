@@ -1,3 +1,5 @@
+import { matchesSavedText, resolveDeliverableText } from './deliverable-markdown.js';
+import { activeDeliverableLines } from './deliverable-summaries.js';
 import { recordChecklistReview, requestReviewItems } from './checklist-commands.js';
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
@@ -66,7 +68,7 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
     (input.targetPlacementId === undefined || saved.placementId === input.targetPlacementId) &&
     saved.placementRevision === input.expectedPlacementRevision && saved.taskHash === input.expectedTaskHash &&
     (input.expectedHeadRunId === undefined || saved.headRunId === input.expectedHeadRunId) &&
-    (input.mode === undefined || saved.mode === input.mode) && saved.body === input.body;
+    (input.mode === undefined || saved.mode === input.mode) && matchesSavedText(saved.body, input.body);
 }
 type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true };
 function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync): AdmissionReceipt {
@@ -94,7 +96,7 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   if (!sameRequest(saved, input) || !samePurpose || !isDeepStrictEqual(reviewItems, requestReviewItems(db, saved.id).sort()) ||
     (saved.answersQuestion ?? null) !== (context.purpose === 'instruction' ? context.answersQuestion?.id ?? null : null) ||
     (note?.note_title ?? null) !== (input.title ?? null) ||
-    (note?.note_description ?? null) !== (input.description ?? null))
+    !matchesSavedText(note?.note_description == null ? null : String(note.note_description), input.description ?? null))
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID already has different input', undefined,
       { reason: { kind: 'request_id_already_has_different_input' } });
   if (!isDeepStrictEqual(saved.author, author))
@@ -305,7 +307,7 @@ export class RequestService {
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
             aboutRunId: aboutRun,
             ...(placed ? { reason: { placed } } : {}),
-            mode, body: input.body, purpose: review ? 'review_send_back' : context.purpose, author,
+            mode, body: resolveDeliverableText(db, task.id, input.body), purpose: review ? 'review_send_back' : context.purpose, author,
             submittedAt: new Date().toISOString(), deliveryState,
             aiExplicit: input.aiStack !== undefined || Object.keys(input.selected ?? {}).length > 0,
             aiPrefix: input.aiStack,
@@ -347,8 +349,8 @@ export class RequestService {
           const admitted = new TaskTransition().appendRequestReference({ store: store!, runs: tx }, task.id, request.id, input);
           const admittedTasks = snapshot.tasks.map(item => item.id === task.id ? admitted : item);
           const body = context.purpose === 'instruction' && context.answersQuestion
-            ? `This message was sent as a reply to the ${context.answersQuestion.state === 'withdrawn' ? 'withdrawn' : 'answered'} question ${context.answersQuestion.id} "${context.answersQuestion.title}". Full text of the question: alpacawork task get --task ${task.id} --question ${context.answersQuestion.id}\n\n${input.body}`
-            : input.body;
+            ? `This message was sent as a reply to the ${context.answersQuestion.state === 'withdrawn' ? 'withdrawn' : 'answered'} question ${context.answersQuestion.id} "${context.answersQuestion.title}". Full text of the question: alpacawork task get --task ${task.id} --question ${context.answersQuestion.id}\n\n${request.body}`
+            : request.body;
           const children: ChildObservations = {};
           let suppliedSnapshot: string | undefined;
           const needsOpenWork = placement.responsible && (mode === 'new' || carriedRows.some(row => row.outcome === 'handover') ||
@@ -360,7 +362,7 @@ export class RequestService {
             decision === 'fix' || decision === 'redo' || taskOutcome(admitted.meta.log, admitted.meta.baseState,
               request.submittedAt, [admitted, ...admittedTree.descendants(task.id)].flatMap(each => userQuestions(each.meta.log)))
               .rework.some(entry => entry.id === request.id));
-          const prompt = startText({ checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
+          const prompt = startText({ deliverables: activeDeliverableLines(db, task.id), checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,

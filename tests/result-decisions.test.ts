@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -103,12 +104,12 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   const rows = f.store(runs => runs.connection.prepare(`SELECT task_id,source_id,actor_run_id,subject_run_id,code,origin
     FROM result_decisions ORDER BY rowid`).all().map(row => Object.values(row)));
   assert.deepEqual(rows.filter(row => row.at(-1) === 'own_done' && row[1] === done.outcome.opId).map(row => row.slice(0, 3)), [
-    [use!.id, done.outcome.opId, carrier.runId], [revised!.id, done.outcome.opId, carrier.runId],
-    [continued!.id, done.outcome.opId, carrier.runId],
+    [use!.id, done.outcome.opId, runNumber(carrier.runId)], [revised!.id, done.outcome.opId, runNumber(carrier.runId)],
+    [continued!.id, done.outcome.opId, runNumber(carrier.runId)],
   ]);
-  assert.deepEqual(rows.filter(row => row[0] === use!.id).map(row => row.slice(3, 5)), [[used.runId, 'later'], [used.runId, 'adopted']]);
-  assert.deepEqual(rows.filter(row => row[0] === revised!.id).map(row => row.slice(3, 5)), [[first.runId, 'fix'], [second.runId, 'adopted']]);
-  assert.deepEqual(rows.filter(row => row[0] === continued!.id).map(row => row.slice(3, 5)), [[beforeContinue.runId, 'continue'], [afterContinue.runId, 'adopted']]);
+  assert.deepEqual(rows.filter(row => row[0] === use!.id).map(row => row.slice(3, 5)), [[runNumber(used.runId), 'later'], [runNumber(used.runId), 'adopted']]);
+  assert.deepEqual(rows.filter(row => row[0] === revised!.id).map(row => row.slice(3, 5)), [[runNumber(first.runId), 'fix'], [runNumber(second.runId), 'adopted']]);
+  assert.deepEqual(rows.filter(row => row[0] === continued!.id).map(row => row.slice(3, 5)), [[runNumber(beforeContinue.runId), 'continue'], [runNumber(afterContinue.runId), 'adopted']]);
   assert.equal(rows.filter(row => row[0] === drop!.id).length, 1);
   assert.equal(rows.find(row => row[0] === drop!.id)?.[4], 'dropped');
   const childView = await readTaskView(f.root, use!.id, { include: ['reasons'] }, null);
@@ -144,7 +145,7 @@ test('the parent can decline the result of a child that must retain a responsibl
   const operation = randomUUID();
   await decideTask(f.root, { task: branch.id, decision: 'dropped', cause: 'shortfall' }, operation, ...asRun(parent));
   const row = f.store(runs => runs.connection.prepare('SELECT code,subject_run_id FROM result_decisions WHERE source_id=?').get(operation));
-  assert.deepEqual(row && Object.values(row), ['dropped', branchCarrier.runId]);
+  assert.deepEqual(row && Object.values(row), ['dropped', runNumber(branchCarrier.runId)]);
   assert.equal(await f.state(branch.id), 'done');
 });
 

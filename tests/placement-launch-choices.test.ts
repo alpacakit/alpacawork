@@ -7,11 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath, migrateExistingDatabase, packagedMigrations, MIGRATIONS_TABLE } from '@alpacawork/db';
+import { controlDatabasePath } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { agentAssignInput } from '@alpacawork/contract/inputs';
-import { applyDataMigration } from '@alpacawork/backend/test-dist/maintenance.js';
 import { placedLaunchModel } from '@alpacawork/backend/test-dist/control/placement-launch-values.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -95,44 +94,6 @@ test('only the immutable placement creation record can carry launchValues', asyn
     { ...entry, placementEffect: 'released' },
     { ...entry, kind: 'reported', placementId: undefined, placementRevision: undefined, placementEffect: undefined },
   ]) assert.equal(taskLogSchema.safeParse(changed).success, false);
-});
-
-test('migration records the adapter for saved placement choices before history reads them', async t => {
-  const h = await setup(t);
-  const model = 'opencode-go/deepseek-v4.1-flash#high';
-  const openCode = { ...fixtureAgentSetting('opencode'), params: { model: [model] } };
-  const configAtPlacement = { choice: openCode, pending: openCode, removed: openCode };
-  const configPath = join(h.root, 'config.yaml');
-  writeFileSync(configPath, stringify({ agents: configAtPlacement }, { aliasDuplicateObjects: false }));
-  const { placement } = await h.place({ model });
-  const result = await h.instruct(placement);
-  if (result.outcome.kind !== 'request_accepted') throw new Error('Request must be accepted');
-  h.finish(result.outcome.request.runId);
-  const add = async (profileKey: string) => (await h.commands.placeMember({ taskId: h.task.id, profileKey,
-    selected: { model }, expectedTaskHash: h.hash(), expectedResponsibleRevision: placement.revision }, human)).placement.id;
-  const pending = await add('pending'), removed = await add('removed');
-  writeFileSync(configPath, stringify({ agents: { choice: setting, pending: openCode } }));
-
-  const filename = controlDatabasePath(h.root), db = new DatabaseSync(filename);
-  try {
-    const migration = packagedMigrations('control').find(row => row.name.endsWith('_placement_adapters'))!;
-    const trigger = String(db.prepare("SELECT sql FROM sqlite_schema WHERE name='task_log_update'").get()!.sql);
-    db.exec('DROP TRIGGER task_log_update');
-    db.exec("UPDATE task_log SET entry=json_remove(entry, '$.launchAdapter') WHERE json_type(entry, '$.launchValues')='object'");
-    db.exec(trigger);
-    db.prepare(`DELETE FROM ${MIGRATIONS_TABLE} WHERE name=?`).run(migration.name);
-  } finally { db.close(); }
-  const migrationConfig = readFileSync(configPath);
-  migrateExistingDatabase(filename, 'control', { busyTimeoutMs: 1000 }, (name, connection) =>
-    applyDataMigration(name, connection, migrationConfig));
-  const entries = await h.logs();
-  for (const id of [placement.id, pending]) {
-    const entry = entries.find(log => log.placementId === id)!;
-    assert.equal(entry.launchAdapter, 'opencode');
-    assert.deepEqual(placedLaunchModel(entry), { modelId: 'opencode-go/deepseek-v4.1-flash', effort: 'high' });
-    assert.deepEqual(entry.launchValues, { model });
-  }
-  assert.equal(entries.find(log => log.placementId === removed)!.launchAdapter, null);
 });
 
 test('an invalid placement selection rejects before creating a person, placement or log', async t => {

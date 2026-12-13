@@ -27,6 +27,7 @@ import { confirmInstallation, type InstallationTerminal } from './confirmation.j
 import { readSetupSkills } from './setup-skills.js';
 import { inspectAgentSkillLinks } from './agent-skill-links.js';
 import { inspectSetup, installSetup, requestedInstallationService, serviceDescription, type SetupRequest, type SetupArtifact, type InstallationResult } from './public-setup.js';
+import { inspectControlDatabaseVersion, isVersionV02OrNewer } from '../migration/state.js';
 
 type DeployRequest = SetupRequest & { source: string; confirm?: string; server?: string; kind?: ReleaseKind };
 /** A confirmation binds the destination and both versions, never just a blanket yes. */
@@ -81,6 +82,16 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
 export async function applyDeployArtifact(request: SetupRequest & {source?:string;confirm?:string}, artifact:SetupArtifact, say:(line:string)=>void, terminal?:InstallationTerminal): Promise<InstallationResult> {
   const kind=artifact.facts.edition;
   const selection = {...request,artifact}, plan = inspectSetup(selection);
+  if (isVersionV02OrNewer(artifact.facts.version)) {
+    const dbInfo = inspectControlDatabaseVersion(plan.workspace);
+    if (dbInfo.kind === '0.1.15' || dbInfo.kind === '0.1.older') {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot deploy ${artifact.facts.version} directly onto a 0.1.x workspace (${plan.workspace}). Nothing was changed. Use \`alpacawork migrate plan\`, \`copy\`, \`verify\`, and \`switch\` to migrate from 0.1.15 to 0.2.0.`,
+        { workspace: plan.workspace, targetVersion: artifact.facts.version, dbKind: dbInfo.kind },
+      );
+    }
+  }
   if (!plan.installation?.service || readSetupSkills(plan.releases)) return installSetup(selection, say, terminal);
   const managed = requestedInstallationService(plan,request);
   const current = linkTarget(plan.releases,'current');

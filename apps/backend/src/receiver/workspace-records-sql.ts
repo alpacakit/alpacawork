@@ -34,6 +34,10 @@ const taskUuid = (uuid: string, db: DatabaseSync) => {
 };
 export const ownerLookup: OwnerLookup = {
   task: ownTask, task_value: ownTask, dependency: ownTask, stop_epoch: ownTask, project_field: ownTask, checklist: ownTask,
+  deliverable: single((db, id) => {
+    const row = db.prepare('SELECT task_id FROM deliverables WHERE id=?').get(id);
+    return row ? taskUuid(String(row.task_id), db) : undefined;
+  }),
   log: single((db, id) => { const row = db.prepare('SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=?').get(id);
     return row ? { task: String(row.external_id), coordinator: null } : undefined; }),
   decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,

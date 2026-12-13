@@ -21,8 +21,7 @@ import type { IconName } from "./icon";
  *   late     past its estimate: in ink and a little heavier, not in a colour
  *   plain    ink
  *
- * Tokens with a fixed meaning, used by class: `new` New, `changed` Changed, `conversation` an agent's conversation
- * started anew or compacted,
+ * Tokens with a fixed meaning, used by class: `new` New, `changed` Changed,
  * `warn` Warning (a read, a save or a setting that failed), `scrim` under a dialog, `paper` behind a Task-folder page.
  */
 export type Tone = "turn" | "working" | "done" | "stopped" | "error" | "todo" | "quiet" | "aside" | "late" | "plain";

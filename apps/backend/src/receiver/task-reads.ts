@@ -7,7 +7,6 @@ import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges 
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
-import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
@@ -215,7 +214,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   for (const dialogue of context.dialoguesByTask.get(task.id) ?? []) {
     yield;
     events.push({ ...event(dialogue.messageId, 'dialogue', dialogue.at, dialogue.words, dialogue.answer ?? ''), author: { kind: 'human' }, ...coordinatorOf(dialogue.messageId),
-      wordsKey: createHash('sha256').update(dialogue.words).digest('hex'), ...dialogue.answerFiles ? { answerFiles: dialogue.answerFiles } : {} });
+      ...(dialogue.answerFiles ? { answerFiles: dialogue.answerFiles } : {}) });
   }
   // What was asked of a child is told by its parent's turn (its work), not by the child's record.
   // A project has no turns whose work says what was asked of the Tasks under it, so its History shows those requests;
@@ -337,6 +336,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
     : records.schemaOf(records.projectOf(id));
   const reports = viewReportLog(task.log, new Set(placements.filter(item => item.responsible).map(item => item.id)));
   return { generation: frame.generation, sourcePv: frame.pv,
+    deliverableCount: bundle.deliverableCount,
     task: { ...task, log: reports },
     row: viewedRow(derived.row, reports),
     ancestors: [...records.ancestors(id)].reverse().flatMap(key => {

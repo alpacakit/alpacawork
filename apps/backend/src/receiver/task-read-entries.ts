@@ -127,7 +127,7 @@ export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
     const frame = await requireReadFrame(context);
     requireListedTask(frame, task);
     const bundle = frame.records.bundle(task);
-    return checklistView(bundle?.checklist ?? [], bundle?.runs ?? []);
+    return checklistView(bundle?.checklist ?? [], bundle?.runs ?? [], bundle?.checklistVerdictVersions);
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 

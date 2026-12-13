@@ -78,15 +78,11 @@
     "format": "df2bc388cf32c6d28fa429eeda76533a12bd53606dad45ce3126618694e2faff",
     "schema": {
       "control": {
-        "version": 16,
+        "version": 17,
         "history": [
           {
-            "name": "20261031000000_control_baseline",
-            "hash": "80b6d8831a275a0e67079ec2a0d14133ce6ec1d2413a7090ce23232f30ba2829"
-          },
-          {
-            "name": "20261103000000_dependency_history",
-            "hash": "574d013c635e06770d16f75883497f8174f176dd2a6240990cefd3a1b65cbd80"
+            "name": "20261212000000_control_baseline",
+            "hash": "17e669a2f74481d0a9a31b107e628703258e65796f58e8e47f7f97829a2fdc96"
           }
         ]
       },

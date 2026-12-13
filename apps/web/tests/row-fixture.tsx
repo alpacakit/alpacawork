@@ -29,24 +29,17 @@ export const report = (id: string, at: number, state: ControlTaskDTO["state"], e
     actor: { kind: "placement", placementId: "P1" }, fromState: "doing", toState: state,
     ...(estimateMinutes === undefined ? {} : { estimateMinutes }) });
 
-/** A question P1 asked the user: it keeps the task's state, and its ID is the question's. */
-export const asked = (id: string, at: number) =>
-  logEntry({ id, kind: "asked", askedTo: null, at: iso(at), title: "Please decide", description: "Which one?",
-    actor: { kind: "placement", placementId: "P1" } });
-
 /**
  * The work the user asked for: T1 and its child T11 waiting on the user's review, T2, T3, T4 and T6 at work, T5 finished.
- * `parentResponsible`: an idle responsible on T1, who takes T11's review in: T11 is then no request of the user's,
- * waits on nobody's turn and is not listed.
  */
-export function fixture({ parentResponsible = false } = {}) {
+export function fixture() {
   const tasks = [
     taskFixture({ id: "T1", title: "Parent", userRequested: true, state: "waiting",
       log: [created(now - 90 * minute, true), report("L2", now - 30 * minute, "waiting")],
       ball: userBall("review", "L2", iso(now - 30 * minute), { aboutRunId: "R1" }) }),
-    taskFixture({ id: "T11", parentId: "T1", title: "Child", userRequested: !parentResponsible, state: "waiting",
-      log: [created(now - 80 * minute, !parentResponsible), report("L2", now - 20 * minute, "waiting")],
-      ball: parentResponsible ? null : userBall("review", "L2", iso(now - 20 * minute), { aboutRunId: "R1" }) }),
+    taskFixture({ id: "T11", parentId: "T1", title: "Child", userRequested: true, state: "waiting",
+      log: [created(now - 80 * minute, true), report("L2", now - 20 * minute, "waiting")],
+      ball: userBall("review", "L2", iso(now - 20 * minute), { aboutRunId: "R1" }) }),
     dto({ id: "T2", title: "With estimate", userRequested: true, state: "doing",
       log: [created(now - 30 * minute, true), report("L2", now - 20 * minute, "doing", 60)] }),
     dto({ id: "T3", title: "Without estimate", userRequested: true, state: "doing", log: [created(now - 20 * minute, true)] }),
@@ -62,18 +55,14 @@ export function fixture({ parentResponsible = false } = {}) {
   const home = homeFixture([
     ...["T2", "T3", "T4", "T6"].map((taskId) => ({ taskId, section: "doing" as const })),
     { taskId: "T1", section: "review", summary: { done: 0, total: 1 } },
-    ...(parentResponsible ? [] : [{ taskId: "T11", section: "review" as const }]),
+    { taskId: "T11", section: "review" },
     { taskId: "T5", section: "done" },
   ]);
   const placements = ["T2", "T3", "T4", "T6"].map((taskId, index) => ({ ...canonical.placements[0]!, id: `P${index + 10}`, taskId,
     runtime: { ...canonical.placements[0]!.runtime, sourceRunIds: [`R${index + 10}`], since: iso(now - 20 * minute) } }));
   const runs = placements.map((placement, index) => run(`R${index + 10}`, { taskId: placement.taskId,
     placementId: placement.id, state: "running", createdAt: iso(now - 20 * minute), startedAt: iso(now - 20 * minute), endedAt: null }));
-  const above = parentResponsible ? [{ ...canonical.placements[0]!, id: "P1", taskId: "T1", headRunId: "R1",
-    runtime: { ...canonical.placements[0]!.runtime, displayState: "idle" as const, runningCount: 0, sourceRunIds: [], since: null } }] : [];
-  const parentRun = parentResponsible ? [run("R1", { taskId: "T1", placementId: "P1", state: "succeeded",
-    createdAt: iso(now - 45 * minute), startedAt: iso(now - 45 * minute), endedAt: iso(now - 30 * minute) })] : [];
-  return served(tree({ tasks, home, placements: [...above, ...placements], runs: [...parentRun, ...runs] }));
+  return served(tree({ tasks, home, placements, runs }));
 }
 
 /**

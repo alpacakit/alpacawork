@@ -141,7 +141,7 @@ test('removing the maintenance call from the release subject makes the migration
   assert.equal(h.current(), 'a'); assert.equal(h.migrations().length, 0);
 });
 
-test('same16 modified or reordered target histories refuse before drain and preserve the old serve', async t => {
+test('modified or reordered target histories with the same marker refuse before drain and preserve the old serve', async t => {
   for (const fault of ['modified', 'reordered'] as const) await t.test(fault, async t => {
     const h = setup(t, { a: 'f1', b: 'f1' }); await h.start('a');
     const control = fault === 'modified' ? { ...controlSchemaManifest(), history: controlSchemaManifest().history.map(row => ({ ...row, hash: 'c'.repeat(64) })) }

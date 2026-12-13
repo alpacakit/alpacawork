@@ -1,5 +1,5 @@
 /** Byte responses share media types, sandboxing, cache policy and ranges across managed file owners. */
-import { fstatSync } from 'node:fs';
+import { closeSync, fstatSync, readSync } from 'node:fs';
 import { fileInline, fileMediaType, fileStreams } from '@alpacawork/contract';
 import { checkFileSize, fileRevision, readFileRange, readOpenedFile, type OpenedFile } from '../raw/storage.js';
 
@@ -101,4 +101,25 @@ export function fileOpenedResponse(name: string, file: OpenedFile, max: number, 
 
 export function fileBytesResponse(name: string, bytes: Buffer, options: FileResponseOptions): Response {
   return fromWholeFile(fileResponsePlan(name, bytes.length, options), bytes);
+}
+
+export function streamOpenedFile(name: string, fd: number, size: number, options: FileResponseOptions): Response {
+  const { start, end, status, hasBody, headers } = fileResponsePlan(name, size, { ...options, supportsRanges: true });
+  if (!hasBody) { closeSync(fd); return new Response(null, { status, headers }); }
+  let position = start, closed = false;
+  const close = () => { if (!closed) { closed = true; closeSync(fd); } };
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      try {
+        const bytes = Buffer.allocUnsafe(Math.min(64 * 1024, end - position + 1));
+        const count = readSync(fd, bytes, 0, bytes.length, position);
+        position += count;
+        const finished = !count || position > end;
+        if (count) controller.enqueue(bytes.subarray(0, count));
+        if (finished) { close(); controller.close(); }
+      } catch (error) { close(); controller.error(error); }
+    },
+    cancel: close,
+  });
+  return new Response(stream, { status, headers });
 }

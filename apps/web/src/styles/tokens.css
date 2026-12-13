@@ -45,7 +45,6 @@
    Error, stopped by an error, a read or a save that failed — `warn` is the same) ·
    working (Working) · done (Done) · stopped (Stop) · todo (Not started) ·
    changed (not yet read — `new` is the same) ·
-   conversation (an agent's conversation started anew or compacted, in a hue no state or party takes) ·
    scrim (under a dialog) · paper (behind a Task-folder page, white as a
    page is in both themes). A wait that is not yours is said in muted, and so
    is a turn the reader has set aside (Hold, `[data-held]` below).
@@ -109,7 +108,6 @@
   --changed: oklch(50% 0.2 290);
   --new: var(--changed);
   --option-param: oklch(48% 0.19 265);
-  --conversation: oklch(48% 0.1 100);
   --warn: var(--error);
   /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
      and Tasks in grey, told apart by their mark. */
@@ -193,6 +191,9 @@
   /* How strongly a row's badge (below, @theme) lays its ground: dark, where a thin tint all but vanishes, a step more. */
   --badge-strength: 6%;
   --turn-badge-strength: 8%;
+  --verdict-wash-strength: 8%;
+  --verdict-wash-hover-strength: 12%;
+  --verdict-line-strength: 35%;
   /* What stays pressed (a switch that is on, as the reader's pin): opaque, a step from raised toward ink in either
      theme, so nothing behind shows through it and its ink keeps 4.5:1. A toast's own pressed step is from its paper. */
   --press: color-mix(in oklab, var(--ink) 22%, var(--raised));
@@ -214,6 +215,9 @@
   --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
   --badge-strength: 9%;
   --turn-badge-strength: 14%;
+  --verdict-wash-strength: 14%;
+  --verdict-wash-hover-strength: 20%;
+  --verdict-line-strength: 45%;
   --line: oklch(35% 0.007 260);
   --lit-line: oklch(45% 0.008 260);
   --hover: oklch(30.5% 0.007 260);
@@ -228,7 +232,6 @@
   --changed: oklch(74% 0.12 290);
   --new: var(--changed);
   --option-param: oklch(78% 0.12 265);
-  --conversation: oklch(80% 0.1 100);
   --warn: var(--error);
   --party-you: oklch(80% 0.08 195);
   --party-coordinator: oklch(78% 0.11 320);
@@ -310,7 +313,6 @@
   --color-todo: var(--todo);
   --color-new: var(--new);
   --color-changed: var(--changed);
-  --color-conversation: var(--conversation);
   /* Editable selection references in launch options; system references stay soft. */
   --color-option-param: var(--option-param);
   --color-warn: var(--warn);
@@ -322,6 +324,13 @@
   --color-diff-del-word: var(--diff-del-word);
   --color-diff-add-number: color-mix(in oklab, var(--diff-add) 55%, var(--diff-add-word));
   --color-diff-del-number: color-mix(in oklab, var(--diff-del) 55%, var(--diff-del-word));
+  --color-diff-add-line: color-mix(in oklab, var(--done) 55%, transparent);
+  --color-diff-del-line: color-mix(in oklab, var(--error) 50%, transparent);
+  --color-verdict-ng-wash: color-mix(in oklab, var(--sent-back) var(--verdict-wash-strength), transparent);
+  --color-verdict-ng-wash-hover: color-mix(in oklab, var(--sent-back) var(--verdict-wash-hover-strength), transparent);
+  --color-verdict-ng-line: color-mix(in oklab, var(--sent-back) var(--verdict-line-strength), transparent);
+  --color-verdict-ok-wash: color-mix(in oklab, var(--done) var(--verdict-wash-strength), transparent);
+  --color-verdict-ok-line: color-mix(in oklab, var(--done) var(--verdict-line-strength), transparent);
   /* The one shadow (above). Tailwind's own named steps of shadow, inset shadow and drop shadow are removed. */
   --shadow-*: initial;
   --inset-shadow-*: initial;

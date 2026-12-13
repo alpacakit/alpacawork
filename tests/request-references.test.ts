@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { historyCursor, startsEstimateRound } from '@alpacawork/contract';
@@ -213,7 +214,7 @@ test('CLI instructions return a submitted result for revision once, while questi
   const db = new DatabaseSync(controlDatabasePath(h.root), { readOnly: true });
   try {
     const row = db.prepare('SELECT purpose,about_run_id FROM requests WHERE id=?').get(opId)!;
-    assert.deepEqual({ ...row }, { purpose: 'review_send_back', about_run_id: h.reviewRun });
+    assert.deepEqual({ ...row }, { purpose: 'review_send_back', about_run_id: runNumber(h.reviewRun) });
     const task = await new ControlTaskStore(h.root).get(h.task.id), event = task.meta.log.find(entry => entry.id === opId)!;
     assert.equal(event.kind, 'review_sent_back');
     assert.equal(event.runId, h.reviewRun);
@@ -238,8 +239,8 @@ test('CLI instructions return a submitted result for revision once, while questi
     if (variant === 'question') {
       questionFact(other.root, other.task.id, 'closed-question');
       questionFact(other.root, other.task.id, 'withdraw-question', { closes: 'closed-question' });
-      await new TaskRequestService(other.root).request({ task: other.task.id, opId: requestId,
-        answers: 'closed-question', body: 'A later answer' }, human, human);
+      await new TaskRequestService(other.root).answer({ task: other.task.id, opId: requestId,
+        question: 'closed-question', body: 'A later answer' }, human, human);
     } else await new RequestService(other.root).request({ taskId: other.task.id,
       targetPlacementId: target.id, requestId, expectedTaskHash: (await new ControlTaskStore(other.root).get(other.task.id)).hash,
       expectedPlacementRevision: target.revision, mode: 'new', body: 'More work' }, variant === 'placement'

@@ -1,3 +1,4 @@
+import { runNumber } from '@alpacawork/contract/run';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { grantFixtureRequest } from './helpers/control-fixture.ts';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
@@ -184,7 +185,7 @@ test('Run witness update cannot move a Run to another Task placement or request'
     assert.throws(() => db.prepare('UPDATE runs SET record=? WHERE id=?')
       .run(requestChange, first.id), /run ownership is immutable/);
     assert.equal(db.prepare('SELECT record FROM runs WHERE id=?').get(first.id)!.record, first.record);
-    db.prepare("UPDATE runs SET record=json_set(record,'$.state','running') WHERE id=?").run(first.id);
+    db.prepare("UPDATE runs SET record=json_set(record,'$.state','running','$.started_at',?) WHERE id=?").run(new Date().toISOString(), first.id);
     assert.equal(db.prepare('SELECT state FROM runs WHERE id=?').get(first.id)!.state, 'running');
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { control.close(); }
@@ -371,7 +372,7 @@ function insertRequest(db: DatabaseSync, columns: { task?: Row; placement?: stri
   db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,conversation_id,wait_cycle_id,head_run_id,
     mode,body,purpose,author,submitted_at,delivery_state) VALUES (?,?,?,?,?,?,?,?,'new','work',?,?,?,'queued')`)
     .run(id, columns.task?.id ?? null, columns.placement ?? null, placed ? 1 : null, placed ? '0'.repeat(64) : null,
-      columns.conversation ?? null, columns.cycle ?? null, columns.head ?? null,
+      columns.conversation ?? null, columns.cycle ?? null, columns.head ? runNumber(columns.head) : null,
       'instruction',
       JSON.stringify({ kind: columns.authorKind ?? (columns.cycle === undefined ? 'human' : 'placement'),
         ...(sender === undefined ? {} : { placementId: sender }) }), at);
@@ -572,52 +573,6 @@ test('a question closes once, by its first answer or withdrawal; only an answer 
   assert.deepEqual(db.prepare('SELECT log_id FROM log_texts ORDER BY rowid').all().map(row => row.log_id), [answered, long]);
 });
 
-test('the question structure migration moves each old question\'s title and fixed text into its record and keeps only answers\' texts', () => {
-  const QUESTION_STRUCTURE = '20261111000000_question_structure';
-  const sql = (name: string) => readFileSync(`packages/db/drizzle/control/${name}/migration.sql`, 'utf8')
-    .replaceAll(/SELECT alpacawork_data_migration\('[^']*'\);/g, '');
-  const db = new DatabaseSync(':memory:');
-  try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const item of packagedMigrations('control').filter(item => item.name < QUESTION_STRUCTURE)) db.exec(sql(item.name));
-    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
-      VALUES('p','project',1,NULL,NULL,'Synthetic','active','todo',0,'{"color":"#39659b"}',1,?,?),
-            ('t','task',2,'p','p','Synthetic','active','doing',0,NULL,1,?,?)`).run(at, at, at, at);
-    const log = (id: string, ordinal: number, entry: Record<string, unknown>) => db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)')
-      .run(id, 't', ordinal, JSON.stringify({ id, at, ...entry }));
-    const fix = (id: string, text: string) => db.prepare('INSERT INTO log_texts(log_id,text) VALUES (?,?)').run(id, text);
-    const fixed = '### 1 Which colour?\n#### Red → 中止\nStands out\n#### Blue\nCalm\n\nおすすめ: Blue — "Calm"';
-    log('Lcreated', 1, { kind: 'created', title: null, description: null });
-    log('Lasked', 2, { kind: 'asked', askedTo: null, title: 'Colour', description: 'Pick one', runId: null });
-    log('Lanswered', 3, { kind: 'answered', questionId: 'Lasked', title: null });
-    log('Lbare', 4, { kind: 'asked', askedTo: 'T2', title: null, description: 'No text was kept' });
-    fix('Lasked', fixed); fix('Lanswered', '1-Blue');
-    db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES (?,?)').run('Lanswered', 'Lasked');
-    const entries = () => Object.fromEntries(db.prepare('SELECT id, entry FROM task_log ORDER BY ordinal').all()
-      .map(row => [String(row.id), JSON.parse(String(row.entry))]));
-    const before = entries();
-    db.exec(sql(QUESTION_STRUCTURE));
-    const after = entries();
-    // An old question keeps all of its words as one item: its title as what to decide, its whole fixed text as the note.
-    assert.deepEqual(after.Lasked, { ...before.Lasked, decide: [{ decide_kind: 'choose', decide_question: 'Colour', decide_note: fixed }] });
-    assert.deepEqual(after.Lbare, { ...before.Lbare, decide: [{ decide_kind: 'choose', decide_question: '', decide_note: '' }] });
-    // No other record changes, and the question's text leaves while the answer's stays.
-    assert.deepEqual([after.Lcreated, after.Lanswered], [before.Lcreated, before.Lanswered]);
-    assert.deepEqual(db.prepare('SELECT log_id, text FROM log_texts').all().map(row => ({ ...row })), [{ log_id: 'Lanswered', text: '1-Blue' }]);
-    assert.deepEqual(db.prepare('SELECT log_id, question_log_id FROM task_log_question').all().map(row => ({ ...row })),
-      [{ log_id: 'Lanswered', question_log_id: 'Lasked' }]);
-    // The guards lifted for the rewrite are back, and from now on only an answer keeps a text.
-    assert.throws(() => db.prepare("UPDATE task_log SET entry=json_set(entry,'$.title','Changed') WHERE id='Lasked'").run(), /task log is immutable/);
-    assert.throws(() => db.prepare("DELETE FROM log_texts WHERE log_id='Lanswered'").run(), /log text is immutable/);
-    assert.throws(() => db.prepare("UPDATE log_texts SET text='2' WHERE log_id='Lanswered'").run(), /log text is immutable/);
-    assert.throws(() => fix('Lasked', fixed), /only an answer keeps its text/);
-    assert.throws(() => fix('Lbare', 'Late'), /only an answer keeps its text/);
-    log('Lagain', 5, { kind: 'answered', questionId: 'Lbare', title: null });
-    fix('Lagain', 'Proceed');
-  } finally { db.close(); }
-});
-
-
 test('task logs are append-only and their embedded references are checked without duplicate tables', t => {
   const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
   const log = insertLog(db, task, { kind: 'created' });
@@ -633,7 +588,7 @@ test('a request keeps every acceptance snapshot immutable while delivery progres
   const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
   const placement = insertPlacement(db, task), request = insertRequest(db, { task, placement });
   for (const [column, value] of [['id', 'different'], ['placement_revision', 2], ['task_hash', 'different'],
-    ['head_run_id', 'R99999'], ['mode', 'continue'], ['body', 'different'], ['purpose', 'review_send_back'],
+    ['head_run_id', 99999], ['mode', 'continue'], ['body', 'different'], ['purpose', 'review_send_back'],
     ['author', '{"kind":"main"}'], ['submitted_at', '2026-10-20T00:00:00.000Z']] as const)
     assert.throws(() => db.prepare(`UPDATE requests SET ${column}=? WHERE id=?`).run(value, request),
       /request ownership is immutable/, column);
@@ -658,10 +613,12 @@ test('generated Run references reject a mismatched placement and a closing retur
   assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
     .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: 'T99999' })), /FOREIGN KEY constraint failed/);
   assert.equal(db.prepare("SELECT count(*) AS n FROM pragma_table_xinfo('runs') WHERE name IN ('uuid','task_uuid','placement_uuid','request_uuid')").get()!.n, 0);
-  const close = (to: string) => db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
-    VALUES (?,?,?,'succeeded',?,?)`).run(randomUUID(), request, to, run, at);
+  const close = (to: string, boundary = run) => db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
+    VALUES (?,?,?,'succeeded',?,?)`).run(randomUUID(), request, to, runNumber(boundary), at);
   assert.throws(() => close(task.id), /return requester seat mismatch/);
+  assert.throws(() => close(seat.id, caller), /not of its request task/);
   close(seat.id);
+  assert.throws(() => db.prepare('UPDATE returns SET boundary_run_id=? WHERE request_id=?').run(runNumber(caller), request), /immutable/);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
 

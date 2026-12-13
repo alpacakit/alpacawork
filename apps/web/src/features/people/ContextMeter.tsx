@@ -5,6 +5,7 @@ import { TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 import { compactionCut } from "@alpacawork/contract/run";
 import { contextFigure, type TaskConversations } from "@/domain/context";
 import { limitTone } from "@/domain/limits";
+import { ConversationMark } from "@/components/ui/conversation-mark";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
@@ -113,9 +114,9 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
       <HelpTip label={t("context.help")} side="top">
           {/* Each term with the mark it has in the list and History, then what the list's figures are. */}
           <dl data-conversation-help className="m-0 grid gap-2">
-            <div><dt className="flex items-center gap-1 font-medium"><Icon name="reload" className="size-3.5 text-conversation" />{t("context.change.compacted")}</dt>
+            <div><dt className="flex items-center gap-1 font-medium"><ConversationMark kind="compacted" />{t("context.change.compacted")}</dt>
               <dd className="m-0 mt-0.5">{t("context.helpCompacted")}</dd></div>
-            <div><dt className="flex items-center gap-1 font-medium"><Icon name="chat" className="size-3.5 text-conversation" />{t("context.change.new")}</dt>
+            <div><dt className="flex items-center gap-1 font-medium"><ConversationMark kind="new" />{t("context.change.new")}</dt>
               <dd className="m-0 mt-0.5">{t("context.helpNew")}{" "}
                 <a href={LOST_IN_CONVERSATION} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">{t("context.source")}</a></dd></div>
           </dl>
@@ -131,7 +132,7 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
         const cut = compactionCut(change);
         return <li key={index} data-conversation-change={change.change} className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 py-1 tabular-nums">
           <span className="text-muted">{when(change.at)}</span>
-          <Icon name={change.change === "new" ? "chat" : "reload"} className="size-3.5 text-conversation" />
+          <ConversationMark kind={change.change} />
           {change.change === "new"
             ? <span className="min-w-0 truncate">{t("context.change.new")}{change.because && <span className="text-muted"> · {{ handoff: t("context.because.handoff"), asked: t("context.because.asked"),
               another_ai: t("context.because.another_ai"), unresumable: t("context.because.unresumable") }[change.because]}</span>}</span>
