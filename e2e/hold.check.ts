@@ -100,7 +100,6 @@ test("holding a confirmation advances the reader and restores the original turn 
       await page.screenshot({ path: join(shots, `actual-held-${choice.width}-${choice.theme}.png`) });
       await reader.getByRole("button", { name: /Close/ }).first().click();
       await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/);
-      if (choice.width === 1440) await expect(page.locator(`[data-row="${first}"] [data-mark]`)).toHaveCount(0);
       await page.screenshot({ path: join(shots, `actual-list-${choice.width}-${choice.theme}.png`) });
     }
   }

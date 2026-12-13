@@ -511,7 +511,7 @@ export const taskRowSchema = z.object({
    */
   madeBy: automationOriginSchema.optional(),
 }).strict();
-/** A closed Task's list row. Chronology is fetched for the visible time range. */
+/** A closed Task's list row, with only its current state and latest report marks. */
 export const taskPageRowSchema = taskRowSchema.omit({ stateLog: true, ball: true, question: true, startOrder: true }).extend({
   startOrder: startOrderSchema.nullable().optional(),
   ball: ballSchema.nullable().optional(),
