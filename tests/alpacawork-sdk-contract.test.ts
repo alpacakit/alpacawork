@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
+import { automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
 import { automationResponseShapes } from '../packages/alpacawork-sdk/src/contract.generated.ts';
@@ -80,7 +81,7 @@ function command(operation: AutomationOperation): ParsedCommand {
 const responses = {
   list: command('list').output.parse({ automations: [entry] }),
   get: command('get').output.parse({ automation: view }),
-  signal: command('signal').output.parse(signal),
+  signal: automationSignalResultSchema.parse(signal),
   runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),
   runGet: command('runGet').output.parse({ run, event: null }),
   runStop: command('runStop').output.parse({ automation: { id: 'A1', project }, run }),

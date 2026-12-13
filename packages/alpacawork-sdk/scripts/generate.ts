@@ -1,8 +1,9 @@
 /**
  * Writes `src/contract.generated.ts` from the server contract. Run:
  * `pnpm --filter @alpacakit/alpacawork-sdk generate`.
- * Every generated type and answer shape comes from either its own command registration or a named shared contract
- * schema; anything else stops generation.
+ * Every generated type and answer shape is resolved from a source: either its own command registration (input or
+ * output, at a path) or a named shared contract schema. A selection rule can choose fields from that source, but a
+ * definition cannot be passed in.
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,6 +15,7 @@ import {
   automationDeclarationNamedTypes, automationDeclarationTypeName, automationEventKindSchema,
   automationEventReferenceSchema, automationProgramErrorSchema,
 } from '@alpacawork/contract/automation-program';
+import { automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { issueSchema } from '@alpacawork/contract/problem';
 import { taskStateSchema } from '@alpacawork/contract/fields';
 import { commandCatalog } from '@alpacawork/contract/commands';
@@ -22,24 +24,28 @@ import { schemaShape, schemaTypes, typeName } from '@alpacawork/contract/declara
 import { automationCommands, automationResultTypes, type AutomationOperation } from './surface.ts';
 
 type Projection = true | { [key: string]: Projection } | [Projection];
-type Selection = { schema: z.ZodType; table: Projection };
+
+/** A selection rule applies to the definition resolved from a source; it cannot supply a definition itself. */
+type FieldRule =
+  | true
+  | { readonly doc: string; readonly rule: FieldRule }
+  | { readonly ref: string }
+  | { readonly object: Readonly<Record<string, FieldRule>> }
+  | { readonly input: Readonly<Record<string, FieldRule>> }
+  | { readonly array: FieldRule }
+  | { readonly unwrap: FieldRule }
+  | { readonly nullable: FieldRule };
+
 type Source =
-  | { kind: 'command'; operation: AutomationOperation; side: 'input' | 'output'; path: string }
-  | { kind: 'shared'; name: string }
-  | { kind: 'selection'; operation: AutomationOperation; side: 'output'; path: string; fields: string };
+  | { readonly kind: 'command'; readonly operation: AutomationOperation; readonly side: 'input' | 'output'; readonly path: readonly string[] }
+  | { readonly kind: 'shared'; readonly name: string };
+
 type Emission = { name: string; schema: z.ZodType; io: 'input' | 'output'; source: Source; shape: boolean };
 
 const names = new Map<z.ZodType, string>();
+const namedSchemas = new Map<string, z.ZodType>();
+const namedProjections = new Map<string, Projection>();
 const emissions: Emission[] = [];
-
-function emit(name: string, schema: z.ZodType, source: Source,
-  options: { io?: 'input' | 'output'; description?: string; shape?: boolean } = {}): z.ZodType {
-  const target = options.description ? schema.describe(options.description) : schema;
-  names.set(schema, name);
-  names.set(target, name);
-  emissions.push({ name, schema: target, io: options.io ?? 'output', source, shape: options.shape ?? true });
-  return target;
-}
 
 const registry = new Map(automationDeclarationNamedTypes.map(entry => [entry.name, entry]));
 function registered(name: string): z.ZodType {
@@ -67,7 +73,11 @@ const sharedSchemas: Record<string, z.ZodType> = {
   SignalItem: registered('SignalItem'),
   AutomationEventReference: automationEventReferenceSchema,
   AutomationRunError: automationProgramErrorSchema,
+  AutomationSignalResult: automationSignalResultSchema,
 };
+if (sharedSchemas.AutomationSignalResult !== automationSignalResultSchema) {
+  throw new Error('The hook result must come from automationSignalResultSchema');
+}
 
 type Command = { schema: z.ZodType; output: z.ZodType; path: string; method: 'GET' | 'POST' | 'PUT' };
 const commands = new Map(commandCatalog.commands.map(row => [row.id, row as unknown as Command]));
@@ -79,68 +89,102 @@ function command(operation: AutomationOperation): Command {
 
 const object = (schema: z.ZodType) => schema as unknown as { shape: Record<string, any> };
 const element = (schema: z.ZodType) => (schema as any).element as z.ZodType;
-const unwrap = (schema: z.ZodType) => (schema as any).unwrap() as z.ZodType;
+const unwrap = (schema: z.ZodType) => {
+  if (!(schema instanceof z.ZodNullable)) throw new Error('A source expected to be nullable is not');
+  return (schema as any).unwrap() as z.ZodType;
+};
 const isNullable = (schema: z.ZodType) => schema instanceof z.ZodNullable;
 
-function at(operation: AutomationOperation, side: 'input' | 'output', ...path: string[]): z.ZodType {
-  let current = side === 'input' ? command(operation).schema : command(operation).output;
-  for (const step of path) {
+function resolveSource(source: Source): z.ZodType {
+  if (source.kind === 'shared') {
+    const found = sharedSchemas[source.name];
+    if (!found) throw new Error('Unknown shared source: ' + source.name);
+    return found;
+  }
+  let current = source.side === 'input' ? command(source.operation).schema : command(source.operation).output;
+  for (let index = 0; index < source.path.length; index++) {
+    const step = source.path[index]!;
     if (step === 'element') current = element(current);
     else if (step === 'unwrap') current = unwrap(current);
-    else current = object(current).shape[step];
-    if (!current) throw new Error('The registered ' + operation + ' ' + side + ' has no ' + path.join('.'));
+    else if (step === 'option') {
+      const kind = source.path[++index];
+      const options = (current as any).options as z.ZodType[] | undefined;
+      if (!options) throw new Error('The registered ' + source.operation + ' ' + source.side + ' has no union at ' + source.path.join('.'));
+      const found = options.find(option => kindOf(option) === kind);
+      if (!found) throw new Error('The registered ' + source.operation + ' ' + source.side + ' has no option ' + kind);
+      current = found;
+    } else current = object(current).shape[step];
+    if (!current) throw new Error('The registered ' + source.operation + ' ' + source.side + ' has no ' + source.path.join('.'));
   }
   return current;
 }
 
-const withDoc = (schema: z.ZodType, text: string) => {
-  const described = schema.describe(text);
-  const name = names.get(schema);
-  if (name) names.set(described, name);
-  return described;
-};
-
-/** Inputs are the shape after HTTP parsing (`z.output`); a `.default()` field may be left out by the caller. */
-function pickInput(schema: z.ZodType, keys: readonly string[], docs: Record<string, string> = {}): z.ZodType {
-  const source = object(schema).shape;
-  for (const key of Object.keys(source)) {
-    if (keys.includes(key)) continue;
-    const field = source[key];
-    if (!(field?.isOptional?.() || field instanceof z.ZodDefault)) {
-      throw new Error('The SDK would omit a required input field: ' + key);
+function applyRule(schema: z.ZodType, rule: FieldRule): z.ZodType {
+  if (rule === true) return schema;
+  if ('doc' in rule) return applyRule(schema, rule.rule).describe(rule.doc);
+  if ('ref' in rule) {
+    const found = namedSchemas.get(rule.ref);
+    if (!found) throw new Error('Unknown generated type reference: ' + rule.ref);
+    return found;
+  }
+  if ('object' in rule) {
+    const source = object(schema).shape;
+    const shape: Record<string, any> = {};
+    for (const [key, child] of Object.entries(rule.object)) {
+      const field = source[key];
+      if (!field) throw new Error('The selected definition has no field: ' + key);
+      shape[key] = applyRule(field, child);
     }
+    return z.strictObject(shape as z.ZodRawShape);
   }
-  const shape: Record<string, any> = {};
-  for (const key of keys) {
-    const field = source[key];
-    if (!field) throw new Error('Missing input field: ' + key);
-    const optional = field instanceof z.ZodDefault ? (field as any).unwrap().optional() : field;
-    shape[key] = docs[key] ? withDoc(optional, docs[key]!) : optional;
+  if ('input' in rule) {
+    const source = object(schema).shape;
+    for (const [key, field] of Object.entries(source)) {
+      if (key in rule.input) continue;
+      if (!(field?.isOptional?.() || field instanceof z.ZodDefault)) {
+        throw new Error('The SDK would omit a required input field: ' + key);
+      }
+    }
+    return applyRule(schema, { object: rule.input });
   }
-  return z.strictObject(shape as z.ZodRawShape);
+  if ('array' in rule) return z.array(applyRule(element(schema), rule.array));
+  if ('unwrap' in rule) return applyRule(unwrap(schema), rule.unwrap);
+  if ('nullable' in rule) return applyRule(unwrap(schema), rule.nullable).nullable();
+  throw new Error('Unknown selection rule');
 }
 
-const nullable = (selection: Selection): Selection => ({ schema: selection.schema.nullable(), table: selection.table });
-const array = (selection: Selection): Selection => ({ schema: z.array(selection.schema), table: [selection.table] });
-const nullableLike = (field: z.ZodType, selection: Selection): Selection =>
-  isNullable(field) ? nullable(selection) : selection;
-
-function select(source: z.ZodType, spec: Record<string, true | Selection>,
-  docs: Record<string, string> = {}): Selection {
-  const shape: Record<string, any> = {};
-  const table: { [key: string]: Projection } = {};
-  for (const [key, pick] of Object.entries(spec)) {
-    const field = object(source).shape[key];
-    if (!field) throw new Error('Missing output field: ' + key);
-    if (pick === true) {
-      shape[key] = docs[key] ? withDoc(field, docs[key]!) : field;
-      table[key] = true;
-    } else {
-      shape[key] = pick.schema;
-      table[key] = pick.table;
-    }
+function projectionOf(rule: FieldRule): Projection {
+  if (rule === true) return true;
+  if ('doc' in rule) return projectionOf(rule.rule);
+  if ('ref' in rule) {
+    const found = namedProjections.get(rule.ref);
+    if (!found) throw new Error('Unknown generated projection reference: ' + rule.ref);
+    return found;
   }
-  return { schema: z.strictObject(shape as z.ZodRawShape), table };
+  if ('object' in rule) {
+    const table: { [key: string]: Projection } = {};
+    for (const [key, child] of Object.entries(rule.object)) table[key] = projectionOf(child);
+    return table;
+  }
+  if ('input' in rule) return projectionOf({ object: rule.input });
+  if ('array' in rule) return [projectionOf(rule.array)];
+  if ('unwrap' in rule) return projectionOf(rule.unwrap);
+  if ('nullable' in rule) return projectionOf(rule.nullable);
+  throw new Error('Unknown selection rule');
+}
+
+function emit(name: string, source: Source, rule: FieldRule = true,
+  options: { io?: 'input' | 'output'; description?: string; shape?: boolean } = {}): z.ZodType {
+  const base = resolveSource(source);
+  const derived = applyRule(base, rule);
+  const target = options.description ? derived.describe(options.description) : derived;
+  // A plain emission names its source definition; a selected emission names only its selected schema.
+  if (derived === base) names.set(base, name);
+  names.set(target, name);
+  namedSchemas.set(name, target);
+  namedProjections.set(name, projectionOf(rule));
+  emissions.push({ name, schema: target, io: options.io ?? 'output', source, shape: options.shape ?? true });
+  return target;
 }
 
 const typeNameOf = (schema: z.core.$ZodType): string | undefined =>
@@ -164,206 +208,175 @@ function kindOf(schema: z.ZodType): string | undefined {
   return undefined;
 }
 
+const commandSource = (operation: AutomationOperation, side: 'input' | 'output', path: readonly string[] = []): Source =>
+  ({ kind: 'command', operation, side, path });
+const sharedSource = (name: string): Source => ({ kind: 'shared', name });
+
+// The hook acceptance schema is the shared result; the direct signal output must be identical.
+sameType(resolveSource(commandSource('signal', 'output')), resolveSource(sharedSource('AutomationSignalResult')),
+  'automation/signal result and hook result');
+
 // ---- shared contract schemas ----
 const sharedDocs: Record<string, string> = {
   TaskState: 'Task state including `held` (a task\'s current state as recorded on a run).',
 };
-for (const [name, schema] of Object.entries(sharedSchemas)) {
-  emit(name, schema, { kind: 'shared', name }, {
-    shape: name !== 'Issue',
-    ...(sharedDocs[name] ? { description: sharedDocs[name] } : {}),
-  });
+for (const name of Object.keys(sharedSchemas)) {
+  emit(name, sharedSource(name), true, { shape: name !== 'Issue', ...(sharedDocs[name] ? { description: sharedDocs[name] } : {}) });
 }
 
 // Both run shapes carry the same state schema. The shared public type must match it; otherwise generation stops.
-const runStateGet = at('runGet', 'output', 'run', 'state');
-const runStateList = at('runList', 'output', 'runs', 'element', 'state');
-sameType(runStateGet, runStateList, 'automation run state');
-emit('AutomationRunState', runStateGet, { kind: 'command', operation: 'runGet', side: 'output', path: 'run.state' });
-names.set(runStateList, 'AutomationRunState');
+const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
+const runStateList = commandSource('runList', 'output', ['runs', 'element', 'state']);
+sameType(resolveSource(runStateGet), resolveSource(runStateList), 'automation run state');
+emit('AutomationRunState', runStateGet);
 
 // ---- events (owning command: automation/run/get) ----
-const eventSchema = at('runGet', 'output', 'event', 'unwrap');
+const eventSchema = resolveSource(commandSource('runGet', 'output', ['event', 'unwrap']));
 const eventOptions = (eventSchema as any).options as z.ZodType[] | undefined;
 if (!eventOptions) throw new Error('The registered run event is not a union');
 for (const option of eventOptions) {
   const kind = kindOf(option);
   if (!kind) throw new Error('The registered run event has an option without a kind');
-  emit(typeName(kind) + 'Event', option, { kind: 'command', operation: 'runGet', side: 'output', path: 'event' });
+  emit(typeName(kind) + 'Event', commandSource('runGet', 'output', ['event', 'unwrap', 'option', kind]));
 }
-emit('AutomationEvent', eventSchema, { kind: 'command', operation: 'runGet', side: 'output', path: 'event' });
+emit('AutomationEvent', commandSource('runGet', 'output', ['event', 'unwrap']));
 
 // ---- run and receipt shapes ----
-emit('AutomationOperationCode', at('runGet', 'output', 'run', 'operations', 'element', 'code', 'unwrap'),
-  { kind: 'command', operation: 'runGet', side: 'output', path: 'run.operations[].code' });
-emit('AutomationRunOperation', at('runGet', 'output', 'run', 'operations', 'element'),
-  { kind: 'command', operation: 'runGet', side: 'output', path: 'run.operations[]' });
-emit('AutomationRun', at('runGet', 'output', 'run'),
-  { kind: 'command', operation: 'runGet', side: 'output', path: 'run' },
+emit('AutomationOperationCode', commandSource('runGet', 'output', ['run', 'operations', 'element', 'code', 'unwrap']));
+emit('AutomationRunOperation', commandSource('runGet', 'output', ['run', 'operations', 'element']));
+emit('AutomationRun', commandSource('runGet', 'output', ['run']), true,
   { description: 'One run of an automation (`automation run get`).' });
-emit('AutomationRunSummary', at('runList', 'output', 'runs', 'element'),
-  { kind: 'command', operation: 'runList', side: 'output', path: 'runs[]' },
+emit('AutomationRunSummary', commandSource('runList', 'output', ['runs', 'element']), true,
   { description: 'One row of `automation run list`: a run without its report, operations and output.' });
-emit('AutomationSignalResult', at('signal', 'output'),
-  { kind: 'command', operation: 'signal', side: 'output', path: '' });
-emit('AutomationRunListResult', at('runList', 'output'),
-  { kind: 'command', operation: 'runList', side: 'output', path: '' });
-emit('AutomationRunGetResult', at('runGet', 'output'),
-  { kind: 'command', operation: 'runGet', side: 'output', path: '' });
-emit('AutomationRunStopResult', at('runStop', 'output'),
-  { kind: 'command', operation: 'runStop', side: 'output', path: '' });
+emit('AutomationRunListResult', commandSource('runList', 'output'));
+emit('AutomationRunGetResult', commandSource('runGet', 'output'));
+emit('AutomationRunStopResult', commandSource('runStop', 'output'));
 
-// ---- trigger summaries: the same selection rule, each operation's own fields ----
-const triggerDocs = {
-  event: 'Trigger kind of the version.',
-  where: 'The `config.on.where` the version declares, or null.',
+// ---- trigger summaries: one selection rule, each operation's own fields ----
+const triggerRule: FieldRule = {
+  object: {
+    event: { doc: 'Trigger kind of the version.', rule: true },
+    where: { doc: 'The `config.on.where` the version declares, or null.', rule: true },
+  },
 };
-const listLatestWhen = select(at('list', 'output', 'automations', 'element', 'latest', 'when'),
-  { event: true, where: true }, triggerDocs);
-const listLiveWhen = select(at('list', 'output', 'automations', 'element', 'live', 'unwrap', 'when'),
-  { event: true, where: true }, triggerDocs);
-const detailLatestWhen = select(at('get', 'output', 'automation', 'latest', 'facts', 'when'),
-  { event: true, where: true }, triggerDocs);
-const detailLiveWhen = select(at('get', 'output', 'automation', 'live', 'unwrap', 'facts', 'when'),
-  { event: true, where: true }, triggerDocs);
-const triggerCandidates = [listLatestWhen, listLiveWhen, detailLatestWhen, detailLiveWhen];
-for (const candidate of triggerCandidates.slice(1)) sameType(triggerCandidates[0]!.schema, candidate.schema, 'trigger summary');
-emit('AutomationTriggerSummary', triggerCandidates[0]!.schema,
-  { kind: 'selection', operation: 'list', side: 'output', path: 'automations[].latest.when', fields: 'event, where (verified with list live and automation/get latest/live facts.when)' });
-for (const candidate of triggerCandidates) names.set(candidate.schema, 'AutomationTriggerSummary');
+const triggerSources = [
+  commandSource('list', 'output', ['automations', 'element', 'latest', 'when']),
+  commandSource('list', 'output', ['automations', 'element', 'live', 'unwrap', 'when']),
+  commandSource('get', 'output', ['automation', 'latest', 'facts', 'when']),
+  commandSource('get', 'output', ['automation', 'live', 'unwrap', 'facts', 'when']),
+];
+for (const source of triggerSources.slice(1)) {
+  sameType(applyRule(resolveSource(triggerSources[0]!), triggerRule), applyRule(resolveSource(source), triggerRule),
+    'trigger summary');
+}
+emit('AutomationTriggerSummary', triggerSources[0]!, triggerRule);
 
-// ---- limits: shared by the latest and live versions of automation/get ----
-const detailLatestLimits = at('get', 'output', 'automation', 'latest', 'facts', 'limits');
-const detailLiveLimits = at('get', 'output', 'automation', 'live', 'unwrap', 'facts', 'limits');
-sameType(detailLatestLimits, detailLiveLimits, 'automation limits');
-emit('AutomationLimits', detailLatestLimits,
-  { kind: 'selection', operation: 'get', side: 'output', path: 'automation.latest.facts.limits', fields: '(verified with automation.live.facts.limits)' },
-  { description: 'Execution limits of the saved version.' });
-names.set(detailLiveLimits, 'AutomationLimits');
+// ---- limits: latest and live must agree ----
+const latestLimits = commandSource('get', 'output', ['automation', 'latest', 'facts', 'limits']);
+const liveLimits = commandSource('get', 'output', ['automation', 'live', 'unwrap', 'facts', 'limits']);
+sameType(resolveSource(latestLimits), resolveSource(liveLimits), 'automation limits');
+emit('AutomationLimits', latestLimits, true, { description: 'Execution limits of the saved version.' });
 
 // ---- version summaries: latest and live must agree ----
-const detailLatest = at('get', 'output', 'automation', 'latest');
-const detailLive = at('get', 'output', 'automation', 'live');
-const versionDocs = { digest: 'Digest of the saved version.', savedAt: 'When the version was saved.' };
-const latestVersion = select(detailLatest, {
-  digest: true,
-  savedAt: true,
-  facts: select(at('get', 'output', 'automation', 'latest', 'facts'), {
-    when: detailLatestWhen,
-    limits: { schema: detailLatestLimits, table: true },
-  }),
-}, versionDocs);
-const liveVersion = select(at('get', 'output', 'automation', 'live', 'unwrap'), {
-  digest: true,
-  savedAt: true,
-  facts: select(at('get', 'output', 'automation', 'live', 'unwrap', 'facts'), {
-    when: detailLiveWhen,
-    limits: { schema: detailLiveLimits, table: true },
-  }),
-}, versionDocs);
-sameType(latestVersion.schema, liveVersion.schema, 'version summary');
-emit('AutomationVersionSummary', latestVersion.schema,
-  { kind: 'selection', operation: 'get', side: 'output', path: 'automation.latest', fields: 'digest, savedAt, facts.when, facts.limits (verified with automation.live)' });
-names.set(liveVersion.schema, 'AutomationVersionSummary');
+const versionRule: FieldRule = {
+  object: {
+    digest: { doc: 'Digest of the saved version.', rule: true },
+    savedAt: { doc: 'When the version was saved.', rule: true },
+    facts: {
+      object: {
+        when: { ref: 'AutomationTriggerSummary' },
+        limits: { ref: 'AutomationLimits' },
+      },
+    },
+  },
+};
+const latestVersion = commandSource('get', 'output', ['automation', 'latest']);
+const liveVersion = commandSource('get', 'output', ['automation', 'live', 'unwrap']);
+sameType(applyRule(resolveSource(latestVersion), versionRule), applyRule(resolveSource(liveVersion), versionRule),
+  'version summary');
+emit('AutomationVersionSummary', latestVersion, versionRule);
 
-// ---- list entry: every summary and null wrapper from automation/list itself ----
-const listEntrySchema = at('list', 'output', 'automations', 'element');
-const listLatest = at('list', 'output', 'automations', 'element', 'latest');
-const listLive = at('list', 'output', 'automations', 'element', 'live');
-const listLastRun = at('list', 'output', 'automations', 'element', 'lastRun');
-const listLastRunInner = unwrap(listLastRun);
-const listLastRunSelection = select(listLastRunInner, {
-  number: true, state: true, at: true, lastAt: true, httpStatus: true,
-  tasks: array(select(element(object(listLastRunInner).shape.tasks), { id: true, title: true })),
-});
-emit('AutomationLastRun', listLastRunSelection.schema,
-  { kind: 'selection', operation: 'list', side: 'output', path: 'automations[].lastRun', fields: 'number, state, at, lastAt, httpStatus, tasks[]' });
-const listLatestSelection = select(listLatest, { when: listLatestWhen, timezone: true });
-const listLiveSelection = select(unwrap(listLive), { when: listLiveWhen, timezone: true });
-const listEntry = select(listEntrySchema, {
-  id: true, project: true, name: true, enabled: true, disabledReason: true, awaitingEnable: true,
-  everEnabled: true, nextAt: true,
-  hook: select(object(listEntrySchema).shape.hook, { exists: true }),
-  pendingSignal: nullableLike(object(listEntrySchema).shape.pendingSignal,
-    select(unwrap(object(listEntrySchema).shape.pendingSignal), { count: true, firstAt: true, lastAt: true })),
-  lastRun: nullableLike(listLastRun, listLastRunSelection),
-  latest: listLatestSelection,
-  live: nullableLike(listLive, listLiveSelection),
-});
-emit('AutomationListEntry', listEntry.schema,
-  { kind: 'selection', operation: 'list', side: 'output', path: 'automations[]', fields: 'the public entry fields' });
+// ---- list entry: every field and null wrapper from automation/list itself ----
+const listEntrySource = commandSource('list', 'output', ['automations', 'element']);
+const listLastRun = commandSource('list', 'output', ['automations', 'element', 'lastRun', 'unwrap']);
+const lastRunRule: FieldRule = {
+  object: {
+    number: true, state: true, at: true, lastAt: true, httpStatus: true,
+    tasks: { array: { object: { id: true, title: true } } },
+  },
+};
+emit('AutomationLastRun', listLastRun, lastRunRule);
+const listEntryRule: FieldRule = {
+  object: {
+    id: true, project: true, name: true, enabled: true, disabledReason: true, awaitingEnable: true,
+    everEnabled: true, nextAt: true,
+    hook: { object: { exists: true } },
+    pendingSignal: { nullable: { object: { count: true, firstAt: true, lastAt: true } } },
+    lastRun: { nullable: { ref: 'AutomationLastRun' } },
+    latest: { object: { when: { ref: 'AutomationTriggerSummary' }, timezone: true } },
+    live: { nullable: { object: { when: { ref: 'AutomationTriggerSummary' }, timezone: true } } },
+  },
+};
+emit('AutomationListEntry', listEntrySource, listEntryRule);
 
 // ---- detail automation: latest, live and lastRun from automation/get itself ----
-const detailAutomation = at('get', 'output', 'automation');
-const detailLastRun = at('get', 'output', 'automation', 'lastRun');
-const detailLastRunInner = unwrap(detailLastRun);
-const detailLastRunSelection = select(detailLastRunInner, {
-  number: true, state: true, at: true, lastAt: true, httpStatus: true,
-  tasks: array(select(element(object(detailLastRunInner).shape.tasks), { id: true, title: true })),
-  event: true,
-});
-const automationView = select(detailAutomation, {
-  id: true, project: true, name: true, enabled: true, disabledReason: true, awaitingEnable: true,
-  everEnabled: true, nextAt: true,
-  hook: select(object(detailAutomation).shape.hook, { exists: true }),
-  pendingSignal: nullableLike(object(detailAutomation).shape.pendingSignal,
-    select(unwrap(object(detailAutomation).shape.pendingSignal), { count: true, firstAt: true, lastAt: true })),
-  lastRun: nullableLike(detailLastRun, detailLastRunSelection),
-  latest: latestVersion,
-  live: nullableLike(detailLive, liveVersion),
-});
-emit('Automation', automationView.schema,
-  { kind: 'selection', operation: 'get', side: 'output', path: 'automation', fields: 'the public automation fields' });
+const automationSource = commandSource('get', 'output', ['automation']);
+const automationRule: FieldRule = {
+  object: {
+    id: true, project: true, name: true, enabled: true, disabledReason: true, awaitingEnable: true,
+    everEnabled: true, nextAt: true,
+    hook: { object: { exists: true } },
+    pendingSignal: { nullable: { object: { count: true, firstAt: true, lastAt: true } } },
+    lastRun: { nullable: { object: {
+      number: true, state: true, at: true, lastAt: true, httpStatus: true,
+      tasks: { array: { object: { id: true, title: true } } },
+      event: true,
+    } } },
+    latest: { ref: 'AutomationVersionSummary' },
+    live: { nullable: { ref: 'AutomationVersionSummary' } },
+  },
+};
+emit('Automation', automationSource, automationRule);
 
 // ---- inputs (each operation's own command input) ----
-emit('AutomationListInput', pickInput(at('list', 'input'), ['under'], {
-  under: 'Project ID (for example, P1). Omit to list every automation.',
-}), { kind: 'command', operation: 'list', side: 'input', path: '' });
-emit('AutomationGetInput', pickInput(at('get', 'input'), ['automation'], {
-  automation: 'Automation ID (for example, A1).',
-}), { kind: 'command', operation: 'get', side: 'input', path: '' });
-emit('AutomationSignalInput', pickInput(at('signal', 'input'), ['automation', 'data', 'key'], {
-  automation: 'Automation ID (for example, A1).',
-  data: 'JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`.',
-  key: 'Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`.',
-}), { kind: 'command', operation: 'signal', side: 'input', path: '' });
-emit('AutomationRunListInput', pickInput(at('runList', 'input'), ['automation', 'task', 'under', 'limit', 'cursor'], {
-  automation: 'Only runs of this automation.',
-  task: 'Only runs that created this task.',
-  under: 'Only runs in this project.',
-  limit: 'Maximum runs (1 to 200). Defaults to 50.',
-  cursor: '`nextCursor` of the previous page.',
-}), { kind: 'command', operation: 'runList', side: 'input', path: '' });
-emit('AutomationRunGetInput', pickInput(at('runGet', 'input'), ['automation', 'number'], {
-  automation: 'Automation ID (for example, A1).',
-  number: 'Run number within the automation.',
-}), { kind: 'command', operation: 'runGet', side: 'input', path: '' });
-emit('AutomationRunStopInput', pickInput(at('runStop', 'input'), ['automation', 'number', 'expectedRunVersion'], {
-  automation: 'Automation ID (for example, A1).',
-  number: 'Run number within the automation.',
-  expectedRunVersion: 'The `version` of the run you read; a run that changed since is refused (`conflict`).',
-}), { kind: 'command', operation: 'runStop', side: 'input', path: '' });
+const inputRule = (fields: Readonly<Record<string, FieldRule>>): FieldRule => ({ input: fields });
+emit('AutomationListInput', commandSource('list', 'input'), inputRule({
+  under: { doc: 'Project ID (for example, P1). Omit to list every automation.', rule: true },
+}), { shape: false });
+emit('AutomationGetInput', commandSource('get', 'input'), inputRule({
+  automation: { doc: 'Automation ID (for example, A1).', rule: true },
+}), { shape: false });
+emit('AutomationSignalInput', commandSource('signal', 'input'), inputRule({
+  automation: { doc: 'Automation ID (for example, A1).', rule: true },
+  data: { doc: 'JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`.', rule: true },
+  key: { doc: 'Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`.', rule: true },
+}), { shape: false });
+emit('AutomationRunListInput', commandSource('runList', 'input'), inputRule({
+  automation: { doc: 'Only runs of this automation.', rule: true },
+  task: { doc: 'Only runs that created this task.', rule: true },
+  under: { doc: 'Only runs in this project.', rule: true },
+  limit: { doc: 'Maximum runs (1 to 200). Defaults to 50.', rule: true },
+  cursor: { doc: '`nextCursor` of the previous page.', rule: true },
+}), { shape: false });
+emit('AutomationRunGetInput', commandSource('runGet', 'input'), inputRule({
+  automation: { doc: 'Automation ID (for example, A1).', rule: true },
+  number: { doc: 'Run number within the automation.', rule: true },
+}), { shape: false });
+emit('AutomationRunStopInput', commandSource('runStop', 'input'), inputRule({
+  automation: { doc: 'Automation ID (for example, A1).', rule: true },
+  number: { doc: 'Run number within the automation.', rule: true },
+  expectedRunVersion: { doc: 'The `version` of the run you read; a run that changed since is refused (`conflict`).', rule: true },
+}), { shape: false });
 
 // ---- selected result wrappers (same command's selected fields) ----
-emit('AutomationListResult', z.strictObject({ automations: z.array(listEntry.schema) }),
-  { kind: 'selection', operation: 'list', side: 'output', path: 'automations[]', fields: 'the public entry fields' });
-emit('AutomationGetResult', z.strictObject({ automation: automationView.schema }),
-  { kind: 'selection', operation: 'get', side: 'output', path: 'automation', fields: 'the public automation fields' });
+emit('AutomationListResult', commandSource('list', 'output'), { object: { automations: { array: { ref: 'AutomationListEntry' } } } });
+emit('AutomationGetResult', commandSource('get', 'output'), { object: { automation: { ref: 'Automation' } } });
 
-// ---- source guard: only the command registrations and the named shared schemas ----
-const allowedShared = new Set(Object.keys(sharedSchemas));
-for (const entry of emissions) {
-  if (entry.source.kind === 'shared') {
-    if (!allowedShared.has(entry.source.name)) throw new Error('Unknown shared source: ' + entry.source.name);
-  } else if (!(entry.source.operation in automationCommands)) {
-    throw new Error('Unknown command source: ' + entry.source.operation);
-  }
-}
-
-const inputTypeNames = new Set([
-  'AutomationListInput', 'AutomationGetInput', 'AutomationSignalInput',
-  'AutomationRunListInput', 'AutomationRunGetInput', 'AutomationRunStopInput',
-]);
+const resultProjection = (name: string): Projection => {
+  const found = namedProjections.get(name);
+  if (!found) throw new Error('Missing generated projection for ' + name);
+  return found;
+};
 
 function render(): string {
   const header = '// Generated by packages/alpacawork-sdk/scripts/generate.ts from registered server commands and named contract schemas.\n' +
@@ -404,11 +417,9 @@ function render(): string {
   const responseShapes = 'export const automationResponseShapes = {\n' +
     (Object.keys(automationResultTypes) as AutomationOperation[]).map(operation =>
       '  ' + operation + ': ' + JSON.stringify(automationResultTypes[operation])).join(',\n') + '\n} as const;';
-  const listResultTable = { automations: [listEntry.table] };
-  const getResultTable = { automation: automationView.table };
   const projections = 'export const automationProjections = {\n' +
-    '  list: ' + JSON.stringify(listResultTable, null, 2).replace(/\n/g, '\n  ') + ',\n' +
-    '  get: ' + JSON.stringify(getResultTable, null, 2).replace(/\n/g, '\n  ') + ',\n' +
+    '  list: ' + JSON.stringify(resultProjection('AutomationListResult'), null, 2).replace(/\n/g, '\n  ') + ',\n' +
+    '  get: ' + JSON.stringify(resultProjection('AutomationGetResult'), null, 2).replace(/\n/g, '\n  ') + ',\n' +
     '} as const;';
   const hook = [
     'export const automationHookPath = ' + AUTOMATION_HOOK_PATH.toString() + ';',

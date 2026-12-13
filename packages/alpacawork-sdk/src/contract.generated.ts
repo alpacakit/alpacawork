@@ -129,6 +129,20 @@ export type AutomationRunError = {
   line: number | null;
 };
 
+export type AutomationSignalResult = {
+  automation: {
+    id: string;
+    project: string | null;
+  };
+  receipt: {
+    id: string;
+    at: string;
+    status: "accepted" | "coalesced" | "skipped";
+    reasonKind: string | null;
+  };
+  duplicate: boolean;
+};
+
 export type AutomationRunState = "waiting" | "running" | "done" | "skipped" | "failed" | "stopped";
 
 /** Occurs when a scheduled cron time is reached. */
@@ -368,20 +382,6 @@ export type AutomationRunSummary = {
   automationId: string;
 };
 
-export type AutomationSignalResult = {
-  automation: {
-    id: string;
-    project: string | null;
-  };
-  receipt: {
-    id: string;
-    at: string;
-    status: "accepted" | "coalesced" | "skipped";
-    reasonKind: string | null;
-  };
-  duplicate: boolean;
-};
-
 export type AutomationRunListResult = {
   runs: AutomationRunSummary[];
   nextCursor: string | null;
@@ -426,6 +426,7 @@ export type AutomationVersionSummary = {
   savedAt: string;
   facts: {
     when: AutomationTriggerSummary;
+    /** Execution limits of the saved version. */
     limits: AutomationLimits;
   };
 };
@@ -1064,6 +1065,85 @@ export const automationShapes = {
             "type": "null"
           }
         ]
+      }
+    }
+  },
+  "AutomationSignalResult": {
+    "type": "object",
+    "required": [
+      "automation",
+      "receipt",
+      "duplicate"
+    ],
+    "properties": {
+      "automation": {
+        "type": "object",
+        "required": [
+          "id",
+          "project"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "union",
+            "options": [
+              {
+                "type": "all",
+                "parts": [
+                  {
+                    "type": "string"
+                  },
+                  true,
+                  true
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "receipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "status",
+          "reasonKind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "enum",
+            "values": [
+              "accepted",
+              "coalesced",
+              "skipped"
+            ]
+          },
+          "reasonKind": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "duplicate": {
+        "type": "boolean"
       }
     }
   },
@@ -2033,85 +2113,6 @@ export const automationShapes = {
       }
     }
   },
-  "AutomationSignalResult": {
-    "type": "object",
-    "required": [
-      "automation",
-      "receipt",
-      "duplicate"
-    ],
-    "properties": {
-      "automation": {
-        "type": "object",
-        "required": [
-          "id",
-          "project"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "project": {
-            "type": "union",
-            "options": [
-              {
-                "type": "all",
-                "parts": [
-                  {
-                    "type": "string"
-                  },
-                  true,
-                  true
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "receipt": {
-        "type": "object",
-        "required": [
-          "id",
-          "at",
-          "status",
-          "reasonKind"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "at": {
-            "type": "string"
-          },
-          "status": {
-            "type": "enum",
-            "values": [
-              "accepted",
-              "coalesced",
-              "skipped"
-            ]
-          },
-          "reasonKind": {
-            "type": "union",
-            "options": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "duplicate": {
-        "type": "boolean"
-      }
-    }
-  },
   "AutomationRunListResult": {
     "type": "object",
     "required": [
@@ -2694,110 +2695,6 @@ export const automationShapes = {
             "type": "null"
           }
         ]
-      }
-    }
-  },
-  "AutomationListInput": {
-    "type": "object",
-    "required": [],
-    "properties": {
-      "under": {
-        "type": "all",
-        "parts": [
-          {
-            "type": "string"
-          },
-          true,
-          true
-        ]
-      }
-    }
-  },
-  "AutomationGetInput": {
-    "type": "object",
-    "required": [
-      "automation"
-    ],
-    "properties": {
-      "automation": {
-        "type": "string"
-      }
-    }
-  },
-  "AutomationSignalInput": {
-    "type": "object",
-    "required": [
-      "automation"
-    ],
-    "properties": {
-      "automation": {
-        "type": "string"
-      },
-      "data": true,
-      "key": {
-        "type": "string"
-      }
-    }
-  },
-  "AutomationRunListInput": {
-    "type": "object",
-    "required": [],
-    "properties": {
-      "automation": {
-        "type": "string"
-      },
-      "task": {
-        "type": "string"
-      },
-      "under": {
-        "type": "all",
-        "parts": [
-          {
-            "type": "string"
-          },
-          true,
-          true
-        ]
-      },
-      "limit": {
-        "type": "number"
-      },
-      "cursor": {
-        "type": "string"
-      }
-    }
-  },
-  "AutomationRunGetInput": {
-    "type": "object",
-    "required": [
-      "automation",
-      "number"
-    ],
-    "properties": {
-      "automation": {
-        "type": "string"
-      },
-      "number": {
-        "type": "number"
-      }
-    }
-  },
-  "AutomationRunStopInput": {
-    "type": "object",
-    "required": [
-      "automation",
-      "number",
-      "expectedRunVersion"
-    ],
-    "properties": {
-      "automation": {
-        "type": "string"
-      },
-      "number": {
-        "type": "number"
-      },
-      "expectedRunVersion": {
-        "type": "number"
       }
     }
   },
