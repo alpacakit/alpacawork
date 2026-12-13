@@ -41,7 +41,7 @@ type Source =
   | { readonly kind: 'command'; readonly operation: AutomationOperation; readonly side: 'input' | 'output'; readonly path: readonly string[] }
   | { readonly kind: 'shared'; readonly name: string };
 
-type Emission = { name: string; schema: z.ZodType; io: 'input' | 'output'; source: Source; shape: boolean };
+type Emission = { name: string; schema: z.ZodType; io: 'input' | 'output'; shape: boolean };
 
 /**
  * A name-free description of a registered schema. `named` records a public name that has been checked against `node`
@@ -50,8 +50,8 @@ type Emission = { name: string; schema: z.ZodType; io: 'input' | 'output'; sourc
 type Structure =
   | { readonly kind: 'json'; readonly doc?: string }
   | { readonly kind: 'string' | 'number' | 'boolean' | 'null'; readonly doc?: string }
-  | { readonly kind: 'literal'; readonly value: string | number | boolean; readonly doc?: string }
-  | { readonly kind: 'enum'; readonly values: readonly (string | number | boolean)[]; readonly doc?: string }
+  | { readonly kind: 'literal'; readonly value: string | number | boolean | null; readonly doc?: string }
+  | { readonly kind: 'enum'; readonly values: readonly (string | number | boolean | null)[]; readonly doc?: string }
   | { readonly kind: 'array'; readonly element: Structure; readonly doc?: string }
   | { readonly kind: 'record'; readonly key: Structure; readonly value: Structure; readonly doc?: string }
   | { readonly kind: 'object'; readonly fields: readonly StructureField[]; readonly doc?: string }
@@ -149,6 +149,35 @@ function resolveSource(source: Source): z.ZodType {
   return current;
 }
 
+function discriminantValues(schema: z.ZodType, discriminator: string, at: string): unknown[] {
+  const definition = (schema as any)?._zod?.def;
+  if (definition?.type === 'union') {
+    return (definition.options as z.ZodType[]).flatMap(option => discriminantValues(option, discriminator, at));
+  }
+  if (definition?.type === 'object') {
+    const property = definition.shape?.[discriminator];
+    const literal = property?._zod?.def?.values;
+    if (Array.isArray(literal) && literal.length) return literal;
+    if (Array.isArray(property?.options) && property.options.length) return property.options;
+    const entries = property?._zod?.def?.entries;
+    if (entries && typeof entries === 'object' && Object.keys(entries).length) return Object.values(entries);
+  }
+  throw new Error('The discriminated union at ' + at + ' has an option without a ' + discriminator + ' value');
+}
+
+function assertUniqueDiscriminants(options: readonly z.ZodType[], discriminator: string, at: string): void {
+  const seen = new Set<string>();
+  for (const option of options) {
+    const values = new Set(discriminantValues(option, discriminator, at).map(value => JSON.stringify(value)));
+    for (const key of values) {
+      if (seen.has(key)) {
+        throw new Error('The discriminated union at ' + at + ' has two options with ' + discriminator + ' ' + key);
+      }
+      seen.add(key);
+    }
+  }
+}
+
 function kindOf(schema: z.ZodType): string | undefined {
   const definition = (schema as any)?._zod?.def;
   if (definition?.type === 'union') {
@@ -227,11 +256,17 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
     case 'number':
       return build({ kind: 'number' });
     case 'literal': {
-      const values = (definition.values as unknown[]).filter(value =>
-        typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean');
-      if (!values.length) throw new Error('The contract literal at ' + at + ' has no scalar value');
-      if (values.length === 1) return build({ kind: 'literal', value: values[0] as string | number | boolean });
-      return build({ kind: 'enum', values: values as (string | number | boolean)[] });
+      const values = definition.values as unknown[];
+      for (const value of values) {
+        if (value !== null && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+          throw new Error('The contract literal at ' + at + ' has a value the SDK cannot express: ' + String(value));
+        }
+      }
+      if (!values.length) throw new Error('The contract literal at ' + at + ' has no value');
+      if (values.length === 1) {
+        return build({ kind: 'literal', value: values[0] as string | number | boolean | null });
+      }
+      return build({ kind: 'enum', values: values as (string | number | boolean | null)[] });
     }
     case 'enum': {
       const values = (((schema as any).options ?? Object.values(definition.entries ?? {})) as unknown[])
@@ -261,6 +296,9 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
     case 'union': {
       const options = definition.options as z.ZodType[] | undefined;
       if (!options?.length) throw new Error('The contract union at ' + at + ' has no options');
+      if (typeof definition.discriminator === 'string') {
+        assertUniqueDiscriminants(options, definition.discriminator, at);
+      }
       return build({ kind: 'union', options: options.map((option, index) =>
         normalizeType(option, io, ignoreName, at + '|' + index, false)) });
     }
@@ -380,13 +418,21 @@ function structureAt(source: Source, io: 'input' | 'output' = 'output'): Structu
   return normalizeType(resolveSource(source), io, '', at);
 }
 
+/** Every field of the source object, with one field checked against a public type at its use site. */
+function fieldsWithRef(source: Source, key: string, name: string): FieldRule {
+  const structure = structureAt(source);
+  if (structure.kind !== 'object') throw new Error('The source of ' + name + ' is not an object');
+  return { object: Object.fromEntries(structure.fields.map(field => [field.key, field.key === key ? { ref: name } : true])) };
+}
+
 function toZod(node: Structure): z.ZodType {
   let schema: z.ZodType;
   switch (node.kind) {
     case 'named': {
       const found = namedSchemas.get(node.name);
       if (!found) throw new Error('Missing generated type: ' + node.name);
-      // The public type has its own description; a use site shows the field's description (if any), not the type's.
+      // A use carries the description chosen by the caller: a ref passes the public type's description, while a plain
+      // field keeps its own.
       const described = found.describe(node.doc);
       names.set(described, node.name);
       return described;
@@ -437,17 +483,19 @@ function emit(name: string, source: Source, rule: FieldRule = true,
   const io = options.io ?? 'output';
   const base = resolveSource(source);
   const at = sourceLabel(source);
-  const selected = select(normalizeType(base, io, name, at), rule, at);
+  const sourceStructure = normalizeType(base, io, name, at);
+  const selected = select(sourceStructure, rule, at);
   if (namedSchemas.has(name)) throw new Error('The public type ' + name + ' would be defined twice');
   const target = toZod(withDoc(selected, options.description));
   names.set(target, name);
-  if (identityRule(rule)) emittedSources.set(base, name);
+  // A raw source may use this public name at another place only when the selected structure is the whole source.
+  if (structuresEqual(selected, sourceStructure)) emittedSources.set(base, name);
   namedStructures.set(name, selected);
   namedRules.set(name, rule);
   namedSchemas.set(name, target);
   namedDocs.set(name, options.description ?? selected.doc);
   emissionIo.set(name, io);
-  emissions.push({ name, schema: target, io, source, shape: options.shape ?? true });
+  emissions.push({ name, schema: target, io, shape: options.shape ?? true });
   return target;
 }
 
@@ -497,12 +545,9 @@ emit('AutomationRunState', runStateGet);
 const eventSchema = resolveSource(commandSource('runGet', 'output', ['event', 'unwrap']));
 const eventOptions = (eventSchema as any).options as z.ZodType[] | undefined;
 if (!eventOptions) throw new Error('The registered run event is not a union');
-const kinds = new Set<string>();
 for (const option of eventOptions) {
   const kind = kindOf(option);
   if (!kind) throw new Error('The registered run event has an option without one kind');
-  if (kinds.has(kind)) throw new Error('The registered run event has two options with kind ' + kind);
-  kinds.add(kind);
   emit(typeName(kind) + 'Event', commandSource('runGet', 'output', ['event', 'unwrap', 'option', kind]));
 }
 emit('AutomationEvent', commandSource('runGet', 'output', ['event', 'unwrap']));
@@ -512,7 +557,8 @@ emit('AutomationOperationCode', commandSource('runGet', 'output', ['run', 'opera
 emit('AutomationRunOperation', commandSource('runGet', 'output', ['run', 'operations', 'element']));
 emit('AutomationRun', commandSource('runGet', 'output', ['run']), true,
   { description: 'One run of an automation (`automation run get`).' });
-emit('AutomationRunSummary', commandSource('runList', 'output', ['runs', 'element']), true,
+const runSummarySource = commandSource('runList', 'output', ['runs', 'element']);
+emit('AutomationRunSummary', runSummarySource, fieldsWithRef(runSummarySource, 'state', 'AutomationRunState'),
   { description: 'One row of `automation run list`: a run without its report, operations and output.' });
 emitResult('runList', 'AutomationRunListResult');
 emitResult('runGet', 'AutomationRunGetResult');

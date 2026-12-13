@@ -8,7 +8,6 @@ type Shape =
   | { readonly type: 'array'; readonly items: Shape }
   | { readonly type: 'object'; readonly required: readonly string[]; readonly properties: Readonly<Record<string, Shape>> }
   | { readonly type: 'union'; readonly options: readonly Shape[] }
-  | { readonly type: 'all'; readonly parts: readonly Shape[] }
   | { readonly type: 'enum'; readonly values: readonly unknown[] }
   | { readonly type: 'const'; readonly value: unknown }
   | { readonly type: 'never' };
@@ -41,7 +40,6 @@ function matches(shape: Shape, value: unknown): boolean {
       return Object.entries(shape.properties).every(([key, child]) => !Object.hasOwn(record, key) || matches(child, record[key]));
     }
     case 'union': return shape.options.some(option => matches(option, value));
-    case 'all': return shape.parts.every(part => matches(part, value));
     case 'enum': return shape.values.some(candidate => Object.is(candidate, value));
     case 'const': return Object.is(shape.value, value);
   }
@@ -84,10 +82,6 @@ function projectValue(shape: Shape, value: unknown): unknown {
       const option = shape.options.find(candidate => matches(candidate, value));
       if (!option) return invalid();
       return projectValue(option, value);
-    }
-    case 'all': {
-      const part = shape.parts.find(candidate => candidate !== true && matches(candidate, value));
-      return part ? projectValue(part, value) : value;
     }
     case 'enum': return shape.values.some(candidate => Object.is(candidate, value)) ? value : invalid();
     case 'const': return Object.is(shape.value, value) ? value : invalid();
