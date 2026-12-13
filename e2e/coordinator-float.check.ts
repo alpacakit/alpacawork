@@ -121,7 +121,7 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   const fraction = await page.addStyleTag({ content: '[data-coordinator-card] { padding-bottom: 8.4px !important; }' });
   await settled(page);
   expect(await phone.evaluate(element => { const box = element.getBoundingClientRect(); return element.contains(document.elementFromPoint((box.left + box.right) / 2, box.bottom - 0.2)); })).toBe(true);
-  await fraction.evaluate(element => element.remove());
+  await fraction.evaluate(element => (element as Element).remove());
   await settled(page);
   await expect(phone.locator('[data-coordinator-maximize]')).toHaveCount(0);
   await phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]').click();
