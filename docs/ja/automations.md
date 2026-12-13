@@ -11,7 +11,7 @@
 
 ## 動かせるタイミング
 
-自動化を動かすきっかけを「トリガー」と呼びます。
+自動化を動かすきっかけを「トリガー」と呼びます。トリガーは次の5種類です。
 
 | トリガー | 動くとき | 使い道の例 |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 | `trigger` | 任意 | 起きたことを見て、`run` へ進むかを決める関数 |
 | `run` | 必須 | 自動化の処理をする関数 |
 
-`config.on.event` で選ぶきっかけの種類が「トリガー」、さらに絞り込む関数が `trigger` です。`trigger` と `run` の直前には JSDoc の要約（1〜80字）が必須で、「概要」タブに表示されます。
+`config.on.event` で選ぶきっかけの種類が「トリガー」、さらに絞り込む関数が `trigger` です。`trigger` と `run` の直前には JSDoc の要約（1〜80字、日本語でもよい）が必要です。「概要」タブに表示されます。
 
 `trigger` と `run` は、どちらも `(event, context)` を受け取ります。
 
@@ -106,7 +106,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `uses` | 任意 | 使う AI と送信先の名前 |
 | `timezone` | 任意 | 時刻と「1日」を数えるタイムゾーン |
 
-`on` に書けるものは [トリガーと event](automation-triggers.md) にあります。
+`on` に書けるものは [トリガーと event](automation-triggers.md) にあります。`timezone` を省くと、alpacawork を動かしている PC のタイムゾーンが使われます。
 
 `limits` の項目です。
 
@@ -120,7 +120,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `aiCallsPerDay` | `20` | 1日に `ai.ask` を呼べる回数 |
 | `tasksPerRun` | `0` | 1回に作れるタスクの数（0〜5） |
 
-`waitForPrevious` が `true` だと、前の回が依頼したタスクが確認待ち・完了・中止になるまで、次の回は動きません。この待ちと `cooldownMinutes` の間隔の間に起きたことは、スキップになります。外部呼び出しだけは待ち、後でまとめて1回動きます。
+`waitForPrevious` が `true` だと、前の回が依頼したタスクが未着手・作業中・エラーなどの間は、次の回は動きません。この待ちと `cooldownMinutes` の間隔の間に起きたことは、スキップになります。外部呼び出しだけはスキップせずに待ち、後でまとめて1回動きます。
 
 `uses` の項目です。
 
@@ -143,14 +143,14 @@ uses: {
 1. 入力欄で、作りたい自動化を言葉で頼みます。たとえば「タスクが完了したら Slack に送って」と送ります。下書きが「自動化」の一覧に並びます。
 2. 自動化を開き、「コード」タブでプログラムを読みます。「概要」タブには、保存時に自動でコードの危険や説明とのずれを調べる「AI レビュー」が出ます。
 3. 送信先を使う自動化では、「概要」タブの「設定する」で URL と認証ヘッダーを入れます。送信先はプロジェクトごとに共有されます。Slack は Incoming Webhook の URL を登録し、本文は `{ text: ... }` で送ります。
-4. 「テスト実行」ボタンを押します。すぐには動かず、まずプレビューが出ます。定期実行以外は、対象のイベントを選びます。
+4. 「テスト実行」ボタンを押します。すぐには動かず、定期実行はプレビューが出ます。定期実行以外は、対象のイベントを選ぶとプレビューが出ます。
 5. 「条件」と「実行予定の処理」を確かめます。ここでは `context` の作成・コメント・送信は行われません。
-6. 「実行する」を押すと、テストとして1回だけ本当に動きます。結果は「履歴」タブに「テスト」として残ります。
+6. 「実行する」を押すと、テストとして1回だけ本当に動き、送信先にも実際に送られます。結果は「履歴」タブに「テスト」として残ります。
 7. 結果がよければ「有効にする」を押します。
 
 直したいときは、入力欄でコーディネーターに頼みます。直すと新しい版になり、有効にし直すまでは前の版が動きます。
 
-過去7日に該当するイベントがないときは、定期実行以外は「JSON を手動入力してテスト」で試せます。外部呼び出しでは呼び出しの本文を書き、タスクのイベントでは画面に出る JSON の項目を書き換えます。タスクの ID は、自動化と同じプロジェクトに実在するものにします。
+過去7日に該当するイベントがないときは、定期実行以外は「JSON を手動入力してテスト」で試せます。外部呼び出しでは呼び出しの本文を書き、タスクのイベントでは画面に出る JSON の項目を書き換えます。タスクの ID は実在するものにします。自動化がプロジェクトに属すときは、そのプロジェクトのタスクにします。
 
 ### プレビューとテストの違い
 
@@ -165,13 +165,13 @@ uses: {
 
 - プレビューでは、`context` の作成・コメント・送信は何もせず、戻り値の `preview` が `true` になります。
 - `ai.ask` はプレビューでも費用がかかり、プレビュー用の1日上限があります。
-- プログラムが `fetch` などで直接行う通信や書き込みは、プレビューでも実際に起きます。こうしたコードがあると、画面はプレビューせず、コマンドでのプレビューを案内します。
+- プログラムが `fetch` などで直接行う通信や書き込みは、その処理まで進めばプレビューでも実際に起きます。画面は、こうしたコードを検出するとプレビューをせず、コマンドでのプレビューを案内します。
 
 ### コマンドで作る
 
 自分で書いたプログラムは、コマンドで保存して有効にします。`try`・`enable`・送信先の登録は人が端末で打ち、AI の担当からは打てません。
 
-1. 型定義（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と `examples/` を書き出します。`examples/` の例を参考に、同じフォルダに `main.ts` を新しく作ります。エディタで補完と型の検査が使えます。
+1. 型定義（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と `examples/` を書き出します。`examples/` の例を参考に、型定義と同じフォルダに `main.ts` を新しく作ります。エディタで補完と型の検査が使えます。
    ```sh
    alpacawork automation types --dir ./my-automation
    ```
@@ -184,30 +184,29 @@ uses: {
    alpacawork automation destination set --under P1 --name slack \
      --url https://hooks.example.com/... --header "Authorization: Bearer ..."
    ```
-4. 定期実行以外は、まず `--event` なしで候補のイベント ID（`ref`）を見ます。ここではプログラムは動きません。
+4. 定期実行以外は、まず `--event` なしで候補のイベント ID（`ref`）を見ます。ここではプログラムは動きません。候補がないときは、`--event-file` で自分で書いた `event` の JSON を渡します。形は各トリガーの [event の例](automation-triggers.md#トリガーの一覧) と同じです。
    ```sh
    alpacawork automation preview --automation A1
    ```
-   候補の `ref` を選んでプレビューし、出力の `preview.hash` を控えます。`--run` を付けると、`trigger` を通った場合に `run` までプレビューします。定期実行は `--event` なしで次の予定が使われます。
+5. 候補の `ref` を選んでプレビューし、このプレビューの結果を指す値（`preview.hash`）を控えます。`--run` は、`run` までプレビューする指定です。`trigger` があるときは、通った場合だけ `run` へ進みます。定期実行は `--event` なしで次の予定が使われます。
    ```sh
    alpacawork automation preview --automation A1 --run --event <ref>
    ```
-5. 手順4で成功したプレビューの `preview.hash` を渡し、テストとして1回だけ本当に動かします。画面の「実行する」と同じです。
+6. 手順5で成功したプレビューの `preview.hash` を渡し、テストとして1回だけ本当に動かします。画面の「実行する」と同じです。
    ```sh
    alpacawork automation try --automation A1 --preview-hash <値>
    ```
-6. 今の `automation.hash` と AI レビューの状態を見ます。状態は `automation.latest.review.state` に出ます。
+7. 自動化の今の版を指す値（`automation.hash`）と AI レビューの状態を見ます。状態は `automation.latest.review.state` に出ます。
    ```sh
    alpacawork automation get --automation A1
    ```
-   状態が `running` の間は有効にできません。`ok` ならそのまま `automation.hash` を渡して有効にします。`fix`（直す指摘がある）か `unavailable`（レビューできなかった）のときは、内容を確かめて `--acknowledge-review` を付けます。見た後に自動化が変わっていると断られます。
+   状態が `running` の間は有効にできません。`ok` ならそのまま `automation.hash` を渡して有効にします。`fix`（指摘あり）か `unavailable`（レビュー不可）のときは内容を確かめます。有効にするには `--acknowledge-review` を付けます。見た後に自動化が変わっていると断られます。
    ```sh
    alpacawork automation enable --automation A1 --expected-hash <値>
    ```
 
 - 保存し直したときは、プレビューからやり直します。
 - `new` の `--under` を省くと、どのプロジェクトにも属さない自動化になります。送信先は使えません。
-- `preview` に `--event-file` を渡すと、自分で書いた `event` 全体の JSON で試せます。形は各トリガーの [event の例](automation-triggers.md#トリガーの一覧) と同じです。
 
 ## 動いた後に確かめる
 

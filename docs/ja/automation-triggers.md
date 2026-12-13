@@ -4,6 +4,8 @@
 
 ## トリガーの一覧
 
+トリガーは次の5種類です。
+
 | トリガー | `config.on.event` の値 | `where` で絞れること |
 | --- | --- | --- |
 | [定期実行](#定期実行schedule) | `schedule` | cron の時刻指定 |
@@ -12,7 +14,7 @@
 | [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変わった後の状態・役割 |
 | [外部呼び出し](#外部呼び出しsignal) | `signal` | なし |
 
-自動化が作ったタスクでは、既定では動きません。含めるには `where` に `includeAutomated: true` を書きます。
+自動化が作ったタスクでは、既定では動きません。状態変更は、自動化が状態を変えたときも動きません。含めるには `where` に `includeAutomated: true` を書きます。
 
 ## どの event にもある項目
 
@@ -126,7 +128,7 @@ export const config = {
 | `to` | [`TaskState`](#taskstate) か配列 | 必須 | 変わった後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接頼んだタスクだけにするか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに絞る |
-| `includeAutomated` | `boolean` | `false` | 自動化が作ったタスクや自動化の操作も含めるか |
+| `includeAutomated` | `boolean` | `false` | 自動化が作ったタスクと、自動化が変えた状態も含めるか |
 
 `skills` で絞ったときは、AI が使ったスキルを発生から60秒以内に集計できた場合だけ動きます。
 
@@ -137,8 +139,8 @@ export const config = {
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtask-の中身) | 状態が変わったタスク |
-| `title` | `string` | 記録の題。無ければタスクの題 |
-| `description` | `string` | 記録の本文 |
+| `title` | `string` | 状態を変えた報告や操作の題。無ければタスクの題 |
+| `description` | `string` | その本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切ったか |
 | `from` | [`TaskState`](#taskstate) | 変わる前の状態 |
 | `to` | [`TaskState`](#taskstate) | 変わった後の状態 |
@@ -185,7 +187,7 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `by` | `'human' \| 'ai'` | 必須 | 送り主があなた・コーディネーターか AI か |
+| `by` | `'human' \| 'ai'` | 必須 | `human` はあなたとコーディネーター、`ai` はタスクの AI |
 | `type` | 値か配列 | すべての種類 | メッセージの種類 |
 | `role` | 値か配列 | どちらも | 送り主の役割 |
 | `contains` | `string` | 絞らない | 題か本文に含む文字（大小文字を区別） |
@@ -219,10 +221,10 @@ export const config = {
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtask-の中身) | メッセージのタスク |
-| `title` | `string` | 記録の題。無ければタスクの題 |
+| `title` | `string` | メッセージの題。無ければタスクの題 |
 | `description` | `string` | メッセージの本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切ったか |
-| `by` | `'human' \| 'ai'` | 送り主があなた・コーディネーターか AI か |
+| `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI |
 | `type` | `HumanMessageType \| AiMessageType` | メッセージの種類 |
 | `role` | `HumanMessageRole \| AiRole` | 送り主の役割 |
 
@@ -256,7 +258,7 @@ export const config = {
 
 タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに動きます。
 
-AI が失敗して[予備の AI](projects.md#モデルを選ぶ)へ自動で引き継いだときは、その失敗と、引き継いだ実行の開始では動きません。
+失敗したときに代わりに動く[予備の AI](projects.md#モデルを選ぶ)へ自動で引き継いだときは、その失敗と引き継いだ実行の開始では動きません。引き継いだ実行が終わったときは動きます。
 
 ### config の例
 
@@ -296,8 +298,8 @@ export const config = {
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtask-の中身) | 実行が起きたタスク |
 | `to` | `RunState` | 変わった後の実行の状態 |
-| `title` | `string` | 開始時は依頼の題、終了時は返事の1行目 |
-| `description` | `string` | 開始時は依頼の本文、終了時は返事の全文 |
+| `title` | `string` | 開始時は依頼の題、終了時は AI の最後の返事の1行目 |
+| `description` | `string` | 開始時は依頼の本文、終了時は AI の最後の返事の全文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切ったか |
 | `run` | `TaskRun` | 実行の詳しい内容 |
 
@@ -312,13 +314,13 @@ export const config = {
 | `agent` | `string` | AI エージェントの名前（例 `claude`） |
 | `model` | `string \| null` | 起動時に指定したモデル名（例 `opus`）。未指定なら `null` |
 | `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
-| `reason` | `RunFailureReason \| null` | 失敗のときは必ず入る。それ以外は `null` |
+| `reason` | `RunFailureReason \| null` | 失敗の理由。実際の失敗では必ず入り、失敗以外は `null` |
 | `startedAt` | `string \| null` | 開始時刻。始まらなかったときは `null` |
 | `endedAt` | `string \| null` | 終了時刻。実行中や未記録なら `null` |
 
 - 予備の AI に引き継いだときも、`id` は最初の実行の ID のままです。ほかの項目は、そのイベントが起きた回の値です。
-- `model` が `null` のとき、実際に使われたモデル名は `event` からは分かりません。
-- `where` で `to: 'failed'` に絞っても、`reason` の型は `null` を含んだままです。
+- `model` が `null` のとき、実際に使われたモデル名を自動化から知る方法はありません。
+- `reason` の型は、`where` で `to: 'failed'` に絞っても `null` を含みます。手動入力の `event` では `null` にもできるためです。
 
 `reason`（`RunFailureReason`）の値です。
 
@@ -328,7 +330,7 @@ export const config = {
 | `output` | AI の出力を読み取れなかった |
 | `timeout` | AI の作業が時間切れになった |
 | `launch` | AI を起動できなかった |
-| `conversation_busy` | AI の同じ会話が別の作業に使われていた |
+| `conversation_busy` | 続けようとした AI との会話が別の実行で使用中だった |
 | `attachment_save` | 添付ファイルを保存できなかった |
 
 ### event の例
@@ -365,7 +367,7 @@ export const config = {
 
 ## 外部呼び出し（signal）
 
-CLI または HTTP の受信 URL から呼ばれたときに動きます。実行を待つ間に届いた呼び出しは、1回の `event` にまとまります。
+CLI または HTTP の受信 URL から呼ばれたときに動きます。[前の回や間隔を待つ間](automations.md#config-の項目)に届いた呼び出しは、1回の `event` にまとまります。
 
 CLI から呼ぶ例です。再送時の重複を防ぐには `--key` に同じ値を渡します。
 
