@@ -4,6 +4,7 @@ import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { AutomationJudgeTransport } from '@alpacawork/backend/test-dist/agents/adapters/judge-claude.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { failRunningOperations, enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -34,7 +35,7 @@ async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, de
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-async function operationFixture(t: TestContext) {
+async function operationFixture(t: TestContext, builtinJudge?: AutomationJudgeTransport) {
   const previousPath = process.env.PATH;
   const previousConfig = process.env.XDG_CONFIG_HOME;
   const fixture = await taskFlow(t);
@@ -50,18 +51,19 @@ async function operationFixture(t: TestContext) {
   });
   const config = join(fixture.root, 'config.yaml');
   const settings = parse(readFileSync(config, 'utf8'));
-  writeFileSync(config, stringify({ ...settings, agents: { ...settings.agents, claude: {} } }));
+  writeFileSync(config, stringify({ ...settings, agents: { ...settings.agents, claude: builtinJudge ? { command: '/usr/bin/false' } : {} } }));
   const aiCalls: string[] = [];
   const server = await startServer(fixture.root, 0, {
     hostSource: { supported: false, platform: 'test' },
-    automationJudge: async (_executable, input) => {
+    installBuiltinAutomations: builtinJudge !== undefined,
+    automationJudge: builtinJudge ?? (async (_executable, input) => {
       const material = JSON.parse(input);
       if (material.files) {
         return { kind: 'answer', model: 'synthetic-reviewer', text: JSON.stringify({ state: 'ok', summary: 'Reviewed', findings: [] }) };
       }
       aiCalls.push(material.prompt);
       return { kind: 'answer', model: 'synthetic-reader', text: 'Synthetic answer' };
-    },
+    }),
   });
   const url = (command: string, fields: Record<string, string> = {}) => {
     const target = new URL(`/api/commands/automation/${command}`, server.url);
@@ -282,7 +284,10 @@ export async function trigger(event, { folder }) {
   const { content, digest } = await folder.get({ path: 'notes.md' });
   if (files.some(file => file.path === 'link.md')) throw Error('Listed a symbolic link');
   for (const path of ['../elsewhere.md', 'link.md']) {
-    try { await folder.get({ path }); throw Error('Read outside the folder'); }
+    try {
+      const result = await folder.get({ path });
+      if (path !== 'link.md' || result.content !== null) throw Error('Read outside the folder');
+    }
     catch (error) { if (!['forbidden', 'invalid'].includes(error.code)) throw error; }
   }
   if (digest === null) await folder.put({ path: 'notes.md', content: 'note note', expectedDigest: null });
@@ -385,5 +390,69 @@ export async function run(_event, context) {
     const second = await f.finished(automation, await f.runNow(automation, 'second live'));
     assert.equal(second.run.trigger?.reason, '1');
     assert.equal(second.run.reasonKind, 'limit:tasks.create');
+  } finally { await f.close(); }
+});
+
+test('the built-in registers repeated guidance and uses only its authorized folder tools', async t => {
+  let closed: (() => Promise<Response>) | undefined;
+  const f = await operationFixture(t, async (_executable, input, _signal, _model, _language, options) => {
+    const { data } = JSON.parse(input);
+    const reply = (value: unknown) => ({ kind: 'answer' as const, model: 'synthetic',
+      text: JSON.stringify(value), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 } });
+    if (!options?.folder) return reply({ found: 'check', lasting: false, quote: data.text, why: 'Reusable' });
+    const grant = options.folder.open(false);
+    try {
+      const { mcpServers: { folder } } = JSON.parse(readFileSync(grant.configPath, 'utf8'));
+      const rpc = (id: number, method: string, params?: unknown) => fetch(folder.url, { method: 'POST',
+        headers: { ...folder.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
+      const call = (id: number, name: string, args: unknown) => rpc(id, 'tools/call', { name, arguments: args }).then(r => r.json());
+      const list = await rpc(1, 'tools/list').then(r => r.json());
+      assert.deepEqual(list.result.tools.map((tool: { name: string }) => tool.name), ['list', 'get', 'put', 'edit']);
+      const get = { path: 'memory.md' };
+      assert.equal((await call(2, 'get', get)).result.isError, true);
+      grant.verified();
+      assert.equal((await call(3, 'tasks.list', {})).error.code, -32602);
+      const current = JSON.parse((await call(4, 'get', get)).result.content[0].text);
+      if (current.digest === null) {
+        const content = '# 指示から拾った決まりの候補\n\n## check-headers\n- 種類: check\n- 状態: 基準待ち\n- 明示: いいえ\n'
+          + '- 出た所: ' + data.occurrence + '\n- 最後に出た日時: ' + data.at + '\n- 内容: Check heading order\n- 引用: Heading order\n';
+        assert.equal((await call(5, 'put', { ...get, content, expectedDigest: null })).result.isError, undefined);
+      } else if (!current.content.includes(data.occurrence)) {
+        const oldText = /^- 出た所: .*$/m.exec(current.content)![0];
+        const edit = { ...get, expectedDigest: current.digest, edits: [{ oldText, newText: oldText + ', ' + data.occurrence }] };
+        const saved = await call(5, 'edit', edit);
+        assert.equal(saved.result.isError, undefined);
+        assert.deepEqual(await call(5, 'edit', edit), saved);
+      }
+      closed = () => rpc(6, 'tools/call', { name: 'get', arguments: get });
+      return reply({ saved: true });
+    } finally { await grant.close(); }
+  });
+  try {
+    const automation = 'A1';
+    const first = await f.task('First synthetic source'), second = await f.task('Second synthetic source');
+    const description = 'Check the heading order and include the result in the evidence of the completed document.';
+    const submit = async (taskId: string, ref: string) => {
+      const at = new Date().toISOString();
+      const syntheticEvent = { kind: 'task.message', type: 'instruction', role: 'user', by: 'human', ref, at, manual: true,
+        title: 'Synthetic instruction', description, descriptionTruncated: false,
+        task: { id: taskId, title: 'Synthetic source', origin: null, state: 'doing', userRequested: true } };
+      const saved = await f.json(f.post('run/now', { automation, syntheticEvent }));
+      const { run } = await f.finished(automation, saved.run.number);
+      return run;
+    };
+    const ref = randomUUID();
+    assert.equal((await submit(first, ref)).state, 'skipped');
+    assert.equal((await closed!()).status, 403);
+    assert.equal((await submit(first, ref)).state, 'skipped');
+    const ready = await submit(second, randomUUID());
+    assert.equal(ready.state, 'done', ready.reason ?? undefined);
+    assert.equal(ready.operations.filter(operation => operation.name === 'tasks.create' && operation.outcome === 'done').length, 1);
+    const blocked = await submit(second, randomUUID());
+    assert.equal(blocked.state, 'skipped');
+    assert.match(blocked.reason ?? '', /registration task is in progress|登録のタスクが動いています/);
+    const content = String(new FileJournal(f.root).readTaskFile(f.project, 'automations/A1/memory.md'));
+    assert.equal(content.split(ref).length, 2);
   } finally { await f.close(); }
 });
