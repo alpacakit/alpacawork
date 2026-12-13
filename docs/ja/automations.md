@@ -65,7 +65,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 `config.on.where` で絞れない条件は、`trigger` で判定します。`trigger` では読み込みと `ai.ask` だけが使え、60秒で打ち切られます。
 
-前の「プログラムの形」の例で、時間切れ（`timeout`）のときだけ進む書き方です。`event.run` の項目は [AI の実行](automation-triggers.md#ai-の実行runstate_changed) にあります。
+最初の例に足して、時間切れ（`timeout`）のときだけ進む書き方です。`event.run` の項目は [AI の実行](automation-triggers.md#ai-の実行runstate_changed) にあります。
 
 ```ts
 /** Continue only when the failure reason is a timeout. */
@@ -91,7 +91,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | --- | --- | --- | --- |
 | `summary` | `string` | 必須 | 履歴に出す1行のまとめ（300字まで） |
 | `report` | `string` | なし | 詳しい報告 |
-| `notify` | `boolean` | `false` | 終わったら通知するか（通常実行だけ） |
+| `notify` | `boolean` | `false` | 終わったら通知するか（テスト実行では通知しない） |
 
 ### config の項目
 
@@ -116,7 +116,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `aiCallsPerDay` | `20` | 1日に `ai.ask` を呼べる回数 |
 | `tasksPerRun` | `0` | 1回に作れるタスクの数（0〜5） |
 
-`waitForPrevious` は、前の通常実行が依頼したタスクが保留・未着手・作業中・エラーの間、次をスキップします。
+`waitForPrevious` が `true` だと、前の回が依頼したタスクが保留・未着手・作業中・エラーの間、次の回はスキップになります。
 
 `uses` の項目です。
 
@@ -146,7 +146,7 @@ uses: {
 
 直したいときは、入力欄でコーディネーターに頼みます。直すと新しい版になり、有効にし直すまでは前の版が動きます。
 
-過去7日に該当するイベントが無いときは、「JSON を手動入力してテスト」で試せます。外部呼び出しは本文の JSON だけ、タスク系は同じプロジェクトの実在するタスク ID で書きます。
+過去7日に該当するイベントが無いときは、「JSON を手動入力してテスト」で試せます。外部呼び出しでは呼び出しの本文を、ほかのトリガーでは `event` 全体を書きます。タスクの ID は、同じプロジェクトに実在するものにします。
 
 ### プレビューとテスト実行の違い
 
@@ -157,7 +157,7 @@ uses: {
 | `context` の作成・コメント・送信 | しない（`preview: true`） | する |
 | `ai.ask`・`destinations.get` | 実行する | 実行する |
 | `context.preview` | `true` | `false` |
-| 通常の実行の `perDay` | 数えない | 数えない |
+| 1日の上限（`perDay`） | 数えない | 数えない |
 
 - `ai.ask` はプレビューでも費用がかかり、プレビュー用の1日上限があります。
 - `context` を通さない通信や書き込みは、コマンドのプレビューでは実際に起きます。画面は見つけると止めます。
@@ -170,7 +170,7 @@ uses: {
    ```sh
    alpacawork automation types --dir ./my-automation
    ```
-2. 下書きとして保存し、出力の `automation.id` と `automation.hash` を控えます。プロジェクト ID は `alpacawork task list --kind project` で調べます。
+2. 下書きとして保存し、出力の `automation.id`（例 `A1`）を控えます。プロジェクト ID は `alpacawork task list --kind project` で調べます。
    ```sh
    alpacawork automation new --under P1 --name "通知" --dir ./my-automation
    ```
@@ -191,7 +191,11 @@ uses: {
    ```sh
    alpacawork automation try --automation A1 --preview-hash <値>
    ```
-6. 手順2の `automation.hash` を渡し、有効にします。最新の値とレビューは `alpacawork automation get --automation A1` で見られます。
+6. 今の `automation.hash` と AI レビューの結果を見ます。
+   ```sh
+   alpacawork automation get --automation A1
+   ```
+   その `automation.hash` を渡し、有効にします。見た後に自動化が変わっていると断られます。
    ```sh
    alpacawork automation enable --automation A1 --expected-hash <値>
    ```
@@ -199,8 +203,8 @@ uses: {
 - `try`・`enable`・送信先の登録は、人が端末で打ちます。AI の担当からは打てません。
 - 保存し直したときは、プレビューからやり直します。
 - AI レビューが終わるまで有効にできません。指摘があるときとレビューできなかったときは、`enable` に `--acknowledge-review` を付けます。
-- 送信先を使わないときは、`new` の `--under` を省けます。
-- `preview` に `--event-file` を渡すと、イベント全体の JSON で試せます。タスク系は同じプロジェクトの実在するタスク ID が必要です。
+- `new` の `--under` を省くと、どのプロジェクトにも属さない自動化になります。送信先は使えません。
+- `preview` に `--event-file` を渡すと、自分で書いた `event` 全体の JSON で試せます。
 
 ## 動いた後に確かめる
 
@@ -209,8 +213,8 @@ uses: {
 | 結果 | 意味 |
 | --- | --- |
 | 完了 | `run` が最後まで成功した |
-| スキップ | `trigger` で `run: false`、または上限・間隔・前回待ち |
+| スキップ | `trigger` が `run: false` を返した、または上限・間隔・前の回のタスク待ちに当たった |
 | 中止 | 手で止めた、または実行中に上限へ達した |
 | 失敗 | プログラムや操作がエラーで終わった、または時間切れになった |
 
-通常の実行で未解消の失敗が3回続くと、自動で無効になります。テスト実行は数えません。履歴で原因を確かめて直してから、有効にし直します。
+有効にした自動化の実行が3回続けて失敗すると、自動で無効になります。テスト実行は数えません。履歴で原因を確かめて直してから、有効にし直します。

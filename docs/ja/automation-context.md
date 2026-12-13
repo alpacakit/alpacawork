@@ -40,7 +40,7 @@
 
 `limit` で中止になっても、[自動無効になる失敗](automations.md#動いた後に確かめる)には数えません。実行が中止されたときは、`AbortError` が投げられることもあります。
 
-`AlpacaworkError` は型だけなので `import type` で取り込み、`code` で見分けます。
+`AlpacaworkError` は型だけなので、`import type` で取り込みます。
 
 ```ts
 import type { AlpacaworkError } from 'alpacawork';
@@ -56,7 +56,7 @@ return { summary: 'Sent to Slack.' };
 
 ## tasks.get
 
-自動化のプロジェクト内のタスクと最近の記録を読みます。プロジェクト指定が無いときは、タスクのイベントならそのプロジェクト、それ以外は全体が対象です。`trigger` でも `run` でも使えます。
+自動化のプロジェクト内のタスクと最近の記録を読みます。プロジェクトに属さない自動化では、タスクのイベントならそのタスクのプロジェクト、それ以外は全体が対象です。`trigger` でも `run` でも使えます。
 
 ### 呼び出しの例
 
@@ -270,7 +270,7 @@ const created = await context.tasks.create({
 | `urgent` | `boolean` | `false` | 急ぎの依頼にするか（テストでは無視） |
 | `data` | [`Json`](automations.md#trigger-で絞り込む) | なし | タスクに添える参考の JSON（64 KiB まで） |
 
-`request: false` にすると、AI を置かずにタスクだけ作ります。プロジェクト指定が無い `schedule`・`signal` では作れません。
+`request: false` にすると、AI を置かずにタスクだけ作ります。プロジェクトに属さない自動化の `schedule`・`signal` では作れません。
 
 ### 戻り値
 

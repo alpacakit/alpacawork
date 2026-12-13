@@ -32,8 +32,8 @@
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `id` | `string` | タスクの ID（例 `T12`） |
-| `title` | `string` | 読み出し時のタスクの題 |
-| `state` | `TaskState` | 起きたときのタスクの状態。取れないときは現在値 |
+| `title` | `string` | タスクの今の題 |
+| `state` | `TaskState` | 起きたときのタスクの状態 |
 | `userRequested` | `boolean` | あなたが直接頼んだタスクか |
 | `origin` | `AutomationOrigin \| null` | 作った自動化。自動化以外なら `null` |
 
@@ -252,9 +252,9 @@ export const config = {
 
 ## AI の実行（run.state_changed）
 
-タスクの AI の実行が最初に開始したとき、または下の表の終了状態になったときに動きます。
+タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに動きます。
 
-別の AI（予備の AI）へ自動で切り替わったときの失敗や、その引き継ぎ実行の開始では動きません。
+失敗して予備の AI へ自動で引き継いだときは、その失敗と、引き継いだ実行の開始では動きません。
 
 ### config の例
 
@@ -314,8 +314,7 @@ export const config = {
 | `startedAt` | `string \| null` | 開始時刻。始まらなかったときは `null` |
 | `endedAt` | `string \| null` | 終了時刻。実行中や未記録なら `null` |
 
-- `model` と `effort` は、依頼や設定で明示しなかったときは `null` になります。
-- 予備の AI に引き継いだ後も `id` と `ref` は最初の ID のままで、ほかの項目は発火した回の値です。
+予備の AI に引き継いだ後も、`id` は最初の実行の ID のままです。ほかの項目は、最後に動いた実行の値です。
 
 `reason`（`RunFailureReason`）の値です。
 
@@ -370,7 +369,7 @@ CLI から呼ぶ例です。再送時の重複を防ぐには `--key` に同じ�
 alpacawork automation signal --automation A1 --key build-42 --data '{"status":"failed"}'
 ```
 
-受信 URL は、この自動化を HTTP で呼び出す専用の URL です。「概要」タブで作り、有効化後に `Content-Type: application/json` で POST します。VPN 内から届く環境で使います。
+受信 URL は、この自動化を HTTP で呼び出す専用の URL です。「概要」タブで作り、有効にした後に `Content-Type: application/json` で POST します。VPN の中からだけ届きます。
 
 ### config の例
 
