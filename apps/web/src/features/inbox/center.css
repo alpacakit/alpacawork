@@ -51,7 +51,6 @@
 [data-inbox] [data-inbox-history-host] [data-head-title] {
   margin-inline: calc(-1 * var(--inbox-pad-read));
   padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
-  border-bottom: var(--inbox-hair) solid var(--inbox-line);
 }
 
 /* File and checklist reading surfaces */

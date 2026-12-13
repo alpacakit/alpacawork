@@ -637,10 +637,12 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
            - quiet (no fill, --inbox-ink-2; --inbox-hover under the pointer): everything else, words or icon.
            - on: a quiet button that is switched on carries --inbox-tint (auto swipe, a pin, the open view).
            - cannot act: no fill, --inbox-ink-3 (the send button with nothing to send), so a fill always means "this acts".
-   Dark    the same roles; the tokens change, not the rules. */
+   Dark    the same roles; the tokens change, not the rules.
+   Left out  the shared buttons inside History, wherever it stands (the middle column, the window beside a face), keyed
+           on History's own mark as its variables are (section 2); and the reader round it in the middle column. */
 
 /* Role: icon button. */
-:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)),
+:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-report-feed] *, [data-inbox-history-host] *)),
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]) {
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
@@ -651,86 +653,86 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   color: var(--inbox-ink-2);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-views] [data-inbox-icon-button]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-inbox-views] [data-inbox-icon-button] {
   border-radius: var(--inbox-r-row);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):hover,
+  :is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-report-feed] *, [data-inbox-history-host] *)):not(:disabled):hover,
   [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):active,
+:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-report-feed] *, [data-inbox-history-host] *)):not(:disabled):active,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):active {
   background: var(--inbox-press);
 }
-:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-history-host] *)):disabled,
+:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *)):disabled,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):disabled {
   opacity: 0.35;
   cursor: default;
 }
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not(:where([data-inbox-history-host] *)) {
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
 /* A switch that is on shows its press: turning it off is an act. The open view is a place, and shows none, as a
    selected row. */
-:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:where([data-inbox-history-host] *)):not(:disabled):active {
+:is([data-inbox], [data-phone-details]) [data-inbox-icon-button][aria-pressed="true"]:not([data-face]):not(:disabled):active {
   background: var(--inbox-tint-strong);
 }
-[data-inbox] [data-inbox-tabbar] [data-inbox-tab-close]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-inbox-tabbar] [data-inbox-tab-close] {
   width: var(--inbox-ctrl-xs-h);
   height: var(--inbox-ctrl-xs-h);
   color: var(--inbox-ink-3);
 }
 
 /* Role: button (the shared Button). */
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *)),
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *)),
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"] {
   border-radius: var(--inbox-r-sm);
   @apply shadow-none;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
 /* One height for every button with a face (an inline reference is words, not a button). */
-[data-inbox] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-history-host] *)),
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-report-feed] *, [data-inbox-history-host] *)),
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
-/* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
-   screen's. History itself is left as the app draws it. */
+/* The reader's own parts round History in the middle column (its header, its title) keep their button looks; only the
+   corner joins the screen's. */
 [data-inbox] [data-inbox-history-host] [data-slot="button"]:not([data-variant="ref"]):not(:where([data-report-feed] *)) {
   border-radius: var(--inbox-r-sm);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"],
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *))[data-variant="outline"],
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"] {
   background: var(--inbox-here);
   border-color: var(--inbox-line-strong);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"]:not(:disabled):hover,
-html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:where([data-inbox-history-host] *)):not(:disabled):hover {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *))[data-variant="outline"]:not(:disabled):hover,
+html:has([data-inbox]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
   background: var(--inbox-here-hover);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="outline"]:not(:disabled):active {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *))[data-variant="outline"]:not(:disabled):active {
   background-image: linear-gradient(var(--inbox-press), var(--inbox-press));
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="default"],
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-history-host] *)) {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *))[data-variant="default"],
+html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-report-feed] *, [data-inbox-history-host] *)) {
   background: var(--inbox-accent);
   border-color: var(--inbox-accent);
   color: var(--inbox-on-accent);
   font-weight: var(--inbox-fw-medium);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), border-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="default"]:not(:disabled):hover,
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-history-host] *)):not(:disabled):hover {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *))[data-variant="default"]:not(:disabled):hover,
+html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-report-feed] *, [data-inbox-history-host] *)):not(:disabled):hover {
   background: var(--inbox-accent-hover);
   border-color: var(--inbox-accent-hover);
 }
-[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-history-host] *))[data-variant="default"]:not(:disabled):active,
-html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-history-host] *)):not(:disabled):active {
+[data-inbox] [data-slot="button"]:not([data-size="icon"]):not(:where([data-report-feed] *, [data-inbox-history-host] *))[data-variant="default"]:not(:disabled):active,
+html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-report-feed] *, [data-inbox-history-host] *)):not(:disabled):active {
   transform: translateY(var(--inbox-hair));
 }
 
