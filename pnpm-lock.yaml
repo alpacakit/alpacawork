@@ -328,6 +328,9 @@ importers:
       '@alpacawork/core':
         specifier: workspace:*
         version: link:../core
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
 
   packages/cli-kit:
     dependencies:

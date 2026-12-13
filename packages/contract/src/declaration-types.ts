@@ -25,9 +25,22 @@ export const typeName = (name: string) =>
 type SchemaNode = boolean | Record<string, unknown>;
 type SchemaObject = Record<string, unknown>;
 
-export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: DeclarationTypeName,
-  io: 'input' | 'output' = 'output', exported = true, fieldTypes: Record<string, string> = {}): string {
-  const schema = z.toJSONSchema(contract, {
+/** A structural answer shape: which object keys are required, where null is allowed, and the array/union nesting. */
+export type DeclarationShape =
+  | true
+  | { readonly ref: string }
+  | { readonly type: 'string' | 'number' | 'boolean' | 'null' }
+  | { readonly type: 'array'; readonly items: DeclarationShape }
+  | { readonly type: 'object'; readonly required: readonly string[]; readonly properties: Readonly<Record<string, DeclarationShape>> }
+  | { readonly type: 'union'; readonly options: readonly DeclarationShape[] }
+  | { readonly type: 'all'; readonly parts: readonly DeclarationShape[] }
+  | { readonly type: 'enum'; readonly values: readonly unknown[] }
+  | { readonly type: 'const'; readonly value: unknown }
+  | { readonly type: 'never' };
+
+function jsonSchema(name: string, contract: z.ZodType, typeNameOf: DeclarationTypeName,
+  io: 'input' | 'output'): Record<string, unknown> {
+  return z.toJSONSchema(contract, {
     io,
     unrepresentable: 'any',
     override: ({ zodSchema, jsonSchema }) => {
@@ -40,13 +53,19 @@ export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: Decla
         jsonSchema.$ref = '#named/' + refName;
       }
     },
-  });
+  }) as Record<string, unknown>;
+}
+
+export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: DeclarationTypeName,
+  io: 'input' | 'output' = 'output', exported = true, fieldTypes: Record<string, string> = {}): string {
+  const schema = jsonSchema(name, contract, typeNameOf, io);
   const aliases = new Map([['#', name]]);
   let root = schema as SchemaNode;
   const rootDescription = (schema.description ?? contract.description) as string | undefined;
   if (typeof schema.$ref === 'string' && schema.$ref.startsWith('#/$defs/')) {
     const key = schema.$ref.slice('#/$defs/'.length);
-    const target = schema.$defs?.[key] as SchemaObject | undefined;
+    const defs = (schema.$defs ?? {}) as Record<string, SchemaObject>;
+    const target = defs[key];
     if (!target) throw new Error('Missing root $defs target for ' + name + ': ' + schema.$ref);
     aliases.set(schema.$ref, name);
     root = target;
@@ -124,4 +143,96 @@ export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: Decla
   }
 
   return docComment(rootDescription) + (exported ? 'export ' : '') + 'type ' + name + ' = ' + type(root, 0) + ';';
+}
+
+/**
+ * The same JSON Schema used for a generated type, reduced to the checks the SDK can make without a schema library:
+ * required object keys, null, arrays, unions, enums and simple primitives. `Json` is accepted as any JSON value.
+ */
+export function schemaShape(name: string, contract: z.ZodType, typeNameOf: DeclarationTypeName): DeclarationShape {
+  if (name === 'Json') return true;
+  const schema = jsonSchema(name, contract, typeNameOf, 'output');
+  const defs = (schema.$defs ?? {}) as Record<string, SchemaNode>;
+  let root: SchemaNode = schema as SchemaNode;
+  if (typeof schema.$ref === 'string' && schema.$ref.startsWith('#/$defs/')) {
+    const target = defs[schema.$ref.slice('#/$defs/'.length)];
+    if (!target) throw new Error('Missing root $defs target for ' + name + ': ' + schema.$ref);
+    root = target;
+  }
+
+  function resolve(node: SchemaNode, seen: ReadonlySet<string>): SchemaNode {
+    if (node === true || node === false) return node;
+    if (typeof node.$ref !== 'string') return node;
+    if (node.$ref.startsWith('#named/')) {
+      const ref = node.$ref.slice('#named/'.length);
+      return ref === 'Json' ? true : { $ref: '#named/' + ref };
+    }
+    if (node.$ref.startsWith('#/$defs/')) {
+      const key = node.$ref.slice('#/$defs/'.length);
+      if (seen.has(key)) throw new Error('Recursive JSON Schema definition in ' + name + ': ' + key);
+      const target = defs[key];
+      if (!target) throw new Error('Missing $defs target in ' + name + ': ' + key);
+      return resolve(target, new Set([...seen, key]));
+    }
+    throw new Error('Unsupported schema reference in ' + name + ': ' + node.$ref);
+  }
+
+  function shape(node: SchemaNode, seen: ReadonlySet<string>): DeclarationShape {
+    if (node === true) return true;
+    if (node === false) return { type: 'never' };
+    if (typeof node.$ref === 'string') {
+      if (node.$ref.startsWith('#named/')) {
+        const ref = node.$ref.slice('#named/'.length);
+        return ref === 'Json' ? true : { ref };
+      }
+      return shape(resolve(node, seen), seen);
+    }
+    if (node.not && typeof node.not === 'object' && Object.keys(node.not).length === 0) return { type: 'never' };
+    if ('const' in node) return { type: 'const', value: node.const };
+    if (node.enum) return { type: 'enum', values: node.enum as unknown[] };
+    const anyOf = (node.oneOf ?? node.anyOf) as SchemaNode[] | undefined;
+    if (anyOf) return { type: 'union', options: anyOf.map(option => shape(option, seen)) };
+    if (node.allOf) {
+      const { allOf, ...base } = node;
+      const parts = [shape(base, seen), ...(allOf as SchemaNode[]).map(part => shape(part, seen))];
+      return { type: 'all', parts };
+    }
+    if (Array.isArray(node.type)) {
+      return { type: 'union', options: (node.type as string[]).map(tag => shape({ ...node, type: tag }, seen)) };
+    }
+    switch (node.type) {
+      case 'string':
+      case 'number':
+      case 'boolean':
+      case 'null':
+        return { type: node.type };
+      case 'integer':
+        return { type: 'number' };
+      case 'array': {
+        const prefix = node.prefixItems as SchemaNode[] | undefined;
+        const items = prefix
+          ? { type: 'union' as const, options: prefix.map(item => shape(item, seen)) }
+          : shape((node.items ?? true) as SchemaNode, seen);
+        return { type: 'array', items };
+      }
+      case 'object': {
+        const properties = (node.properties ?? {}) as Record<string, SchemaNode>;
+        if (!Object.keys(properties).length && node.additionalProperties && typeof node.additionalProperties === 'object') {
+          return true;
+        }
+        const shapeProperties: Record<string, DeclarationShape> = {};
+        for (const [key, property] of Object.entries(properties)) shapeProperties[key] = shape(property, seen);
+        return { type: 'object', required: (node.required ?? []) as string[], properties: shapeProperties };
+      }
+      case undefined: {
+        if (node.properties) return shape({ ...node, type: 'object' }, seen);
+        if (node.items) return shape({ ...node, type: 'array' }, seen);
+        return true;
+      }
+      default:
+        throw new Error('Unsupported schema type in ' + name + ': ' + String(node.type));
+    }
+  }
+
+  return shape(root, new Set());
 }

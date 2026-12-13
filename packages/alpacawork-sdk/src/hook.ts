@@ -1,6 +1,6 @@
 import type { AutomationSignalResult, Json } from './contract.generated.ts';
-import { automationHookKeyMax } from './contract.generated.ts';
-import { budget, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
+import { automationHookKeyMax, automationResponseShapes } from './contract.generated.ts';
+import { budget, validateHookUrl, validateTimeoutMs, writeHook, type TransportOptions } from './transport.ts';
 import type { RequestOptions } from './client.ts';
 
 /** Input for {@link sendHook}. */
@@ -8,9 +8,10 @@ export interface SendHookInput {
   /** The hook URL issued for one automation: `<origin>/hooks/<token>`. Any other path is refused before sending. */
   url: string | URL;
   /**
-   * Retry key for this occurrence, sent as `Idempotency-Key` (1 to 512 characters, no surrounding spaces).
-   * Use a value you can make again when you resend, such as a CI run ID. The same key with the same data
-   * is received only once; the same key with other data is refused (`idempotency_conflict`).
+   * Retry key for this occurrence, sent as `Idempotency-Key` (1 to 512 printable ASCII characters, no surrounding
+   * spaces). Use a value you can make again when you resend, such as a CI run ID. While its receipt record remains,
+   * the same key with the same data is received once; the same key with other data is refused
+   * (`idempotency_conflict`). After a restore or after the record expires, read the run history before sending again.
    */
   key: string;
   /** JSON data for the automation (up to 64 KiB, depth 8). It arrives as `event.items[].data`. */
@@ -36,8 +37,8 @@ export type SendHookResult =
 export async function sendHook(input: SendHookInput, options: SendHookOptions = {}): Promise<SendHookResult> {
   const url = validateHookUrl(input.url);
   if (typeof input.key !== 'string' || input.key.length < 1 || input.key.length > automationHookKeyMax ||
-      input.key !== input.key.trim() || /[\r\n]/.test(input.key)) {
-    throw new TypeError('key must be 1 to 512 characters with no surrounding spaces.');
+      input.key !== input.key.trim() || /[^\x20-\x7E]/.test(input.key)) {
+    throw new TypeError('key must be 1 to 512 printable ASCII characters with no surrounding spaces.');
   }
   let body: string | undefined;
   try { body = JSON.stringify(input.data); }
@@ -46,7 +47,7 @@ export async function sendHook(input: SendHookInput, options: SendHookOptions = 
   const base: TransportOptions = {
     server: url.origin,
     fetch: options.fetch ?? globalThis.fetch,
-    timeoutMs: options.timeoutMs ?? 65_000,
+    timeoutMs: validateTimeoutMs(options.timeoutMs ?? 65_000),
   };
-  return writeHook(base, url, input.key, body, budget(base, options));
+  return writeHook(base, url, input.key, body, budget(base, options), automationResponseShapes.signal);
 }

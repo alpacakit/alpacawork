@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { AUTOMATION_SIGNAL_DATA_BYTES } from '@alpacawork/contract/automation';
-import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_KEY_MAX, AUTOMATION_HOOK_LEGACY_KEY_HEADER, AUTOMATION_HOOK_STATUS }
+import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_KEY_MAX, AUTOMATION_HOOK_STATUS, AUTOMATION_HOOK_WEBHOOK_ID_HEADER }
   from '@alpacawork/contract/automation-hook';
 import { automationJson } from '@alpacawork/contract/automation-program';
 import { errorBody, Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -14,7 +14,7 @@ export const hookHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no
 
 async function readHookDelivery(req: IncomingMessage) {
   const headers = req.headersDistinct;
-  const values = headers[AUTOMATION_HOOK_KEY_HEADER.toLowerCase()] ?? headers[AUTOMATION_HOOK_LEGACY_KEY_HEADER.toLowerCase()];
+  const values = headers[AUTOMATION_HOOK_KEY_HEADER.toLowerCase()] ?? headers[AUTOMATION_HOOK_WEBHOOK_ID_HEADER.toLowerCase()];
   const supplied = values?.[0]?.trim();
   if (values && (values.length !== 1 || !supplied || supplied.length > AUTOMATION_HOOK_KEY_MAX))
     throw new Problem(PROBLEM_CODE.invalidInput,

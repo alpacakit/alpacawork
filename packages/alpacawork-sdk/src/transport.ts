@@ -3,11 +3,12 @@ import {
   type AlpacaworkConnectionErrorKind,
 } from './errors.ts';
 import {
-  PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, initialRestoreId, recoveryProtocol,
-  restoreHeader,
+  PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus, initialRestoreId,
+  recoveryProtocol, restoreHeader,
   type AutomationSignalResult, type Issue, type Json, type ProblemCode, type Retry,
 } from './contract.generated.ts';
 import type { SendHookResult } from './hook.ts';
+import { hasAnswerShape } from './project.ts';
 
 export interface TransportOptions {
   server: string;
@@ -31,9 +32,14 @@ const ATTEMPT_MS = 30_000;
 /** Read at each call so a test can shorten the wait without changing the public API. */
 export const transportTiming = { retryDelaysMs: [250, 1000] as readonly number[] };
 
+export function validateTimeoutMs(value: number): number {
+  if (!Number.isInteger(value) || value <= 0) throw new TypeError('timeoutMs must be a positive integer.');
+  return value;
+}
+
 export function budget(base: TransportOptions, options: CallOptions = {}): Budget {
   return {
-    deadline: Date.now() + (options.timeoutMs ?? base.timeoutMs),
+    deadline: Date.now() + validateTimeoutMs(options.timeoutMs ?? base.timeoutMs),
     abortSignal: options.abortSignal,
   };
 }
@@ -205,8 +211,13 @@ async function attempt(base: TransportOptions, request: AttemptRequest, call: Bu
   return { state: 'response', status: response.status, body, empty: false };
 }
 
-function settleRead(raw: RawAnswer): unknown {
-  if (raw.state === 'response') return raw.body;
+function settleRead(raw: RawAnswer, shapeName: string): unknown {
+  if (raw.state === 'response') {
+    if (!hasAnswerShape(shapeName, raw.body)) {
+      throw invalidAnswer(null, 'The answer did not have the fields this call returns.');
+    }
+    return raw.body;
+  }
   if (raw.state === 'problem') {
     // A read has nothing to save, so an unconfirmed `check` becomes `later` for the caller.
     const retry = raw.problem.error.retry === 'check' ? 'later' : raw.problem.error.retry;
@@ -216,9 +227,9 @@ function settleRead(raw: RawAnswer): unknown {
 }
 
 export async function readJson<T>(base: TransportOptions, path: string, query: Record<string, unknown>,
-  call: Budget): Promise<T> {
+  call: Budget, shapeName: string): Promise<T> {
   const raw = await attempt(base, { url: buildUrl(base.server, path, query), method: 'GET', headers: new Headers() }, call, null);
-  return settleRead(raw) as T;
+  return settleRead(raw, shapeName) as T;
 }
 
 async function readRecovery(base: TransportOptions, call: Budget, operationId: string): Promise<string> {
@@ -242,8 +253,13 @@ async function readRecovery(base: TransportOptions, call: Budget, operationId: s
   return raw.body.restoreId;
 }
 
-function settleCommandWrite(raw: RawAnswer, operationId: string | null): Settled<unknown> {
-  if (raw.state === 'response') return { kind: 'done', value: raw.body };
+function settleCommandWrite(raw: RawAnswer, operationId: string | null, shapeName: string): Settled<unknown> {
+  if (raw.state === 'response') {
+    if (!hasAnswerShape(shapeName, raw.body)) {
+      return { kind: 'unknown', error: invalidAnswer(operationId, 'The answer did not have the fields this call returns.') };
+    }
+    return { kind: 'done', value: raw.body };
+  }
   if (raw.state === 'problem') {
     const error = apiError(raw.status, raw.problem, operationId);
     return error.retry === 'check' ? { kind: 'unknown', error } : { kind: 'refused', error };
@@ -259,10 +275,15 @@ function busyError(status: number, operationId: string | null): AlpacaworkApiErr
     'The server did not accept the request; try again shortly.');
 }
 
-function settleHook(raw: RawAnswer): Settled<SendHookResult> {
+function settleHook(raw: RawAnswer, _operationId: string | null, shapeName: string): Settled<SendHookResult> {
   if (raw.state === 'response') {
-    if (raw.status === 204) return { kind: 'disabled', value: { automationEnabled: false, result: null } };
-    if (raw.status === 202 || raw.status === 200) {
+    if (raw.status === automationHookStatus.disabled) {
+      return { kind: 'disabled', value: { automationEnabled: false, result: null } };
+    }
+    if (raw.status === automationHookStatus.received || raw.status === automationHookStatus.duplicate) {
+      if (!hasAnswerShape(shapeName, raw.body)) {
+        return { kind: 'unknown', error: invalidAnswer(null, 'The answer did not have the fields this call returns.') };
+      }
       return { kind: 'done', value: { automationEnabled: true, result: raw.body as AutomationSignalResult } };
     }
     return { kind: 'unknown', error: invalidAnswer(null, 'The hook answered with an unexpected status.') };
@@ -300,7 +321,8 @@ interface WriteRequest {
   headers: Headers;
   body: string;
   operationId: string | null;
-  settle: (raw: RawAnswer, operationId: string | null) => Settled<unknown>;
+  shapeName: string;
+  settle: (raw: RawAnswer, operationId: string | null, shapeName: string) => Settled<unknown>;
 }
 
 async function writeLoop(base: TransportOptions, request: WriteRequest, call: Budget): Promise<unknown> {
@@ -316,7 +338,7 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
       }
     }
     const raw = await attempt(base, request, call, request.operationId);
-    const settled = request.settle(raw, request.operationId);
+    const settled = request.settle(raw, request.operationId, request.shapeName);
     if (settled.kind === 'done') return settled.value;
     if (settled.kind === 'disabled') {
       if (unknown) throw new AlpacaworkUnconfirmedWriteError(unknown, request.operationId);
@@ -334,21 +356,22 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
 }
 
 export async function writeCommand<T>(base: TransportOptions, path: string, input: Record<string, unknown>,
-  call: Budget, operationId: string): Promise<T> {
+  call: Budget, operationId: string, shapeName: string): Promise<T> {
   const restoreId = await readRecovery(base, call, operationId);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set('X-Alpacawork-Op-Id', operationId);
   headers.set(restoreHeader, restoreId);
   return writeLoop(base, { url: buildUrl(base.server, path, {}), method: 'POST', headers,
-    body: JSON.stringify(input), operationId, settle: settleCommandWrite }, call) as Promise<T>;
+    body: JSON.stringify(input), operationId, shapeName, settle: settleCommandWrite }, call) as Promise<T>;
 }
 
 export async function writeHook(base: TransportOptions, url: URL, key: string, body: string,
-  call: Budget): Promise<SendHookResult> {
+  call: Budget, shapeName: string): Promise<SendHookResult> {
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set(automationHookKeyHeader, key);
-  const result = await writeLoop(base, { url: url.href, method: 'POST', headers, body, operationId: null, settle: settleHook }, call);
+  const result = await writeLoop(base, { url: url.href, method: 'POST', headers, body, operationId: null, shapeName,
+    settle: settleHook }, call);
   return result as SendHookResult;
 }

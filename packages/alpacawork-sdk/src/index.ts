@@ -5,6 +5,7 @@ export type { SendHookInput, SendHookOptions, SendHookResult } from './hook.ts';
 export {
   AlpacaworkRequestError, AlpacaworkApiError, AlpacaworkConnectionError, AlpacaworkUnconfirmedWriteError,
 } from './errors.ts';
+export type { AlpacaworkConnectionErrorKind } from './errors.ts';
 export type {
   AiMessageType, AiRole, Automation, AutomationEvent, AutomationEventKind, AutomationEventReference, AutomationGetInput,
   AutomationGetResult, AutomationLastRun, AutomationLimits, AutomationListEntry, AutomationListInput, AutomationListResult,

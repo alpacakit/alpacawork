@@ -8,6 +8,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
 import { automationHookResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
+import { AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -271,6 +272,47 @@ test('an HTML 502 on a write is an unconfirmed write', async t => {
     return true;
   });
   assert.equal(g.requests.filter(row => row.url.pathname === '/api/commands/automation/signal').length, 3);
+});
+
+test('success answers that lack the generated fields are invalid', async t => {
+  const g = await fakeServer(t, (request, response) => {
+    if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);
+    if (request.url.pathname === '/api/commands/automation/signal') return json(response, 200, {});
+    if (request.url.pathname === '/api/commands/automation/run/stop') {
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+    if (request.url.pathname === '/api/commands/automation/list') return json(response, 200, {});
+    if (request.url.pathname === '/api/commands/automation/get') return json(response, 200, { automation: null });
+    if (request.url.pathname === '/api/commands/automation/run/list') return json(response, 200, {});
+    if (request.url.pathname === '/api/commands/automation/run/get') return json(response, 200, { run: {} });
+    return json(response, AUTOMATION_HOOK_STATUS.received, {});
+  });
+  const client = new AlpacaworkClient({ server: g.url });
+  const invalid = (error: unknown) => error instanceof AlpacaworkConnectionError && error.kind === 'invalid_answer';
+  await assert.rejects(client.automations.list(), invalid);
+  await assert.rejects(client.automations.get({ automation: 'A1' }), invalid);
+  await assert.rejects(client.automations.runs.list(), invalid);
+  await assert.rejects(client.automations.runs.get({ automation: 'A1', number: 1 }), invalid);
+  const unconfirmed = (error: unknown) => error instanceof AlpacaworkUnconfirmedWriteError &&
+    error.cause instanceof AlpacaworkConnectionError && error.cause.kind === 'invalid_answer';
+  await assert.rejects(client.automations.signal({ automation: 'A1' }), unconfirmed);
+  await assert.rejects(client.automations.runs.stop({ automation: 'A1', number: 1, expectedRunVersion: 1 }), unconfirmed);
+  await assert.rejects(sendHook({ url: `${g.url}/hooks/${'d'.repeat(43)}`, key: 'k', data: {} }), unconfirmed);
+});
+
+test('invalid options are refused before sending', async () => {
+  assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: 500.5 }), TypeError);
+  assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: 0 }), TypeError);
+  let called = false;
+  const fetch = async () => { called = true; return new Response(null, { status: AUTOMATION_HOOK_STATUS.disabled }); };
+  const url = `http://127.0.0.1:4317/hooks/${'e'.repeat(43)}`;
+  await assert.rejects(sendHook({ url, key: 'line\nbreak', data: {} }, { fetch }), TypeError);
+  await assert.rejects(sendHook({ url, key: '日本語', data: {} }, { fetch }), TypeError);
+  await assert.rejects(new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: fetch as typeof globalThis.fetch })
+    .automations.list({}, { timeoutMs: 1.5 }), TypeError);
+  assert.equal(called, false);
 });
 
 test('redirects are never followed and plain http is refused outside loopback', async t => {

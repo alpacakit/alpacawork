@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@alpacawork/contract": "workspace:*",
-    "@alpacawork/core": "workspace:*"
+    "@alpacawork/core": "workspace:*",
+    "zod": "4.6.6"
   }
 }

@@ -3,18 +3,18 @@ import type {
   AutomationRunGetInput, AutomationRunGetResult, AutomationRunListInput, AutomationRunListResult, AutomationRunStopInput,
   AutomationRunStopResult, AutomationSignalInput, AutomationSignalResult,
 } from './contract.generated.ts';
-import { automationProjections, automationRoutes } from './contract.generated.ts';
+import { automationProjections, automationResponseShapes, automationRoutes } from './contract.generated.ts';
 import { project } from './project.ts';
-import { budget, readJson, validateServer, writeCommand, type TransportOptions } from './transport.ts';
+import { budget, readJson, validateServer, validateTimeoutMs, writeCommand, type TransportOptions } from './transport.ts';
 
 /** Options for {@link AlpacaworkClient}. */
 export interface AlpacaworkClientOptions {
   /**
-   * Origin of the alpacawork server, for example `http://127.0.0.1:4317` or `https://work.example.ts.net`.
+   * Origin of the alpacawork server, for example `http://127.0.0.1:5499` or `https://work.example.ts.net`.
    * Only an origin is accepted (no path, query, fragment or credentials). A non-loopback host must use HTTPS.
    */
   server: string | URL;
-  /** Budget for one method call, retries included, in milliseconds. Defaults to 65000. */
+  /** Budget for one method call, retries included, as a positive integer in milliseconds. Defaults to 65000. */
   timeoutMs?: number;
   /** The fetch implementation to use. Defaults to the global `fetch`. */
   fetch?: typeof globalThis.fetch;
@@ -24,7 +24,7 @@ export interface AlpacaworkClientOptions {
 export interface RequestOptions {
   /** Cancels the call. A write cancelled after it was sent may already be saved. */
   abortSignal?: AbortSignal;
-  /** Overrides the client's `timeoutMs` for this call. */
+  /** Overrides the client's `timeoutMs` for this call; a positive integer in milliseconds. */
   timeoutMs?: number;
 }
 
@@ -36,7 +36,9 @@ export interface Automations {
   get(input: AutomationGetInput, options?: RequestOptions): Promise<AutomationGetResult>;
   /**
    * Sends a signal to an enabled automation whose trigger is `signal`. Same as `alpacawork automation signal`.
-   * Resending with the same `key` and `data` does not run the automation twice; it returns `duplicate: true`.
+   * When the first call had an explicit `key`, resending with the same `key` and `data` while its receipt record
+   * remains does not run the automation twice; it returns `duplicate: true`. After a restore or after the record
+   * expires, read the run history before sending again.
    */
   signal(input: AutomationSignalInput, options?: RequestOptions): Promise<AutomationSignalResult>;
   readonly runs: AutomationRuns;
@@ -63,17 +65,17 @@ class AutomationRunsClient implements AutomationRuns {
 
   async list(input: AutomationRunListInput = {}, options: RequestOptions = {}): Promise<AutomationRunListResult> {
     return readJson<AutomationRunListResult>(this.#base, automationRoutes.runList.path, { ...input },
-      budget(this.#base, options));
+      budget(this.#base, options), automationResponseShapes.runList);
   }
 
   async get(input: AutomationRunGetInput, options: RequestOptions = {}): Promise<AutomationRunGetResult> {
     return readJson<AutomationRunGetResult>(this.#base, automationRoutes.runGet.path, { ...input },
-      budget(this.#base, options));
+      budget(this.#base, options), automationResponseShapes.runGet);
   }
 
   async stop(input: AutomationRunStopInput, options: RequestOptions = {}): Promise<AutomationRunStopResult> {
     return writeCommand<AutomationRunStopResult>(this.#base, automationRoutes.runStop.path, { ...input },
-      budget(this.#base, options), globalThis.crypto.randomUUID());
+      budget(this.#base, options), globalThis.crypto.randomUUID(), automationResponseShapes.runStop);
   }
 }
 
@@ -86,18 +88,20 @@ class AutomationsClient implements Automations {
   }
 
   async list(input: AutomationListInput = {}, options: RequestOptions = {}): Promise<AutomationListResult> {
-    const body = await readJson<unknown>(this.#base, automationRoutes.list.path, { ...input }, budget(this.#base, options));
+    const body = await readJson<unknown>(this.#base, automationRoutes.list.path, { ...input },
+      budget(this.#base, options), automationResponseShapes.list);
     return project<AutomationListResult>(automationProjections.list, body);
   }
 
   async get(input: AutomationGetInput, options: RequestOptions = {}): Promise<AutomationGetResult> {
-    const body = await readJson<unknown>(this.#base, automationRoutes.get.path, { ...input }, budget(this.#base, options));
+    const body = await readJson<unknown>(this.#base, automationRoutes.get.path, { ...input },
+      budget(this.#base, options), automationResponseShapes.get);
     return project<AutomationGetResult>(automationProjections.get, body);
   }
 
   async signal(input: AutomationSignalInput, options: RequestOptions = {}): Promise<AutomationSignalResult> {
     return writeCommand<AutomationSignalResult>(this.#base, automationRoutes.signal.path, { ...input },
-      budget(this.#base, options), globalThis.crypto.randomUUID());
+      budget(this.#base, options), globalThis.crypto.randomUUID(), automationResponseShapes.signal);
   }
 }
 
@@ -116,7 +120,7 @@ export class AlpacaworkClient {
     this.#base = {
       server: this.server,
       fetch: options.fetch ?? globalThis.fetch,
-      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: validateTimeoutMs(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     };
     this.automations = new AutomationsClient(this.#base);
   }

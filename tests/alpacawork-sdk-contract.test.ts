@@ -4,15 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectHttpRoutes } from '@alpacakit/channels/http';
-import {
-  automationProgramListResultSchema, automationProgramRunReceiptSchema, automationProgramRunsViewSchema,
-  automationProgramRunViewSchema, automationProgramViewResultSchema,
-} from '@alpacawork/contract/automation-program';
-import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH } from '@alpacawork/contract/automation-hook';
-import { automationSignalResultSchema } from '@alpacawork/contract/automation';
+import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
+import { automationResponseShapes } from '../packages/alpacawork-sdk/src/contract.generated.ts';
 import { render } from '../packages/alpacawork-sdk/scripts/generate.ts';
+import { automationCommands, automationResultTypes, type AutomationOperation } from '../packages/alpacawork-sdk/scripts/surface.ts';
 
 const root = process.cwd();
 const at = '2026-12-13T00:00:00.000Z';
@@ -72,14 +69,29 @@ const signal = {
   automation: { id: 'A1', project }, receipt: { id: randomUUID(), at, status: 'accepted', reasonKind: null }, duplicate: false,
 } as const;
 
+type ParsedCommand = { path: string; method: string; output: { parse(value: unknown): unknown } };
+const commands = new Map<string, ParsedCommand>(commandCatalog.commands.map(row => [row.id, row as unknown as ParsedCommand]));
+function command(operation: AutomationOperation): ParsedCommand {
+  const found = commands.get(automationCommands[operation]);
+  assert.ok(found, 'The server no longer registers ' + automationCommands[operation]);
+  return found;
+}
+
 const responses = {
-  list: automationProgramListResultSchema.parse({ automations: [entry] }),
-  get: automationProgramViewResultSchema.parse({ automation: view }),
-  signal: automationSignalResultSchema.parse(signal),
-  runList: automationProgramRunsViewSchema.parse({ runs: [summary], nextCursor: null }),
-  runGet: automationProgramRunViewSchema.parse({ run, event: null }),
-  runStop: automationProgramRunReceiptSchema.parse({ automation: { id: 'A1', project }, run }),
+  list: command('list').output.parse({ automations: [entry] }),
+  get: command('get').output.parse({ automation: view }),
+  signal: command('signal').output.parse(signal),
+  runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),
+  runGet: command('runGet').output.parse({ run, event: null }),
+  runStop: command('runStop').output.parse({ automation: { id: 'A1', project }, run }),
 } as const;
+
+function responseFor(path: string): unknown {
+  for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
+    if (command(operation).path === path) return responses[operation];
+  }
+  assert.fail('No registered command matches ' + path);
+}
 
 interface Captured { url: URL; method: string; headers: Headers; body: string | undefined }
 
@@ -100,8 +112,11 @@ type ParsedRoute = { method: string; path: string;
   input: { parseQuery: (query: Record<string, string | string[]>) => unknown; parse: (value: unknown) => unknown } };
 const routes: ParsedRoute[] = [];
 collectHttpRoutes(commandCatalog.tree).forEach(route => { routes.push(route as unknown as ParsedRoute); });
-function checkRequest(request: Captured, expected: Record<string, unknown>) {
-  const route = routes.find(row => row.method === request.method && `/api${row.path}` === request.url.pathname);
+function checkRequest(request: Captured, operation: AutomationOperation, expected: Record<string, unknown>) {
+  const definition = command(operation);
+  assert.equal(request.method, definition.method);
+  assert.equal(request.url.pathname, definition.path);
+  const route = routes.find(row => row.method === definition.method && `/api${row.path}` === definition.path);
   assert.ok(route, `No registered route for ${request.method} ${request.url.pathname}`);
   const parsed = request.method === 'GET'
     ? route.input.parseQuery(Object.fromEntries(request.url.searchParams))
@@ -120,17 +135,15 @@ test('the generated SDK contract is current', () => {
   const file = readFileSync(join(root, 'packages/alpacawork-sdk/src/contract.generated.ts'), 'utf8');
   assert.equal(file, render(),
     'The generated SDK contract is stale. Run `pnpm --filter @alpacakit/alpacawork-sdk generate` and commit the diff.');
+  for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
+    assert.equal(automationResponseShapes[operation], automationResultTypes[operation]);
+  }
 });
 
 test('the direct requests parse against the registered contract routes', async () => {
   const { fetch, requests } = fakeFetch(request => {
     if (request.url.pathname === '/api/runtime/recovery') return Response.json({ protocol: 2, restoreId: 'initial' });
-    if (request.url.pathname === '/api/commands/automation/list') return Response.json(responses.list);
-    if (request.url.pathname === '/api/commands/automation/get') return Response.json(responses.get);
-    if (request.url.pathname === '/api/commands/automation/signal') return Response.json(responses.signal);
-    if (request.url.pathname === '/api/commands/automation/run/list') return Response.json(responses.runList);
-    if (request.url.pathname === '/api/commands/automation/run/get') return Response.json(responses.runGet);
-    return Response.json(responses.runStop);
+    return Response.json(responseFor(request.url.pathname));
   });
   const client = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch });
   const list = await client.automations.list();
@@ -155,18 +168,18 @@ test('the direct requests parse against the registered contract routes', async (
   await client.automations.runs.get({ automation: 'A1', number: 1 });
   await client.automations.runs.stop({ automation: 'A1', number: 1, expectedRunVersion: 2 });
 
-  const commands = requests.filter(request => request.url.pathname !== '/api/runtime/recovery');
-  assert.equal(commands.length, 9);
-  checkRequest(commands[0]!, {});
-  checkRequest(commands[1]!, { under: project });
-  checkRequest(commands[2]!, { automation: 'A1' });
-  checkRequest(commands[3]!, { automation: 'A1' });
-  checkRequest(commands[4]!, { automation: 'A1', data: { status: 'failed' }, key: 'build-1' });
-  checkRequest(commands[5]!, {});
-  checkRequest(commands[6]!, { automation: 'A1', task: 'T1', under: project, limit: 20, cursor: 'abc' });
-  checkRequest(commands[7]!, { automation: 'A1', number: 1 });
-  checkRequest(commands[8]!, { automation: 'A1', number: 1, expectedRunVersion: 2 });
-  for (const request of commands.filter(request => request.method === 'POST')) writeHeaders(request);
+  const writes = requests.filter(request => request.url.pathname !== '/api/runtime/recovery');
+  assert.equal(writes.length, 9);
+  checkRequest(writes[0]!, 'list', {});
+  checkRequest(writes[1]!, 'list', { under: project });
+  checkRequest(writes[2]!, 'get', { automation: 'A1' });
+  checkRequest(writes[3]!, 'signal', { automation: 'A1' });
+  checkRequest(writes[4]!, 'signal', { automation: 'A1', data: { status: 'failed' }, key: 'build-1' });
+  checkRequest(writes[5]!, 'runList', {});
+  checkRequest(writes[6]!, 'runList', { automation: 'A1', task: 'T1', under: project, limit: 20, cursor: 'abc' });
+  checkRequest(writes[7]!, 'runGet', { automation: 'A1', number: 1 });
+  checkRequest(writes[8]!, 'runStop', { automation: 'A1', number: 1, expectedRunVersion: 2 });
+  for (const request of writes.filter(request => request.method === 'POST')) writeHeaders(request);
 });
 
 test('sendHook sends exactly the shared hook request and maps its answers', async () => {
@@ -178,7 +191,7 @@ test('sendHook sends exactly the shared hook request and maps its answers', asyn
     assert.equal(request.headers.get('x-alpacawork-op-id'), null);
     assert.equal(request.headers.get('x-alpacawork-restore-id'), null);
     assert.deepEqual(JSON.parse(request.body!), { status: 'failed' });
-    return Response.json(responses.signal, { status: 202 });
+    return Response.json(responses.signal, { status: AUTOMATION_HOOK_STATUS.received });
   });
   const delivered = await sendHook({ url, key: 'run-1', data: { status: 'failed' } }, { fetch });
   assert.equal(delivered.automationEnabled, true);
@@ -187,16 +200,21 @@ test('sendHook sends exactly the shared hook request and maps its answers', asyn
   assert.match(requests[0]!.url.pathname, AUTOMATION_HOOK_PATH);
   assert.equal(AUTOMATION_HOOK_KEY_HEADER, 'Idempotency-Key');
 
-  const disabled = await sendHook({ url, key: 'run-1', data: {} }, { fetch: async () => new Response(null, { status: 204 }) });
+  const disabled = await sendHook({ url, key: 'run-1', data: {} }, {
+    fetch: async () => new Response(null, { status: AUTOMATION_HOOK_STATUS.disabled }),
+  });
   assert.deepEqual(disabled, { automationEnabled: false, result: null });
 
-  const replay = await sendHook({ url, key: 'run-1', data: {} }, { fetch: async () => Response.json({ ...responses.signal, duplicate: true }) });
+  const replay = await sendHook({ url, key: 'run-1', data: {} }, {
+    fetch: async () => Response.json({ ...(responses.signal as Record<string, unknown>), duplicate: true },
+      { status: AUTOMATION_HOOK_STATUS.duplicate }),
+  });
   assert.equal(replay.automationEnabled, true);
   if (replay.automationEnabled) assert.equal(replay.result.duplicate, true);
 
   let called = false;
   await assert.rejects(sendHook({ url: 'http://127.0.0.1:4317/hooks/short', key: 'k', data: {} }, {
-    fetch: async () => { called = true; return new Response(null, { status: 204 }); },
+    fetch: async () => { called = true; return new Response(null, { status: AUTOMATION_HOOK_STATUS.disabled }); },
   }), TypeError);
   assert.equal(called, false);
 });
