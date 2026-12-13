@@ -13,7 +13,7 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 | `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | 自動化の呼び出し・一覧・詳細・履歴の読み取り・実行の中止 |
 | `sendHook({ url, key, data })` | CI や外部スクリプト | 発行済みの受信 URL | 発行先の1つの自動化を呼び出すだけ |
 
-alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ HTTPS の入口で受けています。そのため、サーバーの URL に届く環境（tailnet に参加させた CI ランナーを含む）からは、タスクや設定の変更を含めすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じです）。`sendHook` を使うことで CI 側へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーへ届く範囲（権限そのもの）を絞る手段は現時点ではありません。
+alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ HTTPS の入口で受けています。そのため、Tailscale のネットワーク（tailnet）に参加させた CI ランナーなど、サーバーの URL に届く環境からは、タスクや設定の変更を含めすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じです）。`sendHook` を使うことで CI 側へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーへ届く範囲（権限そのもの）を絞る手段は現時点ではありません。
 
 `AlpacaworkClient` と `sendHook` はどちらも、alpacawork と同じ PC か、非公開の HTTPS 接続を用意した別の PC から使えます。別の PC から接続する準備は [ネットワーク要件とリモート接続手順](external-calls.md#ネットワーク要件とリモート接続手順) にあります。
 
@@ -188,7 +188,7 @@ if (!delivered.automationEnabled) {
 - 自動化が有効で受け付けた場合（HTTP `202`、再送の重複は `200`）: `{ automationEnabled: true, result: AutomationSignalResult }`。再送で前の受付結果が返った場合は `result.duplicate` が `true` です。
 - 自動化が無効な場合（HTTP `204`）: `{ automationEnabled: false, result: null }`。何も受け付けていません。
 
-サーバーのリストア後は受信 URL のトークンが変わり、古い URL は `404` になります。HTTP ステータスの詳細は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
+サーバーのリストア（バックアップからの復元）後は受信 URL のトークンが変わり、古い URL は `404` になります。HTTP ステータスの詳細は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
 
 ## 自動化の一覧と詳細を読む
 
