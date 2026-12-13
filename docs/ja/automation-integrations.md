@@ -27,10 +27,14 @@ CI から自動化を動かすまでの手順です。
 1. トリガーが外部呼び出し（`signal`）の自動化を作り、有効にします（[作ってから有効にするまで](automations.md#作ってから有効にするまで)）。
 2. HTTP で呼ぶ場合は、[HTTP の受信 URL](#http-の受信-url) を作って控えます。CLI で呼ぶ場合は受信 URL は不要です。
 3. alpacawork の接続先に届くランナーを使います。CLI で呼ぶ場合は、そのランナーに CLI を入れて接続先を指定します（[届く範囲](#届く範囲)）。
-4. `curl` なら [受信 URL](#http-の受信-url) へ POST し、CLI なら [コマンド](#コマンド)（`automation signal`）を実行します。接続先に届く環境では、受信 URL を知っていれば呼び出せるため、CI には受信 URL 全体を secret として渡します。`Idempotency-Key` や `--key` には、出来事ごとに異なり、同じ出来事を送り直すときは変わらない値を使います。CI の1実行につき1件送るなら、実行 ID を使えます。
+4. `curl` なら [受信 URL](#http-の受信-url) へ POST し、CLI なら [コマンド](#コマンド)（`automation signal`）を実行します。
+   - 接続先に届く環境では、受信 URL を知っていれば呼び出せるため、CI には受信 URL 全体をシークレットとして渡します。
+   - `Idempotency-Key` や `--key` には、出来事ごとに異なり、同じ出来事を送り直すときは変わらない値を使います。
+   - CI の1実行につき1件送るなら、実行 ID を使えます。
+   - GitHub Actions では、失敗したジョブを再実行しても `github.run_id` は同じで、`github.run_attempt` が増えます。再実行を新しい呼び出しとして送りたい場合は、重複防止キーに `${{ github.run_id }}-${{ github.run_attempt }}` を使います。
 5. 受付結果の JSON が返ったら、`receipt.status` が `accepted`・`coalesced`・`skipped` のどれかを確認します。HTTP `204` の場合は、自動化が無効で受付結果は返りません。受け付けた後の実行結果の確認と照合は [動いた結果を外から読む](#動いた結果を外から読む) にあります。
 
-1日の上限（`limits.perDay`）に達しているか、最後に動く日（`limits.until`）を過ぎている場合は、外部呼び出しもスキップされます。前の回からの間隔（`limits.cooldownMinutes`）や、前の回が依頼したタスク（`limits.waitForPrevious`）を待つ間は、外部呼び出しを待機させます（[config の項目](automations.md#config-の項目)）。受信 URL と `automation signal` が共有する1分あたりの受付上限は、呼び出しを受け付ける段階で適用されます。
+1日の上限や前の回（自動化の1回分の実行履歴。待機中やスキップも含みます）からの間隔など、`limits` の設定によって外部呼び出しもスキップまたは待機になります（[config の項目](automations.md#config-の項目)）。
 
 ### HTTP の受信 URL
 
@@ -46,20 +50,30 @@ alpacawork automation hook new --automation A1 --expected-hash "$hash"
 alpacawork automation hook get --automation A1 | jq -er '.url'
 ```
 
-自動化を有効にする前にも受信 URL を作れます。同じ自動化に `hook new` を重ねても、既存の URL は変わりません。`automation.hash` は自動化の現在の状態を表す値で、コードの変更を保存したり、名前・有効状態・受信 URL を変更したりすると変わります。受信 URL を先に作った場合は、初回作成で値が変わるため、有効にする直前に取り直します。
+`automation.hash` は自動化の現在の状態を表す値で、コードの変更を保存したり、名前・有効状態・受信 URL を変更したりすると変わります。自動化を有効にする前にも受信 URL を作れます。同じ自動化に `hook new` を重ねても、既存の URL は変わりません。受信 URL を先に作った場合は、初回作成で `automation.hash` が変わるため、有効にする直前に取り直します。
 
-`hook get` は、サーバーに `--public-host` が設定されていればその HTTPS アドレスを、設定されていなければ CLI が接続したローカルの HTTP アドレスを使います。CI からその URL に届くならそのまま使い、ローカル用の URL しかない場合は非公開の HTTPS 接続先を設定して URL を取り直すか、先頭の `http://127.0.0.1:5499` などを設定済みの HTTPS アドレスに置き換えます。`/hooks/…` の部分はそのまま使います。
+`hook get` は、サーバーに `--public-host` が設定されていればその HTTPS アドレスを、設定されていなければ CLI が接続したローカルの HTTP アドレスを使います。別の PC や CI から呼ぶときにローカル用の URL しかない場合は、alpacawork を動かす PC で、非公開の HTTPS 接続先（[スマートフォンで使う](remote.md#スマートフォンで使う)）を用意してから、`alpacawork setup --public-host pc.tailnet.ts.net`（[コマンド](reference.md#コマンド)）でそのホスト名を設定します。値は小文字のホスト名と必要に応じた `:ポート` で、設定後は `alpacawork automation hook get --automation A1` で受信 URL を取り直します。URL を取り直す代わりに、先頭の `http://127.0.0.1:5499` などを設定済みの HTTPS アドレスに置き換えることもできます。`/hooks/…` の部分はそのまま使います。
 
-取得した URL を CI の secret に登録し、送信側ではその値を `ALPACAWORK_WEBHOOK_URL` として渡します。CI などから送る例です。
+CI などから送る例です。`ALPACAWORK_WEBHOOK_URL` に受信 URL、`DELIVERY_ID` に出来事ごとの照合用 ID を渡します。同じ出来事を送り直すときは、同じ `DELIVERY_ID` を使います。
 
 ```sh
-curl -i --fail-with-body --request POST "$ALPACAWORK_WEBHOOK_URL" \
-  --header 'Content-Type: application/json' \
-  --header 'Idempotency-Key: delivery-42' \
-  --data-binary '{"status":"failed"}'
+set -eu
+: "${ALPACAWORK_WEBHOOK_URL:?}" "${DELIVERY_ID:?}"
+reply=$(mktemp)
+trap 'rm -f "$reply"' 0
+data=$(jq -cn --arg id "$DELIVERY_ID" '{id: $id, status: "failed"}')
+code=$(curl -sS --max-time 30 -o "$reply" -w '%{http_code}' \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $DELIVERY_ID" \
+  --data-binary "$data" "$ALPACAWORK_WEBHOOK_URL")
+case "$code" in
+  200|202) jq -e '.receipt.status | . == "accepted" or . == "coalesced"' "$reply" >/dev/null && exit 0 ;;
+esac
+printf 'Webhook HTTP %s\n' "$code" >&2
+cat "$reply" >&2
+exit 1
 ```
 
-既定の `curl` は、HTTP の `4xx`・`5xx` だけでは失敗扱いにしません。CI でこれらを失敗にするには `--fail-with-body` を付けます。`204`（自動化が無効）と、`receipt.status` が `skipped` の `202` は、`--fail-with-body` を付けても成功で終わります。失敗として扱うには、ステータスと `receipt.status` を確かめます。
+`204`（自動化が無効）と、`receipt.status` が `skipped` の `200`・`202` は、`--fail-with-body` を付けても終了コードは `0` です。この例は、ステータスと `receipt.status` を確かめて、それ以外は失敗で終わります。
 
 #### 受付結果
 
@@ -84,7 +98,6 @@ curl -i --fail-with-body --request POST "$ALPACAWORK_WEBHOOK_URL" \
 | `coalesced` | すでに待機中の回に今回の呼び出しを追加した | [動いた結果を外から読む](#動いた結果を外から読む) の手順で追う |
 | `skipped` | 受付の時点でスキップされた | `receipt.reasonKind` で理由を確認する |
 
-- `coalesced` でまとまった回が動くと、呼び出しは `event.items` に新しい順で最大20件入ります。まとめた件数は `event.count` で確認できます。
 - `receipt.status` が `skipped` のとき、`receipt.reasonKind` は、1日の上限に達した場合の `daily_limit` か、最後に動く日を過ぎた場合の `automation_expired` です。`accepted` と `coalesced` では `null` です。
 - 受付後にその回がスキップされた場合は、実行履歴で理由を確認します。
 
@@ -98,9 +111,11 @@ curl -i --fail-with-body --request POST "$ALPACAWORK_WEBHOOK_URL" \
 
 - 重複防止には `Idempotency-Key` を使います。無い場合は `webhook-id` を使います。採用するヘッダーは前後の空白を除いて1〜512文字の値を1つ渡します。
 - 両方省くと受信ごとに新しいキーが付き、`event.items[].key` は `null` になります。
-- 受付条件を通り、前の受付記録が残っていれば、同じ自動化へ同じキーと同じ JSON を送ると、CLI・受信 URL・MCP をまたいでも前の受付結果が返ります。受信 URL で照合できた場合は `200` になり、同じ `receipt.id` で `duplicate` が `true` になります。同じキーで内容を変えると `409` です。自動化が無効な場合の `204` や受付上限に達した場合の `429` は、照合より先に返ります。
-- 受付記録は、対応する回の終了から7日を過ぎると定期整理で削除されます。
-- 受信 URL と `automation signal` は、自動化ごとに1分12件、ワークスペース全体で1分60件の上限を共有します。再送もこの件数に入ります。
+- 受付条件を通り、前の受付記録（同じ呼び出しかを照合するための記録。キーと本文のハッシュ、受付 ID・時刻・状態・理由、対応する実行番号を残します）が残っていれば、同じ自動化へ同じキーと同じ JSON を送ると、CLI・受信 URL・MCP をまたいでも前の受付結果が返ります。受信 URL で照合できた場合は `200` になり、同じ `receipt.id` で `duplicate` が `true` になります。
+- 受付条件を通り、前の受付記録が残っている同じキーで内容を変えると、`409` です。
+- 自動化が無効な場合の `204` や受付上限に達した場合の `429` は、照合より先に返ります。
+- 受付記録は、対応する回の終了から7日を過ぎたものを自動で削除します。
+- 受信 URL と `automation signal` は受付上限を共有します。自動化ごとに1分12件、同じ alpacawork サーバーで受け付ける全自動化の合計で、1分60件までです。再送もこの件数に入ります。
 
 #### 返る HTTP ステータス
 
@@ -111,14 +126,15 @@ curl -i --fail-with-body --request POST "$ALPACAWORK_WEBHOOK_URL" \
 | `204` | 有効な受信 URL で自動化が無効（空の本文） | 自動化を有効にしてから送る |
 | `400` | ヘッダー、JSON、UTF-8、入れ子の不正 | ヘッダーと本文の形を直す |
 | `403` | サーバーが Host または Origin を拒否 | 接続先のホスト設定と送信時の Origin を確かめる |
-| `404` | URL・トークン無効、有効な版（無ければ保存した最新の版）のトリガーが `signal` 以外、`POST` 以外 | URL・メソッドと、自動化のトリガーを確かめる |
+| `404` | URL・トークンが無効、または `POST` 以外 | URL とメソッドを確かめる |
+| `404` | 参照する版のトリガーが `signal` 以外。有効な版があればその版、なければ保存した最新の版を参照します | 自動化のトリガーを確かめる |
 | `408` | 本文が5秒以内に届き切らず切断（空の本文） | 同じキーと同じ本文で送り直す |
 | `409` | 同じキーに異なる本文、または受付記録が上限を超えた | `error.code` を見て、`idempotency_conflict` はキーと本文を確認し、`busy` は受付記録が空いてから再送する |
 | `413` | 本文または解析後の JSON が 64 KiB（65,536 バイト）を超えた | 送るデータを減らす |
 | `429` | 1分の受付上限に達した（`Retry-After: 60`、空の本文） | 60秒待ってから同じキーと同じ本文で再送する |
 | `503` | メンテナンス中など一時的に処理できない | 時間をおいて同じキーと同じ本文で再送する |
 
-- 受付記録は自動化ごとに2,048件、ワークスペース全体で32,768件までです。どちらかの上限に達すると、新しい呼び出しには `409` と `error.code: busy` が返ります。[重複防止と上限](#重複防止と上限) のとおり、回が終わった記録は定期整理で削除されます。受け付けられなかった呼び出しは、空きができてから同じキーと同じ本文で再送します。1分の受付上限とは別なので、60秒待っても空くとは限りません。
+- 受付記録は自動化ごとに2,048件、全体で32,768件までです。どちらかの上限に達すると、新しい呼び出しには `409` と `error.code: busy` が返ります。[重複防止と上限](#重複防止と上限) のとおり、対応する回の終了から7日を過ぎた記録は自動で削除されます。受け付けられなかった呼び出しは、空きができてから同じキーと同じ本文で再送します。1分の受付上限とは別なので、60秒待っても空くとは限りません。
 - 表は alpacawork が受信 URL を処理するときの主な応答です。受信処理で予期しない障害が起きた場合は `503` が返ります。ヘッダーが大きすぎる場合の `431` や、接続経路の中継サーバーが返す `500` など、表にない応答を受け取ることもあります。
 - 応答が返らず受付を確認できないときは、時間をおいて、同じ受信 URL に同じ `Idempotency-Key` と同じ JSON を送ります。前の受付記録が残っていて照合できれば、`200` と `duplicate: true` が返り、新しい呼び出しは追加されません。最初の送信でキーを指定しなかった場合や、受付記録が削除された後は、再送による重複を防げません。
 
@@ -132,7 +148,7 @@ curl -i --fail-with-body --request POST "$ALPACAWORK_WEBHOOK_URL" \
 
 ### コマンド
 
-`automation signal` で、有効な外部呼び出し（`signal`）の自動化へ呼び出しを届けます。
+`automation signal` で、有効な外部呼び出し（`signal`）の自動化へ呼び出しを届けます。CI や外部のスクリプトからも、`automation signal` で送れます。
 
 ```sh
 # 同じPCでの例。別のPCでは届くHTTPSの接続先に置き換える。
@@ -151,7 +167,7 @@ alpacawork automation signal --automation A1 \
 - 成功時は標準出力へ JSON を返します。形は上の [受付結果](#受付結果) の例と同じです。
 - CLI がエラーで終わると、終了コードは `0` 以外になり、標準エラーに JSON が出ます。`error.code` と `error.retry` を確認します。`error.retry` は、入力を直すか中止する `fix`、最新の値を読み直してから判断する `reread`、時間をおいて同じ内容で再送できる `later`、書き込み済みか確かめる `check` のいずれかです。書き込み結果が不明で `error.detail.operation.checkCommand` があれば、再送する前にそのコマンドを実行します。
 - 終了コードが `0` でも、`receipt.status` が `skipped` なら処理はスキップされています。
-- `--key` を省くと、コマンドごとに自動で付く操作 ID（`--op-id`）が重複判定に使われ、`event.items[].key` は `null` になります。
+- `--key` を省くと、`--op-id`（CLI の書き込みを識別する操作 ID。自分で指定でき、省くと CLI が UUID を付けます）が重複判定に使われ、`event.items[].key` は `null` になります。
 - サーバーと同じ PC では、既定で `http://127.0.0.1:5499` を使えます。別の PC から使う準備と接続先の指定は [届く範囲](#届く範囲) にあります。
 - 人・コーディネーター・同じプロジェクトのタスクの AI が `signal` を送れます。ただし、自動化が作ったタスクの AI は送れません。
 
@@ -178,7 +194,7 @@ alpacawork setup --mcp on
 
 有効にすると、MCP クライアントは HTTP の `/mcp` に接続するか、`alpacawork mcp` を標準入出力の中継として起動できます。
 
-外部の MCP クライアントからは、`automation signal`、`task get`、`task request` を呼べます。受信 URL を読む `automation hook get` と、今すぐ1回実行する `automation run now` は MCP からは使えません。この2つは、alpacawork の AI の会話に紐づかない端末の CLI で実行します。
+外部の MCP クライアントからは、`automation signal`、`task get`、`task request` を呼べます。受信 URL を読む `automation hook get` と、今すぐ1回実行する `automation run now` は MCP からは使えません。この2つは、AI の実行や会話に紐づかない端末で、CLI から実行します。
 
 ### 届く範囲
 
@@ -203,7 +219,7 @@ GitHub のクラウド側 Webhook から非公開 URL へ直接は届きませ�
 
 ## 自動化から外へ送る
 
-受信 URL や `automation signal` の応答で分かるのは、呼び出しの受付状況です。実行結果は履歴に残ります。登録した HTTPS サービスへ結果を届けるには、`run` で `context.destinations.send` を呼び、送る内容を指定します。
+受信 URL や `automation signal` の応答で分かるのは、呼び出しの受付状況です。実行結果は履歴に残ります。登録した HTTPS サービスへ通知やデータを届けるには、`run` で `context.destinations.send` を呼びます。送る本文は、`run` の中で自分で決めます。
 
 署名鍵を付けない送信先は、画面でも登録できます（[作ってから有効にするまで](automations.md#作ってから有効にするまで)）。署名鍵を付けるときは、下の [署名](#署名) のコマンドで登録します。送る操作は [destinations.send](automation-context.md#destinationssend) にあります。
 
@@ -237,9 +253,40 @@ alpacawork automation destination set --under P1 --name notify \
 - 署名鍵がある送信先への実送信では `webhook-id`、`webhook-timestamp`、`webhook-signature` が付きます。テストでの実送信にも付きます。
 - `destinations.get` に署名は付きません。`--header` で `webhook-` から始まるヘッダーを上書きすることはできません。
 
+### 送る例
+
+`notify` を送信先に登録しておきます。この例は、[HTTP の受信 URL](#http-の受信-url) の例で送った失敗通知を受け取り、照合用の `id` と処理結果をまとめて返します。
+
+```ts
+import type { Config, RunHandler } from 'alpacawork';
+export const config = {
+  on: { event: 'signal' },
+  limits: { perDay: 10 },
+  uses: { destinations: ['notify'] },
+} satisfies Config;
+/** Forward CI failure reports with their correlation IDs. */
+export const run: RunHandler<typeof config> = async (event, context) => {
+  const results = event.items.flatMap(({ data }) => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
+    if (typeof data.id !== 'string' || data.status !== 'failed') return [];
+    return [{ id: data.id, result: 'failure_received' }];
+  });
+  if (results.length === 0) return { summary: 'No failure reports to forward.' };
+  const body = { results };
+  const response = await context.destinations.send({ to: 'notify', body });
+  if (response.preview) return { summary: 'Prepared the failure reports.' };
+  if (response.status < 200 || response.status >= 300) throw new Error(`Notify returned ${response.status}`);
+  return { summary: `Forwarded ${results.length} failure reports.` };
+};
+```
+
 ### 受信側に届く内容
 
-`body` は `JSON.stringify` した UTF-8 の本文として届き、`Content-Type: application/json`、バイト数を示す `Content-Length`、登録していれば送信先の認証ヘッダーが付きます。HTTP の送受信は1回10秒までです。やり直しの条件は [destinations.send](automation-context.md#destinationssend) にあります。
+`body` は `JSON.stringify` した UTF-8 の本文として届き、`Content-Type: application/json`、バイト数を示す `Content-Length`、登録していれば送信先の認証ヘッダーが付きます。HTTP の送受信は1回10秒までです。
+
+`429`・`500` 以上の応答や、名前解決の失敗・接続拒否などでは、初回を含め最大3回、全体で60秒まで試します。再送までの待ち時間は通常1回目が250ミリ秒、2回目が500ミリ秒で、有効な `Retry-After` があればその指定に従います。
+
+送信側が `204` を受け取った場合や、届いたか確認できず `unknown_result`（[操作のエラー](automation-context.md#操作のエラー)）になった場合は再送しません。受信側で処理した後に `5xx` が返るなどして同じ配信が再び届くことがあるため、署名付きの配信は同じ `webhook-id` で重複を判定できます。
 
 ### 受信側で署名を確かめる
 
@@ -247,7 +294,7 @@ alpacawork automation destination set --under P1 --name notify \
 
 alpacawork が送る署名は `v1,<Base64の署名>` の1つです。[Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures) では、鍵の切り替えなどで1つのヘッダーに複数の署名が空白区切りで入ることがあります。受信側は、信頼する鍵でいずれかの署名を検証できれば受け付けます。
 
-許容する時刻差は受信側で決めます。仕様は時刻差の確認を求めており、公式 JavaScript 実装は現在時刻の前後5分までにしています。下の例も前後5分です。検証は、本文を JSON として読む前に行います。同じ配信を二重に処理しないよう、検証後に `webhook-id` を記録します。自動のやり直しは同じ `webhook-id` を使います。
+許容する時刻差は受信側で決めます。仕様は時刻差の確認を求めており、公式 JavaScript 実装は現在時刻の前後5分までにしています。下の例も前後5分です。検証は、本文を JSON として読む前に行います。同じ配信を二重に処理しないよう、検証後に `webhook-id` を記録します。
 
 `rawBody` は受信した本文の `Buffer`、`headers` は Node.js の `req.headers`、`secret` はあらかじめ設定した共有鍵です。
 
@@ -324,7 +371,7 @@ alpacawork automation run list --automation A1 --limit 1
 - `receipt.status` が `accepted` なら、`automation run list --automation A1` で `event.ref`（[どの event にもある項目](automation-triggers.md#どの-event-にもある項目)）が `receipt.id` と一致する行を探し、見つかればその `number` を使います。受付後にスキップされて既存の履歴にまとまると、一致する行が残らないことがあります。
 - `coalesced` の `receipt.id` は、まとめ先の `event.ref` とは異なります。送った `--key` または `Idempotency-Key` と、`automation run get` の `event.items[].key` を照合します。`items` は最新20件までなので、履歴から毎回照合できる保証はありません。
 
-呼び出しごとの結果を CI 側で受け取るには、本文に照合用の ID を入れ、自動化で処理した項目の ID と結果を `destinations.send` で返す方法があります。
+呼び出しごとの結果を CI 側で受け取るには、本文に照合用の ID を入れ、自動化で処理した項目の ID と結果を `destinations.send` で返す方法があります（[送る例](#送る例)）。
 
 ### 回の状態の読み方
 
