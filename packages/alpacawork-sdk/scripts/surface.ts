@@ -11,14 +11,4 @@ export const automationCommands = {
   runStop: 'automation/run/stop',
 } as const;
 
-/** The generated result type of each command. */
-export const automationResultTypes = {
-  list: 'AutomationListResult',
-  get: 'AutomationGetResult',
-  signal: 'AutomationSignalResult',
-  runList: 'AutomationRunListResult',
-  runGet: 'AutomationRunGetResult',
-  runStop: 'AutomationRunStopResult',
-} as const;
-
 export type AutomationOperation = keyof typeof automationCommands;

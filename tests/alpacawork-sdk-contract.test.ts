@@ -8,9 +8,11 @@ import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATU
 import { automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
-import { automationResponseShapes } from '../packages/alpacawork-sdk/src/contract.generated.ts';
+import { automationProjections, automationResponseShapes, automationShapes }
+  from '../packages/alpacawork-sdk/src/contract.generated.ts';
+import { hasAnswerShape } from '../packages/alpacawork-sdk/src/project.ts';
 import { render } from '../packages/alpacawork-sdk/scripts/generate.ts';
-import { automationCommands, automationResultTypes, type AutomationOperation } from '../packages/alpacawork-sdk/scripts/surface.ts';
+import { automationCommands, type AutomationOperation } from '../packages/alpacawork-sdk/scripts/surface.ts';
 
 const root = process.cwd();
 const at = '2026-12-13T00:00:00.000Z';
@@ -137,8 +139,32 @@ test('the generated SDK contract is current', () => {
   assert.equal(file, render(),
     'The generated SDK contract is stale. Run `pnpm --filter @alpacakit/alpacawork-sdk generate` and commit the diff.');
   for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
-    assert.equal(automationResponseShapes[operation], automationResultTypes[operation]);
+    const shapeName = automationResponseShapes[operation];
+    assert.equal(typeof shapeName, 'string', 'No generated result type for ' + operation);
+    assert.ok(shapeName in automationShapes, 'The result shape of ' + operation + ' is not generated: ' + shapeName);
   }
+  assert.deepEqual(automationProjections, { list: 'AutomationListResult', get: 'AutomationGetResult' });
+});
+
+test('the generated answer shapes keep the registered field types', () => {
+  for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
+    assert.equal(hasAnswerShape(automationResponseShapes[operation], responses[operation]), true,
+      'The generated shape of ' + operation + ' rejects a registered answer');
+  }
+  const rejected = (operation: AutomationOperation, change: (body: any) => void) => {
+    const body = structuredClone(responses[operation]) as any;
+    change(body);
+    assert.throws(() => command(operation).output.parse(body),
+      'The registration accepted the changed answer for ' + operation);
+    assert.equal(hasAnswerShape(automationResponseShapes[operation], body), false,
+      'The generated shape accepted a changed answer the registration rejects for ' + operation);
+  };
+  rejected('list', body => { body.automations[0].disabledReason = {}; });
+  rejected('get', body => { body.automation.nextAt = 5; });
+  rejected('signal', body => { body.duplicate = null; });
+  rejected('runList', body => { body.nextCursor = 5; });
+  rejected('runGet', body => { body.event = {}; });
+  rejected('runStop', body => { body.run.state = null; });
 });
 
 test('the direct requests parse against the registered contract routes', async () => {

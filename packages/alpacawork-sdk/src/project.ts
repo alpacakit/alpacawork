@@ -1,9 +1,6 @@
 import { automationShapes } from './contract.generated.ts';
 import { AlpacaworkConnectionError } from './errors.ts';
 
-/** A selected object field (`true` copies the value), a nested object, or an array of one element selection. */
-export type Projection = true | { readonly [key: string]: Projection } | readonly [Projection];
-
 type Shape =
   | true
   | { readonly ref: string }
@@ -57,24 +54,52 @@ export function hasAnswerShape(shapeName: string, value: unknown): boolean {
   return matches(shape, value);
 }
 
-function projectValue(table: Projection, value: unknown): unknown {
-  if (table === true) return value;
-  if (Array.isArray(table)) {
-    if (!Array.isArray(value)) return invalid();
-    return value.map(item => projectValue(table[0]!, item));
+function projectValue(shape: Shape, value: unknown): unknown {
+  if (shape === true) return value;
+  if ('ref' in shape) {
+    const target = shapes[shape.ref];
+    if (!target) throw new Error('Missing generated answer shape: ' + shape.ref);
+    return projectValue(target, value);
   }
-  if (value === null) return null;
-  if (typeof value !== 'object' || Array.isArray(value)) return invalid();
-  const source = value as Record<string, unknown>;
-  const result: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(table)) {
-    if (!Object.hasOwn(source, key)) invalid();
-    result[key] = projectValue(child, source[key]);
+  switch (shape.type) {
+    case 'never': return invalid();
+    case 'null': return value === null ? null : invalid();
+    case 'string': return typeof value === 'string' ? value : invalid();
+    case 'number': return typeof value === 'number' ? value : invalid();
+    case 'boolean': return typeof value === 'boolean' ? value : invalid();
+    case 'array':
+      if (!Array.isArray(value)) return invalid();
+      return value.map(item => projectValue(shape.items, item));
+    case 'object': {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return invalid();
+      const source = value as Record<string, unknown>;
+      const result: Record<string, unknown> = {};
+      for (const [key, child] of Object.entries(shape.properties)) {
+        if (Object.hasOwn(source, key)) result[key] = projectValue(child, source[key]);
+        else if (shape.required.includes(key)) invalid();
+      }
+      return result;
+    }
+    case 'union': {
+      const option = shape.options.find(candidate => matches(candidate, value));
+      if (!option) return invalid();
+      return projectValue(option, value);
+    }
+    case 'all': {
+      const part = shape.parts.find(candidate => candidate !== true && matches(candidate, value));
+      return part ? projectValue(part, value) : value;
+    }
+    case 'enum': return shape.values.some(candidate => Object.is(candidate, value)) ? value : invalid();
+    case 'const': return Object.is(shape.value, value) ? value : invalid();
   }
-  return result;
 }
 
-/** Keeps only the fields the generated type declares. */
-export function project<T>(table: Projection, value: unknown): T {
-  return projectValue(table, value) as T;
+/**
+ * Keeps only the fields the generated type declares. The type's answer shape is the one selection table, so a field
+ * that the contract allows to be omitted is also allowed to be absent here.
+ */
+export function project<T>(shapeName: string, value: unknown): T {
+  const shape = shapes[shapeName];
+  if (!shape) throw new Error('Missing generated answer shape: ' + shapeName);
+  return projectValue(shape, value) as T;
 }

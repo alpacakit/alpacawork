@@ -1,9 +1,12 @@
 /**
  * Writes `src/contract.generated.ts` from the server contract. Run:
  * `pnpm --filter @alpacakit/alpacawork-sdk generate`.
- * Every generated type and answer shape is resolved from a source: either its own command registration (input or
- * output, at a path) or a named shared contract schema. A selection rule can choose fields from that source, but a
- * definition cannot be passed in.
+ *
+ * Every public type is derived from one structural extraction of its registered source. A selection rule can choose
+ * fields from that structure, but it cannot supply a definition. A shared name is reused only after the structure at
+ * the use site (with the referenced type's selection applied) matches the public structure of that name. The answer
+ * shape and the fields a call keeps are read from the same selected structure, so required/optional and null are
+ * decided in one place. A structure the generator cannot express stops generation instead of becoming a wildcard.
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,11 +24,9 @@ import { taskStateSchema } from '@alpacawork/contract/fields';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { INITIAL_RESTORE_ID, RECOVERY_PROTOCOL, RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { schemaShape, schemaTypes, typeName } from '@alpacawork/contract/declaration-types';
-import { automationCommands, automationResultTypes, type AutomationOperation } from './surface.ts';
+import { automationCommands, type AutomationOperation } from './surface.ts';
 
-type Projection = true | { [key: string]: Projection } | [Projection];
-
-/** A selection rule applies to the definition resolved from a source; it cannot supply a definition itself. */
+/** A selection rule applies to the structure resolved from a source; it cannot supply a structure itself. */
 type FieldRule =
   | true
   | { readonly doc: string; readonly rule: FieldRule }
@@ -42,10 +43,36 @@ type Source =
 
 type Emission = { name: string; schema: z.ZodType; io: 'input' | 'output'; source: Source; shape: boolean };
 
+/**
+ * A name-free description of a registered schema. `named` records a public name that has been checked against `node`
+ * (the selected structure); equality and selection always look through the name.
+ */
+type Structure =
+  | { readonly kind: 'json'; readonly doc?: string }
+  | { readonly kind: 'string' | 'number' | 'boolean' | 'null'; readonly doc?: string }
+  | { readonly kind: 'literal'; readonly value: string | number | boolean; readonly doc?: string }
+  | { readonly kind: 'enum'; readonly values: readonly (string | number | boolean)[]; readonly doc?: string }
+  | { readonly kind: 'array'; readonly element: Structure; readonly doc?: string }
+  | { readonly kind: 'record'; readonly key: Structure; readonly value: Structure; readonly doc?: string }
+  | { readonly kind: 'object'; readonly fields: readonly StructureField[]; readonly doc?: string }
+  | { readonly kind: 'union'; readonly options: readonly Structure[]; readonly doc?: string }
+  | { readonly kind: 'nullable'; readonly inner: Structure; readonly doc?: string }
+  | { readonly kind: 'named'; readonly name: string; readonly node: Structure; readonly doc?: string }
+  | { readonly kind: 'unknown'; readonly doc?: string }
+  | { readonly kind: 'never'; readonly doc?: string };
+
+type StructureField = { readonly key: string; readonly optional: boolean; readonly node: Structure };
+
 const names = new Map<z.ZodType, string>();
+const emittedSources = new Map<z.ZodType, string>();
+const namedStructures = new Map<string, Structure>();
+const namedRules = new Map<string, FieldRule>();
 const namedSchemas = new Map<string, z.ZodType>();
-const namedProjections = new Map<string, Projection>();
+const namedDocs = new Map<string, string | undefined>();
+const emissionIo = new Map<string, 'input' | 'output'>();
 const emissions: Emission[] = [];
+const resultNames = new Map<AutomationOperation, string>();
+const projectedOperations = new Set<AutomationOperation>();
 
 const registry = new Map(automationDeclarationNamedTypes.map(entry => [entry.name, entry]));
 function registered(name: string): z.ZodType {
@@ -73,11 +100,7 @@ const sharedSchemas: Record<string, z.ZodType> = {
   SignalItem: registered('SignalItem'),
   AutomationEventReference: automationEventReferenceSchema,
   AutomationRunError: automationProgramErrorSchema,
-  AutomationSignalResult: automationSignalResultSchema,
 };
-if (sharedSchemas.AutomationSignalResult !== automationSignalResultSchema) {
-  throw new Error('The hook result must come from automationSignalResultSchema');
-}
 
 type Command = { schema: z.ZodType; output: z.ZodType; path: string; method: 'GET' | 'POST' | 'PUT' };
 const commands = new Map(commandCatalog.commands.map(row => [row.id, row as unknown as Command]));
@@ -93,7 +116,12 @@ const unwrap = (schema: z.ZodType) => {
   if (!(schema instanceof z.ZodNullable)) throw new Error('A source expected to be nullable is not');
   return (schema as any).unwrap() as z.ZodType;
 };
-const isNullable = (schema: z.ZodType) => schema instanceof z.ZodNullable;
+
+function sourceLabel(source: Source): string {
+  if (source.kind === 'shared') return 'shared ' + source.name;
+  return automationCommands[source.operation] + ' ' + source.side +
+    (source.path.length ? ' at ' + source.path.join('.') : '');
+}
 
 function resolveSource(source: Source): z.ZodType {
   if (source.kind === 'shared') {
@@ -109,111 +137,350 @@ function resolveSource(source: Source): z.ZodType {
     else if (step === 'option') {
       const kind = source.path[++index];
       const options = (current as any).options as z.ZodType[] | undefined;
-      if (!options) throw new Error('The registered ' + source.operation + ' ' + source.side + ' has no union at ' + source.path.join('.'));
-      const found = options.find(option => kindOf(option) === kind);
-      if (!found) throw new Error('The registered ' + source.operation + ' ' + source.side + ' has no option ' + kind);
-      current = found;
+      if (!options) throw new Error('The registered ' + sourceLabel(source) + ' has no union');
+      const found = options.filter(option => kindOf(option) === kind);
+      if (found.length !== 1) {
+        throw new Error('The registered ' + sourceLabel(source) + ' has ' + found.length + ' options with kind ' + kind);
+      }
+      current = found[0]!;
     } else current = object(current).shape[step];
-    if (!current) throw new Error('The registered ' + source.operation + ' ' + source.side + ' has no ' + source.path.join('.'));
+    if (!current) throw new Error('The registered ' + sourceLabel(source) + ' has no ' + source.path.join('.'));
   }
   return current;
 }
 
-function applyRule(schema: z.ZodType, rule: FieldRule): z.ZodType {
-  if (rule === true) return schema;
-  if ('doc' in rule) return applyRule(schema, rule.rule).describe(rule.doc);
-  if ('ref' in rule) {
-    const found = namedSchemas.get(rule.ref);
-    if (!found) throw new Error('Unknown generated type reference: ' + rule.ref);
-    return found;
+function kindOf(schema: z.ZodType): string | undefined {
+  const definition = (schema as any)?._zod?.def;
+  if (definition?.type === 'union') {
+    const kinds = new Set((definition.options as z.ZodType[]).map(option => kindOf(option)).filter(Boolean));
+    return kinds.size === 1 ? [...kinds][0] : undefined;
   }
-  if ('object' in rule) {
-    const source = object(schema).shape;
-    const shape: Record<string, any> = {};
-    for (const [key, child] of Object.entries(rule.object)) {
-      const field = source[key];
-      if (!field) throw new Error('The selected definition has no field: ' + key);
-      shape[key] = applyRule(field, child);
-    }
-    return z.strictObject(shape as z.ZodRawShape);
-  }
-  if ('input' in rule) {
-    const source = object(schema).shape;
-    for (const [key, field] of Object.entries(source)) {
-      if (key in rule.input) continue;
-      if (!(field?.isOptional?.() || field instanceof z.ZodDefault)) {
-        throw new Error('The SDK would omit a required input field: ' + key);
-      }
-    }
-    return applyRule(schema, { object: rule.input });
-  }
-  if ('array' in rule) return z.array(applyRule(element(schema), rule.array));
-  if ('unwrap' in rule) return applyRule(unwrap(schema), rule.unwrap);
-  if ('nullable' in rule) return applyRule(unwrap(schema), rule.nullable).nullable();
-  throw new Error('Unknown selection rule');
+  if (definition?.type !== 'object') return undefined;
+  const kind = definition.shape?.kind;
+  const values = kind?._zod?.def?.values;
+  if (Array.isArray(values) && values.length === 1 && typeof values[0] === 'string') return values[0];
+  return undefined;
 }
 
-function projectionOf(rule: FieldRule): Projection {
-  if (rule === true) return true;
-  if ('doc' in rule) return projectionOf(rule.rule);
+const withDoc = <T extends Structure>(node: T, doc: string | undefined): T => {
+  if (!doc) return node;
+  return { ...node, doc } as T;
+};
+
+function optionalIn(schema: z.ZodType, io: 'input' | 'output'): boolean {
+  // A default supplies a value to the server, so the SDK may omit it in a request. In an answer the server has
+  // already applied the default, so the field is present.
+  return io === 'input' ? schema.isOptional() : schema instanceof z.ZodOptional;
+}
+
+/**
+ * Takes the structure out of a registered schema before any public name is applied. A shared name is used only when
+ * it is already a public type, its direction matches, and the expanded structure here matches that public type.
+ */
+function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: string, at: string): Structure {
+  const definition = (schema as any)?._zod?.def;
+  if (!definition) throw new Error('The contract schema at ' + at + ' has no definition');
+
+  const registeredName = automationDeclarationTypeName(schema);
+  const publicName = emittedSources.get(schema) ?? registeredName;
+  if (publicName && publicName !== ignoreName && namedSchemas.has(publicName)) {
+    const namedIo = emissionIo.get(publicName);
+    if (publicName !== 'Json' && namedIo !== io) {
+      throw new Error('The public type ' + publicName + ' is generated for ' + namedIo + ' answers but used for ' + io + ' at ' + at);
+    }
+    const target = namedStructures.get(publicName);
+    if (!target) throw new Error('Missing public structure for ' + publicName);
+    const expanded = normalizeType(schema, io, publicName, at);
+    if (!structuresEqual(expanded, target)) {
+      throw new Error('The public type ' + publicName + ' has a different structure at ' + at);
+    }
+    return withDoc({ kind: 'named', name: publicName, node: target }, schema.description);
+  }
+
+  const build = (node: Structure): Structure => withDoc(node, schema.description);
+  if (definition.coerce && definition.type !== 'number') {
+    throw new Error('Unsupported ' + String(definition.type) + ' coercion in the contract at ' + at);
+  }
+  switch (definition.type) {
+    case 'optional':
+    case 'default':
+      return normalizeType(definition.innerType as z.ZodType, io, ignoreName, at);
+    case 'nullable':
+      return build({ kind: 'nullable', inner: normalizeType(definition.innerType as z.ZodType, io, ignoreName, at) });
+    case 'pipe':
+      throw new Error('Unsupported transform, preprocess or pipe in the contract at ' + at +
+        '; only the existing number coercion is supported');
+    case 'lazy': {
+      if (registeredName === 'Json' || ignoreName === 'Json') return build({ kind: 'json' });
+      return normalizeType(definition.getter() as z.ZodType, io, ignoreName, at);
+    }
+    case 'string':
+    case 'boolean':
+    case 'null':
+      return build({ kind: definition.type });
+    case 'number':
+      if (definition.coerce !== true && definition.coerce !== undefined) {
+        throw new Error('Unsupported number coercion in the contract at ' + at);
+      }
+      return build({ kind: 'number' });
+    case 'literal': {
+      const values = (definition.values as unknown[]).filter(value =>
+        typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean');
+      if (!values.length) throw new Error('The contract literal at ' + at + ' has no scalar value');
+      if (values.length === 1) return build({ kind: 'literal', value: values[0] as string | number | boolean });
+      return build({ kind: 'enum', values: values as (string | number | boolean)[] });
+    }
+    case 'enum': {
+      const values = (((schema as any).options ?? Object.values(definition.entries ?? {})) as unknown[])
+        .filter(value => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean');
+      if (!values.length) throw new Error('The contract enum at ' + at + ' has no scalar value');
+      return build({ kind: 'enum', values: values as (string | number | boolean)[] });
+    }
+    case 'array':
+      return build({ kind: 'array', element: normalizeType(element(schema), io, ignoreName, at + '[]') });
+    case 'record':
+      return build({
+        kind: 'record',
+        key: normalizeType(definition.keyType as z.ZodType, io, ignoreName, at + ' key'),
+        value: normalizeType(definition.valueType as z.ZodType, io, ignoreName, at + ' value'),
+      });
+    case 'object': {
+      if (definition.catchall && (definition.catchall as any)._zod?.def?.type !== 'never') {
+        throw new Error('Unsupported object with extra keys in the contract at ' + at);
+      }
+      const fields = Object.entries(definition.shape as Record<string, z.ZodType>).map(([key, field]) => ({
+        key,
+        optional: optionalIn(field, io),
+        node: normalizeType(field, io, ignoreName, at + '.' + key),
+      }));
+      return build({ kind: 'object', fields });
+    }
+    case 'union': {
+      const options = definition.options as z.ZodType[] | undefined;
+      if (!options?.length) throw new Error('The contract union at ' + at + ' has no options');
+      return build({ kind: 'union', options: options.map((option, index) =>
+        normalizeType(option, io, ignoreName, at + '|' + index)) });
+    }
+    case 'unknown':
+    case 'any':
+      return build({ kind: 'unknown' });
+    case 'never':
+      return build({ kind: 'never' });
+    default:
+      throw new Error('Unsupported contract schema type ' + String(definition.type) + ' at ' + at);
+  }
+}
+
+function deref(node: Structure): Structure {
+  return node.kind === 'named' ? node.node : node;
+}
+
+function structuresEqual(left: Structure, right: Structure): boolean {
+  const a = deref(left);
+  const b = deref(right);
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'json':
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'null':
+    case 'unknown':
+    case 'never':
+      return true;
+    case 'literal':
+      return Object.is(a.value, (b as typeof a).value);
+    case 'enum': {
+      const values = (b as typeof a).values;
+      return a.values.length === values.length &&
+        a.values.every(value => values.some(candidate => Object.is(candidate, value)));
+    }
+    case 'array':
+      return structuresEqual(a.element, (b as typeof a).element);
+    case 'record':
+      return structuresEqual(a.key, (b as typeof a).key) && structuresEqual(a.value, (b as typeof a).value);
+    case 'object': {
+      const fields = (b as typeof a).fields;
+      if (a.fields.length !== fields.length) return false;
+      return a.fields.every(field => {
+        const other = fields.find(candidate => candidate.key === field.key);
+        return !!other && other.optional === field.optional && structuresEqual(field.node, other.node);
+      });
+    }
+    case 'union': {
+      const options = (b as typeof a).options;
+      if (a.options.length !== options.length) return false;
+      const remaining = [...options];
+      return a.options.every(option => {
+        const index = remaining.findIndex(candidate => structuresEqual(option, candidate));
+        if (index < 0) return false;
+        remaining.splice(index, 1);
+        return true;
+      });
+    }
+    case 'nullable':
+      return structuresEqual(a.inner, (b as typeof a).inner);
+  }
+}
+
+function select(node: Structure, rule: FieldRule, at: string): Structure {
+  if (rule === true) return node;
+  if ('doc' in rule) return withDoc(select(node, rule.rule, at), rule.doc);
   if ('ref' in rule) {
-    const found = namedProjections.get(rule.ref);
-    if (!found) throw new Error('Unknown generated projection reference: ' + rule.ref);
-    return found;
+    const target = namedStructures.get(rule.ref);
+    const targetRule = namedRules.get(rule.ref);
+    if (!target || !targetRule) throw new Error('Unknown generated type reference: ' + rule.ref);
+    const atUse = select(node, targetRule, at);
+    if (!structuresEqual(atUse, target)) {
+      throw new Error('The registered structure at ' + at + ' does not match the public type ' + rule.ref);
+    }
+    return withDoc({ kind: 'named', name: rule.ref, node: target }, namedDocs.get(rule.ref));
   }
-  if ('object' in rule) {
-    const table: { [key: string]: Projection } = {};
-    for (const [key, child] of Object.entries(rule.object)) table[key] = projectionOf(child);
-    return table;
+
+  const base = deref(node);
+  switch (base.kind) {
+    case 'object': {
+      if ('input' in rule) {
+        for (const field of base.fields) {
+          if (field.key in rule.input) continue;
+          if (!field.optional) {
+            throw new Error('The SDK would omit a required input field: ' + field.key + ' at ' + at);
+          }
+        }
+        return select(node, { object: rule.input }, at);
+      }
+      if (!('object' in rule)) throw new Error('The selection at ' + at + ' expects an object');
+      const selected: StructureField[] = [];
+      for (const [key, childRule] of Object.entries(rule.object)) {
+        const field = base.fields.find(candidate => candidate.key === key);
+        if (!field) throw new Error('The selected definition has no field: ' + key + ' at ' + at);
+        selected.push({ key, optional: field.optional, node: select(field.node, childRule, at + '.' + key) });
+      }
+      return withDoc({ kind: 'object', fields: selected }, node.doc);
+    }
+    case 'array':
+      if (!('array' in rule)) throw new Error('The selection at ' + at + ' expects an array');
+      return withDoc({ kind: 'array', element: select(base.element, rule.array, at + '[]') }, node.doc);
+    case 'nullable':
+      if ('unwrap' in rule) return withDoc(select(base.inner, rule.unwrap, at), node.doc);
+      if ('nullable' in rule) {
+        return withDoc({ kind: 'nullable', inner: select(base.inner, rule.nullable, at) }, node.doc);
+      }
+      throw new Error('The selection at ' + at + ' does not match the nullable structure');
+    default:
+      throw new Error('The selection at ' + at + ' does not match a ' + base.kind + ' structure');
   }
-  if ('input' in rule) return projectionOf({ object: rule.input });
-  if ('array' in rule) return [projectionOf(rule.array)];
-  if ('unwrap' in rule) return projectionOf(rule.unwrap);
-  if ('nullable' in rule) return projectionOf(rule.nullable);
-  throw new Error('Unknown selection rule');
+}
+
+function structureAt(source: Source, io: 'input' | 'output' = 'output'): Structure {
+  const at = sourceLabel(source);
+  return normalizeType(resolveSource(source), io, '', at);
+}
+
+function selectedStructure(source: Source, rule: FieldRule, io: 'input' | 'output' = 'output'): Structure {
+  const at = sourceLabel(source);
+  return select(structureAt(source, io), rule, at);
+}
+
+function toZod(node: Structure): z.ZodType {
+  let schema: z.ZodType;
+  switch (node.kind) {
+    case 'named': {
+      const found = namedSchemas.get(node.name);
+      if (!found) throw new Error('Missing generated type: ' + node.name);
+      // The public type has its own description; a use site shows the field's description (if any), not the type's.
+      const described = found.describe(node.doc);
+      names.set(described, node.name);
+      return described;
+    }
+    case 'json': {
+      const base = sharedSchemas.Json!;
+      schema = node.doc ? base.describe(node.doc) : base;
+      names.set(schema, 'Json');
+      return schema;
+    }
+    case 'string': schema = z.string(); break;
+    case 'number': schema = z.number(); break;
+    case 'boolean': schema = z.boolean(); break;
+    case 'null': schema = z.null(); break;
+    case 'literal': schema = z.literal(node.value); break;
+    case 'enum': {
+      const values = [...node.values];
+      schema = values.every(value => typeof value === 'string') && values.length
+        ? z.enum(values as [string, ...string[]])
+        : z.union(values.map(value => z.literal(value)) as unknown as [z.ZodType, ...z.ZodType[]]);
+      break;
+    }
+    case 'array': schema = z.array(toZod(node.element)); break;
+    case 'record': schema = z.record(toZod(node.key) as any, toZod(node.value)); break;
+    case 'object': {
+      const shape: Record<string, z.ZodType> = {};
+      for (const field of node.fields) {
+        const child = toZod(field.node);
+        shape[field.key] = field.optional ? child.optional() : child;
+      }
+      schema = z.strictObject(shape as z.ZodRawShape);
+      break;
+    }
+    case 'union': {
+      const options = node.options.map(toZod);
+      schema = options.length === 1 ? options[0]! : z.union(options as [z.ZodType, ...z.ZodType[]]);
+      break;
+    }
+    case 'nullable': schema = toZod(node.inner).nullable(); break;
+    case 'unknown': schema = z.unknown(); break;
+    case 'never': schema = z.never(); break;
+  }
+  return node.doc ? schema.describe(node.doc) : schema;
 }
 
 function emit(name: string, source: Source, rule: FieldRule = true,
   options: { io?: 'input' | 'output'; description?: string; shape?: boolean } = {}): z.ZodType {
+  const io = options.io ?? 'output';
   const base = resolveSource(source);
-  const derived = applyRule(base, rule);
-  const target = options.description ? derived.describe(options.description) : derived;
-  // A plain emission names its source definition; a selected emission names only its selected schema.
-  if (derived === base) names.set(base, name);
+  const at = sourceLabel(source);
+  const selected = select(normalizeType(base, io, name, at), rule, at);
+  if (namedSchemas.has(name)) throw new Error('The public type ' + name + ' would be defined twice');
+  const target = toZod(withDoc(selected, options.description));
   names.set(target, name);
+  if (identityRule(rule)) emittedSources.set(base, name);
+  namedStructures.set(name, selected);
+  namedRules.set(name, rule);
   namedSchemas.set(name, target);
-  namedProjections.set(name, projectionOf(rule));
-  emissions.push({ name, schema: target, io: options.io ?? 'output', source, shape: options.shape ?? true });
+  namedDocs.set(name, options.description ?? selected.doc);
+  emissionIo.set(name, io);
+  emissions.push({ name, schema: target, io, source, shape: options.shape ?? true });
   return target;
 }
 
-const typeNameOf = (schema: z.core.$ZodType): string | undefined =>
-  names.get(schema as z.ZodType) ?? automationDeclarationTypeName(schema);
-
-function sameType(a: z.ZodType, b: z.ZodType, label: string): void {
-  if (schemaTypes('Candidate', a, typeNameOf) !== schemaTypes('Candidate', b, typeNameOf)) {
-    throw new Error('The registered ' + label + ' types differ; the SDK cannot share one public type.');
-  }
+function identityRule(rule: FieldRule): boolean {
+  if (rule === true) return true;
+  return 'doc' in rule && identityRule(rule.rule);
 }
 
-function kindOf(schema: z.ZodType): string | undefined {
-  const kind = object(schema).shape?.kind as any;
-  if (typeof kind?.value === 'string') return kind.value;
-  if (Array.isArray(kind?.def?.values) && kind.def.values.length === 1) return kind.def.values[0];
-  const options = (schema as any).options as z.ZodType[] | undefined;
-  for (const option of options ?? []) {
-    const found = kindOf(option);
-    if (found) return found;
+function emitResult(operation: AutomationOperation, name: string, rule: FieldRule = true): void {
+  if (resultNames.has(operation)) throw new Error('The result type of ' + operation + ' would be defined twice');
+  emit(name, { kind: 'command', operation, side: 'output', path: [] }, rule);
+  resultNames.set(operation, name);
+  if (!identityRule(rule)) projectedOperations.add(operation);
+}
+
+const typeNameOf = (schema: z.core.$ZodType): string | undefined => names.get(schema as z.ZodType);
+
+function sameType(left: Structure, right: Structure, label: string): void {
+  if (!structuresEqual(left, right)) {
+    throw new Error('The registered ' + label + ' structures differ; the SDK cannot share one public type.');
   }
-  return undefined;
 }
 
 const commandSource = (operation: AutomationOperation, side: 'input' | 'output', path: readonly string[] = []): Source =>
   ({ kind: 'command', operation, side, path });
 const sharedSource = (name: string): Source => ({ kind: 'shared', name });
 
-// The hook acceptance schema is the shared result; the direct signal output must be identical.
-sameType(resolveSource(commandSource('signal', 'output')), resolveSource(sharedSource('AutomationSignalResult')),
+// The hook accepts the shared result; the direct signal output must be the same structure.
+sameType(
+  structureAt(commandSource('signal', 'output')),
+  normalizeType(automationSignalResultSchema, 'output', '', 'automationSignalResultSchema'),
   'automation/signal result and hook result');
 
 // ---- shared contract schemas ----
@@ -223,20 +490,24 @@ const sharedDocs: Record<string, string> = {
 for (const name of Object.keys(sharedSchemas)) {
   emit(name, sharedSource(name), true, { shape: name !== 'Issue', ...(sharedDocs[name] ? { description: sharedDocs[name] } : {}) });
 }
+emitResult('signal', 'AutomationSignalResult');
 
 // Both run shapes carry the same state schema. The shared public type must match it; otherwise generation stops.
 const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
 const runStateList = commandSource('runList', 'output', ['runs', 'element', 'state']);
-sameType(resolveSource(runStateGet), resolveSource(runStateList), 'automation run state');
+sameType(structureAt(runStateGet), structureAt(runStateList), 'automation run state');
 emit('AutomationRunState', runStateGet);
 
 // ---- events (owning command: automation/run/get) ----
 const eventSchema = resolveSource(commandSource('runGet', 'output', ['event', 'unwrap']));
 const eventOptions = (eventSchema as any).options as z.ZodType[] | undefined;
 if (!eventOptions) throw new Error('The registered run event is not a union');
+const kinds = new Set<string>();
 for (const option of eventOptions) {
   const kind = kindOf(option);
-  if (!kind) throw new Error('The registered run event has an option without a kind');
+  if (!kind) throw new Error('The registered run event has an option without one kind');
+  if (kinds.has(kind)) throw new Error('The registered run event has two options with kind ' + kind);
+  kinds.add(kind);
   emit(typeName(kind) + 'Event', commandSource('runGet', 'output', ['event', 'unwrap', 'option', kind]));
 }
 emit('AutomationEvent', commandSource('runGet', 'output', ['event', 'unwrap']));
@@ -248,9 +519,9 @@ emit('AutomationRun', commandSource('runGet', 'output', ['run']), true,
   { description: 'One run of an automation (`automation run get`).' });
 emit('AutomationRunSummary', commandSource('runList', 'output', ['runs', 'element']), true,
   { description: 'One row of `automation run list`: a run without its report, operations and output.' });
-emit('AutomationRunListResult', commandSource('runList', 'output'));
-emit('AutomationRunGetResult', commandSource('runGet', 'output'));
-emit('AutomationRunStopResult', commandSource('runStop', 'output'));
+emitResult('runList', 'AutomationRunListResult');
+emitResult('runGet', 'AutomationRunGetResult');
+emitResult('runStop', 'AutomationRunStopResult');
 
 // ---- trigger summaries: one selection rule, each operation's own fields ----
 const triggerRule: FieldRule = {
@@ -265,16 +536,14 @@ const triggerSources = [
   commandSource('get', 'output', ['automation', 'latest', 'facts', 'when']),
   commandSource('get', 'output', ['automation', 'live', 'unwrap', 'facts', 'when']),
 ];
-for (const source of triggerSources.slice(1)) {
-  sameType(applyRule(resolveSource(triggerSources[0]!), triggerRule), applyRule(resolveSource(source), triggerRule),
-    'trigger summary');
-}
+const triggerStructures = triggerSources.map(source => selectedStructure(source, triggerRule));
+for (const structure of triggerStructures.slice(1)) sameType(triggerStructures[0]!, structure, 'trigger summary');
 emit('AutomationTriggerSummary', triggerSources[0]!, triggerRule);
 
 // ---- limits: latest and live must agree ----
 const latestLimits = commandSource('get', 'output', ['automation', 'latest', 'facts', 'limits']);
 const liveLimits = commandSource('get', 'output', ['automation', 'live', 'unwrap', 'facts', 'limits']);
-sameType(resolveSource(latestLimits), resolveSource(liveLimits), 'automation limits');
+sameType(structureAt(latestLimits), structureAt(liveLimits), 'automation limits');
 emit('AutomationLimits', latestLimits, true, { description: 'Execution limits of the saved version.' });
 
 // ---- version summaries: latest and live must agree ----
@@ -292,8 +561,7 @@ const versionRule: FieldRule = {
 };
 const latestVersion = commandSource('get', 'output', ['automation', 'latest']);
 const liveVersion = commandSource('get', 'output', ['automation', 'live', 'unwrap']);
-sameType(applyRule(resolveSource(latestVersion), versionRule), applyRule(resolveSource(liveVersion), versionRule),
-  'version summary');
+sameType(selectedStructure(latestVersion, versionRule), selectedStructure(liveVersion, versionRule), 'version summary');
 emit('AutomationVersionSummary', latestVersion, versionRule);
 
 // ---- list entry: every field and null wrapper from automation/list itself ----
@@ -342,41 +610,39 @@ emit('Automation', automationSource, automationRule);
 const inputRule = (fields: Readonly<Record<string, FieldRule>>): FieldRule => ({ input: fields });
 emit('AutomationListInput', commandSource('list', 'input'), inputRule({
   under: { doc: 'Project ID (for example, P1). Omit to list every automation.', rule: true },
-}), { shape: false });
+}), { io: 'input', shape: false });
 emit('AutomationGetInput', commandSource('get', 'input'), inputRule({
   automation: { doc: 'Automation ID (for example, A1).', rule: true },
-}), { shape: false });
+}), { io: 'input', shape: false });
 emit('AutomationSignalInput', commandSource('signal', 'input'), inputRule({
   automation: { doc: 'Automation ID (for example, A1).', rule: true },
   data: { doc: 'JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`.', rule: true },
   key: { doc: 'Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`.', rule: true },
-}), { shape: false });
+}), { io: 'input', shape: false });
 emit('AutomationRunListInput', commandSource('runList', 'input'), inputRule({
   automation: { doc: 'Only runs of this automation.', rule: true },
   task: { doc: 'Only runs that created this task.', rule: true },
   under: { doc: 'Only runs in this project.', rule: true },
   limit: { doc: 'Maximum runs (1 to 200). Defaults to 50.', rule: true },
   cursor: { doc: '`nextCursor` of the previous page.', rule: true },
-}), { shape: false });
+}), { io: 'input', shape: false });
 emit('AutomationRunGetInput', commandSource('runGet', 'input'), inputRule({
   automation: { doc: 'Automation ID (for example, A1).', rule: true },
   number: { doc: 'Run number within the automation.', rule: true },
-}), { shape: false });
+}), { io: 'input', shape: false });
 emit('AutomationRunStopInput', commandSource('runStop', 'input'), inputRule({
   automation: { doc: 'Automation ID (for example, A1).', rule: true },
   number: { doc: 'Run number within the automation.', rule: true },
   expectedRunVersion: { doc: 'The `version` of the run you read; a run that changed since is refused (`conflict`).', rule: true },
-}), { shape: false });
+}), { io: 'input', shape: false });
 
 // ---- selected result wrappers (same command's selected fields) ----
-emit('AutomationListResult', commandSource('list', 'output'), { object: { automations: { array: { ref: 'AutomationListEntry' } } } });
-emit('AutomationGetResult', commandSource('get', 'output'), { object: { automation: { ref: 'Automation' } } });
+emitResult('list', 'AutomationListResult', { object: { automations: { array: { ref: 'AutomationListEntry' } } } });
+emitResult('get', 'AutomationGetResult', { object: { automation: { ref: 'Automation' } } });
 
-const resultProjection = (name: string): Projection => {
-  const found = namedProjections.get(name);
-  if (!found) throw new Error('Missing generated projection for ' + name);
-  return found;
-};
+for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
+  if (!resultNames.has(operation)) throw new Error('Missing generated result type for ' + operation);
+}
 
 function render(): string {
   const header = '// Generated by packages/alpacawork-sdk/scripts/generate.ts from registered server commands and named contract schemas.\n' +
@@ -415,12 +681,11 @@ function render(): string {
         ', path: ' + JSON.stringify(definition.path) + ' }';
     }).join(',\n') + '\n} as const;';
   const responseShapes = 'export const automationResponseShapes = {\n' +
-    (Object.keys(automationResultTypes) as AutomationOperation[]).map(operation =>
-      '  ' + operation + ': ' + JSON.stringify(automationResultTypes[operation])).join(',\n') + '\n} as const;';
+    (Object.keys(automationCommands) as AutomationOperation[]).map(operation =>
+      '  ' + operation + ': ' + JSON.stringify(resultNames.get(operation))).join(',\n') + '\n} as const;';
   const projections = 'export const automationProjections = {\n' +
-    '  list: ' + JSON.stringify(resultProjection('AutomationListResult'), null, 2).replace(/\n/g, '\n  ') + ',\n' +
-    '  get: ' + JSON.stringify(resultProjection('AutomationGetResult'), null, 2).replace(/\n/g, '\n  ') + ',\n' +
-    '} as const;';
+    (Object.keys(automationCommands) as AutomationOperation[]).filter(operation => projectedOperations.has(operation))
+      .map(operation => '  ' + operation + ': ' + JSON.stringify(resultNames.get(operation))).join(',\n') + '\n} as const;';
   const hook = [
     'export const automationHookPath = ' + AUTOMATION_HOOK_PATH.toString() + ';',
     'export const automationHookKeyHeader = ' + JSON.stringify(AUTOMATION_HOOK_KEY_HEADER) + ';',

@@ -1090,14 +1090,7 @@ export const automationShapes = {
             "type": "union",
             "options": [
               {
-                "type": "all",
-                "parts": [
-                  {
-                    "type": "string"
-                  },
-                  true,
-                  true
-                ]
+                "type": "string"
               },
               {
                 "type": "null"
@@ -2183,14 +2176,7 @@ export const automationShapes = {
             "type": "union",
             "options": [
               {
-                "type": "all",
-                "parts": [
-                  {
-                    "type": "string"
-                  },
-                  true,
-                  true
-                ]
+                "type": "string"
               },
               {
                 "type": "null"
@@ -2744,111 +2730,8 @@ export const automationRoutes = {
 } as const;
 
 export const automationProjections = {
-  list: {
-    "automations": [
-      {
-        "id": true,
-        "project": true,
-        "name": true,
-        "enabled": true,
-        "disabledReason": true,
-        "awaitingEnable": true,
-        "everEnabled": true,
-        "nextAt": true,
-        "hook": {
-          "exists": true
-        },
-        "pendingSignal": {
-          "count": true,
-          "firstAt": true,
-          "lastAt": true
-        },
-        "lastRun": {
-          "number": true,
-          "state": true,
-          "at": true,
-          "lastAt": true,
-          "httpStatus": true,
-          "tasks": [
-            {
-              "id": true,
-              "title": true
-            }
-          ]
-        },
-        "latest": {
-          "when": {
-            "event": true,
-            "where": true
-          },
-          "timezone": true
-        },
-        "live": {
-          "when": {
-            "event": true,
-            "where": true
-          },
-          "timezone": true
-        }
-      }
-    ]
-  },
-  get: {
-    "automation": {
-      "id": true,
-      "project": true,
-      "name": true,
-      "enabled": true,
-      "disabledReason": true,
-      "awaitingEnable": true,
-      "everEnabled": true,
-      "nextAt": true,
-      "hook": {
-        "exists": true
-      },
-      "pendingSignal": {
-        "count": true,
-        "firstAt": true,
-        "lastAt": true
-      },
-      "lastRun": {
-        "number": true,
-        "state": true,
-        "at": true,
-        "lastAt": true,
-        "httpStatus": true,
-        "tasks": [
-          {
-            "id": true,
-            "title": true
-          }
-        ],
-        "event": true
-      },
-      "latest": {
-        "digest": true,
-        "savedAt": true,
-        "facts": {
-          "when": {
-            "event": true,
-            "where": true
-          },
-          "limits": true
-        }
-      },
-      "live": {
-        "digest": true,
-        "savedAt": true,
-        "facts": {
-          "when": {
-            "event": true,
-            "where": true
-          },
-          "limits": true
-        }
-      }
-    }
-  },
+  list: "AutomationListResult",
+  get: "AutomationGetResult"
 } as const;
 
 export const automationHookPath = /^\/hooks\/([A-Za-z0-9_-]{43})$/;

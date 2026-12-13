@@ -177,8 +177,15 @@ export function schemaShape(name: string, contract: z.ZodType, typeNameOf: Decla
     throw new Error('Unsupported schema reference in ' + name + ': ' + node.$ref);
   }
 
+  function hasShapeKeywords(node: SchemaObject): boolean {
+    return ['$ref', 'const', 'enum', 'oneOf', 'anyOf', 'allOf', 'type', 'properties', 'items', 'not']
+      .some(key => key in node);
+  }
+
   function shape(node: SchemaNode, seen: ReadonlySet<string>): DeclarationShape {
-    if (node === true) return true;
+    if (node === true) {
+      throw new Error('Cannot derive an answer shape in ' + name + ': an untyped node would accept any answer');
+    }
     if (node === false) return { type: 'never' };
     if (typeof node.$ref === 'string') {
       if (node.$ref.startsWith('#named/')) {
@@ -194,8 +201,13 @@ export function schemaShape(name: string, contract: z.ZodType, typeNameOf: Decla
     if (anyOf) return { type: 'union', options: anyOf.map(option => shape(option, seen)) };
     if (node.allOf) {
       const { allOf, ...base } = node;
-      const parts = [shape(base, seen), ...(allOf as SchemaNode[]).map(part => shape(part, seen))];
-      return { type: 'all', parts };
+      // A constraint-only branch (a regex or refinement) adds no shape of its own; keep only branches with a type.
+      const parts = [
+        ...(hasShapeKeywords(base) ? [shape(base, seen)] : []),
+        ...(allOf as SchemaObject[]).filter(hasShapeKeywords).map(part => shape(part, seen)),
+      ];
+      if (!parts.length) throw new Error('Cannot derive an answer shape in ' + name + ': allOf has no type');
+      return parts.length === 1 ? parts[0]! : { type: 'all', parts };
     }
     if (Array.isArray(node.type)) {
       return { type: 'union', options: (node.type as string[]).map(tag => shape({ ...node, type: tag }, seen)) };
@@ -226,7 +238,9 @@ export function schemaShape(name: string, contract: z.ZodType, typeNameOf: Decla
       case undefined: {
         if (node.properties) return shape({ ...node, type: 'object' }, seen);
         if (node.items) return shape({ ...node, type: 'array' }, seen);
-        return true;
+        // An untyped node would otherwise become a wildcard that accepts any answer. Only Json may do that.
+        throw new Error('Cannot derive an answer shape in ' + name + ': the contract schema has no type (' +
+          Object.keys(node).join(', ') + ')');
       }
       default:
         throw new Error('Unsupported schema type in ' + name + ': ' + String(node.type));
