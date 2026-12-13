@@ -276,6 +276,7 @@ test('trigger folder writes are conditional, atomic, scoped, and simulated durin
   const f = await operationFixture(t);
   try {
     const automation = await f.enable('Keep notes between triggers', { on: scheduled, limits: { perDay: 10 } }, `
+/** Save and verify a note within this automation’s folder. */
 export async function trigger(event, { folder }) {
   const { files } = await folder.list();
   const { content, digest } = await folder.get({ path: 'notes.md' });
@@ -307,6 +308,7 @@ export async function trigger(event, { folder }) {
   const note = await folder.get({ path: 'notes.md' });
   return { run: event.ref !== 'skip', reason: note.content };
 }
+/** Record the accepted event. */
 export function run() { return { summary: 'Ready' }; }
 `);
     const journal = new FileJournal(f.root), path = `automations/${automation}/notes.md`;
@@ -362,10 +364,12 @@ test('daily task allowance uses saved live creations and does not count trials',
   const f = await operationFixture(t);
   try {
     const automation = await f.enable('One task each day', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1, tasksPerDay: 1 } }, `
+/** Read today’s live task count. */
 export async function trigger(_event, context) {
   const { today } = await context.automation.get();
   return { run: true, reason: String(today.tasksCreated) };
 }
+/** Create one task without selecting an AI. */
 export async function run(_event, context) {
   await context.tasks.create({ title: 'Synthetic', request: false });
   return { summary: 'Created' };

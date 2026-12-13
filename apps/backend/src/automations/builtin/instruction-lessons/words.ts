@@ -11,7 +11,7 @@ const memoryFormat = `# 指示から拾った決まりの候補
 
 const en = {
   name: 'Find reusable guidance in instructions',
-  trigger: 'Collect reusable checks and snippets from instructions and look for candidates ready to register.',
+  trigger: 'Collect reusable checks and snippets and check their registration criteria.',
   run: 'Ask an AI to register checks or snippets that meet the reuse criteria.',
   short: 'The instruction is too short to contain reusable guidance.',
   none: 'The instruction did not contain reusable guidance.',
