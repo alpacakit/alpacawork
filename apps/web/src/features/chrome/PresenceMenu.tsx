@@ -1,7 +1,7 @@
 import { ApiError } from '@/data/client';
 import { postPresence } from '@/data/presence';
 import type * as React from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { moveMenuFocus } from './menu-move';
 import { useTranslation } from 'react-i18next';
 import { morningUntil, type PauseChoice } from '@alpacawork/contract';
@@ -67,24 +67,9 @@ export function usePresenceWords() {
   return { presence, until, short, title };
 }
 
-/** The bar's notification button and its menu (PresencePopup). `present` is the page's own (AppBar, usePresenceActivity). */
-export function PresenceMenu({ present }: { present: () => Promise<void> }) {
-  const { presence, title } = usePresenceWords();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-presence-trigger
-      aria-label={title} title={title} aria-haspopup="menu" aria-expanded={open}
-      onClick={() => setOpen(value => !value)} className={cn('text-muted narrow:w-9', CUT_ON_HOVER)}>
-      <PresenceGlyph state={presence.state} />
-    </Button>
-    {open && <PresencePopup anchorRef={trigger} present={present} onClose={() => setOpen(false)} />}
-  </>;
-}
-
 /**
  * The notification state's menu: present or away, a pause, and the notification settings. It stands by what opened it
- * (`anchorRef`, a button that is seen: the bar's own, or the folded bar's menu button) and closes by `onClose`.
+ * (`anchorRef`, a button that is seen: the drawer or the project rail) and closes by `onClose`.
  * Present is `present`: the page reports its presence from the bar whether or not this button is in it.
  */
 export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {

@@ -91,7 +91,7 @@ try{
    await times('time after next local day and reopening from search');
    await cdp.send('Emulation.setTimezoneOverride',{timezoneId:''});
    await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'America/New_York'});
-   await page.locator('[data-search-row] input').focus();await page.keyboard.insertText('Synthetic');
+   await page.locator('input[data-search-input]').focus();await page.keyboard.insertText('Synthetic');
    await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Synthetic');await settle();
    if(!await page.locator('[data-coordinator-message] time[datetime]').count()){await tap(page.locator('[data-coordinator-expand]').first());await settle();}
    await times('time after changed runtime zone and reopening from search');

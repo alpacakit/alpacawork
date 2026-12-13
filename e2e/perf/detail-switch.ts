@@ -217,16 +217,25 @@ try {
       const page = await context.newPage(); page.setDefaultTimeout(30_000);
       await installProbe(page);
       const cdp = await context.newCDPSession(page); await cdp.send('Performance.enable');
-      // Every section unfolded and shown whole, so each case's row can be pressed.
+      // Find each case in the same list mode a person uses to reach it.
+      const list = page.locator('[data-inbox-task-list]');
+      const showList = async (mode: 'inbox' | 'other') => {
+        if (await list.getAttribute('data-inbox-task-list') !== mode) {
+          await page.locator(mode === 'other' ? '[data-inbox-open-other]' : '[data-inbox-back-inbox]').click();
+        }
+        for (const heading of await list.locator('h2 button[aria-expanded="false"]').all()) await heading.click();
+        await openFolds(page);
+      };
       const open = async () => {
         await page.goto(new URL('?agent=1', app.url).toString());
-        await page.locator('[data-read]').first().waitFor();
-        await quiet(page, 2000);
-        for (const head of await page.locator('[data-inbox-task-list] button[aria-expanded="false"]').all()) await head.click().catch(() => undefined);
-        for (const more of await page.locator('[data-group-more] button[aria-expanded="false"]').all()) await more.click().catch(() => undefined);
-        await openFolds(page);
+        const modes = new Map<string, 'inbox' | 'other'>();
+        for (const mode of ['inbox', 'other'] as const) {
+          await showList(mode);
+          const ids = await list.locator('[data-read]').evaluateAll(rows => rows.map(row => row.getAttribute('data-read')!));
+          for (const id of ids) if (!modes.has(id)) modes.set(id, mode);
+        }
         await quiet(page, 1500);
-        return new Set(await page.locator('[data-inbox-task-list] [data-read]').evaluateAll(rows => rows.map(row => row.getAttribute('data-read')!)));
+        return modes;
       };
       const rows = await open();
       const shown = chosen.ordinary.filter(id => rows.has(id));
@@ -239,12 +248,14 @@ try {
       const cases = [{ kind: 'ordinary', id: second! }, { kind: 'history', id: chosen.history }, { kind: 'children', id: childrenTask }, { kind: 'files', id: filesTask! }];
       const back = async () => { if (narrow) { await page.keyboard.press('Escape'); await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => page.goBack()); await quiet(page, 800); } };
       // The detail starts open on an ordinary Task (a computer switches from it; a phone comes back to the list).
+      await showList(rows.get(first!)!);
       await page.locator(`[data-inbox-task-list] [data-read="${first}"]`).first().click(); await quiet(page, 1500); await back();
       // Opening: the detail closed, then a row pressed (a computer; a phone always opens from the list).
       const close = async () => { if (narrow) return; await page.keyboard.press('Escape');
         await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }); await quiet(page, 800); };
       for (const visit of ['cold', 'warm'] as const) for (const each of [...cases, ...narrow ? [] : [{ kind: 'open', id: first! }]]) {
         if (each.kind === 'open') await close();
+        await showList(rows.get(each.id)!);
         const measured = await press(page, cdp, each.id, narrow);
         results.push({ round, width, throttle, visit, kind: each.kind, ...measured });
         console.error(`[detail-switch] ${round} ${width} ${visit} ${each.kind} ${each.id}: header ${measured.headerMs} ready ${measured.readyMs} quiet ${measured.quietMs} reads ${measured.readWaitMs} main ${measured.mainMs.task}`);

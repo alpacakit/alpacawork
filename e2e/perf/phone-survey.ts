@@ -204,10 +204,8 @@ try {
   await page.locator('[data-read]').first().waitFor();
   await page.waitForTimeout(1500);
   if (args['expanded-list']) {
-    for (const more of await page.locator('[data-group-more] button').all()) await more.click();
+    for (const fold of await page.locator('[data-inbox-section=doing] button[aria-expanded=false]').all()) await fold.click();
     await openFolds(page);
-    const done = page.locator('[data-section=done] button');
-    if (await done.count()) await done.click();
     await page.waitForTimeout(1500);
   }
   const measure = async (name: string, expect: string, action: () => Promise<unknown>, completion?: string) => {
@@ -255,17 +253,17 @@ try {
     const custom=async(name:string,action:()=>Promise<unknown>,complete:string)=>measure(name,'custom',action,complete);
     for(let i=0;i<Number(args.rounds);i++) {
       await home();
-      // Only the Time switch's press is measured; reaching it in the bar's menu and leaving the menu are not.
-      await custom(`search-open-${i}`,()=>tap(page.locator('[data-search-toggle]')),`!!document.querySelector('[data-search-row]')`);
-      const search=page.locator('[data-search-row] input');await search.focus();
-      await custom(`search-query-${i}`,()=>page.keyboard.insertText('Synthetic task 17'),`document.querySelector('[data-search-row] input')?.value==='Synthetic task 17' && new URL(location.href).searchParams.get('q')==='Synthetic task 17' && !!document.querySelector('[data-result]') && !document.querySelector('[data-results-head] [role=status]')`);
+      await custom(`search-open-${i}`,()=>tap(page.locator('[data-search-toggle]')),`!!document.querySelector('[data-inbox-search]')`);
+      const search=page.locator('input[data-search-input]');await search.focus();
+      await custom(`search-query-${i}`,()=>page.keyboard.insertText('Synthetic task 17'),`document.querySelector('input[data-search-input]')?.value==='Synthetic task 17' && new URL(location.href).searchParams.get('q')==='Synthetic task 17' && !!document.querySelector('[data-result]') && !document.querySelector('[data-results-head] [role=status]')`);
       await page.screenshot({path:join(out,`search-${i}.png`)});
-      await custom(`search-close-${i}`,()=>tap(page.locator('[data-search-toggle]')),`!document.querySelector('[data-search-row]') && !!document.querySelector('[data-inbox-task-list]')`);
+      await custom(`search-close-${i}`,()=>tap(page.locator('[data-inbox-search] button')),`!document.querySelector('[data-inbox-search]') && !!document.querySelector('[data-inbox-task-list]')`);
       if(args['search-only']) continue;
       await custom(`project-menu-${i}`,()=>tap(page.locator('[data-project-trigger]')),`!!document.querySelector('[data-project-item]')`);
       // One empty project added to the copy permits a real all-to-P1 filter switch. Base perf data stays intact.
       await custom(`project-select-${i}`,()=>tap(page.locator('[data-project-item=P1]')),`!document.querySelector('[data-project-item]') && new URL(location.href).searchParams.get('project')==='P1' && !!document.querySelector('[data-inbox-task-list]')`);
-      const gear=page.locator("[data-guide-part=settings]");
+      await tap(page.locator("[data-bar-menu-trigger]"));
+      const gear=page.locator("[data-bar-menu-settings]");
       await custom(`settings-open-${i}`,()=>tap(gear),`!!document.querySelector('[role=dialog]') && !!document.querySelector('[role=tab]')`);
       // The AI panel stays mounted while hidden. Find its tab through the stack it edits, even with the save row
       // outside the panel, so comparisons with earlier builds still take the same route.
@@ -280,22 +278,18 @@ try {
       await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[role=dialog] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);
       await page.screenshot({path:join(out,`settings-${i}.png`)});
       await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[role=dialog]')`);
+      await tap(page.locator('[data-inbox-open-other]'));
       const done=page.locator('[data-section=done] button'); await done.scrollIntoViewIfNeeded();await settle();
       await custom(`finished-expand-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='true' && !!document.querySelector('[data-time-shelved]')`);
       await page.screenshot({path:join(out,`expanded-${i}.png`)});
-      const more=page.locator('[data-group-more] button').first();
-      if(await more.count()) {
-        await more.scrollIntoViewIfNeeded();await settle(); const n=await page.locator('li[data-row]').count();
-        await custom(`list-more-${i}`,()=>tap(more),`document.querySelectorAll('li[data-row]').length>${n}`);
-      } else appendFileSync(join(out,'unmeasured.txt'),'list More absent round '+i+'\n');
       await done.scrollIntoViewIfNeeded();await settle();
       await custom(`finished-collapse-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='false' && !document.querySelector('[data-time-shelved]')`);
       await home();
-      const area=page.locator('[data-inbox-task-list]');const b=await area.boundingBox(); if(!b)throw Error('No list');
+      const area=page.locator('[data-inbox-list-scroll]');const b=await area.boundingBox(); if(!b)throw Error('No list');
       const dimensions=await area.evaluate(el=>({scroll:el.scrollHeight,client:el.clientHeight}));
       if(dimensions.scroll-dimensions.client<100){appendFileSync(join(out,'unmeasured.txt'),'home-list-scroll: no overflow '+JSON.stringify(dimensions)+' round '+i+'\n');continue;}
       const from=await area.evaluate(el=>el.scrollTop);
-      await page.evaluate(()=>{(window as any).interaction.scrollSelector='[data-inbox-task-list]';});
+      await page.evaluate(()=>{(window as any).interaction.scrollSelector='[data-inbox-list-scroll]';});
       await custom(`list-scroll-${i}`,async()=>{
         await page.evaluate(()=>{(window as any).interaction.gesture=true;});
         const x=200,y=650;
@@ -304,18 +298,18 @@ try {
         await page.waitForTimeout(160);
         await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await page.evaluate(()=>{(window as any).interaction.gesture=false;});
-      },`document.querySelector('[data-inbox-task-list]').scrollTop>${from}+100`);
+      },`document.querySelector('[data-inbox-list-scroll]').scrollTop>${from}+100`);
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='';});
     }
   } else if (args['list-scene']) {
-    const more=page.locator('[data-list-fold$="/earlier"]');const area=page.locator('[data-inbox-task-list]');
+    const more=page.locator('[data-list-fold$="/earlier"]');const area=page.locator('[data-inbox-list-scroll]');
     for(let i=0;i<Number(args.rounds);i++) {
       if(i){await page.goto(url+'/?agent=1');await more.waitFor();await page.waitForTimeout(1000);}
       await more.scrollIntoViewIfNeeded();if(await more.getAttribute('aria-expanded')==='true')await tap(more);await page.waitForTimeout(500);const before=await page.locator('li[data-row]').count();
       await measure(`list-more-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-fold$="/earlier"]')?.getAttribute('aria-expanded')==='true' && document.querySelectorAll('li[data-row]').length>${before}`);
       await page.screenshot({path:join(out,`more-${i}.png`)});
       await area.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(500);const from=await area.evaluate(el=>el.scrollTop);
-      await page.evaluate(()=>{(window as any).interaction.scrollSelector='[data-inbox-task-list]';});
+      await page.evaluate(()=>{(window as any).interaction.scrollSelector='[data-inbox-list-scroll]';});
       await measure(`list-scroll-${i}`,'custom',async()=>{
         await page.evaluate(()=>{(window as any).interaction.gesture=true;});
         const x=200,y=650;
@@ -323,7 +317,7 @@ try {
         for(let n=1;n<=8;n++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-350*n/8}]});await page.waitForTimeout(25);}
         await page.waitForTimeout(160);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await page.evaluate(()=>{(window as any).interaction.gesture=false;});
-      },`document.querySelector('[data-inbox-task-list]').scrollTop>${from}+100`);
+      },`document.querySelector('[data-inbox-list-scroll]').scrollTop>${from}+100`);
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='';});
       await more.scrollIntoViewIfNeeded();await page.waitForTimeout(500);
       await measure(`list-less-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-fold$="/earlier"]')?.getAttribute('aria-expanded')==='false' && document.querySelectorAll('li[data-row]').length<=${before}`);

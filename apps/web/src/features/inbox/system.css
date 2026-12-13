@@ -466,7 +466,8 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 
 /* Role: header row. One height for the first row of every column, closed by one hairline that runs on across the
    list, the middle and the side column. */
-[data-inbox] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-tabbar], [data-inbox-right-head]) {
+:is([data-inbox-left-head], [data-inbox-search]),
+[data-inbox] :is([data-inbox-tabbar], [data-inbox-right-head]) {
   flex: none;
   height: var(--inbox-bar-h);
   align-items: center;
@@ -487,6 +488,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 
 /* Role: row (left list rows, right-column rows, "n more", the links of the left column). */
+[data-inbox-task-list] li[data-row],
 [data-inbox] li[data-row],
 :is([data-inbox], [data-phone]) :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   border-radius: var(--inbox-r-row);
@@ -521,13 +523,13 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   transition-duration: 0s;
 }
 /* Task row number and title: shared between the left list and phone details rows. */
-:is([data-inbox], [data-phone-details]) [data-inbox-row-id] {
+:is([data-inbox], [data-phone-details], [data-inbox-task-list]) [data-inbox-row-id] {
   min-inline-size: var(--inbox-id-min);
   color: var(--inbox-ink-3);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
-:is([data-inbox], [data-phone-details]) [data-inbox-row-title] {
+:is([data-inbox], [data-phone-details], [data-inbox-task-list]) [data-inbox-row-title] {
   color: var(--inbox-ink);
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
@@ -578,7 +580,8 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   background: var(--inbox-press);
 }
 /* Section heading: left list and right column share it. */
-:is([data-inbox], [data-phone-details]) :is([data-inbox-task-list] [data-section] h2, [data-widget-caption-name]) {
+[data-inbox-task-list] [data-section] h2,
+:is([data-inbox], [data-phone-details]) [data-widget-caption-name] {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   font-weight: var(--inbox-fw-strong);
@@ -640,7 +643,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
    Dark    the same roles; the tokens change, not the rules. */
 
 /* Role: icon button. */
-:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)),
+:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)),
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]) {
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
@@ -655,17 +658,17 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   border-radius: var(--inbox-r-row);
 }
 @media (hover: hover) {
-  :is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):hover,
+  :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):hover,
   [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):active,
+:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:where([data-inbox-history-host] *)):not(:disabled):active,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):active {
   background: var(--inbox-press);
 }
-:is([data-inbox], [data-phone-details]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-history-host] *)):disabled,
+:is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search]) :is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):not(:where([data-inbox-history-host] *)):disabled,
 [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):disabled {
   opacity: 0.35;
   cursor: default;
@@ -735,7 +738,7 @@ html:has([data-inbox]) :is([data-slot="popover-content"], [role="dialog"]) [data
 }
 
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
-[data-inbox] [data-inbox-search] label,
+[data-inbox-search] label,
 html:has([data-inbox]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-sm);
@@ -744,7 +747,7 @@ html:has([data-inbox]) [data-slot="popover-content"] :is([data-slot="input"], [d
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox] [data-inbox-search] label {
+[data-inbox-search] label {
   height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
@@ -752,7 +755,7 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-slot="input"] {
   height: var(--inbox-ctrl-h);
   padding-block: 0;
 }
-[data-inbox] [data-inbox-search] label:focus-within,
+[data-inbox-search] label:focus-within,
 [data-inbox] :is([data-composer-frame], [data-coordinator-capsule]):focus-within,
 html:has([data-inbox]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--inbox-ink-2);
@@ -799,7 +802,7 @@ html:has([data-inbox]) [data-slot="popover-content"] [data-inline-form] {
 }
 /* New-arrival dot. */
 [data-inbox] [data-inbox-new-dot],
-[data-inbox] [data-inbox-task-list] [data-unread] {
+[data-inbox-task-list] [data-unread] {
   display: inline-block;
   flex: none;
   width: var(--inbox-dot);
@@ -856,23 +859,23 @@ html:has([data-page]) [data-inbox-title-tip] {
 }
 
 /* Focus ring: instant, never animated, shown only during keyboard input (fields keep their ring always). */
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 :root[data-input="keyboard"]:has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox]):focus-visible {
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-task-list]) :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(li[data-row], [data-inbox-scan-row]):has([data-inbox-line-open]:focus-visible) {
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-task-list]) :is(li[data-row], [data-inbox-scan-row]):has([data-inbox-line-open]:focus-visible) {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: calc(-1 * var(--inbox-ring));
 }
-:root[data-input="keyboard"] :is([data-inbox], [data-phone-details]) :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
+:root[data-input="keyboard"] :is([data-inbox], [data-phone-details], [data-inbox-task-list]) :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
   outline: none;
 }
-html:not([data-input="keyboard"]) :is([data-inbox], [data-phone-details]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
+html:not([data-input="keyboard"]) :is([data-inbox], [data-phone-details], [data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 html:not([data-input="keyboard"]):has([data-inbox]) [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: none;
 }

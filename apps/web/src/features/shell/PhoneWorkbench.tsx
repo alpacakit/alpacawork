@@ -1,26 +1,24 @@
-import { memo, useCallback, useContext, useDeferredValue, useEffect, useSyncExternalStore } from "react";
+import { memo, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
-import { readerHasTask, useListPlace } from "@/data/queries";
+import { readerHasTask } from "@/data/queries";
 import { subscribeReads } from "@/data/read-model";
 import { WorkspaceContext } from "@/data/workspace-store";
 import { AnalysisView } from "@/features/analysis/AnalysisView";
 import { AutomationsFace } from "@/features/automations/AutomationsFace";
-import { AppBar } from "@/features/chrome/AppBar";
+import { usePresenceActivity } from "@/data/presence";
+import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
-import { NarrowSearchRow } from "@/features/chrome/SearchField";
-import { SearchResults } from "@/features/chrome/SearchResults";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { Reader, readerBox } from "@/features/reader/Reader";
-import { PhoneTaskList } from "@/features/tree/PhoneTaskList";
+import { ListHeader } from "@/features/inbox/ListHeader";
+import { ListPane } from "@/features/inbox/ListPane";
 import { barVars, useBar, useBarAutoHide } from "@/state/bar";
 import { urlValue } from "@/state/screen-settings";
 import { awaitedTask, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
-import { ListScroll } from "./ListScroll";
-import { ListPlaceholder } from "./ListPlaceholder";
 import type { WorkbenchParts } from "./Workbench";
 
 export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
@@ -37,9 +35,8 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   return <div data-page data-phone style={barVars(height, hidden)}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
     <Bar inert={covered}>
-      <AppBar />
+      <PhoneListHeader ready={ready} />
       <div className="px-3 has-[[data-workspace-notice]]:pb-2">
-        <NarrowSearchRow />
         {ready && <WorkspaceNotice />}
       </div>
     </Bar>
@@ -67,21 +64,20 @@ const PhoneReader = memo(function PhoneReader() {
   return <Reader mode="sheet" inline={inline} />;
 });
 
+const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolean }) {
+  const [menu, setMenu] = useState(false);
+  const present = usePresenceActivity();
+  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
+    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />} />;
+});
+
 const PhoneFace = memo(function PhoneFace() {
-  const place = useDeferredValue(useListPlace());
-  const project = useViewStore(state => state.project);
   const automations = useViewStore(state => state.automations);
   const analysis = useViewStore(state => state.analysis);
-  if (place === "lookup" && project) return <div className="flex min-h-67.5 flex-1 flex-col">
-    <BarRoom /><ListPlaceholder project={project} />
-  </div>;
-  if (automations) return <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
+  const alternate = automations ? <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
     <BarRoom /><AutomationsFace place={automations} />
-  </div>;
-  if (analysis) return <AnalysisView place={analysis} mode="sheet" />;
-  if (place === "search") return <ListScroll><SearchResults /></ListScroll>;
-  if (place === "no-projects" || place === "welcome") return <ListScroll><ListPlaceholder place={place} /></ListScroll>;
-  return <PhoneTaskList />;
+  </div> : analysis ? <AnalysisView place={analysis} mode="sheet" /> : null;
+  return <ListPane ready overlaid alternate={alternate} />;
 });
 
 /** Keep the list reachable unless a whole sheet actually covers it, including during a task lookup. */

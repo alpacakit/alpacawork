@@ -6,11 +6,10 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
-import { AgentCounts, NarrowTokenSpeed, TimeRoom } from "./token-speed";
+import { AgentCounts, TimeRoom } from "./token-speed";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
-import { useNarrow } from "@/state/view-store";
 import { useConnection } from "@/data/connection";
 import { useEveryTaskIndex, usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { awaitedReasons, type AwaitedReasons } from "@/domain/awaited-reason";
@@ -84,11 +83,9 @@ export function StatusTime({ task }: { task: Task }) {
  * no page has loaded counts too. Out of reach it is what was last received.
  */
 export function RunningRuns({ task }: { task: Task }) {
-  const narrow = useNarrow();
   if (!runningRunsSaid(task)) return null;
   return <span data-row-running-runs={runningRunsSaid(task)} className="ml-1.5 flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap">
     <AgentCounts tasks={[task]} />
-    {narrow && <NarrowTokenSpeed task={task} />}
   </span>;
 }
 

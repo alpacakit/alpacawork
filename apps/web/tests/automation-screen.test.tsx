@@ -46,7 +46,7 @@ test("the table puts those asking for a look first, shows the run that failed, a
 test("one pressed on the home opens in the reader's window over the home, never moving to the automations face", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine, failing]));
-  render(<TestWorkspace data={data}><AutomationAttentionRows width={{}} edge={false} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
   expect([...document.querySelectorAll("[data-home-automation]")].map(row => row.getAttribute("data-home-automation"))).toEqual(["A7"]);
   act(() => fireEvent.click(document.querySelector('[data-home-automation="A7"] button')!));
   expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "about" }, null]);
@@ -498,7 +498,7 @@ test("two or more automations needing attention collapse into one summary row on
     attention: [{ kind: "awaiting_enable", at: "2026-11-27T01:00:00.000Z", run: null, reasonKind: null, reasonText: null }] });
   const data = screenData();
   seedAutomations(data, listOf([failing, awaiting]));
-  render(<TestWorkspace data={data}><AutomationAttentionRows width={{}} edge={false} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
   expect(document.querySelectorAll("[data-home-automation]")).toHaveLength(0);
   const summary = document.querySelector("[data-home-automation-summary] button")!;
   expect(summary).not.toBeNull();

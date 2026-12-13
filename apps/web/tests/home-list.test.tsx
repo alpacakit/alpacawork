@@ -1,4 +1,3 @@
-import { PhoneTaskList } from "@/features/tree/PhoneTaskList";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { cleanup,fireEvent,render } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
@@ -21,7 +20,7 @@ afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 
 const rowsIn = (container: HTMLElement, section: string) =>
   [...container.querySelectorAll<HTMLElement>(`[data-row-section="${section}"]`)].map((row) => row.dataset.row);
-/** Whether a row says `word` for its state: in its words (a phone's, for a reader) or as its icon's name (a computer's). */
+/** Whether a row says `word` for its state, including the icon’s accessible name. */
 const saysState = (row: Element, word: string) => !!row.textContent?.includes(word) || [...row.querySelectorAll("[aria-label]")].some(each => each.getAttribute("aria-label") === word);
 const heading = (container: HTMLElement, section: string) => container.querySelector(`[data-section="${section}"]`)?.textContent?.trim();
 
@@ -214,7 +213,7 @@ test.each([false, true])("a row in Error takes the error look even while its Tas
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }),
       taskFixture({ id: "T11", parentId: "T1", state: "doing", ball: userBall("limit", "K1", at, { count: 2 }) })],
     home: homeFixture([{ taskId: "T11", section: "error" }]) }));
-    const { container } = render(<TestWorkspace data={data}>{narrow ? <PhoneTaskList /> : <HomeTaskList mode="inbox" />}</TestWorkspace>);
+    const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" overlaid={narrow} /></TestWorkspace>);
     expect(container.querySelector('[data-section="error"]')).toBeNull();
     expect(container.querySelectorAll('[data-section="review"]')).toHaveLength(1);
     const icon = container.querySelector('[data-row="T11"] [data-icon="error"]');

@@ -72,6 +72,31 @@ test("limits show the full account and update time, without the stack's model, o
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("the phone drawer opens from the project name and search takes focus on tap", async ({ page, runtime }) => {
+    const presence = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/presence" && response.request().method() === "POST" && response.ok());
+    await page.goto(runtime.origin);
+    const drawer = page.locator("[data-bar-menu]");
+    await page.locator("[data-project-trigger]").tap();
+    await presence;
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-face]")).toHaveCount(3);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await page.locator("[data-bar-menu-trigger]").tap();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    const search = page.locator("input[data-search-input]");
+    await page.locator("[data-search-toggle]").tap();
+    await expect(search).toBeFocused();
+    await search.fill("Invoice");
+    await expect(page.locator("[data-result-list]")).toBeVisible();
+    await page.getByRole("search").getByRole("button").tap();
+    await expect(search).toHaveCount(0);
+    await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
+  });
+
   test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {
     const agent: AgentLimits = { adapter: "claude", state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
       windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };

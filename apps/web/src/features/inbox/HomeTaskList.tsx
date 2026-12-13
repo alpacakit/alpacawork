@@ -1,7 +1,11 @@
+import { useConnection } from "@/data/connection";
+import { useOfflineShown } from "@/data/reach";
+import { ListScroll } from "@/features/shell/ListScroll";
+import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, type HomeRow, openListedTask, useListedRow, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
-import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
@@ -28,7 +32,7 @@ import { IconTip } from "./ui/tooltip";
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
-  return <SectionHead {...props} first className="w-full h-auto! items-center! py-0!" />;
+  return <SectionHead {...props} first compact className="w-full" />;
 }
 
 /**
@@ -42,7 +46,7 @@ function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "cl
  * Every level is written one way: a section is its square, name and count, with its figures at the end of the line; a
  * day is its name and count, with its date at the end, in the column of the rows' times.
  */
-export function HomeTaskList({ mode }: { mode: InboxListMode }) {
+export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; overlaid?: boolean }) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
@@ -66,9 +70,10 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
-    useListedTasks({ layout: "inbox", mode, show: setListMode });
+    useListedTasks(mode, setListMode);
   const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
 
   const visibleOthers = useMemo(() => (["awaited", "todo", "held", "done"] as const)
@@ -111,156 +116,171 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
     </ul>
   );
 
-  if (mode === "other") {
-    return (
-      <div ref={containerRef} data-inbox-task-list="other" className="flex min-h-0 flex-1 flex-col">
-        <div data-inbox-other-bar className="flex flex-none items-center gap-(--inbox-sp-2)">
-          <button
-            type="button"
-            data-inbox-back-inbox
-            onClick={() => setListMode("inbox")}
-            className="flex cursor-pointer items-center gap-(--inbox-sp-1)"
-          >
-            <Icon name="left" className="size-(--inbox-list-icon)" />
-            <span>{t("inbox.backToInbox")}</span>
-          </button>
-          <span data-inbox-list-name className="ms-auto flex min-w-0 items-baseline gap-(--inbox-sp-1)">
-            <span className="truncate">{t("inbox.otherHeading")}</span>
-            <span data-inbox-count className="tabular-nums">{otherCount}</span>
-          </span>
-        </div>
-
-        <div ref={scrollRoot} data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto pb-(--inbox-sp-4)">
-          {visibleOthers.length === 0 && !closedCounts.shelved ? (
-            <p className="m-0 px-(--inbox-sp-4) py-(--inbox-sp-8) text-center text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-soft">{t("inbox.none")}</p>
-          ) : (
-            visibleOthers.map((sec) => {
-              const items = bySection[sec];
-              const isOpen = openSections[sec];
-              const count = sec === "done" ? closedCounts.finished : items.length;
-              return (
-                <section key={sec} data-inbox-section={sec}>
-                  <InboxSectionHeading
-                    id={sec}
-                    name={sectionName(tt, sec)}
-                    count={count}
-                    mark={TASK_SECTION_MARK[sec]}
-                    open={isOpen}
-                    onToggle={() => toggleSection(sec)}
-                  >
-                    {sec === "done" && <TodayMarks />}
-                  </InboxSectionHeading>
-                  {isOpen && rowsOf(items)}
-                  {isOpen && sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
-                </section>
-              );
-            })
-          )}
-          {closedCounts.shelved > 0 && <ul className="m-0 list-none p-0"><ShelvedRow /></ul>}
-        </div>
-      </div>
-    );
-  }
+  const other = mode === "other";
+  const back = other && (
+    <div data-inbox-other-bar className="flex flex-none items-center gap-(--inbox-sp-2)">
+      <button
+        type="button"
+        data-inbox-back-inbox
+        onClick={() => setListMode("inbox")}
+        className="flex cursor-pointer items-center gap-(--inbox-sp-1)"
+      >
+        <Icon name="left" className="size-(--inbox-list-icon)" />
+        <span>{t("inbox.backToInbox")}</span>
+      </button>
+      <span data-inbox-list-name className="ms-auto flex min-w-0 items-baseline gap-(--inbox-sp-1)">
+        <span className="truncate">{t("inbox.otherHeading")}</span>
+        <span data-inbox-count className="tabular-nums">{otherCount}</span>
+      </span>
+    </div>
+  );
 
   // Inbox mode
   const doingCount = bySection.doing.length;
   const doingShown = doingOpen && doingCount > 0;
 
-  return (
-    <div ref={containerRef} data-inbox-task-list="inbox" className="flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRoot} data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto">
-        {/* In progress: one heading whether folded or opened, so the list keeps its place when it opens. */}
-        <section data-inbox-section="doing">
-          <InboxSectionHeading
-            id="doing"
-            name={sectionName(tt, "doing")}
-            count={doingCount}
-            mark={doingCount > 0 ? TASK_SECTION_MARK.doing : SECTION_MARK.muted}
-            {...(doingCount > 0 && { open: doingOpen, onToggle: () => toggleSection("doing") })}
-            aside={
-              doingShown && workingTops.length > 0 && (
-                <>
-                  <SpeedLane width={speedLaneWidth} className={cn(compactSpeed && "pr-(--inbox-sp-3)")}>
-                    <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
-                  </SpeedLane>
-                  <RowTimeRoom>{compactSpeed && <HeadingSpeedUnit tops={workingTops} />}</RowTimeRoom>
-                </>
-              )
-            }
-          >
-            {doingShown ? (
-              workingTops.length > 0 && (
-                <span className="ml-auto flex min-w-0 shrink items-baseline">
-                  <HeadingAgents tops={workingTops} narrow={false} timeApart />
-                </span>
-              )
-            ) : (
-              <RunningMarks count={doingCount} onOpen={() => toggleSection("doing")} />
-            )}
-          </InboxSectionHeading>
-          {doingShown && rowsOf(bySection.doing, true)}
-        </section>
-
-        {/* What waits for the person, in one group: stopped runs, failed automations and results to judge, by day. */}
-        <section data-inbox-section="review">
-          <InboxSectionHeading
-            id="review"
-            name={sectionName(tt, "review")}
-            count={waitingCount}
-            mark={TASK_SECTION_MARK.review}
-            open={openSections.review}
-            onToggle={() => toggleSection("review")}
-          />
-          {openSections.review && (
-            <>
-              <AutomationAttentionRows width={{ width: "100%" }} edge={false} />
-              {waitingCount === 0 ? (
-                <p className="m-0 py-(--inbox-sp-3) pl-list-text text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
-                  {tt("home.turnNone")}
-                </p>
-              ) : (
-                <>
-                  {reviewDays.days.map((day) => (
-                    <Fragment key={day.key}>
-                      <DayLine day={day} count={day.rows.length} />
-                      {day.rows.length > 0 && rowsOf(day.rows)}
-                    </Fragment>
-                  ))}
-                  {reviewDays.earlier && (
-                    <>
-                      <DayLine
-                        count={reviewDays.earlier.count}
-                        fold={{ open: earlierOpen, onToggle: () => toggleSection("review/earlier") }}
-                      />
-                      {earlierDays?.map((day) => (
-                        <Fragment key={day.key}>
-                          <DayLine day={day} />
-                          {rowsOf(day.rows)}
-                        </Fragment>
-                      ))}
-                    </>
-                  )}
-                </>
-              )}
-            </>
+  const content = other ? (
+    <>
+      {visibleOthers.length === 0 && !closedCounts.shelved ? (
+        <p className="m-0 px-(--inbox-sp-4) py-(--inbox-sp-8) text-center text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-soft">{t("inbox.none")}</p>
+      ) : (
+        visibleOthers.map((sec) => {
+          const items = bySection[sec];
+          const isOpen = openSections[sec];
+          const count = sec === "done" ? closedCounts.finished : items.length;
+          return (
+            <section key={sec} data-inbox-section={sec}>
+              <InboxSectionHeading
+                id={sec}
+                name={sectionName(tt, sec)}
+                count={count}
+                mark={TASK_SECTION_MARK[sec]}
+                open={isOpen}
+                onToggle={() => toggleSection(sec)}
+              >
+                {sec === "done" && <TodayMarks />}
+              </InboxSectionHeading>
+              {isOpen && rowsOf(items)}
+              {isOpen && sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
+            </section>
+          );
+        })
+      )}
+      {closedCounts.shelved > 0 && <ul className="m-0 list-none p-0"><ShelvedRow /></ul>}
+    </>
+  ) : (
+    <>
+      {/* In progress: one heading whether folded or opened, so the list keeps its place when it opens. */}
+      <section data-inbox-section="doing">
+        <InboxSectionHeading
+          id="doing"
+          name={sectionName(tt, "doing")}
+          count={doingCount}
+          mark={doingCount > 0 ? TASK_SECTION_MARK.doing : SECTION_MARK.muted}
+          {...(doingCount > 0 && { open: doingOpen, onToggle: () => toggleSection("doing") })}
+          aside={
+            doingShown && workingTops.length > 0 && (
+              <>
+                <SpeedLane width={speedLaneWidth} className={cn(compactSpeed && "pr-(--inbox-sp-3)")}>
+                  <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
+                </SpeedLane>
+                <RowTimeRoom>{compactSpeed && <HeadingSpeedUnit tops={workingTops} />}</RowTimeRoom>
+              </>
+            )
+          }
+        >
+          {doingShown ? (
+            workingTops.length > 0 && (
+              <span className="ml-auto flex min-w-0 shrink items-baseline">
+                <HeadingAgents tops={workingTops} />
+              </span>
+            )
+          ) : (
+            <RunningMarks count={doingCount} onOpen={() => toggleSection("doing")} />
           )}
-        </section>
+        </InboxSectionHeading>
+        {doingShown && rowsOf(bySection.doing, true)}
+      </section>
 
-        {/* The way to the tasks that wait for nothing from the person: the list's last line, kept in view. */}
-        <div data-inbox-other-footer className="flex">
-          <button
-            type="button"
-            data-inbox-open-other
-            onClick={() => setListMode("other")}
-            className="flex cursor-pointer items-center gap-(--inbox-sp-1)"
-          >
-            <span className="tabular-nums">{t("inbox.others", { count: otherCount })}</span>
-            <Icon name="right" className="size-(--inbox-sp-3)" />
-          </button>
-        </div>
+      {/* What waits for the person, in one group: stopped runs, failed automations and results to judge, by day. */}
+      <section data-inbox-section="review">
+        <InboxSectionHeading
+          id="review"
+          name={sectionName(tt, "review")}
+          count={waitingCount}
+          mark={TASK_SECTION_MARK.review}
+          open={openSections.review}
+          onToggle={() => toggleSection("review")}
+        />
+        {openSections.review && (
+          <>
+            <AutomationAttentionRows />
+            {waitingCount === 0 ? (
+              <p className="m-0 py-(--inbox-sp-3) pl-list-text text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
+                {tt("home.turnNone")}
+              </p>
+            ) : (
+              <>
+                {reviewDays.days.map((day) => (
+                  <Fragment key={day.key}>
+                    <DayLine day={day} count={day.rows.length} />
+                    {day.rows.length > 0 && rowsOf(day.rows)}
+                  </Fragment>
+                ))}
+                {reviewDays.earlier && (
+                  <>
+                    <DayLine
+                      count={reviewDays.earlier.count}
+                      fold={{ open: earlierOpen, onToggle: () => toggleSection("review/earlier") }}
+                    />
+                    {earlierDays?.map((day) => (
+                      <Fragment key={day.key}>
+                        <DayLine day={day} />
+                        {rowsOf(day.rows)}
+                      </Fragment>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* The way to the tasks that wait for nothing from the person: the list's last line, kept in view. */}
+      <div data-inbox-other-footer className="flex">
+        <button
+          type="button"
+          data-inbox-open-other
+          onClick={() => setListMode("other")}
+          className="flex cursor-pointer items-center gap-(--inbox-sp-1)"
+        >
+          <span className="tabular-nums">{t("inbox.others", { count: otherCount })}</span>
+          <Icon name="right" className="size-(--inbox-sp-3)" />
+        </button>
       </div>
+    </>
+  );
+  return (
+    <div ref={containerRef} data-inbox-task-list={mode} className="flex min-h-0 flex-1 flex-col">
+      {!overlaid && back}
+      <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
+        className={cn(overlaid && "isolate me-0 overscroll-y-none pe-0", !overlaid && other && "pb-(--inbox-sp-4)")}>
+        {overlaid ? <PullableList scroll={scrollRoot}>{back}{content}</PullableList> : content}
+      </ListScroll>
     </div>
   );
+}
+
+function PullableList({ scroll, children }: { scroll: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLDivElement>(null);
+  const offline = useOfflineShown();
+  usePullToRefresh(scroll, sheet, mark, !offline, () => useConnection.getState().refresh());
+  return <div ref={sheet} className="relative">
+    <div className="relative h-0"><PullMark mark={mark} /></div>
+    {children}
+  </div>;
 }
 
 /**
@@ -316,6 +336,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
       {fold ? (
         <button
           type="button"
+          data-list-fold="review/earlier"
           aria-expanded={fold.open}
           onClick={fold.onToggle}
           className="flex cursor-pointer items-center text-left"
@@ -344,7 +365,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
 }
 
 /**
- * Desktop task row: the unread dot, the task's line (TaskLine: state icon with the
+ * Task row: the unread dot, the task's line (TaskLine: state icon with the
  * SentArc on it, optional project tile / MadeByMark, number, single-line title) ending in RowEnd (error cause /
  * awaited badge / child progress / AgentCounts / time), and for In progress rows SpeedLane (RowTokenSpeed with 12-bar
  * sparkline) + blue RowTime. Memoised: the list draws again for its own reasons (its width, a fold), a row only when its

@@ -56,8 +56,6 @@
     "awaited": "待機中",
     "finished": "完了",
     "held": "保留",
-    "less": "たたむ",
-    "more_other": "あと {{count}}件",
     "running": "作業中",
     "todo": "未着手",
     "turn": "確認待ち",

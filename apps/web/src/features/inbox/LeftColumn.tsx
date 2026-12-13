@@ -1,25 +1,16 @@
-import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
-import { useListPlace } from "@/data/queries";
-import { useOfflineShown } from "@/data/reach";
-import { useAutomationsAttention } from "@/features/automations/data";
-import { LimitsMenu } from "@/features/chrome/LimitsMenu";
-import { OfflineMark } from "@/features/chrome/OfflineMark";
-import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useEffect, useRef, type RefObject } from "react";
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ProjectMenu } from "@/features/chrome/ProjectMenu";
-import { SearchField } from "@/features/chrome/SearchField";
-import { SearchResults } from "@/features/chrome/SearchResults";
+import { useAutomationsAttention } from "@/features/automations/data";
+import { useWaitingCount } from "@/features/tree/listed-tasks";
+import { faceOf, useViewStore } from "@/state/view-store";
+import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { dismissSearch } from "@/features/chrome/search-ref";
-import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
 import { ColumnEdge } from "./column-width";
-import { useWaitingCount } from "@/features/tree/listed-tasks";
-import { HomeTaskList } from "./HomeTaskList";
-import { pickInboxTarget, type InboxNavTarget, useInboxStore } from "./state";
+import { ListHeader } from "./ListHeader";
+import { ListPane } from "./ListPane";
+import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { IconTip } from "./ui/tooltip";
 
 /** The inbox's left column: header (or search), persistent list pane, input, and the chat measuring box over the list. */
@@ -29,12 +20,7 @@ export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
   inputSlotRef: RefObject<HTMLDivElement | null>;
   chatSlotRef: RefObject<HTMLDivElement | null>;
 }) {
-  const face = useViewStore(faceOf);
   const talking = useConversation((state) => state.expanded);
-  const listMode = useInboxStore((state) => state.listMode);
-  const place = useListPlace();
-  const project = useViewStore(state => state.project);
-  const showSearchResults = place === "search" && face === "use";
   const chatHeight = useChatHeightStyle();
 
   return (
@@ -45,26 +31,12 @@ export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
       className="flex min-h-0 min-w-0 flex-col"
       style={chatHeight}
     >
-      <LeftHeader ready={ready} />
+      <ListHeader ready={ready} trailing={<ListViewButtons />} />
       {ready && <WorkspaceNotice />}
       <ColumnEdge column="left" />
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <div data-inbox-pane className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {!ready ? <RegionSkeleton shape="rows" /> : place === "lookup" && project ? (
-            <ListPlaceholder project={project} />
-          ) : showSearchResults ? (
-            <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-sp-3) py-(--inbox-sp-1)">
-              <SearchResults />
-            </div>
-          ) : place === "no-projects" || place === "welcome" ? (
-            <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-col-pad)">
-              <ListPlaceholder place={place} />
-            </div>
-          ) : (
-            <HomeTaskList mode={listMode} />
-          )}
-        </div>
+        <ListPane ready={ready} />
         <div aria-hidden="true" className="h-11 flex-none" />
         <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--coordinator-slot-input-height,3rem) flex-none" />
       </div>
@@ -75,80 +47,7 @@ export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
   );
 }
 
-function LeftHeader({ ready }: { ready: boolean }) {
-  const face = useViewStore(faceOf);
-  const searchOpen = useViewStore((state) => state.searchOpen);
-  const searchShown = useViewStore(isSearchShown);
-  const open = face === "automations" ? searchOpen : searchShown;
-  const offline = useOfflineShown();
-  if (open) return <SearchLine />;
-  return (
-    <header data-inbox-left-head className="flex flex-none items-center">
-      {ready ? <ProjectMenu className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
-      {offline && <OfflineMark />}
-      {ready && <LimitsMenu />}
-      <SearchButton />
-      {ready && <ViewButtons />}
-    </header>
-  );
-}
-
-function SearchLine() {
-  const { t } = useTranslation("ui");
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
-  }, []);
-  const close = () => dismissSearch("tasks");
-  return (
-    <div
-      ref={ref}
-      data-inbox-search
-      className="flex flex-none items-center gap-(--inbox-sp-1)"
-      onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        const view = useViewStore.getState();
-        const empty = faceOf(view) === "automations"
-          ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
-          : !view.query;
-        if (empty) close();
-      }}
-    >
-      <SearchField scope="tasks" className="min-w-0 flex-1" />
-      <IconTip label={t("inbox.searchClose")}>
-        <button
-          type="button"
-          data-inbox-icon-button
-          onClick={close}
-          aria-label={t("inbox.searchClose")}
-          className="flex flex-none cursor-pointer items-center justify-center"
-        >
-          <Icon name="close" className="size-(--inbox-sp-4)" />
-        </button>
-      </IconTip>
-    </div>
-  );
-}
-
-function SearchButton() {
-  const { t } = useTranslation("ui");
-  return (
-    <IconTip label={t("inbox.searchOpen")}>
-      <button
-        type="button"
-        data-inbox-icon-button
-        data-search-toggle
-        onClick={() => useViewStore.getState().openSearch()}
-        aria-label={t("inbox.searchOpen")}
-        className="flex flex-none cursor-pointer items-center justify-center"
-      >
-        <Icon name="search" className="size-(--inbox-sp-4)" />
-      </button>
-    </IconTip>
-  );
-}
-
-function ViewButtons() {
+function ListViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();

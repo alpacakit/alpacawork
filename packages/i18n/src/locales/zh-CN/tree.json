@@ -56,8 +56,6 @@
     "awaited": "等待中",
     "finished": "已完成",
     "held": "已搁置",
-    "less": "收起",
-    "more_other": "再显示 {{count}} 个",
     "running": "进行中",
     "todo": "未开始",
     "turn": "待验收",

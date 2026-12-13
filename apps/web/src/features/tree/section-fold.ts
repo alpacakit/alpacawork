@@ -10,34 +10,24 @@ const defaults = {
 };
 type Section = keyof typeof defaults;
 type Choices = Partial<Record<Section, boolean>>;
-export type ListLayout = { layout: "phone" } | {
-  layout: "inbox"; mode: "inbox" | "other"; show: (mode: "inbox" | "other") => void;
-};
-const rules = {
-  inbox: { defaults, accumulate: false },
-  phone: { defaults: { ...defaults, doing: true, awaited: false, held: false }, accumulate: true },
-};
-
 export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCodec((value) => {
   if (typeof value !== "object" || value === null) return null;
   return Object.fromEntries(Object.entries(value).filter(([key, open]) => typeof open === "boolean" && Object.hasOwn(defaults, key)));
 }), {});
 
 /** Revealing a linked task changes this visit only. Only an explicit toggle changes the device preference. */
-export function useSections(layout: ListLayout, target: Section | undefined) {
-  const { defaults, accumulate } = rules[layout.layout];
-  const show = layout.layout === "inbox" ? layout.show : undefined;
+export function useSections(target: Section | undefined, show: (mode: "inbox" | "other") => void) {
   const stored = useDeviceValue(foldsOpen);
   const [revealed, reveal] = useState<Choices>({});
   useLayoutEffect(() => {
     if (!target) return;
     const earlier = target === "review/earlier";
     const section = earlier ? "review" : target;
-    show?.(section === "review" || section === "doing" ? "inbox" : "other");
+    show(section === "review" || section === "doing" ? "inbox" : "other");
     const opened = earlier ? { review: true, "review/earlier": true } : { [section]: true };
-    reveal(current => accumulate ? { ...current, ...opened } : opened);
-  }, [target, show, accumulate]);
-  const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [defaults, stored, revealed]);
+    reveal(opened);
+  }, [target, show]);
+  const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
   const toggleSection = (key: Section) => {
     const next = { ...stored, [key]: !openSections[key] };
     if (next[key] === defaults[key]) delete next[key];

@@ -162,10 +162,8 @@ try {
   await page.locator('[data-read]').first().waitFor();
   await page.waitForTimeout(1500);
   if (args['expanded-list']) {
-    for (const more of await page.locator('[data-group-more] button').all()) await more.click();
+    for (const fold of await page.locator('[data-inbox-section=doing] button[aria-expanded=false]').all()) await fold.click();
     await openFolds(page);
-    const done = page.locator('[data-section=done] button');
-    if (await done.count()) await done.click();
     await page.waitForTimeout(1500);
   }
   const measure = async (name: string, expect: string, action: () => Promise<unknown>) => {

@@ -255,7 +255,6 @@ export function TimeRoom({ align = "end", className, children, ...rest }: { alig
   </span>;
 }
 /** The speed's slot on a phone, held while agents run so the columns stay put before a count arrives. */
-const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
 
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */
 const KINDS_SHOWN = 3;
@@ -296,34 +295,10 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   </span></CapCentred>;
 }
 
-/** The heading's agents in all, as the rows say theirs (with, on a phone, the total speed and the speed's help). */
-export function HeadingAgents({ tops, narrow, timeApart }: { tops: readonly Task[]; narrow: boolean; timeApart?: boolean }) {
-  const agents = tops.reduce((sum, task) => sum + runningRunsSaid(task), 0);
-  if (!agents) return null;
-  // The heading stands on the rows' grid: its agents over theirs, its total over their speeds, and on a phone the help
-  // in the column the rows give their time (the heading has none).
-  return <span data-heading-agents className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-xs font-normal tabular-nums text-muted">
+/** The heading's agents in all, as the rows say theirs. */
+export function HeadingAgents({ tops }: { tops: readonly Task[] }) {
+  if (!tops.some(task => runningRunsSaid(task) > 0)) return null;
+  return <span data-heading-agents className="flex min-w-0 items-baseline whitespace-nowrap text-xs font-normal tabular-nums text-muted">
     <AgentCounts tasks={tops} />
-    {narrow && <NarrowTotal tops={tops} />}
-    {narrow ? <TimeRoom align="start"><SpeedHelp bars={false} /></TimeRoom> : !timeApart && <TimeRoom />}
-  </span>;
-}
-
-function NarrowTotal({ tops }: { tops: readonly Task[] }) {
-  const { t } = useTranslation("tree");
-  const key = useSpeedKey(totalKey(tops));
-  const total = key ? JSON.parse(key) as TotalShown : null;
-  return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>}
-  </span>;
-}
-
-/** On a phone, where the rows lie across the strips: the speed in its own slot after the square, 0 while silent. */
-export function NarrowTokenSpeed({ task }: { task: Task }) {
-  const { t } = useTranslation("tree");
-  const key = useSpeedKey(rowKey(task));
-  const row = key ? JSON.parse(key) as RowShown : null;
-  return <span title={row ? rowTip(t, row) : undefined} className={NARROW_SPEED_SLOT}>
-    {row && <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span></>}
   </span>;
 }

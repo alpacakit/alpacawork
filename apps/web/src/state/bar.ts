@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { watchScrollAway } from "@/lib/scroll-away";
 
 /**
- * The bar over the list: the header, the phone's search row and the workspace notice are one layer laid over
+ * The bar over the list: the header (or search) and the workspace notice are one layer laid over
  * the list, not a row above it. Every list scroller under it is marked `data-under-bar`, keeps the bar's height at its top
  * (`--bar-h`) and keeps its frozen top under what is left of the bar (`--bar-in`), so hiding the bar moves nothing but
  * the bar and no scroll position changes. On a phone reading down hides it and any move up shows it; the top always

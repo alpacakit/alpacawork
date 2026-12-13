@@ -10,13 +10,10 @@ const test = readOnlyTest(root => {
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-/**
- * A phone row's time is a press of its own over the row's: a tap on it opens what it means and stays on the list,
- * while a tap on the title just under it opens the task, so its hit area never reaches into the title's line.
- */
-test("a row's time opens its words, and the title under it still opens the task", async ({ page, runtime }) => {
+// The time and title on a task row are separate presses.
+test("a row's time opens its words, and the title still opens the task", async ({ page, runtime }) => {
   await open(page, runtime);
-  await page.locator('[data-section="held"] button[aria-expanded="false"]').click();
+  await page.locator("[data-inbox-open-other]").tap();
   const time = page.locator('[data-row="T117"] button[data-row-status="since"]');
   await expect(time).toBeVisible();
   const list = await page.evaluate(() => location.pathname + location.search);
@@ -27,8 +24,7 @@ test("a row's time opens its words, and the title under it still opens the task"
   expect(await page.evaluate(() => location.pathname + location.search)).toBe(list);
   await page.keyboard.press("Escape");
   await expect(tip).toHaveCount(0);
-  const titleTop = await time.evaluate((element) => element.closest("[data-row-lines]")!.querySelector("[data-row-title-line]")!.getBoundingClientRect().top);
-  await page.touchscreen.tap(box.x + box.width / 2, titleTop);
+  await page.locator('[data-row="T117"] [data-inbox-row-title]').tap();
   await expect.poll(() => new URL(page.url()).searchParams.get("task")).toBe("T117");
   await expect(page.locator("[data-reader-task-id]")).toHaveText("T117");
   await expect(tip).toHaveCount(0);

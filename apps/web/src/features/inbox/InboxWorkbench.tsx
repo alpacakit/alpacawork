@@ -16,7 +16,6 @@ import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./co
 import { TenantRail } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 import "./system.css";
-import "./left.css";
 import "./center.css";
 import "./right.css";
 

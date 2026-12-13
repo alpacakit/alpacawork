@@ -1,13 +1,13 @@
 import { useHomeAttention } from "@/features/automations/AttentionRows";
 import { latestFirst } from "./waiting";
-import { HOME_SECTIONS, homeRowAt } from "@alpacawork/contract";
+import { homeRowAt } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
 import { shownInReader, useViewStore } from "@/state/view-store";
-import { isEarlier, sectionDays, useSections, type ListLayout } from "./section-fold";
+import { isEarlier, sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
@@ -33,7 +33,6 @@ const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review",
 
 type TaskSection = Exclude<HomeSection, "error">;
 const displaySection = (section: HomeSection): TaskSection => section === "error" ? "review" : section;
-export const LIST_SECTIONS = HOME_SECTIONS.filter((id): id is TaskSection => displaySection(id) === id);
 
 export function useWaitingCount() {
   const { counts } = useHomeList();
@@ -58,7 +57,7 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
   });
 }
 
-export function useListedTasks(layout: ListLayout) {
+export function useListedTasks(mode: "inbox" | "other", show: (mode: "inbox" | "other") => void) {
   const home = useHomeList();
   useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
   const index = useTaskIndex();
@@ -67,8 +66,8 @@ export function useListedTasks(layout: ListLayout) {
   const project = useViewStore(state => state.project);
   const today = new Date(useToday()).setHours(23, 59, 59, 999);
   const target = useSelectedSection(home.rows, index, root, today);
-  const { openSections, toggleSection } = useSections(layout, target);
-  const doneOpen = (layout.layout === "phone" || layout.mode === "other") && openSections.done;
+  const { openSections, toggleSection } = useSections(target, show);
+  const doneOpen = mode === "other" && openSections.done;
   const finishedOptions = resources.finished(root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
   const finishedRead = useReadState(finishedOptions.queryKey);
