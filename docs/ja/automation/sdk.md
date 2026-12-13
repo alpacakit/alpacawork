@@ -6,14 +6,14 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 
 ## 使う場所と権限
 
-接続の入口は2つあります。権限の範囲で選びます。
+接続の入口は2つあります。
 
-| 入口 | 使う場所 | 必要な情報 | 権限の範囲 |
+| 入口 | 使う場所 | 必要な情報 | できること |
 | --- | --- | --- | --- |
-| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | サーバーに届く環境から全 API を呼べる（認証なし） |
-| `sendHook({ url, key, data })` | CI や権限を絞りたい外部サービス | 発行済みの受信 URL | 発行先の1つの自動化を呼び出すだけ |
+| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | 自動化の呼び出し・一覧・詳細・履歴の読み取り・実行の中止 |
+| `sendHook({ url, key, data })` | CI や外部スクリプト | 発行済みの受信 URL | 発行先の1つの自動化を呼び出すだけ |
 
-認証機能はありません。サーバーの URL に届く環境からは、タスクや設定の変更を含め、alpacawork のすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じ権限です）。CI のジョブなど権限を絞りたい場所では、1つの自動化を呼ぶことしかできない受信 URL と `sendHook` だけを使います。
+alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ HTTPS の入口で受けています。そのため、サーバーの URL に届く環境（tailnet に参加させた CI ランナーを含む）からは、タスクや設定の変更を含めすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じです）。`sendHook` を使うことで CI 側へ渡す設定を受信 URL だけに絞れますが、ネットワーク上サーバーへ届く範囲（権限そのもの）を絞る手段は現時点ではありません。
 
 `AlpacaworkClient` と `sendHook` はどちらも、alpacawork と同じ PC か、非公開の HTTPS 接続を用意した別の PC から使えます。別の PC から接続する準備は [ネットワーク要件とリモート接続手順](external-calls.md#ネットワーク要件とリモート接続手順) にあります。
 
@@ -23,7 +23,7 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 npm install @alpacakit/alpacawork-sdk@beta
 ```
 
-SDK を動かす側では Node.js 22 以上が必要です。型定義を含んでおり、本体の `alpacawork` パッケージは不要です。
+型定義を含んでおり、本体の `alpacawork` パッケージは不要です（対応する Node.js の版は [対応する環境](#対応する環境)）。
 
 ## 最初の例: 呼び出して結果を読む
 
@@ -45,8 +45,8 @@ const sent = await client.automations.signal({
 });
 
 if (sent.receipt.status === 'skipped') {
-  console.log('受付時にスキップ:', sent.receipt.reasonKind);
-  process.exit(0);
+  console.error('受付時にスキップ:', sent.receipt.reasonKind);
+  process.exit(1);
 }
 
 // 2. 対応する回を探す
@@ -85,11 +85,11 @@ for (;;) {
 
 `sent.receipt.status` に応じた回の見方です。
 
-- `accepted`: 受付と同時に回が作られるため、直後の `runs.list` で `event.ref` が `sent.receipt.id` と一致する回を探せます。受付後にスキップされて既存の履歴にまとまると、一致する行が残らないことがあります。
-- `coalesced`: 待機中の回に今回の呼び出しがまとめられています。まとめられた呼び出しは1回分としてまとめて実行されるため、その回の状態や結果はまとめられた呼び出しすべてに共通です。`receipt.id` はまとめ先の `event.ref` とは異なるため、送った `key` と `runs.get` の `event.items[].key` を照合します。`items` に保持されるのは最新20件までのため、履歴から見つからないことがあります。
-- `skipped`: 受付の時点でスキップされており、回は始まりません。`sent.receipt.reasonKind` で理由を確認します（1日の上限の `daily_limit` または有効期限切れの `automation_expired`）。
+- `accepted`: 受付と同時に回が作られるため、直後の `runs.list` で `event.ref === sent.receipt.id` の回を探せます。
+- `coalesced`: 待機中の回にまとめられており、その回の結果はまとめられた呼び出しすべてに共通です。送った `key` と `runs.get` の `event.items[].key` を照合します。
+- `skipped`: 受付時にスキップされて回は始まらないため、`sent.receipt.reasonKind` で理由を確認します。
 
-受付結果の仕様は [受付結果](incoming-webhook.md#受付結果)、対応する回の探し方の詳細は [呼び出しに対応する回の検索](external-calls.md#呼び出しに対応する回の検索) にあります。
+受付結果の仕様は [受付結果](incoming-webhook.md#受付結果)、回の探し方の詳細は [呼び出しに対応する回の検索](external-calls.md#呼び出しに対応する回の検索) にあります。対応する回が見つからない場合（スキップされて既存の履歴にまとまった、または `items` の20件から外れた場合）は、`runs.list` の直近の履歴や画面の「履歴」タブで確認します。
 
 ## サーバーを指定する
 
@@ -105,7 +105,6 @@ for (;;) {
 - 別の PC から接続する場合は、`https://work.example.ts.net` のように `https:` のオリジンを指定します。ループバック以外の `http:` や、パス・クエリ・フラグメント・認証情報を含む URL は、送信前に `TypeError` になります。
 - 環境変数 `ALPACAWORK_SERVER` は自動では読みません。環境変数から渡す場合は `server` に明示して渡します。
 - リダイレクト（HTTP 3xx）は追いかけず、`AlpacaworkConnectionError`（`kind: 'redirected'`）になります。
-- 検証済みのオリジンは `client.server` で参照できます。
 
 `AlpacaworkClient` の各メソッドと `sendHook` の第2引数には、その呼び出しだけに効くオプション（`RequestOptions`）を渡せます。
 
@@ -145,18 +144,20 @@ const sent = await client.automations.signal({
 | `receipt.reasonKind` | `string \| null` | `skipped` のときの理由。それ以外は `null` |
 | `duplicate` | `boolean` | 同じキーの受付記録と一致して前の結果を返したとき `true` |
 
-受付記録が残っている間に同じ `key` と同じ `data` で送ると新しい回は始まらず前の受付結果が返るため、新しく実行したいときは別の `key` を使います。`key` を省略しても SDK 内部の自動再送では二重になりませんが、呼び出しをまたいで送り直すときは重複を防げません。再送の可能性がある場合は、出来事ごとに一意で再送時に変わらない `key` を付けます。キーの選び方と重複照合・1分の受付上限の規則は [重複防止と上限](incoming-webhook.md#重複防止と上限) にあります。
+新しく実行したいときは別の `key` を使います。`key` を省略すると呼び出しをまたぐ再送で重複を防げないため、再送の可能性がある場合は出来事ごとに一意な `key` を付けます。重複防止と上限の規則は [送り直しと重複](#送り直しと重複) および [重複防止と上限](incoming-webhook.md#重複防止と上限) にあります。
 
 ## 受信 URL へ送る
 
-`sendHook(input, options?)` は、`AlpacaworkClient` を作らずに発行済みの受信 URL へ JSON を送信する関数です。CI など、1つの自動化を呼ぶ権限だけを渡したい場所で使います。受信 URL の作成・再発行手順は [受信 Webhook（HTTP 受信 URL）](incoming-webhook.md) にあります。
+`sendHook(input, options?)` は、`AlpacaworkClient` を作らずに発行済みの受信 URL へ JSON を送信する関数です。CI などで、渡す設定を1つの自動化の受信 URL だけに絞りたい場合に使います。受信 URL の作成・再発行手順は [受信 Webhook（HTTP 受信 URL）](incoming-webhook.md) にあります。
+
+サーバーに `--public-host` を設定していないと `alpacawork automation hook get` は `http://127.0.0.1:…` を返し別の PC から使えないため、別の PC や CI から呼ぶ前に [ネットワーク要件とリモート接続手順](external-calls.md#ネットワーク要件とリモート接続手順) で公開ホストを設定します。
 
 ```ts
 import { sendHook } from '@alpacakit/alpacawork-sdk';
 
 const delivered = await sendHook({
   url: process.env.ALPACAWORK_HOOK_URL!,
-  key: `ci-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`,
+  key: `deploy-${process.env.GITHUB_SHA!}`,
   data: { status: 'failed' },
 });
 
@@ -166,6 +167,8 @@ if (!delivered.automationEnabled) {
   console.log(delivered.result.receipt.status, delivered.result.duplicate);
 }
 ```
+
+例では同じコミットの再実行で二重にならないようコミット SHA をキーにしています。ジョブの再実行を新しい呼び出しとして動かしたい場合は、試行番号（`GITHUB_RUN_ATTEMPT` など）をキーに含めます。
 
 ### 入力（`SendHookInput`）
 
@@ -182,9 +185,7 @@ if (!delivered.automationEnabled) {
 - 自動化が有効で受け付けた場合（HTTP `202`、再送の重複は `200`）: `{ automationEnabled: true, result: AutomationSignalResult }`。再送で前の受付結果が返った場合は `result.duplicate` が `true` です。
 - 自動化が無効な場合（HTTP `204`）: `{ automationEnabled: false, result: null }`。何も受け付けていません。
 
-同じ `key` で異なる `data` を送ると `AlpacaworkApiError`（`code: 'idempotency_conflict'`）になります。HTTP `408` と `429` は `AlpacaworkApiError`（`code: 'busy'`、`retry: 'later'`）として返ります。先に結果の分からない試行があった後に `204` が返った場合は、`AlpacaworkUnconfirmedWriteError` になります。
-
-サーバーのリストア後は受信 URL のトークンが変わり、古い URL は `404` になります。受付記録の保持期間（対応する回の終了から7日）は [重複防止と上限](incoming-webhook.md#重複防止と上限)、HTTP ステータスの詳細は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
+サーバーのリストア後は受信 URL のトークンが変わり、古い URL は `404` になります。HTTP ステータスの詳細は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
 
 ## 自動化の一覧と詳細を読む
 
@@ -209,7 +210,8 @@ const { automation } = await client.automations.get({ automation: 'A1' });
 | `hook` | `{ exists: boolean }` | 受信 URL が作成済みか |
 | `pendingSignal` | `{ count: number; firstAt: string; lastAt: string } \| null` | 待機中の外部呼び出しのまとめ情報 |
 | `lastRun` | `AutomationLastRun \| null` | 最後の実行の要約（`number`・`state`・`at`・`lastAt`・`httpStatus`・`tasks`。`get` では `event` も含む） |
-| `latest`・`live` | `{ when, timezone }` / `AutomationVersionSummary`（`live` は `null` 可） | 保存した最新の版と有効な版（未有効なら `live` は `null`）。`get` では `digest`・`savedAt`・`facts.limits` も含む |
+| `latest`・`live`（`list`） | `{ when: AutomationTriggerSummary; timezone: string }`（`live` は `null` 可） | 保存した最新の版と有効な版のトリガー・タイムゾーン（未有効なら `live` は `null`） |
+| `latest`・`live`（`get`） | `AutomationVersionSummary`（`live` は `null` 可） | 保存した最新の版と有効な版（`digest`・`savedAt`・`facts.when`・`facts.limits` を持つ） |
 
 ## 実行の履歴と結果を読む
 
@@ -248,15 +250,15 @@ const { run, event } = await client.automations.runs.get({ automation: 'A1', num
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `number`・`version` | `number` | 実行番号と、実行の状態が変わるたびに増える版番号（`runs.stop` の `expectedRunVersion` に渡す） |
+| `number`・`version` | `number` | 実行番号と、実行の状態・段階・まとめ件数が変わるたびに増える版番号（`runs.stop` の `expectedRunVersion` に渡す） |
 | `state`・`phase` | `AutomationRunState` / `'trigger' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
 | `finishedAt` | `string \| null` | 終了時刻。終了していなければ `null` |
-| `summary`・`report` | `string \| null` | `run` が返した要約と詳細な報告 |
-| `reasonKind`・`reason` | `string \| null` | スキップや中止の理由 |
-| `trigger` | `{ run: boolean; reason: string } \| null` | `trigger` 関数の判定結果 |
-| `error` | `AutomationRunError \| null` | 失敗時の `code`・`message`・`file`・`line` |
+| `summary`・`report` | `string \| null` | `done` のときに `run` が返した要約と詳細な報告 |
+| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped` の理由の種類と説明（`failed` のときもエラーの種類とメッセージが入る） |
+| `trigger` | `{ run: boolean; reason: string } \| null` | `trigger` 関数の判定結果（`run: false` でスキップした理由を確認できる） |
+| `error` | `AutomationRunError \| null` | `failed` のときの詳細（`code`・`message`・`file`・`line`）。失敗以外は `null` |
 | `operations` | `AutomationRunOperation[]` | `context` の各操作の記録（`name`・`outcome`・`result`・`code`・`taskState` など） |
-| `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
+| `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー（原因調査のログ確認に使う） |
 
 `runs.list` の各行（`AutomationRunSummary`）には `report`・`operations`・`output` は含まれず、`automationId`・`tasks`・`httpStatus` が含まれます。`operations[].taskState` と `tasks[].state` は保留（`held`）を含む `TaskState | null` で、イベント内のタスク状態は `held` を含まない `TaskBaseState` です。
 
@@ -301,21 +303,20 @@ if (run.state === 'waiting' || run.state === 'running') {
 
 呼び出し中の失敗はすべて `AlpacaworkRequestError` のサブクラスとして投げられます。すべての失敗に、次の行動を示す `retry` と、書き込みコマンドの操作 ID である `operationId`（読み取りと `sendHook` では `null`）が付きます。
 
-| クラス | 起きるとき | 保存の可能性 | 主なプロパティ |
-| --- | --- | --- | --- |
-| `AlpacaworkRequestError` | すべての呼び出し失敗の基底クラス | サブクラスによる | `retry`、`operationId` |
-| `AlpacaworkApiError` | サーバーが応答して拒否した（`sendHook` の `408`・`429` を含む） | なし | `status`、`code`、`reason`、`issues`、`detail` |
-| `AlpacaworkConnectionError` | 読み取りや送信前の書き込みで、接続不能・応答なし・型と合わないまたは不正な応答・時間切れ・中断・リダイレクトが起きた | なし | `kind`（`AlpacaworkConnectionErrorKind`: `'unreachable' \| 'no_answer' \| 'invalid_answer' \| 'timeout' \| 'aborted' \| 'redirected'`）。`redirected`（と書き込み前確認の `invalid_answer`）は `retry: 'fix'`、それ以外は `retry: 'later'` |
-| `AlpacaworkUnconfirmedWriteError` | 書き込みを送った後に結果が分からなくなった（応答切断・時間切れ・中断・alpacawork の形式でない応答や型と合わない成功応答・壊れた本文・`retry: 'check'`。後の試行が拒否された場合や `sendHook` で後から `204` が返った場合も含む） | あり | `retry`（常に `'check'`）、`operationId`、`cause`（最後の試行のエラー） |
+| クラス | 起きるとき | 主なプロパティ |
+| --- | --- | --- |
+| `AlpacaworkApiError` | サーバーが応答して拒否した（`sendHook` の `408`・`429` を含む） | `status`、`code`、`reason`、`issues`、`detail` |
+| `AlpacaworkConnectionError` | 読み取り、または書き込みを送る前の通信失敗（接続不能・リダイレクトなど） | `kind`（`AlpacaworkConnectionErrorKind`） |
+| `AlpacaworkUnconfirmedWriteError` | 書き込み（`signal`・`runs.stop`・`sendHook`）を送った後に結果が分からなくなった | `retry`（常に `'check'`）、`cause`（最後の試行のエラー） |
 
-`retry` の値に応じた対処です。
+`retry` が `check` 以外の失敗では、その呼び出しによる保存は行われていません。
 
 | `retry` | 対処 |
 | --- | --- |
-| `fix` | 入力や設定の誤り、リダイレクト、またはリストア後の不整合（`restore_changed`）などで拒否された。内容は保存されていない。原因を直してから呼び直す |
-| `reread` | 対象の状態が変わった（`conflict`）か、同じキーに別の本文が登録済み（`idempotency_conflict`）。内容は保存されていない。最新の状態を読み直して判断する |
-| `later` | 一時的な混雑（`busy`、`sendHook` の `408`・`429`）、接続不能（`unreachable`）や時間切れなどの通信失敗（`redirected` を除く）。内容は保存されていない。時間をおいて同じ内容で呼び直せる |
-| `check` | `AlpacaworkUnconfirmedWriteError` のみで返る。保存されたか未確認のため、`AlpacaworkUnconfirmedWriteError` の対処（`operation get` や同じ `key` での再送）に従う |
+| `fix` | 入力や設定の誤り、リダイレクト（`redirected`）、リストア後の不整合（`restore_changed`）などで拒否された。原因を直してから呼び直す |
+| `reread` | 対象の状態が変わった（`conflict`）か、同じキーに別の本文が登録済み（`idempotency_conflict`）。最新の状態を読み直して判断する |
+| `later` | 一時的な混雑（`busy`、`sendHook` の `408`・`429`）、接続不能（`unreachable`）や時間切れなどの通信失敗（`redirected` を除く）。時間をおいて同じ内容で呼び直せる |
+| `check` | `AlpacaworkUnconfirmedWriteError` のみで返る。保存されたか未確認のため、下の対処に従う |
 
 ```ts
 import {
@@ -341,18 +342,18 @@ try {
 
 `AlpacaworkUnconfirmedWriteError` が出たときの対処は操作ごとに決まっています。
 
-- `automations.signal`: 最初の呼び出しで `key` を明示しており、受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）は、同じ `key` と同じ `data` で呼び直すと二重になりません。`key` を省略した場合や、リストア後・保持期間の経過後は、先に実行履歴または CLI の `operation get` で結果を確認します。
+- `automations.signal`: [送り直しと重複](#送り直しと重複) の条件を満たす間は、同じ `key` と同じ `data` で呼び直せます。それ以外は、先に実行履歴または CLI の `operation get` で結果を確認します。
   ```sh
   alpacawork --server https://work.example.ts.net operation get --op-id <operationId>
   ```
 - `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。`operation get` でも確認できます。
-- `sendHook`: 受付記録が残っている間は、同じ `url`・`key`・`data` で送り直せます。サーバーのリストア後や受付記録の保持期間を過ぎた後は、先に実行履歴で結果を確認します。
+- `sendHook`: `operationId` は付かないため `operation get` は使えません。[送り直しと重複](#送り直しと重複) の条件を満たす間は同じ `url`・`key`・`data` で送り直し、それ以外は先に実行履歴（`runs.list` や画面の「履歴」タブ）で結果を確認します。
 
 ### 送り直しと重複
 
-- 1回の呼び出しの中で、送った後に結果が分からなくなった場合のみ、初回を含め最大3回、全体の制限時間（既定 65 秒、1回の送信は最大 30 秒）の範囲で自動再送します（間隔は 250ms・1000ms）。`retry` が `fix`・`reread`・`later` のエラーは自動再送しません。
+- 1回の呼び出しの中で、送った後に結果が分からなくなった場合のみ、初回を含め最大3回、全体の制限時間（既定 65 秒）の範囲で自動再送します。`retry` が `fix`・`reread`・`later` のエラーは自動再送しません。
 - `automations.signal` と `automations.runs.stop` の自動再送では、呼び出しごとに発行した同じ操作 ID と同じ本文を使うため二重になりません。`sendHook` は渡された `key` と同じ本文で再送します。
-- 呼び出しをまたいで送り直す場合、`automations.signal`（最初の呼び出しで `key` を指定したとき）と `sendHook` は、受付記録が残っている間に同じ `key` と同じ `data` を渡せば二重になりません。リストア後や受付記録の保持期間を過ぎた後は、先に実行履歴を確認します。`automations.runs.stop` は `expectedRunVersion` の照合により二重に中止しません。
+- 呼び出しをまたいで送り直す場合、`automations.signal`（最初の呼び出しで `key` を明示したとき）と `sendHook` は、受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）に同じ `key` と同じ `data` を渡せば二重になりません。受付記録は実行履歴より先に消えることがあるため、リストア後や保持期間を過ぎた後は先に実行履歴を確認します。`automations.runs.stop` は `expectedRunVersion` の照合により二重に中止しません。
 - リストアからの保護は1回の書き込みの中だけで、呼び出しをまたいでは保証しません。
 
 ## 関数と型の一覧
@@ -373,5 +374,5 @@ try {
 
 ## 対応する環境
 
-- SDK を動かす環境は Node.js 22 以上（`>=22`）、ESM（`import`）専用です（alpacawork 本体のサーバーや CLI が求める Node.js の版とは別です）。CommonJS の `require` には対応していません。
+- SDK を動かす環境は Node.js 22 以上（`>=22`）、ESM（`import`）専用です（alpacawork 本体のサーバーや CLI が求める Node.js の版とは別です）。CommonJS の `require` は対応の範囲外です。
 - ブラウザからは使えません。alpacawork サーバーは異なる `Origin` からのリクエストを拒否します。

@@ -17,7 +17,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、実�
 
 - 外部からの実行と実行履歴の取得は、alpacawork と同じ PC か、[ネットワーク要件とリモート接続手順](#ネットワーク要件とリモート接続手順) を満たす別の PC から利用できます。
 - 自動化の `main.ts` に書く `import type … from 'alpacawork'` は、`automation types` が書き出す型定義を参照するための書き方です。外部プログラムから呼び出す [SDK（`@alpacakit/alpacawork-sdk`）](sdk.md) とは別です。
-- 画面と CLI が使う HTTP API はありますが、直接呼ぶ形の公開 API としての互換性は約束していません。Node.js からは [SDK（ベータ）](sdk.md)、HTTP からの呼び出しには [受信 URL](incoming-webhook.md)、タスクの取得・依頼には CLI または [MCP](#mcp-からの実行) を使います。
+- タスクの取得・依頼には、CLI または [MCP](#mcp-からの実行) を使います。
 
 ## CI からの実行手順
 
@@ -143,15 +143,6 @@ alpacawork automation run list --automation A1 --limit 1
 
 ### 実行状態の確認
 
-`run list` の `runs[]` と `run get` の `run` では、`state` と `finishedAt` で進行状況を確認できます。終了すると `finishedAt` に時刻が入ります。
-
-| `state` | 意味 |
-| --- | --- |
-| `waiting` | 待機中 |
-| `running` | 実行中 |
-| `done` | 完了 |
-| `skipped` | スキップ |
-| `failed` | 失敗 |
-| `stopped` | 中止 |
+`run list` の `runs[]` と `run get` の `run` では、`state` と `finishedAt` で進行状況を確認できます。終了すると `finishedAt` に時刻が入ります。`state` の値と意味は [実行の状態](sdk.md#実行の状態) にあります。
 
 `run` が返した要約は `runs[].summary` または `run.summary` に入ります。保存された詳細な報告は `run get` の `run.report`、失敗の詳細は `error` や `reason` で確認できます。
