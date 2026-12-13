@@ -172,7 +172,7 @@ if (!delivered.automationEnabled) {
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `url` | `string \| URL` | 必須 | 発行済みの受信 URL（`<オリジン>/hooks/<トークン>`）。他のパス、クエリ、フラグメント、認証情報、ループバック以外の `http:` は送信前に `TypeError` |
-| `key` | `string` | 必須 | 重複防止キー（1〜512文字、前後の空白なし）。`Idempotency-Key` ヘッダーで送信する。規則外は送信前に `TypeError` |
+| `key` | `string` | 必須 | 重複防止キー（1〜512文字、前後の空白・改行なし）。`Idempotency-Key` ヘッダーで送信する。規則外は送信前に `TypeError` |
 | `data` | [`Json`](README.md#json) | 必須 | 自動化へ渡す JSON（64 KiB まで、入れ子8段まで）。自動化側では `event.items[].data` に渡る |
 
 第2引数 `options`（`SendHookOptions`）には、`abortSignal`・`timeoutMs` に加えて `fetch` を指定できます。
@@ -182,7 +182,7 @@ if (!delivered.automationEnabled) {
 - 自動化が有効で受け付けた場合（HTTP `202`、再送の重複は `200`）: `{ automationEnabled: true, result: AutomationSignalResult }`。再送で前の受付結果が返った場合は `result.duplicate` が `true` です。
 - 自動化が無効な場合（HTTP `204`）: `{ automationEnabled: false, result: null }`。何も受け付けていません。
 
-同じ `key` で異なる `data` を送ると `AlpacaworkApiError`（`code: 'idempotency_conflict'`）になります。HTTP `408` と `429` は `AlpacaworkApiError`（`retry: 'later'`、`429` は `code: 'busy'`）として返ります。先に結果の分からない試行があった後に `204` が返った場合は、`AlpacaworkUnconfirmedWriteError` になります。
+同じ `key` で異なる `data` を送ると `AlpacaworkApiError`（`code: 'idempotency_conflict'`）になります。HTTP `408` と `429` は `AlpacaworkApiError`（`code: 'busy'`、`retry: 'later'`）として返ります。先に結果の分からない試行があった後に `204` が返った場合は、`AlpacaworkUnconfirmedWriteError` になります。
 
 サーバーのリストア後は受信 URL のトークンが変わり、古い URL は `404` になります。受付記録の保持期間（対応する回の終了から7日）は [重複防止と上限](incoming-webhook.md#重複防止と上限)、HTTP ステータスの詳細は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
 
@@ -285,17 +285,19 @@ if (run.state === 'waiting' || run.state === 'running') {
     number: run.number,
     expectedRunVersion: run.version,
   });
-  console.log(stopped.run.state);
+  console.log(stopped.run.state, stopped.run.phase);
 }
 ```
 
 入力（`AutomationRunStopInput`）は `automation: string`、`number: number`、`expectedRunVersion: number` の3つで、すべて必須です。戻り値（`AutomationRunStopResult`）は `{ automation: { id: string; project: string | null }, run: AutomationRun }` です。
 
+実行が実際に動き出す前（`phase` が `run` になる前）に止めた場合、状態は `stopped` ではなく `skipped`（`reasonKind: 'cancelled'`）になります。`run` の実行中に止めた場合は `phase` が `stopping` に変わり、処理が終わると `state` が `stopped` になります。
+
 `expectedRunVersion` には事前に読んだ `run.version` を渡します。サーバー側の `version` が変わっていた場合は `AlpacaworkApiError`（`code: 'conflict'`、`retry: 'reread'`）で拒否されます。最新の `run` を読み直してから判断します。
 
 ## 失敗したとき
 
-送信前の入力検証で断る場合（`server` や `url` の形式違反、ループバック以外の `http:`、`sendHook` の `key` の形式違反など）は、標準の `TypeError` を投げます。
+送信前の入力検証で断る場合（`server` や `url` の形式違反、ループバック以外の `http:`、`sendHook` の `key` の形式違反や JSON にできない `data` など）は、標準の `TypeError` を投げます。
 
 呼び出し中の失敗はすべて `AlpacaworkRequestError` のサブクラスとして投げられます。すべての失敗に、次の行動を示す `retry` と、書き込みコマンドの操作 ID である `operationId`（読み取りと `sendHook` では `null`）が付きます。
 
@@ -312,7 +314,7 @@ if (run.state === 'waiting' || run.state === 'running') {
 | --- | --- |
 | `fix` | 入力や設定の誤り、リダイレクト、またはリストア後の不整合（`restore_changed`）などで拒否された。内容は保存されていない。原因を直してから呼び直す |
 | `reread` | 対象の状態が変わった（`conflict`）か、同じキーに別の本文が登録済み（`idempotency_conflict`）。内容は保存されていない。最新の状態を読み直して判断する |
-| `later` | 一時的な混雑（`busy`・`429`）、`sendHook` の `408`、読み取りの通信失敗など。内容は保存されていない。時間をおいて同じ内容で呼び直せる |
+| `later` | 一時的な混雑（`busy`、`sendHook` の `408`・`429`）、読み取りの通信失敗など。内容は保存されていない。時間をおいて同じ内容で呼び直せる |
 | `check` | `AlpacaworkUnconfirmedWriteError` のみで返る。保存されたか未確認のため、`AlpacaworkUnconfirmedWriteError` の対処（`operation get` や同じ `key` での再送）に従う |
 
 ```ts
@@ -371,5 +373,5 @@ try {
 
 ## 対応する環境
 
-- Node.js 22 以上、ESM（`import`）専用です。CommonJS の `require` には対応していません。
+- Node.js 22 以上（`>=22`）、ESM（`import`）専用です。CommonJS の `require` には対応していません。
 - ブラウザからは使えません。alpacawork サーバーは異なる `Origin` からのリクエストを拒否します。
