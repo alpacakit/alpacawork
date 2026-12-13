@@ -45,6 +45,7 @@
 
 /* Unified single-row tab strip: History and Task details stay anchored at 12px; only opened item tabs scroll. */
 [data-phone-details] [data-phone-tabbar] {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--inbox-gap-seg);
@@ -92,6 +93,7 @@
 }
 
 [data-phone-item-tabs] {
+  position: relative;
   box-sizing: border-box;
   display: flex;
   flex: none;

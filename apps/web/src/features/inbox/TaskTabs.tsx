@@ -27,6 +27,9 @@ import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;
 
+/** The opened item shown, among a row's item tabs: what the row's TabMarker stands under. */
+export const SHOWN_ITEM_TAB = '[data-inbox-tab]:has([aria-selected="true"])';
+
 /** Count of item tabs rendered in the bar, including a URL-active tab not yet recorded in the store. */
 export function countOpenTabs(tabs: readonly InboxTab[], activeTab: InboxTab | null): number {
   return activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length;

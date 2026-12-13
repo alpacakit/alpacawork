@@ -260,8 +260,15 @@ checklistTest('the phone checklist opens inside the task sheet at its current he
   const detailsTab = reader.locator('[data-phone-switch]');
   const historyTab = reader.locator('[data-reader-entry="task"]');
   await expect(frame).toHaveCSS('height', `${height / 2}px`);
+  // The tab shown is told by the row's one tinted ground, which comes to stand under it.
+  const expectGroundUnder = (tab: import('@playwright/test').Locator) => expect.poll(async () => {
+    const [ground, shown] = await Promise.all([reader.locator('[data-phone-tabbar] [data-tab-marker]:visible').boundingBox(), tab.boundingBox()]);
+    return ground && shown ? Math.abs(ground.x - shown.x) + Math.abs(ground.width - shown.width) : null;
+  }).toBeLessThan(1.5);
+  await expectGroundUnder(historyTab);
   await detailsTab.click();
   await expect(detailsTab).toHaveAttribute('aria-current', 'page');
+  await expectGroundUnder(detailsTab);
   const checkRow = reader.locator('[data-inbox-widget="checklist"]').getByRole('button', { name: /Check the saved file/ });
   await expect(checkRow).toBeInViewport();
   await expect(frame).toHaveCSS('height', `${height / 2}px`);
@@ -270,6 +277,7 @@ checklistTest('the phone checklist opens inside the task sheet at its current he
   const checkBody = reader.locator('[data-inbox-check-body]');
   await expect(checkBody).toBeVisible();
   await expect(reader.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
+  await expectGroundUnder(reader.locator('[data-inbox-tab="checklist"]'));
   expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111/C1');
   await expect(frame).toHaveCSS('height', `${height / 2}px`);
   await expect(page.locator('[role=dialog][data-slot=sheet]')).toHaveCount(0);

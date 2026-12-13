@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TAB } from "@/components/ui/tabs";
+import { TAB, TabMarker } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
 import { useScrollMore } from "@/lib/scroll-more";
@@ -10,7 +10,7 @@ import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
-import { countOpenTabs, ItemTab, OpenItemTabs, OpenTaskTabBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
+import { countOpenTabs, ItemTab, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
 import { stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
@@ -173,6 +173,8 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   return <div data-phone-details data-phone-reading={history ? undefined : pane === "task" ? "inline" : "page"}>
     <div data-phone-nav>
       <div ref={tabbarRef} data-reader-entries data-phone-tabbar>
+        {/* The anchored pair and the scrolling strip are two rows, each with its own mark: one cannot follow the other's scroll. */}
+        <TabMarker key={task.id} current='[data-phone-tab][aria-current="page"]' />
         <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={TAB} aria-current={history ? "page" : undefined}
           onClick={() => onChange(false)}>
           <EntryFace icon="history" label={t("inbox.history")} />
@@ -186,6 +188,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
             <span data-phone-tab-sep aria-hidden="true" />
             <div ref={setItemStrip} data-phone-item-strip data-more={more} className="scroll-more-x">
               <div data-phone-item-tabs role="tablist" aria-label={t("inbox.tabs.label")} data-count={openItemCount > 1 ? "many" : "one"}>
+                <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
                 <OpenItemTabs task={task} tabs={tabs} checklist={checklist} deliverables={data.deliverables} activeTab={activeTab} />
                 {pane === "files" && (
                   <ItemTab kind="files" icon="folder" name={filesName} active

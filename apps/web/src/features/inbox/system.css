@@ -485,7 +485,10 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
     background: var(--inbox-hover);
   }
 }
-/* Selected: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash; press is --inbox-tint-strong. */
+/* Selected: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash.
+   Press: --inbox-press on a row that is not selected, at once under a finger as under a pointer, leaving over --inbox-dur;
+   the row it selects takes its tint from there. The selected row shows no press: it is where you are, and a phone keeps
+   the tap that selected it pressed for a moment after, which would flash a second colour. */
 :is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
   --soft: var(--inbox-ink-2);
   background: var(--inbox-tint);
@@ -499,9 +502,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 :is([data-inbox], [data-phone]) :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
   background: var(--inbox-press);
-}
-:is([data-inbox], [data-phone]) :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):not(:disabled):active {
-  background: var(--inbox-tint-strong);
+  transition-duration: 0s;
 }
 /* Task row number and title: shared between the left list and phone details rows. */
 :is([data-inbox], [data-phone-details]) [data-inbox-row-id] {
@@ -572,7 +573,8 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   color: var(--inbox-ink);
 }
 
-/* Role: tab. A quiet pill in the header row; the open one carries the tint. */
+/* Role: tab. A quiet pill in the header row; the open one stands on the row's tinted ground, one mark for the row
+   (TabMarker, tabs.tsx) that slides to it. Press: as a row's, on a tab that is not open. */
 :is([data-inbox], [data-phone]) [data-inbox-tab] {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
@@ -590,9 +592,12 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
     color: var(--inbox-ink);
   }
 }
+:is([data-inbox], [data-phone]) [data-tab-marker]:has(~ [data-inbox-tab]) {
+  border-radius: var(--inbox-r-row);
+  background: var(--inbox-tint);
+}
 :is([data-inbox], [data-phone]) [data-inbox-tab][data-active] {
   --soft: var(--inbox-ink-2);
-  background: var(--inbox-tint);
   color: var(--inbox-ink);
   font-weight: var(--inbox-fw-medium);
 }
@@ -601,9 +606,7 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 }
 :is([data-inbox], [data-phone]) [data-inbox-tab]:not([data-active]):not(:has([data-inbox-tab-close]:active)):active {
   background: var(--inbox-press);
-}
-:is([data-inbox], [data-phone]) [data-inbox-tab][data-active]:not(:has([data-inbox-tab-close]:active)):active {
-  background: var(--inbox-tint-strong);
+  transition-duration: 0s;
 }
 
 /* Buttons: one policy for the whole screen.

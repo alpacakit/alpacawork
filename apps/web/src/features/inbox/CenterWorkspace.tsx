@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
+import { TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { ReaderBack } from "@/features/reader/ReaderHeader";
 import { useSideTaskData } from "./side-shared";
-import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
+import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
 import { InboxReader } from "./InboxReader";
 import {
   showInboxHistory,
@@ -149,8 +150,10 @@ function OpenTaskChrome({
         role="tablist"
         aria-label={t("inbox.tabs.label")}
         data-inbox-tabbar
-        className="flex flex-none select-none"
+        className="relative flex flex-none select-none"
       >
+        {/* A task's row starts with its mark in place; within the task it slides to the tab chosen. */}
+        <TabMarker key={task.id} current={`[data-inbox-tab="history"][aria-selected="true"], ${SHOWN_ITEM_TAB}`} />
         {/* Tab #1: Always-pinned History */}
         <button
           type="button"

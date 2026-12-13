@@ -189,7 +189,11 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
       : page.locator('[data-inbox-tab="history"][aria-selected="true"]')).toBeVisible();
   };
   const close = (page: Page) => head(page).getByRole('button', { name: 'Close details' }).click();
-  const back = (page: Page) => page.locator('[data-reader-back]:visible').click();
+  const back = async (page: Page) => {
+    await page.locator('[data-reader-back]:visible').click();
+    // History puts the parent's ID where Back was: a pointer resting there shows that task's card, which takes the next Escape.
+    await page.mouse.move(0, 0);
+  };
   const closeFromContext = async (page: Page, id: string) => {
     await page.keyboard.press('Escape');
     await expectHistory(page, id);
