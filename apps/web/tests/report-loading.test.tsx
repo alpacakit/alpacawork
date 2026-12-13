@@ -8,7 +8,7 @@ import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
 import { assessRead, indexKey, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
-import { useViewStore } from "../src/state/view-store";
+import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { READING_SHOWN_AFTER_MS } from "../src/features/chrome/ProgressLine";
 import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree, viewsOf } from "./fixtures";
 
@@ -68,6 +68,31 @@ test("returning to a report reuses the pinned deliverable already read", async (
   view.rerender(<TestWorkspace>{frame}</TestWorkspace>);
   await view.findByText("Updated entrance");
   expect(calls).toHaveLength(1);
+});
+
+test("comparing a quoted document opens the phone sheet and shows deleted and added lines inline", async () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
+  const calls = transport();
+  const part = { label: "guide", role: "whole", kind: "file", path: "guide.md", ref: null };
+  useViewStore.getState().openTask("T1", { reader: true, whole: false });
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [part], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  const compare = await view.findByRole("button", { expanded: false });
+  expect(useViewStore.getState().reader.whole).toBe(false);
+  fireEvent.click(compare);
+  expect(useViewStore.getState().reader.whole).toBe(true);
+  const comparison = () => calls.find(c => c.url.includes("from="));
+  await waitFor(() => expect(comparison()).toBeDefined());
+  const diff = "--- before\n+++ after\n@@ -1 +1 @@\n-North entrance\n+West entrance\n";
+  await act(async () => comparison()!.answer({ id: "D1", from: 1, to: 2, parts: [{ label: part.label, from: part, to: part, diff }] }));
+  await view.findByText("North entrance");
+  expect(view.getByText("West entrance")).toBeTruthy();
 });
 
 test.each(["whole", "change"])("a quoted %s pair overrides the base and closes to the cited version and its findings", async role => {

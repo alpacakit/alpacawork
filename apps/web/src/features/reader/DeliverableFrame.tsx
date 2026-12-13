@@ -7,7 +7,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableMode } from "@/domain/viewer-target";
-import { openInboxCheck, openInboxDeliverable } from "../inbox/state";
+import { expandMobileSheetIfNarrow, openInboxCheck, openInboxDeliverable } from "../inbox/state";
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { VerdictSquare } from "./VerdictSquare";
@@ -93,8 +93,11 @@ export function DeliverableFrame(props: Props) {
               variant="quiet"
               data-stage-toggle=""
               aria-expanded={isComparing}
-              className="min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11 pointer-coarse:min-h-11"
-              onClick={() => setComparing(v => !v)}
+              className="min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-xs narrow:min-h-11 pointer-coarse:min-h-11"
+              onClick={() => {
+                if (!isComparing) expandMobileSheetIfNarrow();
+                setComparing(!isComparing);
+              }}
             >
               <Icon name="columns" className="size-3.5" />
               {isComparing ? t("deliverable.onlyVersion", { n: current.number }) : t("deliverable.compareWith", { n: base })}
@@ -103,8 +106,7 @@ export function DeliverableFrame(props: Props) {
           <Button
             type="button"
             variant="quiet"
-            data-stage-toggle=""
-            className="ml-auto min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11 pointer-coarse:min-h-11"
+            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-xs hover:bg-transparent hover:underline narrow:min-h-11 pointer-coarse:min-h-11"
             onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current.number, history: true })}
           >
             <Icon name="history" className="size-3.5" />
@@ -139,7 +141,7 @@ export function DeliverableFrame(props: Props) {
           toVersion={current.number}
           fromPart={pair.from}
           toPart={pair.to}
-          diff={null}
+          diff={pair.diff}
           changeParts={changeParts}
           fromImageAnnotations={previous.imageAnnotations}
           fromTextHighlight={previous.textHighlight}

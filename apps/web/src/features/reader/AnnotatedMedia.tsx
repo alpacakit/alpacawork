@@ -286,7 +286,7 @@ export function AnnotatedDocument({
   url: string;
   excerptUrl?: string | null;
   label?: string;
-  tone: "ng" | "ok";
+  tone?: "ng" | "ok";
 }) {
   const { contentQuery, lines, highlightSet } = useHighlightedLines(url, excerptUrl);
 
@@ -301,14 +301,14 @@ export function AnnotatedDocument({
       {lines.map((raw, idx) => {
         const parsed = parseProseLine(raw);
         if (parsed.kind === "blank") return <div key={idx} className="h-1.5" aria-hidden="true" />;
-        const hit = highlightSet.has(idx);
+        const hit = tone && highlightSet.has(idx);
 
         return (
           <div
             key={idx}
             data-annotated-line={hit ? tone : undefined}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-2.5 py-(--inbox-sp-1)",
+              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-(--inbox-sp-2) py-(--inbox-sp-1)",
               hit
                 ? tone === "ng"
                   ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
@@ -316,13 +316,13 @@ export function AnnotatedDocument({
                 : "border-l-2 border-transparent text-ink",
             )}
           >
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-40">
               <ProseLineView parsed={parsed} />
             </div>
             {hit && label && (
               <span
                 className={cn(
-                  "shrink-0 self-center rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
+                  "max-w-full shrink-0 self-center wrap-anywhere rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
                   tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                 )}
               >

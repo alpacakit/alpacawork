@@ -282,7 +282,7 @@ function DeliverableTextDiff({
               </span>
               <span
                 className={cn(
-                  "min-w-0 flex-1 px-2.5 py-0.5 text-ink",
+                  "min-w-0 flex-1 px-(--inbox-sp-2) py-0.5 text-ink",
                   wrapped ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre",
                   row.kind === "raw" && "text-aside",
                 )}
@@ -350,7 +350,7 @@ function DocumentTextDiff({
             data-diff-line={row.kind}
             data-diff-flagged={flagged ? textHighlight.tone : undefined}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-2.5 py-(--inbox-sp-1)",
+              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-(--inbox-sp-2) py-(--inbox-sp-1)",
               flagged && (textHighlight.tone === "ng"
                 ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
                 : "border-l-2 border-done bg-verdict-ok-wash text-ink"),
@@ -359,13 +359,13 @@ function DocumentTextDiff({
               !flagged && !isAdd && !isDel && "border-l-2 border-transparent text-soft",
             )}
           >
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-40">
               <ProseLineView parsed={parsed} struck={isDel} />
             </div>
             {flagged && (
               <span
                 className={cn(
-                  "shrink-0 self-center rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
+                  "max-w-full shrink-0 self-center wrap-anywhere rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
                   textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
                 )}
               >
@@ -389,6 +389,7 @@ export function DeliverablePartView({
   imageAnnotations,
   imageExpanded,
   onImageExpandedChange,
+  proseLines,
   textHighlight,
 }: {
   id: string;
@@ -400,6 +401,7 @@ export function DeliverablePartView({
   imageAnnotations?: readonly MediaAnnotation[];
   imageExpanded?: boolean;
   onImageExpandedChange?: (next: boolean) => void;
+  proseLines?: boolean;
   textHighlight?: TextHighlight | null;
 }) {
   const { t } = useTranslation("reader");
@@ -472,17 +474,10 @@ export function DeliverablePartView({
     if (bytes.isPending) return <RegionSkeleton shape="text" />;
     if (bytes.data && formattedText !== null) {
       if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} />;
+      if ((proseLines || textHighlight) && isProsePath(name)) {
+        return <AnnotatedDocument url={url} {...textHighlight} />;
+      }
       if (kind === "markdown") {
-        if (textHighlight) {
-          return (
-            <AnnotatedDocument
-              url={url}
-              excerptUrl={textHighlight.excerptUrl}
-              label={textHighlight.label}
-              tone={textHighlight.tone}
-            />
-          );
-        }
         return (
           <div className={cn("rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)", !full && "max-h-80 overflow-auto")}>
             <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
@@ -493,16 +488,6 @@ export function DeliverablePartView({
         return <DelimitedTable bytes={bytes.data} name={name} url={url} />;
       }
       if (textHighlight) {
-        if (isProsePath(name)) {
-          return (
-            <AnnotatedDocument
-              url={url}
-              excerptUrl={textHighlight.excerptUrl}
-              label={textHighlight.label}
-              tone={textHighlight.tone}
-            />
-          );
-        }
         return (
           <AnnotatedText
             url={url}
@@ -584,7 +569,7 @@ export function DeliverablePartCompare({
   }, [diff, sample?.path]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-(--inbox-sp-3)">
+    <div className="@container/comparison flex min-w-0 flex-col gap-(--inbox-sp-3)">
       <div className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2)">
         <span className="text-sm font-semibold tabular-nums text-ink">
           {t("deliverable.range", { from: fromVersion, to: toVersion })}
@@ -596,7 +581,7 @@ export function DeliverablePartCompare({
             data-compare-side-by-side=""
             aria-pressed={sideBySide}
             onClick={() => setSideBySide(prev => !prev)}
-            className="min-h-(--inbox-ctrl-h) gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
+            className="min-h-(--inbox-ctrl-h) gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap narrow:min-h-11"
           >
             <Icon name="columns" className="size-3.5" />
             <span>{t("deliverable.sideBySide")}</span>
@@ -615,7 +600,7 @@ export function DeliverablePartCompare({
           />
         )
       ) : (
-        <div className="grid grid-cols-2 gap-(--inbox-sp-3) narrow:grid-cols-1">
+        <div className="grid grid-cols-2 gap-(--inbox-sp-3) @max-[35rem]/comparison:grid-cols-1">
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
@@ -645,6 +630,7 @@ export function DeliverablePartCompare({
                     imageAnnotations={side === "to" ? toImageAnnotations : fromImageAnnotations}
                     imageExpanded={isSideExpanded}
                     onImageExpandedChange={next => setExpandedSide(next ? side : null)}
+                    proseLines={!!(fromTextHighlight || toTextHighlight)}
                     textHighlight={side === "to" ? toTextHighlight : fromTextHighlight}
                   />
                 ) : (
