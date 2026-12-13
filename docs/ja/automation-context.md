@@ -194,9 +194,7 @@ const answer = await context.ai.ask({
 
 ### 戻り値
 
-| 項目 | 型 | 中身 |
-| --- | --- | --- |
-| 戻り値そのもの | `string` または `schema` の型 | `schema` 無しなら文字列、あれば検証済みの JSON |
+AI の答えそのものを返します。`schema` が無ければ文字列、あれば `schema` の形に合うと確かめた値です。
 
 ### エラー
 
@@ -242,7 +240,7 @@ const response = await context.destinations.get({
 
 | `code` | 起きるとき |
 | --- | --- |
-| `invalid` | `path` が上の決まりに合わない |
+| `invalid` | `path` が決まりに合わない |
 | `forbidden` | `uses.destinations` に無い名前を指した |
 | `temporary` | 未設定か、最大3回・60秒の再試行でも429や500番台・通信失敗 |
 
