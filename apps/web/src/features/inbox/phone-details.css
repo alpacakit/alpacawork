@@ -382,7 +382,7 @@
 }
 
 [data-phone-item] [data-inbox-check-body] {
-  padding: var(--inbox-sp-3) var(--inbox-pad-read);
+  padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
 
 [data-phone-item] [data-inbox-check-body] > div {

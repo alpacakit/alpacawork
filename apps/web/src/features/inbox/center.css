@@ -156,20 +156,12 @@
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
 }
-[data-inbox="sheet"] [data-widget-page="stats"] {
-  font-size: var(--text-phone-base);
-  line-height: var(--text-phone-base--line-height);
-}
 /* TaskStats uses the shared Seg control for the task and subtree views. */
 [data-inbox="columns"] [data-widget-page] [data-run-stats] [role="group"] button {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
-}
-[data-inbox="sheet"] [data-widget-page] [data-run-stats] [role="group"] button {
-  font-size: inherit;
-  line-height: inherit;
 }
 [data-inbox] [data-widget-page] [data-run-stats] [role="group"] button {
   border: 0;
