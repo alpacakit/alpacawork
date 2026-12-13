@@ -30,7 +30,7 @@ import type { BundleCallbacks } from './bundle-process.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
 import type { FolderMcp } from './folder-mcp.js';
 import { BundleFolder, isFolderWrite, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
-import { bundleDailyUsage, touchBundleRun } from './bundle-runs.js';
+import { bundleDailyUsage, settleFolderWrite, touchBundleRun } from './bundle-runs.js';
 import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
 import { HTTP_BODY_BYTES, HTTP_RESPONSE_BYTES, parseDestination, scrubHttpEvidence } from './http-config.js';
 import { prepareHttp, type PrepareHttp } from './http-transport.js';
@@ -101,6 +101,7 @@ function operationData(record: OperationRecord, result: unknown): string {
 
 function reserveOperation(db: DatabaseSync, ctx: BundleOperationContext, record: OperationRecord, call?: string): void {
   const at = record.at.toISOString();
+  // For ai.ask, call_id groups attempts. For folder tools, it links to the enclosing ai.ask operation.
   db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,preview_id,ordinal,name,
     at,local_day,workspace_day,target,outcome,call_id,trial) VALUES (?,?,?,?,?,?,?,?,?,?,?,'running',?,?)`).run(
     record.id, ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, 'runNumber' in ctx.target ? ctx.target.runNumber : null,
@@ -630,7 +631,10 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
     const failedBeforeReserve = { value: true };
     let evidence: Evidence | null = null;
     try {
-      withControlWrite(root, (_tx, db) => permit(ctx, db, phase, name, signal));
+      withControlWrite(root, (_tx, db) => {
+        permit(ctx, db, phase, name, signal);
+        folder.checkTrial(db);
+      });
       const input = contract.input.safeParse(raw ?? {});
       if (!input.success)
         throw new AlpacaworkError('invalid', name, 'The operation input did not match its schema');
@@ -664,31 +668,37 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           return record;
         });
         failedBeforeReserve.value = false;
-        let saved: FolderWrite;
+        let simulated: FolderWrite | null = null;
+        let fault: AlpacaworkError | undefined;
         try {
           const plan = withControlWrite(root, (_tx, db) => {
             permit(ctx, db, phase, name, signal);
             return folder.plan(db, name, write);
           });
-          saved = plan.result;
-          if (!hasPreview(ctx)) {
-            const published = folder.journal.putTaskFile({ task: project.id, name: path, opId: id, bytes: plan.bytes,
-              expectedDigest: write.expectedDigest ?? undefined, result: saved, automationInput: identity, grant: db => {
-                permit(ctx, db, phase, name, signal);
-                return { actor: operationActor(ctx), task: project.id };
-              } });
-            requirePublished(published);
-            saved = published.body;
-          }
+          if (hasPreview(ctx)) simulated = plan.result;
+          else requirePublished(folder.journal.putTaskFile({ task: project.id, name: path, opId: id, bytes: plan.bytes,
+            expectedDigest: write.expectedDigest ?? undefined, result: plan.result, automationInput: identity, grant: db => {
+              permit(ctx, db, phase, name, signal);
+              folder.checkTrial(db);
+              return { actor: operationActor(ctx), task: project.id };
+            } }));
         } catch (error) {
-          const fault = operationError(name, error);
-          // Leave a reserved file operation for recovery if it can still publish.
-          const pending = !hasPreview(ctx) && folder.journal.operationGet(id).state === 'pending';
-          if (!pending) withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, null, fault.recordCode));
-          throw fault;
+          fault = operationError(name, error);
         }
-        withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value: saved }));
-        if (!hasPreview(ctx)) await deps.changed?.(project.id);
+        const saved = withControlWrite(root, (_tx, db) => {
+          if (hasPreview(ctx)) {
+            finishOperation(db, ctx, record, simulated && { value: simulated }, fault?.recordCode);
+            return simulated;
+          }
+          const published = settleFolderWrite(db, id, fault?.recordCode);
+          operationTouch(db, ctx);
+          return published;
+        });
+        if (!saved) throw fault ?? new AlpacaworkError('temporary', name, 'The folder write did not publish');
+        if (!hasPreview(ctx)) {
+          folder.acceptTrialWrite();
+          await deps.changed?.(project.id);
+        }
         result = saved;
       } else {
         result = withControlWrite(root, (tx, db) => {

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { AutomationJudgeTransport } from '@alpacawork/backend/test-dist/agents/adapters/judge-claude.js';
 import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
-import { failRunningOperations, enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -36,7 +36,7 @@ async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, de
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-async function operationFixture(t: TestContext, builtinJudge?: AutomationJudgeTransport) {
+async function operationFixture(t: TestContext, builtinJudge?: AutomationJudgeTransport, onAiCall?: () => void) {
   const previousPath = process.env.PATH;
   const previousConfig = process.env.XDG_CONFIG_HOME;
   const fixture = await taskFlow(t);
@@ -63,6 +63,7 @@ async function operationFixture(t: TestContext, builtinJudge?: AutomationJudgeTr
         return { kind: 'answer', model: 'synthetic-reviewer', text: JSON.stringify({ state: 'ok', summary: 'Reviewed', findings: [] }) };
       }
       aiCalls.push(material.prompt);
+      onAiCall?.();
       return { kind: 'answer', model: 'synthetic-reader', text: 'Synthetic answer' };
     }),
   });
@@ -359,13 +360,6 @@ export function run() { return { summary: 'Ready' }; }
     assert.equal(String(journal.readTaskFile(f.project, path)), 'changed while queued');
     writeFileSync(file, 'note note');
     const saved = await f.finished(automation, await f.runNow(automation, 'skip'));
-    // Now exercise the receipt reconciliation at the point where the file is already published.
-    control.write(db => {
-      const owner = readBundleAutomation(db, automation);
-      db.prepare("UPDATE automation_operations SET outcome='running' WHERE automation_id=? AND run_number=? AND name='folder.edit' AND outcome='done'")
-        .run(owner.uuid, saved.run.number);
-      failRunningOperations(db, { uuid: owner.uuid, number: saved.run.number });
-    });
     assert.equal(String(journal.readTaskFile(f.project, path)), 'updated safely');
     assert.notEqual(skipped.run.number, saved.run.number);
     assert.equal((await f.readRun(automation, saved.run.number)).run.operations.some(row => row.name === 'folder.edit' && row.outcome === 'done'), true);
@@ -407,7 +401,7 @@ test('the built-in registers repeated guidance and uses only its authorized fold
     const reply = (value: unknown) => ({ kind: 'answer' as const, model: 'synthetic',
       text: JSON.stringify(value), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 } });
     if (!options?.folder) return reply({ found: 'check', lasting: false, quote: data.text, why: 'Reusable' });
-    const grant = options.folder.open(false);
+    const grant = options.folder.open();
     try {
       const { mcpServers: { folder } } = JSON.parse(readFileSync(grant.configPath, 'utf8'));
       const rpc = (id: number, method: string, params?: unknown) => fetch(folder.url, { method: 'POST',
@@ -433,7 +427,7 @@ test('the built-in registers repeated guidance and uses only its authorized fold
         assert.deepEqual(await call(5, 'edit', edit), saved);
       }
       closed = () => rpc(6, 'tools/call', { name: 'get', arguments: get });
-      return reply({ saved: true });
+      return reply({ saved: false });
     } finally { await grant.close(); }
   });
   try {
@@ -475,5 +469,94 @@ test('the built-in registers repeated guidance and uses only its authorized fold
     assert.match(blocked.reason ?? '', /registration task is in progress|登録のタスクが動いています/);
     const content = String(new FileJournal(f.root).readTaskFile(f.project, 'automations/A1/memory.md'));
     assert.equal(content.split(ref).length, 2);
+  } finally { await f.close(); }
+});
+
+for (const interruption of ['reserved', 'receipted'] as const) {
+  test(`the folder write record follows publication after an interruption at ${interruption}`, async t => {
+    const f = await operationFixture(t);
+    const journal = new FileJournal(f.root);
+    const original = FileJournal.prototype.putTaskFile;
+    try {
+      const automation = await f.enable('Save a recovery note', { on: scheduled, limits: { perDay: 10 } }, `
+/** Save a note during the trigger. */
+export async function trigger(_event, { folder }) {
+  try {
+    await folder.put({ path: 'notes.md', content: 'Saved note', expectedDigest: null });
+    return { run: false, reason: 'Saved' };
+  } catch (error) {
+    if (error.code !== 'temporary') throw error;
+    return { run: false, reason: 'Pending' };
+  }
+}
+/** Intentionally skips. */
+export function run() {}
+`);
+      const file = `automations/${automation}/notes.md`;
+      const interrupted = t.mock.method(FileJournal.prototype, 'putTaskFile', function (this: FileJournal, input: Parameters<typeof original>[0]) {
+        const writer = new FileJournal(this.root, phase => {
+          if (phase === interruption) throw new Error('Synthetic interruption');
+        });
+        return original.call(writer, input);
+      });
+      const number = await f.runNow(automation, 'interrupted write');
+      const { run } = await f.finished(automation, number);
+      const operation = run.operations.find(row => row.name === 'folder.put');
+      assert.equal(run.reason, interruption === 'reserved' ? 'Pending' : 'Saved');
+      assert.equal(operation?.outcome, interruption === 'reserved' ? 'running' : 'done');
+      interrupted.mock.restore();
+      if (interruption === 'reserved') {
+        await f.close();
+        const recovered = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' }, installBuiltinAutomations: false });
+        try {
+          const target = new URL('/api/commands/automation/run/get', recovered.url);
+          target.search = new URLSearchParams({ automation, number: String(number) }).toString();
+          const { run } = automationProgramRunViewSchema.parse(await f.json(fetch(target)));
+          assert.equal(run.operations.find(row => row.name === 'folder.put')?.outcome, 'done');
+        } finally { await recovered.close(); }
+      }
+      assert.equal(String(journal.readTaskFile(f.project, file)), 'Saved note');
+    } finally { await f.close(); }
+  });
+}
+
+test('a trial expires if previewed memory changes after the condition starts', async t => {
+  let change: (() => void) | undefined;
+  const f = await operationFixture(t, undefined, () => change?.());
+  try {
+    const automation = await f.enable('Review a note before saving', {
+      on: scheduled, uses: { ai: { reader } }, limits: { perDay: 10, tasksPerRun: 1 },
+    }, `
+/** Read a note after checking the input. */
+export async function trigger(_event, context) {
+  await context.ai.ask({ ai: 'reader', prompt: 'Read the example' });
+  try {
+    const { digest } = await context.folder.get({ path: 'notes.md' });
+    await context.folder.put({ path: 'notes.md', content: 'From the trial', expectedDigest: digest });
+  } catch (error) { if (error.code !== 'conflict') throw error; }
+  return { run: true, reason: 'Proceed' };
+}
+/** Create a follow-up task. */
+export async function run(_event, context) {
+  await context.tasks.create({ title: 'Follow-up', request: false });
+  return { summary: 'Created' };
+}
+`);
+    const journal = new FileJournal(f.root), file = `automations/${automation}/notes.md`;
+    const seed = journal.putTaskFile({ task: f.project, name: file, opId: randomUUID(), bytes: Buffer.from('Previewed'),
+      result: null, grant: () => ({ actor: { kind: 'human' }, task: f.project }) });
+    assert.ok(seed.state === 'published');
+    const view = (await f.getAutomation(automation)).automation;
+    const preview = (await f.json(f.post('preview', { automation, version: view.latest.digest, trial: true }))).preview;
+    change = () => {
+      change = undefined;
+      writeFileSync(join(f.root, 'tasks', f.project, file), 'Changed after the trial started');
+    };
+    const saved = await f.json(f.post('try', { automation, previewHash: preview.hash }));
+    const { run } = await f.finished(automation, saved.run.number);
+    assert.equal(run.state, 'skipped');
+    assert.match(run.reason ?? '', /run the preview again/);
+    assert.equal(run.operations.some(row => row.name === 'tasks.create'), false);
+    assert.equal(String(journal.readTaskFile(f.project, file)), 'Changed after the trial started');
   } finally { await f.close(); }
 });

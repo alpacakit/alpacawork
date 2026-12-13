@@ -1,4 +1,5 @@
-import { isFolderWrite, type FolderSnapshot } from './bundle-folder.js';
+import { readFilePublication } from '../control/file-journal.js';
+import { isFolderWrite, type FolderSnapshot, type FolderWrite } from './bundle-folder.js';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView,
@@ -194,7 +195,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   const outcome = safeBundleSettlement(result);
   const reason = outcome.reason || null, trigger = outcome.trigger ?? null, error = outcome.error ?? null;
   failRunningOperations(db, key);
-  const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome='done'")
+  const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
   const day = outcome.state === 'skipped' && live && !wroteFolder
     ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
@@ -257,17 +258,30 @@ export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: st
 export function failRunningOperations(db: DatabaseSync, key?: RunKey | { previewId: string }): void {
   const [condition, values] = !key ? ['', []] : 'previewId' in key
     ? [' AND preview_id=?', [key.previewId]] : [' AND automation_id=? AND run_number=?', [key.uuid, key.number]];
-  // FileJournal recovery runs before automation recovery. Its publication receipt owns the outcome.
-  const published = db.prepare(`SELECT o.id,f.result_json FROM automation_operations o JOIN file_operations f ON f.op_id=o.id
-    WHERE o.outcome='running' AND o.name IN ('folder.put','folder.edit') AND f.state='published'${condition}`).all(...values);
-  for (const operation of published) {
-    db.prepare("UPDATE automation_operations SET outcome='done',code=NULL WHERE id=?").run(operation.id!);
-    db.prepare("UPDATE automation_operation_data SET data=json_set(data,'$.result',json(?)) WHERE operation_id=?")
-      .run(JSON.stringify(JSON.parse(String(operation.result_json)).body), operation.id!);
+  for (const operation of db.prepare(`SELECT id,name FROM automation_operations WHERE outcome='running'${condition}`).all(...values)) {
+    if (isFolderWrite(String(operation.name))) settleFolderWrite(db, String(operation.id));
+    else db.prepare("UPDATE automation_operations SET outcome='failed',code=? WHERE id=?")
+      .run(operation.name === 'destinations.send' ? 'unknown_result' : 'temporary', operation.id!);
   }
-  db.prepare(`UPDATE automation_operations SET outcome='failed',
-    code=CASE WHEN name='destinations.send' THEN 'unknown_result' ELSE 'temporary' END
-    WHERE outcome='running'${condition}`).run(...values);
+}
+
+/** Invocation errors, run settlement and recovery all follow the journal's publication state. */
+export function settleFolderWrite(db: DatabaseSync, id: string, failure = 'temporary'): FolderWrite | null {
+  const publication = readFilePublication(db, id);
+  if (publication?.state === 'pending') return null;
+  const saved = publication?.state === 'committed' && publication.status < 400 ? publication.body as FolderWrite : null;
+  db.prepare(`UPDATE automation_operations SET outcome=?,code=?,duration_ms=coalesce(duration_ms,
+    max(0,CAST(round((julianday('now')-julianday(at))*86400000) AS INTEGER))) WHERE id=? AND outcome='running'`)
+    .run(saved ? 'done' : 'failed', saved ? null : publication ? 'temporary' : failure, id);
+  if (saved) db.prepare("UPDATE automation_operation_data SET data=json_set(data,'$.result',json(?)) WHERE operation_id=?")
+    .run(JSON.stringify({ ...saved, path: redactSecrets(saved.path) }), id);
+  return saved;
+}
+
+export function settleRecoveredFolderWrites(db: DatabaseSync): void {
+  const rows = db.prepare(`SELECT o.id,o.name FROM automation_operations o JOIN file_operations f ON f.op_id=o.id
+    WHERE o.outcome='running'`).all();
+  for (const row of rows) if (isFolderWrite(String(row.name))) settleFolderWrite(db, String(row.id));
 }
 
 export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {

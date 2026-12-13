@@ -83,8 +83,7 @@ export const trigger: TriggerHandler<typeof config> = async (event, context) => 
   const file = await context.folder.get({ path: memoryPath });
   const { items, invalid } = readMemory(file.content ?? '');
   const skip = (reason: string) => ({ run: false, reason: withInvalidCount(reason, invalid) });
-  if (!saved.saved) return skip(words.nothingToSave);
-  if (!items.some(item => item.refs.has(event.ref))) return skip(words.notSaved);
+  if (!items.some(item => item.refs.has(event.ref))) return skip(saved.saved ? words.notSaved : words.nothingToSave);
   const ready = items.filter(item => item.ready).map(item => item.id);
   if (!ready.length) return skip(words.saved);
   const active = await activeRegistration(context);

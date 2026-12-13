@@ -50,9 +50,26 @@ export class BundleFolder {
   private listed: string | null = null;
 
   constructor(root: string, private readonly project: Project | null, private readonly automation: Automation | null,
-    readonly preview: boolean) {
+    readonly preview: boolean, private trialSnapshot: FolderSnapshot | null = null) {
     this.journal = new FileJournal(root);
     this.location = project && automation ? { projectId: project.id, path: automationFolderPath(automation.id) } : null;
+  }
+
+  trialConflict: Problem | null = null;
+
+  checkTrial(db: DatabaseSync): void {
+    if (this.trialConflict) throw this.trialConflict;
+    if (!this.trialSnapshot) return;
+    try {
+      assertFolderSnapshot(db, this.journal.root, this.automation!.id, this.project?.id ?? null, this.trialSnapshot);
+    } catch (error) {
+      if (error instanceof Problem && error.code === PROBLEM_CODE.conflict) this.trialConflict = error;
+      throw error;
+    }
+  }
+
+  acceptTrialWrite(): void {
+    this.trialSnapshot = null;
   }
 
   requireProject(name: FolderOperation | 'ai.ask'): Project {
@@ -73,6 +90,7 @@ export class BundleFolder {
 
   list(db: DatabaseSync) {
     this.requireProject('folder.list');
+    this.checkTrial(db);
     const base = this.baseList(db);
     if (this.preview) this.listed ??= listDigest(base);
     return { location: this.location, files: this.merged(base) };
@@ -80,6 +98,7 @@ export class BundleFolder {
 
   get(db: DatabaseSync, path: string): FolderRead {
     this.requireProject('folder.get');
+    this.checkTrial(db);
     const simulated = this.overlay.get(path);
     if (simulated) return { path, content: simulated.content, digest: simulated.digest };
     const file = this.location ? this.journal.readAutomationFile(db, this.location.projectId, this.automation!.id, path)

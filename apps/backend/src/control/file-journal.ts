@@ -12,6 +12,7 @@ import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
 import { MAX_FILE_BYTES, problemSchema, valuesText } from '@alpacawork/contract';
 import { AUTOMATION_FOLDER_LIMITS, automationFolderFilePathSchema, automationFolderPath,
   isAutomationFolderPath } from '@alpacawork/contract/automation-program';
+import { parseTaskId } from '@alpacawork/raw/task-id';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { CONFIG_FILE, MAX_DOCUMENT, type FieldValue, type TaskActor } from '@alpacawork/raw';
@@ -33,6 +34,14 @@ type Row = { id: string; op_id: string; kind: Kind; task_uuid: string | null;
 type Receipt<T> = { status: number; body: T; operation?: string; audit?: { actor: TaskActor; at: string } };
 type FileOutcome<T> = { state: 'published'; status: number; body: T; replayed: boolean } |
   { state: 'pending' | 'needs_review' };
+/** The durable publication state, independent of an invocation or its caller's receipt. */
+export function readFilePublication(db: DatabaseSync, opId: string) {
+  const row = db.prepare('SELECT state,result_json FROM file_operations WHERE op_id=?').get(opId);
+  if (!row) return null;
+  const saved = filePublication(row as Pick<Row, 'state' | 'result_json'>);
+  return saved.state === 'published' ? { state: 'committed', status: saved.status, body: saved.body } as const : saved;
+}
+
 /** The single conversion for an identified operation's own durable publication outcome. */
 export function requirePublished<T>(outcome: FileOutcome<T>): asserts outcome is Extract<FileOutcome<T>, { state: 'published' }> {
   if (outcome.state === 'published') {
@@ -92,6 +101,10 @@ function savedOutcome(row: Pick<Row, 'fingerprint' | 'kind' | 'state' | 'result_
   if (row.fingerprint !== wanted || row.kind !== kind)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
       { reason: { kind: 'operation_id_belongs_different_input' } });
+  return filePublication(row);
+}
+
+function filePublication(row: Pick<Row, 'state' | 'result_json'>): FileOutcome<unknown> {
   if (row.state !== 'published') return { state: row.state === 'prepared' ? 'pending' : 'needs_review' };
   const receipt = JSON.parse(row.result_json) as Receipt<unknown>;
   return { state: 'published', status: receipt.status, body: receipt.body, replayed: true };
@@ -99,6 +112,13 @@ function savedOutcome(row: Pick<Row, 'fingerprint' | 'kind' | 'state' | 'result_
 const managedPutFingerprint = (path: string, key: unknown, bytes: Buffer) => fingerprint(['file.put', path, key, fileDigest(bytes)]);
 const managedDeleteFingerprint = (path: string, key: unknown) => fingerprint(['file.delete', path, key]);
 const managedMoveFingerprint = (source: string, destination: string) => fingerprint(['file.move', source, destination]);
+
+function projectAutomationPath(path: string) {
+  const [directory, project, ...parts] = pathParts(path);
+  const name = parts.join('/');
+  return directory === 'tasks' && project && parseTaskId(project)?.kind === 'project' && isAutomationFolderPath(name)
+    ? { project, name } : null;
+}
 
 export function checkAutomationFolderSize(files: ReadonlyMap<string, number>, path: string, bytes: number) {
   if (bytes > AUTOMATION_FOLDER_LIMITS.fileBytes)
@@ -155,7 +175,7 @@ export class FileJournal {
     }
   }
   private folderPath(project: string, automation: string): string {
-    if (!/^P[1-9][0-9]*$/.test(project)) throw new Problem(PROBLEM_CODE.invalidInput, 'Use a project ID');
+    if (parseTaskId(project)?.kind !== 'project') throw new Problem(PROBLEM_CODE.invalidInput, 'Use a project ID');
     return `${taskFolder(project)}/${automationFolderPath(automation)}`;
   }
 
@@ -206,20 +226,37 @@ export class FileJournal {
     } finally { writer.close(); }
   }
 
-  /** Serialize folder publications so quota and digest checks see the same reserved state. */
-  private checkAutomationFolderWrite(db: DatabaseSync, project: string, path: string, stage: string) {
-    const name = path.slice(taskFolder(project).length + 1);
-    if (!project.startsWith('P') || !isAutomationFolderPath(name)) return;
-    const [, automation, ...parts] = name.split('/');
-    if (!name.startsWith('automations/') || !automationIdSchema.safeParse(automation).success || !automationFolderFilePathSchema.safeParse(parts.join('/')).success)
+  /** Serialize folder publications so paths, text and quotas are checked at reservation. */
+  private checkAutomationFolderWrite(db: DatabaseSync, p: Prepare, path: string, project: string, name: string) {
+    const [namespace, automation, ...parts] = name.split('/');
+    const relativePath = parts.join('/');
+    const move = p.kind === 'move';
+    const example = move ? [...parts, 'file.txt'].join('/') : relativePath;
+    if (namespace !== 'automations' || !automationIdSchema.safeParse(automation).success ||
+        !automationFolderFilePathSchema.safeParse(example).success)
       throw new Problem(PROBLEM_CODE.invalidInput, 'Use automations/<automation ID>/<relative text file path>');
     const folder = this.folderPath(project, automation!);
-    this.assertDirectPath(path);
     this.assertFolderAvailable(db, folder);
-    const staged = join(this.root, stage);
     const files = new Map(this.folderEntries(folder).map(file => [file.path, file.bytes]));
-    checkAutomationFolderSize(files, parts.join('/'), statSync(staged).size);
-    decodeFolderText(readFileSync(staged));
+    const add = (destination: string, source: string) => {
+      if (!automationFolderFilePathSchema.safeParse(destination).success)
+        throw new Problem(PROBLEM_CODE.invalidInput, 'Use a relative text file path within the automation folder');
+      this.assertDirectPath(folder + '/' + destination);
+      const absolute = join(this.root, source);
+      checkAutomationFolderSize(files, destination, statSync(absolute).size);
+      const bytes = readFileSync(absolute);
+      decodeFolderText(bytes);
+      files.set(destination, bytes.length);
+    };
+    if (!move) {
+      add(relativePath, p.stage!);
+      return;
+    }
+    const source = p.source!;
+    if (overlaps(source, path)) throw new Problem(PROBLEM_CODE.invalidInput, 'An automation folder cannot be moved into itself');
+    this.assertDirectPath(source);
+    for (const file of files.keys()) if ((folder + '/' + file).startsWith(source + '/')) files.delete(file);
+    for (const file of this.folderEntries(source)) add([...parts, file.path].join('/'), source + '/' + file.path);
   }
 
   assertAvailable(path: string) {
@@ -279,8 +316,7 @@ export class FileJournal {
     if (input.bytes.length > MAX_FILE_BYTES) throw new Problem(PROBLEM_CODE.tooLarge, 'File exceeds size limit', undefined, { reason: { kind: 'file_exceeds_size_limit' } });
     const existing = this.existing(input.opId, input.fingerprint, 'put');
     if (existing) return existing as FileOutcome<T>;
-    if (input.task?.id.startsWith('P') && isAutomationFolderPath(input.path.slice(taskFolder(input.task.id).length + 1)))
-      this.assertDirectPath(input.path);
+    if (projectAutomationPath(input.path)) this.assertDirectPath(input.path);
     if (input.expectedDigest === null) {
       const display = input.task ? input.path.slice(taskFolder(input.task.id).length + 1) : input.path;
       assertCreatablePath(input.path, display);
@@ -440,11 +476,12 @@ export class FileJournal {
     const ledger = db.prepare('SELECT fingerprint FROM cli_operations WHERE op_id=?').get(p.opId);
     if (ledger) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
     const paths = [p.source, p.destination].filter((path): path is string => !!path);
-    if (p.task) for (const path of paths) {
-      if (isAutomationFolderPath(path.slice(taskFolder(p.task.id).length + 1)) && p.task.id.startsWith('P')) {
+    for (const path of paths) {
+      const automation = projectAutomationPath(path);
+      if (automation) {
         this.assertDirectPath(path);
-        if (p.kind === 'put') this.checkAutomationFolderWrite(db, p.task.id, path, p.stage!);
-      } else this.assertUnsentAttachment(db, p.task.id, path);
+        if (path === p.destination) this.checkAutomationFolderWrite(db, p, path, automation.project, automation.name);
+      } else if (p.task) this.assertUnsentAttachment(db, p.task.id, path);
     }
     const reservations = reservedPaths(db);
     if (paths.some(path => isReserved(reservations, path)))
@@ -723,15 +760,11 @@ export class FileJournal {
   operationGet(opId: string) {
     const store=this.store();
     try { return store.read(db=>{
-      const row=db.prepare('SELECT state,result_json FROM file_operations WHERE op_id=?').get(opId);
-      if (!row) {
-        const receipt=db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
-        return receipt ? {state:'committed',status:Number(receipt.status),body:JSON.parse(String(receipt.response_json))}
-          : {state:'not_found'} as const;
-      }
-      if (row.state!=='published') return {state:String(row.state)==='prepared'?'pending':'needs_review'};
-      const receipt=JSON.parse(String(row.result_json)) as Receipt<unknown>;
-      return {state:'committed',status:receipt.status,body:receipt.body};
+      const publication = readFilePublication(db, opId);
+      if (publication) return publication;
+      const receipt=db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+      return receipt ? {state:'committed',status:Number(receipt.status),body:JSON.parse(String(receipt.response_json))}
+        : {state:'not_found'} as const;
     }); } finally { store.close(); }
   }
   /** A restore has a different time point. Observe first; never finish old intents or clean their evidence. */

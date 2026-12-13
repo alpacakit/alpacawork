@@ -1,4 +1,4 @@
-import { assertFolderSnapshot, BundleFolder } from './bundle-folder.js';
+import { BundleFolder, type FolderSnapshot } from './bundle-folder.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ const SERVER_SHUTDOWN = Symbol('server shutdown');
 type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number };
 type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
   event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
-  project: BundleOperationContext['project'] };
+  project: BundleOperationContext['project']; folderSnapshot: FolderSnapshot | null };
 
 type Grant = { operate: BundleCallbacks['operate']; deadline: number; control: AbortController; stop: AbortSignal;
   receipts: Map<string, { fingerprint: string; result: Promise<unknown> }> };
@@ -310,7 +310,9 @@ export class BundleRuntime {
       const owner = candidate.project_task_id === null ? undefined
         : db.prepare('SELECT id, external_id FROM tasks WHERE id=?').get(candidate.project_task_id!);
       const project = owner ? { id: String(owner.external_id), uuid: String(owner.id) } : null;
-      return { key, automation, event, identity, token, version, revision, trial: candidate.mode === 'trial', project };
+      const trial = candidate.mode === 'trial';
+      const folderSnapshot = trial ? readTrialFolderSnapshot(db, key) : null;
+      return { key, automation, event, identity, token, version, revision, trial, project, folderSnapshot };
     }
     return null;
   }
@@ -319,8 +321,16 @@ export class BundleRuntime {
     let result: BundleCompletion;
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
+    const folder = new BundleFolder(this.root, run.project, run.automation, false, run.folderSnapshot);
+    const checkTrial = (db: DatabaseSync) => {
+      try { folder.checkTrial(db); return true; }
+      catch (error) {
+        if (error !== folder.trialConflict) throw error;
+        return false;
+      }
+    };
     const operate = createBundleOperator(this.root, {
-      project: run.project, automation: run.automation, config: run.version.config,
+      folder, project: run.project, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
@@ -343,6 +353,7 @@ export class BundleRuntime {
         if (observed.timedOut) return finish(failedRun(bundleError('timeout'), started));
         if (observed.abortedBySignal)
           return finish(stop.reason === SERVER_SHUTDOWN ? interruptedRun(started) : cancelledRun(started));
+        if (folder.trialConflict) return finish({ state: 'skipped', kind: 'conflict', reason: folder.trialConflict.message });
         if (refusal) return finish({ state: 'skipped', ...refusal, resolveTrigger: true });
         if (outcome?.limit) return finish({ state: started ? 'stopped' : 'skipped', kind: 'limit:' + outcome.limit, reason: outcome.reason ?? 'Operation limit reached' });
         if (outcome?.state === 'skipped') return finish({ state: 'skipped', kind: 'trigger_rejected', reason: outcome.reason ?? trigger?.reason ?? 'Trigger did not match', resolveTrigger: true });
@@ -362,21 +373,11 @@ export class BundleRuntime {
           // A stop can precede identification. Recovery still needs the identity of that process.
           writeRunAttempt(db, run.key, { ...attempt, identity });
         }),
-        beforeImport: () => !stop.aborted && bundleNowRead(this.root, db => {
-          if (!this.isCurrent(db, run, 'trigger')) return false;
-          if (run.trial) {
-            try {
-              assertFolderSnapshot(db, this.root, run.automation.id, run.project?.id ?? null, readTrialFolderSnapshot(db, run.key));
-            } catch (error) {
-              if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.conflict) throw error;
-              refusal = { kind: 'conflict', reason: error.message };
-              return false;
-            }
-          }
-          return true;
-        }),
+        beforeImport: () => !stop.aborted && bundleNowRead(this.root, db =>
+          this.isCurrent(db, run, 'trigger') && checkTrial(db)),
         beforeRun: trigger => this.write(db => {
           if (stop.aborted || !this.isCurrent(db, run, 'trigger')) return { allowed: false, reason: 'The automation was stopped' };
+          if (!checkTrial(db)) return { allowed: false, reason: folder.trialConflict!.message };
           const current = readBundleAutomation(db, run.automation.id), now = new Date();
           refusal = run.trial ? null : bundleLimit(db, current, run.version.config, now);
           if (refusal) return { allowed: false, reason: refusal.reason };
