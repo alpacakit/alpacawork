@@ -130,12 +130,13 @@ function userAwaits(tx: ControlTx, taskId: string, subjectRun: string | null): b
  */
 function heldRequests(tx: ControlTx, results: readonly { task: ControlTask; report: TaskLog }[], seat: string | null): Map<string, string[]> {
   if (seat === null) return new Map();
-  const requests = [...tx.runs.getRequests(results.flatMap(({ task, report }) => closableBy(task.meta.log, report.id))).values()]
-    .filter(request => hasRequesterSeat(request));
-  const carried = tx.runs.getMany(requests.flatMap(request => request.runId ?? []));
+  const closable = results.map(({ task, report }) => closableBy(task.meta.log, report.id));
+  const read = tx.runs.getRequests(closable.flat());
+  const candidates = closable.map(ids => ids.flatMap(id => { const request = read.get(id); return request && hasRequesterSeat(request) ? [request] : []; }));
+  const carried = tx.runs.getMany(candidates.flat().flatMap(request => request.runId ?? []));
   const callers = tx.runs.getMany([...carried.values()].flatMap(run => run.caller?.run ?? []));
   const facts = returnFacts(results.map(({ task }) => ({ ...task.meta, responsible: true })), [...carried.values(), ...callers.values()]);
-  return new Map(results.map(({ task, report }) => [task.id, closedBy(task.id, report.id, requests, facts)
+  return new Map(results.map(({ task, report }, index) => [task.id, closedBy(task.id, report.id, candidates[index]!, facts)
     .filter(request => requesterSeat(request, facts) === seat).map(request => request.id)]));
 }
 

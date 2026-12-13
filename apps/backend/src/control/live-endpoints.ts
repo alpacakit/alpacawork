@@ -55,10 +55,13 @@ export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly s
 export type BelowScope = 'none' | 'own' | 'nested';
 
 export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly string[], below: BelowScope): string[] {
-  const selected = below === 'none' ? [...ids] : db.prepare(`WITH RECURSIVE branch(id,external_id,open) AS (
+  // A nested project where the read stops comes as a row of the tree; its own Requests and returns are its work.
+  const branch = below === 'none' ? ids.map(id => ({ id, open: true })) : db.prepare(`WITH RECURSIVE branch(id,external_id,open) AS (
     SELECT id,external_id,1 FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
     UNION SELECT t.id,t.external_id,t.kind<>'project' OR ? FROM tasks t JOIN branch b ON t.parent_id=b.id WHERE b.open
-  ) SELECT DISTINCT external_id FROM branch`).all(JSON.stringify(ids), below === 'nested' ? 1 : 0).map(row => String(row.external_id));
+  ) SELECT external_id,max(open) AS open FROM branch GROUP BY external_id`).all(JSON.stringify(ids), below === 'nested' ? 1 : 0)
+    .map(row => ({ id: String(row.external_id), open: row.open === 1 }));
+  const selected = branch.filter(row => row.open).map(row => row.id), boundaries = branch.filter(row => !row.open).map(row => row.id);
   const ancestry = (seeds: readonly string[]) => db.prepare(`WITH RECURSIVE up(id,external_id,parent_id) AS (
     SELECT id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
     UNION SELECT t.id,t.external_id,t.parent_id FROM tasks t JOIN up ON t.id=up.parent_id
@@ -80,5 +83,5 @@ export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly stri
   for (const row of db.prepare(`SELECT DISTINCT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id
     WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...returnCauseIds(db, root, seats)])))
     endpoints.add(String(row.external_id));
-  return ancestry([...endpoints]);
+  return ancestry([...endpoints, ...boundaries]);
 }

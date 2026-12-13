@@ -7,6 +7,7 @@ import { readSchema } from '@alpacawork/backend/test-dist/control/field-commands
 import { readControl, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
 import { taskFlow } from './task-flow.fixture.ts';
+import { assignResponsible } from './helpers/control-fixture.ts';
 
 test('field get at a project answers with the fields its Tasks write', async t => {
   const f = await taskFlow(t);
@@ -43,6 +44,9 @@ test('work on a project reads its own Tasks and not those of the projects nested
   const nested = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: f.project, userRequested: null,
     tasks: [{ title: 'Nested project' }] })).tasks[0]!.id as string;
   const own = await f.task('Own work'), inside = await f.task('Nested work', { parentId: nested });
+  // The nested project's own Requests stay its work.
+  const nestedSeat = await f.work({ id: nested, placementId: (await assignResponsible(f.root, await f.get(nested), 'fake')).id });
+  await f.request(inside, nestedSeat);
   const related = (below?: 'nested') => readControl(f.root, db => new TaskRepository(f.root, db).relatedIds([f.project], below));
   assert.deepEqual([own.id, nested, inside.id].map(id => related().includes(id)), [true, true, false]);
   assert.ok(related('nested').includes(inside.id));
