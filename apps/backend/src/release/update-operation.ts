@@ -16,7 +16,7 @@ import { thisRelease } from './location.js';
 import { newerNpmVersion } from './npm-registry.js';
 import { CandidateRejection, reject, stable, type HumanConfirmedNpmCandidate, type NpmCandidate } from './npm-records.js';
 import { readUpdateRecord, readManagedSwitch, checkedManagedSwitch, type UpdateRecord, saveUpdateRecord, compactUpdateRecord, completedUpdate,
-  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal,
+  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal, recordCandidate,
   type PreparedCandidate, type UpdateOperation } from './update-record.js';
 function refused(reason: string, detail?: object, cause?: unknown, message = `Update refused: ${reason}`): never {
   throw new Problem(reason === 'not_found' ? PROBLEM_CODE.notFound : PROBLEM_CODE.conflict,
@@ -243,7 +243,9 @@ export function acceptPreparedUpdate(runtime: import('./update-runtime.js').Upda
       journal:loadJournal({releases,workspace}),state,
     });
     if(admission.kind === 'resume')return admission.op.opId;
-    const opId = randomUUID(), operation: UpdateOperation = {opId, workspace, candidate, skills, reviewDigest:digestBytes(stable({candidate,skills})), phase:'staged', controller:null, failure:null};
+    // The saved candidate and its digest come from the same record shape, so they cannot disagree.
+    const recorded = recordCandidate(candidate), opId = randomUUID(),
+      operation: UpdateOperation = {opId, workspace, candidate: recorded, skills, reviewDigest:digestBytes(stable({candidate:recorded,skills})), phase:'staged', controller:null, failure:null};
     saveAcceptedUpdate(releases, state, operation, admission);
     return opId;
   });

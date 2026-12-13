@@ -361,7 +361,7 @@ test('accepted Linux product: metadata → human internal confirmation → exact
 test('removing exact metadata guard falsifies the same rejection through the actual staging boundary', async t => fixture(t, async f => {
   const production = resolve('apps/backend/test-dist/release/npm-candidate.js');
   const source = readFileSync(production, 'utf8');
-  const marker = "if (!isDeepStrictEqual(current, candidate))"; assert(source.includes(marker));
+  const marker = "if (!isDeepStrictEqual(recordCandidate(current), recordCandidate(candidate)))"; assert(source.includes(marker));
   const file = join(dirname(production), `npm-candidate-guard-${process.pid}.js`);
   try {
     writeFileSync(file, source.replace(marker, 'if (false)'));
