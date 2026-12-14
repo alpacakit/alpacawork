@@ -1431,7 +1431,7 @@ function CheckRow({
         className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
       >
         {item.status === "ok" || item.status === "ng" ? (
-          <VerdictSquare kind={item.status} className="mt-0.5" />
+          <VerdictSquare kind={item.status} className="mt-[calc((var(--inbox-lh-body)-1rem)/2)]" />
         ) : (
           <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
         )}

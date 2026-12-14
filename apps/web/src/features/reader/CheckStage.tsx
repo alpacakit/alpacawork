@@ -203,7 +203,7 @@ export function CheckStage({
               data-check-history-toggle=""
               aria-expanded={historyOpen}
               onClick={() => setHistoryOpen(prev => !prev)}
-              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
+              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-sm whitespace-nowrap narrow:min-h-11"
             >
               <Icon name="history" className="size-3.5" />
               <span>{t("entries.history")}</span>
@@ -233,7 +233,7 @@ export function CheckStage({
                 : "border-b border-line pb-(--inbox-sp-1)",
             )}
           >
-            <ol className="m-0 list-none p-(--inbox-sp-1)">
+            <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2)">
               {reversedVerdicts.map(({ verdict, round }) => {
                 const isSelected = activeEntry?.verdict.seq === verdict.seq;
                 const subj = verdict.subjects[0];
@@ -272,16 +272,19 @@ export function CheckStage({
                               what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
                             })}
                           </strong>
+                          {!subj && (
+                            <time className="ml-auto shrink-0 tabular-nums text-soft">{formatClock(verdict.at)}</time>
+                          )}
                         </span>
-                        <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
-                          {subj && (
+                        {subj && (
+                          <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
                             <span className="min-w-0 truncate">
                               {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
                               {t("deliverable.version", { n: subj.version })}
                             </span>
-                          )}
-                          <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
-                        </span>
+                            <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
+                          </span>
+                        )}
                       </span>
                     </button>
                   </li>

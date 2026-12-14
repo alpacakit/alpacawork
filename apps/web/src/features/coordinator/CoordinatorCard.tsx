@@ -150,7 +150,7 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
   // One line in every state, at any width.
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap pt-1 pr-(--foot-inset) pb-(--foot-inset) pl-2 narrow:pt-0 narrow:pb-2 [&:not(:has(button))]:hidden">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) narrow:pt-1 narrow:pr-(--foot-inset) narrow:pb-(--foot-inset) narrow:pl-2 [&:not(:has(button))]:hidden">
     <ReplyReturn /><ParkedReturn />
     {active && <ToLatest area={area} />}
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
@@ -170,7 +170,7 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
  * (ThreadEnd).
  */
 const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-pane)-var(--spacing)*4.5)]";
+const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:max(var(--spacing)*2,calc(var(--radius-pane)-var(--spacing)*4.5))]";
 const END_ROW = "min-w-0 flex-1";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
@@ -262,7 +262,7 @@ function PaneHeadControls({ popOut, maximize, note }: { popOut?: () => void; max
 function SheetControls({ note }: { note?: (fold: () => void) => ReactNode }) {
   const { t } = useTranslation("ui");
   const fold = useFold(true);
-  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-2 pl-(--foot-inset)">
+  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-(--foot-inset) pl-(--foot-inset)">
     {/* Two marks wide, so a thumb finds it, and of the round tools' own edge and ground beside them; its two lines, the
         place-to-hold sign, a step softer than their marks, as it is no press. Held (the sheet in the hand, from anywhere),
         it takes the pressed step, so the hand sees it has it. The foot stays under the finger, so it sizes the sheet twice

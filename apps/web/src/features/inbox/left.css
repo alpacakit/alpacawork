@@ -146,6 +146,7 @@
 /* The list stands --inbox-list-bar-gap under the pane's bar; the list counts it into the room over its first heading
    (Level 1). */
 [data-inbox] [data-inbox-left-stage] {
+  container: inbox-left-stage / inline-size;
   --inbox-list-bar-gap: var(--inbox-sp-1);
   gap: var(--inbox-list-bar-gap);
 }
@@ -494,11 +495,21 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* The list header's title steps down to fit its own box. */
-@container inbox-list-head (inline-size < 334px) {
+/* The list header's title steps down to fit its own box; on narrow columns tighten trailing controls so the project name never collapses. */
+@container inbox-left-stage (inline-size < 334px) {
+  [data-inbox-left-head] {
+    padding-inline-start: var(--inbox-col-pad);
+  }
   [data-inbox-left-head] [data-project-trigger] {
+    min-inline-size: 4.5rem;
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
+  }
+}
+@container inbox-left-stage (inline-size < 312px) {
+  [data-inbox-left-head] {
+    --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
+    gap: var(--inbox-sp-0);
   }
 }
 
@@ -540,9 +551,12 @@ html[data-inbox-page] {
   & [data-coordinator-fold-row] {
     height: var(--inbox-ctrl-h);
   }
-  /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
+  /* CoordinatorCard's conversation: floating surface (16px) with 8px inset and 8px controls for concentric corners. */
+  & :is([data-coordinator-panel], [data-coordinator-own-window]) {
+    --foot-inset: var(--inbox-sp-2);
+  }
   & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > [data-coordinator-surface], [data-coordinator-phone]) {
-    border-radius: var(--inbox-r-md);
+    border-radius: var(--inbox-r-lg);
     @apply shadow-float;
   }
   & [data-coordinator-fold-area] button {
@@ -554,7 +568,10 @@ html[data-inbox-page] {
     line-height: var(--inbox-lh-ui);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill],
-  & [data-task-action-slot] button {
+  & [data-task-action-slot] button,
+  & [data-coordinator-end] button,
+  & [data-coordinator-pane-controls] :is(button, [data-coordinator-size-area]),
+  & [data-coordinator-panel-head] button {
     border-radius: var(--inbox-r-sm);
     @apply shadow-none;
   }

@@ -65,7 +65,7 @@ export function DeliverableFrame(props: Props) {
     <section
       data-deliverable-frame=""
       aria-label={name}
-      className="flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) pt-(--inbox-sp-1) pb-(--inbox-sp-3)"
+      className="flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-3)"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-(--inbox-sp-2)">
         <Button
@@ -93,7 +93,7 @@ export function DeliverableFrame(props: Props) {
               variant="quiet"
               data-stage-toggle=""
               aria-expanded={isComparing}
-              className="min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-xs narrow:min-h-11 pointer-coarse:min-h-11"
+              className="min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm narrow:min-h-11 pointer-coarse:min-h-11"
               onClick={() => {
                 if (!isComparing) expandMobileSheetIfNarrow();
                 setComparing(!isComparing);
@@ -106,7 +106,7 @@ export function DeliverableFrame(props: Props) {
           <Button
             type="button"
             variant="quiet"
-            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-xs hover:bg-transparent hover:underline narrow:min-h-11 pointer-coarse:min-h-11"
+            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm hover:bg-transparent hover:underline narrow:min-h-11 pointer-coarse:min-h-11"
             onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current.number, history: true })}
           >
             <Icon name="history" className="size-3.5" />

@@ -103,52 +103,54 @@ export function DeliverableStage({
     <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header: two clean rows, zero redundant mode tabs, zero internal IDs */}
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
-          <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+        <div className="flex min-h-9 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
+          <h2 className="m-0 min-w-[min(12rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {data.deliverable.name}
           </h2>
-          {canCompare && (
-            <Button
-              variant="quiet"
-              data-stage-toggle=""
-              data-deliverable-compare=""
-              aria-pressed={isComparing}
-              onClick={() => setComparing(prev => !prev)}
-              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
-            >
-              <Icon name="columns" className="size-3.5" />
-              <span>{t("deliverable.compare")}</span>
-            </Button>
-          )}
-          {hasMultipleVersions && (
-            <Button
-              variant="quiet"
-              data-stage-toggle=""
-              data-history-toggle=""
-              aria-expanded={journal}
-              onClick={() => setJournal(prev => !prev)}
-              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-xs whitespace-nowrap narrow:min-h-11"
-            >
-              <Icon name="history" className="size-3.5" />
-              <span>{t("deliverable.history")}</span>
-              <span className="tabular-nums text-muted">{data.latest}</span>
-            </Button>
-          )}
-          {current && (
-            <button
-              type="button"
-              data-inbox-icon-button=""
-              data-production-toggle=""
-              aria-pressed={metadata}
-              aria-expanded={metadata}
-              aria-label={t("deliverable.production")}
-              title={t("deliverable.production")}
-              onClick={() => setMetadata(prev => !prev)}
-              className="inline-flex size-(--inbox-ctrl-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover hover:text-ink narrow:size-11"
-            >
-              <Icon name="info" className="size-4" />
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-(--inbox-sp-1)">
+            {canCompare && (
+              <Button
+                variant="quiet"
+                data-stage-toggle=""
+                data-deliverable-compare=""
+                aria-pressed={isComparing}
+                onClick={() => setComparing(prev => !prev)}
+                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-sm whitespace-nowrap narrow:min-h-11"
+              >
+                <Icon name="columns" className="size-3.5" />
+                <span>{t("deliverable.compare")}</span>
+              </Button>
+            )}
+            {hasMultipleVersions && (
+              <Button
+                variant="quiet"
+                data-stage-toggle=""
+                data-history-toggle=""
+                aria-expanded={journal}
+                onClick={() => setJournal(prev => !prev)}
+                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-sm whitespace-nowrap narrow:min-h-11"
+              >
+                <Icon name="history" className="size-3.5" />
+                <span>{t("deliverable.history")}</span>
+                <span className="tabular-nums text-muted">{data.latest}</span>
+              </Button>
+            )}
+            {current && (
+              <button
+                type="button"
+                data-inbox-icon-button=""
+                data-production-toggle=""
+                aria-pressed={metadata}
+                aria-expanded={metadata}
+                aria-label={t("deliverable.production")}
+                title={t("deliverable.production")}
+                onClick={() => setMetadata(prev => !prev)}
+                className="inline-flex size-(--inbox-ctrl-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover hover:text-ink narrow:size-11"
+              >
+                <Icon name="info" className="size-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Version & restart strip */}
@@ -249,7 +251,7 @@ export function DeliverableStage({
           )}
 
           {options.length > 1 && (
-            <div className="mb-(--inbox-sp-3) flex flex-wrap gap-1.5">
+            <div data-stage-parts="" className="mb-(--inbox-sp-3) flex flex-wrap gap-1.5">
               {options.map(option => (
                 <Button
                   key={option}
@@ -257,7 +259,7 @@ export function DeliverableStage({
                   data-stage-toggle=""
                   aria-pressed={option === selected}
                   onClick={() => setLabel(option)}
-                  className="min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11"
+                  className="min-h-(--inbox-ctrl-h) px-2.5 text-sm"
                 >
                   {option}
                 </Button>
