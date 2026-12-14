@@ -20,7 +20,7 @@ import { useStagedCount } from "./staged-count";
 import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead } from "@alpacawork/contract";
+import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead, type TurnWork as TurnWorkDTO } from "@alpacawork/contract";
 import type { LivePlacementDTO, LiveRunActivityDTO, LiveRunDTO, HistoryCrewDTO, LiveWorkingTurnDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -658,7 +658,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {layout.length > 0 && <FeedDays plan={layout} self={selfFlow} limit={placeLimit}
         rowTask={rowTask} agentAt={agentAt}
         flashKey={flash?.key ?? null} firstReportKey={firstReport?.key ?? null} standing={standing}
-        namedWork={namedWork} askedNow={askedNow} askedLive={askedLive} liveCard={liveCard}
+        namedWork={namedWork} askedNow={askedNow} askedLive={askedLive} liveCard={liveCard} liveWorkingTurn={liveWorkingTurn}
         gallery={gallery} onFollow={onFollow} onToggle={toggle} onSlip={toggleSlip} />}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
@@ -828,6 +828,7 @@ type FeedDaysProps = {
   askedNow: string | null;
   askedLive: AskedLiveCard | null;
   liveCard: FeedLiveCard | null;
+  liveWorkingTurn: LiveWorkingTurnDTO | null;
   gallery: ReadGallery;
   onFollow: (id: string) => void;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void;
@@ -838,9 +839,12 @@ type FeedDaysProps = {
  * Slice the memoized feed layout to `limit` places. Opening a row or advancing staged chunks reuses
  * untouched day and turn references so already-mounted rows do not re-render.
  */
-const FeedDays = memo(function FeedDays({ plan, self, limit, ...shared }: FeedDaysProps) {
+const FeedDays = memo(function FeedDays({ plan, self, limit, liveWorkingTurn, ...shared }: FeedDaysProps) {
   const shown = useMemo(() => sliceLayout(plan, limit), [plan, limit]);
-  return <>{shown.map(day => <FeedDaySection key={day.key} day={day} self={self} {...shared} />)}</>;
+  return <>{shown.map(day => {
+    const dayLive = liveWorkingTurn && day.turns.some(entry => entry.turn.key === liveWorkingTurn.key) ? liveWorkingTurn : null;
+    return <FeedDaySection key={day.key} day={day} self={self} liveWorkingTurn={dayLive} {...shared} />;
+  })}</>;
 });
 
 type FeedDaySectionProps = Omit<FeedDaysProps, "plan" | "limit"> & { day: FeedLayout[number] };
@@ -850,7 +854,7 @@ type FeedDaySectionProps = Omit<FeedDaysProps, "plan" | "limit"> & { day: FeedLa
  * reads as one line in its speakers' colours, from one turn to the next as well. Where one turn ends and the next
  * begins shows at the older turn's foot, what asked for it (TURN_ROOM).
  */
-const FeedDaySection = memo(function FeedDaySection({ day, self, rowTask, agentAt, flashKey, firstReportKey, standing, namedWork, askedNow, askedLive, liveCard, gallery, onFollow, onToggle, onSlip }: FeedDaySectionProps) {
+const FeedDaySection = memo(function FeedDaySection({ day, self, rowTask, agentAt, flashKey, firstReportKey, standing, namedWork, askedNow, askedLive, liveCard, liveWorkingTurn, gallery, onFollow, onToggle, onSlip }: FeedDaySectionProps) {
   return <li data-day={day.key} className="relative">
     <HistoryDayHead at={day.at} motionKey={`day:${day.key}`} />
     <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) => {
@@ -861,6 +865,7 @@ const FeedDaySection = memo(function FeedDaySection({ day, self, rowTask, agentA
         agentAt={agentAt} flashKey={flashKey} firstReportKey={firstReportKey} standing={standing}
         named={named} askedLive={turn.key === askedNow ? askedLive : null}
         liveCard={carded ? liveCard : null}
+        liveWork={!carded && liveWorkingTurn?.key === turn.key ? liveWorkingTurn.work : undefined}
         gallery={gallery} onFollow={onFollow} onToggle={onToggle} onSlip={onSlip} />;
     })}</DayBase.Provider></ol>
   </li>;
@@ -878,6 +883,7 @@ type FeedTurnSectionProps = {
   named: string | null;
   askedLive: AskedLiveCard | null;
   liveCard: FeedLiveCard | null;
+  liveWork?: TurnWorkDTO;
   gallery: ReadGallery;
   onFollow: (id: string) => void;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void;
@@ -889,7 +895,7 @@ type FeedTurnSectionProps = {
  * holds a turn's work (`carded`), that card is its work: the owner's row going on now, at the top of the turn or under
  * a question or review of it waiting on you (turnRail).
  */
-const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self, rowTask, agentAt, flashKey, firstReportKey, standing, named, askedLive, liveCard, gallery, onFollow, onToggle, onSlip }: FeedTurnSectionProps) {
+const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self, rowTask, agentAt, flashKey, firstReportKey, standing, named, askedLive, liveCard, liveWork, gallery, onFollow, onToggle, onSlip }: FeedTurnSectionProps) {
   const { turn, places, carded } = plan;
   const endRow = turnEnd(turn), end = !!endRow;
   return <li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
@@ -900,7 +906,7 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
             liveWorkingTurn={liveCard.liveWorkingTurn} named={named} rowTask={rowTask} onFollow={onFollow} inTurn />;
         }
         return <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(self.from, place.at, "from")}
-          turnKey={turn.key} result={turn.above[0]?.key} head={turn.head!} records={turn.work}
+          turnKey={turn.key} result={turn.above[0]?.key} head={turn.head!} liveWork={liveWork} records={turn.work}
           named={named} task={rowTask} onFollow={onFollow} hang={end} />;
       }
       if (place.part === "reply") {
@@ -933,6 +939,7 @@ type WorkRowProps = {
   turnKey: string;
   result?: string;
   head: TurnHead;
+  liveWork?: TurnWorkDTO;
   records: readonly HistoryRow[];
   named: string | null;
   task: RowTask;
@@ -947,7 +954,7 @@ type WorkRowProps = {
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props or its own disclosure state changes.
  */
-const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, records, named, task, onFollow, hang }: WorkRowProps) {
+const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWork, records, named, task, onFollow, hang }: WorkRowProps) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   const { open, explicitClosed, rowStates, openPeople, openWork: setOpen, setFlowRowOpen } = useTurnWorkChosen(turnKey);
@@ -955,7 +962,7 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, record
   const shown = open !== null, names = useContext(AgentNames);
   const openWork = shown || (!explicitClosed && (openPeople.size > 0 || [...rowStates.values()].some(Boolean)));
   const turn: TurnWorkProps = {
-    turnKey, result, head, records, open, explicitClosed, rowStates, openPeople,
+    turnKey, result, head, liveWork, records, open, explicitClosed, rowStates, openPeople,
     onRowOpenChange: setFlowRowOpen, named, setOpen, task, onFollow, hang,
   };
   return <li data-work-row={turn.turnKey} data-open-work={openWork ? "" : undefined} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
@@ -979,7 +986,7 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, record
     <RailLine />
   </li>;
 }, (a, b) => a.at === b.at && sameEndAgent(a.agent, b.agent) && a.hang === b.hang && a.turnKey === b.turnKey
-  && a.result === b.result && a.head === b.head && a.records === b.records && a.named === b.named
+  && a.result === b.result && a.head === b.head && a.liveWork === b.liveWork && a.records === b.records && a.named === b.named
   && a.task === b.task && a.onFollow === b.onFollow);
 
 /**

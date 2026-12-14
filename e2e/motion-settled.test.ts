@@ -10,6 +10,10 @@ test('only source-identified ambient pulses are excluded', () => {
   assert.equal(motionHasSettled([live], true), true);
   assert.equal(motionHasSettled([live], false), false);
   assert.equal(motionHasSettled([{ ...live, name: 'motion-spin' }], true), false);
+  const flowLive = { state: 'running', endTime: Infinity, name: 'motion-pulse', flowLive: true };
+  assert.equal(motionHasSettled([flowLive], true), true);
+  assert.equal(motionHasSettled([flowLive], false), false);
+  assert.equal(motionHasSettled([{ ...flowLive, name: 'motion-spin' }], true), false);
   // The folded conversation's dot pulses while the coordinator works; any other motion still blocks.
   const pill = { state: 'running', endTime: Infinity, name: 'motion-pulse', workingPill: true };
   assert.equal(motionHasSettled([pill], true), true);
