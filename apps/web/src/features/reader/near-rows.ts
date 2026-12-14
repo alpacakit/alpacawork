@@ -87,7 +87,6 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     return () => {
       arrivals.disconnect();
       sight.disconnect();
-      for (const row of watched) row.removeAttribute("data-near");
     };
   }, [list]);
 }

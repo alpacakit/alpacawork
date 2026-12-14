@@ -1,10 +1,11 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Reader, type ReaderChrome } from "@/features/reader/Reader";
 import { useViewStore } from "@/state/view-store";
 import { Column } from "./column";
 
-export function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTabs?: boolean; showUrlViewer?: boolean }) {
+export const InboxReader = memo(function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTabs?: boolean; showUrlViewer?: boolean }) {
   const { t } = useTranslation("ui");
   const open = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
@@ -27,4 +28,4 @@ export function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTa
       )}
     </Reader>
   );
-}
+});

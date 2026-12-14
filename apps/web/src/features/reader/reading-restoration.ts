@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { currentEntry, type HistoryEntry } from "@/state/history-step";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
 import { tint } from "@/lib/motion";
@@ -42,6 +43,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   onStart: (scrolled: boolean) => void, placing: RefObject<string | null>) {
   const request = useRef<ReadRequest | null>(null);
   const restoredScroll = useRef<number | null>(null);
+  const lastPlace = useRef<{ key: string; entry: HistoryEntry | null } | null>(null);
   // While a position is being put back, the column says so, and every History record is drawn at its own height
   // (reader.css): a pixel is the same place only over the same heights. The mark stays until the frame that put it back
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
@@ -97,14 +99,28 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   useEffect(() => {
     restoredScroll.current = null;
     noteReaderPlace();
-    const position = open && task ? readerHistoryPosition(task, pane, shownPath) : null;
-    request.current = position ? { moved: false, key: `${task}/${pane}/${shownPath ?? ""}`,
+    const placeKey = open && task ? `${task}/${pane}/${shownPath ?? ""}` : null;
+    const entry = currentEntry();
+    const sameKey = placeKey !== null && lastPlace.current?.key === placeKey;
+    const sameStep = sameKey && lastPlace.current?.entry === entry;
+    lastPlace.current = placeKey ? { key: placeKey, entry } : null;
+    // Reappearing on the exact same browser entry (e.g. inline tab -> History) keeps PreserveScroll's live offset
+    // rather than rewinding to an older debounced history snapshot.
+    const position = open && task && !sameStep ? readerHistoryPosition(task, pane, shownPath) : null;
+    request.current = position ? { moved: false, key: placeKey!,
       event: useViewStore.getState().event, position: { ...position } } : null;
     holdPlace(request.current?.key ?? null, request.current?.position.task);
     const area = content.current;
-    area?.scrollTo(0, 0);
-    onStart(false);
-    resetHeader();
+    if (sameKey) {
+      const top = area?.scrollTop ?? 0;
+      onStart(top > 0);
+      resetHeader();
+      if (!request.current && top > 0) saveScroll(top);
+    } else {
+      area?.scrollTo(0, 0);
+      onStart(false);
+      resetHeader();
+    }
     if (!area) return;
     const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };
     const offMove = onReadingMove(area, () => {
