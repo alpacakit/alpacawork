@@ -15,6 +15,7 @@ import { TestWorkspace,at,userBall,dto,homeFixture,narrowScreen,screenData,tree 
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { FamilyTree } from "../src/features/reader/FamilyTree";
 import { PanelFirstRow } from "../src/features/reader/PanelFirstRow";
+import { flushScroll } from "../src/lib/scroll-hub";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 beforeEach(() => {
@@ -539,6 +540,7 @@ test("unrelated re-renders of FamilyTree do not read list scrollTop, while an un
   Object.defineProperty(list, "scrollTop", { configurable: true, get: reads, set: (v: number) => { top = v; } });
 
   fireEvent.scroll(list);
+  flushScroll(list);
   reads.mockClear();
 
   view.rerender(<TestWorkspace data={data}><FamilyTree form="under" root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} onClose={() => {}} /></TestWorkspace>);
@@ -566,11 +568,13 @@ test("scrolling FamilyTree toggles data-scrolled on the list without re-renderin
 
   list.scrollTop = 48;
   fireEvent.scroll(list);
+  flushScroll(list);
   expect(list.hasAttribute("data-scrolled")).toBe(true);
   expect(renders).not.toHaveBeenCalled();
 
   list.scrollTop = 0;
   fireEvent.scroll(list);
+  flushScroll(list);
   expect(list.hasAttribute("data-scrolled")).toBe(false);
   expect(renders).not.toHaveBeenCalled();
 });

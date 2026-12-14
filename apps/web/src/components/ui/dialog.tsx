@@ -10,6 +10,7 @@ import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
+import { ScrollEdgeBox } from "@/lib/scroll-edge";
 
 /**
  * shadcn's Dialog (Radix): a flat
@@ -247,21 +248,17 @@ function DialogHeading({ title, description, action, back }: {
  * here, since a bar that lies over the text takes none), so the words keep the head's margins with or without it. A line
  * parts the head from a body scrolled under it, and the body's last lines fade into the box's foot.
  */
-function DialogBody({ className, onScroll, ref, ...props }: React.ComponentProps<"div">) {
+function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
   const measure = React.useCallback((body: HTMLDivElement | null) => {
     if (body) body.style.setProperty("--scroll-gutter", `${body.offsetWidth - body.clientWidth}px`);
     if (typeof ref === "function") ref(body);
     else if (ref) ref.current = body;
   }, [ref]);
   return (
-    <div
+    <ScrollEdgeBox
       ref={measure}
       data-slot="dialog-body"
       className={cn("pane-scroll min-h-0 flex-1 border-t border-transparent pb-3 data-scrolled:border-line", className)}
-      onScroll={(event) => {
-        onScroll?.(event);
-        event.currentTarget.toggleAttribute("data-scrolled", event.currentTarget.scrollTop > 0);
-      }}
       {...props}
     />
   );
