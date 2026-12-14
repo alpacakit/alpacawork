@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ReadRunRecord, RunId } from '@alpacawork/contract';
 import { carrierOf, compareRunIds } from '@alpacawork/contract/run';
-import type { StoredRequest } from '@alpacawork/runs';
+import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { RecordsReader, TaskBundle } from './projection-contract.js';
 import { rememberRequestRun } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
@@ -40,7 +40,7 @@ export function turnCauses(records: RecordsReader, id: string) {
 
 export function* turnCauseSteps(records: RecordsReader, id: string) {
   const family = turnFamily(records, id);
-  const requests = new Map<string, StoredRequest>(), runs = new Map<RunId, ReadRunRecord>();
+  const requests = new Map<string, StoredRequestFacts>(), runs = new Map<RunId, ReadRunRecord>();
   const byPlacement = new Map<string, ReadRunRecord[]>();
   for (const bundle of family) {
     for (const request of bundle.requests) { requests.set(request.id, request); yield; }
@@ -65,8 +65,8 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     }
   }
   /** Requests and returns admitted to an execution, newest first. A joined Run is only an admission record. */
-  const took = new Map<RunId, StoredRequest[]>();
-  const carrier = (request: StoredRequest) => {
+  const took = new Map<RunId, StoredRequestFacts[]>();
+  const carrier = (request: StoredRequestFacts) => {
     const run = request.runId ? runs.get(request.runId) : undefined;
     return run && carrierOf(run, key => runs.get(key));
   };
@@ -80,12 +80,12 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     took.set(admitted.id, list);
   }
   for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
-  const continues = (request: StoredRequest | undefined) => request?.purpose === 'return_continuation';
+  const continues = (request: StoredRequestFacts | undefined) => request?.purpose === 'return_continuation';
   /** Causal context when a Run wrote a record, independent of the list of instructions its work displays. */
   const requestOf = (run: RunId, at?: string): string | undefined =>
     took.get(run)?.find(request => !continues(request) && (at === undefined || sameInstant(request.submittedAt, at) <= 0))?.id ?? instruction.get(run);
   return { family, requests, runs, creator, requestOf,
-    instructions(run: RunId): StoredRequest[] {
+    instructions(run: RunId): StoredRequestFacts[] {
       return (took.get(run) ?? []).filter(request => !continues(request)).reverse();
     },
     /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when returns woke it. */
@@ -105,13 +105,13 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
 }
 export type TurnCauses = ReturnType<typeof turnCauses>;
 
-function sameTurnRequests(before: readonly StoredRequest[], after: readonly StoredRequest[]) {
+function sameTurnRequests(before: readonly StoredRequestFacts[], after: readonly StoredRequestFacts[]) {
   return before === after || before.length === after.length && after.every((request, i) => {
     const old = before[i]!;
     return old === request || request.id === old.id && request.taskId === old.taskId && request.runId === old.runId &&
       request.placementId === old.placementId && request.submittedAt === old.submittedAt && request.purpose === old.purpose &&
       request.answersQuestion === old.answersQuestion &&
-      (request.deliveryState === 'aborted') === (old.deliveryState === 'aborted') && request.body === old.body &&
+      (request.deliveryState === 'aborted') === (old.deliveryState === 'aborted') &&
       isDeepStrictEqual(request.author, old.author) && isDeepStrictEqual(request.reason, old.reason);
   });
 }

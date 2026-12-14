@@ -7,7 +7,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { currentReview, isTaskReview, isSeatContinuation, reviewTarget } from '@alpacawork/contract';
 import type { RunId } from '@alpacawork/contract/fields';
 import { openQuestions, type ControlTask, type TaskLifecycle, type TaskState } from '@alpacawork/raw';
-import type { StoredRequest } from '@alpacawork/runs';
+import type { StoredRequestFacts } from '@alpacawork/runs';
 import { requesterOf, requesterSeat } from './return-rules.js';
 import { seatFactsOf, wakeBlock, type SeatSource, type WakeBlock } from './wake.js';
 
@@ -25,7 +25,7 @@ export interface BallSource extends SeatSource {
   moving(taskId: string): boolean;
   working(taskId: string): boolean;
   /** The Requests to a Task, out of `requests`: the ones requesterOf chooses the requester from. */
-  requestsTo(taskId: string): readonly StoredRequest[];
+  requestsTo(taskId: string): readonly StoredRequestFacts[];
 }
 
 /**

@@ -68,12 +68,13 @@ function reasonKeys(turn: Turn, decisions: Iterable<Decision>, includes: (task: 
 }
 
 function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes: (task: string) => boolean,
-  models: ReadonlyMap<string, string>, now: number): AnalysisTurnsView {
+  models: ReadonlyMap<string, string>, now: number, records: RecordsReader): AnalysisTurnsView {
   const { origin } = turn;
   const requests = turn.requests.filter(request => includes(request.taskId));
+  const bodies = records.requestBodies(requests.map(request => request.id));
   if (input.job) {
     const request = requests.find(request => request.id === input.job);
-    if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: request.body };
+    if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: bodies.get(request.id)! };
     if (origin.id === input.job) return { source: 'user', text: origin.text };
     throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn');
   }
@@ -93,7 +94,7 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     } } });
   }
   for (const request of requests) {
-    const heading = requestHeading(request.body);
+    const heading = requestHeading(bodies.get(request.id)!);
     work.push({ at: request.submittedAt, id: request.id, entry: { type: 'request', request: {
       id: request.id, task: request.taskId, at: request.submittedAt, ...excerpt(heading.words, 200, heading.more),
       ...(request.reason?.placed && { placed: request.reason.placed }),
@@ -332,7 +333,7 @@ export class AnalysisTurnReader {
     if (id) {
       const turn = index.turns.get(id);
       if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
-      return detail(index, turn, { ...selection, turn: id, job }, includes, models, now);
+      return detail(index, turn, { ...selection, turn: id, job }, includes, models, now, records);
     }
     return list(index, selection, includes, project, ownProject, input.timeZone ?? timeZone, records, now, models, tallies, slices);
   }

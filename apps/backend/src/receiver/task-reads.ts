@@ -471,13 +471,16 @@ type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unkno
 const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
   Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
 
-/** Keep the read dependencies beside each source so a child's change rebuilds only that child's events. */
+/**
+ * Keep the read dependencies beside each source so a child's change rebuilds only that child's events. Request bodies
+ * never change, and which Requests are read comes from the bundle reads kept here, so a body read is no dependency.
+ */
 function observeRecords(records: RecordsReader) {
   const reads: ObservedRead[] = [];
   const seen = new Set<string>();
   const reader = new Proxy(records, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (typeof value !== 'function') return value;
+    if (typeof value !== 'function' || property === 'requestBodies') return value;
     return (...args: unknown[]) => {
       const result = Reflect.apply(value, target, args);
       const key = JSON.stringify([property, args]);

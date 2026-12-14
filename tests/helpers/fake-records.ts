@@ -74,6 +74,8 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     scopes: id => ['root', ...[id, ...ancestors(id)].filter(each => kind(each) === 'project').reverse()],
     logOwner, runOwner,
     requestOwner: id => requests().find(item => item.id === id)?.taskId ?? null,
+    // The synthetic bundles keep each stored Request whole, as the database row a real reader takes the body from.
+    requestBodies: ids => new Map(ids.map(id => [id, (requests().find(item => item.id === id) as StoredRequest).body])),
     placementOwner: id => all().find(item => item.placements.some(each => each.id === id))?.task.id,
     returnOwner: id => returns().find(row => row.id === id)?.toTaskId,
     dependents: id => all().filter(item => item.after.includes(id)).map(item => item.task.id),

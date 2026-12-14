@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { eventOf, type ReadRunRecord, type RunId } from '@alpacawork/contract';
 import { conversationChanges, type ConversationChange } from '@alpacawork/contract/run';
 import { isRequestLog, type TaskLog } from '@alpacawork/raw';
-import type { StoredRequest, StoredReturn } from '@alpacawork/runs';
+import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import { answerReceipts, recordedVerdicts, type Decision } from '../control/recorded-verdicts.js';
 import type { Boundary, HistoryTurnBoundaries } from './history-turn-boundaries.js';
 import type { TurnCauses, TurnRunChanges } from './history-turn-causes.js';
@@ -17,7 +17,7 @@ export type TurnRun = ReadRunRecord | CoordinatorExecution;
 export type TurnJobRecords = {
   id: string;
   task: string;
-  requests: readonly StoredRequest[];
+  requests: readonly StoredRequestFacts[];
   run: ReadRunRecord | undefined;
   turn: string;
 };
@@ -152,7 +152,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
 
   const jobOfRun = new Map<RunId, TurnJobRecords>();
   const jobOfRequest = new Map<string, TurnJobRecords>();
-  const assign = (key: string, task: string, turn: string | undefined, instructions: readonly StoredRequest[], run?: ReadRunRecord) => {
+  const assign = (key: string, task: string, turn: string | undefined, instructions: readonly StoredRequestFacts[], run?: ReadRunRecord) => {
     if (!turn) return undefined;
     const job: TurnJobRecords = { id: key, task, requests: instructions, run, turn };
     for (const request of instructions) jobOfRequest.set(request.id, job);
@@ -195,13 +195,13 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   }
   /** The Run that sent a request: the one that called the Run made for it, a Run that joined another's included. */
   const sender = (request: string) => creator.get(request)?.caller?.run;
-  const recipient = (request: StoredRequest) => requestRecipient(
+  const recipient = (request: StoredRequestFacts) => requestRecipient(
     creator.get(request.id) ?? (request.runId ? runs.get(request.runId) : undefined), id => runs.get(id));
   const requestFor = (run: RunId) => {
     const request = causes.requestOf(run);
     return request ? requests.get(request) : undefined;
   };
-  const answeredQuestion = (request: StoredRequest) => {
+  const answeredQuestion = (request: StoredRequestFacts) => {
     const log = logIndex(bundles.get(request.taskId)?.task.meta.log);
     const id = request.answersQuestion ?? log.get(request.id)?.answers;
     const question = id ? log.get(id) : undefined;

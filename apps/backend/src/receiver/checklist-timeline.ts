@@ -260,6 +260,7 @@ export async function checklistTimeline(
     const logs = new Map(source.task.meta.log.map(log => [log.id, log]));
     const messages = new Map(source.dialogues.map(message => [message.messageId, message]));
     const linkedMessages = new Set<string>();
+    const bodies = frame.records.requestBodies(source.requests.map(request => request.id));
     for (const request of source.requests) {
       if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
       const recipient = index.recipient(request);
@@ -269,8 +270,8 @@ export async function checklistTimeline(
       const from = actorOf(request.author, index.sender(request.id) ?? run?.caller?.run);
       if (!from) continue;
       const turn = index.jobOfRequest.get(request.id)?.turn;
-      const preview = compactPreview(request.body);
-      const more = request.body !== preview;
+      const body = bodies.get(request.id)!, preview = compactPreview(body);
+      const more = body !== preview;
       const message = request.author.kind === 'main' && request.author.message ? messages.get(request.author.message) : undefined;
       if (message && !linkedMessages.has(message.messageId)) {
         linkedMessages.add(message.messageId);
@@ -285,7 +286,7 @@ export async function checklistTimeline(
           : from.role === 'owner' || from.role === 'member' ? 'member_request' : 'run_request',
         run: run?.id ?? null, from, to: run ? runActor(run) : null,
         ...(!message && request.author.kind === 'main' && request.author.quote ? { userQuote: request.author.quote } : {}),
-        preview, more, body: more && turn ? null : request.body,
+        preview, more, body: more && turn ? null : body,
         turnRef: turn ? { task: id, turn, job: request.id } : null,
       });
     }

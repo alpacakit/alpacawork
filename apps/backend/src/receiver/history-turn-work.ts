@@ -15,7 +15,7 @@ import { sameInstant } from './history-turn-causes.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
 import { settlesResult, type TaskActor, type TaskLog } from '@alpacawork/raw';
-import type { StoredRequest } from '@alpacawork/runs';
+import type { StoredRequestFacts } from '@alpacawork/runs';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
@@ -204,7 +204,7 @@ const placementOf = (index: HistoryTurnRecords, job: TurnJobRecords) =>
   index.placements.get(job.run?.placementId ?? job.requests[0]?.placementId ?? '');
 const laneOf = (index: HistoryTurnRecords, home: string, job: TurnJobRecords, placement: ReturnType<typeof placementOf>, representative?: TurnRun) =>
   workerRole(index, home, job.task, representative?.role === 'worker' || !representative && placement?.responsible === false);
-const placementTask = (index: HistoryTurnRecords, request: StoredRequest | undefined) =>
+const placementTask = (index: HistoryTurnRecords, request: StoredRequestFacts | undefined) =>
   request?.author.kind === 'placement'
     ? index.placements.get(request.author.placementId)?.taskId ?? index.records.placementOwner(request.author.placementId) : undefined;
 
@@ -218,7 +218,7 @@ function subjectRun(index: HistoryTurnRecords, { fact, answer }: Decision) {
  * Who asked for a job: the Run that sent its request. A Run that went on with the work (woken by an answer, say) was
  * called by the seat's own earlier Run, so only work without a request is told by its first Run's caller.
  */
-function jobCaller(index: HistoryTurnRecords, request: StoredRequest) {
+function jobCaller(index: HistoryTurnRecords, request: StoredRequestFacts) {
   const id = index.sender(request.id), caller = id ? index.jobOfRun.get(id) : undefined;
   return { job: caller, run: caller?.run };
 }
@@ -321,7 +321,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
 }
 
 /** The work's lane follows the successful attempt, but the request's label still names the accepting Run. */
-function initialAgent(index: HistoryTurnRecords, role: Lane, request: StoredRequest, run?: TurnRun) {
+function initialAgent(index: HistoryTurnRecords, role: Lane, request: StoredRequestFacts, run?: TurnRun) {
   if (role !== 'member') return undefined;
   const accepted = index.recipient(request);
   return accepted && accepted.id !== run?.id ? { agent: accepted.agent, ...launchModelAndEffort(accepted.launch) } : undefined;
@@ -389,7 +389,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     const inherited = !job.requests.length && run ? index.requestFor(run.id) : undefined;
     for (const request of inherited ? [inherited] : job.requests) {
       const judgment = index.verdicts.bySource.get(request.id);
-      mark([request.id, request.submittedAt, request.body, request.reason, index.answeredQuestion(request), judgment?.fact, initialAgent(index, role, request, run)]);
+      mark([request.id, request.submittedAt, request.reason, index.answeredQuestion(request), judgment?.fact, initialAgent(index, role, request, run)]);
       const subject = judgment && sentBack(judgment.taken) ? subjectRun(index, judgment) : undefined;
       if (subject) {
         dependencies.add(subject.id);
@@ -450,6 +450,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   };
   const { boundary } = turn;
   const facts = turnFacts(index, id, turn);
+  const bodies = index.records.requestBodies(turn.jobs.flatMap(job => job.requests.map(request => request.id)));
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
   const seat = (role: Lane, task: string | null, run?: TurnRun, profile?: string): Seat => {
     if (role === 'inside') { const child = childOf(index, id, task!)!; return laneAt('child', child) ?? seat('child', child); }
@@ -552,7 +553,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         continue;
       }
     }
-    const askerOf = (instruction: StoredRequest) => {
+    const askerOf = (instruction: StoredRequestFacts) => {
       const author = instruction.author, { run: caller } = jobCaller(index, instruction), parent = placementTask(index, instruction);
       const asker = author.kind === 'placement' ? caller ? forRun(caller)
         : parent && index.bundles.has(parent) ? ownerSeat(parent) : seat('parent', parent ?? null) : bareAsker(author.kind);
@@ -564,7 +565,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       const judgment = index.verdicts.bySource.get(instruction.id);
       const subject = judgment && sentBack(judgment.taken) ? subjectRun(index, judgment) : undefined;
       const earlier = subject?.run;
-      const raw = requestHeading(instruction.body);
+      const raw = requestHeading(bodies.get(instruction.id)!);
       const accepted = initialAgent(index, role, instruction, run);
       return { id: instruction.id, at: instruction.submittedAt, ...excerpt(raw.words, historyRequestLength, raw.more),
         ...askerOf(instruction), answers: index.answeredQuestion(instruction), ...(accepted && { initialAgent: accepted }),

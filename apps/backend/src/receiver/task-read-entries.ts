@@ -113,7 +113,7 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
     const job = parseInput(historyJob, requested), turn = keys[0]!;
     const index = historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
     const instruction = work?.requests.find(request => request.id === job);
-    if (work?.turn === turn && instruction) return requestText(instruction.author.kind, instruction.body);
+    if (work?.turn === turn && instruction) return requestText(instruction.author.kind, frame.records.requestBodies([job]).get(job)!);
     const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
     if (ask) return askText(ask);
     throw new Problem(PROBLEM_CODE.notFound, 'Job has no request on this turn');

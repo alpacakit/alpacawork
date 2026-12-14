@@ -50,6 +50,11 @@ export class FakeRecords implements RecordsReader {
   logOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.task.meta.log.some(log => log.id === id))?.task.id; }
   runOwner(id: string) { return this.run(id)?.task ?? null; }
   requestOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.requests.some(request => request.id === id))?.task.id ?? null; }
+  // The synthetic bundles keep each stored Request whole, as the database row a real reader takes the body from.
+  requestBodies(ids: readonly string[]) {
+    const requests = [...this.bundles.values()].flatMap(bundle => bundle.requests) as (TaskBundle['requests'][number] & { body: string })[];
+    return new Map(ids.map(id => [id, requests.find(request => request.id === id)!.body]));
+  }
   placementOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.placements.some(placement => placement.id === id))?.task.id; }
   returnOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.returns.some(row => row.id === id))?.task.id; }
   dependents() { return []; }

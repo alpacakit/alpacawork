@@ -74,6 +74,8 @@ export interface StoredRequest {
   reason?: RequestActionReason;
   author: TaskActor; submittedAt: string; deliveryState: DeliveryState; runId: RunId | null;
 }
+/** A stored Request without its body, the longest text of a Request: every fact the Request rules decide from. */
+export type StoredRequestFacts = Omit<StoredRequest, 'body'>;
 /** Who holds a conversation session: a Task's Run, the coordinator conversation (its latest Run with it), or nobody. */
 type SessionOwner = 'task_run' | { coordinator: string; runId: RunId } | null;
 export interface StoredAgent { id: string; createdAt: string }
@@ -142,9 +144,11 @@ export const TAKEN_REQUEST_INPUTS_SQL = `SELECT DISTINCT i.instruction_run_no FR
   JOIN runs carrier ON carrier.request_id=active.request_id AND carrier.attempt<=active.attempt
   JOIN run_attempts a ON a.run_no=carrier.id JOIN run_inputs i USING(attempt_id)
   WHERE active.id=? AND i.initial=0 AND i.state='taken'`;
+/** What never changes of a Request, but its body: the kept prefix holds these. */
 const REQUEST_IMMUTABLE_COLUMNS = `q.id, q.task_id, q.placement_id, q.placement_revision, q.task_hash,
-  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.body, q.purpose, q.author, q.submitted_at, q.reason`;
-const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.delivery_state,
+  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.purpose, q.author, q.submitted_at, q.reason`;
+/** What every read selects: the body, the longest text, which no long-lived reader keeps, and what may change. */
+const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.body, q.delivery_state,
   (${currentRequestRun('q.id')}) AS run_number`;
 const REQUEST_SELECT = `SELECT ${REQUEST_IMMUTABLE_COLUMNS}, ${REQUEST_CURRENT_COLUMNS} FROM requests q`;
 const REQUEST_CURRENT_SELECT = `SELECT q.id,q.placement_revision, ${REQUEST_CURRENT_COLUMNS} FROM requests q`;
@@ -158,7 +162,7 @@ function storedValue<const T extends readonly string[]>(values: T, value: unknow
   if (found === undefined) throw new Error(`Unknown stored value ${String(value)}`);
   return found;
 }
-type ImmutableRequest = Omit<StoredRequest, 'deliveryState' | 'runId'>;
+type ImmutableRequest = Omit<StoredRequest, 'body' | 'deliveryState' | 'runId'>;
 /** A Request's author is one of few texts, read again with every Request. */
 const storedAuthor = storedJsonDecoder(actorSchema);
 const storedRequestReason = storedJsonDecoder(requestActionReasonSchema);
@@ -168,7 +172,7 @@ function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
     waitCycleId: nullable(row.wait_cycle_id), answersQuestion: nullable(row.answers_question),
     headRunId: runIdOf(row.head_run_id),
     aboutRunId: runIdOf(row.about_run_id),
-    mode: requestModeSchema.parse(row.mode), body: String(row.body), purpose: requestPurposeSchema.parse(row.purpose),
+    mode: requestModeSchema.parse(row.mode), purpose: requestPurposeSchema.parse(row.purpose),
     ...(row.reason == null ? {} : { reason: storedRequestReason(row.id, String(row.reason)) }),
     author: storedAuthor(String(row.author), String(row.author)), submittedAt: String(row.submitted_at) };
 }
@@ -177,7 +181,7 @@ function invalidRequest(row: Record<string, unknown>, cause: unknown): Error {
 }
 function parseRequest(row: Record<string, unknown>, immutable?: ImmutableRequest): StoredRequest {
   try {
-    return { ...(immutable ?? immutableRequest(row)),
+    return { ...(immutable ?? immutableRequest(row)), body: String(row.body),
       deliveryState: deliveryStateSchema.parse(row.delivery_state),
       runId: runIdOf(row.run_number) };
   } catch (cause) {
@@ -227,8 +231,8 @@ function runRow(db: DatabaseSync, id: RunId, condition = 'TRUE'): Record<string,
   const n = runNumber(runIdSchema.parse(id));
   return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE id = ? AND ${condition}`).get(n));
 }
-/** A Request's row until a read asks for it (one bad row stays its reader's), then all of it but what may change. */
-type KeptRequest = { row: Record<string, unknown>; parsed?: ImmutableRequest };
+/** A Request's row until a read asks for it (one bad row stays its reader's), then only its parsed immutable part. */
+type KeptRequest = { row: Record<string, unknown> } | { parsed: ImmutableRequest };
 type UserRequest = { id: string; taskId: string; at: string; row: number };
 type RequestPrefix = { rows: Map<string, KeptRequest>; users: Map<string, { latest: UserRequest; all: UserRequest[] }> };
 // Match automaticIndex's locale timestamp order, with the original SQLite order breaking locale ties.
@@ -446,13 +450,12 @@ function requestReader(db: DatabaseSync, root: string) {
       const key = String(row.request_row), kept = read.kept.rows.get(key), ownRow = own.get(key);
       if (ownRow) return parseRequest({ ...ownRow, ...row });
       if (!kept) throw runsUnavailable(new Error(`Request row ${key} is neither kept nor read`));
-      try {
-        if (!kept.parsed) {
-          kept.parsed = immutableRequest(kept.row);
-          deepFreeze(kept.parsed.author);
-        }
-      } catch (cause) { table.forget(); throw invalidRequest(kept.row, cause); }
-      return parseRequest(row, kept.parsed);
+      if ('parsed' in kept) return parseRequest(row, kept.parsed);
+      let parsed: ImmutableRequest;
+      try { parsed = immutableRequest(kept.row); } catch (cause) { table.forget(); throw invalidRequest(kept.row, cause); }
+      deepFreeze(parsed.author);
+      read.kept.rows.set(key, { parsed });
+      return parseRequest(row, parsed);
     } };
   }
   return { kept: false, select: REQUEST_SELECT, decode: (row: Record<string, unknown>) => parseRequest(row) };

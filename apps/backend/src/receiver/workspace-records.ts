@@ -22,7 +22,8 @@ import { carrierOf, runFolder, runNumber, runResultStateSchema, type RuntimeRunR
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey } from '@alpacawork/db';
-import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest } from '@alpacawork/runs';
+import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { ControlStore } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -73,6 +74,8 @@ type Edge = readonly [IndexName, string, string];
 const empty: readonly string[] = Object.freeze([]);
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 const asRunId = (id: string) => (id.startsWith('R') ? id : `R${id}`) as RunId;
+/** What serve keeps of a stored Request: all but its body, which `requestBodies` reads when a Task's read shows it. */
+const recorded = ({ body: _body, ...request }: StoredRequest): StoredRequestFacts => deepFreeze(request);
 const rowOrder = (a: { submittedAt: string; id: string }, b: { submittedAt: string; id: string }) =>
   a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
 /** Immutable Request arrays share their lookup across publications; replacement arrays get a fresh lookup. */
@@ -294,18 +297,18 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const put = <K extends keyof TaskBundle>(key: K, data: TaskBundle[K]) => { value = { ...value, [key]: data }; };
     if (read.has('placements')) put('placements', db.prepare('SELECT * FROM placements WHERE task_id=? ORDER BY started_at,id').all(id).map(parseStoredPlacement));
     if (read.has('requests')) {
-      const requests = delta ? new Map(previous.requests.map(row => [row.id, row])) : new Map<string, StoredRequest>();
+      const requests = delta ? new Map(previous.requests.map(row => [row.id, row])) : new Map<string, StoredRequestFacts>();
       const ids = delta?.requests ?? db.prepare('SELECT id FROM requests WHERE task_id=? ORDER BY submitted_at,id').all(id).map(row => String(row.id));
       for (const requestId of ids) {
         const row = store.getRequest(requestId);
-        if (row?.taskId === id) requests.set(row.id, deepFreeze(row)); else requests.delete(requestId);
+        if (row?.taskId === id) requests.set(row.id, recorded(row)); else requests.delete(requestId);
         yield;
       }
       put('requests', [...requests.values()].sort(rowOrder));
     }
     if (read.has('unclosedSent')) {
       const candidates = unclosedSent(db, this.root, [id]).get(id)!;
-      put('unclosedSent', candidates.flatMap(request => store.getRequest(request) ?? []));
+      put('unclosedSent', candidates.flatMap(request => { const row = store.getRequest(request); return row ? [recorded(row)] : []; }));
     }
     yield;
     if (read.has('returns')) {
@@ -694,7 +697,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const owner = this.requestOwner(id), requests = owner ? this.bundle(owner)?.requests : undefined;
     return requests ? requestIn(requests, id) : undefined;
   }
-  private sender(request: StoredRequest | undefined): TaskId | null {
+  private sender(request: StoredRequestFacts | undefined): TaskId | null {
     if (!request || isSeatContinuation(request.purpose) || !hasRequesterSeat(request)) return null;
     const run = this.runByRequest(request.id);
     const caller = run && this.runs.get(run)?.record.caller?.run;
@@ -708,7 +711,18 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   targetsFromAll(task: TaskId): readonly TaskId[] {
     return this.values('requesterTasks', task);
   }
-  sentRequests(task: TaskId): readonly StoredRequest[] { return this.bundle(task)?.unclosedSent ?? []; }
+  sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.bundle(task)?.unclosedSent ?? []; }
+  requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
+    if (!requests.length) return new Map();
+    const control = new ControlStore(this.root, { busyTimeoutMs: 1000 }, true);
+    try {
+      const bodies = control.read(db => new Map(db.prepare('SELECT id, body FROM requests WHERE id IN (SELECT value FROM json_each(?))')
+        .all(JSON.stringify(requests)).map(row => [String(row.id), String(row.body)])));
+      const missing = requests.find(id => !bodies.has(id));
+      if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
+      return bodies;
+    } finally { control.close(); }
+  }
   returnsByCauseTask(task: TaskId): readonly TaskId[] {
     return unique(this.values('returnsByCauseTask', task).flatMap(id => this.returnOwner(id) ?? []));
   }

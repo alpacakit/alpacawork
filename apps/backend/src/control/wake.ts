@@ -14,7 +14,7 @@ import type { RunId } from '@alpacawork/contract/fields';
 import { compareRunIds, type ReadRunRecord, type RunState } from '@alpacawork/contract/run';
 import type { TaskLifecycle, TaskState, TaskBaseState } from '@alpacawork/raw';
 import type { TaskDecisionFacts } from './routing-facts.js';
-import { automaticIndex, compareRequestOrder, type AutomaticIndex, type ReadRunSnapshot, type RunTransaction, type StoredPlacement, type StoredRequest,
+import { automaticIndex, compareRequestOrder, type AutomaticIndex, type ReadRunSnapshot, type RunTransaction, type StoredPlacement, type StoredRequest, type StoredRequestFacts,
   type StoredReturn } from '@alpacawork/runs';
 import type { AgentsSettingsResult } from '../agents-settings.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
@@ -75,13 +75,13 @@ export interface SeatSource {
   /** The returns to a seat, oldest first, whatever their disposition. */
   returnsTo(taskId: string): readonly StoredReturn[];
   /** The read point's Requests; rows remain mutable, while automatic captures its own primitive facts eagerly. */
-  readonly requests: readonly StoredRequest[];
+  readonly requests: readonly StoredRequestFacts[];
   /** Automatic-limit facts fixed at source creation, independent of later changes to the original Request rows. */
   readonly automatic: AutomaticIndex;
   /** The return rules' facts of the read point, indexed once. */
   readonly facts: ReturnFacts;
   /** The open Requests a seat sent (return-rules openRequestsBySeat), every seat's judged once when first asked. */
-  openSent(taskId: string): readonly StoredRequest[];
+  openSent(taskId: string): readonly StoredRequestFacts[];
   /** The agent profiles the workspace configures, and how many automatic wakes a placement takes. */
   readonly profiles: ReadonlySet<string>;
   readonly automaticLimit: number;
