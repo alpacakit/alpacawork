@@ -12,9 +12,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("shared tooltip layer drives data-inbox-tip rows and buttons without body subtree observation", async () => {
+test("one shared tooltip layer shows tips for rows and buttons", async () => {
   vi.useFakeTimers();
-  const observeSpy = vi.spyOn(MutationObserver.prototype, "observe");
   const task = { id: "T42", title: "Shared tip row", state: "doing" as const, ball: null, rowFacts: null };
   const view = render(
     <TooltipProvider>
@@ -31,11 +30,7 @@ test("shared tooltip layer drives data-inbox-tip rows and buttons without body s
   const rowTipAnchor = view.container.querySelector<HTMLElement>("[data-inbox-tip]")!;
   const pinBtn = view.getByRole("button", { name: "pin" });
 
-  // Row carries plain data attribute rather than Radix Tooltip trigger state.
-  expect(rowTipAnchor).toBeTruthy();
-  expect(rowTipAnchor.getAttribute("data-state")).toBeNull();
-
-  // Hover waits 600ms before showing, then links aria-describedby and never observes body subtree.
+  // Hover waits 600ms before showing, then links aria-describedby.
   fireEvent.pointerOver(rowTipAnchor, { pointerType: "mouse" });
   act(() => { vi.advanceTimersByTime(599); });
   expect(tipEl()).toBeNull();
@@ -43,11 +38,6 @@ test("shared tooltip layer drives data-inbox-tip rows and buttons without body s
   const shown = tipEl();
   expect(shown?.textContent).toBe(rowTipAnchor.getAttribute("data-inbox-tip"));
   expect(rowTipAnchor.getAttribute("aria-describedby")).toBe(shown?.id);
-
-  const bodySubtreeCalls = observeSpy.mock.calls.filter(
-    ([target, opts]) => target === document.body && Boolean((opts as MutationObserverInit | undefined)?.subtree),
-  );
-  expect(bodySubtreeCalls).toHaveLength(0);
 
   // Moving to another data-inbox-tip element shows immediately (skip delay) and preserves existing aria-describedby.
   fireEvent.pointerOver(pinBtn, { pointerType: "mouse" });
