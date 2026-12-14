@@ -248,6 +248,22 @@ export const waitsOnYou = (row: HistoryRow) => !!row.report.currentWait || !!row
  */
 export const turnHolding = (turns: readonly FeedTurn[], key: string) => turns.find(turn => turn.above.some(row => row.key === key)) ?? null;
 
+/**
+ * The turn of a question or review waiting on you that the unplaced work going on belongs to: the newest waiting row
+ * recorded at or after the work's turn started (`from`), matching `turnRail`'s rule once the turn is drawn.
+ */
+export function waitingTurnForWork(
+  turns: readonly FeedTurn[],
+  rows: readonly HistoryRow[],
+  from: string | null | undefined,
+): string | null {
+  if (!from) return null;
+  const start = Date.parse(from);
+  if (!Number.isFinite(start)) return null;
+  const asked = rows.find(row => waitsOnYou(row) && Date.parse(row.report.at) >= start);
+  return asked ? turnHolding(turns, asked.key)?.key ?? null : null;
+}
+
 /** A question by its Task and its ID: what an answer names (its `answers`). */
 export const questionKey = (taskId: string, id: string) => `${taskId}:${id}`;
 /** The question a record answers, when it is an answer or the request that carries one. */

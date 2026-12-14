@@ -8,7 +8,7 @@ import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
+import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
@@ -34,6 +34,11 @@ export async function rereadWorkspaceIndex(client: QueryClient): Promise<Project
   return fetched;
 }
 export const useTasks = () => useWorkspaceSelector((data) => data.tasks);
+const sameLiveTurnStart = (a: LiveTurnStartDTO | null, b: LiveTurnStartDTO | null) =>
+  a === b || (a !== null && b !== null && a.key === b.key && a.from === b.from);
+/** The server-derived active turn key and start time for one Task, updated atomically with live Run states. */
+export const useLiveTurnStart = (id: string): LiveTurnStartDTO | null =>
+  useWorkspaceSelector((data) => data.liveTurnStarts[id] ?? null, sameLiveTurnStart);
 /** limits.attachment_mib in bytes: the largest file the screen sends or opens. The server checks again. */
 export const useAttachmentBytes = () => useFrameSelector((data) => data?.info.attachmentBytes ?? attachmentBytes(DEFAULT_LIMITS));
 /**

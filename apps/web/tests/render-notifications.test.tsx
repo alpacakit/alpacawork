@@ -255,7 +255,7 @@ test('actual facts, Reader, row gate, detail, personal/notice and useQuery share
   const store = createNoticeStore(); store.setState({ root: f.index.root, status: 'ready' });
   receipt(resources.notices(f.index.root).queryKey, { state: { version: NOTICE_VERSION, checkpoint: { at: '2026-10-20T00:00:00.000Z', tasks: {} }, reads: {} }, revision: f.index.person.notices });
   const index = f.index, baseline = store.getState();
-  const workspace = createWorkspaceStore({ ...mapWorkspace(index, { checkpoint: baseline.checkpoint!, reads: baseline.reads, firstSeen: baseline.firstSeen }), people: indexPeople(index), finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
+  const workspace = createWorkspaceStore({ ...mapWorkspace(index, { checkpoint: baseline.checkpoint!, reads: baseline.reads, firstSeen: baseline.firstSeen }), people: indexPeople(index), liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
     info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint!.at, automationsVersion: index.automationsVersion, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
       attachmentBytes: index.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
   const withWorkspace = ({ children }: any) => <QueryClientProvider client={queryClient}><WorkspaceContext value={workspace}>{children}</WorkspaceContext></QueryClientProvider>;
@@ -339,7 +339,7 @@ test('useTaskDetail ignores files arrival before view and refreshing churn, and 
   const index = indexOf(value), view = viewsOf(value)[0]!;
   receiveFullIndex(client, index);
   const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {}, firstSeen: new Map() });
-  const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
+  const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
     root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, writable: index.writable, migrationVerify: index.migrationVerify,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
     attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,

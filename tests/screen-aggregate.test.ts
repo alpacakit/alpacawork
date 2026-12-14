@@ -197,7 +197,7 @@ test('the home list a screen keeps from patches is the whole list after section 
     const whole = () => [...frame.homeIds()].filter(id => listed(id));
     const patcher = new IndexPatcher(), empty = () => ({ upsert: {}, remove: [] });
     const patch = (rev: number, candidates: Iterable<string>) => patcher.patch({ rev, generation: 'g', pv: rev as ProjectionVersion, candidates,
-      row: () => undefined, placements: () => [], runs: () => [], children: () => undefined, home: listed, workingTurn: () => undefined,
+      row: () => undefined, placements: () => [], runs: () => [], children: () => undefined, home: listed, liveTurnStart: () => undefined,
       counts: null, requiredPv: { view: empty(), history: empty(), page: empty(), search: empty() }, meta: {} as never });
     patch(0, input.keys());
     let shown = whole().map(id => listed(id)!.row);

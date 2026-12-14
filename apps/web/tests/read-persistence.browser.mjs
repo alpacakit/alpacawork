@@ -24,7 +24,7 @@ const viewFor = task => ({ ...view, task, row: viewRow(task), ancestors: [] });
 const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
   tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null, position: 'doing' },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
-  placements: [], runs: [], home: [], profiles: [], attachmentBytes: 50 * 1024 * 1024,
+  placements: [], runs: [], home: [], liveTurnStarts: {}, profiles: [], attachmentBytes: 50 * 1024 * 1024,
   errors: [], writable: true, migrationVerify: false, staleIds: [], person: { settings: 's1', notices: 'n1', snippets: null, coordinator: null },
   presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
   counts: { children: {}, closed: {}, home: {}, tasks: {}, all: { turn: 0, running: 0 } } });
@@ -140,7 +140,7 @@ try {
     await a.evaluate(async () => { const s = window.s; await s.queryClient.fetchQuery(s.resources.projectShelf('/fixture')); window.dispatchEvent(new Event('pagehide')); });
     await expect.poll(async () => (await disk(a)).slots.some(slot => slot.key[0] === 'project-shelf')).toBe(true);
     const original = await disk(a), held = original.slots.find(slot => slot.key[0] === 'project-shelf');
-    assert.deepEqual(held.query.state.data, catalog); assert.equal(original.control.format, 19);
+    assert.deepEqual(held.query.state.data, catalog); assert.equal(original.control.format, 20);
     assert.deepEqual(await a.evaluate(() => window.s.representedReadIds(['project-shelf', '/fixture'], window.s.queryClient.getQueryData(['project-shelf', '/fixture']))), []);
     await a.close(); const b = await pageIn(ctx); await boot(b);
     const state = await b.evaluate(() => { const s = window.s, q = s.readQuery(s.queryClient, ['project-shelf', '/fixture']); return { data: q.state.data, acquisition: s.readAcquisition(q).source, assessment: s.assessRead(s.queryClient, q) }; });
@@ -157,7 +157,7 @@ try {
   });
   await check('actual GET and index-publication restore without GET or write authority and preserve acquisition time', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a);
-    const first = await disk(a); assert.equal(first.control.format, 19); assert.equal(taskSlot(first).query.queryType, undefined);
+    const first = await disk(a); assert.equal(first.control.format, 20); assert.equal(taskSlot(first).query.queryType, undefined);
     assert.equal(first.slots.find(slot => slot.key[0] === 'task-history').query.queryType, undefined);
     const acquiredAt = taskSlot(first).acquiredAt; await a.close(); const b = await pageIn(ctx); const coldRestoreMs = await boot(b);
     const actual = await b.evaluate(() => { const s = window.s, q = s.readQuery(s.queryClient, ['task', '/fixture', 'T11']);

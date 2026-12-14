@@ -56,6 +56,7 @@ function raise(client: QueryClient, view: Record<string, number>) {
   const index = client.getQueryData<ProjectedIndexDTO>(indexKey)!, pv = Math.max(index.sourcePv + 1, ...Object.values(view));
   const patch = { rev: index.rev + 1, generation: index.generation, sourcePv: pv, tasks: { upsert: [], remove: [] },
     placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
+    liveTurnStarts: emptyKeyed,
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
     requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, search: emptyKeyed }, meta: {} };
   expect(receivePatch(client, patch as unknown as IndexPatchDTO)).not.toBeNull();

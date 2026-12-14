@@ -14,7 +14,7 @@ export const useReadPersistence = create<{
   restore: 'pending' | 'restored' | 'skipped';
   restoredAt: number | null; savedAt: number | null; status: 'idle' | 'saved' | 'partial' | 'over-budget' | 'unavailable' | 'superseded'; unsavedTasks: number; error?: string;
 }>(() => ({ restore: 'pending', restoredAt: null, savedAt: null, unsavedTasks: 0, status: 'idle' }));
-const DATABASE = 'alpacawork-read-checkpoint', FORMAT = 19, VERSION = 3;
+const DATABASE = 'alpacawork-read-checkpoint', FORMAT = 20, VERSION = 3;
 /** Packaged web build identity (owned by web-assets.ts). Absent in dev, which always validates checkpoints in full. */
 export function checkpointStamp(): string | undefined {
   if (typeof document === 'undefined') return undefined;
