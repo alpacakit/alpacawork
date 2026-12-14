@@ -39,6 +39,15 @@ const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
 /** The scrollport range used by both a held report and restoration of a previously held position. */
 const scrollRangeIn = new WeakMap<HTMLElement, { keep: (top: number) => void; covers: (top: number) => boolean }>();
+/** Place whose live anchored position was just resumed on reveal from a hidden `<Activity>` period. */
+const resumedPlaceIn = new WeakMap<HTMLElement, string>();
+
+/** Consumes whether `area` just resumed its live anchored position for `place` after being hidden. */
+export function takeResumedPlace(area: HTMLElement | null, place: string | null): boolean {
+  if (!area || place === null || resumedPlaceIn.get(area) !== place) return false;
+  resumedPlaceIn.delete(area);
+  return true;
+}
 
 export function atHeldScrollLimit(area: HTMLElement, top: number): boolean {
   return scrollRangeIn.get(area)?.covers(top) ?? false;
@@ -178,6 +187,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const area = node?.matches(READING_SCOPE) ? node : node?.closest<HTMLElement>(READING_SCOPE) ?? node;
     const saved = suspended.current;
     suspended.current = null;
+    if (area) resumedPlaceIn.delete(area);
     if (!area || !place) {
       if (area) innerScrollsIn.delete(area);
       return;
@@ -553,6 +563,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     watchLayout();
     const unwatchScroll = subscribeScroll(area, (_target, top) => scrolled(top), "read");
     if (!placing.current && saved && saved.place === place) {
+      resumedPlaceIn.set(area, place);
       area.scrollLeft = saved.left;
       const resumed = saved.top > 0 || saved.anchors.some(each => each.relocated || (!!each.handoffOnly && !live(each.row)))
         ? saved.anchors.find(held) : undefined;
@@ -581,20 +592,26 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       remember(area.scrollTop);
     }
     return () => {
-      const visible = area.getClientRects().length > 0;
-      if (visible) {
-        flushScroll(area);
-        if (area.scrollTop !== rememberedTop) remember(area.scrollTop);
+      if (placing.current) {
+        // Initial restoration had not finished before hiding: drop any live snapshot so reveal restarts restoration.
+        suspended.current = null;
+      } else {
+        const visible = area.getClientRects().length > 0;
+        if (visible) {
+          flushScroll(area);
+          if (area.scrollTop !== rememberedTop) remember(area.scrollTop);
+        }
+        suspended.current = {
+          place,
+          top: visible ? area.scrollTop : rememberedTop,
+          left: visible ? area.scrollLeft : 0,
+          anchors: anchors.map(each => ({ ...each })),
+          scrollFloor,
+        };
       }
-      suspended.current = {
-        place,
-        top: visible ? area.scrollTop : rememberedTop,
-        left: visible ? area.scrollLeft : 0,
-        anchors: anchors.map(each => ({ ...each })),
-        scrollFloor,
-      };
       stopMutations(); sizes.disconnect(); unwatchScroll();
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
+      resumedPlaceIn.delete(area);
       pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
   }, [content, place, placing]);

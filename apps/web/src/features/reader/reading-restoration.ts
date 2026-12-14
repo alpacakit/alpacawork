@@ -4,7 +4,7 @@ import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
-import { atHeldScrollLimit, restoreHeldScrollLimit } from "./reading-position";
+import { atHeldScrollLimit, restoreHeldScrollLimit, takeResumedPlace } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
@@ -42,7 +42,6 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   onStart: (scrolled: boolean) => void, placing: RefObject<string | null>) {
   const request = useRef<ReadRequest | null>(null);
   const restoredScroll = useRef<number | null>(null);
-  const placedKey = useRef<string | null>(null);
   // While a position is being put back, the column says so, and every History record is drawn at its own height
   // (reader.css): a pixel is the same place only over the same heights. The mark stays until the frame that put it back
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
@@ -99,15 +98,14 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     restoredScroll.current = null;
     noteReaderPlace();
     const placeKey = open && task ? `${task}/${pane}/${shownPath ?? ""}` : null;
+    const area = content.current;
     // Showing the same mounted place again (e.g. returning from another tab via `<Activity>`) keeps the live
     // anchored position owned by `useReaderReportPosition` instead of re-running initial history restoration.
-    const resumed = placeKey !== null && placedKey.current === placeKey;
-    placedKey.current = placeKey;
+    const resumed = takeResumedPlace(area, placeKey);
     const position = open && task && !resumed ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: placeKey!,
       event: useViewStore.getState().event, position: { ...position } } : null;
     holdPlace(request.current?.key ?? null, request.current?.position.task);
-    const area = content.current;
     if (resumed) {
       const top = area?.scrollTop ?? 0;
       onStart(top > 0);
@@ -151,7 +149,6 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       event = view.event;
     });
     return () => {
-      if (request.current && !request.current.moved) placedKey.current = null;
       offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null);
     };
   }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry, saveScroll]);

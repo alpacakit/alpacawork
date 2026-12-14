@@ -1008,6 +1008,20 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     dirty.width = false;
     dirty.waiting = false;
   };
+  // Single owner for forgetting all measured list state and in-flight animations (when the list has no DOM root or
+  // tears down layout, e.g. `<Activity mode="hidden">`) so the next visible pass starts from a clean baseline.
+  const forget = () => {
+    cancelSettle();
+    for (const active of moves.values()) active.animation.cancel();
+    moves.clear();
+    for (const { animation } of reveals.values()) animation.cancel();
+    reveals.clear();
+    spots.current = null;
+    painted.current = null;
+    width.current = 0;
+    drawnAt.current = 0;
+    boxes.current.clear();
+  };
   // What the list holds and where, without moving anything: so a change of size between changes is not read as a move.
   // Places are from the list's top (scrolling moves none), without the part of a move still being drawn.
   const measure = (root: HTMLElement, stop: boolean, syncContents = false) => {
@@ -1271,7 +1285,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   useLayoutEffect(() => {
     const root = box.current;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
-    if (!root) { cancelSettle(); spots.current = null; painted.current = null; return; }
+    if (!root) { forget(); return; }
     if (watchesDrawing) readContents(root, !!spots.current && canAnimate(root));
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1386,19 +1400,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   }, deps);
   // Reset measured positions on layout teardown (including React `<Activity mode="hidden">`) so rows that
   // arrived or shifted while hidden take a fresh baseline on reveal with zero entrance or glide animation.
-  useLayoutEffect(() => () => {
-    cancelSettle();
-    for (const active of moves.values()) active.animation.cancel();
-    moves.clear();
-    for (const { animation } of reveals.values()) animation.cancel();
-    reveals.clear();
-    spots.current = null;
-    painted.current = null;
-    width.current = 0;
-    drawnAt.current = 0;
-    boxes.current.clear();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useLayoutEffect(() => forget, []);
   useEffect(() => () => {
     cancelSettle();
     disconnectMutation();
