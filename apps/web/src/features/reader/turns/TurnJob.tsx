@@ -108,7 +108,8 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
   const tail = reason || verdict?.next?.later
     ? <span className="line-clamp-2 text-soft">{reason}{verdict?.next?.later && <>{reason && " · "}{t("turns.flow.nextTurn")}</>}</span> : null;
   const renderText = (words: string) => <ReportBody text={words} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
-  const fields = <dl className="flow-detail-fields text-xs">
+  const hasFields = !!(workingSince || assignee || events.length > 0 || request?.answers || request?.again?.at || verdict || detail.after || used);
+  const fields = hasFields ? <dl className="flow-detail-fields text-xs">
     {workingSince && <><dt>{t("turns.flow.status")}</dt><dd><WorkingTag since={workingSince} /><span className="ml-1 text-soft">{clock(workingSince)}</span></dd></>}
     {assignee && <><dt>{t("turns.flow.assignee")}</dt><dd><SeatMark role={assignee.role} />{name(assignee)}{model && <AgentLabel label={model} agent={assignee.agent ?? undefined} mark />}</dd></>}
     {events.length > 0 && <><dt>{t("turns.flow.conversation")}</dt><dd><ConversationEvents events={events} /></dd></>}
@@ -120,7 +121,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
       {detail.reason && <span className="basis-full text-soft">{detail.reason}</span>}<VerdictCompletion verdict={verdict} /></dd></>}
     {detail.after && <><dt>{t("turns.flow.continuation")}</dt><dd>{detail.after}</dd></>}
     {used && <><dt>{t("turns.flow.usage")}</dt><dd><Usage job={row.job} /></dd></>}
-  </dl>;
+  </dl> : undefined;
   return <DetailRow rowKey={row.key} at={row.at} kind={kind} sender={sender} receiver={receiver}
     firstRequest={firstRequest} initialAgent={request?.initialAgent} recipient={receiver ? name(receiver) : undefined}
     text={text} afterRecipient={handoff} leading={result ? <ResultTag kind={result.kind} judge={judgeName} /> : workingSince ? <WorkingTag since={workingSince} /> : undefined}
@@ -128,8 +129,8 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!assignee || !!verdict || !!more} replacesPreview={!!text && (!!assignee || !!verdict || more)}
     readingAnchor={readingAnchor} readingSurface={reading.surface} open={open} onOpenChange={onOpenChange} expanded={(close, settle, anchor) =>
-      more ? <Whole job={row.job} part={request?.id ?? null} home={home} reading={reading} readingAnchor={anchor} close={close} say={settle}>{fields}</Whole>
-        : <DetailBody readingAnchor={anchor} readingSurface={reading.surface}>{fields}{text && renderText(text)}</DetailBody>}
+      more ? <Whole job={row.job} part={request?.id ?? null} home={home} reading={reading} readingAnchor={anchor} close={close} say={settle} header={fields} />
+        : <DetailBody header={fields} readingAnchor={anchor} readingSurface={reading.surface}>{text && renderText(text)}</DetailBody>}
     renderText={renderText} />;
 }
 
@@ -240,7 +241,9 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
 }
 
 /** Shared scrollable report/request body frame used across both the working card and History turn details. */
-export function DetailBody({ readingAnchor, readingSurface = "history", restoreKey, children }: { readingAnchor?: string; readingSurface?: ReadingSurface; restoreKey?: string | number; children: ReactNode }) {
+export function DetailBody({ header, readingAnchor, readingSurface = "history", restoreKey, children }: {
+  header?: ReactNode; readingAnchor?: string; readingSurface?: ReadingSurface; restoreKey?: string | number; children?: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
@@ -257,9 +260,23 @@ export function DetailBody({ readingAnchor, readingSurface = "history", restoreK
     if (el.scrollTop === 0 && el.scrollHeight <= el.clientHeight && (readInnerScroll(area, readingAnchor, readingSurface) ?? 0) > 0) return;
     rememberInnerScroll(area, readingAnchor, el.scrollTop, readingSurface);
   }, [readingAnchor, readingSurface]);
+  const hasBody = children !== undefined && children !== null && children !== false && children !== "";
+  const body = readingAnchor ? <div data-reading-anchor={readingAnchor} data-reading-surface={readingSurface}>{children}</div> : children;
+  // Keep optional row metadata (`header`) outside the scrollable reading anchor so the report body starts at the same
+  // offset across the working card (`live-done`) and History (`live-flow` / `history`) during handoff.
+  if (header) {
+    if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className="mb-2 rounded-md bg-lit px-3 py-2 text-sm">{header}</div>;
+    return <div data-turn-detail className="mb-2 rounded-md bg-lit text-sm">
+      <div className="px-3 pt-2">{header}</div>
+      <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
+        className="max-h-[70vh] overflow-y-auto px-3 py-2 narrow:max-h-none">
+        {body}
+      </div>
+    </div>;
+  }
   return <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
     className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
-    {readingAnchor ? <div data-reading-anchor={readingAnchor} data-reading-surface={readingSurface}>{children}</div> : children}
+    {body}
   </div>;
 }
 
@@ -277,8 +294,8 @@ export function TurnReportBody({ job, text, home, reading, readingAnchor, close,
 }
 
 /** Each row reads just its own full request or report on demand. */
-function Whole({ job, part, home, reading, readingAnchor, close, say, children }: {
-  job: TurnJob; part: string | null; home: string; reading: WorkReading; readingAnchor?: string; close: () => void; say: (state: string) => void; children?: ReactNode;
+function Whole({ job, part, home, reading, readingAnchor, close, say, header }: {
+  job: TurnJob; part: string | null; home: string; reading: WorkReading; readingAnchor?: string; close: () => void; say: (state: string) => void; header?: ReactNode;
 }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
@@ -297,8 +314,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, children }
   // the restore key tells them — so a whole result taking the place of the first line known moves the body to it.
   const said = shownText === null ? waiting ? "wait" : "failed" : `read ${shownText.length}`;
   useLayoutEffect(() => { say(said); }, [say, said]);
-  return <DetailBody readingAnchor={readingAnchor} readingSurface={reading.surface} restoreKey={shownText?.length ?? 0}>
-    {children}
+  return <DetailBody header={header} readingAnchor={readingAnchor} readingSurface={reading.surface} restoreKey={shownText?.length ?? 0}>
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
       : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}

@@ -116,6 +116,8 @@ type Anchor = {
   offset: number;
   keys: readonly string[];
   readingKey?: string;
+  /** Index of the visible block inside `[data-reading-anchor]` when reading mid-body without inner scroll. */
+  readingBlock?: number;
   /** Captured at scrollTop === 0 for an opened live report: activates only when relocated to a replacement element. */
   handoffOnly?: boolean;
   /** True once a reading/motion anchor has relocated to a replacement element and is awaiting settle() to apply scroll. */
@@ -362,13 +364,68 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const live = (row: HTMLElement) => isLiveIn(area, row);
     const motionKeysOf = (row: HTMLElement): readonly string[] =>
       row.closest<HTMLElement>("[data-motion-key]")?.dataset.motionKey?.split(" ").filter(Boolean) ?? [];
-    const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false): Anchor => ({
+    const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false,
+      reading?: { key: string; block?: number }): Anchor => ({
       row,
       offset,
       keys: motionKeysOf(row),
-      readingKey: row.dataset.readingAnchor || undefined,
+      readingKey: reading?.key ?? (row.dataset.readingAnchor || undefined),
+      readingBlock: reading?.block,
       handoffOnly: handoffOnly || undefined,
     });
+    const readingBlocks = (anchor: HTMLElement): HTMLElement[] => {
+      const first = anchor.firstElementChild;
+      const host = first instanceof HTMLElement && first.children.length > 1 ? first : anchor;
+      const blocks: HTMLElement[] = [];
+      for (const child of host.children) if (child instanceof HTMLElement) blocks.push(child);
+      return blocks;
+    };
+    const resolveReadingBlock = (anchor: HTMLElement, block?: number): HTMLElement =>
+      block !== undefined ? (readingBlocks(anchor)[block] ?? anchor) : anchor;
+    // Sole owner of turning a `[data-reading-anchor]` into an `Anchor`: when reading mid-body in the outer scroller
+    // (e.g. phone layout where the report expands inline), pin the first visible block below the viewport top so width
+    // changes across surfaces (working card -> History timeline) do not accumulate reflow drift from above.
+    const readingAnchorAt = (
+      node: HTMLElement,
+      nodeTop: number,
+      scrollTop: number,
+      viewBottom: number,
+      columnTop: number,
+      handoffOnly: boolean,
+    ): Anchor => {
+      const readingKey = node.dataset.readingAnchor;
+      if (readingKey && nodeTop < scrollTop) {
+        const scroller = node.closest<HTMLElement>("[data-turn-whole]");
+        const innerScrolls = !!scroller && scroller.scrollHeight > scroller.clientHeight + 2;
+        if (!innerScrolls) {
+          const blocks = readingBlocks(node);
+          if (blocks.length > 1) {
+            let chosen = -1;
+            let chosenTop = 0;
+            for (let i = 0; i < blocks.length; i++) {
+              const block = blocks[i]!;
+              const blockTop = layoutTop(block) - columnTop;
+              const blockBottom = blockTop + block.offsetHeight;
+              if (blockBottom <= scrollTop) continue;
+              if (blockTop > viewBottom) break;
+              if (chosen < 0) {
+                chosen = i;
+                chosenTop = blockTop;
+              }
+              if (blockTop >= scrollTop) {
+                chosen = i;
+                chosenTop = blockTop;
+                break;
+              }
+            }
+            if (chosen >= 0) {
+              return anchorAt(blocks[chosen]!, chosenTop - scrollTop, handoffOnly, { key: readingKey, block: chosen });
+            }
+          }
+        }
+      }
+      return anchorAt(node, nodeTop - scrollTop, handoffOnly);
+    };
     const findReadingAnchor = (readingKey: string) => {
       const matches = [...area.querySelectorAll<HTMLElement>("[data-report-feed] [data-reading-anchor]")]
         .filter(other => live(other) && other.dataset.readingAnchor === readingKey);
@@ -403,7 +460,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           if (preferred && preferred.overlap >= best.overlap * 0.5) best = preferred;
         }
         if (inner) inner.activeSurface = best.surface;
-        found.push(anchorAt(best.node, best.top - scrollTop, handoffOnly));
+        found.push(readingAnchorAt(best.node, best.top, scrollTop, viewBottom, columnTop, handoffOnly));
         if (found.length === HELD_ROWS) break;
       }
       return found;
@@ -414,7 +471,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (live(each.row)) return !each.handoffOnly;
         const next = findReadingAnchor(each.readingKey);
         if (next) {
-          each.row = next;
+          each.row = resolveReadingBlock(next, each.readingBlock);
           each.keys = motionKeysOf(next);
           each.handoffOnly = false;
           each.relocated = true;
@@ -578,7 +635,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (pressed && live(pressed)) {
         const inner = pressed.querySelector<HTMLElement>("[data-reading-anchor]");
         if (inner?.dataset.readingAnchor && !anchors.some(each => each.readingKey === inner.dataset.readingAnchor)) {
-          anchors.push(anchorAt(inner, layoutTop(inner) - columnTop - finalTop, finalTop <= 0));
+          const innerTop = layoutTop(inner) - columnTop;
+          anchors.push(readingAnchorAt(inner, innerTop, finalTop, finalTop + area.clientHeight, columnTop, finalTop <= 0));
         }
       }
       // The rows held after it are kept where they are now, not where they were when the column last moved: one that
