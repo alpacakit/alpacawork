@@ -210,6 +210,41 @@ describe("defineLazySurface", () => {
     testClient.clear();
   });
 
+  it("preload notifies subscribers on completion and does not consume retry budget after a failure", async () => {
+    let attempt = 0;
+    const firstError = new TypeError("transient offline");
+    const mod = defineLazyModule(async () => {
+      attempt += 1;
+      if (attempt === 1) throw firstError;
+      return { value: 42 };
+    });
+
+    const seen: number[] = [];
+    const skipped: number[] = [];
+    const unsubscribe = mod.subscribe((loaded) => seen.push(loaded.value));
+    const unsubscribeSkipped = mod.subscribe((loaded) => skipped.push(loaded.value));
+    unsubscribeSkipped();
+
+    // First preload fails silently and records retryable failure via lazyModuleFailure.
+    await expect(mod.preload()).resolves.toBeUndefined();
+    expect(mod.failure()?.recovery).toBe("retry");
+    expect(lazyModuleFailure(firstError)).toEqual({ error: firstError, recovery: "retry" });
+    expect(attempt).toBe(1);
+
+    // Repeated speculative preload calls must not burn the single retry budget.
+    await expect(mod.preload()).resolves.toBeUndefined();
+    expect(attempt).toBe(1);
+    expect(mod.failure()?.recovery).toBe("retry");
+
+    // Explicit load performs the retry, clears failure, and notifies active subscribers only.
+    await expect(mod.load()).resolves.toEqual({ value: 42 });
+    expect(attempt).toBe(2);
+    expect(mod.failure()).toBeUndefined();
+    expect(seen).toEqual([42]);
+    expect(skipped).toEqual([]);
+    unsubscribe();
+  });
+
   it("keeps loaded surface state intact across parent rerenders after a cold open", async () => {
     const surface = defineLazySurface(async () => ({ SamplePanel }), (mod) => mod.SamplePanel, <div data-fallback>Loading</div>);
     const Panel = surface.Surface;

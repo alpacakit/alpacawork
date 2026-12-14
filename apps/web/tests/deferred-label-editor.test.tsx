@@ -325,4 +325,71 @@ describe('DeferredLabelEditor', () => {
       }
     }
   });
+
+  test('shows shared retry then reload recovery UI when editor chunk fails while keeping shell draft editable', async () => {
+    vi.resetModules();
+    let importCount = 0;
+    vi.doMock('../src/features/coordinator/editor/LabelEditor', () => {
+      importCount += 1;
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    try {
+      const [{ DeferredLabelEditor: FreshDeferredLabelEditor }, { useConversation: freshUseConversation }, { useDraftStore: freshUseDraftStore, draftKey: freshDraftKey }, { TestWorkspace: FreshTestWorkspace }] = await Promise.all([
+        import('../src/features/coordinator/editor/DeferredLabelEditor'),
+        import('../src/features/coordinator/coordinator'),
+        import('../src/features/forms/draft-store'),
+        import('./fixtures'),
+      ]);
+      const freshKey = freshDraftKey('/fixture', 'coordinator', 'conv-1');
+      freshUseConversation.setState({ root: '/fixture', open: true, expanded: true, focusRequested: false });
+      freshUseDraftStore.setState({ entries: {}, unavailable: false });
+      const editorRef = { current: null };
+
+      render(
+        <FreshTestWorkspace>
+          <FreshDeferredLabelEditor
+            draftKey={freshKey}
+            catalog={catalog}
+            onSend={vi.fn()}
+            disabled={false}
+            attaching={false}
+            tall={false}
+            placeholder="Message the coordinator"
+            onLong={vi.fn()}
+            editorRef={editorRef}
+          />
+        </FreshTestWorkspace>,
+      );
+
+      const shell = document.querySelector<HTMLElement>('[data-one-input][data-editor-shell]')!;
+      expect(shell).toBeTruthy();
+
+      // First activation failure shows Retry alert while keeping the lightweight shell mounted.
+      fireEvent.focus(shell);
+      const alert = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[role="alert"][data-lazy-recovery]');
+        expect(el).toBeTruthy();
+        return el!;
+      });
+      expect(alert.getAttribute('data-lazy-recovery')).toBe('retry');
+      expect(importCount).toBe(1);
+
+      // Continuing to focus/click the shell does not silently burn the single retry budget.
+      fireEvent.click(shell);
+      fireEvent.focus(shell);
+      expect(importCount).toBe(1);
+      expect(document.querySelector('[data-one-input][data-editor-shell]')).toBe(shell);
+
+      // Clicking Retry runs the second attempt and escalates to Reload page when it also fails.
+      const retryBtn = alert.querySelector<HTMLButtonElement>('button')!;
+      fireEvent.click(retryBtn);
+      await waitFor(() => {
+        expect(document.querySelector('[role="alert"]')?.getAttribute('data-lazy-recovery')).toBe('reload');
+      });
+      expect(importCount).toBe(2);
+    } finally {
+      vi.doUnmock('../src/features/coordinator/editor/LabelEditor');
+      vi.resetModules();
+    }
+  });
 });

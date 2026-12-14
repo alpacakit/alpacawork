@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isComposingKey, observeComposition } from '@/components/ui/composing';
-import { failedAddress } from '@/lib/failed-address';
+import { defineLazyModule, lazyModuleFailure, type LazyModuleFailure } from '@/lib/lazy-module';
+import { LazyFailureView } from '@/lib/lazy-surface';
 import { sizeObserver, useSurfaceDocument } from '@/lib/surface';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { slideChips, stopChipMotion } from './answer-chips';
@@ -37,54 +38,11 @@ import { type SkillCatalog } from './skills';
 import type { LabelEditorHandoff, LabelEditorProps, TriggerChar } from './LabelEditor';
 
 type LabelEditorModule = typeof import('./LabelEditor');
-type LazyModuleHandle<T> = {
-  load: (again?: string) => Promise<T>;
-  preload: () => Promise<T | undefined>;
-  peek: () => T | undefined;
-  subscribe: (listener: (mod: T) => void) => () => void;
-};
 
-/**
- * Cached dynamic loader matching the shared lazy-surface contract:
- * one in-flight request, cleared on failure so later attempts retry cleanly,
- * with a `preload()` handle ready to move into `lib/lazy-module.ts` once merged.
- */
-function defineLazyModule<T>(importer: () => Promise<T>): LazyModuleHandle<T> {
-  let resolved: T | undefined;
-  let pending: Promise<T> | null = null;
-  const listeners = new Set<(mod: T) => void>();
-
-  const load = (again?: string): Promise<T> => {
-    if (resolved !== undefined) return Promise.resolve(resolved);
-    if (!again && pending) return pending;
-    const request = (again ? (import(/* @vite-ignore */ again) as Promise<T>) : importer()).then(
-      mod => {
-        resolved = mod;
-        pending = null;
-        for (const listener of listeners) listener(mod);
-        return mod;
-      },
-      error => {
-        if (pending === request) pending = null;
-        throw error;
-      },
-    );
-    pending = request;
-    return request;
-  };
-
-  return {
-    load,
-    preload: () => load().catch(() => undefined),
-    peek: () => resolved,
-    subscribe: listener => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-  };
-}
-
-const labelEditorModule = defineLazyModule<LabelEditorModule>(() => import('./LabelEditor'));
+const labelEditorModule = defineLazyModule<LabelEditorModule>(
+  () => import('./LabelEditor'),
+  mod => typeof mod?.LabelEditor === 'function',
+);
 
 /** Starts loading the rich editor chunk ahead of activation; safe to call repeatedly. */
 export function preloadLabelEditor(): Promise<LabelEditorModule | undefined> {
@@ -692,9 +650,10 @@ export type DeferredLabelEditorProps = Omit<LabelEditorProps, 'initialHandoff' |
 };
 
 /**
- * Defers downloading and instantiating the Tiptap/ProseMirror LabelEditor until the user interacts with the input
- * (or post-load idle preload completes and the input is activated), keeping initial render light while preserving
- * visual parity, focus, IME composition, and first keystrokes through the single canonical draft owner.
+ * Defers downloading and instantiating the Tiptap/ProseMirror LabelEditor past initial render:
+ * keeps the lightweight shell on startup, promotes to LabelEditor on a post-load idle slice once preloaded
+ * (or on user interaction / trigger), aligns chunk-load failures with the shared retry-then-reload policy,
+ * and preserves visual parity, focus, IME composition, and first keystrokes through the single canonical draft owner.
  */
 export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props }: DeferredLabelEditorProps) {
   const open = useConversation(state => state.open);
@@ -702,9 +661,16 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
   const [activated, setActivated] = useState(false);
   const [readyModule, setReadyModule] = useState<LabelEditorModule | null>(() => null);
   const [mountedModule, setMountedModule] = useState<LabelEditorModule | null>(() => null);
+  const [failure, setFailure] = useState<LazyModuleFailure | undefined>(() => {
+    const prior = labelEditorModule.failure();
+    return prior?.recovery === 'reload' ? prior : undefined;
+  });
   const [handoff, setHandoff] = useState<LabelEditorHandoff | null>(null);
   const pendingTriggerRef = useRef<TriggerChar | null>(null);
   const loadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const failureRef = useRef(failure);
+  failureRef.current = failure;
   const deferredHandoffRef = useRef<{ raf: number | null; timer: number | null }>({ raf: null, timer: null });
 
   const cancelDeferredHandoff = useCallback(() => {
@@ -719,12 +685,37 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
     }
   }, []);
 
-  useEffect(() => cancelDeferredHandoff, [cancelDeferredHandoff]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelDeferredHandoff();
+    };
+  }, [cancelDeferredHandoff]);
+
+  const loadEditor = useCallback(() => {
+    if (loadingRef.current) return Promise.resolve();
+    loadingRef.current = true;
+    return labelEditorModule.load().then(
+      mod => {
+        loadingRef.current = false;
+        if (!mountedRef.current) return;
+        setFailure(undefined);
+        setReadyModule(mod);
+      },
+      error => {
+        loadingRef.current = false;
+        if (!mountedRef.current) return;
+        setFailure(lazyModuleFailure(error) ?? labelEditorModule.failure() ?? { error, recovery: 'reload' });
+      },
+    );
+  }, []);
 
   const activate = useCallback((immediate = false) => {
     setActivated(true);
     const cached = labelEditorModule.peek();
     if (cached) {
+      setFailure(undefined);
       if (immediate) {
         cancelDeferredHandoff();
         setReadyModule(cached);
@@ -743,31 +734,15 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
       }
       return;
     }
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    labelEditorModule.load().then(
-      mod => {
-        loadingRef.current = false;
-        setReadyModule(mod);
-      },
-      error => {
-        const address = failedAddress(error);
-        if (!address) {
-          loadingRef.current = false;
-          return;
-        }
-        return labelEditorModule.load(`${address.split('?')[0]}?again=${Date.now()}`).then(
-          mod => {
-            loadingRef.current = false;
-            setReadyModule(mod);
-          },
-          () => {
-            loadingRef.current = false;
-          },
-        );
-      },
-    );
-  }, [cancelDeferredHandoff]);
+    // Keep the shown retry/reload action under the user's control instead of spending the single retry on shell focus/typing.
+    if (failureRef.current !== undefined) return;
+    void loadEditor();
+  }, [cancelDeferredHandoff, loadEditor]);
+
+  const retryLoad = useCallback(() => {
+    setActivated(true);
+    return loadEditor();
+  }, [loadEditor]);
 
   useEffect(() => {
     if (activateWhen) activate(true);
@@ -788,6 +763,7 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
         idleId = null;
         fallbackTimer = null;
         if (cancelled) return;
+        setFailure(undefined);
         setActivated(true);
         setReadyModule(mod);
       };
@@ -837,11 +813,21 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
     return <EditorComponent {...props} initialHandoff={handoff} onHandoffConsumed={clearHandoff} />;
   }
 
-  return <LightweightEditorShell
-    {...props}
-    onActivate={activate}
-    readyModule={activated ? readyModule : null}
-    onCompleteHandoff={handleCompleteHandoff}
-    pendingTriggerRef={pendingTriggerRef}
-  />;
+  return <>
+    {failure && (
+      <LazyFailureView
+        size="line"
+        className="mx-3 mt-2 flex-none border-b border-rule pb-2"
+        failure={failure}
+        retry={retryLoad}
+      />
+    )}
+    <LightweightEditorShell
+      {...props}
+      onActivate={activate}
+      readyModule={activated ? readyModule : null}
+      onCompleteHandoff={handleCompleteHandoff}
+      pendingTriggerRef={pendingTriggerRef}
+    />
+  </>;
 }

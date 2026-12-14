@@ -342,13 +342,14 @@ function Card({ column, coverNote }: CardProps) {
   const [area, holdArea] = useState<HTMLDivElement | null>(null);
   const threadArea = useMemo(() => ({ current: area }), [area]);
   useConversationReading(own?.document ?? document, useConversation(state => state.root), conversationId);
-  // Single entry point for preloading the lazy rich editor chunk on both PC and phone (idle after load + intent on the card).
+  // Preload the lazy rich editor chunk on idle after load, plus on pointer/focus intent on the main-window card
+  // (PiP windows do not mount `card.current`, so this DOM listener attaches only while rendered in the main window).
   usePreloadLabelEditor(canWrite);
   useEffect(() => {
     const surface = card.current;
     if (!canWrite || !surface) return;
     const onIntent = () => { void preloadLabelEditor(); };
-    // Native DOM listeners cross the `drawn.foot` portal boundary so both the closed capsule and open input share one entry.
+    // Native DOM listeners cross the `drawn.foot` portal boundary so the closed capsule and open input share one entry in the main window.
     surface.addEventListener("pointerdown", onIntent, { passive: true });
     surface.addEventListener("focusin", onIntent);
     return () => {

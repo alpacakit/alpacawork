@@ -18,10 +18,14 @@ export function lazyModuleFailure(error: unknown): LazyModuleFailure | undefined
 export type LazyModuleHandle<T> = {
   /** Loads the module once and caches it; allows one `?again=` retry before requiring a page reload. */
   load: (again?: string) => Promise<T>;
+  /** Speculatively loads the module in advance without rejecting or consuming a retry after a prior failure. */
+  preload: () => Promise<T | undefined>;
   /** Returns the loaded module synchronously when already in memory. */
   peek: () => T | undefined;
   /** Returns the latest failure and whether retrying in-place or reloading the page is required. */
   failure: () => LazyModuleFailure | undefined;
+  /** Subscribes to module load completion so callers can react when an in-flight load or preload finishes. */
+  subscribe: (listener: (mod: T) => void) => () => void;
 };
 
 /**
@@ -41,6 +45,7 @@ export function defineLazyModule<T>(
   let failedUrl: string | undefined;
   let lastFailure: LazyModuleFailure | undefined;
   let retrySeq = 0;
+  const listeners = new Set<(mod: T) => void>();
 
   const load = (again?: string): Promise<T> => {
     if (resolved !== undefined) return Promise.resolve(resolved);
@@ -64,6 +69,7 @@ export function defineLazyModule<T>(
         pending = null;
         failedUrl = undefined;
         lastFailure = undefined;
+        for (const listener of [...listeners]) listener(mod);
         return mod;
       },
       (error) => {
@@ -84,7 +90,18 @@ export function defineLazyModule<T>(
     return request;
   };
 
-  return { load, peek: () => resolved, failure: () => lastFailure };
+  const preload = (): Promise<T | undefined> => {
+    if (resolved !== undefined) return Promise.resolve(resolved);
+    if (lastFailure !== undefined) return Promise.resolve(undefined);
+    return load().catch(() => undefined);
+  };
+
+  const subscribe = (listener: (mod: T) => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  };
+
+  return { load, preload, peek: () => resolved, failure: () => lastFailure, subscribe };
 }
 
 export const reloadPage = () => {
