@@ -61,15 +61,20 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
   *keys() { for (const [key] of this) yield key; }
   *values() { for (const [, value] of this) yield value; }
 }
-/** A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. */
+/**
+ * A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. Each edge's
+ * contributors are a small frozen list (almost always one), and a change that leaves them as they were returns this
+ * index itself, so an unchanged relation stays the same object across publications.
+ */
 export class RecordsIndex {
-  constructor(private readonly rows = new RecordsMap<RecordsMap<ReadonlySet<string>>>()) {}
+  constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
   values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
   change(key: string, value: string, source: string, add: boolean): RecordsIndex {
-    const group = this.rows.get(key) ?? new RecordsMap<ReadonlySet<string>>();
-    const sources = new Set(group.get(value) ?? []);
-    if (add) sources.add(source); else sources.delete(source);
-    const next = sources.size ? group.set(value, sources) : group.delete(value);
-    return new RecordsIndex(next.size ? this.rows.set(key, next) : this.rows.delete(key));
+    const group = this.rows.get(key) ?? new RecordsMap<readonly string[]>();
+    const sources = group.get(value) ?? [];
+    if (sources.includes(source) === add) return this;
+    const next = add ? Object.freeze([...sources, source]) : Object.freeze(sources.filter(item => item !== source));
+    const changed = next.length ? group.set(value, next) : group.delete(value);
+    return new RecordsIndex(changed.size ? this.rows.set(key, changed) : this.rows.delete(key));
   }
 }
