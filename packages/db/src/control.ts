@@ -30,10 +30,14 @@ export async function withReadSession<T>(work: () => T | Promise<T>): Promise<T>
   try { return await readSessions.run(session, work); }
   finally { session.open = false; for (const store of session.stores.values()) store.close(); }
 }
-/** Read the control database of `root`, on the running read session's store (opened on its first read) when there is one. */
+/**
+ * Read the control database of `root`, on the running read session's store (opened on its first read) when there is one.
+ * Inside another read or write, its transaction's connection is borrowed for this call alone: a session keeps only the
+ * stores it opened, so it never holds a connection that another owner closes.
+ */
 export function readControlDatabase<T>(root: string, read: (db: DatabaseSync) => T): T {
   const session = readSessions.getStore();
-  if (!session?.open) {
+  if (!session?.open || currentControlConnection(root)) {
     const control = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
     try { return control.read(read); } finally { control.close(); }
   }

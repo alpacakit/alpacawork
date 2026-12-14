@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { ControlStore, openControlDatabase, packagedMigrations } from '../packages/db/dist/index.js';
+import { ControlStore, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
 import { RunStore, type RunTransaction } from '../packages/runs/dist/index.js';
 import { initializeWorkspace } from '../apps/backend/test-dist/control/initialize.js';
 import { ControlTaskCommands } from '../apps/backend/test-dist/control/task-commands.js';
@@ -111,6 +111,17 @@ test('HTTP operation shares one connection and caught nested failure rolls back 
     assert.equal(checks, 2);
     assert.deepEqual(replay.body, JSON.parse(JSON.stringify(receipt.body)));
   } finally { control.close(); }
+}));
+
+test('a read session keeps only the connections it opened, and nested reads borrow the open one', async () => fixture(async root => {
+  const count = (db: DatabaseSync) => Number(db.prepare('SELECT count(*) AS n FROM tasks').get()!.n);
+  await withReadSession(() => {
+    const outer = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
+    const first = outer.read(() => readControlDatabase(root, count));
+    outer.close();
+    assert.equal(readControlDatabase(root, count), first);
+    assert.equal(readControlDatabase(root, () => readControlDatabase(root, count)), first);
+  });
 }));
 
 test('instruction callback failure leaves no Request, Run, Task log or consumed Run number', async () => fixture(async root => {
