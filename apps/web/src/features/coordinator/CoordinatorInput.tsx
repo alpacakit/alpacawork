@@ -55,15 +55,14 @@ const FRAME_ROUND = 'rounded-pane';
 /** While the expand button stands in the frame's top corner (inside its rounding, its centre over the round action's),
  * the words and the attachment cards (whose remove marks stand out past their corner) end short of it rather than
  * running under it. */
-const EXPAND_ROOM = cn('[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-input-long]_[data-one-input]]:pr-12 pointer-coarse:[&[data-input-long]_[data-one-input]]:pr-12',
+const EXPAND_ROOM = '[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-input-long]_[data-one-input]]:pr-12 pointer-coarse:[&[data-input-long]_[data-one-input]]:pr-12'
   // The cards keep their width and scroll sideways, so their strip itself ends before the button: room inside it would only be scrolled to.
-  '[&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12');
+  + ' [&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12';
 
 /** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
  * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
  * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
-const CARDS_ROOM = cn('[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0',
-  'narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1');
+const CARDS_ROOM = '[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0 narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1';
 
 /**
  * `launch.next`: the AI the next message goes to (the conversation's `nextLaunch`); null when none can run, and nothing

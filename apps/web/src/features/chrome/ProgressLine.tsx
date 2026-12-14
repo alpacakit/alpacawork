@@ -28,8 +28,7 @@ const LOOK: Record<Phase, "none" | "flow" | "still" | "fill" | "leave"> = {
   // A place's read again over: the flowing line fades where it stands.
   leaving: "leave",
 };
-const FLOW = cn("w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)]",
-  "motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track");
+const FLOW = "w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)] motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track";
 const LOOK_CLASS = {
   flow: FLOW,
   still: "w-full bg-current",

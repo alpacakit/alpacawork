@@ -373,7 +373,7 @@ function CommandCopy({ command }: { command: string }) {
 }
 
 /** A computer's head entry pressed in place: HEAD_ENTRY's face, shaded under a pointer, its press 4px past it above and below. */
-const HEAD_PRESS = cn(HEAD_ENTRY, "relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']");
+const HEAD_PRESS = `${HEAD_ENTRY} relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']`;
 /** A phone's head mark: 44px under a finger, as its × is. */
 const PHONE_MARK = "text-muted no-underline hover:text-ink active:bg-press";
 
