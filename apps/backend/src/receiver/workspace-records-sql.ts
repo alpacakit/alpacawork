@@ -73,7 +73,12 @@ const ownerParts: Partial<Record<ChangeKey['kind'], readonly BundlePart[]>> = {
 };
 
 /** A changed row can supply facts to its owner's bundle and to other bundles that refer to it. */
-export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: readonly TaskId[], previousSender?: TaskId | null): Iterable<BundleRead> {
+export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: readonly TaskId[], related: {
+    previousSender?: TaskId | null;
+    messages?: readonly string[];
+    joinedToRequest?: (id: string) => Iterable<string>;
+    messageTasks?: (id: string) => Iterable<TaskId>;
+  } = {}): Iterable<BundleRead> {
   for (const id of owners) yield [id, ownerParts[key.kind] ?? []];
   if (key.kind === 'deliverable') {
     const readers = db.prepare(`SELECT DISTINCT t.external_id FROM deliverable_versions v
@@ -81,13 +86,26 @@ export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: rea
       JOIN tasks t ON t.id=e.task_id WHERE v.deliverable_id=?`).all(key.id);
     for (const row of readers) yield [String(row.external_id), ['checklist']];
   }
-  if (key.kind === 'request' || key.kind === 'run') {
+  if (owners.length && (key.kind === 'request' || key.kind === 'run')) {
     // Sent requests keep the receiver's mutable delivery and current attempt, even in their sender's bundle.
     const row = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
       WHERE ${key.kind === 'request' ? 'r.request_id=? AND r.attempt=0' : 'r.id=?'}`)
       .get(key.kind === 'request' ? key.id : runNumber(key.id));
     if (row?.task_id != null) yield [String(row.task_id), ['unclosedSent']];
-    if (previousSender && previousSender !== row?.task_id) yield [previousSender, ['unclosedSent']];
+    if (related.previousSender && related.previousSender !== row?.task_id) yield [related.previousSender, ['unclosedSent']];
+  }
+
+  const messages = new Set(related.messages);
+  if (key.kind === 'conversation') {
+    for (const row of db.prepare('SELECT id FROM requests WHERE conversation_id=?').all(key.id)) messages.add(String(row.id));
+  } else if (key.kind === 'request' && messages.has(key.id)) {
+    // Reply attachments are kept by the host Request, even when the task links only to a message taken into it.
+    for (const message of related.joinedToRequest?.(key.id) ?? []) messages.add(message);
+  }
+  for (const message of messages) {
+    const linked = db.prepare('SELECT t.external_id FROM task_dialogues d JOIN tasks t ON t.id=d.task_uuid WHERE d.request_id=?').all(message);
+    for (const row of linked) yield [String(row.external_id), ['dialogues', 'requestedByUser']];
+    for (const task of related.messageTasks?.(message) ?? []) yield [task, ['dialogues', 'requestedByUser']];
   }
 }
 /**

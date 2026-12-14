@@ -231,7 +231,9 @@ test('joined coordinator messages and every key owner retain their Task links ac
     { kind: 'dialogue', id: `${uuid}:${joined}` }], pv(2)).next;
   assert.deepEqual(records.joinedMessages('R8'), [joined]); assert.deepEqual(records.dialogueTasks(joined), ['T3']);
   const before = records;
-  h.db.prepare("UPDATE runs SET record=?,result='Synthetic answer',result_state='present' WHERE id=8").run(JSON.stringify({ ...actual, state: 'succeeded', ended_at: at }));
+  const answerFiles = [{ state: 'ready', href: './result.txt', name: 'result.txt', size: 12 }];
+  h.db.prepare("UPDATE runs SET record=?,result='Synthetic answer',result_state='present' WHERE id=8")
+    .run(JSON.stringify({ ...actual, state: 'succeeded', ended_at: at, answerFiles }));
   records = records.advance(h.db, [{ kind: 'run', id: 'R8' }], pv(3)).next;
   assert.equal(before.bundle('T3')!.dialogues[0]!.answer, null);
   assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'Synthetic answer');
@@ -239,6 +241,15 @@ test('joined coordinator messages and every key owner retain their Task links ac
   const { execution, ...shown } = records.coordinatorRun(joined)!;
   assert.deepEqual(shown, { agent: proxy.agent, modelId: null, effort: null });
   assert.equal(execution?.id, 'R8');
+
+  const links = (frame: DatabaseWorkspaceRecords) => frame.bundle('T3')!.dialogues[0]!.answerFiles;
+  assert.deepEqual(links(records), { requestId: message, files: answerFiles });
+  h.db.prepare('UPDATE requests SET coordinator_files_expired_at=? WHERE id=?').run(at, message);
+  const afterExpiry = records.advance(h.db, [{ kind: 'request', id: message }], pv(4)).next;
+  assert.equal(links(afterExpiry), undefined);
+  assert.deepEqual(links(records), { requestId: message, files: answerFiles });
+  assert.deepEqual(snapshot(afterExpiry), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(4))));
+
   const checks: [keyof typeof ownerLookup, string, string | null][] = [
     ['task', 'T3', 'T3'], ['task_value', 'T3', 'T3'], ['dependency', 'T3', 'T3'], ['stop_epoch', 'T3', 'T3'],
     ['log', 'fixture-log-2', 'T3'], ['placement', 'fixture-placement-3', 'T3'], ['wait_cycle', 'fixture-cycle', 'T2'],

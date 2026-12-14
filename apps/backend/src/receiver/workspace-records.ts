@@ -530,7 +530,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const keys = recordKeys(db, written);
     const next = this.fork(pv), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
-    const changedRuns = new Set<RunId>(), messages = new Set<string>(), inputIds = new Set<string>();
+    const changedRuns = new Set<RunId>(), inputIds = new Set<string>();
     let projectFacts = false;
     const need = (id: string, ...parts: (keyof TaskBundle)[]) => {
       owners.add(id); const wanted = reads.get(id) ?? new Set<keyof TaskBundle>();
@@ -538,13 +538,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     };
     const reloadTasks = new Set(reload);
     for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
-    const identities = (identity: Identity | undefined): TaskId[] => {
-      const found: TaskId[] = [];
-      for (const value of [identity?.primary, identity?.instruction]) {
-        if (value?.task) found.push(value.task);
-        if (value?.coordinator) messages.add(value.coordinator);
-      }
-      return found;
+    const identityOwners = (identity: Identity | undefined) => [identity?.primary, identity?.instruction];
+    const followMessages = (message: string) => this.messageTasks(message);
+    const joinedToRequest = (request: string) => {
+      const carrier = this.runByRequest(request);
+      return carrier ? this.joinedMessages(carrier) : [];
     };
     for (const key of keys) {
       yield;
@@ -554,7 +552,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }
       const before = this.identities.get(this.identityKey(key));
       const after = next.readIdentity(db, key);
-      const ids = unique([...identities(before), ...identities(after)]);
+      const identities = [...identityOwners(before), ...identityOwners(after)];
+      const ids = unique(identities.flatMap(owner => owner?.task ?? []));
+      const messages = unique(identities.flatMap(owner => owner?.coordinator ?? []));
       if (key.kind === 'field_def') {
         for (const project of this.fieldUsers(key.id)) owners.add(project);
         const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(key.id);
@@ -571,8 +571,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           if (fact.record.task) need(fact.record.task, 'runs');
         }
       }
-      if (key.kind === 'conversation') messages.add(key.id);
-      if (key.kind === 'person' || key.kind === 'config' || key.kind === 'conversation') continue;
+      if (key.kind === 'person' || key.kind === 'config') continue;
       if (key.kind === 'input') inputIds.add(key.id);
       if (key.kind === 'attempt') {
         const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;
@@ -580,7 +579,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }
       if (key.kind === 'run' || key.kind === 'activity') changedRuns.add(asRunId(key.id));
       const caller = key.kind === 'run' ? this.runs.get(asRunId(key.id))?.record.caller?.run : undefined;
-      for (const [id, parts] of bundleReadsForKey(db, key, ids, caller && this.runOwner(caller))) need(id, ...parts);
+      for (const [id, parts] of bundleReadsForKey(db, key, ids, {
+        previousSender: caller && this.runOwner(caller), messages, joinedToRequest, messageTasks: followMessages,
+      })) need(id, ...parts);
       if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
       if (key.kind === 'task_value') ids.forEach(id => values.add(id));
       if (key.kind === 'deliverable') ids.forEach(id => deliverableOwners.add(id));
@@ -595,16 +596,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           ? { ...held, files: deepFreeze(next.readRunFiles(held.record)) }
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
-        if (before?.task === null) messages.add(before.requestId);
-        if (after?.record.task === null) messages.add(after.record.requestId);
-        for (const message of unique([...this.joinedMessages(id), ...next.joinedMessages(id)])) messages.add(message);
-      }
-      for (const message of messages) {
-        yield;
-        // A conversation key also names all the messages in that conversation, only on its explicit change.
-        const linked = db.prepare(`SELECT t.external_id FROM task_dialogues d JOIN tasks t ON t.id=d.task_uuid JOIN requests q ON q.id=d.request_id
-          WHERE q.id=? OR q.conversation_id=?`).all(message, message).map(row => String(row.external_id));
-        for (const id of unique([...this.messageTasks(message), ...next.messageTasks(message), ...linked])) need(id, 'dialogues', 'requestedByUser');
+        if (before?.task === null || after?.record.task === null) {
+          const messages = unique([...this.joinedMessages(id), ...next.joinedMessages(id)]);
+          for (const [task, parts] of bundleReadsForKey(db, { kind: 'run', id }, [], { messages, messageTasks: followMessages }))
+            need(task, ...parts);
+        }
       }
       for (const [id, wanted] of reads) {
         yield;
