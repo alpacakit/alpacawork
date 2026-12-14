@@ -7,6 +7,7 @@ import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { useDraftStore } from '../src/features/forms/draft-store';
 import { useOutbox } from '../src/features/coordinator/editor/outbox';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
 import { queryClient } from '../src/data/query-client';
 import { notify } from '../src/lib/notify';
@@ -19,7 +20,7 @@ const conversation = (turns: any[] = []) => served({ id: cid, nextLaunch: { agen
 const doc = (question: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [
   { type: 'answerLabel', attrs: { task: 'T1', question, n: '1', name: 'Yes', answer: '1-Yes' } },
 ] }] });
-beforeAll(() => startI18n());
+beforeAll(async () => { await startI18n(); await editorSurface.preload(); });
 beforeEach(() => {
   queryClient.clear(); useDraftStore.setState({ entries: {}, unavailable: false });
   useOutbox.setState({ live: new Set(), resend: null }); useReaderSend.setState({ receipts: new Map() });

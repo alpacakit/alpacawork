@@ -20,6 +20,7 @@ import { useConversation } from '../src/features/coordinator/coordinator';
 import { useDraftStore } from '../src/features/forms/draft-store';
 import { useOutbox } from '../src/features/coordinator/editor/outbox';
 import { textDocument } from '../src/features/coordinator/editor/document';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { queryClient } from '../src/data/query-client';
 import { notify, useToasts } from '../src/lib/notify';
 import { useViewStore } from '../src/state/view-store';
@@ -32,7 +33,7 @@ const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 let stop: (() => Promise<void>) | undefined;
 let activeRoot = '';
 let faults: XhrFault[] = [];
-beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
+beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); await editorSurface.preload(); });
 afterEach(async ({ task }) => {
   try {
     if (activeRoot && (task.result?.state === 'fail' || faults.length)) {

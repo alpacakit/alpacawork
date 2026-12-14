@@ -311,10 +311,13 @@ const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { fr
     .command(({ tr }) => { beginPlaceholders(tr, { from: start, to: tr.selection.to }); return true; }).run();
 };
 
-export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
+export type LabelEditorProps = {
   draftKey: string; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
   onLong: (long: boolean) => void; editorRef: React.RefObject<Editor | null>; partial?: { at: number; text: string };
-}) {
+  onReady?: (editor: Editor) => void;
+};
+
+export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial, onReady }: LabelEditorProps) {
   const { t } = useTranslation('ui');
   const workspace = useWorkspaceStore();
   const readIndex = () => {
@@ -524,6 +527,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   }, [editor, commitDraft, draftKey, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  useLayoutEffect(() => { if (editor && !editor.isDestroyed) onReadyRef.current?.(editor); }, [editor]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
   // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.

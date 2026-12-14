@@ -12,6 +12,7 @@ import { createElement } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { mutateInput } from '../src/features/coordinator/editor/draft';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { badged, observed } from '../src/features/coordinator/editor/lifecycle';
 import { availableInput, inputDraftFiles, canTakeBack, begin, cancelUnsent, freeze, holds, outgoingDisplay, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
 import { draftKey, readDrafts, updateDraft, useDraftStore } from "../src/features/forms/draft-store";
@@ -47,7 +48,7 @@ function setup(text = "sent") {
 /** T1 waiting on the user's review of R1, as the server sends it: the answer in the input is about that review. */
 const waitingReview = () => screenData(tree({ tasks: [taskFixture({ id: "T1", state: "waiting",
   log: [logEntry({ id: "L1", kind: "reported", toState: "waiting" })], ball: userBall("review", "L1", at, { aboutRunId: "R1" }) })] }));
-beforeAll(async () => { await startI18n(); await i18n.changeLanguage("en"); });
+beforeAll(async () => { await startI18n(); await i18n.changeLanguage("en"); await editorSurface.preload(); });
 beforeEach(() => {
   // Its sends from the input are read leaving their cards: auto-swipe on.
   setAutoSwipe(true);

@@ -13,6 +13,7 @@ import { Reader } from '../src/features/reader/Reader';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { outgoingKey, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { textDocument } from '../src/features/coordinator/editor/document';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { draftKey, readDrafts, useDraftStore } from '../src/features/forms/draft-store';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
 import { useViewStore } from '../src/state/view-store';
@@ -29,7 +30,7 @@ const field = () => document.querySelector('[data-one-input]')!;
 const input = (text: string) => act(() => { (field() as HTMLElement & { editor: import('@tiptap/react').Editor }).editor.commands.setContent(textDocument(text)); });
 let current: FixtureConversation = empty();
 let posted: any[];
-beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
+beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); await editorSurface.preload(); });
 beforeEach(async () => {
   sessionStorage.clear(); localStorage.clear(); current = empty(); posted = [];
   // Its sends from the input are read leaving their cards: auto-swipe on.

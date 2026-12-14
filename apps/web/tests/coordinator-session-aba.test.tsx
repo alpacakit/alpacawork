@@ -10,6 +10,7 @@ import { useConversation } from '../src/features/coordinator/coordinator';
 import { useDraftStore } from '../src/features/forms/draft-store';
 import { availableInput, begin, freeze, outgoingKey, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { textDocument, type Document } from '../src/features/coordinator/editor/document';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
 import { useSitting } from '../src/features/reader/next-question';
 import { useViewStore } from '../src/state/view-store';
@@ -31,7 +32,7 @@ const document = (stage: string): Document => ({ type: 'doc', content: [{ type: 
   { type: 'answerLabel', attrs: { task: 'T1', question: 'Q1', n: '1', name: 'Yes', answer: '1-Yes' } },
   ...stage === 'preflight' ? [{ type: 'skillLabel' as const, attrs: skill }] : [],
 ] }] });
-beforeAll(() => startI18n());
+beforeAll(async () => { await startI18n(); await editorSurface.preload(); });
 beforeEach(() => {
   queryClient.clear(); useDraftStore.setState({ entries: {}, unavailable: false });
   setConversationState(useConversation.getInitialState());

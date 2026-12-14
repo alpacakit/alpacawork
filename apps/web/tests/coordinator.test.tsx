@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
+import { editorSurface } from "../src/features/coordinator/editor/lazy";
 import { useViewStore } from "../src/state/view-store";
 import { analysisHome } from "../src/features/analysis/place";
 import { coordinatorErrorReason } from "../src/features/coordinator/parts";
@@ -34,7 +35,7 @@ function writeEditor(text: string) {
   act(() => field.editor.commands.setContent({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }));
 }
 const reply = (body: unknown) => new Response(snapshotJson(body), { status: 200 });
-beforeAll(() => startI18n());
+beforeAll(async () => { await startI18n(); await editorSurface.preload(); });
 // Store-only calls need the same live read basis as calls made by a rendered workspace.
 beforeEach(() => {
   // Its sends from the input are read leaving their cards: auto-swipe on.

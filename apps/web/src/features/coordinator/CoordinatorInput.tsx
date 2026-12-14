@@ -30,7 +30,7 @@ import { useShared, acknowledgeShared } from './shared';
 import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
-import { LabelEditor, typeTrigger } from './editor/LabelEditor';
+import { LazyLabelEditor, editorModule, preloadEditorOnIntent, type TriggerChar } from './editor/lazy';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
 import { deliverOutgoing, SEND_ERROR, sendError } from './deliver';
@@ -131,6 +131,18 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     setLongState(next);
   }, []);
   const editor = useRef<Editor | null>(null);
+  const pendingTrigger = useRef<TriggerChar | null>(null);
+  const [activateEditor, setActivateEditor] = useState(0);
+  const triggerEditor = useCallback((char: TriggerChar) => {
+    const mod = editorModule.peek();
+    if (editor.current && mod) {
+      mod.typeTrigger(editor.current, char);
+      return;
+    }
+    pendingTrigger.current = char;
+    setActivateEditor(n => n + 1);
+  }, []);
+  const preloadEditor = preloadEditorOnIntent();
   const lockVoice = useCallback((active: boolean) => lockInputVoice(draftKey, active), [draftKey]);
   const voice = useVoiceInput(editor, !open || unreachable || !conversation, lockVoice);
   const recording = voice.active;
@@ -144,6 +156,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const own = providedDocument !== null, shown = own || expanded;
   useEffect(() => {
     if (!listen || !voice.enabled) return;
+    if (!editor.current) setActivateEditor(n => n + 1);
     let timer = 0, tries = 0;
     const go = () => {
       if (editor.current && conversation && !unreachable) {
@@ -368,7 +381,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
         {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-sm bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
-        <LabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
+        <LazyLabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} pendingTriggerRef={pendingTrigger} activateSignal={activateEditor} />
         {recording ? <div data-voice-recording data-voice-state={voice.state} className={row}>
           <button type="submit" data-ask-send disabled aria-label={t('coordinatorCard.send')} className="sr-only" />
           <button type="button" className={tool} aria-label={t('input.cancelVoice')} onClick={voice.cancel}><Icon name="close" className="size-4" /></button>
@@ -379,9 +392,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           <Button type="button" className={action} aria-label={t('reader:voiceInput.stop')} onClick={voice.stop} disabled={voice.state === 'finalizing'}><Icon name="check" className="size-4" /></Button>
         </div> : <div className={row} data-composer-tools={!own && !narrow || undefined}>
           {files.frame.attach}
-          <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => typeTrigger(editor.current, '#')}><span className="cap-box">#</span></button>
-          <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => typeTrigger(editor.current, '/')}><span className="cap-box">/</span></button>
-          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span>
+          <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} {...preloadEditor} onClick={() => triggerEditor('#')}><span className="cap-box">#</span></button>
+          <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} {...preloadEditor} onClick={() => triggerEditor('/')}><span className="cap-box">/</span></button>
+          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} {...preloadEditor} onClick={() => triggerEditor(';')}><span className="cap-box">;</span>
             {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
             {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}

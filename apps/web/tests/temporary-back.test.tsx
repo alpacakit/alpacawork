@@ -5,6 +5,7 @@ import { beforeAll,beforeEach,afterEach,expect,test,vi } from 'vitest';
 import { act,cleanup,fireEvent,render } from '@testing-library/react';
 import { i18n,startI18n } from '@alpacawork/i18n';
 import { Workbench } from '../src/features/shell/Workbench';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { useViewStore } from '../src/state/view-store';
 import { queryClient } from '../src/data/query-client';
 import { useSitting } from '../src/features/reader/next-question';
@@ -13,7 +14,7 @@ const flush = async () => act(async () => { await new Promise(resolve => setTime
 const conversation = {id:'audit',nextLaunch: { agent: 'claude', values: {} },...SERVED, busy: false,admitted: {}, cancelled: [],turns:[]};
 const f = (name:string) => ({name,size:10,at,revision:'r1'});
 let mobile:ReturnType<typeof narrowScreen>;
-beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
+beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); await editorSurface.preload(); });
 beforeEach(() => {
   queryClient.clear(); history.replaceState(null,'','/'); useViewStore.setState(useViewStore.getInitialState());
   const session=(window as any)._sessionHistory;session._entries=[session.currentEntry];session._currentIndex=0;

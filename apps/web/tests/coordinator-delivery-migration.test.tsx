@@ -10,6 +10,7 @@ import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { CoordinatorThread } from '../src/features/coordinator/CoordinatorThread';
 import { ShownConversationProvider } from '../src/features/coordinator/shown';
 import { useConversation } from '../src/features/coordinator/coordinator';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftKey, readDrafts, useDraftStore } from '../src/features/forms/draft-store';
@@ -33,7 +34,7 @@ function Surface() {
     <CoordinatorThread turns={turns} retry={() => {}} />
     <Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
 }
-beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
+beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); await editorSurface.preload(); });
 beforeEach(() => {
   sessionStorage.clear(); useOutbox.setState({ live: new Set(), resend: null });
   useDraftStore.setState({ entries: {}, unavailable: false }); useReaderSend.setState({ receipts: new Map() });

@@ -10,6 +10,7 @@ import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { useViewStore } from '../src/state/view-store';
 import { useOutbox } from '../src/features/coordinator/editor/outbox';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { queryClient } from '../src/data/query-client';
 import { notify, useToasts } from '../src/lib/notify';
 import { TestWorkspace, screenData, taskFixture, tree, viewsOf } from './fixtures';
@@ -22,7 +23,7 @@ export const labels = () => [...field().closest('[data-label-editor]')!.querySel
 export const key = JSON.stringify(['/fixture', 'coordinator', conversation.id]);
 export const json = (value: unknown) => new Response(snapshotJson(value));
 export function setupCoordinator() {
-  beforeAll(() => startI18n());
+  beforeAll(async () => { await startI18n(); await editorSurface.preload(); });
   beforeEach(async () => {
     await i18n.changeLanguage('en');
     // jsdom has no native motion; its geometry is never used as evidence in these contracts.

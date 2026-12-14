@@ -19,6 +19,7 @@ import { queryClient } from '../src/data/query-client';
 import { TestWorkspace,dto,homeFixture,screenData,taskFixture,tree,narrowScreen,logEntry,at,userBall,decideItem,questionFixture,viewsOf,openReference } from './fixtures';
 import { api } from '../src/data/resources';
 import { choiceAnswer,toggleAnswer } from '../src/features/coordinator/editor/document';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { decideOf } from '../src/domain/questions';
 import { fakeNavigation,sessionHistory } from './navigation-fake';
 import { closeReaderStep,closeImage } from '../src/state/history-step';
@@ -28,7 +29,7 @@ const flush = async () => act(async () => { await new Promise(resolve => setTime
 const conversation = {id:'review7',nextLaunch: { agent: 'claude', values: {} },...SERVED, busy: false,cancelled:[],turns:[{id:'old',at,ask:'before',attachments:[],status:'succeeded', waiting: false,answer:'before',seen:false,answeredAt:at,error:null,result:{writes:[],refused:[],automations:[]}}]};
 let nav: ReturnType<typeof fakeNavigation>;
 let release:()=>void;
-beforeAll(() => startI18n());
+beforeAll(async () => { await startI18n(); await editorSurface.preload(); });
 beforeEach(() => {
   // Its sends from the input are read leaving their cards: auto-swipe on.
   setAutoSwipe(true);

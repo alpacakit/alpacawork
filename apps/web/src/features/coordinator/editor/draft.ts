@@ -150,7 +150,7 @@ export function registerCoordinatorField(element: HTMLElement, commit: () => voi
 }
 type Editor = TiptapEditor;
 /** Right after that chip or label in the editor's document, where its words are written; null when it is not there. */
-function afterAtom(editor: Editor, at: FocusAt) {
+export function afterAtom(editor: Editor, at: FocusAt) {
   let found = null as number | null;
   editor.state.doc.descendants((node, pos) => {
     if ('label' in at ? node.type.name === 'taskLabel' && node.attrs.id === at.label

@@ -11,6 +11,7 @@ import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsO
 import { Reader } from '../src/features/reader/Reader';
 import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
+import { editorSurface } from '../src/features/coordinator/editor/lazy';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
 import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useInputDraftKey } from '../src/features/coordinator/editor/draft';
@@ -52,7 +53,7 @@ function Harness({ disabled = false }: { disabled?: boolean }) {
 const current = () => (screen.getByRole('textbox') as HTMLElement & { editor: Editor }).editor;
 const hintText = () => document.querySelector('[data-draft-hint]')?.getAttribute('data-draft-hint')
   ?? document.querySelector('[data-placeholder]')?.getAttribute('data-placeholder');
-beforeAll(() => startI18n());
+beforeAll(async () => { startI18n(); await editorSurface.preload(); });
 beforeEach(async () => { onSend.mockClear(); await i18n.changeLanguage('en'); setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }); });
 afterEach(() => { cleanup(); setConversationState({ conversation: null, open: false }); });
 const mount = () => render(<TestWorkspace><Harness /></TestWorkspace>);

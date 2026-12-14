@@ -1,7 +1,7 @@
 /** The outbox's portions of the one input. Wire context is not evidence of a body's position. */
 import { z } from 'zod';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Mapping, StepMap } from '@tiptap/pm/transform';
+import type { Mapping } from '@tiptap/pm/transform';
 import { diffArrays } from 'diff';
 import type { DraftEntry } from '@/features/forms/draft-store';
 import { attachmentsOf } from '@/domain/attachments';
@@ -201,6 +201,22 @@ export function consumeInput(entries: Entries, entry: DraftEntry): boolean {
   return true;
 }
 
+/** Same position mapping as ProseMirror's StepMap.map(pos, assoc) without pulling prosemirror-transform into the initial chunk. */
+function mapRanges(ranges: readonly number[], pos: number, assoc = 1): number {
+  let diff = 0;
+  for (let i = 0; i < ranges.length; i += 3) {
+    const start = ranges[i]!;
+    if (start > pos) break;
+    const oldSize = ranges[i + 1]!, newSize = ranges[i + 2]!, end = start + oldSize;
+    if (pos <= end) {
+      const side = !oldSize ? assoc : pos === start ? -1 : pos === end ? 1 : assoc;
+      return start + diff + (side < 0 ? 0 : newSize);
+    }
+    diff += newSize - oldSize;
+  }
+  return pos + diff;
+}
+
 /** Map a programmatic change in visible units. Retained originals never participate in this diff. */
 function visibleMapping(left: DocumentUnit[], right: DocumentUnit[]) {
   const ranges: number[] = [];
@@ -211,7 +227,7 @@ function visibleMapping(left: DocumentUnit[], right: DocumentUnit[]) {
     if (part.added) ranges[ranges.length - 1]! += part.count;
     else { ranges[ranges.length - 2]! += part.count; at += part.count; }
   }
-  return new StepMap(ranges);
+  return { map: (pos: number, assoc?: number) => mapRanges(ranges, pos, assoc) };
 }
 /** All visible edits, with or without an editor, preserve the same hidden originals atomically. */
 export function editProjectedInput(entries: Entries, input: string, values: Values, edit?: InputEdit): Entries {
