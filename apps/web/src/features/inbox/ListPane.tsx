@@ -5,13 +5,14 @@ import { SearchResults } from "@/features/chrome/SearchResults";
 import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { faceOf, useViewStore } from "@/state/view-store";
-import { HomeTaskList } from "./HomeTaskList";
+import { HomeTaskList, type ListWidthTier } from "./HomeTaskList";
 import { useInboxStore } from "./state";
 
-export const ListPane = memo(function ListPane({ ready, overlaid = false, alternate }: {
+export const ListPane = memo(function ListPane({ ready, overlaid = false, alternate, widthTier }: {
   ready: boolean;
   overlaid?: boolean;
   alternate?: ReactNode;
+  widthTier: ListWidthTier;
 }) {
   const place = useListPlace();
   const project = useViewStore(state => state.project);
@@ -32,7 +33,7 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
     className={overlaid ? undefined : "px-(--inbox-col-pad)"}>
     <ListPlaceholder place={place} />
   </ListScroll>;
-  else content = <HomeTaskList mode={mode} overlaid={overlaid} />;
+  else content = <HomeTaskList mode={mode} overlaid={overlaid} widthTier={widthTier} />;
 
   return <div data-inbox-pane className="flex min-h-0 flex-1 flex-col overflow-hidden">{content}</div>;
 });

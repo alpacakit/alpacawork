@@ -291,7 +291,7 @@
 }
 
 /* Phone touch feedback on tree rows (desktop right.css has no :active rule on tree rows). */
-[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:active) {
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row]:not([data-family-here]) > [data-family-go]:active::before {
   background: var(--inbox-press);
 }
 

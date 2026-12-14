@@ -47,7 +47,7 @@ const child = taskFixture({ id: "T11", parentId: "T1", path: "tasks/T11", title:
 const data = () => screenData(tree({ tasks: [dto({ state: "todo", userRequested: true }), child],
   home: homeFixture([{ taskId: "T11", section: "review" }, { taskId: "T1", section: "todo", summary: { done: 0, total: 1 } }]) }));
 /** The list, whose sections other than Done are never folded. */
-const list = (screenful = data()) => render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" /></TestWorkspace>);
+const list = (screenful = data()) => render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
 const head = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] > [data-row-label]`)!;
 
 test("a list row leaves right-click to the browser on a computer and a phone", () => {
@@ -80,7 +80,7 @@ test("a closed scope update removes old rows from current projection; the shown 
   };
   const before = { ...indexOf(value), tasks: [] };
   queryClient.setQueryData(indexKey, before);
-  const view = render(<TestWorkspace data={first}><HomeTaskList mode="other" /><Reader mode="embedded" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={first}><HomeTaskList mode="other" widthTier="wide" /><Reader mode="embedded" /></TestWorkspace>);
   fireEvent.click(view.container.querySelector<HTMLElement>('[data-section="done"] button')!);
   act(() => useViewStore.getState().openReader("T1"));
   await waitFor(() => expect(view.container.querySelector('[data-reader-task-id]')?.textContent).toBe("T1"));
@@ -101,7 +101,7 @@ test("a closed scope update removes old rows from current projection; the shown 
     tasks: mapped.tasks.map(task => taskDetail(task, taskView, [])!),
     shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView, [])! })),
     people: indexPeople(projected), info: { ...first.info, rev: after.rev, counts: after.counts }, seed: () => {} };
-  view.rerender(<TestWorkspace data={next}><HomeTaskList mode="other" /><Reader mode="embedded" /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={next}><HomeTaskList mode="other" widthTier="wide" /><Reader mode="embedded" /></TestWorkspace>);
   // Not a current fact any more; the open Done list draws it from its own Query, as of its time.
   expect(projected.tasks.some(task => task.id === "T1")).toBe(false);
   expect(view.container.querySelector<HTMLElement>('[data-row="T1"]')!.dataset.dated).toBe("true");
@@ -148,7 +148,7 @@ test("a parent's row says the server's summary of its children; the wait below i
   expect(container.querySelectorAll('[data-row="T11"]')).toHaveLength(1);
   expect(container.querySelector('[data-row="T11"][data-row-section="review"]')).toBeTruthy();
   cleanup();
-  render(<TestWorkspace data={data()}><HomeTaskList mode="other" /></TestWorkspace>);
+  render(<TestWorkspace data={data()}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(document.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("0/1");
 });
 
@@ -205,7 +205,7 @@ test("a running owner's image report is absent from the row and its hover", () =
     runs: [run("R1", { state: "running", endedAt: null })], home: homeFixture([{ taskId: "T1", section: "doing" }]) });
   const data = screenData(value);
   expect(leadOf(data.tasks[0]!, data.people).line).toBe(report);
-  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const row = container.querySelector('[data-row="T1"]');
   expect(row?.textContent).not.toContain(report);
   expect(row?.textContent).not.toContain("![");
@@ -235,7 +235,7 @@ test("Not started stays open and lists only the rows the server lists, a parent 
   const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto({ state: "todo" }),
     dto({ id: "T11", parentId: "T1", path: "tasks/T11", state: "todo" }),
     dto({ id: "T12", parentId: "T1", path: "tasks/T12", state: "todo" })],
-    home: homeFixture([{ taskId: "T1", section: "todo", summary: { done: 0, total: 2 } }]) }))}><HomeTaskList mode="other" /></TestWorkspace>);
+    home: homeFixture([{ taskId: "T1", section: "todo", summary: { done: 0, total: 2 } }]) }))}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(container.querySelector('[data-section="todo"]')?.textContent).toContain("Not started1");
   expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("0/2");
   expect(container.querySelector('[data-row="T11"], [data-row="T12"]')).toBeNull();
@@ -264,7 +264,7 @@ test("an unread row has a dot at its start, in the one colour for not yet read; 
   expect(dot("T1")).toBeTruthy();
   expect(dot("T2")).toBeTruthy();
   cleanup();
-  render(<TestWorkspace data={screenful}><HomeTaskList mode="other" /></TestWorkspace>);
+  render(<TestWorkspace data={screenful}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();
 });
 
@@ -275,7 +275,7 @@ test("a stopped run of what you asked for uses the error icon in Errors, and its
     startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
   const data = screenData(tree({ tasks: [stopped], placements: [placement], home: homeFixture([{ taskId: "T2", section: "error" }]) }));
-  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const row = container.querySelector<HTMLElement>('[data-inbox-section="review"] [data-row="T2"]')!;
   expect(row).not.toBeNull();
   expect(row.querySelector('[data-row-label] [data-icon="error"]')).toBeTruthy();
@@ -291,7 +291,7 @@ test("a working row does not present a question it lists as yours, while the bal
   const working = taskFixture({ id: "T8", title: "Working, its question with the parent", state: "doing",
     ball: { holder: "parent", reason: "question" } });
   const data = screenData(tree({ tasks: [working], questions: [listed("Old question", "T8")], home: homeFixture([{ taskId: "T8", section: "doing" }]) }));
-  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const row = container.querySelector<HTMLElement>('[data-row="T8"]')!;
   expect(row.querySelector("[data-asks-too]")).toBeNull();
   const brief = render(<TestWorkspace data={data}><BriefLine task={data.tasks[0]!} people={data.people} /></TestWorkspace>);

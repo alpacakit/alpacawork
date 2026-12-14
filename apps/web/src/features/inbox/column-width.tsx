@@ -26,6 +26,11 @@ const WIDTH = {
   right: deviceValue<number | null>("alpacawork.inbox.rightWidth", pixels, null),
 } as const satisfies Record<Column, unknown>;
 
+/** Saved width of the left column (null when using the CSS default). */
+export function savedLeftWidth(): number | null {
+  return WIDTH.left.get();
+}
+
 /** Remember a column's width, or go back to the default (null). */
 function keep(column: Column, width: number | null) {
   if (width === null) WIDTH[column].remove();
