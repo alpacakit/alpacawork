@@ -5,13 +5,15 @@ import {
   currentFoldHeight,
   foldMoves,
   isDisclosureMoving,
+  onArrival,
+  onFoldSettled,
   startFold,
   unfoldTime,
 } from "./fold-motion";
 import { reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-export { isDisclosureMoving, unfoldTime };
+export { isDisclosureMoving, onArrival, onFoldSettled, unfoldTime };
 
 /**
  * One compositor-only motion rule for every disclosure (History's reports and instructions, right-column widgets, a
@@ -193,24 +195,6 @@ function scheduleIdle(run: () => void): () => void {
   }
   const id = setTimeout(run, 0);
   return () => clearTimeout(id);
-}
-
-/**
- * Runs `then` once no disclosure moves in `scope` (itself and those inside it), on the next frame when none moves: how
- * long one moves depends on how far it goes, so what waits for one waits for this rather than for a length of time. A
- * move cut short or taken over by another (turned back, its words changed on the way) is waited out too. Returns a way
- * to call it off.
- */
-export function onArrival(scope: Element | null | undefined, then: () => void) {
-  let live = true;
-  const wait = () => {
-    if (!live) return;
-    const moves = foldMoves(scope);
-    if (!moves.length) { then(); return; }
-    void Promise.allSettled(moves.map(move => move.finished)).then(wait);
-  };
-  const frame = requestAnimationFrame(wait);
-  return () => { live = false; cancelAnimationFrame(frame); };
 }
 
 /** The disclosure's icon is centred with the other parts of its row's head. */
