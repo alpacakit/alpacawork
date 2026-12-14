@@ -3,11 +3,13 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { startI18n, i18n } from '@alpacawork/i18n';
 import type { Editor } from '@tiptap/react';
 import { createRef } from 'react';
+import { StepMap } from '@tiptap/pm/transform';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { changeInputDraft, currentInputDraftDocument, useOpenInputDraft } from '@/features/coordinator/editor/draft';
 import { serialize, taskLabel, type Inline } from '@/features/coordinator/editor/document';
-import { readShellDocument, removeInlineAtPos } from '@/features/coordinator/editor/shell-document';
-import { DeferredLabelEditor } from '@/features/coordinator/editor/DeferredLabelEditor';
+import { mapUnitPosition } from '@/features/coordinator/editor/input-ownership';
+import { bindSlotAtom, readShellDocument, removeInlineAtPos } from '@/features/coordinator/editor/shell-document';
+import { DeferredLabelEditor, usePreloadLabelEditor } from '@/features/coordinator/editor/DeferredLabelEditor';
 import type { SkillCatalog } from '@/features/coordinator/editor/skills';
 import { TestWorkspace } from './fixtures';
 import { SERVED, setConversationState } from './conversation-fixture';
@@ -92,6 +94,45 @@ describe('DeferredLabelEditor', () => {
     expect(serialize(currentInputDraftDocument(key))).toBe('T12（Added） hello');
   });
 
+  test('restores a deleted label face and canonical node when browser Undo returns the slot element to the DOM', () => {
+    useDraftStore.setState({ entries: {}, unavailable: false });
+    setConversationState({
+      conversation: { id: 'conv-undo', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] },
+      open: true,
+      expanded: false,
+      focusRequested: false,
+      listen: false,
+    });
+
+    mountShell();
+    const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
+    act(() => {
+      changeInputDraft(key, () => ({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [taskLabel({ id: 'T12', title: 'Undo me' }), { type: 'text', text: 'note' }] }],
+      }));
+    });
+
+    const shell = document.querySelector<HTMLElement>('[data-one-input][data-editor-shell]')!;
+    const layer = document.querySelector<HTMLElement>('[data-label-layer]')!;
+    const p = shell.querySelector('p')!;
+    const slot = shell.querySelector<HTMLImageElement>('img[data-label-slot]')!;
+    expect(layer.querySelectorAll('[data-label="task"]').length).toBe(1);
+
+    // Delete the label from the editable DOM and sync (mirrors Backspace before the lazy chunk loads).
+    slot.remove();
+    fireEvent.input(shell);
+    expect(layer.querySelectorAll('[data-label="task"]').length).toBe(0);
+    expect(serialize(currentInputDraftDocument(key))).toBe('note');
+
+    // Browser native Undo puts the exact same slot element back into the DOM and fires `input`.
+    p.prepend(slot);
+    fireEvent.input(shell);
+    expect(layer.querySelectorAll('[data-label="task"]').length).toBe(1);
+    expect(layer.textContent).toContain('T12');
+    expect(serialize(currentInputDraftDocument(key))).toBe('T12（Undo me） note');
+  });
+
   test('preserves previous canonical draft when shell DOM fails documentSchema validation (duplicate reply labels)', () => {
     useDraftStore.setState({ entries: {}, unavailable: false });
     setConversationState({
@@ -113,9 +154,11 @@ describe('DeferredLabelEditor', () => {
     });
 
     const shell = document.querySelector<HTMLElement>('[data-one-input][data-editor-shell]')!;
-    const slot = shell.querySelector<HTMLImageElement>('[data-shell-atom-id]')!;
-    // Duplicate the reply slot in the editable DOM to violate documentSchema's single-reply invariant.
-    slot.parentElement!.append(slot.cloneNode(true));
+    const slot = shell.querySelector<HTMLImageElement>('img[data-label-slot]')!;
+    // Bind a second reply slot in the editable DOM to violate documentSchema's single-reply invariant.
+    const extraSlot = slot.cloneNode(true) as HTMLImageElement;
+    bindSlotAtom(extraSlot, 999, reply);
+    slot.parentElement!.append(extraSlot);
     fireEvent.input(shell);
 
     // Canonical draft must remain intact rather than being silently replaced with an empty document.
@@ -125,6 +168,10 @@ describe('DeferredLabelEditor', () => {
 
   test('does not schedule idle preload when disabled', async () => {
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
+    function PreloadProbe({ enabled }: { enabled: boolean }) {
+      usePreloadLabelEditor(enabled);
+      return null;
+    }
     setConversationState({
       conversation: { id: 'conv-disabled', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] },
       open: true,
@@ -133,7 +180,7 @@ describe('DeferredLabelEditor', () => {
       listen: false,
     });
 
-    mountShell(true);
+    render(<TestWorkspace><PreloadProbe enabled={false} /><Harness disabled={true} /></TestWorkspace>);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     expect(rafSpy).not.toHaveBeenCalled();
     expect(document.querySelector('[data-editor-shell]')).toBeTruthy();
@@ -194,7 +241,8 @@ describe('DeferredLabelEditor', () => {
     const root = document.createElement('div');
     const p = document.createElement('p');
     const slot = document.createElement('img');
-    slot.setAttribute('data-shell-atom-id', '7');
+    slot.setAttribute('data-label-slot', 'taskLabel');
+    bindSlotAtom(slot, 7, label);
     const text = document.createTextNode(' hello');
     p.append(slot, text);
     root.append(p);
@@ -207,7 +255,7 @@ describe('DeferredLabelEditor', () => {
     sel.removeAllRanges();
     sel.addRange(range);
 
-    const result = readShellDocument(root, new Map([[7, label]]), sel);
+    const result = readShellDocument(root, sel);
     expect(result.doc).toEqual({
       type: 'doc',
       content: [{ type: 'paragraph', content: [label, { type: 'text', text: ' hello' }] }],
@@ -215,32 +263,33 @@ describe('DeferredLabelEditor', () => {
     // Paragraph starts at 1, atom occupies 1 unit -> 2, plus 6 chars -> 8.
     expect(result.caret).toBe(8);
     expect(result.survivingAtoms).toEqual([{ id: 7, pos: 1, node: label }]);
+    expect(result.slots.get(7)).toBe(slot);
 
     // A2: Shift+Enter at end in white-space: break-spaces (browser inserts "\n\n" or "<br><br>") yields one hardBreak.
     root.innerHTML = '<p>hello\n\n</p>';
-    expect(readShellDocument(root, new Map(), null).doc).toEqual({
+    expect(readShellDocument(root, null).doc).toEqual({
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello' }, { type: 'hardBreak' }] }],
     });
     root.innerHTML = '<p>hello<br><br></p>';
-    expect(readShellDocument(root, new Map(), null).doc).toEqual({
+    expect(readShellDocument(root, null).doc).toEqual({
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello' }, { type: 'hardBreak' }] }],
     });
     root.innerHTML = '<p>hello<br><br data-shell-trailing=""></p>';
-    expect(readShellDocument(root, new Map(), null).doc).toEqual({
+    expect(readShellDocument(root, null).doc).toEqual({
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello' }, { type: 'hardBreak' }] }],
     });
 
     // A2: Backspace deleting a label leaving a lone browser "\n" or "<br>" yields an empty paragraph (no "\n").
     root.innerHTML = '<p>\n</p>';
-    expect(readShellDocument(root, new Map(), null).doc).toEqual({
+    expect(readShellDocument(root, null).doc).toEqual({
       type: 'doc',
       content: [{ type: 'paragraph' }],
     });
     root.innerHTML = '<p><br></p>';
-    expect(readShellDocument(root, new Map(), null).doc).toEqual({
+    expect(readShellDocument(root, null).doc).toEqual({
       type: 'doc',
       content: [{ type: 'paragraph' }],
     });
@@ -258,5 +307,22 @@ describe('DeferredLabelEditor', () => {
     });
 
     root.remove();
+  });
+
+  test('mapUnitPosition matches ProseMirror StepMap.map(pos, -1) across insertion, deletion, replacement, and multi-hunk ranges', () => {
+    const cases: number[][] = [
+      [],
+      [0, 0, 3],
+      [2, 0, 4],
+      [1, 3, 0],
+      [2, 3, 5],
+      [0, 2, 1, 4, 0, 2, 6, 3, 0],
+    ];
+    for (const ranges of cases) {
+      const stepMap = new StepMap(ranges);
+      for (let pos = 0; pos <= 12; pos++) {
+        expect(mapUnitPosition(ranges, pos)).toBe(stepMap.map(pos, -1));
+      }
+    }
   });
 });

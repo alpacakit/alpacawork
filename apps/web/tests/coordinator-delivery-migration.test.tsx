@@ -165,6 +165,7 @@ test('version mismatch keeps words and skill labels in the input; updating never
     return reply({ status: 'ready', profile: 'claude', skills: [{ name: 'alpacawork', invocation: '/', description: 'Distributed skill' }] });
   });
   await readConversationThroughOwner(server, root); render(<Surface />);
+  await activateEditor();
   const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
     { type: 'skillLabel', attrs: { name: 'alpacawork', invocation: '/' } }, { type: 'text', text: ' Keep this instruction' },
   ] }] };

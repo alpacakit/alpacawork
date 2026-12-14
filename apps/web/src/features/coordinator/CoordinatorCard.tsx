@@ -21,6 +21,7 @@ import { SurfaceDocument, useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
+import { preloadLabelEditor, usePreloadLabelEditor } from './editor/DeferredLabelEditor';
 import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import type { AutomationBadge } from './editor/document';
 import { useAutomation } from '@/features/automations/data';
@@ -319,6 +320,7 @@ function Card({ column, coverNote }: CardProps) {
   const ceiling = useBar(state => mode === "viewport" ? 8 + (state.hidden ? 0 : state.height) : 12);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
   const disabled = useWriteDisabled();
+  const canWrite = useWorkspaceWritable() && conversationId !== null;
   const launch = useCoordinatorLaunch();
   const engaged = useConversation(state => state.engaged);
   const catalog = useCoordinatorSkills(launch.next?.agent ?? '');
@@ -337,6 +339,20 @@ function Card({ column, coverNote }: CardProps) {
   const [area, holdArea] = useState<HTMLDivElement | null>(null);
   const threadArea = useMemo(() => ({ current: area }), [area]);
   useConversationReading(own?.document ?? document, useConversation(state => state.root), conversationId);
+  // Single entry point for preloading the lazy rich editor chunk on both PC and phone (idle after load + intent on the card).
+  usePreloadLabelEditor(canWrite);
+  useEffect(() => {
+    const surface = card.current;
+    if (!canWrite || !surface) return;
+    const onIntent = () => { void preloadLabelEditor(); };
+    // Native DOM listeners cross the `drawn.foot` portal boundary so both the closed capsule and open input share one entry.
+    surface.addEventListener("pointerdown", onIntent, { passive: true });
+    surface.addEventListener("focusin", onIntent);
+    return () => {
+      surface.removeEventListener("pointerdown", onIntent);
+      surface.removeEventListener("focusin", onIntent);
+    };
+  }, [canWrite, own]);
   // Ref attachment connects the footer; its layout effect prepares the canonical draft first.
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.

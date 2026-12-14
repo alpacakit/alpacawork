@@ -38,7 +38,7 @@ import {
   inputHintTitleKey,
   isAttachmentPaste,
   isEditorLong,
-  shouldSendOnEnter,
+  resolveEnterAction,
 } from './editor-surface';
 import { projectInput } from './input-ownership';
 import { documentUpdate } from './document-update';
@@ -419,18 +419,16 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       },
       attributes: () => ({ title: latest.current.t(inputHintTitleKey(at)), role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('coordinatorCard.sendTo'), 'data-one-input': '', class: EDITOR_INPUT_CLASS }),
       handleKeyDown: (view, event) => {
-        if (event.key !== 'Enter' || composing(event, view) || event.shiftKey) return false;
-        const shortcut = event.metaKey || event.ctrlKey;
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.
         const menu = menuRef.current;
-        if (!shortcut && chosenFrom(menu)) {
-          event.preventDefault();
-          if (menu.items.length) menu.pick(menu.items[menu.index]!);
+        const action = resolveEnterAction(event, composing(event, view), view.dom.ownerDocument, chosenFrom(menu));
+        if (action === 'none') return false;
+        event.preventDefault();
+        if (action === 'choose') {
+          if (menu!.items.length) menu!.pick(menu!.items[menu!.index]!);
           return true;
         }
-        if (!shouldSendOnEnter(event, false, view.dom.ownerDocument)) return false;
-        event.preventDefault();
         if (!latest.current.disabled) latest.current.onSend();
         return true;
       },
