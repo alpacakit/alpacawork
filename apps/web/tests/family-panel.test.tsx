@@ -14,6 +14,7 @@ import { Dialog,DialogContent,DialogHeading } from "../src/components/ui/dialog"
 import { TestWorkspace,at,userBall,dto,homeFixture,narrowScreen,screenData,tree } from "./fixtures";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { FamilyTree } from "../src/features/reader/FamilyTree";
+import { PanelFirstRow } from "../src/features/reader/PanelFirstRow";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 beforeEach(() => {
@@ -572,4 +573,11 @@ test("scrolling FamilyTree toggles data-scrolled on the list without re-renderin
   fireEvent.scroll(list);
   expect(list.hasAttribute("data-scrolled")).toBe(false);
   expect(renders).not.toHaveBeenCalled();
+});
+
+test("PanelFirstRow refuses to render outside a ScrollEdgeBox so its scroll divider cannot silently disappear", () => {
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(() => render(<PanelFirstRow closeLabel="Close" onClose={() => {}}><span>Head</span></PanelFirstRow>))
+    .toThrow(/ScrollEdgeBox/);
+  spy.mockRestore();
 });

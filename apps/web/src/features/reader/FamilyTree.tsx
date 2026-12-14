@@ -15,7 +15,7 @@ import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";
 import { childrenOf, pathTo, type TaskIndex } from "@/domain/tasks";
 import { cn } from "@/lib/utils";
-import { syncScrolled } from "@/lib/scroll-edge";
+import { ScrollEdgeBox, syncScrolled } from "@/lib/scroll-edge";
 import { useNarrow } from "@/state/view-store";
 import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, type FamilyShape } from "./family";
 import type { PanelForm } from "./ReaderPanel";
@@ -183,12 +183,12 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
         tall enough for a finger, as a browser moves a press near a button onto it. */}
     {narrow && !standing && <div data-card-grab className="h-8 flex-none touch-none" />}
     {/* scroll-pt: a row the keyboard's focus comes to stops under the root's row, not behind it. */}
-    <div ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
-      onScroll={(event) => { const top = event.currentTarget.scrollTop; syncScrolled(event.currentTarget, top); if (!restoring.current) shape.position.scroll = top; }}
-      className={cn("group/panel-scroll isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
+    <ScrollEdgeBox ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
+      onScrollTop={(top) => { if (!restoring.current) shape.position.scroll = top; }}
+      className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
         form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
       <ul aria-label={t("family.tree", { title: root.title })}>{branch(root)}</ul>
-    </div>
+    </ScrollEdgeBox>
   </div>;
 }
 

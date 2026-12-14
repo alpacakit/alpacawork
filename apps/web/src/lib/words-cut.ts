@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+
 /**
  * Whether words clamped to a number of lines (line-clamp) are cut, told once they are first laid out and again whenever
  * their box changes (the column's width, the words' wrapping). Nothing is read on scroll:
@@ -5,8 +7,8 @@
  *   a box whose row is not drawn yet (content-visibility), so what depends on it is settled before it is seen or reached
  *   by the keys;
  * - after that one observer watches every box, and its callback runs after layout, so its reads cost no layout.
- * All reads finish before any listener runs, and listeners rely on React's automatic batching rather than `flushSync`
- * so resize passes never force a synchronous second layout inside the observer callback.
+ * All reads finish before any listener runs, and only when at least one box's answer changes do listeners commit in one
+ * synchronous render (`flushSync`), so no frame is painted with the old answer and steady resizes do not touch React.
  */
 type Watched = { tell: (cut: boolean) => void; cut: boolean | null };
 const watched = new Map<Element, Watched>();
@@ -25,7 +27,7 @@ function read(boxes: Iterable<Element>) {
     const cut = isCut(box);
     if (cut !== each.cut) { each.cut = cut; changed.push(each); }
   }
-  for (const each of changed) each.tell(each.cut!);
+  if (changed.length) flushSync(() => { for (const each of changed) each.tell(each.cut!); });
 }
 
 export function watchCut(box: HTMLElement, tell: (cut: boolean) => void): () => void {

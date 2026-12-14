@@ -336,13 +336,10 @@ const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilo
 export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   const { t } = useTranslation("tree");
   const settings = useServerSettings().data?.agents;
-  const cached = useRef<[string | null, number][]>(EMPTY_AGENTS);
-  const agents = useWorkspaceSelector((data) => {
-    const next = runningAgents(tasks, data, settings);
-    if (sameAgentCounts(cached.current, next)) return cached.current;
-    cached.current = next;
-    return next;
-  });
+  const agents = useWorkspaceSelector(
+    (data) => runningAgents(tasks, data, settings),
+    sameAgentCounts,
+  );
   if (!agents.length) return null;
   const total = agents.reduce((sum, [, count]) => sum + count, 0);
   const words = agents.map(([agent, count]) => `${agent ?? "?"} ${count}`).join(", ");
