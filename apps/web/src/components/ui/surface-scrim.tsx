@@ -104,9 +104,33 @@ export function DismissableSurface({
 }
 
 /**
+ * One portal-boundary isolation owner for every portaled surface (`SurfaceScrim`, `PopoverContent`, `DialogSurface`,
+ * and `ModalSheet`):
+ * - Stops React synthetic `click` propagation across the portal boundary so pressing inside a surface never activates
+ *   a clickable ancestor (such as a task row) in the opener's React tree.
+ * - Registers the surface DOM node with Radix `DismissableLayer` (`useDismissableLayerSurface`) so stopping click
+ *   propagation here is never misread as an intercepted outside press by a nested menu or popover inside the surface.
+ */
+export function useIsolatedSurface(
+  ref?: React.Ref<HTMLDivElement>,
+  onClick?: React.MouseEventHandler<HTMLDivElement>,
+) {
+  const dismissableSurface = DismissableLayer.useDismissableLayerSurface();
+  const composedRef = useComposedRefs(ref, dismissableSurface);
+  const handleClick = React.useCallback<React.MouseEventHandler<HTMLDivElement>>(
+    (event) => {
+      event.stopPropagation();
+      onClick?.(event);
+    },
+    [onClick],
+  );
+  return { ref: composedRef, onClick: handleClick } as const;
+}
+
+/**
  * Shared backdrop layer that catches outside pointer events without toggling `document.body.style.pointerEvents`.
  * Dismissal itself is owned solely by Radix `DismissableLayer` on the surface content; this scrim keeps clicks from
- * reaching elements underneath and stops React synthetic propagation into portaled ancestors (such as clickable rows).
+ * reaching elements underneath and isolates portal click propagation through `useIsolatedSurface`.
  * - With `blockScroll` (default, used by `ModalSheet` and `Drawer`), also fades in and blocks wheel/touch scrolling
  *   over the backdrop.
  * - With `blockScroll={false}` (used by press-opened `Tip`), acts as a transparent outside-press catcher while letting
@@ -122,8 +146,7 @@ export function SurfaceScrim({
   className?: string;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const dismissableSurface = DismissableLayer.useDismissableLayerSurface();
-  const composedRef = useComposedRefs(ref, dismissableSurface);
+  const isolated = useIsolatedSurface(ref);
   React.useEffect(() => {
     if (!blockScroll) return;
     const node = ref.current;
@@ -135,10 +158,9 @@ export function SurfaceScrim({
   }, [blockScroll]);
   return (
     <div
-      ref={composedRef}
+      {...isolated}
       data-slot={slot}
       aria-hidden="true"
-      onClick={(event) => { event.stopPropagation(); }}
       className={cn(
         "fixed inset-0 z-(--layer-dialog) pointer-events-auto",
         blockScroll && "animate-fade touch-none",

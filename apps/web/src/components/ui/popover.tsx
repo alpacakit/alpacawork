@@ -5,7 +5,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { useSurfaceDocument } from "@/lib/surface";
 import { steadyAnchor, type Measurable } from "@/lib/steady-anchor";
-import { SurfaceScrim } from "./surface-scrim";
+import { SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
 /** Where the open popover's trigger or anchor tells what it stands against (`steadyAnchor`). */
 const AnchorSource = React.createContext<React.RefObject<(() => Measurable | null) | null> | null>(null);
@@ -72,6 +72,7 @@ function PopoverAnchor({ ref, virtualRef, asChild, ...props }: Omit<React.Compon
 }
 
 function PopoverContent({
+  ref,
   className,
   align = "start",
   sideOffset = 4,
@@ -84,6 +85,7 @@ function PopoverContent({
 }) {
   // Opened in the coordinator's own window, it opens there.
   const page = useSurfaceDocument().body;
+  const isolated = useIsolatedSurface(ref, onClick);
   return (
     <>
       {scrim && (
@@ -97,14 +99,12 @@ function PopoverContent({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={8}
-          // Stop React synthetic click propagation across the portal boundary so clicking inside a tip or menu never
-          // activates a clickable ancestor (such as a task row) in the opener's React tree.
-          onClick={(event) => { event.stopPropagation(); onClick?.(event); }}
           className={cn(
             "z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise rounded-lg border border-lit-line bg-raised p-3 text-ink shadow-float outline-none",
             className,
           )}
           {...props}
+          {...isolated}
         />
       </PopoverPrimitive.Portal>
     </>

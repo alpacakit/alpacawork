@@ -238,3 +238,62 @@ test("pressing the scrim of a sheet containing InlineForm closes only the sheet 
   await waitFor(() => expect(screen.queryByLabelText("State title")).toBeNull());
   expect(onCloseTask).not.toHaveBeenCalled();
 });
+
+function NestedMenuInSurfaceHarness({ kind }: { kind: "dialog" | "drawer" | "sheet" }) {
+  const [open, setOpen] = useState(true);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const menu = (
+    <Popover>
+      <PopoverTrigger asChild><button type="button">Add agent</button></PopoverTrigger>
+      <PopoverContent><button type="button">Claude Code</button></PopoverContent>
+    </Popover>
+  );
+  if (kind === "dialog") {
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeading title="Settings heading" />
+          {menu}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  if (kind === "drawer") {
+    return (
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerContent>
+          <DialogTitle>Settings heading</DialogTitle>
+          {menu}
+        </DrawerContent>
+      </Drawer>
+    );
+  }
+  return (
+    <>
+      <button ref={anchor} type="button">Trigger</button>
+      <Popup open={open} onOpenChange={setOpen} anchorRef={anchor} label="Settings heading" heading="Settings heading">
+        {menu}
+      </Popup>
+    </>
+  );
+}
+
+test.each(["dialog", "drawer", "sheet"] as const)(
+  "a popover opened inside a %s dismisses when another spot inside the same surface is clicked",
+  async (kind) => {
+    if (kind === "sheet") narrow = true;
+    render(<NestedMenuInSurfaceHarness kind={kind} />);
+    const heading = await screen.findByText("Settings heading");
+    fireEvent.click(screen.getByRole("button", { name: "Add agent" }));
+    await screen.findByRole("button", { name: "Claude Code" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    fireEvent.pointerDown(heading, { button: 0 });
+    fireEvent.pointerUp(heading, { button: 0 });
+    fireEvent.click(heading);
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Claude Code" })).toBeNull());
+    // The enclosing surface stays open.
+    expect(screen.getByText("Settings heading")).toBeTruthy();
+  },
+);

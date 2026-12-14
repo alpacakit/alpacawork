@@ -8,7 +8,7 @@ import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
-import { keepFocusInSurface, ModalSurface, SurfaceScrim } from "./surface-scrim";
+import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
 /** A popup's or a sheet's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
 export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
@@ -62,6 +62,7 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, child
   const [share, setShare] = React.useState<number | null>(null);
   const [whole, setWhole] = React.useState(false);
   const control = useBottomSheet({ share, whole, onRest: setShare, onWhole: setWhole, onAway: () => onOpenChange(false), rising: true });
+  const isolated = useIsolatedSurface(control.frame);
   return (
     <ModalSurface
       onOpenAutoFocus={(event) => { takeFocus?.(event); }}
@@ -74,9 +75,8 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, child
         onFocusOutside={keepFocusInSurface}
         onOpenAutoFocus={preventAutoFocus}
         onCloseAutoFocus={preventAutoFocus}>
-        <BottomSheetFrame ref={control.frame} whole={whole} data-slot="sheet"
+        <BottomSheetFrame {...isolated} whole={whole} data-slot="sheet"
           data-sheet-fit={control.height === null || undefined}
-          onClick={(event) => { event.stopPropagation(); }}
           className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
             [&[data-sheet-fit]:not([data-sheet-held])]:max-h-[80dvh] data-whole:border-transparent data-whole:pt-(--screen-top)">
           <SheetGrip title={t("reader:sheet.grip")} />

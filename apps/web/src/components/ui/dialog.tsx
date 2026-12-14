@@ -11,7 +11,8 @@ import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
-import { keepFocusInSurface, ModalSurface, SurfaceScrim } from "./surface-scrim";
+import { useComposedRefs } from "radix-ui/internal";
+import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
 /**
  * shadcn's Dialog (Radix): a flat
@@ -97,6 +98,7 @@ function DialogCloseButton() {
 const preventAutoFocus = (event: Event) => { event.preventDefault(); };
 
 function DialogSurface({
+  ref,
   surfaceSlot,
   overlay,
   scrimModal = false,
@@ -121,6 +123,7 @@ function DialogSurface({
   const attachRef = React.useCallback((content: HTMLDivElement | null) => {
     rememberOpener(content, opener);
   }, [opener]);
+  const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef), onClick);
   // Only which staying toasts are shown is affected by a covering surface, never its position.
   React.useLayoutEffect(() => notify.cover(at), [at]);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
@@ -155,11 +158,9 @@ function DialogSurface({
       {overlay}
       <ModalSurface enabled={scrimModal} onOpenAutoFocus={handleOpenAutoFocus} onCloseAutoFocus={handleCloseAutoFocus} onFocus={focusTitleOnShell}>
         <DialogPrimitive.Content
-          ref={attachRef}
           data-slot={surfaceSlot}
           aria-modal={scrimModal || undefined}
           className={className}
-          onClick={(event) => { event.stopPropagation(); onClick?.(event); }}
           // When what had the focus went away and Radix catches the focus on the surface's own box, its title takes it, as
           // when the surface opened, so the focus is still seen and read. A press on the box (selecting words) keeps it.
           onPointerDownCapture={(event) => { onPointerDownCapture?.(event); pressing.current = true; }}
@@ -182,6 +183,7 @@ function DialogSurface({
           }}
           onCloseAutoFocus={scrimModal ? preventAutoFocus : handleCloseAutoFocus}
           {...props}
+          {...isolated}
         >
           {children}
         </DialogPrimitive.Content>
