@@ -5,9 +5,11 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { useSurfaceDocument } from "@/lib/surface";
 import { steadyAnchor, type Measurable } from "@/lib/steady-anchor";
+import { SurfaceScrim } from "./surface-scrim";
 
 /** Where the open popover's trigger or anchor tells what it stands against (`steadyAnchor`). */
 const AnchorSource = React.createContext<React.RefObject<(() => Measurable | null) | null> | null>(null);
+const PopoverDismiss = React.createContext<() => void>(() => {});
 
 /**
  * shadcn's Popover (Radix), styled like a dialog: a box on the
@@ -28,16 +30,19 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
     if (open === undefined) setUncontrolled(next);
     onOpenChange?.(next);
   };
-  useEscapeLayer(shown, ESCAPE_LAYER.popup, () => change(false));
+  const dismiss = () => change(false);
+  useEscapeLayer(shown, ESCAPE_LAYER.popup, dismiss);
   // Open for a moment only: on a phone Back closes it along with the page's step.
-  useCloseOnPhoneBack(shown, () => change(false));
+  useCloseOnPhoneBack(shown, dismiss);
   const source = React.useRef<(() => Measurable | null) | null>(null);
   const [anchor] = React.useState(() => ({ current: steadyAnchor(() => source.current?.()) }));
   // Closed, the place is forgotten: the next opening is placed against the anchor as it is then.
   React.useLayoutEffect(() => { if (!shown) anchor.current.reset(); }, [shown, anchor]);
   return <PopoverPrimitive.Root data-slot="popover" {...props} modal={false} open={shown} onOpenChange={change}>
     <PopoverPrimitive.Anchor virtualRef={anchor} />
-    <AnchorSource.Provider value={source}>{children}</AnchorSource.Provider>
+    <PopoverDismiss.Provider value={dismiss}>
+      <AnchorSource.Provider value={source}>{children}</AnchorSource.Provider>
+    </PopoverDismiss.Provider>
   </PopoverPrimitive.Root>;
 }
 
@@ -73,24 +78,36 @@ function PopoverContent({
   className,
   align = "start",
   sideOffset = 4,
+  scrim = false,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
+  /** Renders a transparent backdrop catcher so an outside press only dismisses the popover without activating elements behind it. */
+  scrim?: boolean;
+}) {
   // Opened in the coordinator's own window, it opens there.
   const page = useSurfaceDocument().body;
+  const dismiss = React.useContext(PopoverDismiss);
   return (
-    <PopoverPrimitive.Portal container={page}>
-      <PopoverPrimitive.Content
-        data-slot="popover-content"
-        align={align}
-        sideOffset={sideOffset}
-        collisionPadding={8}
-        className={cn(
-          "z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise rounded-lg border border-lit-line bg-raised p-3 text-ink shadow-float outline-none",
-          className,
-        )}
-        {...props}
-      />
-    </PopoverPrimitive.Portal>
+    <>
+      {scrim && (
+        <PopoverPrimitive.Portal container={page}>
+          <SurfaceScrim slot="popover-scrim" blockScroll={false} onDismiss={dismiss} className="z-(--layer-popover)" />
+        </PopoverPrimitive.Portal>
+      )}
+      <PopoverPrimitive.Portal container={page}>
+        <PopoverPrimitive.Content
+          data-slot="popover-content"
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={8}
+          className={cn(
+            "z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise rounded-lg border border-lit-line bg-raised p-3 text-ink shadow-float outline-none",
+            className,
+          )}
+          {...props}
+        />
+      </PopoverPrimitive.Portal>
+    </>
   );
 }
 

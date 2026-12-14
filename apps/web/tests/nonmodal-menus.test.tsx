@@ -1,5 +1,5 @@
-// Menus, popups, tips, phone sheets and navigation drawers stay non-modal so opening them never locks document.body
-// or marks sibling subtrees aria-hidden, while true dialogs remain modal.
+// Transient menus and tips stay non-modal, while scrim-backed surfaces (ModalSheet, Drawer) provide modal assistive
+// semantics and focus containment without locking document.body or toggling body.style.pointerEvents.
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
@@ -16,26 +16,33 @@ import { Tip } from "@/components/ui/tip";
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); narrow = false; });
 
-function expectPageUnmodified(container: HTMLElement) {
-  expect(container.getAttribute("aria-hidden")).toBeNull();
+function expectBodyUntouched() {
   expect(document.body.getAttribute("data-scroll-locked")).toBeNull();
   expect(document.body.style.pointerEvents).not.toBe("none");
 }
 
-function Harness() {
+function Harness({ onBehindClick, onRowClick }: { onBehindClick: () => void; onRowClick: () => void }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return (
     <div>
+      <button type="button" onClick={onBehindClick}>behind button</button>
+
       <Popover>
         <PopoverTrigger asChild><button type="button">open popover</button></PopoverTrigger>
         <PopoverContent><button type="button">popover item</button></PopoverContent>
       </Popover>
 
-      <Tip body={<p>tip words</p>} data-tip-box>
-        <button type="button">open tip</button>
+      <div onClick={onRowClick}>
+        <Tip body={<p>tip words</p>} data-tip-box>
+          <button type="button" onClick={(event) => event.stopPropagation()}>open tip</button>
+        </Tip>
+      </div>
+
+      <Tip hover body={<p>hover tip words</p>} data-hover-tip-box>
+        <button type="button">hover tip</button>
       </Tip>
 
       <button ref={anchor} type="button" onClick={() => setSheetOpen(true)}>open sheet</button>
@@ -66,55 +73,96 @@ function Harness() {
   );
 }
 
-test("transient menus, tips, phone sheets and drawers stay non-modal while dialogs stay modal", async () => {
+test("transient menus stay non-modal, press tips catch outside presses, and scrim surfaces hide background without locking body", async () => {
   narrow = true;
-  const { container } = render(<Harness />);
+  const onBehindClick = vi.fn();
+  const onRowClick = vi.fn();
+  const { container } = render(<Harness onBehindClick={onBehindClick} onRowClick={onRowClick} />);
+  const behindBtn = screen.getByText("behind button");
 
-  // 1. Popover: non-modal, closes on Escape.
+  // 1. Popover: non-modal, no scrim, no aria-hidden, closes on Escape.
   const popBtn = screen.getByText("open popover");
   popBtn.focus();
   fireEvent.click(popBtn);
   await screen.findByText("popover item");
-  expectPageUnmodified(container);
+  expectBodyUntouched();
+  expect(container.getAttribute("aria-hidden")).toBeNull();
+  expect(document.querySelector('[data-slot="popover-scrim"]')).toBeNull();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   await waitFor(() => expect(screen.queryByText("popover item")).toBeNull());
 
-  // 2. Tip opened by press: non-modal, closes on Escape.
+  // 2. Tip opened by press: transparent SurfaceScrim catches outside press without locking body or hitting elements behind it.
   const tipBtn = screen.getByText("open tip");
   tipBtn.focus();
   fireEvent.click(tipBtn);
   await screen.findByText("tip words");
-  expectPageUnmodified(container);
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expectBodyUntouched();
+  expect(container.getAttribute("aria-hidden")).toBeNull();
+  const tipScrim = document.querySelector<HTMLElement>('[data-slot="popover-scrim"]')!;
+  expect(tipScrim).toBeTruthy();
+  expect(tipScrim.className).toContain("pointer-events-auto");
+  expect(tipScrim.className).not.toContain("overscroll-contain");
+  fireEvent.pointerDown(tipScrim, { button: 0 });
+  fireEvent.click(tipScrim);
   await waitFor(() => expect(screen.queryByText("tip words")).toBeNull());
+  expect(onBehindClick).not.toHaveBeenCalled();
+  expect(onRowClick).not.toHaveBeenCalled();
 
-  // 3. Phone Popup (ModalSheet): non-modal with scrim, closes on scrim click and returns focus.
+  // 3. Tip opened by hover: stays live with no scrim.
+  const hoverBtn = screen.getByText("hover tip");
+  fireEvent.pointerEnter(hoverBtn, { pointerType: "mouse" });
+  await screen.findByText("hover tip words");
+  expectBodyUntouched();
+  expect(document.querySelector('[data-slot="popover-scrim"]')).toBeNull();
+  fireEvent.pointerLeave(hoverBtn, { pointerType: "mouse" });
+  await waitFor(() => expect(screen.queryByText("hover tip words")).toBeNull());
+
+  // 4. Phone Popup (ModalSheet): modal for assistive tech and focus, catches clicks via SurfaceScrim, never locks body.
   const sheetBtn = screen.getByText("open sheet");
   sheetBtn.focus();
   fireEvent.click(sheetBtn);
-  await screen.findByText("sheet item");
-  expectPageUnmodified(container);
+  const sheetItem = await screen.findByText("sheet item");
+  expectBodyUntouched();
+  expect(container.getAttribute("aria-hidden")).toBe("true");
+  const sheetDialog = document.querySelector<HTMLElement>('[data-slot="sheet"]')!;
+  expect(sheetDialog.getAttribute("aria-modal")).toBe("true");
+  // Focus stays trapped inside the sheet when background receives focus.
+  sheetItem.focus();
+  behindBtn.focus();
+  expect(sheetDialog.contains(document.activeElement)).toBe(true);
   const sheetScrim = document.querySelector<HTMLElement>('[data-slot="sheet-overlay"]')!;
   expect(sheetScrim).toBeTruthy();
+  expect(sheetScrim.className).toContain("pointer-events-auto");
+  expect(sheetScrim.className).not.toContain("overscroll-contain");
   fireEvent.pointerDown(sheetScrim, { button: 0 });
   fireEvent.click(sheetScrim);
   await waitFor(() => expect(screen.queryByText("sheet item")).toBeNull());
+  expect(container.getAttribute("aria-hidden")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(sheetBtn));
 
-  // 4. Navigation Drawer: non-modal with scrim, closes on scrim click and returns focus.
+  // 5. Navigation Drawer: modal for assistive tech and focus, catches clicks via SurfaceScrim, never locks body.
   const drawerBtn = screen.getByText("open drawer");
   drawerBtn.focus();
   fireEvent.click(drawerBtn);
-  await screen.findByText("drawer item");
-  expectPageUnmodified(container);
+  const drawerItem = await screen.findByText("drawer item");
+  expectBodyUntouched();
+  expect(container.getAttribute("aria-hidden")).toBe("true");
+  const drawerDialog = document.querySelector<HTMLElement>('[data-slot="drawer-content"]')!;
+  expect(drawerDialog.getAttribute("aria-modal")).toBe("true");
+  drawerItem.focus();
+  behindBtn.focus();
+  expect(drawerDialog.contains(document.activeElement)).toBe(true);
   const drawerScrim = document.querySelector<HTMLElement>('[data-slot="drawer-overlay"]')!;
   expect(drawerScrim).toBeTruthy();
+  expect(drawerScrim.className).toContain("pointer-events-auto");
+  expect(drawerScrim.className).not.toContain("overscroll-contain");
   fireEvent.pointerDown(drawerScrim, { button: 0 });
   fireEvent.click(drawerScrim);
   await waitFor(() => expect(screen.queryByText("drawer item")).toBeNull());
+  expect(container.getAttribute("aria-hidden")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(drawerBtn));
 
-  // 5. True Dialog: stays modal and hides the background subtree from assistive tech.
+  // 6. True Dialog: stays modal and hides the background subtree from assistive tech.
   const dialogBtn = screen.getByText("open dialog");
   dialogBtn.focus();
   fireEvent.click(dialogBtn);

@@ -8,15 +8,16 @@ import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
-import { SurfaceScrim } from "./surface-scrim";
+import { SurfaceScrim, useModalSurface } from "./surface-scrim";
 
 /** A popup's or a sheet's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
 export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
 
 /**
- * A non-modal surface that comes up from the bottom of the screen for phone popups and menus: the shared frame's grip,
- * height and motion (bottom-sheet), a lightweight scrim over the page that stops outside clicks and backdrop scrolling
- * without locking `document.body` or toggling `aria-hidden`, Esc and Back closing it, a press outside closing it, and
+ * A modal surface that comes up from the bottom of the screen for phone popups and menus: the shared frame's grip,
+ * height and motion (bottom-sheet), a lightweight scrim over the page that catches outside clicks and backdrop
+ * scrolling, modal assistive-technology hiding and focus containment (`useModalSurface`) without locking
+ * `document.body` or toggling `body.style.pointerEvents`, Esc and Back closing it, a press outside closing it, and
  * focus returning to what opened it when it goes.
  *
  * It takes its content's height, up to most of the screen.
@@ -39,7 +40,7 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
       {open && <DialogPrimitive.Portal>
-        <SurfaceScrim slot="sheet-overlay" className="bg-dim" />
+        <SurfaceScrim slot="sheet-overlay" className="bg-dim" onDismiss={close} />
         <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}>{children}</SheetContent>
       </DialogPrimitive.Portal>}
     </DialogPrimitive.Root>
@@ -58,9 +59,11 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, child
   const { t } = useTranslation();
   const [share, setShare] = React.useState<number | null>(null);
   const [whole, setWhole] = React.useState(false);
+  const modal = useModalSurface();
   const control = useBottomSheet({ share, whole, onRest: setShare, onWhole: setWhole, onAway: () => onOpenChange(false), rising: true });
   return (
-    <DialogPrimitive.Content asChild aria-describedby={undefined}
+    <DialogPrimitive.Content ref={modal?.ref} asChild aria-modal={modal?.["aria-modal"]} aria-describedby={undefined}
+      onFocusOutside={modal?.onFocusOutside}
       onOpenAutoFocus={event => { takeFocus?.(event); }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();

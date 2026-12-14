@@ -11,7 +11,7 @@ import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
-import { SurfaceScrim } from "./surface-scrim";
+import { SurfaceScrim, useModalSurface } from "./surface-scrim";
 
 /**
  * shadcn's Dialog (Radix): a flat
@@ -36,15 +36,22 @@ function Dialog({ ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.R
   return <DialogPrimitive.Root data-slot="dialog" {...props} modal />;
 }
 
+const DrawerDismiss = React.createContext<() => void>(() => {});
+
 /**
- * Non-modal side drawer for navigation and selection menus (for example the phone bar menu).
- * Keeps keyboard navigation, Esc, phone Back, outside-press dismissal, and focus return without
- * locking `document.body` or toggling `aria-hidden` on the page behind it.
+ * Side drawer for navigation and selection menus (for example the phone bar menu).
+ * Modal for assistive technology and focus (`useModalSurface`) with `SurfaceScrim` catching outside presses,
+ * without locking `document.body` or toggling `body.style.pointerEvents`.
  */
-function Drawer({ ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal">) {
-  useEscapeLayer(!!props.open, ESCAPE_LAYER.popup, () => props.onOpenChange?.(false));
-  useCloseOnPhoneBack(!!props.open, () => props.onOpenChange?.(false));
-  return <DialogPrimitive.Root data-slot="drawer" {...props} modal={false} />;
+function Drawer({ children, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal">) {
+  const dismiss = () => props.onOpenChange?.(false);
+  useEscapeLayer(!!props.open, ESCAPE_LAYER.popup, dismiss);
+  useCloseOnPhoneBack(!!props.open, dismiss);
+  return (
+    <DrawerDismiss.Provider value={dismiss}>
+      <DialogPrimitive.Root data-slot="drawer" {...props} modal={false}>{children}</DialogPrimitive.Root>
+    </DrawerDismiss.Provider>
+  );
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -96,21 +103,29 @@ function DialogCloseButton() {
 function DialogSurface({
   surfaceSlot,
   overlay,
+  scrimModal = false,
   className,
   children,
   onOpenAutoFocus,
   onCloseAutoFocus,
   onInteractOutside,
+  onFocusOutside,
   onFocus,
   onPointerDownCapture,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   surfaceSlot: "dialog-content" | "drawer-content";
   overlay: React.ReactNode;
+  scrimModal?: boolean;
 }) {
   const at = useSurfaceDocument();
   // Read on the first render, before Radix moves the focus into the surface.
   const [opener] = React.useState(() => openerChain(at.activeElement));
+  const modal = useModalSurface(scrimModal);
+  const attachRef = React.useCallback((content: HTMLDivElement | null) => {
+    rememberOpener(content, opener);
+    modal?.ref(content);
+  }, [opener, modal?.ref]); // eslint-disable-line react-hooks/exhaustive-deps
   // Only which staying toasts are shown is affected by a covering surface, never its position.
   React.useLayoutEffect(() => notify.cover(at), [at]);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
@@ -124,8 +139,9 @@ function DialogSurface({
     <DialogPortal>
       {overlay}
       <DialogPrimitive.Content
-        ref={(content) => rememberOpener(content, opener)}
+        ref={attachRef}
         data-slot={surfaceSlot}
+        aria-modal={modal?.["aria-modal"]}
         className={className}
         // When what had the focus went away and Radix catches the focus on the surface's own box, its title takes it, as
         // when the surface opened, so the focus is still seen and read. A press on the box (selecting words) keeps it.
@@ -146,6 +162,10 @@ function DialogSurface({
         // A toast stands over the surface (lib/notify.ts); pressing it or moving the focus to it (its Undo, its ×) is
         // not leaving the surface. Radix judges a press when its click has ended, and a toast's × has taken the toast
         // away by then: a press on what is no longer there was on a toast.
+        onFocusOutside={(event) => {
+          onFocusOutside?.(event);
+          modal?.onFocusOutside(event);
+        }}
         onInteractOutside={(event) => {
           onInteractOutside?.(event);
           const target = event.target;
@@ -198,10 +218,12 @@ function DrawerContent({
   className,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  const dismiss = React.useContext(DrawerDismiss);
   return (
     <DialogSurface
       surfaceSlot="drawer-content"
-      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" />}
+      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" onDismiss={dismiss} />}
+      scrimModal
       aria-describedby={undefined}
       className={cn(
         "fixed inset-y-0 start-0 z-(--layer-dialog) m-0 flex h-dvh w-[min(22rem,88vw)] animate-drawer flex-col overflow-hidden rounded-none border-e border-lit-line bg-raised p-0 pt-(--screen-top) pb-(--screen-foot) pl-(--screen-left) text-ink outline-none",
