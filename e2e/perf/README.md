@@ -88,9 +88,11 @@ The task is in the working section of the list. Each round records how many upda
 `quiet` holds the same screen with no writes, as the floor. Width 1440×900, CPU 4× by default. For before/after, run the same script alternately, switching `--release`.
 `--counts` (with a `--mode profiling` build) adds per-component renders, the components each update woke (`origins`), which of their hooks changed (`hooks`)
 and what each waking cost with all it drew below (`cost`); `--profile` adds the hottest functions. Read times from a run without them.
+`--comment-on <task>` also writes your comment on that other task through serve every `--comment-every` ms (default 1400) in each `live` window, so its own row changes too:
+that shows what one task's update redraws elsewhere, which the Runs' writes alone never change.
 
 ```sh
-node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile]
+node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile] [--comment-on T12 [--comment-every 1400]]
 ```
 
 ## The three-column screen's everyday operations
@@ -98,7 +100,8 @@ node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built che
 `ui-survey.ts` walks the three-column screen's everyday operations once per round on a fresh copy of the common synthetic dummy (perf): reloading the list (`load`),
 opening the other tasks, folding and opening a section, scrolling the list, opening and switching tasks from rows (desktop) and with next and previous,
 scrolling History and opening an entry and the work under it, the right column's tree and context (desktop) or the phone's tabs, the state and project menus, search,
-the chat, typing 18 characters, a record arriving on another task, resizing between 1440 and 1100 (desktop), and coming back to a page frozen for `--hidden-ms`
+the chat, typing 18 characters, a record arriving on another task, resizing across the layout's step (1440 to 1100 and back) and within it (`resize-sweep`: 80px down and back
+in 4px steps 50ms apart) and pinning the rail twice (desktop) or turning the phone to landscape and back (`rotate`), and coming back to a page frozen for `--hidden-ms`
 while records arrived (`hidden-return`, then `after-return-next`, which checks that a press still works). Opening the phone's detail sheet from a row is not in it.
 Every window is measured with `motion-probe.ts` and records the CSS transitions/animations that started and the element count; a step that fails is recorded in `errors` and the rest go on.
 Before the first window it waits until serve has gone idle (`untilServeIdle` in `packaged-server.ts`): a fresh serve works at full CPU for tens of seconds and a reload waits on it.

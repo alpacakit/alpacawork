@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { commandHeaders } from '../../tests/helpers/command-fetch.ts';
 export async function startPackagedServer(release: string, root: string, port = 0, inspect = false) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ALPACAWORK_')));
   Object.assign(env, { HOME: root, XDG_CONFIG_HOME: join(root, '.config'), XDG_CACHE_HOME: join(root, '.cache') });
@@ -49,4 +50,13 @@ export async function untilServeIdle(pid: number, limitMs = 180_000) {
     last = now;
   }
   return Date.now() - began;
+}
+
+/** Writes your comment on `task` through serve's command, as the screen writes it (serve sees no write it did not make). */
+export async function commentThroughServe(url: string, task: string, title: string, description: string) {
+  const { task: current } = await (await fetch(new URL(`/api/task/view?task=${task}`, url))).json() as { task: { hash: string } };
+  const body = { task, title, description, expectedTaskHash: current.hash };
+  const sent = await fetch(new URL('/api/commands/task/comment', url), { method: 'POST', body: JSON.stringify(body),
+    headers: Object.fromEntries(commandHeaders(body, { 'content-type': 'application/json' })) });
+  if (!sent.ok) throw new Error(`comment: ${sent.status} ${await sent.text()}`);
 }

@@ -7,6 +7,10 @@
  *
  *   node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/out.json
  *     [--surface detail|list] [--width 1440] [--throttle 4] [--rounds 3] [--span 9000] [--every 700] [--counts] [--profile]
+ *     [--comment-on T12 [--comment-every 1400]]
+ *
+ * `--comment-on` also writes your comment on another task through serve every `--comment-every` ms in each `live` window,
+ * so that task's own row changes while the Runs work: what one task's update redraws elsewhere on the screen.
  *
  * `--surface list` watches the same work from the list at desktop width, with the detail closed.
  * `--counts` adds per-component renders (names need a `--mode profiling` build) and `--profile` the hottest functions:
@@ -23,20 +27,23 @@ import { openControlDatabase } from '@alpacawork/db';
 import { copyWorkspace, createOriginal, profiles } from '../../scripts/dev-fixtures/fixture.ts';
 import { fixtureAgentSetting } from '../../tests/helpers/agent-stub.ts';
 import { installProbe, measurer } from './motion-probe.ts';
-import { startPackagedServer } from './packaged-server.ts';
+import { commentThroughServe, startPackagedServer } from './packaged-server.ts';
 import { hold, seedHistoryFlow } from './history-flow-scene.ts';
 
 const { values: args } = parseArgs({ options: {
   release: { type: 'string' }, out: { type: 'string' }, width: { type: 'string', default: '1440' }, throttle: { type: 'string', default: '4' },
   rounds: { type: 'string', default: '3' }, span: { type: 'string', default: '9000' }, every: { type: 'string', default: '700' },
   surface: { type: 'string', default: 'detail' }, counts: { type: 'boolean' }, profile: { type: 'boolean' }, cache: { type: 'string' },
+  'comment-on': { type: 'string' }, 'comment-every': { type: 'string', default: '1400' },
 } });
 if (!args.release || !args.out) throw new Error('--release and --out are required');
 const release = resolve(args.release), output = resolve(args.out), span = Number(args.span), every = Number(args.every), width = Number(args.width);
 const surface = args.surface, detail = surface === 'detail';
 if (!detail && (surface !== 'list' || width < 700)) throw new Error('Use detail or a desktop-width list');
-const updatesPerRun = Math.ceil(span / every) - 1;
+const updatesPerRun = Math.ceil(span / every) - 1, commentOn = args['comment-on'], commentEvery = Number(args['comment-every']);
+const commentsPerWindow = commentOn ? Math.ceil(span / commentEvery) - 1 : 0;
 if (!Number.isFinite(updatesPerRun) || every <= 0 || updatesPerRun < 2) throw new Error('The window must fit at least two updates per Run');
+if (commentOn && !(commentEvery > 0 && commentsPerWindow >= 1)) throw new Error('The window must fit at least one comment');
 mkdirSync(dirname(output), { recursive: true });
 const original = createOriginal({ ...profiles.perf, seed: 'synthetic-v1' }, args.cache ?? join(process.env.HOME!, '.cache/alpacawork-fixtures'));
 const results: unknown[] = [];
@@ -135,27 +142,41 @@ try {
   await page.goto(new URL(detail ? `?agent=1&task=${scene.task}` : '?agent=1', app.url).toString());
   if (detail) await reader.locator('[data-report-feed][data-history-ready="true"]').waitFor({ timeout: 60000 });
   else await expect(reader).toHaveCount(0);
+  // The three-column list can start with In progress folded: open it so the working row is on screen.
+  if (width >= 700) {
+    const doing = page.locator('[data-inbox-section="doing"] button[aria-expanded]').first();
+    await doing.waitFor();
+    if (await doing.getAttribute('aria-expanded') === 'false') await doing.click();
+  }
   await expect(row).toBeVisible();
   if (width >= 700) await expect(speed).toBeVisible();
   if (detail) await visibleNotes();
   await page.waitForTimeout(2000);
   const run = async (name: string, writes: boolean) => {
     await page.evaluate(() => { (window as any).watchRenders = {}; (window as any).watchOrigins = {}; (window as any).watchHooks = {}; (window as any).watchCost = {}; });
-    let timer: ReturnType<typeof setInterval> | undefined, sent = 0;
+    let timer: ReturnType<typeof setInterval> | undefined, commenter: ReturnType<typeof setInterval> | undefined, sent = 0, comments = 0;
+    const posting: Promise<void>[] = [];
     const before = workers.map(worker => worker.events);
     const result = await measure(name, span, async () => {
       if (writes) timer = setInterval(() => {
         write(workers[sent++ % workers.length]!);
         if (sent === updatesPerRun * workers.length) clearInterval(timer);
       }, every / workers.length);
-    }).finally(() => clearInterval(timer));
+      if (writes && commentOn) commenter = setInterval(() => {
+        posting.push(commentThroughServe(app.url, commentOn, `Note ${name} ${++comments}`, 'Elsewhere'));
+        if (comments === commentsPerWindow) clearInterval(commenter);
+      }, commentEvery);
+    }).finally(() => { clearInterval(timer); clearInterval(commenter); });
+    await Promise.all(posting);
     if (args.counts) Object.assign(result, await page.evaluate(() => ({ renders: (window as any).watchRenders, origins: (window as any).watchOrigins, hooks: (window as any).watchHooks, cost: (window as any).watchCost })));
     // Check delivery outside the timed window so waiting for the final update does not alter its measurements.
     result.valid = false;
     const activity = workers.map((worker, i) => ({ role: worker.role, sent: worker.events - before[i]!, note: worker.note }));
     result.activity = activity;
+    if (commentOn) result.comments = comments;
     try {
       if (activity.some(worker => worker.sent !== (writes ? updatesPerRun : 0))) throw new Error(`${name}: wrong number of updates`);
+      if (comments !== (writes ? commentsPerWindow : 0)) throw new Error(`${name}: wrong number of comments`);
       await expect(row).toBeVisible();
       const began = performance.now();
       if (detail) await visibleNotes();

@@ -2,8 +2,8 @@
  * The three-column screen's everyday operations, one window each, on the common synthetic perf workspace: reloading,
  * opening the other tasks, folding a section, scrolling the list, opening and switching tasks (rows on desktop; next and
  * previous on both), scrolling History and opening an entry and the work under it, the right column (desktop) or the phone
- * tabs, the state and project menus, search, the chat, typing, a record arriving on another task, resizing (desktop),
- * and coming back to a page frozen for `--hidden-ms` while records arrived. Each window is measured with the shared
+ * tabs, the state and project menus, search, the chat, typing, a record arriving on another task, resizing and pinning the
+ * rail (desktop) or turning the phone, and coming back to a page frozen for `--hidden-ms` while records arrived. Each window is measured with the shared
  * motion-probe.ts, and records the CSS transitions/animations that started and the element count. The same script runs
  * against any built checkout (`--release`), so before and after differ only there.
  *
@@ -20,9 +20,8 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Locator } from '@playwright/test';
 import { copyWorkspace, createOriginal, profiles } from '../../scripts/dev-fixtures/fixture.ts';
-import { commandHeaders } from '../../tests/helpers/command-fetch.ts';
 import { installProbe, measurer } from './motion-probe.ts';
-import { startPackagedServer, untilServeIdle } from './packaged-server.ts';
+import { commentThroughServe, startPackagedServer, untilServeIdle } from './packaged-server.ts';
 
 const { values: args } = parseArgs({ options: {
   release: { type: 'string' }, out: { type: 'string' }, widths: { type: 'string', default: '1440,390' },
@@ -100,14 +99,7 @@ try {
         await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 300));
         for (let left = distance; left > 0; left -= 400) { await page.mouse.wheel(0, Math.min(400, left)); await page.waitForTimeout(60); }
       };
-      // What arrives is a comment written through serve as the screen writes (serve sees no write it did not make).
-      const comment = async (task: string, title: string) => {
-        const { task: current } = await (await fetch(new URL(`/api/task/view?task=${task}`, app.url))).json() as { task: { hash: string } };
-        const body = { task, title, description: 'Synthetic arrival.\n\n- One\n- Two', expectedTaskHash: current.hash };
-        const sent = await fetch(new URL('/api/commands/task/comment', app.url), { method: 'POST', body: JSON.stringify(body),
-          headers: Object.fromEntries(commandHeaders(body, { 'content-type': 'application/json' })) });
-        if (!sent.ok) throw new Error(`comment: ${sent.status} ${await sent.text()}`);
-      };
+      const comment = (task: string, title: string) => commentThroughServe(app.url, task, title, 'Synthetic arrival.\n\n- One\n- Two');
       const shown = async () => { const id = page.locator('[data-reader-task-id]').first(); return await id.count() ? await id.textContent() : null; };
       const moved = (from: string | null) => async () => { const now = await shown(); return !!now && now !== from; };
       const rows = page.locator('[data-inbox-line-open]'), reader = page.locator('[data-reader-content]'), listScroll = page.locator('[data-inbox-list-scroll]');
@@ -184,9 +176,24 @@ try {
         }
         // A record arriving on another listed task while a detail is open.
         await run(`arrival-${round}`, 2500, () => comment('T2', `Arrival ${width}-${round}`));
+        // Resizing: across the layout's step (desktop 1440 to 1100 and back), within it (80px down and back in 4px steps
+        // 50ms apart), pinning the rail twice (desktop), and turning a phone to landscape and back.
         if (!phone) {
           await run(`resize-narrow-${round}`, 1200, () => page.setViewportSize({ width: 1100, height: 900 }));
           await run(`resize-wide-${round}`, 1200, () => page.setViewportSize({ width, height: 900 }));
+          await run(`resize-sweep-${round}`, 800, async () => {
+            for (const step of [...Array(20).keys(), ...[...Array(20).keys()].reverse()]) { await page.setViewportSize({ width: width - 4 * (step + 1), height: 900 }); await page.waitForTimeout(50); }
+            await page.setViewportSize({ width, height: 900 });
+          });
+          const pin = page.locator('[data-inbox-rail-pin]');
+          const pinned = await pin.getAttribute('aria-pressed');
+          await run(`rail-pin-${round}`, 1200, async () => { await press(pin); await page.waitForTimeout(1200); await press(pin); },
+            async () => await pin.getAttribute('aria-pressed') === pinned);
+        } else {
+          await run(`rotate-${round}`, 1200, async () => {
+            await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(800);
+            await page.setViewportSize({ width, height: 900 });
+          });
         }
         // A page frozen as a tab long in the background, with records arriving meanwhile: the return, then whether a press still works.
         if (wanted('hidden-return') || wanted('after-return')) {
