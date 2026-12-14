@@ -959,7 +959,7 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
   const label = useFeedClock(true);
   const { open, explicitClosed, rowStates, openPeople, openWork: setOpen, setFlowRowOpen } = useTurnWorkChosen(turnKey);
   // Its head names the owner's model open as well as folded, as every row's head does.
-  const shown = open !== null, names = useContext(AgentNames);
+  const shown = open !== null;
   const openWork = shown || (!explicitClosed && (openPeople.size > 0 || [...rowStates.values()].some(Boolean)));
   const turn: TurnWorkProps = {
     turnKey, result, head, liveWork, records, open, explicitClosed, rowStates, openPeople,
@@ -974,16 +974,8 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
       className="group/row group/work relative mb-(--ground-room) rounded-md data-opens:cursor-pointer">
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
-        {/* Row identity (kind and owner/agent) stays on the first line and ellipsizes only the agent name when narrow,
-            matching RowName; live status wraps onto its own line below when both do not fit together. */}
-        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft">
-          <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent.label, names).full].filter(Boolean).join(" ") })}</span>
-          <span className="flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
-            <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
-            <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip narrow:my-0 narrow:ml-0.5"><PartyTag end={agent ? { party: "self", agent: agent.label, by: agent.agent } : { party: "self" }} /></span>
-          </span>
-          {turn.head.live && <WorkingSince from={turn.head.from} />}
-        </span>
+        <RowName name={{ own: agent ? { party: "self", agent: agent.label, by: agent.agent } : { party: "self" } }}
+          kindWord={t("reportFeed.row.kind.work")} after={turn.head.live && <WorkingSince from={turn.head.from} />} />
       </div>
       <TurnWork {...turn} />
     </article>
@@ -1270,9 +1262,11 @@ type RecordRowLeadProps = { row: HistoryRow; kindWord: string; unmet: boolean; c
 /** The row's rail time and party line; separated so only verdict rows with work subscribe to `useTakenAsIs`. */
 function RecordRowLead({ row, kindWord, unmet, copyRoom, timeLabel, taken }: RecordRowLeadProps) {
   const { report } = row;
+  const name = rowEnds(row), pair = "ends" in name && namesRecipient(row);
+  const toward = unmet && !pair && "ends" in name && namesUnmetRecipient(row) ? name.ends[1] : null;
   return <>
     <RailTime tinted mark={report.finish || taken ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{timeLabel}</time></RailTime>
-    <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} copyRoom={copyRoom} />
+    <RowName name={name} kindWord={kindWord} pair={pair} toward={toward} times={row.older.length + 1} urgent={report.kind === "urgent"} taken={taken} copyRoom={copyRoom} />
   </>;
 }
 /** Result rows of turns with work read whether every verdict adopted the result as-is (TakenWord and finish check). */
@@ -1466,41 +1460,56 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, q
 const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] content-start gap-x-2 narrow:gap-x-1.5 pt-2.5 pb-2.5 text-left narrow:min-h-11";
 
 /**
- * What the record is, then who it was between (history-rows' rowName): the one it came from on the left, the one it
- * went to on the right, as short tags and the arrow. What it is comes first, right after the time, so rows can be read
- * down by kind. A screen reader hears it as words. It stays one line; where even short tags do not fit (larger text),
- * the two ends are cut at the line's end and what the record is stays whole. Open, the head says the same as closed, in
- * the same place: nothing of it moves when the row opens. Who it went to is named only where its kind does not say it
- * (namesRecipient): following the rail up says the rest, and a screen reader hears both. Where the rail leads to no row
- * (`unmet`: nobody's row took it up, so its line ends at its own mark), who a report went to
- * (namesUnmetRecipient) stands after who said it, quietly: its mark, and its word where the feed has the room.
+ * What a History row is, then who it was between (history-rows' rowName): the one it came from on the left, the one it
+ * went to on the right, as short tags and the arrow. Shared by every History row head (records and WorkRow alike).
+ * What it is comes first, right after the time, so rows can be read down by kind. A screen reader hears it as words.
+ * The row's identity stays on the first line; where even short tags do not fit (narrow column or larger text), only
+ * the ends are cut at the line's end and what the row is stays whole. Trailing status (`after`, such as WorkRow's
+ * live WorkingSince) sits beside it when both fit and wraps onto a second line when narrow, without moving the time
+ * or the rail mark off the first line. Open, the head says the same as closed, in the same place: nothing of it moves
+ * when the row opens.
  */
-function RowName({ row, kindWord, unmet, taken, copyRoom }: { row: HistoryRow; kindWord: string; unmet: boolean; /** Its result was taken as it is (useTakenAsIs). */ taken: boolean;
-  /** An open row's copy stands at its right, on the first line: keep its room in this column, never in the third. */ copyRoom?: boolean }) {
-  const { reader: t } = useFeedWords();
-  const urgent = row.report.kind === "urgent";
-  const name = rowEnds(row), pair = "ends" in name && namesRecipient(row);
-  const toward = unmet && !pair && "ends" in name && namesUnmetRecipient(row) ? name.ends[1] : null;
-  const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.taskId, end.agent, end.title].filter(Boolean).join(" ");
+function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgent = false, taken = false, copyRoom, after }: {
+  name: HistoryRow["name"];
+  kindWord: string;
+  /** Two ends are named with an arrow between them (namesRecipient). */
+  pair?: boolean;
+  /** Unmet recipient tag shown quietly after who said it (namesUnmetRecipient). */
+  toward?: NameEnd | null;
+  /** Combined record count when repeated rows are folded (shown when > 1). */
+  times?: number;
+  urgent?: boolean;
+  /** Its result was taken as it is (useTakenAsIs). */
+  taken?: boolean;
+  /** An open row's copy stands at its right, on the first line: keep its room in this column, never in the third. */
+  copyRoom?: boolean;
+  /** Trailing inline status (such as WorkRow's live WorkingSince) that wraps below the identity line when narrow. */
+  after?: ReactNode;
+}) {
+  const { reader: t } = useFeedWords(), names = useContext(AgentNames);
+  const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.taskId, end.agent && modelLabel(end.agent, names).full, end.title].filter(Boolean).join(" ");
   const said = "own" in name ? t("reportFeed.row.own", { who: words(name.own) })
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
   // stand on the line with none.
-  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft ${copyRoom ? "pr-7 narrow:pr-6" : ""}`}>
+  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${copyRoom ? "pr-7 narrow:pr-6" : ""}`}>
     <span data-row-said className="sr-only">{said}</span>
-    <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
-    {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}
-    {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
-        set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
-    {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
-    {/* The whole head is one size of text at every width: where two ends do not fit, their agents' names are cut (PartyTag). */}
-    {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
-    <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5">
-      <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
-      {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
-        <PartyTag end={name.ends[1]} pair /></>}
-      {toward && <TowardTag end={toward} />}
+    <span className="flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
+      <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
+      {times > 1 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: times })}</span>}
+      {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
+          set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
+      {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
+      {/* The whole head is one size of text at every width: where two ends do not fit, their agents' names are cut (PartyTag). */}
+      {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
+      <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5">
+        <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
+        {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
+          <PartyTag end={name.ends[1]} pair /></>}
+        {toward && <TowardTag end={toward} />}
+      </span>
     </span>
+    {after}
   </span>;
 }
 
