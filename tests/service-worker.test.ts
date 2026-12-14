@@ -313,6 +313,12 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
     assert.ok(kept.has('/mermaid-frame.html'), 'the renderer is kept after first use');
     const frameScript = (await frame!.text()).match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
     assert.ok(!build.precache.includes(frameScript), 'the renderer entry graph stays lazy');
+    for (const heavy of ['elk', 'cytoscape', 'katex', 'shiki', 'diff.worker']) {
+      assert.ok(
+        !build.precache.some(path => path.toLowerCase().includes(heavy)),
+        `heavy optional renderer (${heavy}) is never precached`,
+      );
+    }
     const lazy = build.files.find(path => path.startsWith('/assets/') && !build.precache.includes(path));
     assert.ok(lazy, 'the build contains dynamically imported chunks');
     assert.ok(!kept.has(lazy));

@@ -3,12 +3,11 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { PhoneSheet } from "@/features/coordinator/PhoneSheet";
 import { keepFocusInside } from "@/features/reader/TaskSheet";
 import { useScreenHeight } from "@/components/ui/bottom-sheet";
-import { defineLazyModule, useLazyModule } from "@/lib/lazy-surface";
+import { defineLazyModule, LazyFailureView, useLazyModule } from "@/lib/lazy-surface";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
 import type { ReaderMode } from "@/features/reader/Reader";
@@ -131,14 +130,14 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   return embedded ? (windowHost ? createPortal(layer, windowHost) : null) : layer;
 }
 
-function LayerBody({ place, project, days, content: { mod: part, failure, retry } }: {
+function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {
   place: AnalysisPlace;
   project: string | null;
   days: { from: string; to: string } | null;
   content: ReturnType<typeof useLazyModule<LayersPart>>;
 }) {
   const [waitFrom] = useState(() => performance.now());
-  if (failure !== undefined) return <ReadFailure size="region" error={failure} retry={retry} />;
+  if (failure !== undefined) return <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />;
   if (place.card) return <CardLayer place={place} project={project} part={part} waitFrom={waitFrom} />;
   if (!part) return <RegionSkeleton shape="analysisList" waitFrom={waitFrom} />;
   return place.list && <part.ListPane key={JSON.stringify(place.list)} place={place} project={project} days={days} />;

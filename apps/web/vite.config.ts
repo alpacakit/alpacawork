@@ -30,29 +30,28 @@ const pwaColors = {
 };
 
 /**
- * Optional heavy renderers reachable via dynamic import from `index.html` that stay on-demand in the Service Worker
- * (cached on first use via `files`) rather than eagerly precached on every upgrade.
- * Every other app surface reachable from `index.html` is discovered automatically from `asset-manifest.json`,
- * so adding a new deferred screen or lazy module never requires editing a hand-maintained list.
+ * Discover every deferred app surface reachable from `index.html` in `asset-manifest.json` so the Service Worker
+ * precaches them automatically without a hand-maintained list. Heavy optional renderers stay on-demand:
+ * - Mermaid/ELK/Cytoscape/KaTeX/Shiki live behind the separate `mermaid-frame.html` entry (unreachable from `index.html`).
+ * - Worker-backed renderers (such as the diff worker) appear as `.js` worker bundles under a dynamic chunk's `assets`,
+ *   so skipping dynamic chunks that own a worker keeps them cached on first use instead of precached on every upgrade.
  */
-const ON_DEMAND_RENDERERS = new Set([
-  "src/features/reader/diff/diff-runtime.ts",
-]);
-
 type ManifestEntry = {
   imports?: string[];
   dynamicImports?: string[];
   startup?: string[];
+  assets?: string[];
 };
 
 function collectOfflineSurfaces(manifest: Record<string, ManifestEntry>, rootKey: string): string[] {
   const visited = new Set<string>();
   const discovered: string[] = [];
   const walk = (key: string, fromDynamic: boolean) => {
-    if (visited.has(key) || ON_DEMAND_RENDERERS.has(key)) return;
+    if (visited.has(key)) return;
     visited.add(key);
     const entry = manifest[key];
     if (!entry) return;
+    if (fromDynamic && entry.assets?.some((asset) => asset.endsWith(".js"))) return;
     if (fromDynamic) discovered.push(key);
     for (const next of entry.imports ?? []) walk(next, false);
     for (const next of entry.dynamicImports ?? []) walk(next, true);

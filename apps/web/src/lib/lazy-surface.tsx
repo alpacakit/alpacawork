@@ -1,12 +1,70 @@
 import { createElement, useEffect, type ComponentProps, type ComponentType, type ReactNode } from "react";
-import { ReadFailure } from "@/components/ui/loadable";
-import { defineLazyModule, useLazyModule, type LazyModuleHandle } from "./lazy-module";
+import { useTranslation } from "react-i18next";
+import { Message, type MessageSize } from "@/components/ui/message";
+import {
+  defineLazyModule,
+  useLazyModule,
+  type LazyModuleFailure,
+  type LazyModuleHandle,
+  type LazyModuleRecovery,
+} from "./lazy-module";
 
-export { defineLazyModule, useLazyModule, type LazyModuleHandle };
+export {
+  defineLazyModule,
+  useLazyModule,
+  type LazyModuleFailure,
+  type LazyModuleHandle,
+  type LazyModuleRecovery,
+};
+
+export type LazyFailureActions = {
+  retry: () => Promise<void>;
+  reload: () => void;
+};
+
+/** Returns failure copy and button label matched to the recovery mode owned by `defineLazyModule`. */
+export function useLazyFailureCopy(recovery: LazyModuleRecovery) {
+  const { t } = useTranslation();
+  return recovery === "reload"
+    ? { message: t("lazy.reloadMessage"), actionLabel: t("lazy.reloadAction") }
+    : { message: t("lazy.retryMessage"), actionLabel: t("retry") };
+}
+
+/** Shared inline failure view for deferred surfaces and modules; keeps text aligned with the working action. */
+export function LazyFailureView({
+  failure,
+  retry,
+  reload,
+  size = "region",
+  className,
+}: {
+  failure: LazyModuleFailure;
+  retry: () => Promise<void>;
+  reload: () => void;
+  size?: MessageSize;
+  className?: string;
+}) {
+  const { message, actionLabel } = useLazyFailureCopy(failure.recovery);
+  return (
+    <Message
+      key={failure.recovery}
+      data-read-failure
+      data-lazy-recovery={failure.recovery}
+      tone="error"
+      size={size}
+      className={className}
+      title={message}
+      action={{
+        label: actionLabel,
+        run: failure.recovery === "reload" ? reload : retry,
+      }}
+    />
+  );
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type LazySurfaceHandle<C extends ComponentType<any>> = {
-  /** Renders synchronously once loaded, shows fallback while loading, or shows inline retry UI on failure. */
+  /** Renders synchronously once loaded, shows fallback while loading, or shows inline recovery UI on failure. */
   Surface: ComponentType<ComponentProps<C>>;
   /** Starts loading the chunk in advance; safe to call repeatedly. */
   preload: () => Promise<C>;
@@ -16,7 +74,7 @@ export type LazySurfaceHandle<C extends ComponentType<any>> = {
 
 export type LazySurfaceOptions = {
   fallback?: ReactNode;
-  renderFailure?: (failure: unknown, retry: () => void) => ReactNode;
+  renderFailure?: (failure: LazyModuleFailure, actions: LazyFailureActions) => ReactNode;
 };
 
 function isLazySurfaceOptions(value: ReactNode | LazySurfaceOptions | undefined): value is LazySurfaceOptions {
@@ -29,8 +87,8 @@ function isLazySurfaceOptions(value: ReactNode | LazySurfaceOptions | undefined)
  * One entry pattern for deferred UI surfaces:
  * - Already preloaded: renders synchronously without flashing fallback (zero blank frame).
  * - Not yet loaded: renders the surface's fallback while loading, then mounts the component in place.
- * - Failed load: renders an explicit retryable failure UI (default ReadFailure) inside the surface instead of
- *   throwing an uncaught error, and retries through the same `?again=` mechanism as `useLazyModule`.
+ * - Failed load: renders an explicit recovery UI inside the surface instead of throwing an uncaught error,
+ *   offering Retry on a first failure and Reload page once a `?again=` retry also fails.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function defineLazySurface<M, C extends ComponentType<any>>(
@@ -43,12 +101,12 @@ export function defineLazySurface<M, C extends ComponentType<any>>(
   const renderFailure = isLazySurfaceOptions(options) ? options.renderFailure : undefined;
 
   const Surface: ComponentType<ComponentProps<C>> = (props) => {
-    const { mod, failure, retry } = useLazyModule(handle);
+    const { mod, failure, retry, reload } = useLazyModule(handle);
     if (mod !== undefined) return createElement(pick(mod), props);
     if (failure !== undefined) {
       return renderFailure
-        ? renderFailure(failure, retry)
-        : createElement(ReadFailure, { size: "region", error: failure, retry });
+        ? renderFailure(failure, { retry, reload })
+        : createElement(LazyFailureView, { size: "region", failure, retry, reload });
     }
     return fallback;
   };

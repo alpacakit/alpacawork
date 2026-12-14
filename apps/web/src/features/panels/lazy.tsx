@@ -1,17 +1,22 @@
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
-import { ReadFailure } from "@/components/ui/loadable";
-import { problemText } from "@/features/forms/problem-text";
-import { defineLazySurface } from "@/lib/lazy-surface";
+import {
+  defineLazySurface,
+  LazyFailureView,
+  useLazyFailureCopy,
+  type LazyFailureActions,
+  type LazyModuleFailure,
+} from "@/lib/lazy-surface";
 import { useDialogStore } from "@/state/dialog-store";
 
-function DialogLoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
+function DialogLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
   const close = useDialogStore((state) => state.close);
+  const { message } = useLazyFailureCopy(failure.recovery);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent>
-        <DialogHeading title={<span className="sr-only">{problemText(error)}</span>} />
+        <DialogHeading title={<span className="sr-only">{message}</span>} />
         <DialogBody>
-          <ReadFailure size="region" error={error} retry={retry} />
+          <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />
         </DialogBody>
       </DialogContent>
     </Dialog>
@@ -19,7 +24,9 @@ function DialogLoadFailure({ error, retry }: { error: unknown; retry: () => void
 }
 
 const dialogFailure = {
-  renderFailure: (error: unknown, retry: () => void) => <DialogLoadFailure error={error} retry={retry} />,
+  renderFailure: (failure: LazyModuleFailure, actions: LazyFailureActions) => (
+    <DialogLoadFailure failure={failure} retry={actions.retry} reload={actions.reload} />
+  ),
 };
 
 export const settingsDialogSurface = defineLazySurface(

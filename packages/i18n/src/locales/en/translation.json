@@ -3,6 +3,11 @@
     "back": "Back",
     "close": "Close"
   },
+  "lazy": {
+    "reloadAction": "Reload page",
+    "reloadMessage": "Could not load this view. Reload the page to try again.",
+    "retryMessage": "Could not load this view. Try again."
+  },
   "offline": {
     "acquired": "fetched at {{time}}",
     "mark": "Offline",
