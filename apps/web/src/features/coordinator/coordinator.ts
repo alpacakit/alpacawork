@@ -10,6 +10,7 @@ import type { WriteBasis } from '@/data/connection';
 import { notify, recordFailure } from "@/lib/notify";
 import { ownsReaderSend, reconcileReaderSends, dismissRecoveredReaderSends, closeReaderConversation, observeReaderConversation } from './reader-send';
 import { awaitsDrawing, isolateConflicts, outgoing, reconcileOutbox, rejectWithdrawal, beginWithdrawal, confirmStarted, cancelOutgoing, cancelBeforeSend, outgoingKey, isLive, resumeQueuedOutgoing, settleInterrupted, useOutbox } from './editor/outbox';
+import { receiveCoordinatorConversation } from './editor/coordinator-draft';
 import { draftKey, useDraftStore } from '@/features/forms/draft-store';
 import { withdrawalStarted } from './delivery-copy';
 import { clearingConversation } from './press';
@@ -702,7 +703,12 @@ async function askAbsentSends(root: string, received: CoordinatorConversation) {
   }
 }
 useConversation.subscribe((next, before) => {
-  if (next.conversation && (next.root !== before.root || next.conversation !== before.conversation)) recoverOutbox(next.root);
+  if (next.conversation && (next.root !== before.root || next.conversation !== before.conversation)) {
+    recoverOutbox(next.root);
+    if (next.root !== before.root || next.conversation.id !== before.conversation?.id) {
+      receiveCoordinatorConversation(next.root, next.conversation.id);
+    }
+  }
 });
 useOutbox.subscribe((next, before) => {
   // A send attempted again (here, or a resend) can have reached serve since it was missing.

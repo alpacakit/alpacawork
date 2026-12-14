@@ -13,7 +13,7 @@ import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-pl
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
-import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useInputDraftKey } from '../src/features/coordinator/editor/draft';
+import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
@@ -35,7 +35,7 @@ type TestDraftHandle = {
 let input: TestDraftHandle;
 const catalog = { status: 'ready' as const, profile: 'claude', skills: [] };
 function Harness({ disabled = false }: { disabled?: boolean }) {
-  const key = useInputDraftKey();
+  const key = useOpenInputDraft();
   const placeholder = useInputPlaceholder(key);
   input = {
     get key() { return key; },
@@ -726,4 +726,34 @@ test('typing subsequent characters into the open input does not redraw outer coo
   expect(editor.getText()).toBe('abcdef');
   const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
   expect(serialize(currentInputDraftDocument(key))).toBe('abcdef');
+});
+
+test('retains an unsent draft when conversation loads and becomes editable while a task is open', () => {
+  const savedDoc = { type: 'doc', content: [{ type: 'paragraph', content: [taskLabel({ id: 'T1', title: 'Task one' }), { type: 'text', text: ' Keep this unsent message.' }] }] };
+  const convKey = JSON.stringify(['/fixture', 'coordinator', 'editor-tests']);
+  useDraftStore.setState({
+    entries: { [convKey]: { status: 'editing', values: { doc: JSON.stringify(savedDoc), requestId: 'retained-req' } } },
+    unavailable: false,
+  });
+  setConversationState({ conversation: null, open: false });
+  function LoadingHarness() {
+    const conversation = useConversation(state => state.conversation);
+    const key = useOpenInputDraft();
+    const editorRef = useRef<Editor | null>(null);
+    return <LabelEditor draftKey={key} catalog={catalog} onSend={onSend} disabled={!conversation} attaching tall={false} placeholder="" onLong={() => {}} editorRef={editorRef} />;
+  }
+  const detached = document.createElement('div');
+  const view = render(<TestWorkspace><LoadingHarness /></TestWorkspace>, { container: detached });
+  act(() => {
+    setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } });
+  });
+  act(() => {
+    observeInputDraft(convKey, { panel: { id: 'T2', title: 'Opened task' }, project: null });
+  });
+  expect(serialize(currentInputDraftDocument(convKey))).toContain('Keep this unsent message.');
+  document.body.appendChild(detached);
+  view.rerender(<TestWorkspace><LoadingHarness /></TestWorkspace>);
+  expect(detached.querySelector('[data-one-input]')?.textContent).toContain('Keep this unsent message.');
+  view.unmount();
+  detached.remove();
 });

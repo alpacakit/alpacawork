@@ -49,7 +49,7 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   const unadmitted = useReaderTurnUnadmitted(task.id);
   // Those waits are short in ordinary use, so the choices dim only when one lasts; a press in one toggles once it ends,
   // while the same question is still asked (useSteadyControl).
-  const steady = useSteadyControl(useWriteDisabled(task.id) || locked || unadmitted, asked?.id);
+  const steady = useSteadyControl(useWriteDisabled(task.id) || locked || unadmitted, () => asked?.id);
   const disabled = steady.disabled;
   const cueAnswer = useCueAnswer(disabled);
   const answer = (question: Question, choice: Choice) => steady.press((event: MouseEvent<HTMLElement>) => {

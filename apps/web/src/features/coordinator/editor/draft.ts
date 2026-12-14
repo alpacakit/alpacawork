@@ -7,16 +7,15 @@ import { clearedEditableIntent, editableIntentValues } from './editable-intent';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useLayoutEffect } from 'react';
-import { openStoredDraft, useDraftStore, draftKey, transferDraft, writeDrafts, type DraftEntry } from '@/features/forms/draft-store';
+import { draftKey, useDraftStore, writeDrafts, type DraftEntry } from '@/features/forms/draft-store';
 import { useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { NARROW_QUERY } from '@/state/view-store';
-import { draftDocument, emptyDocument, hasReaderOperation, filterDocument, inlines, toggleAnswer, replyIn, replyTo, documentSchema, taskLabel, sameAnswer, automationIn, aboutAutomation, type AutomationBadge, type Document, type Inline } from './document';
-import { badged, closed, composing, edited, observed, offered, unbadged, withLine } from './lifecycle';
+import { draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
+import { badged, closed, edited, observed, offered, unbadged, withLine } from './lifecycle';
+import { EMPTY_DOC_JSON, EMPTY_INPUT_VALUES, openCoordinatorDraft } from './coordinator-draft';
 import { projectInput, editProjectedInput, type InputEdit } from './input-ownership';
 
-const EMPTY_DOC_JSON = JSON.stringify(emptyDocument());
-const EMPTY_INPUT_VALUES: Readonly<Record<string, string>> = Object.freeze({ doc: EMPTY_DOC_JSON, phase: 'prepared' });
 let cachedRawDoc = EMPTY_DOC_JSON;
 let cachedParsedDoc: Document = emptyDocument();
 /** Read-only parse cache so multiple narrow selectors on one keystroke parse `values.doc` once. */
@@ -39,11 +38,18 @@ const writableEntry = (key: string) => useVoiceLock.getState().key === key ? nul
 
 /** The single write boundary for changes to what the input currently shows. */
 export function mutateInput(key: string, transform: (visible: Record<string, string>) => Record<string, string> | null, edit?: InputEdit, voice = false): boolean {
-  const entry = voice ? editingEntry(key) : writableEntry(key);
-  if (!entry) return false;
+  if (!voice && useVoiceLock.getState().key === key) return false;
   const entries = useDraftStore.getState().entries;
-  const values = transform(projectInput(entries, key)!);
-  return values ? writeDrafts(editProjectedInput(entries, key, values, edit)) : false;
+  const existing = entries[key];
+  if (existing && existing.status !== 'editing') return false;
+  const visible = existing ? projectInput(entries, key)! : EMPTY_INPUT_VALUES;
+  const values = transform(visible);
+  if (!values) return false;
+  if (!existing) {
+    // Open through the single draft opener if an action (e.g. answering a question) writes before the input mounts.
+    return openCoordinatorDraft(key, values);
+  }
+  return writeDrafts(editProjectedInput(entries, key, values, edit));
 }
 
 /** The visible coordinator input values for `key` from `entries`, or an empty prepared snapshot before open commits. */
@@ -60,40 +66,27 @@ export function currentInputDraftDocument(key: string): Document {
 }
 
 /**
- * Opens and retains the one canonical coordinator draft for the active workspace and conversation, transferring any
- * loading draft once the conversation arrives. Subscribes only to workspace root and conversation ID, never to draft text.
+ * Read-only canonical coordinator draft key for the active workspace and conversation.
+ * Subscribes only to workspace root and conversation ID, never to draft text, and performs no store writes.
  */
 export function useInputDraftKey(): string {
   const id = useConversation(state => state.conversation?.id) ?? 'loading';
   const root = useWorkspaceInfo(info => info.root);
+  return draftKey(root, 'coordinator', id);
+}
+
+/**
+ * Opens and retains the one canonical coordinator draft for the active workspace and conversation.
+ * Called only by `CoordinatorInput`; read-only consumers use `useInputDraftKey`.
+ */
+export function useOpenInputDraft(): string {
+  const id = useConversation(state => state.conversation?.id) ?? 'loading';
+  const root = useWorkspaceInfo(info => info.root);
   const key = draftKey(root, 'coordinator', id);
-  // Moved once committed, before the draft opens under the conversation: drawing never writes it.
+  // Opened once committed: drawing never writes the draft store.
   useLayoutEffect(() => {
-    if (id !== 'loading') {
-      transferDraft(draftKey(root, 'coordinator', 'loading'), key, (source, target) => {
-        if (!target || target.status === 'saved') return source;
-        const incoming = draftDocument(source.values);
-        const current = draftDocument(target.values);
-        const badge = automationIn(incoming);
-        // A badge chosen while loading, with nothing written yet, joins a draft that has none.
-        if (!composing(source.values)) return !badge || automationIn(current) ? target
-          : { ...target, values: composing(target.values) ? edited(target.values, doc => aboutAutomation(doc, badge))!.values : badged(target.values, badge) ?? target.values };
-        const answers = inlines(incoming).filter(node => node.type === 'answerLabel');
-        let merged = filterDocument(current, node => node.type !== 'answerLabel' || !answers.some(next => next.type === 'answerLabel' && sameAnswer(next.attrs, node.attrs)));
-        for (const next of answers) if (next.type === 'answerLabel') {
-          const task = inlines(incoming).find(node => node.type === 'taskLabel' && node.attrs.id === next.attrs.task);
-          merged = toggleAnswer(merged, task?.type === 'taskLabel' ? task.attrs : { id: next.attrs.task, title: '' }, next.attrs);
-        }
-        const words = filterDocument(incoming, node => node.type !== 'replyLabel' && node.type !== 'automationLabel' && node.type !== 'answerLabel' && (node.type !== 'taskLabel' || !answers.some(answer => answer.type === 'answerLabel' && answer.attrs.task === node.attrs.id)));
-        if (inlines(words).some(node => node.type !== 'hardBreak')) merged = { ...merged, content: [...merged.content, ...words.content] };
-        const reply = replyIn(incoming);
-        if (reply && !replyIn(merged)) merged = replyTo(merged, reply);
-        if (badge && !automationIn(merged)) merged = aboutAutomation(merged, badge);
-        return { ...target, values: { ...target.values, phase: 'composing', doc: JSON.stringify(documentSchema.parse(merged)) } };
-      });
-    }
-    openStoredDraft(key, () => ({ values: { doc: EMPTY_DOC_JSON, phase: 'prepared', requestId: crypto.randomUUID() } }));
-  }, [root, id, key]);
+    openCoordinatorDraft(key);
+  }, [key]);
   return key;
 }
 

@@ -9,7 +9,7 @@ import { startI18n } from '@alpacawork/i18n';
 import { piecesClip, readPieces, textClip, writeClip, type Piece } from '../src/lib/clipboard';
 import { contentPieces, keepCopy, piecesContent } from '../src/features/coordinator/editor/clip';
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
-import { useInputDraftKey } from '../src/features/coordinator/editor/draft';
+import { useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { dto, screenData, tree, TestWorkspace } from './fixtures';
 import { LONG_PRESS_MS, useLongPress } from '../src/lib/long-press';
@@ -25,7 +25,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const current = () => (screen.getByRole('textbox') as HTMLElement & { editor: Editor }).editor;
 const skills = [{ name: 'deploy', description: 'local', invocation: '/' as const }];
 function Harness() {
-  const draftKey = useInputDraftKey(); const editorRef = useRef<Editor | null>(null);
+  const draftKey = useOpenInputDraft(); const editorRef = useRef<Editor | null>(null);
   return <LabelEditor draftKey={draftKey} catalog={{ status: 'ready', profile: 'claude', skills }} onSend={() => {}} disabled={false} attaching tall={false} placeholder="p" onLong={() => {}} editorRef={editorRef} />;
 }
 const workspace = (title = 'Current title') => <TestWorkspace data={screenData(tree({ tasks: [dto({ id: 'T1', title })] }))}><Harness /></TestWorkspace>;

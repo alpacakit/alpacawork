@@ -27,7 +27,7 @@ import { attachmentsOf } from '@/domain/attachments';
 import { useComposerFiles } from '@/features/reader/Attachments';
 import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
-import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
+import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { LabelEditor, typeTrigger } from './editor/LabelEditor';
@@ -76,7 +76,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const { t } = useTranslation('ui');
   const conversation = useConversation(state => state.conversation);
   const open = useConversation(state => state.open);
-  const draftKey = useInputDraftKey();
+  const draftKey = useOpenInputDraft();
   const draftLocked = useInputDraftLocked(draftKey);
   const storageUnavailable = useDraftUnavailable();
   const workspace = useWorkspaceStore();
@@ -97,10 +97,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // does not wait for serve: what is written is the device's own (draft-store). Only a workspace that takes no writes at
   // all (read-only, or not read yet) has nothing to write toward.
   const unreachable = useWriteDisabled();
-  const draftUnavailable = useWriteDisabled(() => {
-    void draftFacts.answeredKey;
-    return coordinatorWriteBasis(answeredQuestions(currentInputDraftDocument(draftKey)));
-  });
+  // Re-evaluated when `draftFacts.answeredKey` changes and triggers a re-render of CoordinatorInput.
+  const draftUnavailable = useWriteDisabled(() =>
+    coordinatorWriteBasis(answeredQuestions(currentInputDraftDocument(draftKey))));
   const writing = useWorkspaceWritable() && !!conversation;
   // An earlier request not yet settled holds the next one (outbox.ts); writing goes on meanwhile.
   useSendGrace(state => state.revision);

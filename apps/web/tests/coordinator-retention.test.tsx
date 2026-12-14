@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { TestWorkspace, screenData } from './fixtures';
 import { readConversationThroughOwner, served, setConversationState, snapshotJson, SERVED } from './conversation-fixture';
-import { useInputDraftKey } from '../src/features/coordinator/editor/draft';
+import { useInputDraftKey, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { commitDrafts, draftKey, readDrafts, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
 import { begin, freeze, holds, outgoingKey, reconcileOutbox, refuse, settleInterrupted, takeBack, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftDocument, serialize, textDocument } from '../src/features/coordinator/editor/document';
@@ -196,7 +196,7 @@ test('the conversation arriving settles what a reload left, before the input mov
   commitDrafts({ ...useDraftStore.getState().entries, [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Typed while loading')), phase: 'composing', requestId: crypto.randomUUID() } } });
   useDraftStore.setState(readDrafts()); useOutbox.setState({ live: new Set() });
   setConversationState({ conversation: null });
-  const { result } = renderHook(() => useInputDraftKey(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
+  const { result } = renderHook(() => useOpenInputDraft(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
   // Nothing is settled before there is a conversation.
   expect(readDrafts().entries[outgoingKey('/fixture', sent)]?.values.stage).toBe('checking');
   act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
@@ -277,15 +277,41 @@ test('the surfaces of the input open and move the draft without writing it while
   useDraftStore.setState(readDrafts());
   setConversationState({ root: '/fixture', conversation: null });
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const Surface = () => { useInputDraftKey(); return null; };
+  const Host = () => { useOpenInputDraft(); return null; };
+  const Reader = () => { useInputDraftKey(); return null; };
   const wrapper = ({ children }: { children: React.ReactNode }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace>;
-  const view = render(<Surface />, { wrapper });
-  view.rerender(<><Surface /><Surface /></>);
+  const view = render(<Host />, { wrapper });
+  view.rerender(<><Host /><Reader /></>);
   act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
   await waitFor(() => expect(readDrafts().entries[loading]).toBeUndefined());
-  view.rerender(<><Surface /><Surface /><Surface /></>);
+  // Mounting an additional read-only consumer must not reopen or rewrite the draft store.
+  const notifications = vi.fn();
+  const unsubscribe = useDraftStore.subscribe(notifications);
+  view.rerender(<><Host /><Reader /><Reader /></>);
+  unsubscribe();
   const during = errors.mock.calls.filter(call => String(call[0]).includes('while rendering a different component'));
   errors.mockRestore();
+  expect(notifications).not.toHaveBeenCalled();
   expect(during).toEqual([]);
   expect(draftText(readDrafts().entries[key])).toBe('Coordinator body\nTyped while loading');
+});
+
+test('a conversation arriving transfers only the loading draft of its own workspace root', () => {
+  cleanup(); seed();
+  const loading = draftKey('/fixture', 'coordinator', 'loading');
+  const otherLoading = draftKey('/other', 'coordinator', 'loading');
+  const otherTarget = draftKey('/other', 'coordinator', 'conversation');
+  commitDrafts({
+    ...useDraftStore.getState().entries,
+    [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Current root words')), phase: 'composing', requestId: crypto.randomUUID() } },
+    [otherLoading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Other root words')), phase: 'composing', requestId: crypto.randomUUID() } },
+  });
+  useDraftStore.setState(readDrafts());
+  setConversationState({ root: '/fixture', conversation: null });
+  act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
+  const entries = readDrafts().entries;
+  expect(entries[loading]).toBeUndefined();
+  expect(draftText(entries[key])).toBe('Coordinator body\nCurrent root words');
+  expect(draftText(entries[otherLoading])).toBe('Other root words');
+  expect(entries[otherTarget]).toBeUndefined();
 });

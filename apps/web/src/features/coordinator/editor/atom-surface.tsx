@@ -2,7 +2,6 @@ import { createElement, type ComponentType } from 'react';
 import { ReactRenderer, type Editor } from '@tiptap/react';
 import type { NodeViewRendererProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Selection } from '@tiptap/pm/state';
 import type { EditorView, NodeView } from '@tiptap/pm/view';
 import { sizeObserver } from '@/lib/surface';
 
@@ -57,7 +56,6 @@ class AtomSurface {
     for (const entry of this.entries) this.sizes.observe(entry.face);
     this.changes = new MutationObserver(this.schedule);
     this.changes.observe(layer, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-    layer.addEventListener('mousedown', this.press);
     this.hostWindow?.addEventListener('resize', this.schedule);
     this.measure();
     return () => this.disconnect();
@@ -69,7 +67,6 @@ class AtomSurface {
     this.pending = null;
     this.sizes?.disconnect(); this.sizes = null;
     this.changes?.disconnect(); this.changes = null;
-    this.layer?.removeEventListener('mousedown', this.press);
     window?.removeEventListener('resize', this.schedule);
     this.hint?.remove(); this.hint = null;
     this.layer = null;
@@ -140,22 +137,6 @@ class AtomSurface {
       } else hint.removeAttribute('data-placeholder');
     }
   }
-
-  private press = (event: MouseEvent) => {
-    if (event.button !== 0 || !this.layer) return;
-    event.preventDefault();
-    // The face's controls retain their actions and the current caret. Its padding belongs to the writing surface.
-    if ((event.target as Element).closest('button, a, input, select, textarea')) return;
-    const layer = this.layer, before = layer.style.visibility;
-    let at: ReturnType<EditorView['posAtCoords']>;
-    try {
-      layer.style.visibility = 'hidden';
-      at = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
-    } finally { layer.style.visibility = before; }
-    if (!at) return;
-    this.view.dispatch(this.view.state.tr.setSelection(Selection.near(this.view.state.doc.resolve(at.pos))));
-    this.view.focus();
-  };
 }
 
 export function atomSurface(editor: Editor, view = editor.view) {
@@ -173,8 +154,9 @@ export function labelView(component: ComponentType<LabelProps>, text: (node: PMN
     slot.dataset.labelSlot = props.node.type.name;
     slot.setAttribute('role', 'img'); slot.setAttribute('aria-label', text(props.node));
     slot.className = 'inline-block max-w-none border-0 p-0 outline-none';
+    // Decorative label faces pass pointer events through to the writing surface; only interactive controls take them.
     const renderer = new ReactRenderer(Face, { editor, as: 'span', props: { component, editor, node: props.node, getPos },
-      className: 'relative col-start-1 row-start-1 self-start justify-self-start w-max pointer-events-auto' });
+      className: 'relative col-start-1 row-start-1 self-start justify-self-start w-max pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto' });
     renderer.element.dataset.labelFace = '';
     renderer.element.style.whiteSpace = 'normal';
     const entry: Entry = { slot, face: renderer.element, node: props.node, getPos };
