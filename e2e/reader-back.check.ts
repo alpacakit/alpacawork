@@ -105,7 +105,7 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       await page.goto(`${runtime.origin}/?task=T113&tab=files&path=docs%2Fsteps.md&agent=1`);
       await expect(page.locator("[data-viewer]").getByText("End of steps.", { exact: true })).toBeAttached();
       expect([param(page, "path"), param(page, "view")]).toEqual(["docs/", "T113/docs/steps.md"]);
-      await expect(reader(page).locator("header [data-reader-back]")).toBeVisible();
+      await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
       const length = await page.evaluate(() => history.length);
       await pressBack(page, false);
       await expect.poll(() => param(page, "tab")).toBeNull();
