@@ -295,3 +295,23 @@ test('the surfaces of the input open and move the draft without writing it while
   expect(during).toEqual([]);
   expect(draftText(readDrafts().entries[key])).toBe('Coordinator body\nTyped while loading');
 });
+
+test('a conversation arriving transfers only the loading draft of its own workspace root', () => {
+  cleanup(); seed();
+  const loading = draftKey('/fixture', 'coordinator', 'loading');
+  const otherLoading = draftKey('/other', 'coordinator', 'loading');
+  const otherTarget = draftKey('/other', 'coordinator', 'conversation');
+  commitDrafts({
+    ...useDraftStore.getState().entries,
+    [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Current root words')), phase: 'composing', requestId: crypto.randomUUID() } },
+    [otherLoading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Other root words')), phase: 'composing', requestId: crypto.randomUUID() } },
+  });
+  useDraftStore.setState(readDrafts());
+  setConversationState({ root: '/fixture', conversation: null });
+  act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
+  const entries = readDrafts().entries;
+  expect(entries[loading]).toBeUndefined();
+  expect(draftText(entries[key])).toBe('Coordinator body\nCurrent root words');
+  expect(draftText(entries[otherLoading])).toBe('Other root words');
+  expect(entries[otherTarget]).toBeUndefined();
+});
