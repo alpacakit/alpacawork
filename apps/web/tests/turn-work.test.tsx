@@ -7,6 +7,7 @@ import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import { historyRows } from "@/domain/history-rows";
+import * as turnFlowLayout from "@/domain/turn-flow-layout";
 import type { ReportEvent } from "@/domain/report-events";
 
 const read = vi.hoisted(() => ({ work: vi.fn(), narrow: false }));
@@ -752,6 +753,78 @@ test("work details stage rows across frames until all mount, release DOM when fo
     expect(restored).not.toBeNull();
     expect(restored!.querySelector<HTMLButtonElement>('[data-turn-open="request"]')!.getAttribute("aria-expanded")).toBe("true");
   } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("staged flow measurement skips pre-measure graph layout and sub-pixel transform jitter while tracking real height changes", async () => {
+  vi.useFakeTimers();
+  const OriginalResizeObserver = globalThis.ResizeObserver;
+  const callbacks: ResizeObserverCallback[] = [];
+  class FakeResizeObserver {
+    private cb: ResizeObserverCallback;
+    constructor(cb: ResizeObserverCallback) { this.cb = cb; callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      const i = callbacks.indexOf(this.cb);
+      if (i !== -1) callbacks.splice(i, 1);
+    }
+  }
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+  let rowHeight = 60;
+  let jitter = 0;
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.tagName === "OL") {
+      const count = this.querySelectorAll(":scope > [data-flow-row]").length;
+      return { top: 100, bottom: 100 + count * rowHeight, left: 0, right: 400, width: 400, height: count * rowHeight, x: 0, y: 100, toJSON() {} };
+    }
+    if (this.hasAttribute("data-flow-row")) {
+      const rows = [...(this.parentElement?.querySelectorAll(":scope > [data-flow-row]") ?? [])];
+      const index = Math.max(0, rows.indexOf(this));
+      const top = 100 + index * rowHeight;
+      const bottom = top + rowHeight + (index === 0 ? jitter : 0);
+      return { top, bottom, left: 0, right: 400, width: 400, height: bottom - top, x: 0, y: top, toJSON() {} };
+    }
+    if (this.hasAttribute("data-turn-flow")) {
+      return { top: 0, bottom: 800, left: 0, right: 600, width: 600, height: 800, x: 0, y: 0, toJSON() {} };
+    }
+    return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} };
+  });
+  const layoutSpy = vi.spyOn(turnFlowLayout, "layoutTurnFlow");
+  try {
+    const jobs = Array.from({ length: 18 }, (_, i) => job(`j${i + 1}`, i + 1));
+    const queries = client();
+    const { container } = render(page(queries, <Flow work={work(jobs, "v-stage")} records={records} named={null}
+      task={task} taskId="T1" turnKey="t-stage" onFollow={none} />));
+
+    // Opening chunk (10 rows): initial empty pass + first measured layout pass.
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(10);
+    expect(container.querySelector("[data-flow-graph]")?.getAttribute("height")).toBe(String(10 * 60));
+    const afterInitial = layoutSpy.mock.calls.length;
+
+    // Next chunk (10 -> 18 rows): layout runs once after DOM measurement, never on the stale pre-measure render.
+    await act(() => vi.advanceTimersByTimeAsync(25));
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(18);
+    expect(container.querySelector("[data-flow-graph]")?.getAttribute("height")).toBe(String(18 * 60));
+    expect(layoutSpy.mock.calls.length).toBe(afterInitial + 1);
+
+    // Sub-pixel float32 transform rounding noise during compositor folds must not trigger a redraw.
+    jitter = 0.0001220703125;
+    await act(async () => { for (const cb of [...callbacks]) cb([], {} as ResizeObserver); });
+    expect(layoutSpy.mock.calls.length).toBe(afterInitial + 1);
+
+    // Real row height change (e.g. content-visibility settling from 60px to 58px) still updates the graph.
+    jitter = 0;
+    rowHeight = 58;
+    await act(async () => { for (const cb of [...callbacks]) cb([], {} as ResizeObserver); });
+    expect(container.querySelector("[data-flow-graph]")?.getAttribute("height")).toBe(String(18 * 58));
+    expect(layoutSpy.mock.calls.length).toBe(afterInitial + 2);
+  } finally {
+    layoutSpy.mockRestore();
+    rectSpy.mockRestore();
+    vi.stubGlobal("ResizeObserver", OriginalResizeObserver);
     vi.useRealTimers();
   }
 });
