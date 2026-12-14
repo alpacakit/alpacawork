@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { DisclosureBody } from "../src/components/ui/disclosure";
 import { forgetInnerScroll, heldReport, keepPressedRow, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
@@ -450,5 +451,131 @@ test("scrolling inside an expanded work row still anchors the enclosing parent r
   view.rerender(<NestedColumn innerExtra={80} />);
   await Promise.resolve();
   expect(scroll.top).toBe(345);
+  view.unmount();
+});
+
+test("closing a disclosure above a pressed row keeps the pressed row in place and releases it after fold arrival without synthetic transitionend", async () => {
+  const scroll = { top: 250, height: 1000 };
+  const liveAnims = new Map<Element, Set<Animation>>();
+  const finishClips: Array<() => void> = [];
+  vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, _frames, options) {
+    const id = typeof options === "object" && options && "id" in options ? String(options.id ?? "") : "";
+    let resolveFinished!: () => void;
+    let rejectFinished!: (reason?: unknown) => void;
+    const finished = new Promise<Animation>((res, rej) => {
+      resolveFinished = () => res(anim);
+      rejectFinished = rej;
+    });
+    finished.catch(() => {});
+    let set = liveAnims.get(this);
+    if (!set) liveAnims.set(this, set = new Set());
+    let state: AnimationPlayState = "running";
+    const anim = {
+      id,
+      get playState() { return state; },
+      currentTime: 0,
+      startTime: 0,
+      finished,
+      cancel() {
+        if (state === "idle") return;
+        state = "idle";
+        set!.delete(anim);
+        rejectFinished(new DOMException("Aborted", "AbortError"));
+      },
+    } as unknown as Animation;
+    set.add(anim);
+    if (id === "fold-clip") {
+      finishClips.push(() => {
+        if (state !== "running") return;
+        state = "finished";
+        set!.delete(anim);
+        resolveFinished();
+      });
+    }
+    return anim;
+  });
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (this: Element, opts?: GetAnimationsOptions) {
+    const out: Animation[] = [];
+    for (const [el, set] of liveAnims) {
+      if (el === this || (opts?.subtree && this.contains(el))) out.push(...set);
+    }
+    return out;
+  });
+
+  const bodyHeightOf = (body: HTMLElement | null) => {
+    if (!body) return 0;
+    if (body.style.height) return Number.parseFloat(body.style.height) || 0;
+    return 200;
+  };
+  const rowHeightOf = (row: HTMLElement) => 100 + bodyHeightOf(row.querySelector<HTMLElement>("[data-disclosure-body]"));
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("flow-root")) return 200;
+    if (this.matches("li")) return rowHeightOf(this);
+    return 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    if (!this.matches("li") || !this.parentElement) return 0;
+    let top = 0;
+    for (const child of this.parentElement.children) {
+      if (child === this) return top;
+      top += rowHeightOf(child as HTMLElement);
+    }
+    return top;
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.matches("[data-disclosure-body]") ? bodyHeightOf(this) : (this.matches("li") ? rowHeightOf(this) : 0);
+    return { top: 0, bottom: h, height: h, left: 0, right: 300, width: 300 } as DOMRect;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+
+  function FoldingColumn({ topOpen }: { topOpen: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      <li data-report-key="a" data-motion-key="a"><DisclosureBody open={topOpen}><p>Upper body</p></DisclosureBody></li>
+      <li data-report-key="b" data-motion-key="b" />
+      <li data-report-key="c" data-motion-key="c" />
+      <li data-report-key="d" data-motion-key="d" />
+      <li data-report-key="e" data-motion-key="e" />
+    </ul></div>;
+  }
+
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+  const view = render(<FoldingColumn topOpen />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const rowC = area.querySelector<HTMLElement>('[data-report-key="c"]')!;
+  let syntheticTransitionEnds = 0;
+  area.addEventListener("transitionend", () => { syntheticTransitionEnds++; });
+
+  // Row c stands at offsetTop 400 with scrollTop 250 -> 150px below the viewport top.
+  expect(rowC.offsetTop - scroll.top).toBe(150);
+
+  // User presses row c while the upper disclosure a begins closing.
+  keepPressedRow(rowC);
+  await act(async () => { view.rerender(<FoldingColumn topOpen={false} />); });
+  expect(finishClips.length).toBeGreaterThan(0);
+
+  // While the closing fold runs, row c stays held even after two animation frames.
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  expect(heldReport(area)?.row).toBe(rowC);
+  expect(scroll.top).toBe(250);
+
+  // When the closing fold finishes, row a collapses by 200px; reading-position adjusts scrollTop to keep row c at 150px
+  // and then releases `pressed`, without any synthetic transitionend event.
+  await act(async () => {
+    for (const finish of finishClips) finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(syntheticTransitionEnds).toBe(0);
+  expect(rowC.offsetTop).toBe(200);
+  expect(scroll.top).toBe(50);
+  expect(rowC.offsetTop - scroll.top).toBe(150);
+  // Press has been released, so the normal top-visible row (a, spanning 0..100px at scrollTop 50) is now the held anchor.
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("a");
   view.unmount();
 });

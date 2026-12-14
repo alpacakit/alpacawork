@@ -30,6 +30,8 @@ type FoldSession = {
 
 const activeFolds = new WeakMap<HTMLElement, FoldSession>();
 const lastRecord = new WeakMap<HTMLElement, FoldRecord>();
+type FoldSettledListener = (body: HTMLElement) => void;
+const settledListeners = new Set<FoldSettledListener>();
 
 /** How long a disclosure takes to move `distance` px: up to SHORT px, `base`; LONG px or more, `slow`; between, in proportion. */
 export function unfoldTime(distance: number, base: number, slow: number) {
@@ -50,6 +52,39 @@ export function foldMoves(scope: Element | null | undefined): Animation[] {
 /** Whether a disclosure inside `scope` is currently folding or unfolding. */
 export function isDisclosureMoving(scope: Element | null | undefined): boolean {
   return foldMoves(scope).length > 0;
+}
+
+/**
+ * Runs `then` once no disclosure moves in `scope` (itself and those inside it), on the next frame when none moves: how
+ * long one moves depends on how far it goes, so what waits for one waits for this rather than for a length of time. A
+ * move cut short or taken over by another (turned back, its words changed on the way) is waited out too. Returns a way
+ * to call it off.
+ */
+export function onArrival(scope: Element | null | undefined, then: () => void) {
+  let live = true;
+  let frame = 0;
+  const wait = () => {
+    frame = 0;
+    if (!live) return;
+    const moves = foldMoves(scope);
+    if (!moves.length) { then(); return; }
+    void Promise.allSettled(moves.map(move => move.finished)).then(wait);
+  };
+  frame = requestAnimationFrame(wait);
+  return () => { live = false; if (frame) { cancelAnimationFrame(frame); frame = 0; } };
+}
+
+/**
+ * Subscribes to completed fold transitions inside `scope` (itself and descendants), invoked right after `fold-motion`
+ * cancels its compositor animations and commits the final height. Returns an unsubscribe function.
+ */
+export function onFoldSettled(scope: Element | null | undefined, listener: (body: HTMLElement) => void): () => void {
+  if (!scope) return () => {};
+  const entry: FoldSettledListener = body => {
+    if (scope === body || scope.contains(body)) listener(body);
+  };
+  settledListeners.add(entry);
+  return () => { settledListeners.delete(entry); };
 }
 
 /**
@@ -216,10 +251,7 @@ export function startFold({
     }
     body.style.height = finalHeight;
     onFinish?.();
-    // Compatibility bridge for out-of-scope `reading-position.ts` (which listens for bubbling `transitionend` on
-    // `[data-disclosure-body]` to release `pressed` once `disclosing()` is false). Remove once `reading-position.ts`
-    // migrates to `onArrival` after the header-transform branch merges.
-    notifyFoldSettled(body);
+    for (const listener of [...settledListeners]) listener(body);
   };
 
   void clipAnimation.finished.then(settle, () => {
@@ -249,12 +281,6 @@ export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, 
   }
   const nextFrom = Math.max(to, from - previewHeight);
   startFold({ body, clip, held, from: nextFrom, to, contentShift: previewHeight, finalHeight, preserveVelocity: false, onFinish });
-}
-
-/** Dispatches a single bubbling `transitionend` compatibility signal once no fold is active on `body`. */
-function notifyFoldSettled(body: HTMLElement): void {
-  if (!body.isConnected || isDisclosureMoving(body)) return;
-  body.dispatchEvent(new Event("transitionend", { bubbles: true }));
 }
 
 type SurfaceTarget = { element: HTMLElement; radius: string };
