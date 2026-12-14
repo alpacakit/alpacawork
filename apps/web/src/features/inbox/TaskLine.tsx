@@ -8,12 +8,6 @@ import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { cn } from "@/lib/utils";
 import { inboxTip } from "./ui/tooltip";
 
-const ICON_BY_TONE = Object.fromEntries(
-  Object.entries(TONE).map(([tone, cls]) => [tone, `size-list-icon ${cls}`]),
-) as Record<keyof typeof TONE, string>;
-const OPEN_WIDE = "flex min-w-2/5 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) text-left";
-const STACKED_HIT = "after:absolute after:inset-0 after:content-['']";
-
 /**
  * The task's state, title button and metadata. A narrow list draws the metadata above the title on a shared grid.
  * In a wide list the marks, number and title make one button, with the metadata beside it.
@@ -26,14 +20,14 @@ export function TaskLine({ task, over, marks, end, className, stacked, ...button
   stacked?: { unread: ReactNode; label: ReactNode; parent: string | null };
 } & ComponentProps<"button">) {
   const look = useTaskLook(task);
-  const icon = <Icon name={look.icon} className={ICON_BY_TONE[look.tone]} aria-label={look.word} />;
+  const icon = <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />;
   const open = (content: ReactNode, layout: string, description = button["aria-describedby"]) => (
-    <button type="button" data-inbox-line-open {...button} aria-describedby={description} className={className ? cn(layout, className) : layout}>
+    <button type="button" data-inbox-line-open {...button} aria-describedby={description} className={cn(layout, className)}>
       {content}
     </button>
   );
   if (stacked) return <RowLines
-    title={(content, layout, description) => open(content, `${layout} ${STACKED_HIT}`, description)}
+    title={(content, layout, description) => open(content, cn(layout, "after:absolute after:inset-0 after:content-['']"), description)}
     label={<><span className="sr-only">{look.word}</span>{stacked.label}</>}
     marks={<>
       <span className="col-start-1 row-start-1 flex pl-list-mark">{stacked.unread}</span>
@@ -59,7 +53,7 @@ export function TaskLine({ task, over, marks, end, className, stacked, ...button
         <span data-inbox-row-title dir="auto" className="min-w-0 flex-1 truncate">
           {task.title}
         </span>
-      </>, OPEN_WIDE)}
+      </>, "flex min-w-2/5 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) text-left")}
       {end}
     </>
   );

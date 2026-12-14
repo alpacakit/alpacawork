@@ -48,10 +48,15 @@ export async function activateLocale(locale: UiLocale): Promise<void> {
   await i18next.changeLanguage(locale);
 }
 
-/** Activate the browser's loading hint before the first render. The server owns the saved choice. */
+/**
+ * Activate the initial UI locale before the first render.
+ * Prefers the saved language embedded in `index.html` (`data-language`) so only the active locale is loaded,
+ * falling back to the browser's language hint when unset (dev, tests, or unreadable settings).
+ */
 export async function startI18n(): Promise<UiLocale> {
+  const served = typeof document !== "undefined" ? document.documentElement.dataset.language : undefined;
   const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
-  const locale = matchUiLocale(tags) ?? defaultUiLocale;
+  const locale = (served && isUiLocale(served) ? served : undefined) ?? matchUiLocale(tags) ?? defaultUiLocale;
   // For the fallback locale (en), all bundled namespaces are ready so init settles synchronously;
   // other locales load their single chunk before the first render.
   await i18next.use(catalogBackend).use(initReactI18next).init({

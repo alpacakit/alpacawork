@@ -23,52 +23,37 @@ import { Slot } from "radix-ui";
  * - icon:    `.icon-button` (32px square)
  * - bar:     a head's icon button (the list's ⚙): the 32px square on a computer, 44px on a phone (the reader's head uses HEAD_MARK)
  */
-const BASE = "inline-flex cursor-pointer touch-manipulation items-center justify-center rounded-sm disabled:cursor-default disabled:opacity-38";
-const FACE = "min-h-control-sm gap-1.5 text-sm whitespace-nowrap";
+const BASE = "inline-flex cursor-pointer touch-manipulation items-center justify-center rounded-sm border-0 bg-transparent disabled:cursor-default disabled:opacity-38";
+const FACE = "min-h-control-sm gap-1.5 px-2 py-1 text-sm whitespace-nowrap hover:bg-hover";
 
-const VARIANT_BASE = {
-  default: `${BASE} ${FACE} border border-solid border-ink bg-ink text-bg hover:border-muted hover:bg-muted hover:text-bg`,
-  outline: `${BASE} ${FACE} border border-solid border-line bg-lit hover:bg-hover`,
-  ghost: `${BASE} border-0 bg-transparent ${FACE} hover:bg-hover`,
-  quiet: `${BASE} border-0 bg-transparent ${FACE} text-muted hover:bg-hover hover:text-ink`,
-  ref: `${BASE} border-0 bg-transparent inline-link text-left`,
+const VARIANT = {
+  default: [FACE, "border border-solid border-ink bg-ink text-bg hover:border-muted hover:bg-muted hover:text-bg"],
+  outline: [FACE, "border border-solid border-line bg-lit"],
+  ghost: [FACE],
+  quiet: [FACE, "px-1 text-muted hover:text-ink narrow:min-h-8"],
+  ref: ["inline-link text-left"],
 } as const;
 
-type ButtonVariant = keyof typeof VARIANT_BASE;
-type ButtonSize = "default" | "icon" | "touch" | "bar";
+const SIZE = {
+  default: "",
+  icon: "w-8 p-0 narrow:min-h-8 narrow:w-8",
+  touch: "min-h-11 min-w-11 narrow:min-h-11",
+  bar: "w-8 p-0 narrow:size-11 narrow:min-h-11",
+} as const;
 
-const BUTTON_CLASSES: Record<ButtonVariant, Record<ButtonSize, string>> = {
-  default: {
-    default: `${VARIANT_BASE.default} px-2 py-1`,
-    icon: `${VARIANT_BASE.default} w-8 p-0 narrow:min-h-8 narrow:w-8`,
-    touch: `${VARIANT_BASE.default} px-2 py-1 min-h-11 min-w-11 narrow:min-h-11`,
-    bar: `${VARIANT_BASE.default} w-8 p-0 narrow:size-11 narrow:min-h-11`,
-  },
-  outline: {
-    default: `${VARIANT_BASE.outline} px-2 py-1`,
-    icon: `${VARIANT_BASE.outline} w-8 p-0 narrow:min-h-8 narrow:w-8`,
-    touch: `${VARIANT_BASE.outline} px-2 py-1 min-h-11 min-w-11 narrow:min-h-11`,
-    bar: `${VARIANT_BASE.outline} w-8 p-0 narrow:size-11 narrow:min-h-11`,
-  },
-  ghost: {
-    default: `${VARIANT_BASE.ghost} px-2 py-1`,
-    icon: `${VARIANT_BASE.ghost} w-8 p-0 narrow:min-h-8 narrow:w-8`,
-    touch: `${VARIANT_BASE.ghost} px-2 py-1 min-h-11 min-w-11 narrow:min-h-11`,
-    bar: `${VARIANT_BASE.ghost} w-8 p-0 narrow:size-11 narrow:min-h-11`,
-  },
-  quiet: {
-    default: `${VARIANT_BASE.quiet} px-1 py-1 narrow:min-h-8`,
-    icon: `${VARIANT_BASE.quiet} w-8 p-0 narrow:min-h-8 narrow:w-8`,
-    touch: `${VARIANT_BASE.quiet} px-1 py-1 min-h-11 min-w-11 narrow:min-h-11`,
-    bar: `${VARIANT_BASE.quiet} w-8 p-0 narrow:size-11 narrow:min-h-11`,
-  },
-  ref: {
-    default: VARIANT_BASE.ref,
-    icon: `${VARIANT_BASE.ref} w-8 p-0 narrow:min-h-8 narrow:w-8`,
-    touch: `${VARIANT_BASE.ref} min-h-11 min-w-11 narrow:min-h-11`,
-    bar: `${VARIANT_BASE.ref} w-8 p-0 narrow:size-11 narrow:min-h-11`,
-  },
-};
+type ButtonVariant = keyof typeof VARIANT;
+type ButtonSize = keyof typeof SIZE;
+
+const buttonClassCache = new Map<string, string>();
+function buttonBaseClass(variant: ButtonVariant, size: ButtonSize): string {
+  const key = `${variant}:${size}`;
+  let cached = buttonClassCache.get(key);
+  if (!cached) {
+    cached = cn(BASE, ...VARIANT[variant], SIZE[size]);
+    buttonClassCache.set(key, cached);
+  }
+  return cached;
+}
 
 /**
  * A head's icon button: the reader head's copy mark, its list steps, Expand and ×, a related list's ×, and the
@@ -95,7 +80,7 @@ function Button({
   asChild?: boolean;
 }) {
   const Comp = asChild ? Slot.Root : "button";
-  const base = BUTTON_CLASSES[variant ?? "default"][size ?? "default"];
+  const base = buttonBaseClass(variant ?? "default", size ?? "default");
 
   return (
     <Comp

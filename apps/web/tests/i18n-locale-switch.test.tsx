@@ -81,3 +81,20 @@ test("rapid locale switching settles on the latest requested locale without show
     expect(text).not.toContain("allRead.done");
   }
 });
+
+test("saved language on the document overrides the browser language hint", async () => {
+  const originalLanguages = Object.getOwnPropertyDescriptor(navigator, "languages");
+  const previousLanguage = document.documentElement.dataset.language;
+  Object.defineProperty(navigator, "languages", { configurable: true, value: ["ja-JP", "ja"] });
+  document.documentElement.dataset.language = "en";
+  try {
+    const started = await startI18n();
+    expect(started).toBe("en");
+    expect(i18n.language).toBe("en");
+  } finally {
+    if (previousLanguage === undefined) delete document.documentElement.dataset.language;
+    else document.documentElement.dataset.language = previousLanguage;
+    if (originalLanguages) Object.defineProperty(navigator, "languages", originalLanguages);
+    else delete (navigator as unknown as Record<string, unknown>).languages;
+  }
+});

@@ -1,17 +1,13 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-const CAP_STRUT = "cap-strut";
-const CAP_STRUT_CELL = "cap-strut col-start-1 row-start-1";
-const CAP_CENTRED = "inline-grid flex-none items-center";
-
 /**
  * A strut as high as the capitals of the words round it, over their baseline (text-box). First in a grid cell, it gives
  * the cell its baseline, and a mark centred in that cell centres on the capitals: TextMark, and the list's marks beside a
  * row's id (RowLines). A browser without text-box keeps the strut a whole line high and centres the marks on the line.
  */
 export function CapStrut({ className }: { className?: string }) {
-  return <span className={className ? cn(CAP_STRUT, className) : CAP_STRUT} />;
+  return <span className={cn("cap-strut", className)} />;
 }
 
 /**
@@ -23,8 +19,8 @@ export function CapStrut({ className }: { className?: string }) {
  * computer.
  */
 export function CapCentred({ className, children, ...props }: ComponentProps<"span">) {
-  return <span {...props} className={className ? cn(CAP_CENTRED, className) : CAP_CENTRED}>
-    <span className={CAP_STRUT_CELL} />
+  return <span {...props} className={cn("inline-grid flex-none items-center", className)}>
+    <CapStrut className="col-start-1 row-start-1" />
     <span className="col-start-1 row-start-1 flex">{children}</span>
   </span>;
 }

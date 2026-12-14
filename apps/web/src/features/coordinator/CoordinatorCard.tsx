@@ -167,11 +167,8 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
  * (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer while they fit
  * (ThreadEnd).
  */
-const AREA_UNDER_HEAD_BASE = "relative flex flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const AREA_UNDER_HEAD = `${AREA_UNDER_HEAD_BASE} min-h-5`;
-const PHONE_AREA_UNDER_HEAD = `${AREA_UNDER_HEAD_BASE} min-h-(--pane-head)`;
+const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
 const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-pane)-var(--spacing)*4.5)]";
-const PHONE_PANE_FOOT = `${PANE_FOOT} touch-none`;
 const END_ROW = "min-w-0 flex-1";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
@@ -186,16 +183,6 @@ const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
 /** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
 const NO_HEAD = "[--pane-head:0px]";
-const PANE_SCROLL_NO_HEAD = `${PANE_SCROLL} ${NO_HEAD}`;
-const PANE_SCROLL_WITH_CONTROLS = `${PANE_SCROLL} ${HEAD_WITH_CONTROLS}`;
-const HEAD_CONTROLS = `absolute top-2 right-2 flex items-center ${HEAD_MARK_GAP}`;
-const COLUMN_BODY_CLOSING = `${COLUMN.body} opacity-60`;
-const CARD_BASE = "pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float";
-const CARD_VIEWPORT = `${CARD_BASE} fixed inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']`;
-const CARD_FLOW = `${CARD_BASE} relative col-start-1 row-start-2 mt-(--inbox-sp-2) min-w-0`;
-const PHONE_SHEET = `inset-x-3 z-(--layer-coordinator) origin-bottom rounded-pane border-hairline border-lit-line bg-raised text-base text-ink shadow-float ${HEAD_GRIP_ONLY}`;
-const DESKTOP_PANEL_OPEN = "relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-150";
-const DESKTOP_PANEL_CLOSED = `${DESKTOP_PANEL_OPEN} pointer-events-none`;
 
 /** The head holds desktop controls or the phone sheet's grip. */
 function PanelHead({ children }: { children?: React.ReactNode }) {
@@ -211,7 +198,7 @@ function PanelHead({ children }: { children?: React.ReactNode }) {
  * reader's frame buttons' face and room (HEAD_MARK, HEAD_MARK_GAP): a mark alone, no ground until pointed at.
  */
 function HeadControls({ children }: { children: React.ReactNode }) {
-  return <div data-coordinator-pane-controls className={HEAD_CONTROLS}>{children}</div>;
+  return <div data-coordinator-pane-controls className={cn("absolute top-2 right-2 flex items-center", HEAD_MARK_GAP)}>{children}</div>;
 }
 
 function HeadButton({ icon, label, title = label, pressed, expanded, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean;
@@ -467,7 +454,7 @@ function Card({ column }: CardProps) {
   };
   // What is read stands in the reader's one column (reading-column.ts): as wide as the conversation up to the column, and
   // in the middle of a wider one.
-  const content = <div data-reading-column inert={shownConversation.closing} aria-busy={shownConversation.closing || undefined} className={shownConversation.closing ? COLUMN_BODY_CLOSING : COLUMN.body}>
+  const content = <div data-reading-column inert={shownConversation.closing} aria-busy={shownConversation.closing || undefined} className={cn(COLUMN.body, shownConversation.closing && 'opacity-60')}>
     <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} />
   </div>;
   return <>
@@ -493,7 +480,7 @@ function Card({ column }: CardProps) {
       className="flex h-dvh flex-col bg-raised text-base text-ink">
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
-          <div data-card-scroll className={PANE_SCROLL_NO_HEAD}><div ref={drawn.holdBody} /></div>
+          <div data-card-scroll className={cn(PANE_SCROLL, NO_HEAD)}><div ref={drawn.holdBody} /></div>
         </div>
         <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </div>
@@ -505,7 +492,10 @@ function Card({ column }: CardProps) {
         // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer it lives in
         // LeftColumn's grid flow with no band round it; what scrolls shows round it and passes behind it. On a phone
         // it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top down.
-        className={mode === "viewport" ? CARD_VIEWPORT : CARD_FLOW}>
+        className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
+          mode === "viewport"
+            ? "fixed inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
+            : "relative col-start-1 row-start-2 mt-(--inbox-sp-2) min-w-0")}>
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
       </div>
@@ -518,19 +508,19 @@ function Card({ column }: CardProps) {
         style={{ height: `calc(${footSize.below}px + var(--radius-pane))` }} />
       <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
         below={footSize.below} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
-        className={PHONE_SHEET}>
-        <div ref={holdArea} className={PHONE_AREA_UNDER_HEAD}>
+        className={cn("inset-x-3 z-(--layer-coordinator) origin-bottom rounded-pane border-hairline border-lit-line bg-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
+        <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
-        <div data-card-grab data-grab-gain="2" className={PHONE_PANE_FOOT}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
+        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
-        className={expanded ? DESKTOP_PANEL_OPEN : DESKTOP_PANEL_CLOSED}>
+        className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
         {expanded && column.chatEdge}
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
         <div data-coordinator-surface className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={PANE_SCROLL_WITH_CONTROLS}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
+            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
           <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
         </div>

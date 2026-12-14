@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { extractStyleAttributes } from "../dev/motion-style-attributes";
+import { extractStyleAttributes } from "@/lib/style-attributes";
 
 test("extracts attribute selectors and attr() references while ignoring escapes, comments, and strings", () => {
   const css = `

@@ -23,7 +23,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       autoComplete="off"
-      className={className ? cn(singleLineControl, className) : singleLineControl}
+      className={cn(singleLineControl, className)}
       {...props}
       onKeyDown={(event) => {
         // Native composition keeps its default; the shared submit boundary refuses implicit submission.
