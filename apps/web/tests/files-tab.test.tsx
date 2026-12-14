@@ -67,17 +67,17 @@ test("every picture shows the time it was written, a set's versions too", () => 
     .toEqual(new Set(files.map(each => each.at)));
 });
 
-test("the file sheet gives every visible image one slide with set and version captions", () => {
+test("the file sheet gives every visible image one slide with set and version captions", async () => {
   sheet(["shots/chart.png", "shots/home-desktop-light.png", "shots/home-desktop-dark.png", "shots/home-mobile-light.png"]);
   fireEvent.click(screen.getByRole("button", { name: "home-desktop-light.png" }));
-  expect(screen.getByRole("dialog", { name: /home desktop light/i })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: /home desktop light/i })).toBeTruthy();
   expect(screen.getByText("2 of 4")).toBeTruthy();
   expect(screen.getByText(/home desktop light/i)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next image" }));
   expect(screen.getByText(/home desktop dark/i)).toBeTruthy();
 });
 
-test("an image over the attachment limit opens like any other, and a sound plays in the browser's player or leads to its original", () => {
+test("an image over the attachment limit opens like any other, and a sound plays in the browser's player or leads to its original", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   const data = screenData(tree({ tasks: [dto()], attachmentBytes: 1024 * 1024 }));
   const files = [{ ...file("swipe.gif"), size: 5 * 1024 * 1024 }, { ...file("voice.m4a"), size: 5 * 1024 * 1024 }];
@@ -85,7 +85,7 @@ test("an image over the attachment limit opens like any other, and a sound plays
   render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   expect(screen.getByText(i18n.t("reader:files.media"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "swipe.gif" }));
-  expect(screen.getByRole("img", { name: "swipe.gif" }).getAttribute("src")).toMatch(/path=swipe\.gif&v=r$/);
+  expect((await screen.findByRole("img", { name: "swipe.gif" })).getAttribute("src")).toMatch(/path=swipe\.gif&v=r$/);
   expect(screen.getByRole("link", { name: "Open original image swipe.gif in a new tab" }).getAttribute("target")).toBe("_blank");
   fireEvent.click(screen.getByRole("button", { name: "Next item" }));
   const audio = screen.getByRole("dialog", { name: "voice.m4a" }).querySelector("audio[controls]")!;
@@ -96,9 +96,10 @@ test("an image over the attachment limit opens like any other, and a sound plays
   expect(screen.getByRole("link", { name: "Save original file voice.m4a" }).getAttribute("href")).toMatch(/path=voice\.m4a&v=r&download=1$/);
 });
 
-test("two broken images stay unavailable when moving back and forth", () => {
+test("two broken images stay unavailable when moving back and forth", async () => {
   sheet(["shots/a.png", "shots/b.png"]);
   fireEvent.click(screen.getByRole("button", { name: "a.png" }));
+  await screen.findByRole("dialog", { name: "a.png" });
   fireEvent.error(document.querySelector("[data-image-slider-large]")!);
   expect(screen.getByText(/Image unavailable: a.png/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next image" }));
@@ -109,12 +110,12 @@ test("two broken images stay unavailable when moving back and forth", () => {
   expect(screen.getByText(/Image unavailable: a.png/)).toBeTruthy();
 });
 
-test("video opens in the same slider and stops when the next image is selected", () => {
+test("video opens in the same slider and stops when the next image is selected", async () => {
   const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   sheet(["shots/clip.webm", "shots/still.png"]);
   expect(screen.getByText(i18n.t("reader:files.media"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "clip.webm" }));
-  const viewer = screen.getByRole("dialog", { name: "clip.webm" });
+  const viewer = await screen.findByRole("dialog", { name: "clip.webm" });
   expect(viewer.querySelector("video:not([controls])")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next item" }));
@@ -126,7 +127,7 @@ test("a slider decode failure returns focus from the removed seek to the viewer"
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   sheet(["clip.webm", "still.png"]);
   fireEvent.click(screen.getByRole("button", { name: "clip.webm" }));
-  const dialog = screen.getByRole("dialog", { name: "clip.webm" });
+  const dialog = await screen.findByRole("dialog", { name: "clip.webm" });
   const video = dialog.querySelector("video")!;
   Object.defineProperty(video, "duration", { value: 10, configurable: true });
   fireEvent.loadedMetadata(video);
@@ -152,7 +153,7 @@ test("the viewer hands focus back when a source or disabled input removes its ow
   const item: SliderImage = { id: "clip", path: "clip.webm", alt: "clip", src: "clip.webm?v=1" };
   const select = vi.fn(), close = vi.fn();
   const view = render(<ImageSlider images={[item]} active={0} select={select} close={close} />);
-  const dialog = screen.getByRole("dialog", { name: "clip" });
+  const dialog = await screen.findByRole("dialog", { name: "clip" });
   const load = () => { const video = dialog.querySelector("video")!; Object.defineProperty(video, "duration", { configurable: true, value: 10 }); fireEvent.loadedMetadata(video); return video; };
   load(); screen.getByRole("slider", { name: "Playback position" }).focus();
   view.rerender(<ImageSlider images={[{ ...item, src: "clip.webm?v=2" }]} active={0} select={select} close={close} />);

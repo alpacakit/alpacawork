@@ -58,13 +58,23 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
   // The line and input take each other's place from the last rendered shape (or, taken away while it still reshaped,
   // from what it was drawn as as it went), keeping the edge it stands by, the row over it riding on its top. The
   // conversation rises separately.
-  const shape = useRef<{ kind: string; element: HTMLElement; shape: Shape } | null>(null);
+  const shape = useRef<{ kind: string; element: HTMLElement; shape: Shape | null } | null>(null);
   useLayoutEffect(() => {
     const now = footSurface(card.current), was = shape.current;
-    if (now && was && now.kind !== was.kind)
-      reshape(now.element, drawnShape(was.element) ?? was.shape, { anchor: "bottom",
+    if (now && was && now.kind !== was.kind) {
+      const from = drawnShape(was.element) ?? was.shape;
+      if (from) reshape(now.element, from, { anchor: "bottom",
         riders: [entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null] });
-    if (mode === "flow") shape.current = !own && now ? { ...now, shape: surfaceShape(now.element) } : null;
+    }
+    if (mode !== "flow") return;
+    if (own || !now) { shape.current = null; return; }
+    // Defer flow-mode shape capture to the next animation frame so initial mount never forces a synchronous layout.
+    const entry: { kind: string; element: HTMLElement; shape: Shape | null } = { ...now, shape: null };
+    shape.current = entry;
+    const frame = requestAnimationFrame(() => {
+      if (shape.current === entry && entry.element.isConnected) entry.shape = surfaceShape(entry.element);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [mode, open, expanded, own]);
   useLayoutEffect(() => {
     if (expanded) { arise(panel.current); return; }

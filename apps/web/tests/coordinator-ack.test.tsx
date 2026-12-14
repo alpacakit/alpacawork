@@ -38,7 +38,7 @@ function openClear() {
 }
 /** While clearing, the conversation's column takes no presses. */
 const clearing = () => document.querySelector('[data-reading-column][aria-busy=true]');
-function mountInput() { return render(<TestWorkspace><ShownConversationProvider><Rows /><CoordinatorThread turns={[]} retry={() => {}} /><CoordinatorInput launch={{ next: { agent: 'fake', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>); }
+function mountInput() { return render(<TestWorkspace><ShownConversationProvider><Rows /><CoordinatorThread turns={[]} retry={() => {}} empty={false} /><CoordinatorInput launch={{ next: { agent: 'fake', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>); }
 function local() {
   const key = draftKey(root, 'coordinator', cid), id = crypto.randomUUID();
   const values = { requestId: id, doc: JSON.stringify(textDocument('Local words')), phase: 'composing' };
@@ -48,7 +48,7 @@ function local() {
   return { id, key };
 }
 beforeAll(() => startI18n());
-beforeEach(async () => { useToasts.setState({ toasts: [] }); await i18n.changeLanguage('en'); screenData(tree()); setConversationState({ root, conversation: conversation(), open: true, expanded: true, engaged: false }); });
+beforeEach(async () => { useToasts.setState({ toasts: [] }); await i18n.changeLanguage('en'); screenData(tree()); setConversationState({ root, conversation: conversation(), open: true, expanded: true, engaged: false, focusRequested: false }); });
 // Withdrawals a test's serve answered are this page's knowledge: the next test starts with none.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); useOutbox.setState({ live: new Set() }); setConversationState({ conversation: null }); });
 

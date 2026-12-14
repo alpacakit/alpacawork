@@ -73,6 +73,10 @@
       "types": "./dist/inputs.d.ts",
       "default": "./dist/inputs.js"
     },
+    "./config-yaml": {
+      "types": "./dist/config-yaml.d.ts",
+      "default": "./dist/config-yaml.js"
+    },
     "./control": {
       "types": "./dist/control-contract.d.ts",
       "default": "./dist/control-contract.js"
@@ -108,6 +112,10 @@
     "./analysis": {
       "types": "./dist/analysis.d.ts",
       "default": "./dist/analysis.js"
+    },
+    "./analysis-place": {
+      "types": "./dist/analysis-place.d.ts",
+      "default": "./dist/analysis-place.js"
     },
     "./commands": {
       "types": "./dist/commands.d.ts",

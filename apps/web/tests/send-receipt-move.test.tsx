@@ -22,6 +22,7 @@ import { choiceAnswer,toggleAnswer } from '../src/features/coordinator/editor/do
 import { decideOf } from '../src/domain/questions';
 import { fakeNavigation,sessionHistory } from './navigation-fake';
 import { closeReaderStep,closeImage } from '../src/state/history-step';
+import { activateEditor } from './editor-helper';
 const asked = [decideItem('Proceed?', [['Yes', 'Proceed']])];
 const question = decideOf(asked)[0]!;
 const flush = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
@@ -66,9 +67,9 @@ for (const delivery of ['running','queued then running'] as const) for (const me
     if(meanwhile.includes('unresolved')){act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
     else if(meanwhile.includes('person Back')) {act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
     await waitFor(()=>expect(document.querySelector('[data-one-input]')).toBeTruthy());
-    const input=document.querySelector('[data-one-input]') as HTMLElement & {editor:any};
+    const input = await activateEditor();
     await waitFor(()=>expect(input.getAttribute('contenteditable')).toBe('true'));
-    act(()=>{const doc=input.editor.getJSON();doc.content.push({type:'paragraph',content:[{type:'text',text:'Please proceed with this task'}]});input.editor.commands.setContent(toggleAnswer(doc,data.tasks.find(task=>task.id==='T1')!,choiceAnswer(answerTask('T1'),'QT1',question,question.choices[0]!)));});
+    act(()=>{const doc=input.editor.getJSON() as any;doc.content.push({type:'paragraph',content:[{type:'text',text:'Please proceed with this task'}]});input.editor.commands.setContent(toggleAnswer(doc,data.tasks.find(task=>task.id==='T1')!,choiceAnswer(answerTask('T1'),'QT1',question,question.choices[0]!)));});
     fireEvent.click(document.querySelector('[data-ask-send]')!);
     await waitFor(()=>expect(requested?.text).toContain('T1'));
     await waitFor(()=>expect(useViewStore.getState().selected).toBe('T3'));

@@ -1,8 +1,104 @@
 import { act, render } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { DisclosureBody, unfoldTime } from "@/components/ui/disclosure";
+import { useHandOver } from "@/features/reader/hand-over";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Element.prototype.getAnimations = () => []; });
+type RecordedAnimation = {
+  target: HTMLElement;
+  frames: Keyframe[];
+  options: KeyframeAnimationOptions;
+  animation: Animation;
+  finish: () => void;
+};
+
+/** Stubs Element.animate and Element.getAnimations so compositor fold tests run through the real WAAPI lifecycle. */
+function installWaapiHarness(now = () => 0) {
+  const active = new Map<Element, Set<Animation>>();
+  const recorded: RecordedAnimation[] = [];
+
+  HTMLElement.prototype.animate = function (
+    this: HTMLElement,
+    frames: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: number | KeyframeAnimationOptions,
+  ) {
+    const opts: KeyframeAnimationOptions = typeof options === "number" ? { duration: options } : { ...options };
+    const startAt = now();
+    let state: AnimationPlayState = "running";
+    let resolveFinished!: () => void;
+    let rejectFinished!: (reason?: unknown) => void;
+    const finished = new Promise<void>((resolve, reject) => {
+      resolveFinished = resolve;
+      rejectFinished = reject;
+    });
+    // Avoid unhandled rejection noise when an in-flight fold is retargeted/cancelled.
+    finished.catch(() => {});
+
+    const remove = () => { active.get(this)?.delete(animation); };
+    const animation = {
+      id: opts.id ?? "",
+      startTime: startAt,
+      get currentTime() { return Math.max(0, now() - startAt); },
+      get playState() { return state; },
+      finished,
+      cancel() {
+        if (state !== "running") return;
+        state = "idle";
+        remove();
+        rejectFinished(new DOMException("aborted", "AbortError"));
+      },
+    } as unknown as Animation;
+
+    let set = active.get(this);
+    if (!set) { set = new Set(); active.set(this, set); }
+    set.add(animation);
+
+    const finish = () => {
+      if (state !== "running") return;
+      state = "finished";
+      remove();
+      resolveFinished();
+    };
+
+    recorded.push({
+      target: this,
+      frames: Array.isArray(frames) ? frames : [],
+      options: opts,
+      animation,
+      finish,
+    });
+    return animation;
+  };
+
+  Element.prototype.getAnimations = function (this: Element, opts?: GetAnimationsOptions) {
+    const out: Animation[] = [];
+    for (const [el, set] of active) {
+      if (el === this || (opts?.subtree && this.contains(el))) out.push(...set);
+    }
+    return out;
+  };
+
+  return { recorded, active };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  Element.prototype.getAnimations = () => [];
+});
+
+/** Extracts the vertical travel distance and direction (`toY - fromY`) from a transform-animated disclosure clip. */
+function verticalSpan(entry: RecordedAnimation): { startY: number; endY: number; distance: number } {
+  const parseY = (frame: Keyframe | undefined) => {
+    const value = String(frame?.transform ?? "");
+    const match = /translate3d\(\s*[^,]+,\s*([-\d.]+)px/.exec(value) ?? /translateY\(\s*([-\d.]+)px/.exec(value);
+    return match ? Number(match[1]) : Number.NaN;
+  };
+  const startY = parseY(entry.frames[0]);
+  const endY = parseY(entry.frames.at(-1));
+  return { startY, endY, distance: Math.abs(endY - startY) };
+}
 
 test("a disclosure moves a few lines in the base step and a window's height in the slow one, in proportion between", () => {
   expect(unfoldTime(40, 200, 320)).toBe(200);
@@ -13,127 +109,147 @@ test("a disclosure moves a few lines in the base step and a window's height in t
 // Rows drawn only once in sight, or words measured for their cut, make the body taller after the press: the move goes
 // on to that height instead of stopping short of it and jumping there once it ends.
 test("unfolding, a disclosure goes on to its body's height as that height changes on the way", () => {
+  const { recorded } = installWaapiHarness();
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
   let height = 100;
+  let visible = 0;
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
-  // Its height moves from the press on (jsdom runs no transition).
-  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: visible, height: visible } as DOMRect;
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
-  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
-  expect(body.style.height).toBe("100px");
+  const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(clipMoves()).toHaveLength(1);
+  expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
+
+  visible = 60;
   height = 260;
   act(() => resized());
-  expect(body.style.height).toBe("260px");
+  expect(clipMoves()).toHaveLength(2);
+  expect(verticalSpan(clipMoves()[1]!)).toEqual({ startY: -200, endY: 0, distance: 200 });
+  expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("");
 });
 
 // Open, what it holds gives way to less (a placeholder to a short read): the box, still taller than its body, goes on
 // down to the body's height rather than being held at the height it is drawn at, with a band of nothing under it.
-test("a disclosure moving down to a shorter body is not held at the height it is drawn at", () => {
+test("a disclosure moving down to a shorter body is not held at the height it is drawn at", async () => {
+  const { recorded } = installWaapiHarness();
   const told: (() => void)[] = [];
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { told.push(tell); } observe() {} unobserve() {} disconnect() {} });
-  const drawn = 383;
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 237);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: drawn } as DOMRect));
-  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
-  const view = render(<DisclosureBody open swap="read"><p>a short read</p></DisclosureBody>);
-  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
-  // On its way from the placeholder's 383px down to the read's 237px.
-  body.style.height = "237px";
+  let drawn = 383;
+  let height = 383;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: drawn, height: drawn } as DOMRect));
+  const view = render(<DisclosureBody open swap="wait"><p>placeholder</p></DisclosureBody>);
   act(() => { for (const tell of told) tell(); });
-  expect(body.style.height).toBe("237px");
+  height = 237;
+  view.rerender(<DisclosureBody open swap="read"><p>a short read</p></DisclosureBody>);
+  const clipMoves = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(clipMoves).toHaveLength(1);
+  const span = verticalSpan(clipMoves[0]!);
+  expect(span.startY).toBe(0);
+  expect(span.endY).toBe(-146);
+  drawn = 237;
+  await act(async () => { clipMoves[0]!.finish(); await Promise.resolve(); });
+  expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("");
 });
 
 // A margin at the foot of what it holds (a read's box) is inside the box it stands in: the move goes to all of it, so
 // the row does not grow by that margin once the move ends.
 test("a disclosure unfolds to the height of what it holds, margins included", () => {
+  const { recorded } = installWaapiHarness();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => 50);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("flow-root") ? 58 : 0; });
-  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: 0, height: 0 } as DOMRect));
   const shown = (open: boolean) => <DisclosureBody open={open} className="overflow-clip"><p className="mb-2">words</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
-  expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("58px");
+  const clipMove = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"))!;
+  expect(verticalSpan(clipMove)).toEqual({ startY: -58, endY: 0, distance: 58 });
 });
 
 // Its body growing just after the press (rows laid out once in sight), the move goes on at the speed it had: starting
 // again from rest stalled it for a frame between two faster ones.
 test("a disclosure sent on to a taller body goes on at the speed it had", () => {
+  let now = 0, height = 600;
+  const { recorded } = installWaapiHarness(() => now);
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
   document.documentElement.style.setProperty("--ease-unfold", "cubic-bezier(0.2, 0, 0, 1)");
-  let now = 0, height = 600;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: now ? 60 : 0 } as DOMRect));
-  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: now ? 60 : 0, height: now ? 60 : 0 } as DOMRect;
+    return { top: 0, bottom: now ? height : 0, height: now ? height : 0 } as DOMRect;
+  });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
-  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
-  expect(body.style.transitionTimingFunction).toBe("cubic-bezier(0.2, 0, 0, 1)");
+  const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(clipMoves()[0]!.options.easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+
   now = 33; height = 700;
   act(() => resized());
-  expect(body.style.height).toBe("700px");
-  const [, speed] = /cubic-bezier\(([^)]+)\)/.exec(body.style.transitionTimingFunction)![1]!.split(",").map(Number);
+  expect(clipMoves()).toHaveLength(2);
+  expect(verticalSpan(clipMoves()[1]!).distance).toBe(640);
+  const [, speed] = /cubic-bezier\(([^)]+)\)/.exec(String(clipMoves()[1]!.options.easing))![1]!.split(",").map(Number);
   expect(speed).toBeGreaterThan(0);
   document.documentElement.style.removeProperty("--ease-unfold");
 });
 
 // Its body shrinking, on the way, to the height it is drawn at: it stops there, open, rather than going on to the old one.
 test("a disclosure whose body shrinks to where its move has got stops there", () => {
+  const { recorded } = installWaapiHarness();
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
   let height = 700;
+  let visible = 0;
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: 272 } as DOMRect));
-  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: visible, height: visible } as DOMRect;
+    return { top: 0, bottom: visible ? height : 0, height: visible ? height : 0 } as DOMRect;
+  });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
   const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
-  expect(body.style.height).toBe("700px");
+  expect(recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"))).toHaveLength(1);
+
+  visible = 272;
   height = 272;
   act(() => resized());
   expect(body.style.height).toBe("");
+  expect(body.getAnimations({ subtree: true })).toHaveLength(0);
 });
 
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {
   vi.useFakeTimers();
   try {
+    const { recorded } = installWaapiHarness();
     let height = 240;
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height } as DOMRect));
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: height, height } as DOMRect));
     const idleQueue: (() => void)[] = [];
     vi.stubGlobal("requestIdleCallback", (cb: () => void) => { idleQueue.push(cb); return idleQueue.length; });
     vi.stubGlobal("cancelIdleCallback", (id: number) => { idleQueue[id - 1] = () => {}; });
-
-    let finishFold!: () => void;
-    let running = false;
-    const animation = {
-      get playState() { return running ? "running" : "finished"; },
-      transitionProperty: "height",
-      finished: new Promise<void>(resolve => { finishFold = resolve; }),
-    } as unknown as Animation;
-    Element.prototype.getAnimations = function (this: Element) {
-      return running && this.matches("[data-disclosure-body]") ? [animation] : [];
-    };
 
     const shown = (open: boolean) => <DisclosureBody open={open} release><p data-content>rows</p></DisclosureBody>;
     const view = render(shown(true));
     expect(view.container.querySelector("[data-content]")).not.toBeNull();
 
     // Case 1: fold animation starts -> kept until animation finishes AND idle fires.
-    running = true;
     view.rerender(shown(false));
     act(() => { vi.advanceTimersToNextFrame(); });
     expect(view.container.querySelector("[data-content]")).not.toBeNull();
 
-    running = false;
-    await act(async () => { finishFold(); await Promise.resolve(); });
+    const firstClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+    await act(async () => { firstClip.finish(); await Promise.resolve(); });
     // Still mounted until idle runs so teardown stays off the animation's last frame.
     expect(view.container.querySelector("[data-content]")).not.toBeNull();
     expect(idleQueue).toHaveLength(1);
@@ -141,32 +257,169 @@ test("a releasing disclosure awaits a started fold animation and releases on idl
     expect(view.container.querySelector("[data-content]")).toBeNull();
 
     // Case 2: reopening before idle cancels the scheduled release.
-    let finishSecond!: () => void;
-    const secondAnimation = {
-      get playState() { return running ? "running" : "finished"; },
-      transitionProperty: "height",
-      finished: new Promise<void>(resolve => { finishSecond = resolve; }),
-    } as unknown as Animation;
-    Element.prototype.getAnimations = function (this: Element) {
-      return running && this.matches("[data-disclosure-body]") ? [secondAnimation] : [];
-    };
     view.rerender(shown(true));
     expect(view.container.querySelector("[data-content]")).not.toBeNull();
-    running = true;
     view.rerender(shown(false));
     act(() => { vi.advanceTimersToNextFrame(); });
-    running = false;
-    await act(async () => { finishSecond(); await Promise.resolve(); });
+    const secondClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+    await act(async () => { secondClip.finish(); await Promise.resolve(); });
     expect(idleQueue).toHaveLength(1);
     view.rerender(shown(true));
     act(() => { idleQueue.shift()?.(); });
     expect(view.container.querySelector("[data-content]")).not.toBeNull();
 
-    // Case 3: fold again without any animation starting -> releases on the first checked frame without transitionend.
+    // Case 3: fold again without any animation starting (zero height) -> releases immediately without transitionend.
+    height = 0;
     view.rerender(shown(false));
-    act(() => { vi.advanceTimersToNextFrame(); });
     expect(view.container.querySelector("[data-content]")).toBeNull();
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("disclosure and instruction hand-over animate only compositor properties and skip motion under reduced motion", () => {
+  const { recorded } = installWaapiHarness();
+  let openHeight = 160;
+  let previewHeight = 24;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-row-said-lines")) return previewHeight;
+    if (this.classList.contains("flow-root")) return openHeight;
+    return 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : openHeight;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+
+  function HandedRow({ open }: { open: boolean }) {
+    const words = useRef<HTMLParagraphElement>(null);
+    const leaving = useHandOver(open, words);
+    return <div>
+      {(!open || leaving) && <p ref={words} data-row-said-lines aria-hidden={leaving || undefined}>First line preview</p>}
+      <DisclosureBody open={open}><p>Full instruction body</p></DisclosureBody>
+    </div>;
+  }
+
+  const view = render(<HandedRow open={false} />);
+  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  expect(body.className).not.toContain("transition-[height]");
+
+  view.rerender(<HandedRow open={true} />);
+  expect(view.container.querySelector("[data-row-said-lines]")).toBeNull();
+  expect(recorded.length).toBeGreaterThan(0);
+
+  const allowed = new Set(["transform", "clipPath", "opacity", "offset", "easing", "composite"]);
+  for (const entry of recorded) {
+    for (const frame of entry.frames) {
+      for (const prop of Object.keys(frame)) {
+        expect(allowed.has(prop), `unexpected non-composited animated property: ${prop}`).toBe(true);
+      }
+    }
+  }
+
+  // Closing also uses only compositor properties and restores the preview line.
+  recorded.length = 0;
+  view.rerender(<HandedRow open={false} />);
+  expect(view.container.querySelector("[data-row-said-lines]")).not.toBeNull();
+  expect(recorded.length).toBeGreaterThan(0);
+  for (const entry of recorded) {
+    for (const frame of entry.frames) {
+      for (const prop of Object.keys(frame)) {
+        expect(allowed.has(prop), `unexpected non-composited animated property on close: ${prop}`).toBe(true);
+      }
+    }
+  }
+
+  // Under prefers-reduced-motion, toggling runs zero animations and lands immediately.
+  recorded.length = 0;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("prefers-reduced-motion"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    onchange: null,
+    dispatchEvent: () => false,
+  }));
+  view.rerender(<HandedRow open={true} />);
+  expect(recorded).toHaveLength(0);
+  expect(body.style.height).toBe("");
+  expect(view.container.querySelector("[data-row-said-lines]")).toBeNull();
+});
+
+test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap", async () => {
+  const { recorded } = installWaapiHarness();
+  let height = 40;
+  let observed: (() => void) | null = null;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(tell: () => void) { observed = tell; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+
+  const view = render(<DisclosureBody open={false} swap="preview"><p>preview</p></DisclosureBody>);
+  view.rerender(<DisclosureBody open={true} swap="preview"><p>preview</p></DisclosureBody>);
+  // ResizeObserver fires during the opening fold (box already laid out at 40px) and is skipped while moving.
+  act(() => { observed?.(); });
+  const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+  expect(verticalSpan(openClip).distance).toBe(40);
+
+  // Opening finishes without changing box layout height again; onFoldSettled records 40px as the settled height.
+  await act(async () => { openClip.finish(); await Promise.resolve(); });
+
+  // Full report arrives (swap changes and height grows 40 -> 140): animates the 100px delta instead of jumping.
+  recorded.length = 0;
+  height = 140;
+  view.rerender(<DisclosureBody open={true} swap="full"><p>full report</p></DisclosureBody>);
+  const swapClip = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(swapClip).toBeDefined();
+  expect(verticalSpan(swapClip!)).toEqual({ startY: -100, endY: 0, distance: 100 });
+});
+
+test("growing disclosure inside a data-fold-surface animates the background via clipFramedBox without clipping the surface itself", async () => {
+  const { recorded } = installWaapiHarness();
+  let height = 80;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-fold-surface")) {
+      const h = 40 + (this.querySelector<HTMLElement>("[data-disclosure-body]")?.style.height === "0px" ? 0 : height);
+      return { left: 0, top: 0, right: 300, bottom: h, width: 300, height: h } as DOMRect;
+    }
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { left: 0, top: 0, right: 300, bottom: h, width: 300, height: h } as DOMRect;
+  });
+
+  const view = render(
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
+      <p data-first-child="">header</p>
+      <DisclosureBody open={false}><p>details</p></DisclosureBody>
+    </div>,
+  );
+  const surface = view.container.querySelector<HTMLElement>("[data-fold-surface]")!;
+
+  view.rerender(
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
+      <p data-first-child="">header</p>
+      <DisclosureBody open={true}><p>details</p></DisclosureBody>
+    </div>,
+  );
+
+  // Surface itself must not carry a clipPath animation while growing (which would clip hit-testing to its 0% frame).
+  expect(recorded.some(entry => entry.target === surface)).toBe(false);
+  const frame = surface.querySelector<HTMLElement>("[data-clip-frame]");
+  expect(frame).not.toBeNull();
+  expect(surface.firstElementChild?.hasAttribute("data-first-child")).toBe(true);
+  expect(recorded.some(entry => entry.target.parentElement === frame && "clipPath" in (entry.frames[0] ?? {}))).toBe(true);
+
+  const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+  await act(async () => { openClip.finish(); await Promise.resolve(); });
+  expect(surface.querySelector("[data-clip-frame]")).toBeNull();
+  expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
 });

@@ -16,7 +16,7 @@ import {
 } from "@/features/inbox/state";
 import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
-import { act,fireEvent,render,within } from "@testing-library/react";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
@@ -407,7 +407,7 @@ function renderDesktop(data: ReturnType<typeof screenData>) {
   );
 }
 
-test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", () => {
+test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", async () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
@@ -416,12 +416,12 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   const view = renderDesktop(data);
   try {
     expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
-    expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy());
     expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
 
     act(() => useViewStore.getState().openAutomation("A2"));
     expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
     expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
   } finally {
     view.unmount();
@@ -444,7 +444,7 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
     const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
     expect(stage).toBeTruthy();
     expect(stage?.style.getPropertyValue("--face-window-w")).toBe("600px");
-    expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
+    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
     expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
 
     const edge = wide.container.querySelector<HTMLElement>("[data-face-window-edge]");
@@ -463,7 +463,7 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   }
 });
 
-test("analysis windows follow the face stage canFitDock rule without covering the left column", () => {
+test("analysis windows follow the face stage canFitDock rule without covering the left column", async () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   useViewStore.setState({ navigationReady: true });
@@ -474,7 +474,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
     const base = useViewStore.getState().analysis!;
     act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
     expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
     expect(view.container.querySelector("[data-inbox-left]")).toBeTruthy();
     expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
 
@@ -490,7 +490,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
     // Share card uses the same face window rule.
     act(() => useViewStore.getState().showAnalysis({ ...base, list: null, card: { length: "7d", end: null } }));
     expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());
@@ -510,7 +510,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
     const base = useViewStore.getState().analysis!;
     act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
     expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
-    expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy();
+    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
     expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
   } finally {
     rectSpy.mockRestore();
@@ -589,17 +589,20 @@ test("clicking a left task from automations with a filter word clears the query 
   }
 });
 
-test("automations face keeps automation search in the filter row while the left search searches tasks", () => {
+test("automations face keeps automation search in the filter row while the left search searches tasks", async () => {
   startI18n();
-  vi.useFakeTimers();
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Alpha task" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
   const view = renderDesktop(data);
   try {
-    const autoSearch = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
-    expect(autoSearch).toBeTruthy();
+    const autoSearch = await waitFor(() => {
+      const input = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
+      expect(input).toBeTruthy();
+      return input!;
+    });
+    vi.useFakeTimers();
     expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
 
     fireEvent.change(autoSearch!, { target: { value: "Morning" } });

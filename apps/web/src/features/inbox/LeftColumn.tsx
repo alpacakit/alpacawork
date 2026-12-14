@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { useAutomationsAttention } from "@/features/automations/data";
+import { useAutomationsAttention } from "@/features/automations/home-data";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";

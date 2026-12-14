@@ -28,7 +28,7 @@ import { closeView } from "@/state/history-step";
 import { NARROW_QUERY, useNarrow, useViewStore } from "@/state/view-store";
 import { diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
-import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, type DrawnFile } from "./FilePages";
+import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
@@ -153,7 +153,11 @@ export function useTaskFile(target: TaskReadTarget, enabled: boolean): Read {
   const file = listing?.state === "found" ? listing.file : undefined;
   const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && (target.reads === "media" || file.size <= FILE_READ_BYTES);
   const range = useDiffNaming(target.owner, target.reads === "diff" ? file : undefined);
-  const fromText = target.reads === "diff" || (target.reads === "file" && drawnFromText(fileReading(target.path)));
+  const reading = target.reads === "file" ? fileReading(target.path) : null;
+  const fromText = target.reads === "diff" || (reading !== null && drawnFromText(reading));
+  useEffect(() => {
+    if (enabled && reading) preloadFileSurface(reading);
+  }, [enabled, reading]);
   // A diff is read as its text; a file as it is, its bytes said to be no text where they are not (fileText): its one
   // read of bytes, a table's too. Its words are asked for as it opens, up to what its drawing reads (drawnBytes): past
   // that (a table too large to draw) this asks for none, so none are copied, until its lines are read (a computer's
@@ -369,7 +373,7 @@ function CommandCopy({ command }: { command: string }) {
 }
 
 /** A computer's head entry pressed in place: HEAD_ENTRY's face, shaded under a pointer, its press 4px past it above and below. */
-const HEAD_PRESS = cn(HEAD_ENTRY, "relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']");
+const HEAD_PRESS = `${HEAD_ENTRY} relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']`;
 /** A phone's head mark: 44px under a finger, as its × is. */
 const PHONE_MARK = "text-muted no-underline hover:text-ink active:bg-press";
 

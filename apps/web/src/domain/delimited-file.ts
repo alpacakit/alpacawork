@@ -1,14 +1,10 @@
 import Papa from "papaparse";
 import { decodeText } from "./text-bytes";
+import { DELIMITED_MAX_CELLS, DELIMITED_MAX_ROWS } from "./delimited-meta";
 
-/** Bounds for the byte transfer, retained records/cells and a single page, respectively. */
-export const DELIMITED_MAX_BYTES = 2 * 1024 * 1024;
-export const DELIMITED_MAX_ROWS = 1_000;
-export const DELIMITED_MAX_CELLS = 20_000;
-export const DELIMITED_PAGE_ROWS = 100;
+export { DELIMITED_MAX_BYTES, DELIMITED_MAX_ROWS, DELIMITED_MAX_CELLS, DELIMITED_PAGE_ROWS, isDelimitedFile } from "./delimited-meta";
 type DelimitedResult = { kind: "decoded"; rows: string[][]; columns: number; truncated: boolean; malformed: boolean; uneven: boolean }
   | { kind: "encoding-error" };
-export const isDelimitedFile = (name: string) => /\.(csv|tsv)$/i.test(name);
 
 export function parseDelimited(bytes: Uint8Array, name: string): DelimitedResult {
   const text = decodeText(bytes);

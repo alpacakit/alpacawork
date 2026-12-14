@@ -3,6 +3,11 @@
     "back": "Atrás",
     "close": "Cerrar"
   },
+  "lazy": {
+    "reloadAction": "Recargar página",
+    "reloadMessage": "No se pudo cargar esta vista. Recarga la página para volver a intentarlo.",
+    "retryMessage": "No se pudo cargar esta vista. Vuelve a intentarlo."
+  },
   "offline": {
     "acquired": "obtenido: {{time}}",
     "mark": "Sin conexión",

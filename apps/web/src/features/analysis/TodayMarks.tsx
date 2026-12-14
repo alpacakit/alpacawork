@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 import { NARROW_QUERY, useViewStore } from "@/state/view-store";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
-import { Shown } from "./parts";
+import { preloadOnIntent } from "@/lib/lazy-surface";
+import { analysisViewSurface } from "./lazy";
 import { analysisHome } from "./place";
-import { useTodayFinished } from "./data";
+import { Shown, useTodayFinished } from "./today";
 import { CapCentred } from "@/components/ui/text-mark";
 
 const MARK = { passed: "bg-done", reworked: "bg-reworked", stopped: "bg-stopped" } as const;
@@ -43,6 +44,7 @@ export function TodayMarks() {
   // Centred on the capitals of the heading's words (CapCentred), in a heading that stands its words on their baseline.
   return <CapCentred className="min-w-0 flex-1 grid-cols-[minmax(0,1fr)]"><div ref={place} className="flex min-w-0 flex-1"><Shown current={answer!.current} className="flex min-w-0">
     <button type="button" aria-label={t("home.label", { marks: words })} title={words}
+      {...preloadOnIntent(analysisViewSurface)}
       onClick={() => useViewStore.getState().showAnalysis(analysisHome("tasks", { period: "today" }))}
       className="ms-2.5 flex min-w-0 items-center gap-0.5 rounded-sm p-1.5 hover:bg-hover narrow:ms-1.5">
       {hidden > 0 && <span className="me-1 text-xs font-normal text-muted tabular-nums cap-box">+{hidden}</span>}

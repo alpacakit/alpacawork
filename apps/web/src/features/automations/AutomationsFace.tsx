@@ -1,5 +1,6 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { defineLazySurface } from "@/lib/lazy-surface";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useWriteDisabled } from "@/data/queries";
 import { ExampleList } from "@/components/ui/example-list";
@@ -27,7 +28,12 @@ import { RunTasks } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
 import { nextText, outcomeWord, runLine, runWeight, statsDurationText } from "./words";
 
-const AutomationCalendar = lazy(() => import("./AutomationCalendar"));
+const automationCalendarSurface = defineLazySurface(
+  () => import("./AutomationCalendar"),
+  (mod) => mod.default,
+  <PendingRegion pending shape="automations" />,
+);
+const AutomationCalendar = automationCalendarSurface.Surface;
 const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 const LIST_COLUMNS = "grid-cols-[minmax(0,2.8fr)_minmax(0,1.7fr)_minmax(0,1.6fr)_minmax(0,1.5fr)_minmax(0,1.8fr)]";
 const CONDITION_COLUMNS = "grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,1.8fr)]";
@@ -75,9 +81,7 @@ function AutomationDirectory({ place, layout, inlineSearch }: { place: Automatio
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
-      : place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="automations" />}>
-        <AutomationCalendar scheduled={shown} />
-      </Suspense> : <>
+      : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
         <Columns grid={grid} labels={[t("list.colName"), ...labels, t("list.col.recent"), t("list.col.stats")]} />
         {groups.map(({ group, rows, open }, at) =>
           <section key={group} data-automation-group={group}>

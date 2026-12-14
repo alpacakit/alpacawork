@@ -9,8 +9,7 @@ import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, ty
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskProjectedSearchSchema, closedPageScope,
   livePlacementOf, liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
-import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
-  analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
+import { analysisCodecsModule } from '@/features/analysis/codecs-lazy';
 import type { QueryCacheNotifyEvent } from '@tanstack/react-query';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -82,6 +81,7 @@ function pages(schema: z.ZodType) {
   pageSchemas.add(schema);
   return codec;
 }
+export { pages as pageReadCodec };
 // The view's own row is part of this very view, never a second version of the Task's identity or body facts.
 export const readViewSchema = taskProjectedViewSchema.refine(view =>
   (['id', 'parentId', 'path', 'kind', 'lifecycle', 'title', 'state', 'version', 'hash'] as const)
@@ -97,9 +97,34 @@ const taskReadSchema = z.union([readViewSchema, writtenReadSchema]);
 const historyPages = pages(taskHistorySchema).refine(value => value.pages.length === 1
   && (value.pages as z.infer<typeof taskHistorySchema>[]).every(page => page.events.every(event => event.taskId.length > 0)));
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
-/** The analysis's reads kept as the list's are, by the command each reads. */
-const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]), usage: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]),
-  list: pages(analysisUnitListSchema), changes: analysisChangesViewSchema };
+type ReadCodecResolver = (key: QueryKey) => z.ZodType | undefined;
+const registeredCodecs = new Map<string, ReadCodecResolver>();
+const lazyCodecLoaders: Record<string, () => Promise<ReadCodecResolver>> = {
+  'analysis-view': () => analysisCodecsModule.load().then(mod => mod.resolveAnalysisViewCodec),
+};
+export type UnloadedReadCodec = { kind: string; error: unknown };
+/**
+ * Loads and explicitly registers deferred read codecs for keys that need them.
+ * Returns any kinds whose deferred module failed to load without throwing, so callers can
+ * skip unverified slots rather than mistaking a chunk fetch error for storage corruption.
+ */
+export async function ensureReadCodecs(keys: readonly QueryKey[]): Promise<readonly UnloadedReadCodec[]> {
+  const needed = new Set<string>();
+  for (const key of keys) {
+    const kind = String(key[0]);
+    if (!registeredCodecs.has(kind) && Object.hasOwn(lazyCodecLoaders, kind)) needed.add(kind);
+  }
+  if (!needed.size) return [];
+  const kinds = [...needed];
+  const results = await Promise.allSettled(kinds.map(kind => lazyCodecLoaders[kind]!()));
+  const failed: UnloadedReadCodec[] = [];
+  for (let i = 0; i < kinds.length; i += 1) {
+    const kind = kinds[i]!, result = results[i]!;
+    if (result.status === 'fulfilled') registeredCodecs.set(kind, result.value);
+    else failed.push({ kind, error: result.reason });
+  }
+  return failed;
+}
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();
@@ -119,8 +144,8 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (['person-settings', 'person-notices'].includes(String(kind)) && key.length === 2)
     return kind === 'person-settings' ? personalSettingsResponseSchema : noticeStateResponseSchema;
   if (kind === 'project-shelf' && key.length === 2) return projectShelfSchema;
-  // The analysis as its face draws it: what its tasks and the AI's use count for one choice of days and steps.
-  if (kind === 'analysis-view' && key.length === 4 && typeof id === 'string' && Object.hasOwn(analysisViews, id)) return analysisViews[id as keyof typeof analysisViews];
+  const registered = registeredCodecs.get(String(kind));
+  if (registered) return registered(key);
   if (kind === 'coordinator' && key.length === 2) return keyedCodec(`coordinator\0${root}`, () => coordinatorSnapshotSchema.refine(value => value.root === root));
   if (kind === 'task' && key.length === 3 && typeof id === 'string') return keyedCodec(`task\0${id}`, () => taskReadSchema.refine(view => view.task.id === id));
   if (kind === 'task-files' && key.length === 3 && typeof id === 'string') return taskProjectedFilesSchema;

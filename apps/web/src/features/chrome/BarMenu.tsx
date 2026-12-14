@@ -6,13 +6,20 @@ import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { FaceSwitch } from "./FaceSwitch";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
+import { analysisViewSurface } from "@/features/analysis/lazy";
+import { automationsFaceSurface } from "@/features/automations/lazy";
+import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
+import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { moveMenuFocus } from "./menu-move";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
 import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
 import { ProjectChoices } from "./ProjectMenu";
 
+const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
+
 export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
+  usePreloadWhenOpen(open, BAR_MENU_SURFACES);
   const { t } = useTranslation("chrome");
   const gearLabel = useGearLabel();
   const openSettings = useOpenSettingsFromGear();
@@ -24,8 +31,8 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
   const close = () => onOpenChange(false);
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to ☰ first.
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
-  const row = (mark: string, icon: ReactNode, label: ReactNode, action: () => void, end?: ReactNode, name?: string) =>
-    <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} onClick={action} className={cn(menuRow(false), "gap-3 px-2.5")}>
+  const row = (mark: string, icon: ReactNode, label: ReactNode, action: () => void, end?: ReactNode, name?: string, intent?: ReturnType<typeof preloadOnIntent>) =>
+    <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={cn(menuRow(false), "gap-3 px-2.5")}>
       <span className="flex size-5 flex-none items-center justify-center text-muted">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {end}
@@ -53,7 +60,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
           {row("presence", <PresenceGlyph state={presence.state} />, t("presence.menuLabel"), () => then(() => setPresenceOpen(true)),
             <span className="flex flex-none items-center gap-1 text-sm text-soft">{short}<Icon name="right" className="size-4" /></span>)}
           {row("settings", <span className="relative inline-flex"><Icon name="settings" className="size-4" /><UpdateMark /></span>,
-            t("appBar.settings"), () => then(openSettings), undefined, gearLabel)}
+            t("appBar.settings"), () => then(openSettings), undefined, gearLabel, preloadOnIntent(settingsDialogSurface))}
         </div>
       </DrawerContent>
     </Drawer>}

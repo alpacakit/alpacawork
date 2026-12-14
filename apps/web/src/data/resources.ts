@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
-import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
+import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { isWorking } from "@/domain/working";
@@ -140,7 +140,11 @@ export const resources = {
     return infiniteQueryOptions({
       queryKey: ['analysis-view', root, 'list', query.toString()] as const,
       queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, analysisUnitListSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+          analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
+          signal,
+        )),
       initialPageParam: null as string | null,
       getNextPageParam: page => page.cursor ?? undefined,
     });
@@ -152,7 +156,11 @@ export const resources = {
     return queryOptions({
       queryKey: ['analysis-view', root, 'changes', query.toString()] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/changes')}?${queryKey[3]}`, analysisChangesViewSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/changes')}?${queryKey[3]}`,
+          analysisCodecsModule.load().then(mod => mod.analysisChangesViewSchema),
+          signal,
+        )),
       placeholderData: keepPreviousData,
     });
   },
@@ -482,6 +490,7 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   const expectedMarker = index ? readMarker(index, key) : undefined;
   const postAhead = heldRevision !== undefined && heldRevision !== expectedMarker && getReadProof(query!)?.precedingMarker !== undefined && getReadProof(query!)?.precedingMarker === expectedMarker;
   const ticket = query && readGetTicket(query);
+  const codecs = ensureReadCodecs([key]);
   let value: T;
   try { value = await fetch(); } catch (cause) {
     const shelving = shelvedReadDetail(cause);
@@ -490,6 +499,7 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
       ? new ApiError('Invalid shelving facts', 'invalid_response', 'later') : cause;
     recordReadError(ticket, error); throw error;
   }
+  await codecs;
   if (value && typeof value === 'object' && 'task' in value && key[0] === 'task' && (value.task as { id: string }).id !== key[2])
     throw new ApiError('Task read answered a different identity', 'invalid_response', 'later');
   // A server that restarted or was replaced answers from another generation. That answer cannot be read against the list

@@ -3,12 +3,11 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { PhoneSheet } from "@/features/coordinator/PhoneSheet";
 import { keepFocusInside } from "@/features/reader/TaskSheet";
 import { useScreenHeight } from "@/components/ui/bottom-sheet";
-import { failedAddress } from "@/lib/failed-address";
+import { defineLazyModule, LazyFailureView, useLazyModule } from "@/lib/lazy-surface";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
 import type { ReaderMode } from "@/features/reader/Reader";
@@ -24,29 +23,8 @@ const closeLayers = () => closeAnalysisLayer(0);
 
 /** The panel and its loading state are ready with the face. Fetch the panel bodies separately. */
 type LayersPart = typeof import("./Layers");
-let layersPart: LayersPart | undefined;
-export const loadAnalysisLayers = (again?: string) => (again ? import(/* @vite-ignore */ again) as Promise<LayersPart>
-  : import("./Layers")).then(part => layersPart = part);
-
-function useLayerContent() {
-  const [part, setPart] = useState(layersPart);
-  const [attempt, setAttempt] = useState<{ again?: string; failure?: unknown }>({});
-  useEffect(() => {
-    if (part || "failure" in attempt) return;
-    let live = true;
-    const loaded = layersPart ? Promise.resolve(layersPart) : loadAnalysisLayers(attempt.again);
-    loaded.then(next => { if (live) setPart(next); }, failure => { if (live) setAttempt({ ...attempt, failure }); });
-    return () => { live = false; };
-  }, [part, attempt]);
-
-  const retry = () => {
-    const address = failedAddress(attempt.failure);
-    // A dynamic import remembers a failure by URL. Ask at a fresh address or reload if the browser gave no address.
-    if (!address) { location.reload(); return; }
-    setAttempt({ again: `${address.split("?")[0]}?again=${Date.now()}` });
-  };
-  return { part, attempt, retry };
-}
+const layersModule = defineLazyModule<LayersPart>(() => import("./Layers"));
+export const loadAnalysisLayers = (again?: string) => layersModule.load(again);
 
 function CardLayer({ place, project, part, waitFrom }: {
   place: AnalysisPlace; project: string | null; part: LayersPart | undefined; waitFrom: number;
@@ -86,7 +64,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     saved.node = node;
   }, []);
   const depth = analysisSurfaces(place).length;
-  const content = useLayerContent();
+  const content = useLazyModule(layersModule);
   const reading = useViewStore(state => readerShows(state) !== null);
   // Back to the layer under it, where there is one; × closes them all.
   const back = depth > 1;
@@ -152,14 +130,14 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   return embedded ? (windowHost ? createPortal(layer, windowHost) : null) : layer;
 }
 
-function LayerBody({ place, project, days, content: { part, attempt, retry } }: {
+function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {
   place: AnalysisPlace;
   project: string | null;
   days: { from: string; to: string } | null;
-  content: ReturnType<typeof useLayerContent>;
+  content: ReturnType<typeof useLazyModule<LayersPart>>;
 }) {
   const [waitFrom] = useState(() => performance.now());
-  if ("failure" in attempt) return <ReadFailure size="region" error={attempt.failure} retry={retry} />;
+  if (failure !== undefined) return <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />;
   if (place.card) return <CardLayer place={place} project={project} part={part} waitFrom={waitFrom} />;
   if (!part) return <RegionSkeleton shape="analysisList" waitFrom={waitFrom} />;
   return place.list && <part.ListPane key={JSON.stringify(place.list)} place={place} project={project} days={days} />;

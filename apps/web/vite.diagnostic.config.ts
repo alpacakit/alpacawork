@@ -18,7 +18,7 @@ export default defineConfig(mergeConfig(webConfig(), {
       const file = fileURLToPath(new URL('../backend/public/asset-manifest.json', import.meta.url));
       const manifest = JSON.parse(readFileSync(file, 'utf8'));
       if (!manifest['index.html']?.dynamicImports?.includes('src/main.tsx')) throw new Error('Diagnostic bootstrap lost its application dependency');
-      manifest['index.html'].startup = ['src/main.tsx'];
+      manifest['index.html'].startup = [...new Set([...(manifest['index.html'].startup ?? []), 'src/main.tsx'])];
       writeFileSync(file, JSON.stringify(manifest, null, 2));
     } }],
   build: { rolldownOptions: { output: { entryFileNames: (chunk: { name: string }) => `assets/${chunk.name === 'app' ? 'diagnostic' : '[name]'}-[hash].js` } } },

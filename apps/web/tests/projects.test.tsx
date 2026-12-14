@@ -316,7 +316,11 @@ test("a new project is named and put in the project chosen (the one in view at f
   act(() => useViewStore.getState().setProject("P200"));
   render(<TestWorkspace data={screenData(value)}><DialogHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openProject());
-  const parent = await waitFor(() => document.getElementById("project-parent") as HTMLSelectElement);
+  const parent = await waitFor(() => {
+    const select = document.getElementById("project-parent") as HTMLSelectElement | null;
+    expect(select).not.toBeNull();
+    return select!;
+  });
   // A project names no short name; it is put in a project, or none at the top.
   expect(document.getElementById("project-key")).toBeNull();
   expect([...parent.options].map((option) => option.value)).toEqual(["none", "P100", "P200", "P300"]);

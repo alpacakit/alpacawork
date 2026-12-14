@@ -1,5 +1,4 @@
-import { analysisTurnTextSchema } from '@alpacawork/contract/analysis';
-import { TURNS_READ_MAX, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { useEffect, useRef } from 'react';
 import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';

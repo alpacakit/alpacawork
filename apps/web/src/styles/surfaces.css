@@ -32,9 +32,9 @@
  * (--list-foot): the open conversation lies over the list, which neither shrinks nor moves under it. Every reader box
  * goes on under it to the screen's foot (readerBox), and toasts stand over it. The task's Done is in the input's
  * button row. */
-html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main { padding-bottom: 0; }
+html[data-page-coordinator-docked] main#main { padding-bottom: 0; }
 /* On a screen lower than the list's least height it stays within the screen, so its end can still come clear of the input. */
-html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .min-h-75 { min-height: 0; }
+html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 /* The last item in each scroller must clear the coordinator and phone sheet. */
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --coordinator-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
@@ -47,7 +47,7 @@ html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .
 /* A phone's input, and its open conversation's foot, stand on the ground of what they stand over at the screen's foot
  * (CoordinatorCard): an open task's sheet, or else the list. */
 :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--bg); }
-html:has([data-reader-mode="sheet"]) :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--lit); }
+html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--lit); }
 [data-list-scroll] {
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-foot, 0px)) + var(--foot-gap));
 }
@@ -62,7 +62,7 @@ html:has([data-reader-mode="sheet"]) :is([data-coordinator-card], [data-coordina
   padding-bottom: 1.5rem;
 }
 /* A phone's task sheet closes from over the input's row (TaskActions SheetClose): its end comes clear of that too. */
-html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-content], [data-check-catalog-scroll]) {
+html[data-page-reader-sheet-close] [data-reader-mode="sheet"] :is([data-reader-content], [data-check-catalog-scroll]) {
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
 }

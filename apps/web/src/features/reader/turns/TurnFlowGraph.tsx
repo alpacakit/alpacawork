@@ -11,16 +11,21 @@ import { resultIcon, seatModel } from "./turn-words";
 export type FlowColumn = { seat: TurnSeat; label: string; number?: number; since?: string; last?: string };
 export type GraphFocus = { rows: ReadonlySet<string>; seats: ReadonlySet<string> };
 
-type Measurement = { positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
+type Measurement = { rows: readonly WorkRow[]; positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
 const NOW_LINE_HEIGHT = 30;
 /** Progressive mounting window for a turn's work rows: paint the first screen immediately and append across frames until all rows exist. */
 const INITIAL_ROWS = 10;
 const CHUNK_ROWS = 8;
-const equal = (a: RowPosition | undefined, b: RowPosition) => a && a.y === b.y && a.top === b.top && a.bottom === b.bottom
-  && a.panel?.[0] === b.panel?.[0] && a.panel?.[1] === b.panel?.[1];
+/** Sub-pixel tolerance for getBoundingClientRect() relative differences (absorbs float32 transform rounding during compositor folds). */
+const SAME_PX = 0.25;
+const samePx = (a: number, b: number) => Math.abs(a - b) < SAME_PX;
+const sameRange = (a: readonly [number, number] | undefined, b: readonly [number, number] | undefined) =>
+  a === b || (!!a && !!b && samePx(a[0], b[0]) && samePx(a[1], b[1]));
+const equal = (a: RowPosition | undefined, b: RowPosition) =>
+  !!a && samePx(a.y, b.y) && samePx(a.top, b.top) && samePx(a.bottom, b.bottom) && sameRange(a.panel, b.panel);
 
 function useMeasuredRows(listRef: RefObject<HTMLOListElement | null>, rows: readonly WorkRow[], direction: number, live: boolean) {
-  const [measured, setMeasured] = useState<Measurement>({ positions: new Map(), now: null, height: 0 });
+  const [measured, setMeasured] = useState<Measurement>({ rows: [], positions: new Map(), now: null, height: 0 });
   const last = useRef(measured);
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -51,9 +56,10 @@ function useMeasuredRows(listRef: RefObject<HTMLOListElement | null>, rows: read
       const nowPosition = now ? bounds(now) : null;
       const current = nowPosition ? nowPosition.top + nowPosition.height / 2 : null;
       const before = last.current;
-      if (before.height === height && before.now === current && before.positions.size === positions.size
+      const sameNow = before.now === current || (before.now !== null && current !== null && samePx(before.now, current));
+      if (before.rows === rows && samePx(before.height, height) && sameNow && before.positions.size === positions.size
         && [...positions].every(([key, p]) => equal(before.positions.get(key), p))) return;
-      const next = { positions, height, now: current };
+      const next = { rows, positions, height, now: current };
       last.current = next;
       setMeasured(next);
     };
@@ -86,14 +92,14 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
   const mountedCount = Math.min(rows.length, limit);
   const hasMore = mountedCount < rows.length;
   const shownRows = useMemo(() => hasMore ? rows.slice(0, mountedCount) : rows, [hasMore, mountedCount, rows]);
-  const shownSpans = useMemo(() => hasMore ? workingAmong(spans, shownRows) : spans, [hasMore, spans, shownRows]);
 
   const showNow = nowLabel !== null && (later === -1 || !hasMore);
-  const { positions, height, now } = useMeasuredRows(list, shownRows, later, showNow);
+  const { rows: measuredRows, positions, height, now } = useMeasuredRows(list, shownRows, later, showNow);
+  const measuredSpans = useMemo(() => measuredRows === rows ? spans : workingAmong(spans, measuredRows), [measuredRows, rows, spans]);
   const minute = useClockValue(time => Math.floor(time / 60000));
-  const geometry = useMemo(() => layoutTurnFlow(shownRows, positions, columns.map(({ seat }) => seat.key), shownSpans, marks, later, size,
-    now === null ? null : { at: Math.max(minute * 60000, ...shownRows.map(row => Date.parse(row.at) + 1),
-      ...shownSpans.map(span => Date.parse(span.to ?? span.from) + 1)), y: now }, height), [shownRows, positions, columns, shownSpans, marks, later, size, now, minute, height]);
+  const geometry = useMemo(() => layoutTurnFlow(measuredRows, positions, columns.map(({ seat }) => seat.key), measuredSpans, marks, later, size,
+    now === null ? null : { at: Math.max(minute * 60000, ...measuredRows.map(row => Date.parse(row.at) + 1),
+      ...measuredSpans.map(span => Date.parse(span.to ?? span.from) + 1)), y: now }, height), [measuredRows, positions, columns, measuredSpans, marks, later, size, now, minute, height]);
   const coords = useMemo(() => new Map(columns.map(({ seat }, index) => [seat.key, size.inset + index * pitch])), [columns, size.inset, pitch]);
   const hasLiveCompaction = spans.some(span => span.to === null && coords.has(span.seat)
     && marks.get(span.seat)?.some(mark => mark.run === span.run && mark.change.change === "compacted"));
@@ -114,8 +120,8 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
     const intervals = new Map<string, ReactNode[]>();
     let rowIndex = 0;
     for (const hit of buttons) {
-      while (rowIndex < shownRows.length && (positions.get(shownRows[rowIndex]!.key)?.y ?? Infinity) <= hit.mark.y) rowIndex++;
-      const key = shownRows[rowIndex]?.key ?? "";
+      while (rowIndex < measuredRows.length && (positions.get(measuredRows[rowIndex]!.key)?.y ?? Infinity) <= hit.mark.y) rowIndex++;
+      const key = measuredRows[rowIndex]?.key ?? "";
       const items = intervals.get(key) ?? [];
       const group = (column: FlowColumn): ConversationGroup => ({ label: column.label, model: seatModel(column.seat), events: [] });
       const nearest = new Map<string, ConversationGroup>();
@@ -132,7 +138,7 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
       intervals.set(key, items);
     }
     return intervals;
-  }, [columns, coords, geometry, narrow, positions, shownRows]);
+  }, [columns, coords, geometry, narrow, positions, measuredRows]);
   const marksBefore = (key: string) => {
     const items = hits.get(key);
     return items && <li role="presentation">{items}</li>;
@@ -152,7 +158,7 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
       {later === 1 && nowRow}
       {marksBefore("")}
     </ol>
-    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} rows={shownRows} />}
+    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} rows={measuredRows} />}
   </div>;
 }
 

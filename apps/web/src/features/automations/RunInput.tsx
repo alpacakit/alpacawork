@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { useRunInput } from "./data";
+import { useRunInput } from "./home-data";
 
 /** What was handed over, as it came: the sender's material for the task's AI to read, not an instruction. */
 export function RunInput({ task }: { task: string }) {

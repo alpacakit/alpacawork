@@ -163,7 +163,7 @@ export function shareDelta(current: number | null, previous: number | null): str
 
 /* ── days: the server's local calendar days (YYYY-MM-DD), written as they are ── */
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
-export { addAnalysisDays as addDays, countAnalysisDays as daysBetween, analysisWeekday as weekday } from "@alpacawork/contract/analysis";
+export { addAnalysisDays as addDays, countAnalysisDays as daysBetween, analysisWeekday as weekday } from "@alpacawork/contract/analysis-place";
 const fmt = (options: Intl.DateTimeFormatOptions, zone = "UTC") =>
   once(`date ${zone} ${JSON.stringify(options)}`, language => new Intl.DateTimeFormat(language, { ...options, timeZone: zone }));
 export const dateLabel = (day: string) => fmt({ dateStyle: "medium" }).format(utc(day));

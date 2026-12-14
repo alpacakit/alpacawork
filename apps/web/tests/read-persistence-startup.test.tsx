@@ -6,6 +6,8 @@ import { acceptPersonalRead, captureResourceRead, onReadEvent, receiveFullIndex,
 import { NOTICE_VERSION, taskBaseline } from '../src/data/notice-model';
 import { checkpointStamp, restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
 import { readCodec, readIndex, readQuery, readRefused, refuseRead } from '../src/data/read-model';
+import { analysisCodecsModule } from '../src/features/analysis/codecs-lazy';
+import { hashKey } from '@tanstack/react-query';
 import { checkpointFixture } from './checkpoint-fixture';
 import { dto, indexOf, tree, viewsOf } from './fixtures';
 
@@ -324,4 +326,42 @@ test('recreating an incompatible checkpoint keeps the pre-restore basis fence fo
   window.dispatchEvent(new Event('pagehide'));
   await waitFor(() => expect(storage.read().slots.some((slot: any) => slot.key[0] === 'index')).toBe(true));
   expect(storage.read().slots.some((slot: any) => slot.key[0] === 'task' && slot.key[2] === 'T1')).toBe(false);
+});
+
+test('a deferred codec chunk failure during restore skips only that kind and keeps saving other reads', async () => {
+  const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();
+  await firstVisit(storage);
+  const stored = storage.read();
+  const template = stored.slots.find((slot: any) => slot.key[0] === 'task');
+  const analysisKey = ['analysis-view', index.root, 'tasks', 'period=today'];
+  const analysisHash = hashKey(analysisKey);
+  stored.slots.push({
+    ...template,
+    slotId: 'analysis-slot',
+    key: analysisKey,
+    hash: analysisHash,
+    payload: JSON.stringify({ head: { today: '2026-11-25' } }),
+    query: {
+      ...template.query,
+      queryKey: analysisKey,
+      queryHash: analysisHash,
+    },
+  });
+  storage.replace(stored);
+  const beforeRevision = stored.control.revision;
+
+  vi.spyOn(analysisCodecsModule, 'load').mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+  const visit = client(), fault = vi.fn();
+  await restoreReadPersistence(visit, fault);
+  expect(fault).not.toHaveBeenCalled();
+  expect(useReadPersistence.getState().restore).toBe('restored');
+  expect(useReadPersistence.getState().error).toBeUndefined();
+  expect(readIndex(visit)?.root).toBe(index.root);
+  expect(visit.getQueryData(analysisKey)).toBeUndefined();
+
+  // Subsequent saves must keep advancing revision instead of halting persistence.
+  cleanup.push(startReadPersistence(visit, listener => onReadEvent(visit, listener)));
+  receiveFullIndex(visit, { ...index, rev: index.rev + 1 });
+  window.dispatchEvent(new Event('pagehide'));
+  await waitFor(() => expect(storage.read().control.revision).toBeGreaterThan(beforeRevision));
 });

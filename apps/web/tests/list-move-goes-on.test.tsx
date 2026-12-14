@@ -291,8 +291,17 @@ function Watched({ rows, words }: { rows: string[]; words: string }) {
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row}>{row === "a" && <div data-disclosure-body>{words}</div>}</div>)}</div>;
 }
 
-test("a row redrawn as the disclosure in it starts to open moves none of the rows: the height is the disclosure's own", async () => {
+test("a row resized while the disclosure in it opens moves none of the rows: the height is the disclosure's own", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const callbacks: ResizeObserverCallback[] = [];
+  const Resize = globalThis.ResizeObserver;
+  onTestFinished(() => { globalThis.ResizeObserver = Resize; });
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
   let now = 0, body = 0, opening = false;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   // Rows of 30px, the first taller by its disclosure's height, one under the other.
@@ -300,7 +309,7 @@ test("a row redrawn as the disclosure in it starts to open moves none of the row
     const height = this.hasAttribute("data-disclosure-body") ? body : this.hasAttribute("data-motion-key") ? 30 + (this.querySelector("[data-disclosure-body]") ? body : 0) : 0;
     const at = this.hasAttribute("data-motion-key") ? [...this.parentElement!.children].slice(0, [...this.parentElement!.children].indexOf(this))
       .reduce((sum, each) => sum + each.getBoundingClientRect().height, 0) : 0;
-    return { top: at, bottom: at + height, height, left: 0, right: 0, width: 0, x: 0, y: at, toJSON() {} } as DOMRect;
+    return { top: at, bottom: at + height, height, left: 0, right: 300, width: 300, x: 0, y: at, toJSON() {} } as DOMRect;
   });
   // The disclosure's height moves from nothing once it is pressed.
   const unfolding = { playState: "running", transitionProperty: "height", effect: { target: null as Element | null, getKeyframes: () => [{ height: "0px" }, { height: "100px" }], getComputedTiming: () => ({ endTime: 200, localTime: 16 }) } };
@@ -319,14 +328,78 @@ test("a row redrawn as the disclosure in it starts to open moves none of the row
     if (frames[0]!.transform) moves.push(this.dataset.motionKey!);
     return { playState: "running", cancel() {}, finished: new Promise(() => {}), effect: { getTiming: () => ({}), getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
   } as unknown as Element["animate"];
-  const { rerender } = render(<Watched rows={["a", "b", "c"]} words="closed" />);
+  const { container, rerender } = render(<Watched rows={["a", "b", "c"]} words="closed" />);
+  const firstRow = container.querySelector<HTMLElement>('[data-motion-key="a"]')!;
   now = 2000;
-  // Pressed open, it is a frame on its way when what it holds is drawn again.
+  // Pressed open, it is a frame on its way when the row's observed height grows.
   opening = true; body = 21;
   rerender(<Watched rows={["a", "b", "c"]} words="open" />);
-  // What is drawn into the list is told after the change (a mutation record).
-  await new Promise(resolve => setTimeout(resolve, 0));
+  for (const cb of callbacks) {
+    cb([{
+      target: firstRow,
+      borderBoxSize: [{ blockSize: 51, inlineSize: 300 }],
+      contentRect: { height: 51, width: 300 },
+    } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+  }
   expect(moves).toEqual([]);
+});
+
+test("when a visible row grows in height on its own, the rows below it glide down without observing offscreen rows", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const callbacks: ResizeObserverCallback[] = [];
+  const observed = new Set<Element>();
+  const Resize = globalThis.ResizeObserver;
+  onTestFinished(() => { globalThis.ResizeObserver = Resize; });
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe(target: Element) { observed.add(target); }
+    unobserve(target: Element) { observed.delete(target); }
+    disconnect() { observed.clear(); }
+  } as unknown as typeof ResizeObserver;
+  let now = 0, extra = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const rows = Array.from({ length: 60 }, (_, i) => `r${i}`);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-motion-key")) {
+      const index = [...this.parentElement!.children].indexOf(this);
+      const height = 100 + (index === 0 ? extra : 0);
+      const top = index === 0 ? 0 : 100 + extra + (index - 1) * 100;
+      return { top, bottom: top + height, height, left: 0, right: 320, width: 320, x: 0, y: top, toJSON() {} } as DOMRect;
+    }
+    const height = rows.length * 100 + extra;
+    return { top: 0, bottom: height, height, left: 0, right: 320, width: 320, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+  const moves: [string, string][] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    if (frames[0]!.transform && this.dataset.motionKey) moves.push([this.dataset.motionKey, String(frames[0]!.transform)]);
+    return { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}),
+      effect: { getTiming: () => ({}), getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
+  } as unknown as Element["animate"];
+
+  const { container } = render(<Watched rows={rows} words="short" />);
+  const firstRow = container.querySelector<HTMLElement>('[data-motion-key="r0"]')!;
+  const farRow = container.querySelector<HTMLElement>('[data-motion-key="r50"]')!;
+  expect(observed.has(firstRow)).toBe(true);
+  expect(observed.has(farRow)).toBe(false);
+
+  // After settling, row r0 grows by 24px (e.g. words wrap to another line): visible rows below it glide down by 24px.
+  now = 2000;
+  extra = 24;
+  for (const cb of callbacks) {
+    cb([{
+      target: firstRow,
+      borderBoxSize: [{ blockSize: 124, inlineSize: 320 }],
+      contentRect: { height: 124, width: 320 },
+    } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+  }
+  expect(moves.slice(0, 3)).toEqual([
+    ["r1", "translateY(-24px)"],
+    ["r2", "translateY(-24px)"],
+    ["r3", "translateY(-24px)"],
+  ]);
+  expect(moves.some(([key]) => key === "r50")).toBe(false);
 });
 
 /** A card standing on a ground of its own, `tall` px high, over a row; with `news`, a 40px row arrived between them. */
@@ -483,22 +556,100 @@ test("continuous ResizeObserver ticks during a height transition skip per-frame 
   expect(moves.find(({ key }) => key === "b")?.from).toBe("translateY(-30px)");
 });
 
-test("mutations inside existing rows during initial settling defer re-measurement instead of forcing layout per mutation", async () => {
+test("text updates inside existing rows trigger no layout reads, while actual height resizes during initial settling defer to one settle", async () => {
   vi.useFakeTimers();
   onTestFinished(() => { vi.useRealTimers(); });
   const { at } = stubMotion();
+  const callbacks: ResizeObserverCallback[] = [];
+  const Resize = globalThis.ResizeObserver;
+  onTestFinished(() => { globalThis.ResizeObserver = Resize; });
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
   const layout = vi.mocked(Element.prototype.getBoundingClientRect);
 
-  const { rerender } = render(<Watched rows={["a", "b", "c"]} words="v0" />);
+  const { container, rerender } = render(<Watched rows={["a", "b", "c"]} words="v0" />);
+  const firstRow = container.querySelector<HTMLElement>('[data-motion-key="a"]')!;
   layout.mockClear();
 
+  // Text-only updates inside an existing row must not force layout or schedule a settle pass.
   at(50);
   for (const words of ["v1", "v2", "v3"]) {
     rerender(<Watched rows={["a", "b", "c"]} words={words} />);
     await Promise.resolve();
   }
+  vi.advanceTimersByTime(150);
+  expect(layout).not.toHaveBeenCalled();
+
+  // Actual height changes on a visible row during settling defer into one single settle pass.
+  for (const height of [40, 50, 60]) {
+    for (const cb of callbacks) {
+      cb([{
+        target: firstRow,
+        borderBoxSize: [{ blockSize: height, inlineSize: 300 }],
+        contentRect: { height, width: 300 },
+      } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    }
+  }
   expect(layout).not.toHaveBeenCalled();
 
   vi.advanceTimersByTime(150);
   expect(layout).toHaveBeenCalledTimes(4);
+});
+
+test("long list arrivals and text updates skip measuring offscreen rows while still animating visible rows", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const measuredKeys: string[] = [];
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-motion-key")) {
+      measuredKeys.push((this as HTMLElement).dataset.motionKey!);
+      const index = [...this.parentElement!.children].indexOf(this);
+      const top = index * 100;
+      return { top, bottom: top + 100, height: 100, left: 0, right: 320, width: 320, x: 0, y: top, toJSON() {} } as DOMRect;
+    }
+    const height = this.children.length * 100;
+    return { top: 0, bottom: height, height, left: 0, right: 320, width: 320, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+
+  const moves: { key: string; from: string }[] = [];
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.transform) moves.push({ key: this.dataset.motionKey!, from: String(frames[0]!.transform) });
+    if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    return { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}),
+      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
+  } as unknown as Element["animate"];
+
+  function LongWatched({ rows, tick }: { rows: string[]; tick: number }) {
+    const box = useRef<HTMLDivElement>(null);
+    useListMotion(box, [rows.join()], undefined, undefined, { watchesDrawing: true });
+    return <div ref={box}>{rows.map((row, idx) => <div key={row} data-motion-key={row}>{idx === 0 ? `live-${tick}` : row}</div>)}</div>;
+  }
+
+  const initialRows = Array.from({ length: 120 }, (_, i) => `r${i}`);
+  const { rerender } = render(<LongWatched rows={initialRows} tick={0} />);
+
+  measuredKeys.length = 0;
+  now = 2000;
+  // Text-only live update inside row 0: zero layout reads on any row.
+  rerender(<LongWatched rows={initialRows} tick={1} />);
+  await Promise.resolve();
+  expect(measuredKeys).toEqual([]);
+
+  // A new row arrives at the top: visible rows animate, while far-offscreen rows (r40..r119) are never measured.
+  rerender(<LongWatched rows={["new0", ...initialRows]} tick={1} />);
+  expect(fades).toContain("new0");
+  expect(moves.find(m => m.key === "r0")?.from).toBe("translateY(-100px)");
+  const offscreenRead = measuredKeys.filter(key => {
+    const n = Number(key.replace(/^r/, ""));
+    return Number.isFinite(n) && n >= 40;
+  });
+  expect(offscreenRead).toEqual([]);
 });

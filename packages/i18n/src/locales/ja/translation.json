@@ -3,6 +3,11 @@
     "back": "戻る",
     "close": "閉じる"
   },
+  "lazy": {
+    "reloadAction": "ページを再読み込み",
+    "reloadMessage": "この画面を読み込めませんでした。ページを再読み込みしてからお試しください。",
+    "retryMessage": "この画面を読み込めませんでした。もう一度お試しください。"
+  },
   "offline": {
     "acquired": "{{time}} に取得",
     "mark": "オフライン",
