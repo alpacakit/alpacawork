@@ -32,10 +32,6 @@ film, stall and slow are kept separate from timing. `--counts` adds per-componen
 reader-switch's `--profile` gives per-function CPU samples. Render counts/CPU profiles are also kept separate from normal timing.
 The scripts have a 20-minute limit, and finally/keeper stops serve and the browser. Timing fluctuations are not used for test pass/fail.
 
-The date sticky's `top` triggers layout every frame.
-Its cost was measured under the same conditions before and after and compared with the cost of a structural change that keeps the sticky boundaries,
-and the parent decided to keep it as an explicit exception. Opening and closing disclosures (reports, instructions, widgets, Run steps) now run on compositor `transform` (and `clip-path` only on opaque ancestor card surfaces) without per-frame layout.
-
 ## Phone operation measurement results
 
 `node scripts/perf/phone-survey-summary.ts <results-directory>` creates `latency-summary.json` and `latency-table.md` from the measurement results of `phone-survey.ts`.

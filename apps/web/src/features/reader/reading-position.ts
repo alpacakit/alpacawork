@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { onArrival, onFoldSettled } from "@/components/ui/disclosure";
 import type { Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
@@ -19,6 +20,10 @@ type ColumnState = {
   resumedPlace: string | null;
   /** Pending shared-frame scroll-to-top reset, canceled if a human move, explicit scroll, or reveal supersedes it. */
   cancelReset: (() => void) | null;
+  /** Pending wait for folds triggered by a pressed row to arrive before releasing the press anchor. */
+  cancelPressArrival: (() => void) | null;
+  /** Unsubscribe handle for this column's fold-anchor or fold-settled subscription while active. */
+  stopFoldAnchor: (() => void) | null;
   /** Active column hook to clear anchors and scroll floor when switching places resets scroll to top. */
   clearState: (() => void) | null;
 };
@@ -28,14 +33,21 @@ const READING_SCOPE = "[data-reader-content]";
 function columnOf(area: HTMLElement): ColumnState {
   let col = columnsIn.get(area);
   if (!col) {
-    col = { top: 0, active: false, resumedPlace: null, cancelReset: null, clearState: null };
+    col = { top: 0, active: false, resumedPlace: null, cancelReset: null, cancelPressArrival: null, stopFoldAnchor: null, clearState: null };
     columnsIn.set(area, col);
   }
   return col;
 }
 
+function clearPressArrival(col: ColumnState): void {
+  const cancel = col.cancelPressArrival;
+  col.cancelPressArrival = null;
+  cancel?.();
+}
+
 function retireColumn(area: HTMLElement, col: ColumnState): void {
-  if (!col.active && !col.cancelReset && col.resumedPlace === null && columnsIn.get(area) === col) {
+  if (!col.active && !col.cancelReset && !col.cancelPressArrival && !col.stopFoldAnchor
+      && col.resumedPlace === null && columnsIn.get(area) === col) {
     columnsIn.delete(area);
   }
 }
@@ -451,6 +463,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     const remember = (scrollTop: number) => {
       cancelDeferredReads();
+      clearPressArrival(col);
       col.top = scrollTop;
       anchors = []; pressed = null;
       if (placing.current || explicitMoves > 0) { keepScrollRange(0); return; }
@@ -530,7 +543,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return anchors.find(held) ?? null;
     };
     const settle = () => {
-      if (placing.current || col.cancelReset) { anchors = []; pressed = null; dropped = null; keepScrollRange(0); return; }
+      if (placing.current || col.cancelReset) { anchors = []; pressed = null; clearPressArrival(col); dropped = null; keepScrollRange(0); return; }
       // At the top with no active press or queued scroll event, skip reading scrollTop synchronously during
       // MutationObserver commits; only a relocating live reading anchor triggers scroll compensation.
       if (col.top === 0 && !pressed && !hasPendingScroll(area, area)
@@ -583,6 +596,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     col.clearState = () => {
       cancelDeferredReads();
+      clearPressArrival(col);
       anchors = [];
       pressed = null;
       dropped = null;
@@ -615,6 +629,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         explicitMoves++;
         dropped = null;
         pressed = null;
+        clearPressArrival(col);
         keepScrollRange(0);
         let active = true;
         return () => {
@@ -628,6 +643,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       note() {
         dropped = null;
         pressed = null;
+        clearPressArrival(col);
         remember(area.scrollTop);
       },
     });
@@ -637,6 +653,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (top <= 0) syncHandoffAnchors(0);
       else remember(top);
     });
+    const pressArrivalKey = {};
+    const pressReleaseKey = {};
+    const letGo = () => { clearPressArrival(col); settle(); pressed = null; remember(area.scrollTop); };
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
       cancelDeferredReads();
@@ -644,8 +663,33 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       col.top = area.scrollTop;
       anchors = [anchorAt(row, topIn(row) - col.top)];
       keepScrollRange(col.top);
-      // Where nothing moves (reduced motion), no transition ends: the press has settled by its second frame.
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (pressed === row && !disclosing()) letGo(); }));
+      clearPressArrival(col);
+      // Wait one frame for any disclosure toggled by this press to start, then release once all folds in `area` arrive.
+      // Runs through the shared scroll-hub frame (`read` then `write`) so arrival checks share one frame with scroll reads.
+      let cancelled = false;
+      let cancelStart: (() => void) | null = null;
+      let stopArrival: (() => void) | null = null;
+      let cancelRelease: (() => void) | null = null;
+      const cancel = () => {
+        cancelled = true;
+        cancelStart?.(); cancelStart = null;
+        stopArrival?.(); stopArrival = null;
+        cancelRelease?.(); cancelRelease = null;
+        if (col.cancelPressArrival === cancel) col.cancelPressArrival = null;
+      };
+      col.cancelPressArrival = cancel;
+      cancelStart = scheduleFrame(pressArrivalKey, "read", () => {
+        cancelStart = null;
+        if (cancelled) return;
+        stopArrival = onArrival(area, () => {
+          stopArrival = null;
+          if (cancelled || pressed !== row) return;
+          cancelRelease = scheduleFrame(pressReleaseKey, "write", () => {
+            cancelRelease = null;
+            if (!cancelled && pressed === row) letGo();
+          });
+        });
+      });
     });
     // Title/reason changes above the feed and folding within it both move the report. Only this reader's
     // reading layout is observed; transform animations deliberately do not establish new layout positions.
@@ -658,27 +702,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (const node of watched) if (!next.has(node)) { sizes.unobserve(node); watched.delete(node); }
       for (const node of next) if (!watched.has(node)) { sizes.observe(node); watched.add(node); }
     };
-    const ownsDisclosure = (node: EventTarget | null): node is Element =>
-      node instanceof Element && node.matches("[data-disclosure-body]") && node.closest(READING_SCOPE) === area;
-    const disclosing = () => (area.getAnimations?.({ subtree: true }) ?? []).some(each => each.playState === "running"
-      && each.effect instanceof KeyframeEffect && each.effect.target instanceof Element
-      && ownsDisclosure(each.effect.target.closest("[data-disclosure-body]")));
-    const letGo = () => { settle(); pressed = null; remember(area.scrollTop); };
-    // A card closing above while the pressed one opens below can leave the column's height as it was: each moving
-    // disclosure is observed itself while it moves, so the report is held on every frame, after its layout.
-    const unfolding = (event: Event) => {
-      if (ownsDisclosure(event.target)) sizes.observe(event.target);
-    };
-    // Once the press's own disclosures have settled, the pressed row is held no longer than any other: what comes after
-    // (a new report at the top) is placed as it was before the press.
-    const unfolded = (event: Event) => {
-      if (!ownsDisclosure(event.target)) return;
-      if (!watched.has(event.target)) sizes.unobserve(event.target);
-      if (pressed && !disclosing()) letGo();
-    };
-    area.addEventListener("transitionrun", unfolding);
-    area.addEventListener("transitionend", unfolded);
-    area.addEventListener("transitioncancel", unfolded);
+    // Re-settle whenever a disclosure owned by this column commits its final height, even if paired folds kept total
+    // feed height unchanged and skipped ResizeObserver.
+    col.stopFoldAnchor?.();
+    col.stopFoldAnchor = onFoldSettled(area, body => {
+      if (body.closest(READING_SCOPE) === area) settle();
+    });
     const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();
       // Updates within an existing feed still settle its anchor. Only changed layout targets need a new watch.
@@ -751,12 +780,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           };
         }
       }
+      clearPressArrival(col);
+      col.stopFoldAnchor?.();
+      col.stopFoldAnchor = null;
       stopMutations(); sizes.disconnect(); unwatchScroll();
       col.active = false;
       col.resumedPlace = null;
       col.clearState = null;
       queueMicrotask(() => retireColumn(area, col));
-      for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
       pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
   }, [content, place, placing]);

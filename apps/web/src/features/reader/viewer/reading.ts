@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { onFoldSettled } from "@/components/ui/disclosure";
 import { noteViewerPosition, subscribeStep, viewerEntryId, viewerPosition, type ViewerPosition } from "@/state/history-step";
 import { onReadingMove } from "../reading-move";
 
@@ -33,11 +34,13 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     const scroll = () => { if (!placing) note({ scroll: area.scrollTop }); };
     const growth = new MutationObserver(restore);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
+    let stopFolds: (() => void) | null = null;
     function settle() {
       placing = false;
       growth.disconnect();
       sizes?.disconnect();
-      area?.removeEventListener("transitionend", restore);
+      stopFolds?.();
+      stopFolds = null;
     }
     function restore() {
       if (!area || !placing) return;
@@ -48,7 +51,7 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     if (placing) {
       growth.observe(area, { childList: true, subtree: true, attributes: true });
       sizes?.observe(area);
-      area.addEventListener("transitionend", restore);
+      stopFolds = onFoldSettled(area, restore);
       restore();
     }
     const stop = onReadingMove(area, () => { if (placing) { settle(); scroll(); } });

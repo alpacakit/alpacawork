@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
-import { isDisclosureMoving } from "@/components/ui/disclosure";
+import { isDisclosureMoving, onFoldSettled } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
@@ -203,7 +203,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       const reference = place.referenceId === undefined ? undefined
         : target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId)}"]`)[place.occurrence ?? 0];
       if (!marked && reference) { tint(reference, "turn", true); marked = true; }
-      // Disclosure folds still change where that pixel falls. Their settled event also retries restore.
+      // Disclosure folds still change where that pixel falls. Their settled callback also retries restore.
       const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;
       // Re-create the range of an already acquired report after leaving its pane cleared the old range.
@@ -222,14 +222,15 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       if (placing.current === key) { holdPlace(null); resetHeader(); }
       // Keep watching acquisition only: a late success retires the request without restoring its pixels.
     }, 30_000);
+    let stopFolds: (() => void) | null = null;
     function stop() {
       observer.disconnect(); sizes?.disconnect(); clearTimeout(cap);
-      area.removeEventListener("transitionend", restore);
+      stopFolds?.(); stopFolds = null;
     }
     observer.observe(area, { childList: true, subtree: true, attributes: true });
     // A sheet can make a previously clamped position reachable without changing the content.
     sizes?.observe(area);
-    area.addEventListener("transitionend", restore);
+    stopFolds = onFoldSettled(area, restore);
     recheck.current = restore;
     const frame = requestAnimationFrame(restore);
     return () => { recheck.current = null; cancelAnimationFrame(frame); stop(); };
