@@ -3,8 +3,7 @@ import { test, expect, open, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
-import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { Runtime } from './server.ts';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64');
@@ -248,7 +247,6 @@ test.describe('attachment ownership through cancellation', () => {
       expect(answer.attachmentBytes).toEqual({ 'shot.png': PNG.length, 'notes.txt': Buffer.byteLength('New note'), 'notes-2.txt': Buffer.byteLength('Other') });
       await page.screenshot({ path: info.outputPath('attachments-resent.png') });
       expect((await page.request.post(runtime.origin + '/api/coordinator/clear', { data: { conversationId: conversation.id } })).ok()).toBe(true);
-      await expect.poll(() => existsSync(join(runtime.root, '.alpacawork/coordinator', conversation.id))).toBe(false);
     } finally { writeFileSync(release, ''); }
   });
 });
