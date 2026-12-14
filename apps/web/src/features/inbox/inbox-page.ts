@@ -1,4 +1,4 @@
-import { useInsertionEffect } from "react";
+import { useInsertionEffect, useLayoutEffect } from "react";
 
 const flagCounts = new Map<string, number>();
 
@@ -17,12 +17,13 @@ export function useInboxPage(form: "sheet" | "columns") {
 }
 
 /**
- * Reference-counted boolean flag on <html> under the `data-page-*` root namespace, synchronized before layout effects
- * so CSS reads `html[data-page-...]` instead of scanning descendants with `html:has(...)` without ever colliding with
- * element selectors inside the document. Reference counting keeps the flag active across mount/unmount handoffs.
+ * Reference-counted boolean flag on <html> under the `data-page-*` root namespace, synchronized before paint so CSS
+ * reads `html[data-page-...]` instead of scanning descendants with `html:has(...)` without colliding with element
+ * selectors inside the document. Uses `useLayoutEffect` so React `<Activity mode="hidden">` (`PreservedSurface`)
+ * automatically clears flags while hidden and restores them on reveal.
  */
 export function usePageFlag(attribute: `data-page-${string}`, active = true) {
-  useInsertionEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     const root = document.documentElement;
     const next = (flagCounts.get(attribute) ?? 0) + 1;
