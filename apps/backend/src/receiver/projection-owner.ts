@@ -58,7 +58,7 @@ type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly 
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 /** Built outside `build` on purpose: a closure made there shares its scope, which holds the previous frame, so every
  * published frame would keep all earlier frames reachable and the heap would grow with each publication. */
-const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'requests'] as const);
+const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'runFiles', 'headRunIds', 'requests'] as const);
 const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRecords) => (id: string) => {
   const value = values.get(id);
   if (!value || !records.isFrozen(id)) return value;
@@ -88,6 +88,10 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: str
         evaluate?.(id);
         if (successor && target.isFrozen(id)) return successor.isFrozen(id) ? successor.recordParts(id, selection) : undefined;
         return successful(id)?.bundle ?? target.recordParts(id, selection);
+      };
+      if (property === 'frozenVersion') return (id: string) => {
+        evaluate?.(id);
+        return lastFrozen(id) || successful(id) ? undefined : target.frozenVersion(id);
       };
       if (property === 'historyRecords') return (id: string) => {
         evaluate?.(id);
@@ -445,6 +449,14 @@ export class ProjectionOwner {
       values = value ? values.set(id, value) : values.delete(id);
       changes.set(id, { before: before?.projectedSummary(id)?.contribution ?? before?.structural.get(id), after: value?.contribution });
       if (value) facts.set(id, aggregateFactsOf(readable, id));
+      if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
+    }
+    if (!full) for (const [id] of good) {
+      // A retry may need a resident copy for one read. The next publication applies the ordinary freeze
+      // decision even if that Task had no writes of its own. Residency alone does not change any resource.
+      if (effects.tasks.has(id) || taskFailures.has(id)) continue;
+      const value = values.get(id), kept = keepSuccess(records, id, value);
+      if (kept && kept !== value) values = values.set(id, kept);
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
     if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure

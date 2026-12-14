@@ -189,7 +189,8 @@ function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: 
   return order.after.length ? order : null;
 }
 
-export function taskRunPresentation(records: RecordsReader, bundle: TaskBundle, view = controlTaskView(bundle.task)) {
+export function taskRunPresentation(records: RecordsReader,
+  bundle: Pick<TaskBundle, 'task' | 'placements' | 'runs' | 'runFiles' | 'headRunIds'>, view = controlTaskView(bundle.task)) {
   const id = bundle.task.id;
   const runsAvailable = runRecordsAvailable(records);
   const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
@@ -521,18 +522,11 @@ function runRelations(run: RunId, request: string | null, gather: Gather): void 
   for (const returnId of gather.each(reader => reader.deliveriesByWakeRequest(request))) {
     gather.addAll(gather.each(reader => [reader.returnOwner(returnId)].filter((id): id is string => id !== undefined)), [...BALL, 'history']);
     for (const reader of gather.readers) {
-      const log = 'returnCauseLog' in reader && typeof reader.returnCauseLog === 'function'
-        ? reader.returnCauseLog(returnId) as string | undefined
-        : returnCauseLog(reader, returnId);
+      const log = reader.returnCauseLog(returnId);
       const cause = log == null ? undefined : reader.logOwner(log);
       gather.add(cause, ['history']);
     }
   }
-}
-
-function returnCauseLog(records: RecordsReader, id: string): string | null | undefined {
-  const owner = records.returnOwner(id);
-  return owner === undefined ? undefined : records.bundle(owner)?.returns.find(item => item.id === id)?.causeLogId;
 }
 
 function coordinatorRelations(request: string, gather: Gather): void {

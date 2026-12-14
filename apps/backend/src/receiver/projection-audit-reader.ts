@@ -92,7 +92,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
   };
   const reader: RecordsReader = new Proxy(original, {
     get(_target, property) {
-      if (property === 'bundle') return bundle;
+      if (property === 'bundle' || property === 'recordParts') return bundle;
       if (property === 'summary') return summary;
       if (property === 'run') return run;
       if (property === 'children') return (id: string) => {

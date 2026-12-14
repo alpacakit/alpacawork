@@ -35,7 +35,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
@@ -227,6 +227,8 @@ for (const row of edgeRows) {
   for (const index of row.indexes) edgeClass.set(index, { kind: row.kind, input: false, retain: row.retainEdge });
   for (const index of row.inputIndexes ?? []) edgeClass.set(index, { kind: row.kind, input: true });
 }
+/** The reverse relations the records layer can reconstruct across a freeze. */
+export const recordRelationNames: readonly IndexName[] = [...edgeClass.keys()];
 const retainedOwnerKinds = new Set(edgeRows.flatMap(row => row.retainIdentity && row.kind ? [String(row.kind)] : []));
 function classifyEdge(index: IndexName) {
   const relation = edgeClass.get(index);
@@ -256,20 +258,14 @@ const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'run
 const historyParts = ['task', 'placements', 'runs', 'runFiles', 'requests', 'returns', 'inputs', 'dialogues',
   'answerTexts', 'checklist'] as const satisfies readonly (keyof TaskBundle)[];
 const historySelection = new Set([...historyParts, 'taskLog'] as const);
-type FrozenPart = keyof TaskBundle | 'taskLog';
-const frozenSelection: ReadonlySet<FrozenPart> = new Set([...parts.filter(part => part !== 'fileVersion'), 'taskLog']);
+const frozenSelection: ReadonlySet<TaskRecordPart> = new Set([...parts.filter(part => part !== 'fileVersion'), 'taskLog']);
 export type HistoryBundle = Pick<TaskBundle, typeof historyParts[number]>;
-/** A named selection is a complete answer only for those fields, even if the operation has read others. */
-export function bundleParts<K extends FrozenPart>(records: RecordsReader, id: TaskId, selection: ReadonlySet<K>):
-  Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)> | undefined {
-  return records instanceof DatabaseWorkspaceRecords ? records.recordParts(id, selection) : records.bundle(id);
-}
 export function historyBundle(records: RecordsReader, id: TaskId): HistoryBundle | undefined {
-  return bundleParts(records, id, historySelection);
+  return records.recordParts(id, historySelection);
 }
 
 const returnParts = new Set<keyof TaskBundle>(['returns']);
-const logParts = new Set<FrozenPart>(['taskLog']);
+const logParts = new Set<TaskRecordPart>(['taskLog']);
 const requestParts = new Set<keyof TaskBundle>(['requests']);
 const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
@@ -576,6 +572,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   isFrozen(id: TaskId): boolean { return this.frozen.has(id); }
   frozenBefore(id: TaskId): FrozenTaskRecords | undefined { return this.frozen.get(id); }
+  frozenVersion(id: TaskId): object | undefined { return this.frozenBefore(id); }
   frozenCount(): number { return this.frozen.size; }
   seal(log: ChangeLog, applied: ChangeSeq, db: DatabaseSync): void { this.fence = { log, applied, db }; }
   freezeTask(id: TaskId): boolean {
@@ -604,10 +601,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     });
     return this.fence ? checked(this.fence.db) : readControlDatabase(this.root, checked);
   }
-  private readFrozenBundle(id: TaskId, held: FrozenTaskRecords, selection: ReadonlySet<FrozenPart> = frozenSelection): TaskBundle {
+  private readFrozenBundle(id: TaskId, held: FrozenTaskRecords, selection: ReadonlySet<TaskRecordPart> = frozenSelection): TaskBundle {
     const wanted = selection.has('answerTexts') || selection.has('requestedByUser') || selection.has('dialogues')
-      ? new Set<FrozenPart>([...selection, 'taskLog']) : selection;
-    return this.readAtFrame(db => frozenParts<TaskBundle, FrozenPart>(held, id, wanted, (previous, missing) => {
+      ? new Set<TaskRecordPart>([...selection, 'taskLog']) : selection;
+    return this.readAtFrame(db => frozenParts<TaskBundle, TaskRecordPart>(held, id, wanted, (previous, missing) => {
       const prior = previous?.task ?? readProjectionTaskHead(db, id);
       const task = prior && (missing.has('task') || missing.has('taskLog')
         ? readProjectionTask(db, id, prior, { log: missing.has('taskLog'), values: missing.has('task') }, this.root)
@@ -620,7 +617,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       } finally { store.close(); }
     }), id);
   }
-  recordParts(id: TaskId, selection: ReadonlySet<FrozenPart>): TaskBundle | undefined {
+  recordParts<K extends TaskRecordPart>(id: TaskId, selection: ReadonlySet<K>): TaskRecordParts<K> | undefined {
     const frozen = this.frozen.get(id);
     return frozen ? this.readFrozenBundle(id, frozen, selection) : this.bundle(id);
   }
@@ -1109,6 +1106,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.recordParts(task, sentParts)?.unclosedSent ?? []; }
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
+    // Request bodies are immutable and never deleted, so resident and frozen Tasks use the same unfenced read.
     if (!requests.length) return new Map();
     const bodies = readControlDatabase(this.root, db => new Map(db.prepare('SELECT id, body FROM requests WHERE id IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(requests)).map(row => [String(row.id), String(row.body)])));

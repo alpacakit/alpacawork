@@ -116,8 +116,8 @@ const connectionFiles = new WeakMap<DatabaseSync, string | null>();
 /** The workspace whose managed connection established this read point. */
 export const controlRoot = (db: DatabaseSync): string | undefined => workspaceRoots.get(db);
 /**
- * What a long-lived server keeps of a table whose rows are only ever added and whose kept columns never change (its
- * writers refuse the rest): each read then reads only the rows after the last. Rows read on a read-only connection are
+ * What a long-lived server keeps for one non-null task_id in an append-only table with immutable kept columns.
+ * Each read takes only the rows after the last row kept for that Task. Rows read on a read-only connection are
  * committed, so they are kept; a write's own may still roll back, so they stay in that read. Other processes keep
  * nothing and read as they always did.
  */

@@ -59,7 +59,7 @@ function logFacts(log: TaskLog, answers: TaskBundle['answerTexts']): TurnLog {
 }
 
 /** Keep only the pieces used by attribution and the analysis answers. No bundle or history array is held. */
-export function turnMaterial(bundle: TaskBundle) {
+export function turnMaterial(bundle: Pick<TaskBundle, 'task' | 'runs' | 'requests' | 'returns' | 'dialogues' | 'answerTexts'>) {
   return {
     task: bundle.task.id,
     runs: bundle.runs.map(runFacts),

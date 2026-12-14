@@ -9,7 +9,6 @@ import type { Tally } from '../agents/adapters/tally.js';
 import { tokenTotal } from '../receiver/history-turn-work.js';
 import { excerpt, reportWords } from '../receiver/history-turn-words.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
-import { DatabaseWorkspaceRecords } from '../receiver/workspace-records.js';
 import { calendar, inDays, makeHead } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
 import { median } from './rules.js';
@@ -290,12 +289,12 @@ const analysisParts = new Set(['taskLog', 'runs', 'requests', 'returns', 'dialog
 export class AnalysisTurnReader {
   private readonly frozenMaterials = new WeakMap<object, TurnMaterial>();
   private material(records: RecordsReader, id: string): TurnMaterial {
-    const version = records instanceof DatabaseWorkspaceRecords ? records.frozenBefore(id) : undefined;
+    const version = records.frozenVersion(id);
     if (version) {
       const held = this.frozenMaterials.get(version);
       if (held) return held;
     }
-    const bundle = records instanceof DatabaseWorkspaceRecords ? records.recordParts(id, analysisParts) : records.bundle(id);
+    const bundle = records.recordParts(id, analysisParts);
     const facts = turnMaterial(bundle!);
     if (version) this.frozenMaterials.set(version, facts);
     return facts;

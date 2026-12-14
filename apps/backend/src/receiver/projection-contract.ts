@@ -112,12 +112,20 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
+export type TaskRecordPart = keyof TaskBundle | 'taskLog';
+export type TaskRecordParts<K extends TaskRecordPart> =
+  Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)>;
+
 export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
   /** The full records of one Task at this projection point. */
   /** Read inside an operation. A published frozen Task may need its stored rows. */
   bundle(task: TaskId): TaskBundle | undefined;
+  /** Read only the selected parts inside the operation. */
+  recordParts<K extends TaskRecordPart>(task: TaskId, parts: ReadonlySet<K>): TaskRecordParts<K> | undefined;
+  /** An opaque map key for facts from one released record version. */
+  frozenVersion(task: TaskId): object | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
   // The tree.
@@ -142,6 +150,7 @@ export interface RecordsReader extends TaskSummaryReader {
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string>;
   placementOwner(placement: string): TaskId | undefined;
   returnOwner(returnId: string): TaskId | undefined;
+  returnCauseLog(returnId: string): string | undefined;
 
   // The reverse indexes of the dependency ledger (§3).
   /** The Tasks that start after `task`. */

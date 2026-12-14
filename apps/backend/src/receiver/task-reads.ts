@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
-import { bundleParts, historyBundle, type HistoryBundle } from './workspace-records.js';
+import { historyBundle, type HistoryBundle } from './workspace-records.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
@@ -325,7 +325,7 @@ const historyCrewParts = new Set(['placements', 'runs'] as const);
 function questionNodes(records: RecordsReader, id: string, selected: ReturnType<typeof questionsOf>) {
   const ids = new Set([id, ...records.ancestors(id), ...selected.flatMap(({ asked }) => asked.askedTo ? [asked.askedTo] : [])]);
   return questionSnapshot([...ids].flatMap(key => {
-    const bundle = bundleParts(records, key, historyLog);
+    const bundle = records.recordParts(key, historyLog);
     return bundle ? [bundle.task] : [];
   }));
 }
@@ -383,7 +383,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   const addPlacement = (key: string) => {
     if (placements.has(key)) return;
     const owner = records.placementOwner(key);
-    const bundle = owner ? bundleParts(records, owner, historyPlacements) : undefined;
+    const bundle = owner ? records.recordParts(owner, historyPlacements) : undefined;
     const placement = bundle?.placements.find(item => item.id === key);
     if (!placement) return;
     placementRoles[key] = placement.responsible ? 'owner' : 'member';
@@ -414,7 +414,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   const deliveries: HistoryTree['historyFacts']['deliveries'] = [];
   const causes = new Map<string, Set<string>>();
   for (const owner of new Set([id, ...records.returnsByCauseTask(id)])) {
-    for (const row of bundleParts(records, owner, historyReturns)?.returns ?? []) {
+    for (const row of records.recordParts(owner, historyReturns)?.returns ?? []) {
       yield;
       if (row.causeLogId === null || owner !== id && records.logOwner(row.causeLogId) !== id) continue;
       const source = records.logOwner(row.causeLogId);
@@ -445,7 +445,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   for (const dialogue of own.dialogues) rememberMessage(dialogue.messageId);
   const tree: HistoryTree = {
     tasks: [task, ...[...causes].flatMap(([key, logs]) => {
-      const bundle = bundleParts(records, key, historyLog);
+      const bundle = records.recordParts(key, historyLog);
       return bundle ? [{ ...controlTaskView(bundle.task), log: bundle.task.meta.log.filter(log => logs.has(log.id)) }] : [];
     })],
     placements: [...placements.values()], runs: [...runs.values()], requests: [...requests.values()],
@@ -468,7 +468,7 @@ function* recordedEventSteps(records: RecordsReader, id: string, fromChild = fal
 }
 
 /** The words said on a Task, which a child's request may pass on. */
-const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(bundleParts(records, id, historyDialogues)?.dialogues.map(dialogue => dialogue.messageId));
+const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(records.recordParts(id, historyDialogues)?.dialogues.map(dialogue => dialogue.messageId));
 
 type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };
 const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
@@ -773,7 +773,7 @@ export class ProjectedHistory {
     for (const key of named) {
       const task = frame.records.summary(key);
       if (!task) continue;
-      const bundle = oldest && newest ? bundleParts(frame.records, key, historyCrewParts) : undefined;
+      const bundle = oldest && newest ? frame.records.recordParts(key, historyCrewParts) : undefined;
       tasks[key] = { title: task.title, parentId: task.parentId,
         ...(bundle?.placements.length && oldest && newest ? { crew: historyCrew(bundle, oldest, newest) } : {}) };
       yield;

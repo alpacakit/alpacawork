@@ -45,6 +45,8 @@ export class FakeRecords implements RecordsReader {
   taskFact<K extends keyof TaskSummaryFacts>(id: string, fact: K) { return taskFactOf(this.bundle(id), fact); }
   runErrorCause(id: string, run: Parameters<RecordsReader['runErrorCause']>[1]) { return runErrorCauseOfTask(this.bundle(id), run); }
   bundle(id: string) { return this.bundles.get(id); }
+  recordParts(id: string) { return this.bundle(id); }
+  frozenVersion() { return undefined; }
   run(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.id === id); }
   parent(id: string) { return this.bundle(id)?.task.meta.parentId ?? null; }
   children(id: string) { return [...this.bundles.values()].filter(bundle => bundle.task.meta.parentId === id).map(bundle => bundle.task.id); }
@@ -64,6 +66,7 @@ export class FakeRecords implements RecordsReader {
     return new Map(ids.map(id => [id, requests.find(request => request.id === id)!.body]));
   }
   placementOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.placements.some(placement => placement.id === id))?.task.id; }
+  returnCauseLog(id: string) { return this.bundle(this.returnOwner(id) ?? '')?.returns.find(row => row.id === id)?.causeLogId ?? undefined; }
   returnOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.returns.some(row => row.id === id))?.task.id; }
   dependents() { return []; }
   runByRequest(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.requestId === id)?.id; }

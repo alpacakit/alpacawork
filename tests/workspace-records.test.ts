@@ -12,7 +12,7 @@ import { constants, type DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
-import { emptyWorkspaceRecords, ownerLookup, resultHeadOf, type DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
+import { emptyWorkspaceRecords, ownerLookup, recordRelationNames, resultHeadOf, type DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { recordColumnRules } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -20,10 +20,12 @@ import { writeDeliverable } from '@alpacawork/backend/test-dist/control/delivera
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { answerOnFrame } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { RunStore } from '@alpacawork/runs';
 import type { PublishedFrame, RunFileRecord } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
-import { FrozenReadOutsideOperation, withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
+import { FrozenReadOutsideOperation, FrozenRecordsMoved, withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 
 const projectedView = (...args: Parameters<typeof buildView>) => withFrozenReads(() => buildView(...args));
 const columnRules: Readonly<Record<string, readonly { columns: string; fixedBy?: string; ownerLink?: true }[]>> = recordColumnRules;
@@ -113,18 +115,47 @@ test('reverse relations agree with complete records through each thaw', t => {
     INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES
       ('fixture-input-self','fixture-attempt-2',2,'synthetic','taken',1),
       ('fixture-input-other','fixture-attempt-2',1,'synthetic','taken',0)`);
+  log(h.db, 'T6', 'fixture-edge-question', { kind: 'asked', askedTo: 'T5', runId: 'R4',
+    decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-2' } });
+  log(h.db, 'T6', 'fixture-edge-withdrawal', { kind: 'question_withdrawn', questionId: 'fixture-edge-question' });
+  const conversationId = '00000000-0000-4000-8000-000000000148';
+  h.db.exec(`
+    INSERT INTO task_dependencies(task_id,after_task_id) VALUES ('T6','T5');
+    INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at)
+      VALUES ('fixture-edge-return','T5','question','fixture-edge-question','${at}');
+    INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at)
+      VALUES ('fixture-edge-return','fixture-request-4','${at}','${at}','${at}');
+    INSERT INTO coordinator_conversations(id,started_at) VALUES ('${conversationId}','${at}');
+    INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state) VALUES
+      ('fixture-edge-message','${conversationId}','new','Synthetic message','instruction','{"kind":"human"}','${at}','queued'),
+      ('fixture-edge-joined','${conversationId}','new','Synthetic joined message','instruction','{"kind":"human"}','${at}','queued');
+    INSERT INTO task_dialogues(task_uuid,request_id)
+      SELECT id,'fixture-edge-joined' FROM tasks WHERE external_id='T6';
+    INSERT INTO project_fields(project_task_id,position,field_id)
+      SELECT id,0,'notes' FROM tasks WHERE external_id='P1';
+    INSERT INTO tasks(id,kind,number,parent_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
+      SELECT 'fixture-nested-project','project',15,id,'Fixture project','active','todo',0,settings,1,'${at}','${at}'
+      FROM tasks WHERE external_id='P1';
+  `);
+  const receiving = coordinatorRecord('R8', { conversationId, requestId: 'fixture-edge-message', state: 'succeeded', ended_at: at });
+  const joined = coordinatorRecord('R9', { conversationId, requestId: 'fixture-edge-joined', state: 'joined', into: 'R8', ended_at: at });
+  const addRun = h.db.prepare('INSERT INTO runs(id,record) VALUES (?,?)');
+  addRun.run(8, JSON.stringify(receiving)); addRun.run(9, JSON.stringify(joined));
   const full = h.load();
   let frozen = h.loadFrozen(), version = 1;
   const ids = [...frozen.taskIds()].filter(id => frozen.isFrozen(id));
-  assert.ok(ids.includes('T2') && ids.includes('T3') && ids.length > 2);
+  assert.ok(['T2', 'T3', 'T4', 'T5', 'T6'].every(id => ids.includes(id)));
   const compare = (left: DatabaseWorkspaceRecords, right: DatabaseWorkspaceRecords) => withFrozenReads(() => {
     const expected = left['relations'], actual = right['relations'];
-    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-      const index = key as keyof typeof expected;
+    const owners = ['logOwner', 'requestOwner', 'placementOwner', 'returnOwner'] as const;
+    for (const index of recordRelationNames) {
       const keys = new Set([...expected[index]?.['rows'].keys() ?? [], ...actual[index]?.['rows'].keys() ?? []]);
+      assert.ok(keys.size > 0, `fixture has no key in ${index}`);
       for (const id of keys)
-        assert.deepEqual([...right.reverseValues(index, id)].sort(), [...left.reverseValues(index, id)].sort(), `${key}[${id}]`);
+        assert.deepEqual([...right.reverseValues(index, id)].sort(), [...left.reverseValues(index, id)].sort(), `${index}[${id}]`);
     }
+    for (const index of owners) for (const id of expected[index]!['rows'].keys())
+      assert.equal(right.reverseOwner(index, id), left.reverseOwner(index, id), `${index}[${id}] owner`);
   });
   let resident = full;
   compare(resident, frozen);
@@ -205,6 +236,43 @@ test('a finished Task opens from frozen records and a write publishes its new vi
     assert.ok(after.requiredPv.history.T14 > before.requiredPv.history.T14);
   } finally { await owner.close(); }
 });
+test('the last response retry keeps visited Tasks available and the next publication releases their records', async t => {
+  const h = fixture(t), journal = new ChangeLog();
+  const visit = 'T9', racing = 'T14', untouched = 'T10';
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id IN (?,?,?)").run(visit, racing, untouched);
+  const owner = new ProjectionOwner({ root: h.root, generation: 'retry-release', log: journal, locations: () => ({}),
+    published: () => {}, personal: async () => ({
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+  t.after(() => owner.close());
+  await owner.start();
+  const first = owner.current!;
+  for (const id of [visit, racing, untouched]) assert.ok(first.records.frozenVersion(id));
+  const rewrite = (id: string, title: string) => {
+    h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
+    return journal.append([{ kind: 'task', id }]);
+  };
+  let attempts = 0;
+  const answer = await answerOnFrame({ readFrame: (floor, retain) => owner.read(floor, undefined, retain) }, async frame => {
+    const view = buildView(frame, visit);
+    if (++attempts <= 3) {
+      await nextTurn().then(() => rewrite(racing, `Changed on retry ${attempts}`));
+    }
+    return { view, other: buildView(frame, racing) };
+  });
+  assert.equal(attempts, 4);
+  assert.equal(answer.view.task.id, visit);
+  assert.equal(answer.other.task.title, 'Changed on retry 3');
+  const last = owner.current!;
+  assert.equal(last.records.frozenVersion(visit), undefined);
+  assert.ok(last.records.frozenVersion(untouched));
+  assert.throws(() => projectedView(first, racing), FrozenRecordsMoved);
+
+  const next = await owner.read(rewrite('T8', 'Unrelated publication'));
+  assert.ok(next.records.frozenVersion(visit));
+  assert.equal(next.requiredPv.view[visit], last.requiredPv.view[visit]);
+  assert.equal(projectedView(next, visit).task.title, answer.view.task.title);
+});
+
 function normalize(value: unknown): unknown {
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Map) return [...value].sort(([a], [b]) => String(a).localeCompare(String(b))).map(([key, value]) => [key, normalize(value)]);

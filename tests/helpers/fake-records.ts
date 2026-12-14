@@ -75,6 +75,8 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     taskFact: (id, fact) => taskFactOf(byId.get(id), fact),
     runErrorCause: (id, run) => runErrorCauseOfTask(byId.get(id), run),
     bundle: id => byId.get(id),
+    recordParts: id => byId.get(id),
+    frozenVersion: () => undefined,
     run: id => runs().find(item => item.id === id),
     parent, children, ancestors, subtree,
     projectOf: id => [id, ...ancestors(id)].find(each => kind(each) === 'project') ?? id,
@@ -84,6 +86,7 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     // The synthetic bundles keep each stored Request whole, as the database row a real reader takes the body from.
     requestBodies: ids => new Map(ids.map(id => [id, (requests().find(item => item.id === id) as StoredRequest).body])),
     placementOwner: id => all().find(item => item.placements.some(each => each.id === id))?.task.id,
+    returnCauseLog: id => returns().find(row => row.id === id)?.causeLogId ?? undefined,
     returnOwner: id => returns().find(row => row.id === id)?.toTaskId,
     dependents: id => all().filter(item => item.after.includes(id)).map(item => item.task.id),
     runByRequest: id => runs().find(item => item.requestId === id)?.id,

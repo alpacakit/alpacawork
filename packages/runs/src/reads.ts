@@ -196,8 +196,8 @@ const parseCoordinatorRow = (row: Record<string, unknown>): CoordinatorRunRecord
  * A Run's record for a decision or projection that only reads it. Both consumers bind the shared value to the exact
  * text at their SQLite read point, including older snapshots and a writer's rows that may roll back. The text is
  * remembered by its digest, so the kept records do not hold a second copy of every stored text. Runs started under the
- * same settings carry equal launch commands, environment names and PATH, so the kept records hold one copy of each,
- * counted by the records holding it: a value no kept record holds any more leaves the table.
+ * same settings carry equal launch commands, environment names and PATH, so each Task shares those launch values
+ * across its kept records: a value no kept record holds any more leaves the table.
  */
 type SharedLaunch = { value: unknown; holders: number };
 type KeptRecords = { records: Map<unknown, { digest: string; record: RuntimeRunRecord }>; launches: Map<string | undefined, SharedLaunch> };
