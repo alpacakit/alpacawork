@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { FaceSwitch } from "./FaceSwitch";
@@ -36,9 +36,9 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
       {/* A new version is told by ☰'s corner while the gear is in the menu. */}
       <span className="relative inline-flex"><Icon name="menu" /><UpdateMark /></span>
     </Button>
-    {/* Mounted while open, as every dialog here is: closing unmounts it, and the focus goes back to what opened it. */}
-    {open && <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent data-bar-menu className="inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-[min(22rem,88vw)] max-w-none animate-drawer rounded-none border-0 border-e pt-(--screen-top) pb-(--screen-foot) pl-(--screen-left) narrow:max-h-none narrow:max-w-none">
+    {/* Mounted while open: closing unmounts it, and focus goes back to what opened it. */}
+    {open && <Drawer open onOpenChange={onOpenChange}>
+      <DrawerContent data-bar-menu>
         <div className="flex h-13.5 flex-none items-center justify-between gap-2 ps-4 pe-3">
           <DialogTitle className="text-base font-semibold">alpacawork</DialogTitle>
           <DialogCloseButton />
@@ -55,8 +55,8 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
           {row("settings", <span className="relative inline-flex"><Icon name="settings" className="size-4" /><UpdateMark /></span>,
             t("appBar.settings"), () => then(openSettings), undefined, gearLabel)}
         </div>
-      </DialogContent>
-    </Dialog>}
+      </DrawerContent>
+    </Drawer>}
     {howOpen && <HowItWorksPopup anchorRef={trigger} align="start" onClose={() => setHowOpen(false)} />}
     {presenceOpen && <PresencePopup anchorRef={trigger} align="start" present={present} onClose={() => setPresenceOpen(false)} />}
   </>;

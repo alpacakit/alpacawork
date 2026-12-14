@@ -12,13 +12,16 @@ const AnchorSource = React.createContext<React.RefObject<(() => Measurable | nul
 /**
  * shadcn's Popover (Radix), styled like a dialog: a box on the
  * lighter surface with the dialog's border and the one shadow; it comes down from
- * what opened it (up, when it opens above). Used for choices and small forms; on a short screen what it holds
+ * what opened it (up, when it opens above). Used for choices, tips and small forms; on a short screen what it holds
  * scrolls inside it, as on the other surfaces.
+ *
+ * Popovers are always non-modal: transient menus and tips never lock `document.body`, disable body pointer events,
+ * or mark the rest of the page `aria-hidden`. Esc, outside press and phone Back still dismiss them.
  *
  * Every popover is placed against one steady anchor (`steadyAnchor`): it stays where it opened when what opened it
  * changes size, and follows it only when it moves.
  */
-function Popover({ open, onOpenChange, children, ...props }: Omit<React.ComponentProps<typeof PopoverPrimitive.Root>, "defaultOpen">) {
+function Popover({ open, onOpenChange, children, ...props }: Omit<React.ComponentProps<typeof PopoverPrimitive.Root>, "defaultOpen" | "modal">) {
   const [uncontrolled, setUncontrolled] = React.useState(false);
   const shown = open ?? uncontrolled;
   const change = (next: boolean) => {
@@ -32,7 +35,7 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
   const [anchor] = React.useState(() => ({ current: steadyAnchor(() => source.current?.()) }));
   // Closed, the place is forgotten: the next opening is placed against the anchor as it is then.
   React.useLayoutEffect(() => { if (!shown) anchor.current.reset(); }, [shown, anchor]);
-  return <PopoverPrimitive.Root data-slot="popover" {...props} open={shown} onOpenChange={change}>
+  return <PopoverPrimitive.Root data-slot="popover" {...props} modal={false} open={shown} onOpenChange={change}>
     <PopoverPrimitive.Anchor virtualRef={anchor} />
     <AnchorSource.Provider value={source}>{children}</AnchorSource.Provider>
   </PopoverPrimitive.Root>;

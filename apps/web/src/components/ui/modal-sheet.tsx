@@ -8,14 +8,16 @@ import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
+import { SurfaceScrim } from "./surface-scrim";
 
 /** A popup's or a sheet's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
 export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
 
 /**
- * A surface that comes up from the bottom of the screen and stands over what it covers: the shared frame's grip, height
- * and motion (bottom-sheet), and the behavior a dialog owes — a scrim over the page, the focus kept inside it, Esc and
- * Back closing it, a press outside it closing it, and the focus given back to what opened it when it goes.
+ * A non-modal surface that comes up from the bottom of the screen for phone popups and menus: the shared frame's grip,
+ * height and motion (bottom-sheet), a lightweight scrim over the page that stops outside clicks and backdrop scrolling
+ * without locking `document.body` or toggling `aria-hidden`, Esc and Back closing it, a press outside closing it, and
+ * focus returning to what opened it when it goes.
  *
  * It takes its content's height, up to most of the screen.
  */
@@ -35,16 +37,16 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
   useEscapeLayer(open, ESCAPE_LAYER.popup, close);
   useCloseOnBack(open, close);
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
       {open && <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-(--layer-dialog) animate-fade bg-dim" />
+        <SurfaceScrim slot="sheet-overlay" className="bg-dim" />
         <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}>{children}</SheetContent>
       </DialogPrimitive.Portal>}
     </DialogPrimitive.Root>
   );
 }
 
-/** The sheet's modal behavior and the shared frame's height and motion. The caller's parts stand inside its frame. */
+/** The sheet's surface behavior and the shared frame's height and motion. The caller's parts stand inside its frame. */
 function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, children }: {
   onOpenChange: (open: boolean) => void;
   label: string;

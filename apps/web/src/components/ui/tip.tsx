@@ -7,11 +7,10 @@ type TipContent = Omit<ComponentProps<typeof PopoverContent>, "children" | "ref"
 
 /**
  * What something on the screen means, said in words in a box that a press on it opens (a row's times, a help mark).
- * While it is open a press anywhere else only closes it (modal), as do Esc, Back (Popover, with the page's step, as
- * every surface open for a moment), a turn of the wheel and a swipe outside it. `children` is the press itself (an HTML
+ * It stays non-modal (Popover): a press outside, Esc, Back (with the page's step, as every surface open for a moment),
+ * a turn of the wheel and a swipe outside close it without locking the page. `children` is the press itself (an HTML
  * button or an SVG glyph), which the box stands against; the rest is the box's own (its place, its size, its marks).
- * With `hover`, a mouse resting on it opens it too, and leaving closes it; open so, the page under it stays live (not
- * modal), as the pointer is only passing.
+ * With `hover`, a mouse resting on it opens it too, and leaving closes it.
  */
 export function Tip({ heading, body, children, hover = false, onOpenChange, align = "end", side = "bottom", className, ...content }: {
   /** What it is ("Elapsed", "Expected report"), over its words; none for a word that says itself. */
@@ -37,7 +36,7 @@ export function Tip({ heading, body, children, hover = false, onOpenChange, alig
     return () => { for (const type of ["wheel", "touchmove"]) window.removeEventListener(type, close); };
   }, [open]);
   const mouse = (event: PointerEvent) => event.pointerType === "mouse";
-  return <Popover open={!!open} onOpenChange={next => setOpen(next)} modal={open !== "hover"}>
+  return <Popover open={!!open} onOpenChange={next => setOpen(next)}>
     <PopoverTrigger asChild {...hover && {
       onPointerEnter: (event: PointerEvent) => { if (mouse(event) && !open) setOpen(true, "hover"); },
       onPointerLeave: (event: PointerEvent) => { if (mouse(event) && open === "hover") setOpen(false); },
