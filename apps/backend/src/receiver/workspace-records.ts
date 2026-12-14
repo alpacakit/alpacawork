@@ -45,7 +45,7 @@ import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys } from './workspace-records-reload.js';
 import { bundleReadsForKey, currentJoinedMessages, databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
-import { freezeObstacle, frozenFacts, FrozenRecordsMoved, frozenReadMemo, readFrozenOnce } from './frozen-records.js';
+import { freezeObstacle, frozenFacts, FrozenRecordsMoved, frozenReadMemo, readFrozenOnce, rememberFrozenOwners } from './frozen-records.js';
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
 
@@ -274,10 +274,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   reverseOwner(index: IndexName, kind: 'log' | 'request' | 'placement' | 'return', id: string, successor: DatabaseWorkspaceRecords = this): string | undefined {
     const resident = this.residentValues(index, id)[0];
     if (resident || !this.startup && (!this.frozen.size || this.identities.has(`${kind}:${id}`))) return resident;
-    return successor.readAtFrame(db => {
-      const owner = ownerLookup[kind](db, [id]).get(id)?.task;
-      return owner && (this.startup || this.isFrozen(owner)) ? owner : undefined;
-    });
+    const owner = frozenReadMemo(successor, `owner:${kind}:${id}`, () =>
+      successor.readAtFrame(db => ownerLookup[kind](db, [id]).get(id)?.task));
+    return owner && (this.startup || this.isFrozen(owner)) ? owner : undefined;
   }
   private edges(source: string, values: Iterable<Edge>, add: boolean) {
     finishRecords(this.edgeSteps(source, values, add));
@@ -516,7 +515,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       try {
         const selected = new Set(parts);
         selected.delete('fileVersion');
-        return deepFreeze(this.readBundle(db, store, { ...freshBundle(task), fileVersion: held.summary.fileVersion }, selected));
+        const bundle = deepFreeze(this.readBundle(db, store, { ...freshBundle(task), fileVersion: held.summary.fileVersion }, selected));
+        rememberFrozenOwners(this, id, bundle);
+        return bundle;
       } finally { store.close(); }
     }));
   }

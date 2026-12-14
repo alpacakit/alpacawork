@@ -66,6 +66,15 @@ export function frozenReadMemo<T>(owner: object, key: string, read: () => T): T 
   records?.set(key, value);
   return value;
 }
+/** Reuse the identities already decoded from this frame's bundle within the same operation. */
+export function rememberFrozenOwners(owner: object, id: TaskId, bundle: TaskBundle): void {
+  const reads = operations.getStore()?.get(owner);
+  if (!reads) return;
+  for (const [kind, rows] of [
+    ['log', bundle.task.meta.log], ['request', bundle.requests],
+    ['placement', bundle.placements], ['return', bundle.returns],
+  ] as const) for (const row of rows) reads.set(`owner:${kind}:${row.id}`, id);
+}
 export function readFrozenOnce(owner: object, id: TaskId, read: () => TaskBundle): TaskBundle {
   return frozenReadMemo(owner, `bundle:${id}`, read);
 }
