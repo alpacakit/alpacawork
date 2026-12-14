@@ -1,0 +1,71 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { flushFrame, scheduleFrame, subscribeScroll } from "../src/lib/scroll-hub";
+
+const originalReportError = globalThis.reportError;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  globalThis.reportError = originalReportError;
+});
+
+test("a throwing task or scroll listener does not drop sibling work in the same frame or break subsequent frame scheduling", () => {
+  vi.useFakeTimers();
+  const reported: unknown[] = [];
+  globalThis.reportError = ((error: unknown) => { reported.push(error); }) as typeof reportError;
+
+  const events: string[] = [];
+  const area = document.createElement("div");
+  const unsub1 = subscribeScroll(area, () => {
+    events.push("scroll-read-1");
+    throw new Error("scroll boom");
+  }, "read");
+  const unsub2 = subscribeScroll(area, () => {
+    events.push("scroll-read-2");
+  }, "read");
+
+  area.dispatchEvent(new Event("scroll"));
+  scheduleFrame({}, "read", () => {
+    events.push("read-1");
+    throw new Error("read boom");
+  });
+  scheduleFrame({}, "read", () => {
+    events.push("read-2");
+    scheduleFrame({}, "write", () => {
+      events.push("write-from-read");
+    });
+  });
+  scheduleFrame({}, "write", () => {
+    events.push("write-1");
+    throw new Error("write boom");
+  });
+  scheduleFrame({}, "write", () => {
+    events.push("write-2");
+  });
+
+  flushFrame();
+
+  expect(events).toEqual([
+    "scroll-read-1",
+    "scroll-read-2",
+    "read-1",
+    "read-2",
+    "write-1",
+    "write-2",
+    "write-from-read",
+  ]);
+  expect(reported.map(error => (error as Error).message)).toEqual([
+    "scroll boom",
+    "read boom",
+    "write boom",
+  ]);
+
+  // A subsequent write scheduled outside a frame must still take a new rAF and execute.
+  const later = vi.fn();
+  scheduleFrame({}, "write", later);
+  vi.advanceTimersByTime(20);
+  expect(later).toHaveBeenCalledTimes(1);
+
+  unsub1();
+  unsub2();
+});

@@ -1,3 +1,5 @@
+import { scheduleFrame } from "./scroll-hub";
+
 /**
  * Where the focus goes back to when a surface (a popup, a sheet, a dialog) closes: what had it when the surface
  * opened. Opened from inside another surface that goes away on the way (a menu's item opens a form and the menu
@@ -64,5 +66,11 @@ export function giveFocusBack(chain: readonly Element[]) {
  * to look the opener up after the reader has loaded.
  */
 export function giveFocusBackLater(chain: readonly Element[] | (() => readonly Element[]), at: Window | null = window) {
-  at?.requestAnimationFrame(() => giveFocusBack(typeof chain === "function" ? chain() : chain));
+  if (!at) return;
+  const run = () => giveFocusBack(typeof chain === "function" ? chain() : chain);
+  if (typeof window !== "undefined" && at === window) {
+    scheduleFrame({}, "read", run);
+    return;
+  }
+  at.requestAnimationFrame(run);
 }
