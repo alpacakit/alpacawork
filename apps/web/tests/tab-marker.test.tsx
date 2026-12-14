@@ -77,3 +77,38 @@ test("switching the chosen tab moves the ground to the new tab and glides from t
   await act(async () => root.unmount());
   host.remove();
 });
+
+test("the chosen tab's ground appears and resizes immediately on ResizeObserver without waiting for another animation frame", async () => {
+  let resized: (() => void) | null = null;
+  globalThis.ResizeObserver = class { constructor(done: () => void) { resized = done; } observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(
+    <div>
+      <TabMarker current='[aria-selected="true"]' />
+      <button type="button" aria-selected="true">History</button>
+    </div>,
+  ));
+  const tab = host.querySelector("button")!;
+  const marker = host.querySelector<HTMLElement>("[data-tab-marker]")!;
+  setBox(tab, { left: 8, top: 2, width: 72, height: 28 });
+
+  // No flushFrame(): ResizeObserver fires after layout and after rAF, so the ground must already be visible in this frame.
+  await act(async () => { resized!(); });
+  expect(marker.hidden).toBe(false);
+  expect(marker.style.width).toBe("72px");
+  expect(marker.style.height).toBe("28px");
+  expect(marker.style.transform).toBe("translate(8px, 2px)");
+
+  // Subsequent layout resize also updates in place without deferring a frame.
+  setBox(tab, { left: 12, top: 2, width: 96, height: 32 });
+  await act(async () => { resized!(); });
+  expect(marker.hidden).toBe(false);
+  expect(marker.style.width).toBe("96px");
+  expect(marker.style.height).toBe("32px");
+  expect(marker.style.transform).toBe("translate(12px, 2px)");
+
+  await act(async () => root.unmount());
+  host.remove();
+});

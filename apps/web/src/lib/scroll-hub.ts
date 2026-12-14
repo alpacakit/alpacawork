@@ -50,6 +50,19 @@ function cancelFrameIfIdle(): void {
   frameId = null;
 }
 
+function reportFrameError(error: unknown): void {
+  if (typeof reportError === "function") reportError(error);
+  else queueMicrotask(() => { throw error; });
+}
+
+function runSafely(fn: () => void): void {
+  try {
+    fn();
+  } catch (error) {
+    reportFrameError(error);
+  }
+}
+
 /** Runs all queued scroll listeners and shared-frame tasks: every read before every write. */
 export function flushFrame(): void {
   if (frameId !== null) {
@@ -58,33 +71,35 @@ export function flushFrame(): void {
   }
   if (!hasQueuedWork()) return;
 
-  phaseNow = "read";
-  const sampled: Array<{ hub: Hub; samples: ReadonlyArray<readonly [HTMLElement, number]> }> = [];
-  if (pendingScrollHubs.size > 0) {
-    const activeHubs = [...pendingScrollHubs];
-    pendingScrollHubs.clear();
-    for (const hub of activeHubs) {
-      const samples = hub.sample();
-      if (samples.length > 0) sampled.push({ hub, samples });
+  try {
+    phaseNow = "read";
+    const sampled: Array<{ hub: Hub; samples: ReadonlyArray<readonly [HTMLElement, number]> }> = [];
+    if (pendingScrollHubs.size > 0) {
+      const activeHubs = [...pendingScrollHubs];
+      pendingScrollHubs.clear();
+      for (const hub of activeHubs) {
+        const samples = hub.sample();
+        if (samples.length > 0) sampled.push({ hub, samples });
+      }
+      for (const { hub, samples } of sampled) hub.runRead(samples);
     }
-    for (const { hub, samples } of sampled) hub.runRead(samples);
-  }
-  if (frameTasks.read.size > 0) {
-    const tasks = [...frameTasks.read.values()];
-    frameTasks.read.clear();
-    for (const task of tasks) task();
-  }
+    if (frameTasks.read.size > 0) {
+      const tasks = [...frameTasks.read.values()];
+      frameTasks.read.clear();
+      for (const task of tasks) runSafely(task);
+    }
 
-  phaseNow = "write";
-  for (const { hub, samples } of sampled) hub.runWrite(samples);
-  if (frameTasks.write.size > 0) {
-    const tasks = [...frameTasks.write.values()];
-    frameTasks.write.clear();
-    for (const task of tasks) task();
+    phaseNow = "write";
+    for (const { hub, samples } of sampled) hub.runWrite(samples);
+    if (frameTasks.write.size > 0) {
+      const tasks = [...frameTasks.write.values()];
+      frameTasks.write.clear();
+      for (const task of tasks) runSafely(task);
+    }
+  } finally {
+    phaseNow = null;
+    if (hasQueuedWork()) ensureFrame();
   }
-
-  phaseNow = null;
-  if (hasQueuedWork()) ensureFrame();
 }
 
 /**
@@ -126,12 +141,12 @@ export function subscribeScroll(
       },
       runRead: (samples) => {
         for (const fn of [...created.read]) {
-          for (const [target, top] of samples) fn(target, top);
+          for (const [target, top] of samples) runSafely(() => fn(target, top));
         }
       },
       runWrite: (samples) => {
         for (const fn of [...created.write]) {
-          for (const [target, top] of samples) fn(target, top);
+          for (const [target, top] of samples) runSafely(() => fn(target, top));
         }
       },
       flush: () => {
