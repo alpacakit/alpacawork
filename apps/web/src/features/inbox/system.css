@@ -169,7 +169,7 @@ html[data-theme="dark"][data-inbox-page] {
    sheet. Only where a pointer can rest on the window's edge; elsewhere the rail
    stays beside the list. */
 @media (hover: hover) {
-  html[data-inbox-page][data-inbox-page-rail="hover"] {
+  html[data-inbox-page][data-page-inbox-rail-hover] {
     --inbox-rail-flow: var(--inbox-gutter);
   }
 }

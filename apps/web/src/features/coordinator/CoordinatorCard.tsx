@@ -46,7 +46,7 @@ import { CoordinatorThread } from "./CoordinatorThread";
 import { documentPip, openPipWindow } from "./pip-window";
 import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
-import { isConversationEmpty, ShownConversationProvider, useShownConversation } from "./shown";
+import { ShownConversationProvider, useShownConversation } from "./shown";
 import { usePageFlag } from "@/features/inbox/inbox-page";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -148,18 +148,8 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
   const row = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
-  // Keep empty hiding local to this footer row so portal/button arrivals never require a :has(button) tree check.
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!el) return;
-    const sync = () => { el.toggleAttribute("data-empty", !el.querySelector("button")); };
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(el, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
   // One line in every state, at any width.
-  return <div ref={row} data-coordinator-end data-empty="" className="flex items-center gap-2 whitespace-nowrap pt-1 pr-(--foot-inset) pb-(--foot-inset) pl-2 narrow:pt-0 narrow:pb-2 data-[empty]:hidden">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap pt-1 pr-(--foot-inset) pb-(--foot-inset) pl-2 narrow:pt-0 narrow:pb-2 [&:not(:has(button))]:hidden">
     <ReplyReturn /><ParkedReturn />
     {active && <ToLatest area={area} />}
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
@@ -323,7 +313,7 @@ function Card({ column, coverNote }: CardProps) {
     conversationId: state.conversation?.id ?? null, hasEarlier: !!state.conversation?.earlier, open: state.open, expanded: state.expanded, focusRequested: state.focusRequested,
   })));
   const shownConversation = useShownConversation();
-  const emptyConversation = isConversationEmpty(conversationId, hasEarlier, shownConversation.thread.length, shownConversation.tail.length);
+  const emptyConversation = !!conversationId && !hasEarlier && shownConversation.thread.length === 0 && shownConversation.tail.length === 0;
   const soon = useSoon();
   const turns = shownConversation.turns;
   const last = turns.at(-1);
@@ -490,7 +480,7 @@ function Card({ column, coverNote }: CardProps) {
   // What is read stands in the reader's one column (reading-column.ts): as wide as the conversation up to the column, and
   // in the middle of a wider one.
   const content = <div data-reading-column inert={shownConversation.closing} aria-busy={shownConversation.closing || undefined} className={cn(COLUMN.body, shownConversation.closing && 'opacity-60')}>
-    <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} />
+    <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} empty={emptyConversation} />
   </div>;
   return <>
     {/* Folded, the way into the conversation over the input's left end. Kept measurable while hidden, it reserves

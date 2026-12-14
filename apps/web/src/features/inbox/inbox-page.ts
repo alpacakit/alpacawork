@@ -6,23 +6,14 @@ const flagCounts = new Map<string, number>();
  * Names the screen's form on <html> (`data-inbox-page`) while it is shown, before any part of it measures itself, for
  * the rules of what lies outside it: the tokens on the document root and the parts portaled to <body> (system.css). An
  * attribute, not `html:has([data-inbox])`: a rule under such a `:has()` restyles the whole page on every change in it.
- *
- * When a columns screen passes `rail`, it also mirrors `data-inbox-page-rail` on <html> so root tokens can read it
- * without `html:has(...)` or colliding with `[data-inbox-rail-mode]` inside the page.
  */
-export function useInboxPage(form: "sheet" | "columns", rail?: "hover" | "pinned") {
+export function useInboxPage(form: "sheet" | "columns") {
   // Before layout effects: the parts inside measure themselves in theirs, and the sizes they read come from these rules.
   useInsertionEffect(() => {
     const root = document.documentElement;
     root.dataset.inboxPage = form;
     return () => { if (root.dataset.inboxPage === form) delete root.dataset.inboxPage; };
   }, [form]);
-  useInsertionEffect(() => {
-    if (!rail) return;
-    const root = document.documentElement;
-    root.dataset.inboxPageRail = rail;
-    return () => { if (root.dataset.inboxPageRail === rail) delete root.dataset.inboxPageRail; };
-  }, [rail]);
 }
 
 /**

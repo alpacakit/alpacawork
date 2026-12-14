@@ -29,22 +29,20 @@ describe("page root flags and flow placement", () => {
     second.unmount();
   });
 
-  test("useInboxPage mirrors form and rail mode on documentElement and cleans up on unmount", () => {
-    function Screen({ rail }: { rail: "hover" | "pinned" }) {
-      useInboxPage("columns", rail);
+  test("useInboxPage mirrors form on documentElement and cleans up on unmount", () => {
+    function Screen({ form }: { form: "columns" | "sheet" }) {
+      useInboxPage(form);
       return null;
     }
 
-    const view = render(<Screen rail="hover" />);
+    const view = render(<Screen form="columns" />);
     expect(document.documentElement.dataset.inboxPage).toBe("columns");
-    expect(document.documentElement.dataset.inboxPageRail).toBe("hover");
 
-    view.rerender(<Screen rail="pinned" />);
-    expect(document.documentElement.dataset.inboxPageRail).toBe("pinned");
+    view.rerender(<Screen form="sheet" />);
+    expect(document.documentElement.dataset.inboxPage).toBe("sheet");
 
     view.unmount();
     expect(document.documentElement.dataset.inboxPage).toBeUndefined();
-    expect(document.documentElement.dataset.inboxPageRail).toBeUndefined();
   });
 
   test("useFramePlacement in flow mode defers initial shape measurement past the mount layout pass", () => {
@@ -79,16 +77,15 @@ describe("page root flags and flow placement", () => {
     }
   });
 
-  test("ChatHeightEdge marks the inbox ancestor while held and clears it on release or unmount", () => {
+  test("ChatHeightEdge sets the root page flag while held and clears it on release or unmount", () => {
     startI18n();
-    const inbox = createRef<HTMLDivElement>();
     const column = createRef<HTMLDivElement>();
     const stage = createRef<HTMLDivElement>();
 
     function Host({ showEdge = true }: { showEdge?: boolean }) {
       const [panel, setPanel] = useState<HTMLDivElement | null>(null);
       return (
-        <div ref={inbox} data-inbox="columns">
+        <div data-inbox="columns">
           <div ref={column}>
             <div ref={stage} />
             <div ref={setPanel} />
@@ -101,14 +98,14 @@ describe("page root flags and flow placement", () => {
     const view = render(<Host />);
     const separator = view.getByRole("separator");
     fireEvent.pointerDown(separator, { pointerId: 1, clientY: 200 });
-    expect(inbox.current!.hasAttribute("data-inbox-chat-held")).toBe(true);
+    expect(document.documentElement.hasAttribute("data-page-inbox-chat-held")).toBe(true);
 
     fireEvent.lostPointerCapture(separator);
-    expect(inbox.current!.hasAttribute("data-inbox-chat-held")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-page-inbox-chat-held")).toBe(false);
 
     fireEvent.pointerDown(separator, { pointerId: 2, clientY: 200 });
-    expect(inbox.current!.hasAttribute("data-inbox-chat-held")).toBe(true);
+    expect(document.documentElement.hasAttribute("data-page-inbox-chat-held")).toBe(true);
     view.rerender(<Host showEdge={false} />);
-    expect(inbox.current!.hasAttribute("data-inbox-chat-held")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-page-inbox-chat-held")).toBe(false);
   });
 });

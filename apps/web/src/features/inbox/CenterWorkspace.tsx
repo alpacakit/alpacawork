@@ -135,8 +135,9 @@ function OpenTaskChrome({
     historySeen !== undefined &&
     historySeen !== latestHistorySig;
 
-  // Esc returns from any File/Checklist/Page tab back to History, and tab close/Esc share one focus path.
   usePageFlag("data-page-inbox-tabbar");
+
+  // Esc returns from any File/Checklist/Page tab back to History, and tab close/Esc share one focus path.
   useInboxTabEscape(!isHistory);
   useInboxTabFocus(tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab));
 

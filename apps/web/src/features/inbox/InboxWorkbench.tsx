@@ -8,7 +8,7 @@ import { railPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
-import { useInboxPage } from "./inbox-page";
+import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
 import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
@@ -29,8 +29,10 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const faceStageRef = useRef<HTMLDivElement>(null);
   const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
   const railMode = railPinned ? "pinned" : "hover";
-  useInboxPage("columns", railMode);
+  useInboxPage("columns");
+  usePageFlag("data-page-inbox-rail-hover", railMode === "hover");
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
+  const sideMode = regionReady && face === "use" && readerOpen ? (placement === "pinned" ? "pinned" : "strip") : undefined;
   const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
@@ -57,7 +59,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       <main
         ref={mainRef}
         id="main"
-        data-inbox-side-mode={regionReady && face === "use" && readerOpen ? (placement === "pinned" ? "pinned" : "strip") : undefined}
+        data-inbox-side-mode={sideMode}
         style={columnWidths}
         className="grid min-h-0 min-w-0 flex-1"
       >
@@ -72,7 +74,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                 {readerOpen && (
                   <div
                     data-inbox-col
-                    data-inbox-side={placement === "pinned" ? "pinned" : "strip"}
+                    data-inbox-side={sideMode}
                     className="flex min-h-0 min-w-0 flex-col"
                   >
                     {placement === "pinned" && <ColumnEdge column="right" />}

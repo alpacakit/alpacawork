@@ -197,7 +197,7 @@
   background: var(--inbox-ink-2);
 }
 /* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
-[data-inbox][data-inbox-chat-held] {
+html[data-page-inbox-chat-held] [data-inbox] {
   cursor: ns-resize;
   user-select: none;
 }
