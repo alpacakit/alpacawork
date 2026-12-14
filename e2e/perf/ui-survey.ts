@@ -54,6 +54,8 @@ try {
       page.on('dialog', dialog => { errors.push(`${width} dialog ${dialog.type()} ${dialog.message()}`); void dialog.accept(); });
       page.on('pageerror', error => errors.push(`${width} pageerror ${error.message}`));
       page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(`${width} ${message.type()} ${message.text().slice(0, 300)}`); });
+      // The console names a failed response's status, not what was asked: keep the request too.
+      page.on('response', response => { if (response.status() >= 500) errors.push(`${width} ${response.status()} ${response.request().method()} ${response.url()}`); });
       await installProbe(page);
       await page.addInitScript((counts: boolean) => {
         const w = window as any;
@@ -109,12 +111,14 @@ try {
         await press(rows.nth(3)); await page.waitForTimeout(2500);
       };
 
-      await page.goto(new URL('?agent=1', app.url).toString(), { waitUntil: 'domcontentloaded' });
+      const start = new URL('?agent=1', app.url).toString();
+      await page.goto(start, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(4000);
       for (let round = 0; round < Number(args.rounds); round++) {
         await page.waitForTimeout(1500);
-        // The list: reloading, the other tasks, a section folded and opened, a scroll.
-        await run(`load-${round}`, 3000, () => page.reload({ waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-open-other]').count() > 0);
+        // The list: loading, the other tasks, a section folded and opened, a scroll. Every round loads the start address: the
+        // URL keeps the task the last round left open, and the list opens that task's section, under the other tasks.
+        await run(`load-${round}`, 3000, () => page.goto(start, { waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-open-other]').count() > 0);
         await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-open-other]')), async () => await page.locator('[data-inbox-back-inbox]').count() > 0);
         const fold = page.locator('[data-inbox-section] button[aria-expanded]').first();
         await run(`fold-close-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');

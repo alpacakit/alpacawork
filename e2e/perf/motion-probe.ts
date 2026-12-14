@@ -91,22 +91,29 @@ export async function measurer(page: Page, context: BrowserContext, { output, wi
     await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: keep
       ? { includedCategories: ['disabled-by-default-devtools.timeline.frame', 'devtools.timeline', 'disabled-by-default-devtools.timeline.stack'] }
       : { includedCategories: ['disabled-by-default-devtools.timeline.frame'], excludedCategories: ['*'] } });
-    if (profile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); await cdp.send('Profiler.start'); }
-    await work();
-    await page.waitForTimeout(span);
-    const after = await metrics();
-    const done = new Promise(resolve => cdp.once('Tracing.tracingComplete', resolve));
-    await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', collect);
+    let after: Record<string, number>, sampled: Awaited<ReturnType<typeof stopProfiler>> | undefined;
+    const stopProfiler = async () => (await cdp.send('Profiler.stop')).profile;
+    try {
+      if (profile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); await cdp.send('Profiler.start'); }
+      await work();
+      await page.waitForTimeout(span);
+      after = await metrics();
+    } finally {
+      // A press that throws must not leave its trace, film, profile or throttle running into the next window.
+      const done = new Promise(resolve => cdp.once('Tracing.tracingComplete', resolve));
+      await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', collect);
+      if (film) { await cdp.send('Page.stopScreencast'); cdp.off('Page.screencastFrame', frame); }
+      if (profile) { sampled = await stopProfiler().catch(() => undefined); await cdp.send('Profiler.disable'); }
+      if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    }
     if (keep) writeFileSync(`${output}.${width}-${name}.trace.json`, JSON.stringify({ traceEvents: traced }));
     if (film) {
-      await cdp.send('Page.stopScreencast'); cdp.off('Page.screencastFrame', frame);
       const dir = `${output}.film/${width}-${name}`;
       mkdirSync(dir, { recursive: true });
       for (const shot of shots) writeFileSync(`${dir}/${String(Math.max(0, Math.round((shot.at - began) * 1000))).padStart(5, '0')}.jpg`, Buffer.from(shot.data, 'base64'));
     }
     let hot: { fn: string; selfMs: number; totalMs: number }[] = [];
-    if (profile) {
-      const { profile: sampled } = await cdp.send('Profiler.stop');
+    if (sampled) {
       if (process.env.PERF_RAW_PROFILE) writeFileSync(`${output}.${width}-${name}.cpuprofile`, JSON.stringify(sampled));
       // Self time per sampled node, and its total: the node's own time with all under it, summed by name.
       const self = new Map<number, number>();
@@ -123,10 +130,8 @@ export async function measurer(page: Page, context: BrowserContext, { output, wi
         agg.set(key, { selfMs: was.selfMs + (self.get(node.id) ?? 0), totalMs: Math.max(was.totalMs, total.get(node.id) ?? 0) });
       }
       hot = [...agg].map(([fn, v]) => ({ fn, ...v })).filter(v => !/^\((idle|program|root)\)/.test(v.fn)).sort((a, b) => b.totalMs - a.totalMs).slice(0, 40);
-      await cdp.send('Profiler.disable');
     }
     const probe = await page.evaluate(() => window.motionProbe);
-    if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const gaps = frameTimes(traced).sort((a, b) => a - b);
     // A frame over 1.5 vsyncs at 60Hz was not drawn on time; how many it missed is how many 16.7ms it spans past one.
     const missed = gaps.reduce((sum, gap) => sum + Math.max(0, Math.round(gap / 16.67) - 1), 0);
