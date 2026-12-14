@@ -1,4 +1,4 @@
-import { createRef, Profiler } from "react";
+import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
@@ -207,22 +207,25 @@ test("restoring a maximized conversation skips heights that would still fill the
 
 test("double-clicking the conversation height edge returns it to the first height", () => {
   startI18n();
-  const column = createRef<HTMLDivElement>(), slot = createRef<HTMLDivElement>();
+  const column = createRef<HTMLDivElement>(), stage = createRef<HTMLDivElement>();
   const key = "alpacawork.inbox.chatHeight";
   const variable = "--inbox-chat-h";
+  let panelEl: HTMLDivElement | null = null;
   function ConversationColumn() {
     const style = useChatHeightStyle();
+    const [panel, setPanel] = useState<HTMLDivElement | null>(null);
     return <div ref={column} style={style}>
-      <div ref={slot} style={{ bottom: 100 }} />
-      <ChatHeightEdge columnRef={column} slotRef={slot} />
+      <div ref={stage} />
+      <div ref={(node) => { panelEl = node; setPanel(node); }} />
+      <ChatHeightEdge columnRef={column} stageRef={stage} panel={panel} />
     </div>;
   }
 
   localStorage.setItem(key, "420");
   const view = render(<ConversationColumn />);
   try {
-    column.current!.getBoundingClientRect = () => new DOMRect(0, 0, 300, 900);
-    slot.current!.getBoundingClientRect = () => new DOMRect(0, 380, 300, 420);
+    Object.defineProperty(stage.current!, "offsetHeight", { value: 800, configurable: true });
+    Object.defineProperty(panelEl!, "offsetHeight", { value: 420, configurable: true });
     expect(column.current!.style.getPropertyValue(variable)).toBe("420px");
 
     fireEvent.doubleClick(within(view.container).getByRole("separator"));

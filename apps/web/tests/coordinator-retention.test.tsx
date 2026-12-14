@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { TestWorkspace, screenData } from './fixtures';
 import { readConversationThroughOwner, served, setConversationState, snapshotJson, SERVED } from './conversation-fixture';
-import { useInputDraft } from '../src/features/coordinator/editor/draft';
+import { useInputDraftKey } from '../src/features/coordinator/editor/draft';
 import { commitDrafts, draftKey, readDrafts, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
 import { begin, freeze, holds, outgoingKey, reconcileOutbox, refuse, settleInterrupted, takeBack, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftDocument, serialize, textDocument } from '../src/features/coordinator/editor/document';
@@ -196,11 +196,11 @@ test('the conversation arriving settles what a reload left, before the input mov
   commitDrafts({ ...useDraftStore.getState().entries, [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Typed while loading')), phase: 'composing', requestId: crypto.randomUUID() } } });
   useDraftStore.setState(readDrafts()); useOutbox.setState({ live: new Set() });
   setConversationState({ conversation: null });
-  const { result } = renderHook(() => useInputDraft(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
+  const { result } = renderHook(() => useInputDraftKey(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
   // Nothing is settled before there is a conversation.
   expect(readDrafts().entries[outgoingKey('/fixture', sent)]?.values.stage).toBe('checking');
   act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
-  await waitFor(() => expect(result.current.key).toBe(key));
+  await waitFor(() => expect(result.current).toBe(key));
   expect(readDrafts().entries[outgoingKey('/fixture', sent)]).toBeUndefined();
   expect(readDrafts().entries[loading]).toBeUndefined();
   expect(draftText(readDrafts().entries[key])).toBe('Coordinator body\nTyped while loading');
@@ -277,7 +277,7 @@ test('the surfaces of the input open and move the draft without writing it while
   useDraftStore.setState(readDrafts());
   setConversationState({ root: '/fixture', conversation: null });
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const Surface = () => { useInputDraft(); return null; };
+  const Surface = () => { useInputDraftKey(); return null; };
   const wrapper = ({ children }: { children: React.ReactNode }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace>;
   const view = render(<Surface />, { wrapper });
   view.rerender(<><Surface /><Surface /></>);

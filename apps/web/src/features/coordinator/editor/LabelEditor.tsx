@@ -38,7 +38,7 @@ import { documentUpdate } from './document-update';
 import { contentPieces, keepCopy, keptAnswer, piecesContent } from './clip';
 import { piecesClip, putClip, readPieces, taskPiece } from '@/lib/clipboard';
 import { PASTE_AS_FILE_CHARACTERS } from '@/domain/attachments';
-import { useInputDraft, registerCoordinatorField, labelContent } from './draft';
+import { changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
@@ -311,8 +311,8 @@ const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { fr
     .command(({ tr }) => { beginPlaceholders(tr, { from: start, to: tr.selection.to }); return true; }).run();
 };
 
-export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
-  draft: ReturnType<typeof useInputDraft>; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
+export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
+  draftKey: string; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
   onLong: (long: boolean) => void; editorRef: React.RefObject<Editor | null>; partial?: { at: number; text: string };
 }) {
   const { t } = useTranslation('ui');
@@ -330,8 +330,10 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const snippets = useSnippets(useConversation(state => state.engaged)), saved = snippets.data?.snippets;
   const open = useConversation(state => state.open);
   const example = useSnippetExample();
-  const latest = useRef({ saved, example, projects, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
-  latest.current = { saved, example, projects, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
+  const latest = useRef({ saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, t, disabled, attaching, partial });
+  latest.current = { saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, t, disabled, attaching, partial };
+  const selfWriting = useRef(false);
+  const lastSyncedDoc = useRef<string | undefined>(undefined);
   // What the ; list saw is written as it closes, so its dots stay while it is open.
   const marks = useSnippetMarks();
   const show = (m: Menu | null) => { if (m?.kind !== 'snippet') marks.close(); menuRef.current = m; setMenu(m); };
@@ -391,7 +393,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     if (cut && view.editable) view.dispatch(view.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent', 'cut'));
     return true;
   };
-  const editor = useEditor({ immediatelyRender: true, content: draft.doc, autofocus: false,
+  const editor = useEditor({ immediatelyRender: true, content: currentInputDraftDocument(draftKey), autofocus: false,
     enableCoreExtensions: { keymap: false },
     extensions: [inputKeymap, StarterKit.configure({ heading: false, bold: false, italic: false, strike: false, code: false, codeBlock: false, blockquote: false, bulletList: false, orderedList: false, listItem: false, listKeymap: false, horizontalRule: false, link: false, underline: false, dropcursor: false, gapcursor: false, trailingNode: false }),
       TaskLabel, AnswerLabel, SkillLabel, ReplyNode, AutomationNode,
@@ -472,8 +474,21 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       },
     },
     onUpdate: ({ editor, transaction }) => {
-      const doc = afterReaderOperationEdit(parseDocument(editor.getJSON()), transaction.before, transaction.mapping);
-      latest.current.draft.change(() => doc, !!transaction.getMeta(VOICE_TRANSACTION), { before: transaction.before, mapping: transaction.mapping });
+      const parsed = parseDocument(editor.getJSON());
+      const doc = afterReaderOperationEdit(parsed, transaction.before, transaction.mapping);
+      let writtenDoc: string | undefined;
+      selfWriting.current = true;
+      try {
+        changeInputDraft(latest.current.draftKey, () => doc, !!transaction.getMeta(VOICE_TRANSACTION), { before: transaction.before, mapping: transaction.mapping });
+        writtenDoc = currentInputDraftValues(latest.current.draftKey).doc;
+      } finally {
+        selfWriting.current = false;
+      }
+      if (doc !== parsed || writtenDoc === undefined || writtenDoc !== JSON.stringify(parsed)) {
+        commitDraftRef.current();
+      } else {
+        lastSyncedDoc.current = writtenDoc;
+      }
       latest.current.onLong(editor.view.dom.scrollHeight > 112);
     },
   });
@@ -482,20 +497,31 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled); }, [editor, disabled]);
   const commitDraft = useCallback(() => {
     if (!editor || editor.isDestroyed) return;
-    const { entries } = useDraftStore.getState(), current = entries[draft.key];
+    const { entries } = useDraftStore.getState(), current = entries[draftKey];
     if (!current) return;
-    const doc = editor.state.schema.nodeFromJSON(draftDocument(projectInput(entries, draft.key, current.values)!));
+    const values = projectInput(entries, draftKey, current.values)!;
+    lastSyncedDoc.current = values.doc ?? '';
+    const doc = editor.state.schema.nodeFromJSON(draftDocument(values));
     const update = documentUpdate(editor.state, doc);
     if (update) editor.view.dispatch(update.setMeta('preventUpdate', true));
-  }, [editor, draft.key]);
+  }, [editor, draftKey]);
+  const commitDraftRef = useRef(commitDraft);
+  commitDraftRef.current = commitDraft;
   // The folded input keeps its editor and caret detached. Its preview draws the draft directly.
   // Commands that use the detached caret and the focus handoff commit the latest draft through this same registration.
   useLayoutEffect(() => {
     if (editor && !editor.isDestroyed) return registerCoordinatorField(editor.view.dom, commitDraft);
   }, [editor, commitDraft, at]);
+  // The editor alone owns syncing external canonical draft updates, without redrawing React on its own keystrokes.
   useLayoutEffect(() => {
-    if (editor && !editor.isDestroyed && editor.view.dom.isConnected) commitDraft();
-  }, [editor, commitDraft, draft.doc, open, at]);
+    if (!editor || editor.isDestroyed) return;
+    if (editor.view.dom.isConnected) commitDraft();
+    return useDraftStore.subscribe(state => {
+      if (selfWriting.current || editor.isDestroyed || !editor.view.dom.isConnected) return;
+      const next = readInputDraftValues(state.entries, draftKey).doc ?? '';
+      if (next !== lastSyncedDoc.current) commitDraft();
+    });
+  }, [editor, commitDraft, draftKey, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).

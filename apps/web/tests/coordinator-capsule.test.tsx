@@ -14,9 +14,18 @@ import type { ReactNode } from 'react';
 const source = vi.hoisted(() => ({ value: undefined as any, listeners: new Set<() => void>() }));
 vi.mock('../src/features/coordinator/editor/draft', async () => {
   const { useSyncExternalStore } = await import('react');
-  return { useInputDraft: () => useSyncExternalStore(listener => {
-    source.listeners.add(listener); return () => { source.listeners.delete(listener); };
-  }, () => source.value), focusCoordinator: vi.fn() };
+  const read = () => source.value;
+  return {
+    useInputDraftKey: () => 'capsule-test-key',
+    useInputDraftSelector: (_key: string, select: (values: Record<string, string>, doc: () => Document) => unknown) => {
+      const snap = useSyncExternalStore(listener => {
+        source.listeners.add(listener); return () => { source.listeners.delete(listener); };
+      }, read);
+      return select(snap.entry.values, () => snap.doc);
+    },
+    currentInputDraftValues: () => source.value.entry.values,
+    focusCoordinator: vi.fn(),
+  };
 });
 const index = { byId: new Map() };
 const noProjects: never[] = [];

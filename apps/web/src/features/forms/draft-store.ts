@@ -115,6 +115,14 @@ export function discardDraft(key: string): boolean {
   delete entries[key];
   return writeDrafts(entries);
 }
+/** Open a stored draft entry once committed, creating or refreshing its editing revision without touching existing edits. */
+export function openStoredDraft(key: string, initial: () => Omit<DraftEntry, "status">) {
+  const existing = useDraftStore.getState().entries[key];
+  // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
+  // but cannot mark this opening saved (or clear it), even before the person types again.
+  const retained: DraftEntry = !existing || existing.status === "saved" ? { ...initial(), status: "editing" } : existing;
+  writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
+}
 export function useStoredDraft(operation: string, task: string | null, initial: () => Omit<DraftEntry, "status">) {
   const root = useWorkspaceInfo((info) => info.root);
   const key = draftKey(root, operation, task);
@@ -123,11 +131,7 @@ export function useStoredDraft(operation: string, task: string | null, initial: 
   const fresh = useMemo((): DraftEntry => ({ ...initial(), status: "editing" }), [key]);
   // Opened once committed, before the page is painted or anything else (an event, an effect) writes the draft.
   useLayoutEffect(() => {
-    const existing = useDraftStore.getState().entries[key];
-    // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
-    // but cannot mark this opening saved (or clear it), even before the person types again.
-    const retained: DraftEntry = !existing || existing.status === "saved" ? fresh : existing;
-    writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
+    openStoredDraft(key, () => fresh);
   }, [key]);
   const entry = useDraftStore((state) => state.entries[key]) ?? fresh;
   const unavailable = useDraftStore((state) => state.unavailable);

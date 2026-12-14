@@ -110,7 +110,6 @@ html[data-inbox-page] {
   --inbox-chat-edge-bar-w-near: 56px; /* its bar while pointed at, focused or held */
   --inbox-tip-max-w: 320px;     /* most width of a tooltip that shows a title; past it the words wrap */
   --inbox-tree-max-h: 320px;    /* most height of the task tree in the right column; past it the tree scrolls */
-  --inbox-input-fallback: 3rem; /* fallback composer height before measurement */
   --inbox-file-tab-max: 210px;
   --inbox-check-tab-max: 230px;
   --inbox-check-body-max: 46rem;
@@ -560,8 +559,8 @@ body {
   border-bottom-color: transparent;
 }
 
-/* Role: scroll area. Thin, quiet scrollbars in every pane (the rail, outside main, keeps its hidden one). */
-[data-inbox="columns"] main#main * {
+/* Role: scroll area. Thin, quiet scrollbars in every pane (the rail, outside main, and the thread's own fade scroller keep theirs). */
+[data-inbox="columns"] main#main *:not(.thread-scrollbar) {
   scrollbar-width: thin;
   scrollbar-color: var(--inbox-line-strong) transparent;
 }
