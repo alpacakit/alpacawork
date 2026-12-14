@@ -516,7 +516,10 @@ function Card({ column, coverNote }: CardProps) {
         // it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top down.
         className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
           mode === "viewport"
-            ? "fixed inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
+            ? cn("fixed inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']",
+              // The folded conversation's one line floats over what scrolls: that fades into the foot's ground
+              // under it, so no cut line shows between it and the input. Presses pass through the fade.
+              "data-coordinator-folded:after:absolute data-coordinator-folded:after:inset-x-0 data-coordinator-folded:after:bottom-full data-coordinator-folded:after:-z-10 data-coordinator-folded:after:h-[calc(var(--height-control-md)+var(--foot-gap)*3)] data-coordinator-folded:after:bg-linear-to-b data-coordinator-folded:after:from-transparent data-coordinator-folded:after:to-(--foot-ground) data-coordinator-folded:after:to-70% data-coordinator-folded:after:content-['']")
             : "relative col-start-1 row-start-2 mt-(--inbox-sp-2) min-w-0")}>
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}

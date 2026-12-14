@@ -21,7 +21,7 @@ import { ReportTime, RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowSta
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useDayWords, type Day } from "@/features/tree/section-fold";
 import { SentArc, SentWord } from "@/features/tree/SentArc";
-import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
+import { HeadingAgents, HeadingRunLine, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
@@ -177,7 +177,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           mark={doingCount > 0 ? TASK_SECTION_MARK.doing : SECTION_MARK.muted}
           {...(doingCount > 0 && { open: doingOpen, onToggle: () => toggleSection("doing") })}
           aside={
-            doingShown && workingTops.length > 0 && (
+            doingShown && workingTops.length > 0 && (stacked ? <HeadingRunLine tops={workingTops} /> :
               <>
                 <SpeedLane width={speedLaneWidth} className={cn(compactSpeed && "pr-(--inbox-sp-3)")}>
                   <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
@@ -188,7 +188,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           }
         >
           {doingShown ? (
-            workingTops.length > 0 && (
+            workingTops.length > 0 && !stacked && (
               <span className="ml-auto flex min-w-0 shrink items-baseline">
                 <HeadingAgents tops={workingTops} />
               </span>
@@ -427,8 +427,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
             openListedTask(task.id);
           }
         }}
-        className={cn("flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden",
-          stacked && selected && "ring-1 ring-muted ring-inset")}
+        className="flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden"
       >
         {stacked ? line : (
           <div data-inbox-row-body className="relative flex min-w-0 flex-1 items-center gap-(--inbox-sp-1) pl-list-lead">

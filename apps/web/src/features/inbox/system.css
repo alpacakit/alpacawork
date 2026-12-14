@@ -199,9 +199,13 @@ html[data-inbox-page="columns"] body {
   --inbox-here: var(--inbox-ground);
   background: var(--inbox-here);
 }
-[data-inbox="sheet"],
 [data-inbox] [data-inbox-left] {
   --inbox-here: var(--inbox-inbox);
+}
+/* A phone's page is the ground the browser's own bars continue (their colour is the app's --bg: theme.ts), so the list
+   stands on that ground and no step shows at the screen's head or foot. */
+[data-inbox="sheet"] {
+  --inbox-here: var(--app-bg);
 }
 [data-inbox] :is([data-reader-mode="sheet"], [data-inbox-col]) {
   --inbox-here: var(--inbox-sheet);
@@ -278,7 +282,7 @@ html[data-inbox-page="sheet"] {
   --inbox-ctrl-h: 2.25rem;
 }
 [data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
-  --foot-ground: var(--inbox-inbox);
+  --foot-ground: var(--app-bg);
 }
 [data-inbox="sheet"]:has([data-reader-mode]) :is([data-coordinator-card], [data-coordinator-ground]) {
   --foot-ground: var(--inbox-sheet);
@@ -583,26 +587,26 @@ body {
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):where(:not([data-inbox-stacked-row])):not(:disabled):hover {
+  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):hover {
     background: var(--inbox-hover);
   }
 }
-/* Selected one-line row: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash.
+/* Selected row: tinted, a pill for one line and a box for two (left.css); each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash.
    Press: --inbox-press on a row that is not selected, at once under a finger as under a pointer, leaving over --inbox-dur;
    the row it selects takes its tint from there. The selected row shows no press: it is where you are, and a phone keeps
    the tap that selected it pressed for a moment after, which would flash a second colour. */
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):where(:not([data-inbox-stacked-row])) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
   --soft: var(--inbox-ink-2);
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):where(:not([data-inbox-stacked-row])) :is([data-row-title], [data-widget-row-title]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-row-title], [data-widget-row-title]) {
   font-weight: var(--inbox-fw-strong);
 }
-[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):where(:not([data-inbox-stacked-row])) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
+[data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):where(:not([data-inbox-stacked-row])):not(:disabled):active {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
   background: var(--inbox-press);
   transition-duration: 0s;
 }

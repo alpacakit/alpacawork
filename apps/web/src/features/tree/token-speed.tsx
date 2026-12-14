@@ -304,6 +304,28 @@ export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
 }
 
 /**
+ * The In progress heading's figures over two-line rows, which say their agents, speed and time in one line: the
+ * heading sets its agents, its total and the room of the rows' times as each row sets its own (RowStatus's RunningRuns
+ * and TimeSlot), so each stands over the rows' column and the line ends where the rows end. The speed's help stands
+ * in the time's room, at its end.
+ */
+export function HeadingRunLine({ tops }: { tops: readonly Task[] }) {
+  const { t } = useTranslation("tree");
+  useLayoutEffect(() => { scaleTasks = tops; }, [tops]);
+  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
+  return <span data-heading-run-line className="flex min-w-0 shrink items-baseline gap-2 whitespace-nowrap pr-2 text-xs font-normal tabular-nums text-muted">
+    <span className="flex min-w-0 shrink items-baseline gap-1.5">
+      <AgentCounts tasks={tops} />
+      {total && <span data-token-speed title={t("speed.totalTip", { count: tops.length })} className="inline-block min-w-[5ch] text-right">
+        <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
+      </span>}
+    </span>
+    {/* At the unit's size, as beside the heading's other forms. */}
+    <TimeRoom>{total && <span className="flex items-baseline text-micro"><SpeedHelp bars={false} /></span>}</TimeRoom>
+  </span>;
+}
+
+/**
  * The time column of In progress rows and their heading: as wide as the widest working time it says in the reader's
  * language and font (hours of three figures, minutes of two; it never turns into days), so the agents and the speed
  * before it stand in one column whatever each row's time says. The time stands at its end; `start` puts what the
