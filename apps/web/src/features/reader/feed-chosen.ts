@@ -28,6 +28,35 @@ const sameSet = (a: ReadonlySet<string> | undefined, b: ReadonlySet<string>) => 
 /** The records a row stands for: its own and the repeats folded under it. */
 export const slipRecords = (row: HistoryRow) => [row.key, ...row.older.map(each => each.key)];
 
+/** Whether a row or repeat record is explicitly opened in `chosen`. */
+export const isRowOpened = (chosen: ReadonlyMap<string, boolean>, key: string): boolean => chosen.get(key) === true;
+
+/** Groups a reply's handed rows by target task id in appearance order. */
+export function groupReplySlips(handed: readonly HistoryRow[]): Map<string, HistoryRow[]> {
+  const slips = new Map<string, HistoryRow[]>();
+  for (const each of handed) {
+    const group = slips.get(each.report.taskId);
+    if (group) group.push(each);
+    else slips.set(each.report.taskId, [each]);
+  }
+  return slips;
+}
+
+/**
+ * The reply slip groups in `handed` that stand open under `chosen`, in appearance order.
+ * Single owner shared by ReplySlips rendering (`FeedChosenStore.slipsOpen`) and History window protection.
+ */
+export function openSlips(handed: readonly HistoryRow[], chosen: ReadonlyMap<string, boolean>): [string, HistoryRow[]][] {
+  if (!handed.length || !chosen.size) return [];
+  const open: [string, HistoryRow[]][] = [];
+  for (const [taskId, slipRows] of groupReplySlips(handed)) {
+    if (slipRows.some(each => slipRecords(each).some(key => isRowOpened(chosen, key)))) {
+      open.push([taskId, slipRows]);
+    }
+  }
+  return open;
+}
+
 /**
  * Single owner of a ReportFeed's disclosure state (rows, reply slips, turn work, flow rows, and live card folds).
  * `map` is the sole canonical writable source; per-turn views are derived from `map` and reuse unchanged Map/Set
@@ -105,16 +134,8 @@ export class FeedChosenStore {
 
   rowChosen = (key: string): boolean | undefined => this.map.get(key);
 
-  slipsOpen = (handed: readonly HistoryRow[]): string => {
-    if (!handed.length) return "";
-    let result = "";
-    for (const each of handed) {
-      if (this.map.get(each.key) || each.older.some(item => this.map.get(item.key))) {
-        result = result ? `${result} ${each.key}` : each.key;
-      }
-    }
-    return result;
-  };
+  slipsOpen = (handed: readonly HistoryRow[]): string =>
+    openSlips(handed, this.map).map(([taskId]) => taskId).join(" ");
 
   workOpen = (turnKey: string): WorkOpen | false | undefined => {
     this.ensureDerived();
@@ -145,7 +166,7 @@ export class FeedChosenStore {
    * the record leaves its reply as it is.
    */
   openRow = (row: HistoryRow) => {
-    if (this.map.get(row.key)) return;
+    if (isRowOpened(this.map, row.key)) return;
     const next = new Map(this.map);
     next.set(row.key, true);
     if (dialogueRows(row)) next.set(replyKey(row.key), true);
@@ -157,12 +178,12 @@ export class FeedChosenStore {
     let changed = false;
     if (wasOpen) {
       for (const key of records) {
-        if (next.has(key) && next.get(key) !== false) {
+        if (isRowOpened(next, key)) {
           next.set(key, false);
           changed = true;
         }
       }
-    } else if (records[0] && next.get(records[0]) !== true) {
+    } else if (records[0] && !isRowOpened(next, records[0])) {
       next.set(records[0], true);
       changed = true;
     }
