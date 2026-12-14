@@ -37,7 +37,6 @@ import { deliverOutgoing, SEND_ERROR, sendError } from './deliver';
 import { availableInput, pendingInput, inputDraftFiles, freeze, offerOutgoingUndo, flushLeavingOutbox, holdsReaderTurn, nextDelivery, outgoingKey, useOutbox, type Fixed } from './editor/outbox';
 import { useShownConversation } from './shown';
 import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
-import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
 import { SurfaceDocument } from '@/lib/surface';
 import { useNarrow, useViewStore } from '@/state/view-store';
@@ -55,15 +54,21 @@ const FRAME_ROUND = 'rounded-pane';
 /** While the expand button stands in the frame's top corner (inside its rounding, its centre over the round action's),
  * the words and the attachment cards (whose remove marks stand out past their corner) end short of it rather than
  * running under it. */
-const EXPAND_ROOM = cn('[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-input-long]_[data-one-input]]:pr-12 pointer-coarse:[&[data-input-long]_[data-one-input]]:pr-12',
+const EXPAND_ROOM = '[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-input-long]_[data-one-input]]:pr-12 pointer-coarse:[&[data-input-long]_[data-one-input]]:pr-12'
   // The cards keep their width and scroll sideways, so their strip itself ends before the button: room inside it would only be scrolled to.
-  '[&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12');
+  + ' [&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12';
 
 /** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
  * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
  * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
-const CARDS_ROOM = cn('[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0',
-  'narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1');
+const CARDS_ROOM = '[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0 narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1';
+
+const ACTION_CLASS = `size-8 flex-none rounded-full p-0 active:scale-90 ${inputFinger}`;
+const ROW_CLASS = 'flex min-h-10 flex-none flex-wrap items-center gap-1 px-2 pb-2 narrow:min-h-13 narrow:gap-0 narrow:px-2 narrow:pb-2 pointer-coarse:min-h-13 pointer-coarse:gap-0 pointer-coarse:px-2 pointer-coarse:pb-2';
+const SNIPPET_TOOL_CLASS = `${inputTool} relative`;
+const FRAME_CLASS = `relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised ${FRAME_ROUND} ${EXPAND_ROOM}`;
+const FRAME_DROPPING_CLASS = `${FRAME_CLASS} ring-2 ring-ink`;
+const READING_COLUMN_CLASS = `${COLUMN.body} flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none ${CARDS_ROOM}`;
 
 /**
  * `launch.next`: the AI the next message goes to (the conversation's `nextLaunch`); null when none can run, and nothing
@@ -347,14 +352,14 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // One height for the whole row (inputTool): its marks, the model and the round action stand on one centre line, 4px
   // apart under a pointer; a finger's 44px faces already keep their room. Too narrow for them all (large text on a
   // phone), what is at the end goes onto a line of its own, on the right, rather than the model narrowing to nothing.
-  const action = cn('size-8 flex-none rounded-full p-0 active:scale-90', inputFinger);
   // The row keeps 8px inside the frame, under a pointer as under a finger, so the round action stands as far from the
   // frame's bottom as from its side; the frame's rounding is that action's own plus those 8px (FRAME_ROUND), one curve
   // round the other, as the folded capsule's is. The words above start where the row's first mark does (LabelEditor).
   // Its words (the # and / tools' signs, the AI's name, a recording's state) are each boxed to their
   // capitals (cap-box), so centring them puts their letters on the marks' centre line, whatever the font's room above
   // and below.
-  const row = 'flex min-h-10 flex-none flex-wrap items-center gap-1 px-2 pb-2 narrow:min-h-13 narrow:gap-0 narrow:px-2 narrow:pb-2 pointer-coarse:min-h-13 pointer-coarse:gap-0 pointer-coarse:px-2 pointer-coarse:pb-2';
+  const action = ACTION_CLASS;
+  const row = ROW_CLASS;
   const tool = inputTool;
   return <div data-one-input-area data-input-tall={tall || undefined} className="flex min-h-0 shrink flex-col border-t border-rule bg-raised p-2">
     {/* What stands over the words is what lasts about them (a draft that cannot be kept, notify.ts); a send that did not
@@ -363,9 +368,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     <form className="flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void send(); }}>
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read
           in (reading-column.ts), so a line written and a line read are one measure. */}
-      <div data-composer-frame data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
+      <div data-composer-frame data-input-long={long || undefined} className={files.frame.dropping ? FRAME_DROPPING_CLASS : FRAME_CLASS}
         onPaste={files.onPaste}>
-        <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
+        <div data-reading-column className={READING_COLUMN_CLASS}>
         {files.frame.files}
         {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-sm bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
         <LabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
@@ -381,7 +386,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {files.frame.attach}
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => typeTrigger(editor.current, '#')}><span className="cap-box">#</span></button>
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => typeTrigger(editor.current, '/')}><span className="cap-box">/</span></button>
-          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span>
+          <button type="button" className={SNIPPET_TOOL_CLASS} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span>
             {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
             {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}

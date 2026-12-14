@@ -22,7 +22,6 @@ import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useDayWords, type Day } from "@/features/tree/section-fold";
 import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
-import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
@@ -34,6 +33,21 @@ import { inboxTip } from "./ui/tooltip";
 type ListWidthTier = "stacked" | "compact" | "wide";
 const listWidthTier = (width: number): ListWidthTier =>
   width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
+
+const LIST_SCROLL_OVERLAID = "isolate me-0 overscroll-y-none pe-0";
+const LIST_SCROLL_OTHER = "pb-(--inbox-sp-4)";
+const RUNNING_MARKS_STATIC = "ml-auto";
+const RUNNING_MARKS_CLICKABLE = "ml-auto cursor-pointer";
+const RUNNING_MARK_QUEUED = "flex-none";
+const RUNNING_MARK_ACTIVE = "flex-none motion-safe:animate-pulse";
+const FOLD_ICON_CLOSED = "block size-(--inbox-sp-3)";
+const FOLD_ICON_OPEN = "block size-(--inbox-sp-3) rotate-90";
+const UNREAD_STACKED = "block -translate-x-1/2";
+const UNREAD_INLINE = "absolute top-1/2 left-list-mark -translate-x-1/2 -translate-y-1/2";
+const ROW_LABEL_BASE = "flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden";
+const ROW_LABEL_SELECTED = `${ROW_LABEL_BASE} ring-1 ring-muted ring-inset`;
+const SPEED_LANE_ITEMS = "items-center";
+const SPEED_LANE_ITEMS_COMPACT = "items-center pr-(--inbox-sp-3)";
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
@@ -176,7 +190,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           aside={
             doingShown && workingTops.length > 0 && (
               <>
-                <SpeedLane width={speedLaneWidth} className={cn(compactSpeed && "pr-(--inbox-sp-3)")}>
+                <SpeedLane width={speedLaneWidth} className={compactSpeed ? "pr-(--inbox-sp-3)" : undefined}>
                   <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
                 </SpeedLane>
                 <RowTimeRoom>{compactSpeed && <HeadingSpeedUnit tops={workingTops} />}</RowTimeRoom>
@@ -260,7 +274,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
     <div ref={containerRef} data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       {!overlaid && back}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
-        className={cn(overlaid && "isolate me-0 overscroll-y-none pe-0", !overlaid && other && "pb-(--inbox-sp-4)")}>
+        className={overlaid ? LIST_SCROLL_OVERLAID : other ? LIST_SCROLL_OTHER : undefined}>
         {overlaid ? <PullableList scroll={scrollRoot}>{back}{content}</PullableList> : content}
       </ListScroll>
     </div>
@@ -293,14 +307,14 @@ function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) 
       data-inbox-running-marks
       onClick={count > 0 ? onOpen : undefined}
       {...inboxTip(count > 0 ? t("inbox.runningFolded", { count }) : null)}
-      className={cn("ml-auto", count > 0 && "cursor-pointer")}
+      className={count > 0 ? RUNNING_MARKS_CLICKABLE : RUNNING_MARKS_STATIC}
     >
       {running.slice(0, 12).map(({ run, task }) => (
         <span
           key={run.id}
           data-inbox-running-mark={run.state === "queued" ? "queued" : "running"}
           {...inboxTip(`${run.taskId} ${task?.title ?? ""}`)}
-          className={cn("flex-none", run.state !== "queued" && "motion-safe:animate-pulse")}
+          className={run.state !== "queued" ? RUNNING_MARK_ACTIVE : RUNNING_MARK_QUEUED}
         />
       ))}
       {running.length > 12 && <span data-inbox-count className="tabular-nums">+{running.length - 12}</span>}
@@ -336,7 +350,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
           <span className="flex items-baseline gap-(--inbox-sp-1)">
             {words}
             <TextMark>
-              <span className={cn("block size-(--inbox-sp-3)", fold.open && "rotate-90")}>
+              <span className={fold.open ? FOLD_ICON_OPEN : FOLD_ICON_CLOSED}>
                 <Icon name="right" className="block size-full" />
               </span>
             </TextMark>
@@ -386,7 +400,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
     <i
       aria-hidden="true"
       data-unread
-      className={cn("-translate-x-1/2", stacked ? "block" : "absolute top-1/2 left-list-mark -translate-y-1/2")}
+      className={stacked ? UNREAD_STACKED : UNREAD_INLINE}
     />
   );
   const line = (
@@ -423,8 +437,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
             openListedTask(task.id);
           }
         }}
-        className={cn("flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden",
-          stacked && selected && "ring-1 ring-muted ring-inset")}
+        className={stacked && selected ? ROW_LABEL_SELECTED : ROW_LABEL_BASE}
       >
         {stacked ? line : (
           <div data-inbox-row-body className="relative flex min-w-0 flex-1 items-center gap-(--inbox-sp-1) pl-list-lead">
@@ -435,7 +448,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
         {timeApart && (
           <>
             <ReportTime task={task} className="self-center pr-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]" />
-            <SpeedLane width={speedLaneWidth} className={cn("items-center", compactSpeed && "pr-(--inbox-sp-3)")}>
+            <SpeedLane width={speedLaneWidth} className={compactSpeed ? SPEED_LANE_ITEMS_COMPACT : SPEED_LANE_ITEMS}>
               <RowTokenSpeed task={task} compact={compactSpeed} />
             </SpeedLane>
             <RowTime id={timeId} task={task} />

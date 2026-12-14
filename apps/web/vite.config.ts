@@ -4,6 +4,7 @@ import tailwind from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { devPerformance } from './dev/performance-plugin.ts';
+import { motionStyleAttributes } from './dev/motion-style-attributes.ts';
 import { thirdPartyRecord } from '../../scripts/third-party-record.ts';
 
 /** The CSS ground is also the source for the browser's launch and chrome colours. */
@@ -61,14 +62,25 @@ export function webConfig(optimized = true): UserConfig {
   // Force React's optimized conditions even when invoked from a development shell.
   define: { __APP_VERSION__: JSON.stringify(appVersion), ...optimized ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {} },
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [devPerformance(), react(), tailwind(), pwaColors, thirdParty.plugin],
+  plugins: [devPerformance(), react(), tailwind(), pwaColors, motionStyleAttributes(), thirdParty.plugin],
   resolve: { alias: [
     { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
   ] },
   worker: { format: "es", plugins: () => [thirdParty.worker] },
   build: { rolldownOptions: { output: { entryFileNames: 'assets/[name]-[hash].js',
     // zod with its setting (src/zod-jitless.ts) in one chunk, which runs before every chunk importing zod.
-    codeSplitting: { groups: [{ name: 'zod', test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ }] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
+    // Non-default UI locales each bundle all of their web namespaces into one on-demand chunk.
+    codeSplitting: { groups: [
+      { name: 'zod', test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ },
+      {
+        debugName: 'i18n-locale',
+        name: (id: string) => {
+          const match = id.match(/[\\/]packages[\\/]i18n[\\/]src[\\/]locales[\\/]([^\\/]+)[\\/][^\\/]+\.json$/);
+          return match ? `i18n-${match[1]}` : null;
+        },
+        test: /[\\/]packages[\\/]i18n[\\/]src[\\/]locales[\\/](?!en[\\/])[^\\/]+[\\/](?!server\.json$|setup\.json$)[^\\/]+\.json$/,
+      },
+    ] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
   },
 }; }
 export default defineConfig(({ command, mode }) => {
