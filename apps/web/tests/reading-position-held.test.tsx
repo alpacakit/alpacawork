@@ -779,3 +779,78 @@ test("pressing a lower row mid-flight keeps both the pressed row and an interven
   expect(lower.offsetTop - scroll.top).toBe(lowerVisualTop);
   view.unmount();
 });
+
+test("mid-body outer-scroll handoff anchors to the visible paragraph across live handoff and Activity suspend/resume", async () => {
+  const scroll = { top: 520, height: 4000 };
+  vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-reader-content") ? null : this.closest<HTMLElement>("[data-reader-content]");
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return Number(this.dataset.top ?? 0);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return Number(this.dataset.height ?? 0);
+  });
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
+    const hidden = this.closest('[style*="display: none"]');
+    return (hidden ? [] : [{}]) as unknown as DOMRectList;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-reader-content") ? scroll.top : 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-reader-content")) scroll.top = value;
+  });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 2000 : 400;
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 2000 : scroll.height;
+  });
+
+  function InlineColumn({ working, rowKey, shiftAbove }: { working: boolean; rowKey: string; shiftAbove: number }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, () => {});
+    // In working card each paragraph is 50px tall; in History's narrower lane each wraps to 70px (+20px each).
+    const step = working ? 50 : 70;
+    const base = 100 + shiftAbove;
+    return <div ref={content} data-reading-column=""><ul data-report-feed>
+      <li key={rowKey} data-working-row={working ? "" : undefined} data-work-row={working ? undefined : "t1"}>
+        <div data-turn-whole>
+          <div data-reading-anchor="turn-row:t1:report:j1" data-reading-surface={working ? "live-done" : "history"} data-top={String(base)} data-height={String(step * 20)}>
+            <div>
+              {Array.from({ length: 20 }, (_, i) => (
+                <p key={i} data-top={String(base + i * step)} data-height={String(step)}>Paragraph {i + 1}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+      </li>
+    </ul></div>;
+  }
+
+  function Harness({ shown, working, rowKey, shiftAbove }: { shown: boolean; working: boolean; rowKey: string; shiftAbove: number }) {
+    return <div data-reader-content>
+      <PreservedSurface shown={shown}>
+        <InlineColumn working={working} rowKey={rowKey} shiftAbove={shiftAbove} />
+      </PreservedSurface>
+    </div>;
+  }
+
+  const view = render(<Harness shown working rowKey="working" shiftAbove={0} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  // At scrollTop 520, paragraph index 9 starts at 550 (first paragraph fully inside viewport, offset +30).
+  await act(async () => { area.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  // Live handoff to narrower History: paragraph index 9 now starts at 100 + 9*70 = 730. Keeping offset +30 puts scrollTop at 700.
+  await act(async () => { view.rerender(<Harness shown working={false} rowKey="work-1" shiftAbove={0} />); await Promise.resolve(); });
+  expect(scroll.top).toBe(700);
+
+  // Suspend behind `<Activity>` while the row remounts with 120px added above and scrollTop resets to 0.
+  await act(async () => { view.rerender(<Harness shown={false} working={false} rowKey="work-2" shiftAbove={120} />); });
+  scroll.top = 0;
+
+  // Reveal: the shared suspend/resume owner resolves the same paragraph block (top 850) back to offset +30 -> scrollTop 820.
+  await act(async () => { view.rerender(<Harness shown working={false} rowKey="work-2" shiftAbove={120} />); });
+  expect(scroll.top).toBe(820);
+  view.unmount();
+});

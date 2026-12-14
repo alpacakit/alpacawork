@@ -102,6 +102,7 @@ export async function settleMotion(page: Page, area?: Locator, finiteOnly = fals
       name: 'animationName' in animation ? String(animation.animationName) : null,
       placeholder: target instanceof Element && target.matches('.animate-placeholder') && !!target.closest('[data-skeleton]'),
       liveMark: target instanceof Element && target.matches('svg') && target.parentElement?.matches('[data-live-mark]') === true,
+      flowLive: target instanceof Element && target.matches('circle[data-flow-live]'),
       runningStep: target instanceof Element && target.matches('[data-run-step-mark]') && target.closest('[data-run-step="running"]') !== null,
       workMark: target instanceof Element && target.closest('[data-work-mark]') !== null,
       workingPill: target instanceof Element && target.closest('[data-coordinator-pill-state="running"]') !== null,

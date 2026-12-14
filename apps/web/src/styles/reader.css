@@ -271,7 +271,6 @@ button.flow-seat:focus-visible, .flow-participants:focus-visible, .flow-particip
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 0.25rem 0.625rem;
-  margin-block-end: 0.5rem;
 }
 .flow-detail-fields dt { color: var(--soft); }
 .flow-detail-fields dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
