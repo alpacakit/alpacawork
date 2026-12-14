@@ -321,7 +321,8 @@ checklistTest('the phone summary beside the tabs shows whole figures side by sid
     });
     expect(shown.length, `${width}px`).toBeGreaterThan(0);
     for (const figure of shown) expect(figure, `${width}px`).toMatchObject({ inside: true, whole: true });
-    if (shown[1]) expect(shown[0].right, `${width}px`).toBeLessThanOrEqual(shown[1].left);
+    const [first, second] = shown;
+    if (first && second) expect(first.right, `${width}px`).toBeLessThanOrEqual(second.left);
   }
 });
 
