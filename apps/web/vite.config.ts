@@ -2,41 +2,17 @@ import { defineConfig, mergeConfig, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
-import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { readFileSync, writeFileSync } from "node:fs";
 import { devPerformance } from './dev/performance-plugin.ts';
 import { thirdPartyRecord } from '../../scripts/third-party-record.ts';
+import { precompressWebAssets } from '../backend/src/receiver/web-asset-policy.ts';
 
 /** Pre-compress static web assets at build time so serve streams them from disk without caching buffers in memory. */
-const COMPRESSIBLE_EXTENSIONS = new Set([".html", ".js", ".css", ".svg", ".webmanifest"]);
 const precompressAssets = {
   name: "precompress-assets",
   apply: "build" as const,
   closeBundle() {
-    const publicDir = fileURLToPath(new URL("../backend/public", import.meta.url));
-    const files: string[] = [];
-    for (const folder of ["assets", "icons"]) {
-      const dir = join(publicDir, folder);
-      let entries;
-      try { entries = readdirSync(dir, { withFileTypes: true }); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; continue; }
-      for (const entry of entries) if (entry.isFile()) files.push(join(dir, entry.name));
-    }
-    for (const name of ["mermaid-frame.html", "browser-check.js"]) {
-      const file = join(publicDir, name);
-      try { if (statSync(file).isFile()) files.push(file); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    }
-    for (const file of files) {
-      if (!COMPRESSIBLE_EXTENSIONS.has(extname(file))) continue;
-      const bytes = readFileSync(file);
-      writeFileSync(`${file}.br`, brotliCompressSync(bytes, { params: {
-        [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
-        [constants.BROTLI_PARAM_QUALITY]: 5,
-      } }));
-      writeFileSync(`${file}.gz`, gzipSync(bytes));
-    }
+    precompressWebAssets(fileURLToPath(new URL("../backend/public", import.meta.url)));
   },
 };
 
