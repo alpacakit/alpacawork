@@ -23,7 +23,7 @@ import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/con
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey } from '@alpacawork/db';
 import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { ControlStore } from '@alpacawork/db';
+import { readControlDatabase } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -735,14 +735,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.bundle(task)?.unclosedSent ?? []; }
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
     if (!requests.length) return new Map();
-    const control = new ControlStore(this.root, { busyTimeoutMs: 1000 }, true);
-    try {
-      const bodies = control.read(db => new Map(db.prepare('SELECT id, body FROM requests WHERE id IN (SELECT value FROM json_each(?))')
-        .all(JSON.stringify(requests)).map(row => [String(row.id), String(row.body)])));
-      const missing = requests.find(id => !bodies.has(id));
-      if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
-      return bodies;
-    } finally { control.close(); }
+    const bodies = readControlDatabase(this.root, db => new Map(db.prepare('SELECT id, body FROM requests WHERE id IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(requests)).map(row => [String(row.id), String(row.body)])));
+    const missing = requests.find(id => !bodies.has(id));
+    if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
+    return bodies;
   }
   returnsByCauseTask(task: TaskId): readonly TaskId[] {
     return unique(this.values('returnsByCauseTask', task).flatMap(id => this.returnOwner(id) ?? []));
