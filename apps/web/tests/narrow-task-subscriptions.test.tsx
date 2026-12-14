@@ -12,7 +12,7 @@ import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type Workspac
 import { useMessageParts } from "../src/features/coordinator/SentMessage";
 import { MentionMarks } from "../src/features/coordinator/parts";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
-import { OrderList } from "../src/features/reader/StartOrder";
+import { OrderList, useWaitedWord } from "../src/features/reader/StartOrder";
 import { StatusTime, WaitedNote } from "../src/features/tree/RowStatus";
 import { baselines, dto, indexOf, tree } from "./fixtures";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -20,6 +20,11 @@ import type { Task } from "../src/data/types";
 
 const NO_SKILLS: readonly { name: string }[] = [];
 const NOOP = () => {};
+
+// The row works out what waits on the task and hands it to WaitedNote; render them together as the row does.
+function WaitedFor({ task }: { task: Task }) {
+  return <WaitedNote waited={useWaitedWord(task)} />;
+}
 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); queryClient.clear(); });
@@ -110,7 +115,7 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
             <StatusTime task={initialT1} />
           </Profiler>
           <Profiler id="waited" onRender={() => { renders.waited += 1; }}>
-            <WaitedNote task={initialT1} />
+            <WaitedFor task={initialT1} />
           </Profiler>
           <Profiler id="order" onRender={() => { renders.order += 1; }}>
             <OrderList task={initialT1} form="beside" onFollow={NOOP} onClose={NOOP} />
