@@ -163,8 +163,8 @@ function storedValue<const T extends readonly string[]>(values: T, value: unknow
   return found;
 }
 type ImmutableRequest = Omit<StoredRequest, 'body' | 'deliveryState' | 'runId'>;
-/** A Request's author is one of few texts, read again with every Request. */
-const storedAuthor = storedJsonDecoder(actorSchema);
+/** A Request's author is one of few texts, read again with every Request; each text is its own key, kept as itself. */
+const storedAuthor = storedJsonDecoder(actorSchema, text => text);
 const storedRequestReason = storedJsonDecoder(requestActionReasonSchema);
 function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
   return { id: String(row.id), taskId: String(row.task_id), placementId: String(row.placement_id),
