@@ -19,9 +19,12 @@ export function DayHead({ at, today, motionKey, rail, children }: { at: number; 
   const { t, i18n } = useTranslation("people");
   const { name: relative, date } = dayHeading(at, today, t, i18n.language);
   const name = sameCalendarDay(at, today) ? t("day.today") : relative;
-  return <h3 data-day-head data-motion-key={motionKey} data-motion-sticky={motionKey ? "" : undefined} className="day-head m-0">
-    <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
-      <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span>{children}</span>
-    {rail}
-  </h3>;
+  return <>
+    <span data-sticky-sentinel="day" aria-hidden="true" className="sticky-sentinel" />
+    <h3 data-day-head data-motion-key={motionKey} data-motion-sticky={motionKey ? "" : undefined} className="day-head m-0">
+      <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
+        <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span>{children}</span>
+      {rail}
+    </h3>
+  </>;
 }

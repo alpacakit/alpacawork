@@ -228,6 +228,7 @@ test("an opened live report keeps its exact reading position across WorkingCard 
     scroll.height = 575; // Simulate the content's height falling below the reserved scroll range.
     scroll.top = 275;
     area.dispatchEvent(new Event("scroll"));
+    await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
   });
   expect(scroll.top).toBe(300);
   expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("300px");
@@ -373,13 +374,17 @@ test("ordinary scrolling reuses cached DOM lists without writing scroll floor, p
   const setPropSpy = vi.spyOn(area.style, "setProperty");
 
   // First scroll populates the DOM cache; subsequent scrolls reuse it without re-querying or writing --reader-scroll-floor.
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
   scroll.top = 150;
   area.dispatchEvent(new Event("scroll"));
+  await nextFrame();
   const callsAfterFirst = qsaSpy.mock.calls.length;
   scroll.top = 250;
   area.dispatchEvent(new Event("scroll"));
+  await nextFrame();
   scroll.top = 350;
   area.dispatchEvent(new Event("scroll"));
+  await nextFrame();
   expect(qsaSpy.mock.calls.length).toBe(callsAfterFirst);
   expect(setPropSpy).not.toHaveBeenCalled();
   expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("d");
@@ -397,9 +402,11 @@ test("ordinary scrolling reuses cached DOM lists without writing scroll floor, p
   expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("450px");
   scroll.top = 150;
   area.dispatchEvent(new Event("scroll"));
+  await nextFrame();
   expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("150px");
   scroll.top = 0;
   area.dispatchEvent(new Event("scroll"));
+  await nextFrame();
   expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
   view.unmount();
 });
