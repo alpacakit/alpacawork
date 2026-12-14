@@ -80,7 +80,7 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: () => Reco
         if (property === 'values') return (index: Parameters<DatabaseWorkspaceRecords['reverseValues']>[0], key: string) =>
           target.reverseValues(index, key, successor);
         if (property === 'reverseOwner') return (index: Parameters<DatabaseWorkspaceRecords['reverseOwner']>[0],
-          kind: Parameters<DatabaseWorkspaceRecords['reverseOwner']>[1], id: string) => target.reverseOwner(index, kind, id, successor);
+          id: string) => target.reverseOwner(index, id, successor);
       }
       if (property === 'run') return (id: Parameters<RecordsReader['run']>[0]) => {
         const owner = target.runOwner(id);

@@ -62,6 +62,19 @@ type FrozenTaskRecords = FrozenBefore & {
   readonly retainedEdges: readonly EdgeContribution[];
 };
 type Identity = { primary: KeyOwner; instruction?: KeyOwner };
+type ResolvedIdentity = { canonical: string; before?: Identity; after?: Identity };
+const taskIdentityKinds: ReadonlySet<ChangeKey['kind']> =
+  new Set(['task_value', 'dependency', 'stop_epoch', 'files', 'project_field', 'checklist']);
+function identityRecord({ kind, id }: ChangeKey): { kind: DatabaseChangeKind; id: string } {
+  if (taskIdentityKinds.has(kind)) return { kind: 'task', id };
+  if (kind === 'activity' || kind === 'attempt' && /^R?\d+$/.test(id)) return { kind: 'run', id: asRunId(id) };
+  if (kind === 'start_grant') return { kind: 'request', id };
+  if (kind === 'resolution') return { kind: 'return', id };
+  if (kind === 'delivery') return { kind: 'return', id: id.slice(0, id.indexOf(':')) };
+  if (kind === 'config' || kind === 'person' || kind === 'tally' || kind === 'files')
+    throw new Error(`The ${kind} change has no record identity`);
+  return { kind, id };
+}
 type Environment = ReturnType<typeof readControlEnvironment>;
 type Settings = ReturnType<typeof seatSettings>;
 export interface WorkspaceObservations {
@@ -78,17 +91,13 @@ type IndexName = 'children' | 'dependents' | 'runsByTask' | 'runsByPlacement' | 
   | 'deliveriesByWakeRequest' | 'questionsByDestination' | 'dialogueTasks' | 'joinedMessages' | 'messageTasks'
   | 'placementWritesTo' | 'historyReferrers' | 'requestOwner' | 'requestsByCaller' | 'schemaUsers' | 'fieldUsers'
   | 'inputsByAttempt' | 'inputsByInstruction' | 'requesterTasks' | 'runWritesTo' | 'returnsByCauseTask';
-const edgeRecord: Partial<Record<IndexName, DatabaseChangeKind>> = {
-  runsByTask: 'task', runsByPlacement: 'placement',
-  runByRequest: 'request', runReferrers: 'run', requestsByReceiver: 'task', logOwner: 'log',
-  placementOwner: 'placement', returnOwner: 'return', closedRequests: 'request', returnsByCauseLog: 'log',
-  deliveriesByWakeRequest: 'request', questionsByDestination: 'task', placementWritesTo: 'placement',
-  historyReferrers: 'task', requestOwner: 'request', requestsByCaller: 'run',
-  inputsByAttempt: 'attempt', inputsByInstruction: 'run', requesterTasks: 'task',
-  runWritesTo: 'run', returnsByCauseTask: 'task',
+type EdgeRows = {
+  kind?: DatabaseChangeKind;
+  indexes: readonly IndexName[];
+  keys?: (bundle: TaskBundle, inputs: readonly Record<string, unknown>[]) => Iterable<string>;
+  inputIndexes?: readonly IndexName[];
+  retainIdentity?: true;
 };
-const retainedOwnerKinds: ReadonlySet<string> = new Set(['dialogue', 'field_def', 'automation',
-  'automation_run', 'automation_signal', 'conversation']);
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
 const empty: readonly string[] = Object.freeze([]);
@@ -181,6 +190,38 @@ function runEdges(run: RuntimeRunRecord): Edge[] {
   if (run.role === 'coordinator' && run.state === 'joined' && run.into) edges.push(['joinedMessages', run.into, run.requestId]);
   return edges;
 }
+/** The row named by an edge's key determines whether the edge can be reconstructed from its owner's records. */
+const edgeRows: readonly EdgeRows[] = [
+  { kind: 'task', keys: bundle => [bundle.task.id], indexes: [
+    'runsByTask', 'requestsByReceiver', 'questionsByDestination', 'historyReferrers', 'requesterTasks', 'returnsByCauseTask'] },
+  { kind: 'log', keys: bundle => bundle.task.meta.log.map(row => row.id), indexes: ['logOwner', 'returnsByCauseLog'] },
+  { kind: 'request', keys: bundle => bundle.requests.map(row => row.id), indexes: [
+    'runByRequest', 'closedRequests', 'deliveriesByWakeRequest', 'requestOwner'] },
+  { kind: 'run', keys: bundle => bundle.runs.map(row => row.id), indexes: ['runReferrers', 'requestsByCaller', 'runWritesTo'],
+    inputIndexes: ['inputsByInstruction'] },
+  { kind: 'placement', keys: bundle => bundle.placements.map(row => row.id), indexes: [
+    'runsByPlacement', 'placementOwner', 'placementWritesTo'] },
+  { kind: 'return', keys: bundle => bundle.returns.map(row => row.id), indexes: ['returnOwner'] },
+  { kind: 'attempt', keys: (_bundle, inputs) => inputs.map(row => String(row.attempt_id)), indexes: [], inputIndexes: ['inputsByAttempt'] },
+  { indexes: ['children', 'dependents', 'dialogueTasks', 'joinedMessages', 'messageTasks', 'schemaUsers', 'fieldUsers'] },
+  { kind: 'dialogue', indexes: [], retainIdentity: true },
+  { kind: 'field_def', indexes: [], retainIdentity: true },
+  { kind: 'automation', indexes: [], retainIdentity: true },
+  { kind: 'automation_run', indexes: [], retainIdentity: true },
+  { kind: 'automation_signal', indexes: [], retainIdentity: true },
+  { kind: 'conversation', indexes: [], retainIdentity: true },
+];
+const edgeClass = new Map<IndexName, { kind?: DatabaseChangeKind; input: boolean }>();
+for (const row of edgeRows) {
+  for (const index of row.indexes) edgeClass.set(index, { kind: row.kind, input: false });
+  for (const index of row.inputIndexes ?? []) edgeClass.set(index, { kind: row.kind, input: true });
+}
+const retainedOwnerKinds = new Set(edgeRows.flatMap(row => row.retainIdentity && row.kind ? [String(row.kind)] : []));
+function classifyEdge(index: IndexName) {
+  const relation = edgeClass.get(index);
+  if (!relation) throw new Error(`Missing record classification for ${index}`);
+  return relation;
+}
 function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: RuntimeRunRecord) => RunFileRecord): RunFact | undefined {
   const record = store.runtimeDecidingGet(id);
   if (!record) return undefined;
@@ -247,7 +288,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /** A comparison can inspect the still-frozen owners at the candidate's read point. */
   reverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): readonly string[] {
-    const resident = this.residentValues(index, key), kind = edgeRecord[index];
+    const resident = this.residentValues(index, key), { kind, input } = classifyEdge(index);
     if (!this.frozen.size || !kind) return resident;
     const held = this.identities.get(`${kind}:${key}`)?.primary;
     const known = kind === 'task' ? key : kind === 'run' ? this.runOwner(key as RunId) : held?.task;
@@ -257,7 +298,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       if (!id || !this.isFrozen(id) || !successor.isFrozen(id)) return resident;
       const rows = frozenReadMemo(successor, `relation:${id}:${index}`, () => {
         const bundle = successor.bundle(id)!;
-        const edges = index === 'inputsByAttempt' || index === 'inputsByInstruction'
+        const edges = input
           ? taskInputs(db, id).flatMap(inputContributions)
           : [...bundleContributions(bundle), ...successor.runContributions(bundle)].map(([, edge]) => edge);
         const byKey = new Map<string, string[]>();
@@ -271,7 +312,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return unique([...resident, ...rows.get(key) ?? []]);
     });
   }
-  reverseOwner(index: IndexName, kind: 'log' | 'request' | 'placement' | 'return', id: string, successor: DatabaseWorkspaceRecords = this): string | undefined {
+  reverseOwner(index: 'logOwner' | 'requestOwner' | 'placementOwner' | 'returnOwner', id: string, successor: DatabaseWorkspaceRecords = this): string | undefined {
+    const { kind } = classifyEdge(index);
+    if (!kind) throw new Error(`No record owner for ${index}`);
     const resident = this.residentValues(index, id)[0];
     if (resident || !this.startup && (!this.frozen.size || this.identities.has(`${kind}:${id}`))) return resident;
     const owner = frozenReadMemo(successor, `owner:${kind}:${id}`, () =>
@@ -283,6 +326,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   private *edgeSteps(source: string, values: Iterable<Edge>, add: boolean): RecordWork<void> {
     for (const [index, key, value] of values) {
+      classifyEdge(index);
       this.relations[index] = (this.relations[index] ?? new RecordsIndex()).change(key, value, source, add);
       yield;
     }
@@ -439,15 +483,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const id = bundle.task.id;
     const retainedEdges: EdgeContribution[] = [];
     const inputs = taskInputs(db, id);
-    const ownKeys: Partial<Record<DatabaseChangeKind, ReadonlySet<string>>> = {
-      task: new Set([id]), log: new Set(bundle.task.meta.log.map(row => row.id)),
-      request: new Set(bundle.requests.map(row => row.id)), run: new Set(bundle.runs.map(row => row.id)),
-      placement: new Set(bundle.placements.map(row => row.id)), return: new Set(bundle.returns.map(row => row.id)),
-      attempt: new Set(inputs.map(row => String(row.attempt_id))),
-    };
+    const ownKeys = new Map(edgeRows.flatMap(({ kind, keys }) => kind && keys ? [[kind, new Set(keys(bundle, inputs))] as const] : []));
     const own = ([index, key]: Edge) => {
-      const kind = edgeRecord[index];
-      return kind !== undefined && ownKeys[kind]?.has(key);
+      const { kind } = classifyEdge(index);
+      return kind !== undefined && ownKeys.get(kind)?.has(key);
     };
     for (const [source, edge] of bundleContributions(bundle)) {
       if (own(edge)) continue;
@@ -642,28 +681,24 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const row of rows) {
       yield;
       const id = String(row.input_id), owner = row.task_id == null ? undefined : String(row.task_id);
-      const edges = inputContributions(row).filter(([index, key]) => !owner || !this.isFrozen(owner) ||
-        index === 'inputsByInstruction' && this.runOwner(key as RunId) !== owner);
+      const edgeOwner = (index: IndexName, key: string) => {
+        const { kind } = classifyEdge(index);
+        return kind === 'attempt' ? owner : kind === 'run' ? this.runOwner(key as RunId) : undefined;
+      };
+      const edges = inputContributions(row).filter(([index, key]) => !owner || !this.isFrozen(owner) || edgeOwner(index, key) !== owner);
       if (edges.length) {
         yield* this.edgeSteps(`input:${id}`, edges, true);
         this.inputEdges = this.inputEdges.set(id, edges);
       }
     }
   }
-  private identityKey(key: ChangeKey): string {
-    if (['task_value', 'dependency', 'stop_epoch', 'files', 'project_field', 'checklist'].includes(key.kind)) return `task:${key.id}`;
-    if (key.kind === 'activity' || key.kind === 'attempt' && /^R?\d+$/.test(key.id)) return `run:${asRunId(key.id)}`;
-    if (key.kind === 'start_grant') return `request:${key.id}`;
-    if (key.kind === 'resolution') return `return:${key.id}`;
-    if (key.kind === 'delivery') return `return:${key.id.slice(0, key.id.indexOf(':'))}`;
-    return `${key.kind}:${key.id}`;
-  }
-  private lookupIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
-    if (key.kind === 'activity' && this.identities.has(this.identityKey(key))) return this.identities.get(this.identityKey(key));
-    const kind = key.kind === 'activity' || key.kind === 'tally' ? 'run' : key.kind === 'files' ? 'task' : key.kind;
-    if (kind === 'config' || kind === 'person') return undefined;
-    const primary = ownerLookup[kind as DatabaseChangeKind](db, [key.id]).get(key.id);
-    return primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined;
+  private resolveIdentity(db: DatabaseSync, key: ChangeKey): ResolvedIdentity {
+    const { kind, id } = identityRecord(key);
+    const canonical = `${kind}:${id}`, before = this.identities.get(canonical);
+    const lookup = ownerLookup[kind];
+    const primary = key.kind === 'activity' && before ? before.primary : lookup(db, [id]).get(id);
+    const read = primary ? { primary, ...(kind === 'input' ? { instruction: inputInstruction(db, id) } : {}) } : undefined;
+    return { canonical, before, after: held(before, read) };
   }
   private keepsIdentity(canonical: string, identity: Identity) {
     return retainedOwnerKinds.has(canonical.slice(0, canonical.indexOf(':'))) ||
@@ -677,9 +712,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         this.ownerIdentities = this.ownerIdentities.change(owner, canonical, canonical, add);
     this.identities = identity ? this.identities.set(canonical, identity) : this.identities.delete(canonical);
   }
-  private readIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
-    const canonical = this.identityKey(key), before = this.identities.get(canonical);
-    const identity = held(before, this.lookupIdentity(db, key));
+  private readIdentity(db: DatabaseSync, key: ChangeKey, { canonical, after: identity } = this.resolveIdentity(db, key)): void {
     this.putIdentity(canonical, identity && this.keepsIdentity(canonical, identity) ? identity : undefined);
     if (key.kind === 'request' || key.kind === 'run') {
       const oldConversation = this.identityConversations.get(canonical);
@@ -698,7 +731,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const row = db.prepare('SELECT * FROM coordinator_conversations WHERE id=?').get(key.id);
       this.conversations = row ? this.conversations.set(key.id, held(this.conversations.get(key.id), deepFreeze({ ...row }))) : this.conversations.delete(key.id);
     }
-    return identity;
   }
   private readSchema(db: DatabaseSync, project: TaskId) {
     const rows = db.prepare('SELECT field_id FROM project_fields WHERE project_task_id=(SELECT id FROM tasks WHERE external_id=?) ORDER BY position').all(project);
@@ -759,6 +791,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   /** Resolve readers at a SQLite read point, retaining links from this frame when a row was removed. */
   private bundleReadTargets(db: DatabaseSync, key: ChangeKey): {
     owners: readonly TaskId[]; reads: readonly BundleRead[]; runs: readonly RunId[]; fence: 'all' | 'targets';
+    identity?: ResolvedIdentity;
   } {
     if (key.kind === 'config') {
       // The configured context window feeds the ring of every working Run.
@@ -770,21 +803,20 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       // Their projected readers are invalidated through schemaUsers/fieldUsers in affected().
       return { owners: empty, reads: [], runs: [], fence: 'all' as const };
     }
-    if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person')
+    if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally')
       return { owners: empty, reads: [], runs: [], fence: 'targets' as const };
 
-    const lookup = key.kind === 'tally' ? { kind: 'run' as const, id: key.id } : key;
-    const before = this.identities.get(this.identityKey(lookup)), after = this.lookupIdentity(db, lookup);
+    const identity = this.resolveIdentity(db, key), { before, after } = identity;
     const identities = [before?.primary, before?.instruction, after?.primary, after?.instruction];
     const owners = unique(identities.flatMap(owner => owner?.task ?? []));
     const messages = new Set(identities.flatMap(owner => owner?.coordinator ?? []));
-    const run = lookup.kind === 'run' || lookup.kind === 'activity' ? asRunId(lookup.id) : undefined;
-    const caller = lookup.kind === 'run' && run ? this.runs.get(run)?.record.caller?.run : undefined;
+    const run = key.kind === 'run' || key.kind === 'activity' ? asRunId(key.id) : undefined;
+    const caller = key.kind === 'run' && run ? this.runs.get(run)?.record.caller?.run : undefined;
     if (run && messages.size) {
       for (const message of this.joinedMessages(run)) messages.add(message);
       for (const message of currentJoinedMessages(db, run)) messages.add(message);
     }
-    const reads = bundleReadsForKey(db, lookup, owners, {
+    const reads = bundleReadsForKey(db, key, owners, {
       previousSender: caller && this.runOwner(caller), messages: [...messages],
       messageTasks: id => this.messageTasks(id),
       joinedToRequest: id => {
@@ -792,7 +824,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         return [...(carrier ? this.joinedMessages(carrier) : []), ...currentJoinedMessages(db, { request: id })];
       },
     });
-    return { owners, reads: [...reads], runs: run && key.kind !== 'tally' ? [run] : [],
+    return { owners, reads: [...reads], runs: run ? [run] : [], identity,
       fence: before || after ? 'targets' as const : 'all' as const };
   }
   advance(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
@@ -814,11 +846,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
     for (const key of keys) {
       yield;
-      if (key.kind === 'tally') {
-        next.tallies = next.tallies.set(key.id, true);
-        continue;
-      }
-      next.readIdentity(db, key);
+      const { owners: ids, reads: targets, runs, identity } = this.bundleReadTargets(db, key);
+      if (identity) next.readIdentity(db, key, identity);
+      if (key.kind === 'tally') next.tallies = next.tallies.set(key.id, true);
       if (key.kind === 'field_def') {
         for (const project of this.fieldUsers(key.id)) owners.add(project);
         const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(key.id);
@@ -833,7 +863,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;
         for (const row of db.prepare('SELECT input_id FROM run_inputs WHERE attempt_id=? OR attempt_id=(SELECT attempt_id FROM run_attempts WHERE run_no=?)').all(key.id, number)) inputIds.add(String(row.input_id));
       }
-      const { owners: ids, reads: targets, runs } = this.bundleReadTargets(db, key);
       for (const run of runs) changedRuns.add(run);
       for (const [id, parts] of targets) need(id, ...parts);
       if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
@@ -950,11 +979,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return !this.projectShelf.listed.has(project) ? ['root'] : ['root', ...[project, ...this.ancestors(project)].reverse()
       .filter(id => this.summary(id)?.kind === 'project' && this.projectShelf.listed.has(id))];
   }
-  logOwner(log: string): TaskId | undefined { return this.reverseOwner('logOwner', 'log', log); }
+  logOwner(log: string): TaskId | undefined { return this.reverseOwner('logOwner', log); }
   runOwner(run: RunId): TaskId | null { return this.runs.get(run)?.record.task ?? null; }
-  requestOwner(request: string): TaskId | null { return this.reverseOwner('requestOwner', 'request', request) ?? null; }
-  placementOwner(placement: string): TaskId | undefined { return this.reverseOwner('placementOwner', 'placement', placement); }
-  returnOwner(id: string): TaskId | undefined { return this.reverseOwner('returnOwner', 'return', id); }
+  requestOwner(request: string): TaskId | null { return this.reverseOwner('requestOwner', request) ?? null; }
+  placementOwner(placement: string): TaskId | undefined { return this.reverseOwner('placementOwner', placement); }
+  returnOwner(id: string): TaskId | undefined { return this.reverseOwner('returnOwner', id); }
   dependents(task: TaskId): readonly TaskId[] { return this.values('dependents', task); }
   runByRequest(request: string): RunId | undefined {
     return this.latestRun(this.values('runByRequest', request));
