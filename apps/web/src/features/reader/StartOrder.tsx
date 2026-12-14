@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { PanelFirstRow } from "./PanelFirstRow";
 import { panelPosition, useReaderPanel } from "./reader-panel";
 import type { PanelForm } from "./ReaderPanel";
@@ -9,6 +9,7 @@ import { useStartOrder, useWaiters } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { asNamedItem, byOrderAttention, type NamedItem, type OrderItem } from "@/domain/start-order";
 import { cn } from "@/lib/utils";
+import { syncScrolled } from "@/lib/scroll-edge";
 
 /** The list's and the tree's word in place of "Queued" while a task waits for others; null when it does not. */
 export function useOrderWord(task: Task): { shown: string; items: OrderItem[] } | null {
@@ -67,10 +68,9 @@ export function OrderList({ task, form, onFollow, onClose }: {
   const after = order?.after.slice().sort(byOrderAttention) ?? [];
   const waiters = useWaiters(task.id);
   const list = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(false);
   const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
   const position = panelPosition("dependencies", task.id);
-  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); }, [form, task.id, slot]);
+  useEffect(() => { syncScrolled(list.current); }, [form, task.id, slot]);
   useEffect(() => {
     let frame = 0, tries = 0;
     const place = () => {
@@ -80,7 +80,7 @@ export function OrderList({ task, form, onFollow, onClose }: {
         frame = requestAnimationFrame(place); return;
       }
       box.scrollTop = position.scroll;
-      if (position.scroll > 0) setScrolled(box.scrollTop > 0);
+      if (position.scroll > 0) syncScrolled(box);
       box.querySelector<HTMLElement>("[data-order-task]")?.focus({ preventScroll: true });
     };
     frame = requestAnimationFrame(place);
@@ -88,10 +88,10 @@ export function OrderList({ task, form, onFollow, onClose }: {
   }, [position]);
   return <div data-order-list="dependencies" className={cn("flex flex-col", form === "under" ? "" : "min-h-0 flex-1")}>
     {form === "sheet" && <div data-card-grab className="h-8 flex-none touch-none" />}
-    <div ref={list} data-order-scroll onScroll={event => { setScrolled(event.currentTarget.scrollTop > 0); position.scroll = event.currentTarget.scrollTop; }}
-      className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-3 pb-1.5 text-sm narrow:text-base narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
+    <div ref={list} data-order-scroll onScroll={event => { const top = event.currentTarget.scrollTop; syncScrolled(event.currentTarget, top); position.scroll = top; }}
+      className={cn("group/panel-scroll isolate scroll-pt-9 overflow-auto overscroll-contain px-3 pb-1.5 text-sm narrow:text-base narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
         form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
-      <PanelFirstRow data-order-head scrolled={scrolled} closeLabel={t("readerHeader.closeShort")} onClose={onClose}>
+      <PanelFirstRow data-order-head closeLabel={t("readerHeader.closeShort")} onClose={onClose}>
         <h3 className="m-0 flex h-7.5 items-center px-1.5 text-xs font-medium text-muted narrow:h-10">{t(after.length ? "entries.after" : "entries.waiters")} {t("family.count", { count: after.length || waiters.length })}</h3>
       </PanelFirstRow>
       {after.length > 0 && <section data-order-section="after">

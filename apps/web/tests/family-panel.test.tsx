@@ -1,7 +1,7 @@
 import type { StartOrderDTO } from "@alpacawork/contract";
 import { useReaderPanel,forgetPanelPositions } from "../src/features/reader/reader-panel";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { useState } from "react";
+import { Profiler,useState } from "react";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
 import { startI18n,i18n } from "@alpacawork/i18n";
 import { Reader } from "../src/features/reader/Reader";
@@ -546,4 +546,30 @@ test("unrelated re-renders of FamilyTree do not read list scrollTop, while an un
   top = 0;
   act(() => useReaderPanel.setState({ slot: slotB }));
   expect(reads).toHaveBeenCalledTimes(1);
+});
+
+test("scrolling FamilyTree toggles data-scrolled on the list without re-rendering the tree", () => {
+  const tasks = [dto({ id: "T1", title: "Root work" }), dto({ id: "T2", title: "Child", parentId: "T1" })];
+  const data = screenData(tree({ tasks }));
+  const index = indexTasks(data.tasks);
+  const renders = vi.fn();
+  render(
+    <TestWorkspace data={data}>
+      <Profiler id="family-tree" onRender={renders}>
+        <FamilyTree form="beside" root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} onClose={() => {}} />
+      </Profiler>
+    </TestWorkspace>,
+  );
+  const list = document.querySelector<HTMLElement>("[data-family-panel] > div")!;
+  renders.mockClear();
+
+  list.scrollTop = 48;
+  fireEvent.scroll(list);
+  expect(list.hasAttribute("data-scrolled")).toBe(true);
+  expect(renders).not.toHaveBeenCalled();
+
+  list.scrollTop = 0;
+  fireEvent.scroll(list);
+  expect(list.hasAttribute("data-scrolled")).toBe(false);
+  expect(renders).not.toHaveBeenCalled();
 });

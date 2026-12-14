@@ -15,6 +15,7 @@ import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";
 import { childrenOf, pathTo, type TaskIndex } from "@/domain/tasks";
 import { cn } from "@/lib/utils";
+import { syncScrolled } from "@/lib/scroll-edge";
 import { useNarrow } from "@/state/view-store";
 import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, type FamilyShape } from "./family";
 import type { PanelForm } from "./ReaderPanel";
@@ -57,7 +58,6 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     return remembered;
   });
   const [, redraw] = useState(0);
-  const [scrolled, setScrolled] = useState(false);
   const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
   const list = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
@@ -70,15 +70,16 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
   // way to it opens, the way to the one before stays open), and its row is brought just into view if it is not; the list
   // does not jump to it.
   // Moved in the page with the reader's slot, the list is back at its top with no scroll to say so.
-  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); }, [form, root.id, current, slot]);
+  useEffect(() => { syncScrolled(list.current); }, [form, root.id, current, slot]);
   const seen = useRef(current);
   if (seen.current !== current) { openOn(shape, current, index); seen.current = current; }
   useEffect(() => {
     const box = list.current, here = box?.querySelector<HTMLElement>("[data-family-here]");
     if (restoring.current || !box || !here) return;   // still being placed: placing brings it into view
     box.scrollTop += toSight(box, here);
-    shape.position.scroll = box.scrollTop;
-    setScrolled(box.scrollTop > 0);
+    const top = box.scrollTop;
+    shape.position.scroll = top;
+    syncScrolled(box, top);
   }, [current, shape]);
 
   // Opened: once the surface has put the list on the screen (a sheet comes up after this draws), the list goes back to
@@ -104,8 +105,9 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
         const row = here.getBoundingClientRect(), view = box.getBoundingClientRect();
         box.scrollTop += row.top - view.top - (view.height - row.height) / 2;
       }
-      shape.position.scroll = box.scrollTop;
-      setScrolled(box.scrollTop > 0);
+      const top = box.scrollTop;
+      shape.position.scroll = top;
+      syncScrolled(box, top);
     };
     const place = () => {
       const box = list.current;
@@ -160,7 +162,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
       {Array.from({ length: indent }, (_, level) =>
         <span key={level} aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-1 w-px bg-rule" style={{ left: level * step + mark / 2 }} />)}
       {task.id !== root.id ? row
-        : <PanelFirstRow data-family-head scrolled={scrolled} closeLabel={t("family.close")} onClose={onClose} className="pr-1.5">{row}</PanelFirstRow>}
+        : <PanelFirstRow data-family-head closeLabel={t("family.close")} onClose={onClose} className="pr-1.5">{row}</PanelFirstRow>}
       {open && <ul>
         {shown.map(branch)}
         {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined}
@@ -182,8 +184,8 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     {narrow && !standing && <div data-card-grab className="h-8 flex-none touch-none" />}
     {/* scroll-pt: a row the keyboard's focus comes to stops under the root's row, not behind it. */}
     <div ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
-      onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!restoring.current) shape.position.scroll = event.currentTarget.scrollTop; }}
-      className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
+      onScroll={(event) => { const top = event.currentTarget.scrollTop; syncScrolled(event.currentTarget, top); if (!restoring.current) shape.position.scroll = top; }}
+      className={cn("group/panel-scroll isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
         form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
       <ul aria-label={t("family.tree", { title: root.title })}>{branch(root)}</ul>
     </div>

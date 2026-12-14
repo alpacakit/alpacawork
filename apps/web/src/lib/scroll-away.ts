@@ -41,14 +41,34 @@ export function watchScrollAway({ source, accepts, height, hidden, setHidden, co
   controls: () => ParentNode | null;
 }) {
   const protectedControl = () => controls()?.querySelector('[aria-expanded="true"], :focus-visible, form');
+  // Cache computed padding per scroller so ordinary scroll frames never call getComputedStyle.
+  // Refresh on initial read, reset, ResizeObserver, or whenever viewport/extent/layer room or inline padding changes.
+  const paddingCache = new WeakMap<Element, {
+    height: number; extent: number; room: number; inlineTop: string; inlineBottom: string;
+    paddingTop: number; paddingBottom: number;
+  }>();
+  const readPadding = (list: HTMLElement, viewportHeight: number, extent: number, room: number, refresh: boolean) => {
+    const inlineTop = list.style.paddingTop, inlineBottom = list.style.paddingBottom;
+    const cached = paddingCache.get(list);
+    if (!refresh && cached && cached.height === viewportHeight && cached.extent === extent && cached.room === room
+      && cached.inlineTop === inlineTop && cached.inlineBottom === inlineBottom) return cached;
+    const style = getComputedStyle(list);
+    const next = {
+      height: viewportHeight, extent, room, inlineTop, inlineBottom,
+      paddingTop: Number.parseFloat(style.paddingTop) || 0,
+      paddingBottom: Number.parseFloat(style.paddingBottom) || 0,
+    };
+    paddingCache.set(list, next);
+    return next;
+  };
   const tracking = followReading({ source, accepts, topRoom: height,
     // Reserved space can anchor the position; report text growing while the person reads is still reading.
-    layoutSize: (list, viewportHeight) => {
-      const style = getComputedStyle(list);
+    layoutSize: (list, viewportHeight, extent, refresh) => {
+      const room = height();
+      const pad = readPadding(list, viewportHeight, extent, room, refresh);
       // Its own foot padding changes the content box while a coordinator is resized, even if it does not scroll.
       // The header's room, instead, must survive until its following anchoring scroll has been excluded.
-      return { size: [viewportHeight, Number.parseFloat(style.paddingBottom) || 0],
-        room: [height(), Number.parseFloat(style.paddingTop) || 0] };
+      return { size: [viewportHeight, pad.paddingBottom], room: [room, pad.paddingTop] };
     },
     turn: way => {
       if (way === "down") {

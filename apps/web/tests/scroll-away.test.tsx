@@ -206,3 +206,15 @@ test('layout compensation rebases direction without revealing a hidden header', 
   area.scrollTop -= READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(true);
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(false);
 });
+
+test('ordinary scrolling reuses cached padding without calling getComputedStyle until layout or padding changes', () => {
+  const f = fixture();
+  f.scroll(200);
+  const styleReads = vi.spyOn(window, 'getComputedStyle');
+  onTestFinished(() => styleReads.mockRestore());
+  f.scroll(240); f.scroll(280); f.scroll(320); f.scroll(260);
+  expect(styleReads).not.toHaveBeenCalled();
+  f.area.style.paddingBottom = '120px';
+  f.scroll(220);
+  expect(styleReads).toHaveBeenCalledTimes(1);
+});
