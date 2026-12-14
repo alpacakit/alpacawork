@@ -608,7 +608,7 @@ test('History reverse references cover exactly the Tasks named across all own an
   for (const id of records.taskIds()) assert.deepEqual(records.historyReferrers(id), [...expected.get(id) ?? []].sort(), id);
 });
 
-test('frozen History reopens and reads older windows without loading unchanged records', async t => {
+test('frozen History reopens previously read windows without loading unchanged records', async t => {
   const h = fixture(t), history = new ProjectedHistory(), journal = new ChangeLog();
   log(h.db, 'T6', 'history-source', { kind: 'asked', askedTo: 'T7',
     decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-6' } });
@@ -630,6 +630,8 @@ test('frozen History reopens and reads older windows without loading unchanged r
   const opened = read(first);
   assert.ok(opened.events.some(event => event.causes?.some(item => item.taskId === cause)));
   const older = { mode: 'older', before: historyCursor(opened.events[0]!), limit: 1 } as const;
+  const firstOlder = withFrozenReads(() => history.read(first, task, older));
+  assert.ok(firstOlder.events.length);
   const publish = async (id: string, title: string) => {
     h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
     return owner.read(journal.append([{ kind: 'task', id }]));
@@ -639,7 +641,7 @@ test('frozen History reopens and reads older windows without loading unchanged r
   const withCurrentPv = { ...opened, sourcePv: unrelated.pv };
   assert.deepEqual(read(unrelated), withCurrentPv);
   const previousWindow = withFrozenReads(() => history.read(unrelated, task, older));
-  assert.ok(previousWindow.events.length);
+  assert.deepEqual(previousWindow, { ...firstOlder, sourcePv: unrelated.pv });
   assert.deepEqual(parts.mock.calls.map(call => call.arguments), []);
 
   const updated = await publish(cause, 'Renamed cause task');
