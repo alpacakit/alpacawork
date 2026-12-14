@@ -313,7 +313,7 @@ test("the reader can step into a task group only while it is open", async () => 
   const view = render(
     <TestWorkspace data={data}>
       <ListNavigationProvider>
-        <TooltipProvider><HomeTaskList mode="inbox" /></TooltipProvider>
+        <TooltipProvider><HomeTaskList mode="inbox" widthTier="wide" /></TooltipProvider>
         <ListPager id="T2" labels={{ previous: "Previous", next: "Next" }} />
       </ListNavigationProvider>
     </TestWorkspace>,
@@ -641,7 +641,7 @@ test("switching tasks does not repaint the list frame but still reveals a folded
   const view = render(
     <TestWorkspace data={data}>
       <TooltipProvider>
-        <Profiler id="list" onRender={drawn}><HomeTaskList mode="inbox" /></Profiler>
+        <Profiler id="list" onRender={drawn}><HomeTaskList mode="inbox" widthTier="wide" /></Profiler>
       </TooltipProvider>
     </TestWorkspace>
   );

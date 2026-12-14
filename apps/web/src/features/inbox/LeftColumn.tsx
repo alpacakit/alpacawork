@@ -7,8 +7,9 @@ import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
-import { ColumnEdge } from "./column-width";
+import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { coveredCounts } from "./CoveredCounts";
+import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { useCountPlace } from "./list-counts";
@@ -25,6 +26,7 @@ export function LeftColumn({ ready, coordinatorReady }: {
 }) {
   const columnRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const listTier = useListWidthTier(columnRef, { initialWidth: savedLeftWidth() ?? DEFAULT_LIST_WIDTH });
   const chatHeight = useChatHeightStyle();
   const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
   const chatEdge = useMemo(
@@ -49,7 +51,7 @@ export function LeftColumn({ ready, coordinatorReady }: {
         <ListHeader ready={ready} trailing={<ListViewButtons />} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
-          <ListPane ready={ready} />
+          <ListPane ready={ready} widthTier={listTier} />
           <div aria-hidden="true" className="h-11 flex-none" />
         </div>
       </div>

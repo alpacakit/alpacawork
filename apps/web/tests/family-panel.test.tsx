@@ -514,10 +514,10 @@ test("a task has the same mark in the list as in the task tree: idle work waits,
   const data = () => screenData(tree({ tasks, balls: { T3: userBall("limit", "Llimit", at, { count: 1 }) },
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T3", section: "error" }]) }));
   const listData = data();
-  const list = render(<TestWorkspace data={listData}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  const list = render(<TestWorkspace data={listData}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const listed = (id: string) => document.querySelector(`[data-row="${id}"] [data-row-label] [data-icon]`)?.getAttribute("data-icon");
   expect(listed("T3")).toBe("error");
-  list.rerender(<TestWorkspace data={listData}><HomeTaskList mode="other" /></TestWorkspace>);
+  list.rerender(<TestWorkspace data={listData}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(listed("T1")).toBe("pause");
   list.unmount();
   open("T1", data());

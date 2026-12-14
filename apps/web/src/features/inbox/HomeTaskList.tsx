@@ -47,14 +47,14 @@ export function listWidthTier(width: number): ListWidthTier {
 }
 
 /**
- * Observe a container's content width via the shared width-bucket owner and map it to one ListWidthTier.
- * Pass `active: false` when an ancestor already owns the tier so only one ResizeObserver runs for the list.
+ * Observe a column's content width via the shared width-bucket owner and map it to one ListWidthTier.
+ * Owned once per screen by the persistent column (LeftColumn on desktop, PhoneWorkbench on phone).
  */
 export function useListWidthTier(
   ref: RefObject<HTMLElement | null>,
-  { active = true, initialWidth = DEFAULT_LIST_WIDTH }: { active?: boolean; initialWidth?: number } = {},
+  { initialWidth = DEFAULT_LIST_WIDTH }: { initialWidth?: number } = {},
 ): ListWidthTier {
-  return useWidthBucket(ref, listWidthTier, { active, initialWidth, ignoreZero: true });
+  return useWidthBucket(ref, listWidthTier, { initialWidth, ignoreZero: true });
 }
 
 /**
@@ -68,10 +68,10 @@ export function useListWidthTier(
  * Every level is written one way: a section is its square, name and count, with its figures at the end of the line; a
  * day is its name and count, with its date at the end, in the column of the rows' times.
  */
-export function HomeTaskList({ mode, overlaid = false, widthTier: givenTier }: {
+export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   mode: InboxListMode;
   overlaid?: boolean;
-  widthTier?: ListWidthTier;
+  widthTier: ListWidthTier;
 }) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
@@ -79,13 +79,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier: givenTier }: {
   const setListMode = useInboxStore((state) => state.setListMode);
   useCountHeadingsWatch();
 
-  // The list's own width decides the row layout and how much room the speed column gets.
-  // When an ancestor (ListPane on desktop, PhoneWorkbench on phone) already measured the pane, reuse its tier.
-  const containerRef = useRef<HTMLDivElement>(null);
-  const measuredTier = useListWidthTier(containerRef, { active: givenTier === undefined });
-  const tier = givenTier ?? measuredTier;
-  const stacked = tier === "stacked";
-  const compactSpeed = tier !== "wide";
+  const stacked = widthTier === "stacked";
+  const compactSpeed = widthTier !== "wide";
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
@@ -283,7 +278,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier: givenTier }: {
     </>
   );
   return (
-    <div ref={containerRef} data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
+    <div data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       {!overlaid && back}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
         className={overlaid ? "isolate me-0 overscroll-y-none pe-0" : "pb-(--inbox-sp-4)"}>

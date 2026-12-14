@@ -1,26 +1,19 @@
-import { memo, useRef, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useListPlace } from "@/data/queries";
 import { SearchResults } from "@/features/chrome/SearchResults";
 import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { faceOf, useViewStore } from "@/state/view-store";
-import { savedLeftListWidth } from "./column-width";
-import { DEFAULT_LIST_WIDTH, HomeTaskList, useListWidthTier, type ListWidthTier } from "./HomeTaskList";
+import { HomeTaskList, type ListWidthTier } from "./HomeTaskList";
 import { useInboxStore } from "./state";
 
-export const ListPane = memo(function ListPane({ ready, overlaid = false, alternate, widthTier: givenTier }: {
+export const ListPane = memo(function ListPane({ ready, overlaid = false, alternate, widthTier }: {
   ready: boolean;
   overlaid?: boolean;
   alternate?: ReactNode;
-  widthTier?: ListWidthTier;
+  widthTier: ListWidthTier;
 }) {
-  const paneRef = useRef<HTMLDivElement>(null);
-  const measuredTier = useListWidthTier(paneRef, {
-    active: givenTier === undefined,
-    initialWidth: overlaid ? DEFAULT_LIST_WIDTH : (savedLeftListWidth() ?? DEFAULT_LIST_WIDTH),
-  });
-  const widthTier = givenTier ?? measuredTier;
   const place = useListPlace();
   const project = useViewStore(state => state.project);
   const face = useViewStore(faceOf);
@@ -42,5 +35,5 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
   </ListScroll>;
   else content = <HomeTaskList mode={mode} overlaid={overlaid} widthTier={widthTier} />;
 
-  return <div ref={paneRef} data-inbox-pane className="flex min-h-0 flex-1 flex-col overflow-hidden">{content}</div>;
+  return <div data-inbox-pane className="flex min-h-0 flex-1 flex-col overflow-hidden">{content}</div>;
 });
