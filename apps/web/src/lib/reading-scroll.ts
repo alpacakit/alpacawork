@@ -24,13 +24,13 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
   accepts: (list: HTMLElement) => boolean;
   topRoom: () => number;
   turn: (way: ReadingWay) => void;
-  layoutSize: (list: HTMLElement, height: number, extent: number, refresh: boolean) => ReadingLayout;
+  layoutSize: (list: HTMLElement, height: number) => ReadingLayout;
 }) {
   const last = new WeakMap<Element, { top: number; layout: ReadingLayout }>();
   let run = 0;
   const reset = (list?: HTMLElement) => {
     run = 0;
-    if (list) last.set(list, { top: list.scrollTop, layout: layoutSize(list, list.clientHeight, list.scrollHeight, true) });
+    if (list) last.set(list, { top: list.scrollTop, layout: layoutSize(list, list.clientHeight) });
   };
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
@@ -43,12 +43,12 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
     for (const { target } of entries) {
       const list = target as HTMLElement;
       if (!list.isConnected) { resized.unobserve(list); last.delete(list); continue; }
-      const previous = last.get(list), top = list.scrollTop, extent = list.scrollHeight, height = list.clientHeight;
-      const layout = layoutSize(list, height, extent, true);
+      const previous = last.get(list), top = list.scrollTop, height = list.clientHeight;
+      const layout = layoutSize(list, height);
       // A layer changing its reserved room can emit this observer without resizing the scrollport. Keep that old
       // room until its anchoring scroll rebases; otherwise that first layout movement would be counted as reading.
       if (previous && different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
-      showAtTop(top, extent, height);
+      showAtTop(top, list.scrollHeight, height);
     }
   });
   const scroll = (event: Event) => {
@@ -57,7 +57,7 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
     // One scrollport sample feeds bounds, layout and visibility; no writes occur between these reads.
     const top = list.scrollTop, extent = list.scrollHeight, height = list.clientHeight;
     if (top < 0 || top > Math.max(0, extent - height)) return;
-    const previous = last.get(list), layout = layoutSize(list, height, extent, !previous);
+    const previous = last.get(list), layout = layoutSize(list, height);
     if (!previous) resized.observe(list);
     last.set(list, { top, layout });
     if (showAtTop(top, extent, height)) return;
