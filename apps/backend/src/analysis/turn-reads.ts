@@ -71,13 +71,13 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
   models: ReadonlyMap<string, string>, now: number, records: RecordsReader): AnalysisTurnsView {
   const { origin } = turn;
   const requests = turn.requests.filter(request => includes(request.taskId));
-  const bodies = records.requestBodies(requests.map(request => request.id));
   if (input.job) {
     const request = requests.find(request => request.id === input.job);
-    if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: bodies.get(request.id)! };
+    if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: records.requestBodies([request.id]).get(request.id)! };
     if (origin.id === input.job) return { source: 'user', text: origin.text };
     throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn');
   }
+  const bodies = records.requestBodies(requests.map(request => request.id));
 
   type Entry = AnalysisTurnDetail['records'][number];
   const work: { at: string; id: string; entry: Entry }[] = [];
