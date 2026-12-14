@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { cleanup,fireEvent,render } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
@@ -5,6 +6,7 @@ import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
+import { ListPane } from "../src/features/inbox/ListPane";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,at,dto,homeFixture,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
@@ -16,7 +18,7 @@ import { problemResponse } from "./problem";
  */
 beforeAll(() => startI18n());
 beforeEach(() => useViewStore.setState(useViewStore.getInitialState()));
-afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); queryClient.clear(); localStorage.clear(); vi.restoreAllMocks(); });
 
 const rowsIn = (container: HTMLElement, section: string) =>
   [...container.querySelectorAll<HTMLElement>(`[data-row-section="${section}"]`)].map((row) => row.dataset.row);
@@ -220,4 +222,33 @@ test.each([false, true])("a row in Error takes the error look even while its Tas
     expect(icon?.getAttribute("class")).toContain("text-error");
     expect(saysState(container.querySelector('[data-row="T11"]')!, i18n.t("ui:state.error"))).toBe(true);
   } finally { phone.restore(); }
+});
+
+test("a saved narrow desktop list column draws stacked rows on its first pass without a wide-to-stacked redraw", () => {
+  const data = screenData(tree({ tasks: [taskFixture({ id: "T1", state: "doing", userRequested: true })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]) }));
+  const Resize = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  try {
+    for (const [saved, paneWidth, stacked] of [[360, 344, true], [500, 484, false]] as const) {
+      localStorage.setItem("alpacawork.inbox.leftWidth", String(saved));
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        { width: paneWidth, height: 600, top: 0, left: 0, right: paneWidth, bottom: 600, x: 0, y: 0, toJSON() {} } as DOMRect,
+      );
+      const seen: boolean[] = [];
+      const { unmount } = render(
+        <TestWorkspace data={data}>
+          <Profiler id="pane" onRender={() => {
+            const row = document.querySelector('[data-row="T1"]');
+            if (row) seen.push(row.hasAttribute("data-inbox-stacked-row"));
+          }}><ListPane ready /></Profiler>
+        </TestWorkspace>,
+      );
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every((each) => each === stacked)).toBe(true);
+      unmount();
+    }
+  } finally {
+    globalThis.ResizeObserver = Resize;
+  }
 });

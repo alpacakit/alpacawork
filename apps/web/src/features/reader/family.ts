@@ -78,21 +78,20 @@ export function wayTo(current: string, index: TaskIndex): ReadonlySet<string> {
 }
 
 /** Whether a branch is open: the person's choice, else open when it leads to the task being read. */
-export function branchOpen(shape: FamilyShape, id: string, current: string, index: TaskIndex, way?: ReadonlySet<string>): boolean {
+export function branchOpen(shape: FamilyShape, id: string, way: ReadonlySet<string>): boolean {
   const choice = shape.folds.get(id);
-  return choice ?? (way ? way.has(id) : pathTo(current, index).some((task) => task.id === id));
+  return choice ?? way.has(id);
 }
 
 /**
  * The children a level shows: the first `FAMILY_LEVEL_CAP`, or all once the person asked for the rest, with the branch
  * toward `current` always among them; `rest` is how many are left out.
  */
-export function shownChildren(shape: FamilyShape, parent: string, current: string, index: TaskIndex, way?: ReadonlySet<string>): { shown: Task[]; rest: number } {
+export function shownChildren(shape: FamilyShape, parent: string, index: TaskIndex, way: ReadonlySet<string>): { shown: Task[]; rest: number } {
   const kids = childrenOf(parent, index);
   if (shape.more.has(parent) || kids.length <= FAMILY_LEVEL_CAP) return { shown: kids, rest: 0 };
-  const onWay = way ?? wayTo(current, index);
   const shown = kids.slice(0, FAMILY_LEVEL_CAP);
-  const toward = kids.find((kid) => onWay.has(kid.id));
+  const toward = kids.find((kid) => way.has(kid.id));
   if (toward && !shown.includes(toward)) shown[FAMILY_LEVEL_CAP - 1] = toward;
   return { shown, rest: kids.length - shown.length };
 }

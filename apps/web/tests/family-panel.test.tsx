@@ -9,7 +9,7 @@ import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { indexTasks } from "../src/domain/tasks";
 import type { Task } from "../src/data/types";
-import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren } from "../src/features/reader/family";
+import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren,wayTo } from "../src/features/reader/family";
 import { Dialog,DialogContent,DialogHeading } from "../src/components/ui/dialog";
 import { TestWorkspace,at,userBall,dto,homeFixture,narrowScreen,screenData,tree } from "./fixtures";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
@@ -77,13 +77,13 @@ test("each opening opens the way to the task being read, even folded before, and
   const at = index([["T1", null], ["T2", "T1"], ["T3", "T2"], ["T4", "T1"], ["T5", "T4"], ["T6", "T5"]]);
   const shape = familyShape("T1");
   openOn(shape, "T3", at);
-  expect(branchOpen(shape, "T2", "T3", at)).toBe(true);
+  expect(branchOpen(shape, "T2", wayTo("T3", at))).toBe(true);
   shape.folds.set("T2", false);                     // the person folds the way to T3, closes, and opens again
   openOn(shape, "T3", at);
-  expect(branchOpen(shape, "T2", "T3", at)).toBe(true);
+  expect(branchOpen(shape, "T2", wayTo("T3", at))).toBe(true);
   openOn(shape, "T6", at);                          // reading another task: the way to T3 stays as it was seen
-  expect(branchOpen(shape, "T2", "T6", at)).toBe(true);
-  expect(branchOpen(shape, "T5", "T6", at)).toBe(true);
+  expect(branchOpen(shape, "T2", wayTo("T6", at))).toBe(true);
+  expect(branchOpen(shape, "T5", wayTo("T6", at))).toBe(true);
 });
 
 test("a level shows its first rows and the rest as more, the branch toward the task being read always among them", () => {
@@ -91,12 +91,13 @@ test("a level shows its first rows and the rest as more, the branch toward the t
   const at = index([["T1", null], ...kids]);
   const last = kids.at(-1)![0];
   const shape = familyShape("T1");
-  const { shown, rest } = shownChildren(shape, "T1", last, at);
+  const way = wayTo(last, at);
+  const { shown, rest } = shownChildren(shape, "T1", at, way);
   expect(shown).toHaveLength(FAMILY_LEVEL_CAP);
   expect(shown.map((task) => task.id)).toContain(last);
   expect(rest).toBe(4);
   shape.more.add("T1");
-  expect(shownChildren(shape, "T1", last, at)).toMatchObject({ rest: 0 });
+  expect(shownChildren(shape, "T1", at, way)).toMatchObject({ rest: 0 });
 });
 
 test("a task alone under its project shows no way to a family", () => {

@@ -26,6 +26,15 @@ const WIDTH = {
   right: deviceValue<number | null>("alpacawork.inbox.rightWidth", pixels, null),
 } as const satisfies Record<Column, unknown>;
 
+/** Horizontal padding inside [data-inbox-left] (2 * --inbox-col-pad in left.css). */
+const LEFT_COL_PAD_X = 16;
+
+/** Saved list width derived from the left column's persisted width, or null when using the CSS default. */
+export function savedLeftListWidth(): number | null {
+  const saved = WIDTH.left.get();
+  return saved === null ? null : Math.max(0, saved - LEFT_COL_PAD_X);
+}
+
 /** Remember a column's width, or go back to the default (null). */
 function keep(column: Column, width: number | null) {
   if (width === null) WIDTH[column].remove();

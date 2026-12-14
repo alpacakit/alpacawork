@@ -142,17 +142,16 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     countUse('tree.go');
     pickRef.current(id);
   }, []);
-  const treeRef = useRef({ current, index, way });
-  treeRef.current = { current, index, way };
+  const wayRef = useRef(way);
+  wayRef.current = way;
   const handleToggle = useCallback((id: string) => {
     countUse('tree.fold');
-    const { current: cur, index: idx, way: onWay } = treeRef.current;
-    shape.folds.set(id, !branchOpen(shape, id, cur, idx, onWay));
+    shape.folds.set(id, !branchOpen(shape, id, wayRef.current));
     redraw((n) => n + 1);
   }, [shape]);
   const showRest = (parent: string) => {
     const before = new Set<string>();
-    for (const task of shownChildren(shape, parent, current, index, way).shown) before.add(task.id);
+    for (const task of shownChildren(shape, parent, index, way).shown) before.add(task.id);
     shape.more.add(parent);
     focusNext.current = childrenOf(parent, index).find((task) => !before.has(task.id))?.id ?? null;
     redraw((n) => n + 1);
@@ -163,8 +162,8 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
   if (narrow) mark = standing ? 32 : 40;
   const branch = (task: Task, depth: number): ReactNode => {
     const indent = Math.min(depth, FAMILY_INDENT_CAP);
-    const kids = hasChildren(task.id, index), open = kids && branchOpen(shape, task.id, current, index, way);
-    const { shown, rest } = open ? shownChildren(shape, task.id, current, index, way) : { shown: [], rest: 0 };
+    const kids = hasChildren(task.id, index), open = kids && branchOpen(shape, task.id, way);
+    const { shown, rest } = open ? shownChildren(shape, task.id, index, way) : { shown: [], rest: 0 };
     const foldState: FoldState = !kids ? "none" : open ? "open" : "closed";
     const row = <FamilyRow task={task} depth={depth} here={task.id === current} indent={indent * step} mark={mark}
       foldState={foldState} onToggle={handleToggle} onPick={handlePick} />;

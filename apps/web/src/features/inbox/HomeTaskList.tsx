@@ -5,7 +5,7 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, type HomeRow, openListedTask, useListedRow, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
-import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
@@ -32,13 +32,29 @@ import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
 import { inboxTip } from "./ui/tooltip";
 
-type ListWidthTier = "stacked" | "compact" | "wide";
-const listWidthTier = (width: number): ListWidthTier =>
-  width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
-
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
   return <SectionHead {...props} first compact className="w-full" />;
+}
+
+/** Layout tier derived from the list's own width: row layout and speed-column room. */
+export type ListWidthTier = "stacked" | "compact" | "wide";
+
+export const DEFAULT_LIST_WIDTH = 520;
+
+export function listWidthTier(width: number): ListWidthTier {
+  return width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
+}
+
+/**
+ * Observe a container's content width via the shared width-bucket owner and map it to one ListWidthTier.
+ * Pass `active: false` when an ancestor already owns the tier so only one ResizeObserver runs for the list.
+ */
+export function useListWidthTier(
+  ref: RefObject<HTMLElement | null>,
+  { active = true, initialWidth = DEFAULT_LIST_WIDTH }: { active?: boolean; initialWidth?: number } = {},
+): ListWidthTier {
+  return useWidthBucket(ref, listWidthTier, { active, initialWidth, ignoreZero: true });
 }
 
 /**
@@ -52,7 +68,11 @@ function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "cl
  * Every level is written one way: a section is its square, name and count, with its figures at the end of the line; a
  * day is its name and count, with its date at the end, in the column of the rows' times.
  */
-export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; overlaid?: boolean }) {
+export function HomeTaskList({ mode, overlaid = false, widthTier: givenTier }: {
+  mode: InboxListMode;
+  overlaid?: boolean;
+  widthTier?: ListWidthTier;
+}) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
@@ -60,10 +80,12 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
   useCountHeadingsWatch();
 
   // The list's own width decides the row layout and how much room the speed column gets.
+  // When an ancestor (ListPane on desktop, PhoneWorkbench on phone) already measured the pane, reuse its tier.
   const containerRef = useRef<HTMLDivElement>(null);
-  const widthTier = useWidthBucket(containerRef, listWidthTier, { initialWidth: 520, ignoreZero: true });
-  const stacked = widthTier === "stacked";
-  const compactSpeed = widthTier !== "wide";
+  const measuredTier = useListWidthTier(containerRef, { active: givenTier === undefined });
+  const tier = givenTier ?? measuredTier;
+  const stacked = tier === "stacked";
+  const compactSpeed = tier !== "wide";
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
