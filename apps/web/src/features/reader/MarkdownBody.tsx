@@ -438,11 +438,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     const managed = addressTarget(href, scope);
     if (managed) return place(managed, label);
     if (target.task) return <WebTaskLink address={target.task.address} href={href} label={label} screen={target.screen} onFollow={onFollow} />;
-    return <a href={href} onClick={target.screen ? (event) => {
-      if (!plainPress(event)) return;
-      event.preventDefault();
-      openScreenLink(href);
-    } : undefined}>{label ?? href}</a>;
+    return <ScreenLink href={href} label={label} screen={target.screen} />;
   };
   const gallery = useContext(MarkdownGallery);
   const place = (target: LocalTarget, label: ReactNode, image = false, mediaId?: string): ReactNode => {
@@ -593,17 +589,22 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
 
 const safeDecode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 
+/** Same-origin anchor that intercepts plain clicks for screen routes while preserving browser navigation otherwise. */
+function ScreenLink({ href, label, screen }: { href: string; label: ReactNode; screen: boolean }) {
+  return <a href={href} onClick={screen ? (event) => {
+    if (!plainPress(event)) return;
+    event.preventDefault();
+    openScreenLink(href);
+  } : undefined}>{label ?? href}</a>;
+}
+
 /** Subscribes only to the presence of one task address referenced by a same-origin URL. */
 function WebTaskLink({ address, href, label, screen, onFollow }: {
   address: string; href: string; label: ReactNode; screen: boolean; onFollow: (id: string, href?: string) => void;
 }) {
   const exists = useTaskExists(address);
   if (exists) return <TaskReference id={address} label={label ?? address} onFollow={screen ? id => onFollow(id, href) : onFollow} />;
-  return <a href={href} onClick={screen ? (event) => {
-    if (!plainPress(event)) return;
-    event.preventDefault();
-    openScreenLink(href);
-  } : undefined}>{label ?? href}</a>;
+  return <ScreenLink href={href} label={label} screen={screen} />;
 }
 
 /** Parts of a table where the line breaks between its tags are no words. */

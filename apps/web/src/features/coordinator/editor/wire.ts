@@ -1,5 +1,5 @@
 import { TASK_ID_PATTERN } from '@alpacawork/contract';
-import { firstTaskToken, taskTokens } from '@alpacawork/contract/coordinator';
+import { TASK_NUMBER_PATTERN, firstTaskToken, taskTokens } from '@alpacawork/contract/coordinator';
 import { resolveReference } from '@/domain/tasks';
 
 /**
@@ -11,7 +11,7 @@ export { formatTask, taskTokens } from '@alpacawork/contract/coordinator';
 export const TASK_TRIGGERS = ['#', '＃'] as const;
 export const SKILL_TRIGGERS = ['/', '／'] as const;
 const taskToken = new RegExp(`^${TASK_ID_PATTERN}$`);
-const candidateTaskPattern = /[TtＴｔPpＰｐ][0-9０-９]+/g;
+const candidateTaskPattern = new RegExp(TASK_NUMBER_PATTERN.source, 'g');
 /** Normalized candidate Task/project IDs appearing in `text`, so callers subscribe only to those rows' titles. */
 export function candidateTaskIds(text: string): string[] {
   const seen = new Set<string>();

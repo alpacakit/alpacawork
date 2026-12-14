@@ -5,12 +5,12 @@ import { useDraftStore } from '@/features/forms/draft-store';
 import { i18n } from "@alpacawork/i18n";
 import { useWriteIntentStore } from "@/data/write-intent";
 import { flyAway, type Flight } from "./departure";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
 import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/data/queries";
-import { useWorkspaceSelector } from "@/data/workspace-store";
-import type { Task, WorkspaceInfo } from "@/data/types";
+import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
+import type { Task } from "@/data/types";
 import { withinProjectFilter } from "@/domain/tasks";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
@@ -43,34 +43,28 @@ export type ReaderAdmission = "rejected" | "retained" | "retired";
 
 /** The home list's sections whose questions the reader goes on through: Your turn, and Hold when it opened a held one. */
 export type Shelf = Extract<(typeof HOME_SECTIONS)[number], "review" | "held">;
+type ShelfTasks = { sitting: readonly Task[]; active: readonly Task[] };
+const sameShelfTasks = (a: ShelfTasks, b: ShelfTasks) =>
+  sameItems(a.sitting, b.sitting) && sameItems(a.active, b.active);
+
 /** The Tasks in view on one shelf, in the order the server lists them. */
-function useShelfTasks(sitting: Shelf, active: Shelf) {
+function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
   const project = useViewStore((state) => state.project);
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
-  const select = useMemo(() => {
-    let prior: { sitting: Task[]; active: Task[] } | undefined;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      const byId = taskIndex(data.tasks).byId;
-      const includes = project === null ? undefined
-        : withinProjectFilter(project, { byId, projects: data.info.projects });
-      const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
-      for (const row of data.info.home) {
-        const shelf = row.section;
-        if (shelf !== sitting && shelf !== active) continue;
-        if (includes && !includes(row.taskId)) continue;
-        const task = byId.get(row.taskId);
-        if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
-      }
-      const next = { sitting: shelves[sitting], active: shelves[active] };
-      if (prior
-        && prior.sitting.length === next.sitting.length && prior.sitting.every((task, i) => task === next.sitting[i])
-        && prior.active.length === next.active.length && prior.active.every((task, i) => task === next.active[i])) {
-        return prior;
-      }
-      return (prior = next);
-    };
-  }, [sitting, active, project]);
-  return useWorkspaceSelector(select);
+  return useWorkspaceSelector((data) => {
+    const byId = taskIndex(data.tasks).byId;
+    const includes = project === null ? undefined
+      : withinProjectFilter(project, { byId, projects: data.info.projects });
+    const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+    for (const row of data.info.home) {
+      const shelf = row.section;
+      if (shelf !== sitting && shelf !== active) continue;
+      if (includes && !includes(row.taskId)) continue;
+      const task = byId.get(row.taskId);
+      if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+    }
+    return { sitting: shelves[sitting], active: shelves[active] };
+  }, sameShelfTasks);
 }
 
 export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };

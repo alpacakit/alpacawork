@@ -14,7 +14,7 @@ import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
-import { useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
+import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
 import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
@@ -94,28 +94,33 @@ function tasksInView(tasks: Task[], project: string | null, projects: WorkspaceI
   return found;
 }
 type TaskName = { title: string; parentId: string | null };
+type TaskNameEntry = readonly [id: string, title: string, parentId: string | null];
+const NO_TASK_NAME_ENTRIES: readonly TaskNameEntry[] = [];
+const sameTaskNameEntries = (a: readonly TaskNameEntry[], b: readonly TaskNameEntry[]) =>
+  a.length === b.length && a.every((entry, i) => entry[0] === b[i]![0] && entry[1] === b[i]![1] && entry[2] === b[i]![2]);
 /**
  * The title and parent of each of `ids` the list holds (`inView`: among the tasks in view only), as one map that stays
  * the same object while what it says of those Tasks does: a change to any other row draws nothing for its reader.
  */
 export function useTaskNames(ids: readonly string[], inView: boolean): ReadonlyMap<string, TaskName> {
-  const project = useViewStore((state) => state.project);
+  const project = useViewStore((state) => (inView ? state.project : null));
   const key = ids.join(" ");
-  const select = useMemo(() => {
-    const wanted = key ? key.split(" ") : [];
-    let prior: Map<string, TaskName> | undefined;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      const byId = taskIndex(inView ? tasksInView(data.tasks, project, data.info.projects) : data.tasks).byId;
-      const next = new Map<string, TaskName>();
-      for (const id of wanted) { const row = byId.get(id); if (row) next.set(id, { title: row.title, parentId: row.parent }); }
-      if (prior && prior.size === next.size && [...next].every(([id, name]) => {
-        const held = prior!.get(id); return !!held && held.title === name.title && held.parentId === name.parentId;
-      })) return prior;
-      prior = next;
-      return next;
-    };
-  }, [key, inView, project]);
-  return useWorkspaceSelector(select);
+  const wanted = useMemo(() => (key ? key.split(" ") : []), [key]);
+  const entries = useWorkspaceSelector((data) => {
+    if (!wanted.length) return NO_TASK_NAME_ENTRIES;
+    const byId = taskIndex(inView ? tasksInView(data.tasks, project, data.info.projects) : data.tasks).byId;
+    const next: TaskNameEntry[] = [];
+    for (const id of wanted) {
+      const row = byId.get(id);
+      if (row) next.push([id, row.title, row.parent]);
+    }
+    return next.length ? next : NO_TASK_NAME_ENTRIES;
+  }, sameTaskNameEntries);
+  return useMemo(() => {
+    const map = new Map<string, TaskName>();
+    for (const [id, title, parentId] of entries) map.set(id, { title, parentId });
+    return map;
+  }, [entries]);
 }
 /** The tasks in view, as the list, the detail's walk and its Remaining count them. */
 export function useTaskIndex(): TaskIndex {
@@ -194,101 +199,115 @@ export function useEveryTaskIndex(): TaskIndex {
 }
 const EMPTY_TASK_INDEX: TaskIndex = indexTasks([]);
 type ChildCount = ProjectedIndexDTO["counts"]["children"][string];
-const sameChildCount = (a: ChildCount | undefined, b: ChildCount | undefined) =>
-  a === b || (!!a && !!b && a.live === b.live && a.finished === b.finished && a.below === b.below
-    && a.runningBelow === b.runningBelow && a.states.todo === b.states.todo && a.states.doing === b.states.doing
-    && a.states.error === b.states.error && a.states.waiting === b.states.waiting && a.states.held === b.states.held
-    && a.states.done === b.states.done && a.states.stopped === b.states.stopped);
+type ScopedTaskRows = { rows: readonly Task[]; counts: readonly (ChildCount | undefined)[] };
+const EMPTY_SCOPED_ROWS: ScopedTaskRows = { rows: [], counts: [] };
+const sameScopedTaskRows = (a: ScopedTaskRows, b: ScopedTaskRows) =>
+  sameItems(a.rows, b.rows) && sameItems(a.counts, b.counts);
+
+/** Subscribes to a narrow set of Task rows and their child counts (by reference), then builds their index in useMemo. */
+function useScopedTaskIndex(select: (data: WorkspaceData) => ScopedTaskRows): TaskIndex {
+  const slice = useWorkspaceSelector(select, sameScopedTaskRows);
+  return useMemo(() => {
+    if (!slice.rows.length) return EMPTY_TASK_INDEX;
+    const childCounts: ProjectedIndexDTO["counts"]["children"] = {};
+    for (let i = 0; i < slice.counts.length; i++) {
+      const count = slice.counts[i];
+      if (count) childCounts[slice.rows[i]!.id] = count;
+    }
+    return indexTasks([...slice.rows], childCounts);
+  }, [slice]);
+}
+
+function readerTaskScope(task: Task | undefined, data: WorkspaceData): ScopedTaskRows {
+  if (!task) return EMPTY_SCOPED_ROWS;
+  const base = taskIndex(data.tasks, data.info.counts.children);
+  const live = base.byId.get(task.id);
+  const root = live
+    ? pathTo(task.id, base)[0]
+    : task.parent && base.byId.has(task.parent) ? pathTo(task.parent, base)[0] : undefined;
+  const family: Task[] = [];
+  const seen = new Set<string>();
+  const add = (list: Task[], row: Task) => {
+    if (seen.has(row.id)) return;
+    seen.add(row.id);
+    list.push(row);
+  };
+  if (root) {
+    add(family, root);
+    for (const member of descendants(root.id, base)) add(family, member);
+  }
+  if (!live) {
+    add(family, task);
+    for (const member of descendants(task.id, base)) add(family, member);
+  }
+  const rows = [...family];
+  const order = live ? live.startOrder : task.startOrder;
+  for (const each of order?.after ?? []) {
+    const prereq = base.byId.get(each.task);
+    if (prereq) add(rows, prereq);
+  }
+  for (const waiter of waitersOf(task.id, base)) add(rows, waiter);
+  return { rows, counts: family.map((member) => data.info.counts.children[member.id]) };
+}
+
 /**
  * Every task as the reader relates `task` to the others (its family tree, its start order, its waiters): with `task`
  * included while the live index lets it go a moment. Stays the same object while `task`'s own family, prerequisites,
  * waiters and their child counts stay unchanged.
  */
 export function useReaderIndex(task: Task | undefined): TaskIndex {
-  const select = useMemo(() => {
-    let prior: {
-      base: TaskIndex;
-      index: TaskIndex;
-      family: Task[];
-      prereqs: (Task | undefined)[];
-      waiters: Task[];
-    } | undefined;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      if (!task) return EMPTY_TASK_INDEX;
-      const base = taskIndex(data.tasks, data.info.counts.children);
-      const withTask = base.byId.has(task.id)
-        ? base
-        : prior?.base === base ? prior.index : indexTasks([...base.byId.values(), task], base.childCounts);
-      const root = pathTo(task.id, withTask)[0];
-      const family = root ? [root, ...descendants(root.id, withTask)] : [withTask.byId.get(task.id) ?? task];
-      const own = withTask.byId.get(task.id);
-      const order = own ? own.startOrder : task.startOrder;
-      const prereqs = order ? order.after.map((each) => withTask.byId.get(each.task)) : [];
-      const waiters = waitersOf(task.id, withTask);
-      if (prior
-        && sameItems(prior.family, family)
-        && sameItems(prior.prereqs, prereqs)
-        && sameItems(prior.waiters, waiters)
-        && family.every((member) => sameChildCount(prior!.index.childCounts?.[member.id], withTask.childCounts?.[member.id]))) {
-        return prior.index;
-      }
-      prior = { base, index: withTask, family, prereqs, waiters };
-      return withTask;
-    };
-  }, [task]);
-  return useWorkspaceSelector(select);
+  return useScopedTaskIndex((data) => readerTaskScope(task, data));
 }
+
+/** A tree row needs a new index only when its own subtree or its members' child counts change. */
+export function useTaskIndexFor(id: string): TaskIndex {
+  return useScopedTaskIndex((data) => {
+    const { members } = subtree(id, data.tasks, data.info.counts.children);
+    return members.length
+      ? { rows: members, counts: members.map((member) => data.info.counts.children[member.id]) }
+      : EMPTY_SCOPED_ROWS;
+  });
+}
+
 const NO_TASKS: readonly Task[] = [];
+type StartOrderSlice = { order: Task["startOrder"]; prereqs: readonly (Task | undefined)[] };
+const NO_START_ORDER_SLICE: StartOrderSlice = { order: null, prereqs: [] };
+const sameStartOrderSlice = (a: StartOrderSlice, b: StartOrderSlice) =>
+  a.order === b.order && sameItems(a.prereqs, b.prereqs);
 /** A task's start-order prerequisites: redraws only when the task's own start order or any prerequisite row changes. */
 export function useStartOrder(task: Pick<Task, "id" | "startOrder">): StartOrder | null {
-  const select = useMemo(() => {
-    let prior: { order: Task["startOrder"]; prereqs: (Task | undefined)[]; result: StartOrder | null } | undefined;
-    return (data: { tasks: Task[] }) => {
-      const index = taskIndex(data.tasks);
-      const own = index.byId.get(task.id);
-      const order = own ? own.startOrder : task.startOrder;
-      if (!order || !order.after.length) {
-        prior = undefined;
-        return null;
-      }
-      const prereqs = order.after.map((each) => index.byId.get(each.task));
-      if (prior && prior.order === order && sameItems(prior.prereqs, prereqs)) return prior.result;
-      const result = startOrderOf(task, index);
-      prior = { order, prereqs, result };
-      return result;
-    };
-  }, [task.id, task.startOrder]);
-  return useWorkspaceSelector(select);
+  const slice = useWorkspaceSelector((data) => {
+    const index = taskIndex(data.tasks);
+    const own = index.byId.get(task.id);
+    const order = own ? own.startOrder : task.startOrder;
+    if (!order || !order.after.length) return NO_START_ORDER_SLICE;
+    return { order, prereqs: order.after.map((each) => index.byId.get(each.task)) };
+  }, sameStartOrderSlice);
+  return useMemo(() => {
+    if (!slice.order || !slice.order.after.length) return null;
+    const rows = slice.prereqs.filter((row): row is Task => row !== undefined);
+    return startOrderOf({ id: task.id, startOrder: slice.order }, indexTasks(rows));
+  }, [task.id, slice]);
 }
 /** Tasks waiting for `id` to finish: redraws only when those waiter rows change. */
 export function useWaiters(id: string): readonly Task[] {
-  const select = useMemo(() => {
-    let prior: readonly Task[] = NO_TASKS;
-    return (data: { tasks: Task[] }) => {
-      const waiters = waitersOf(id, taskIndex(data.tasks));
-      if (!waiters.length) return (prior = NO_TASKS);
-      if (sameItems(prior, waiters)) return prior;
-      return (prior = waiters);
-    };
-  }, [id]);
-  return useWorkspaceSelector(select);
+  return useWorkspaceSelector((data) => {
+    const waiters = waitersOf(id, taskIndex(data.tasks));
+    return waiters.length ? waiters : NO_TASKS;
+  }, sameItems);
 }
+const sameProgress = (a: { done: number; total: number } | null, b: { done: number; total: number } | null) =>
+  a === b || (a !== null && b !== null && a.done === b.done && a.total === b.total);
 /** Child progress for a list row that carries no server home summary: redraws only when `id`'s own child progress changes. */
 export function useTaskChildProgress(id: string, enabled: boolean): { done: number; total: number } | null {
   const project = useViewStore((state) => (enabled ? state.project : null));
-  const select = useMemo(() => {
-    let prior: { done: number; total: number } | null = null;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      if (!enabled) return null;
-      const index = taskIndex(tasksInView(data.tasks, project, data.info.projects), data.info.counts.children);
-      const count = index.childCounts?.[id];
-      const hasChildren = childrenOf(id, index).length > 0 || ((count?.live ?? 0) + (count?.finished ?? 0) > 0);
-      const next = hasChildren ? childProgress(id, index) : null;
-      if (prior === next || (prior && next && prior.done === next.done && prior.total === next.total)) return prior;
-      return (prior = next);
-    };
-  }, [id, enabled, project]);
-  return useWorkspaceSelector(select);
+  return useWorkspaceSelector((data) => {
+    if (!enabled) return null;
+    const index = taskIndex(tasksInView(data.tasks, project, data.info.projects), data.info.counts.children);
+    const count = index.childCounts?.[id];
+    const hasChildren = childrenOf(id, index).length > 0 || ((count?.live ?? 0) + (count?.finished ?? 0) > 0);
+    return hasChildren ? childProgress(id, index) : null;
+  }, sameProgress);
 }
 const serverTasks = new WeakMap<ProjectedIndexDTO, Task[]>();
 /** A row the index still holds as it was stays the same Task, and a list of the same Tasks the same list. */
@@ -390,30 +409,10 @@ export function useHomeList(): HomeList {
   });
 }
 
-const sameItems = (a: readonly unknown[], b: readonly unknown[]) =>
-  a.length === b.length && a.every((item, i) => item === b[i]);
-
 function subtree(id: string, tasks: Task[], counts?: TaskIndex["childCounts"]) {
   const index = taskIndex(tasks, counts);
   const own = index.byId.get(id);
   return { index, members: own ? [own, ...descendants(id, index)] : [] };
-}
-
-/** A tree row needs a new index only when its own subtree or its members' child counts change. */
-export function useTaskIndexFor(id: string): TaskIndex {
-  const select = useMemo(() => {
-    let prior: { members: Task[]; index: TaskIndex } | undefined;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      const next = subtree(id, data.tasks, data.info.counts.children);
-      if (prior && sameItems(prior.members, next.members)
-        && next.members.every((member) => sameChildCount(prior!.index.childCounts?.[member.id], next.index.childCounts?.[member.id]))) {
-        return prior.index;
-      }
-      prior = next;
-      return next.index;
-    };
-  }, [id]);
-  return useWorkspaceSelector(select);
 }
 
 /** Placement changes elsewhere do not redraw a card or its descendant marks. */

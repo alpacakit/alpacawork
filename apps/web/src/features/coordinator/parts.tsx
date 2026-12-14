@@ -2,9 +2,8 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
-import { useTaskNames } from "@/data/queries";
 import { resolveReference } from "@/domain/tasks";
-import { candidateTaskIds, taskTokens } from "./editor/wire";
+import { taskTokens } from "./editor/wire";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { WorkspaceContext } from '@/data/workspace-store';
 import { useConversation } from './coordinator';
@@ -216,12 +215,10 @@ export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTu
 
 /** Marks only unambiguous task references in the coordinator's text. */
 export function MentionMarks({ text }: { text: string }) {
-  const idsInText = useMemo(() => candidateTaskIds(text), [text]);
-  const names = useTaskNames(idsInText, false);
-  const ids = [...new Set(taskTokens(text, id => {
+  const ids = useMemo(() => [...new Set(taskTokens(text, id => {
     const found = resolveReference(id);
-    return found ? { id: found.id, title: names.get(id)?.title ?? '' } : undefined;
-  }).map(token => token.id))];
+    return found ? { id: found.id, title: '' } : undefined;
+  }).map(token => token.id))], [text]);
   if (!ids.length) return null;
   const rows = (id: string) => `[data-row="${id}"]:not([data-picked])`;
   return <style>{ids.map((id) => `${rows(id)}>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
