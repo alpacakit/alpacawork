@@ -56,6 +56,7 @@ import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
+import { useStickyHeads } from "@/features/reader/sticky-heads";
 
 export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode }) {
   const { t } = useTranslation("automations");
@@ -63,6 +64,8 @@ export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode })
   const { automation, read } = useShownAutomation(id);
   const sheet = useSheetControl();
   const { navigation } = useAutomationListLayout();
+  const content = useRef<HTMLDivElement>(null);
+  useStickyHeads(content);
   const group = automation ? groupOf(automation) : null;
   useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
@@ -89,7 +92,7 @@ export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode })
         <FrameButtons />
       </div>
     </header>
-    <div data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
+    <div ref={content} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
         {automation ? <Opened key={automation.id} automation={automation} pane={pane} phone={mode === "sheet"} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}

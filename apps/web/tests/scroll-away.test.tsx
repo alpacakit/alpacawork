@@ -1,6 +1,7 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { watchScrollAway } from '../src/lib/scroll-away';
 import { READING_THRESHOLD } from '../src/lib/reading-scroll';
+import { flushScroll } from '../src/lib/scroll-hub';
 
 afterEach(() => document.body.replaceChildren());
 function fixture(delegated = false) {
@@ -10,12 +11,13 @@ function fixture(delegated = false) {
   Object.defineProperties(area, {
     scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 800 },
   });
-  const { stop } = watchScrollAway({ source: delegated ? document : area, accepts: element => element === area,
+  const source = delegated ? document : area;
+  const { stop } = watchScrollAway({ source, accepts: element => element === area,
     height: () => room, hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer });
   onTestFinished(stop);
   const scroll = (top: number, height = area.clientHeight) => {
     Object.defineProperty(area, 'clientHeight', { configurable: true, value: height });
-    area.scrollTop = top; area.dispatchEvent(new Event('scroll'));
+    area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(source);
   };
   return { layer, area, scroll, setRoom: (value: number) => { room = value; }, hidden: () => hidden };
 }
@@ -148,7 +150,7 @@ test('cleanup detaches the listener', () => {
   const setHidden = vi.fn();
   const { stop } = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
     hidden: () => false, setHidden, controls: () => layer });
-  stop(); area.scrollTop = 400; area.dispatchEvent(new Event('scroll')); expect(setHidden).not.toHaveBeenCalled();
+  stop(); area.scrollTop = 400; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(setHidden).not.toHaveBeenCalled();
 });
 
 test('continuing downward while hidden does not recheck focus styles, but opening controls still recalls the layer', async () => {
@@ -171,6 +173,7 @@ test('each scroll samples its scrollport once before deciding visibility', () =>
     scrollHeight: { configurable: true, get: extent },
   });
   f.area.dispatchEvent(new Event('scroll'));
+  flushScroll(f.area);
   expect(top).toHaveBeenCalledTimes(1);
   expect(height).toHaveBeenCalledTimes(1);
   expect(extent).toHaveBeenCalledTimes(1);
@@ -185,10 +188,10 @@ test('restoring a saved position resets the baseline and shows the layer, withou
   const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
     hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer });
   onTestFinished(tracking.stop);
-  area.scrollTop = 500; tracking.reset(area); area.dispatchEvent(new Event('scroll'));
+  area.scrollTop = 500; tracking.reset(area); area.dispatchEvent(new Event('scroll')); flushScroll(area);
   expect(hidden).toBe(false);
-  area.scrollTop += READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(false);
-  area.scrollTop++; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(true);
+  area.scrollTop += READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
+  area.scrollTop++; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
 });
 
 test('layout compensation rebases direction without revealing a hidden header', () => {
@@ -199,10 +202,10 @@ test('layout compensation rebases direction without revealing a hidden header', 
   const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
     hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer });
   onTestFinished(tracking.stop);
-  area.scrollTop = 400; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(true);
+  area.scrollTop = 400; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
   // Layout shrinks above the reader. This large upward compensation is not reading back up.
-  area.scrollTop = 300; tracking.rebase(area); area.dispatchEvent(new Event('scroll'));
+  area.scrollTop = 300; tracking.rebase(area); area.dispatchEvent(new Event('scroll')); flushScroll(area);
   expect(hidden).toBe(true);
-  area.scrollTop -= READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(true);
-  area.scrollTop--; area.dispatchEvent(new Event('scroll')); expect(hidden).toBe(false);
+  area.scrollTop -= READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
+  area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
 });

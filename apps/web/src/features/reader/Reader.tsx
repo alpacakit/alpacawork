@@ -44,6 +44,8 @@ import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
 import { later } from "@/lib/later";
 import { useReaderHeaderAway } from "./reader-header-away";
+import { subscribeScroll } from "@/lib/scroll-hub";
+import { useStickyHeads } from "./sticky-heads";
 import { useWheelBack } from "./wheel-back";
 import { useReaderReportPosition } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -176,8 +178,18 @@ function TaskReader({ mode, chrome, inline }: {
   useLayoutEffect(() => {
     if (!inlinePlace) return;
     content.current?.scrollTo(0, 0);
+    setScrolled(false);
     resetHeader();
   }, [inlinePlace, resetHeader]);
+  useEffect(() => {
+    const area = content.current;
+    if (!open || !area) return;
+    return subscribeScroll(area, (_target, top) => {
+      setScrolled(top > 0);
+      if (!inlinePlace) noteScroll(top);
+    }, "read");
+  }, [open, inlinePlace, noteScroll]);
+  useStickyHeads(content, open);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
   useReaderReportPosition(content, open ? `${task!.id}/${pane}` : null, placing, rebaseHeader);
   useWheelBack(box, open);
@@ -228,7 +240,7 @@ function TaskReader({ mode, chrome, inline }: {
       <EmptyDeck taskId={task.id} />
       {/* Keep the reading layout when a completion card or the catalog covers it, and expose only the visible surface. */}
       <div className="contents" inert={completed || coveredByCatalog} aria-hidden={completed || coveredByCatalog || undefined}>
-      <div ref={readArea} className="reader-reading relative flex min-h-0 flex-1 flex-col">
+      <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
         <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-lit">
           <StandingGrip />{header}
           <ResponsibleSection task={task} /><MoveSection task={task} />
@@ -237,7 +249,7 @@ function TaskReader({ mode, chrome, inline }: {
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!inlinePlace) noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+        className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />

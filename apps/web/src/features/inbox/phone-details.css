@@ -24,17 +24,13 @@
 [data-phone-reading="inline"] [data-phone-nav],
 [data-head-title]:has([data-phone-reading="page"]) {
   position: sticky;
-  top: calc(var(--reader-head-over, 0px) - var(--reader-header-h, 0px) - 0.5rem);
-  transition: top var(--motion-base) var(--ease-out);
+  top: -0.5rem;
   z-index: 2;
   background: var(--inbox-here);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-phone-reading="inline"] [data-phone-nav],
-  [data-head-title]:has([data-phone-reading="page"]) {
-    transition: none;
-  }
+.reader-reading[data-reading-header="hidden"] :is([data-phone-reading="inline"] [data-phone-nav], [data-head-title]:has([data-phone-reading="page"])) {
+  top: calc(-0.5rem - var(--reader-header-h, 0px));
 }
 
 [data-phone-nav] {
