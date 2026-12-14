@@ -45,6 +45,7 @@ import { hidesHeldContent } from "./ReaderReadState";
 import { later } from "@/lib/later";
 import { useReaderHeaderAway } from "./reader-header-away";
 import { subscribeScroll } from "@/lib/scroll-hub";
+import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import { useStickyHeads } from "./sticky-heads";
 import { useWheelBack } from "./wheel-back";
 import { useReaderReportPosition } from "./reading-position";
@@ -160,8 +161,11 @@ function TaskReader({ mode, chrome, inline }: {
   const content = useRef<HTMLDivElement>(null);
   // Where the card is read, its head over the reports: a sideways finger anywhere on it swipes the card (ReaderSwipe).
   const readArea = useRef<HTMLDivElement>(null);
-  // Read away from the top, the head is ruled off from what passes under it.
-  const [scrolled, setScrolled] = useState(false);
+  // Read away from the top, the head is ruled off from what passes under it via data-scrolled (no React state).
+  const headerRef = useRef<HTMLElement>(null);
+  const setScrolled = useCallback((scrolled: boolean) => {
+    syncScrolled(headerRef.current, scrolled ? 1 : 0);
+  }, []);
   // The reader card comes in when opened; its header shares the list bar's reading direction.
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
@@ -184,10 +188,11 @@ function TaskReader({ mode, chrome, inline }: {
   useEffect(() => {
     const area = content.current;
     if (!open || !area) return;
-    return subscribeScroll(area, (_target, top) => {
-      setScrolled(top > 0);
+    const stopRead = subscribeScroll(area, (_target, top) => {
       if (!inlinePlace) noteScroll(top);
     }, "read");
+    const stopEdge = headerRef.current ? watchScrollEdge(area, headerRef.current) : undefined;
+    return () => { stopRead(); stopEdge?.(); };
   }, [open, inlinePlace, noteScroll]);
   useStickyHeads(content, open);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
@@ -216,7 +221,7 @@ function TaskReader({ mode, chrome, inline }: {
   // of this one, never lets go of it and takes it back: each change of it restyles all the content holds.
   const swipeable = !completed && !inlinePlace && pane === 'task' && task.state !== 'held';
   const wide = looksWide(shownPath);
-  const header = <ReaderHeader task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ruled={scrolled} />;
+  const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;

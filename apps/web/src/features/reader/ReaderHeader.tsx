@@ -1,5 +1,5 @@
 import { countUse } from '@/features/telemetry/count';
-import { memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -40,8 +40,8 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * browser knows it, short of that line). So the square gives way first, the parent last, and the row wraps
  * under Back only when Back, this ID and its insert mark do not fit (`min-w-min`).
  */
-export const ReaderHeader = memo(function ReaderHeader({ task, mode, onFollow, walking, pane, ruled }: {
-  task: Task; mode: ReaderMode; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ruled: boolean }) {
+export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow, walking, pane }: {
+  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
   const sheet = useSheetControl();
@@ -64,7 +64,7 @@ export const ReaderHeader = memo(function ReaderHeader({ task, mode, onFollow, w
   const back = fromOther || overAnalysis || mode !== "sheet" && within;
   return (
     // On a phone's sheet the header moves the sheet as its grip does.
-    <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader ${ruled ? "border-rule" : "border-transparent"}`}>
+    <header ref={ref} {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>
       {/* The row owns the left alignment and clip together; its contents never overhang that clip. What stands first (the
           project's square, a step, this ID) starts on the title's line: on a computer the row comes 4px out for the steps'
           own padding, on a phone, where they have none, it does not. Back keeps its place either way: its arrow alone is

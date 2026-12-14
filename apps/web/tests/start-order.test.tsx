@@ -14,6 +14,7 @@ import { queryClient } from '../src/data/query-client';
 import { resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
 import type { Task } from '../src/data/types';
+import { flushScroll } from '../src/lib/scroll-hub';
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -210,6 +211,7 @@ test('unrelated re-renders of OrderList do not read scrollTop, while an under sl
   Object.defineProperty(list, 'scrollTop', { configurable: true, get: reads, set: (v: number) => { top = v; } });
 
   fireEvent.scroll(list);
+  flushScroll(list);
   reads.mockClear();
 
   // Re-rendering with unchanged form, task and slot must not force a synchronous scrollTop read.
