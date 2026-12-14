@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, lastEndedAt, laterInstructions, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
+import { clocks, firstConversations, lastEndedAt, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -13,7 +13,7 @@ import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
-import { taskWaste, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
+import { taskWaste, unitFacts, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
@@ -46,6 +46,9 @@ function event(id: string, kind: TaskLog['kind'], offset: number, fields: Partia
     title: null, description: null, ...fields };
 }
 
+const laterFrom = (log: readonly TaskLog[], logs: readonly (readonly TaskLog[])[]) =>
+  laterInstructionsFrom(summarizeTaskLog(log).later, logs.map(each => summarizeTaskLog(each).later));
+
 test('ordinary decisions stay on their original request and approvals still take precedence', () => {
   const initial = event('first', 'request_accepted', 1);
   const otherDone = event('other-done', 'reported', 20, { runId: 'R2', toState: 'done' });
@@ -63,7 +66,7 @@ test('ordinary decisions stay on their original request and approvals still take
   const addition = judged(event('addition', 'request_accepted', 30), { code: 'adopted', cause: null, aspects: [], of: initial.id });
   const log = [initial, approval, addition];
   assert.equal(verdicts(log).of(original)?.taken.code, 'adopted');
-  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'adopted']);
+  assert.deepEqual(laterFrom(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'adopted']);
 });
 
 test('answers on the same Run count per question alongside an approval', () => {
@@ -76,7 +79,7 @@ test('answers on the same Run count per question alongside an approval', () => {
     asked('two', 15, 'T2'),
     judged(event('second-answer', 'answered', 20, { questionId: 'two', actor: { kind: 'placement', placementId: 'parent' } }), { ...adopt, aspects: [] }, { actorTask: 'T2' }),
     judged(event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' }), { code: 'adopted', cause: null, aspects: [], of: initial.id })];
-  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ by, taken }) => [by, taken.code]),
+  assert.deepEqual(laterFrom(log, [log]).decisions.map(({ by, taken }) => [by, taken.code]),
     [['user', 'fix'], ['ai', 'adopted'], ['user', 'adopted']]);
 });
 
@@ -477,10 +480,10 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   const later = event('later', 'request_accepted', 30, { fromState: 'doing' });
   const decidedInitial: TaskLog = judged(initial, { code: 'adopted', cause: null, aspects: [], of: null });
   const decidedLater: TaskLog = judged(later, { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
-  assert.deepEqual(laterInstructions([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
-  assert.equal(laterInstructions([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
+  assert.deepEqual(laterFrom([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
+  assert.equal(laterFrom([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
   const continued = judged(later, { code: 'continue', cause: null, aspects: [], of: null });
-  assert.deepEqual(laterInstructions([initial, continued], [[initial, continued]]), { count: 1, unclassifiedInstructions: 0, decisions: [] });
+  assert.deepEqual(laterFrom([initial, continued], [[initial, continued]]), { count: 1, unclassifiedInstructions: 0, decisions: [] });
   // Done by its owner without acceptance: dated when it was done.
   const done = event('done', 'reported', 40, { fromState: 'doing', toState: 'done', actor: asker });
   assert.deepEqual(Object.values((({ outcome, doneAt, finishedAt }) => ({ outcome, doneAt, finishedAt }))(taskOutcome([initial, start, done], 'done', initial.at))),
@@ -501,10 +504,10 @@ test('a replacing instruction after acceptance, a send-back label, an instructio
   assert.deepEqual(Object.values(taskOutcome(log, 'done', initial.at, [question!]).instructions), [0, 0, 1, 0]);
   const before = event('before', 'request_accepted', 0, { fromState: 'todo' });
   const sendBack = judged(event('back', 'review_sent_back', 50), { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
-  assert.deepEqual(laterInstructions([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.decisions?.[0]?.taken }] });
+  assert.deepEqual(laterFrom([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.decisions?.[0]?.taken }] });
 });
 
-test('summarizeTaskLog matches full-log analysis rules without retaining non-transition reports or prose', () => {
+test('summarizeTaskLog matches full-log analysis rules and preserves unit worker counts', () => {
   const owner = { kind: 'placement', placementId: 'PL-owner' } as const;
   const created = event('created', 'created', 0, { toState: 'todo', title: 'Large title', description: 'Large description' });
   const initial = event('req-1', 'request_accepted', 10, { fromState: 'todo', toState: 'doing', title: 'Initial request', description: 'Body' });
@@ -523,14 +526,15 @@ test('summarizeTaskLog matches full-log analysis rules without retaining non-tra
 
   const summary = summarizeTaskLog(log);
   const childSummary = summarizeTaskLog(child);
-  assert.equal(summary.timeline.some(entry => entry.id === 'note-1'), false);
-  assert.equal(summary.timeline.some(entry => 'title' in entry || 'description' in entry), false);
-  assert.deepEqual(summary.memberPlacements, ['PL-1']);
 
   const rawQuestions = userQuestions(log);
   assert.deepEqual(summary.questions, rawQuestions);
   assert.deepEqual(summary.judgments, userJudgments(log, rawQuestions));
-  assert.deepEqual(laterInstructionsFrom(summary.later, [summary.later, childSummary.later]), laterInstructions(log, [log, child]));
+  assert.deepEqual(laterInstructionsFrom(summary.later, [summary.later, childSummary.later]), {
+    count: 2,
+    unclassifiedInstructions: 1,
+    decisions: [{ by: 'user', taken: back.decisions?.[0]?.taken }],
+  });
   assert.deepEqual(taskOutcome(summary.timeline, 'done', created.at, summary.questions), taskOutcome(log, 'done', created.at, rawQuestions));
   assert.deepEqual(clocks(summary.timeline, summary.questions, [], [], epoch + 10, epoch + 80, epoch + 80),
     clocks(log, rawQuestions, [], [], epoch + 10, epoch + 80, epoch + 80));
@@ -539,4 +543,14 @@ test('summarizeTaskLog matches full-log analysis rules without retaining non-tra
     reviewRounds(log, rawQuestions, [], epoch + 10, epoch + 80));
   assert.deepEqual(unitMarks(summary.timeline, epoch + 10, epoch + 80), unitMarks(log, epoch + 10, epoch + 80));
   assert.equal(lastEndedAt(summary.timeline, epoch + 100), lastEndedAt(log, epoch + 100));
+
+  const rootNode: TaskNode = {
+    internal: 'internal-1', id: 'T1', title: 'Unit', parent: 'P1', project: 'P1',
+    kind: 'task', lifecycle: 'active', requested: true, state: 'done', hold: false, created: created.at,
+  };
+  const histories = new Map([['T1', summary], ['T2', childSummary]]);
+  const unitWithAdditionalMember = unitFacts(rootNode, ['T1', 'T2'], histories, new Map(), null, [], new Map(), ['PL-2']);
+  assert.equal(unitWithAdditionalMember.workers, 2);
+  const unitWithSameMember = unitFacts(rootNode, ['T1', 'T2'], histories, new Map(), null, [], new Map(), ['PL-1']);
+  assert.equal(unitWithSameMember.workers, 1);
 });

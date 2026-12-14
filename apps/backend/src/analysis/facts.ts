@@ -157,7 +157,7 @@ async function deliverablePrLinks(db: DatabaseSync, nodes: readonly TaskNode[], 
   return new Map(nodes.map(node => [node.id, found.get(node.internal) ?? new Set<string>()]));
 }
 
-function unitFacts(node: TaskNode, ids: readonly string[], histories: ReadonlyMap<string, TaskHistorySummary>,
+export function unitFacts(node: TaskNode, ids: readonly string[], histories: ReadonlyMap<string, TaskHistorySummary>,
   deliverablePrsByTask: ReadonlyMap<string, ReadonlySet<string>>,
   firstOwner: RunEvidence | null, launches: readonly FactLaunch[],
   wasteByTask: ReadonlyMap<string, Waste>, memberIds: readonly string[]): Unit {

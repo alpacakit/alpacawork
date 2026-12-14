@@ -275,13 +275,6 @@ export function laterInstructionsFrom(root: LaterHistory, histories: readonly La
   return { count: counted.size, unclassifiedInstructions: [...counted].filter(id => !classified.has(id)).length, decisions };
 }
 
-export function laterInstructions(log: readonly TaskLog[], logs: readonly (readonly TaskLog[])[]) {
-  return laterInstructionsFrom(laterHistoryOf(log), logs.map(laterHistoryOf));
-}
-
-const isAnalysisLogEntry = (entry: TaskLog) =>
-  entry.toState !== null || entry.stage !== undefined || entry.kind === 'created' || instruction(entry) || sendBack(entry);
-
 const compactLogEntry = (entry: TaskLog): AnalysisLogEntry => ({
   id: entry.id,
   at: entry.at,
@@ -317,14 +310,14 @@ export function summarizeTaskLog(log: readonly TaskLog[]): TaskHistorySummary {
   const timeline: AnalysisLogEntry[] = [];
   const members = new Set<string>();
   for (const entry of log) {
-    if (isAnalysisLogEntry(entry)) timeline.push(compactLogEntry(entry));
+    timeline.push(compactLogEntry(entry));
     if (entry.placementEffect === 'member' && entry.placementId) members.add(entry.placementId);
   }
   const questions = userQuestions(log);
   const judgments = userJudgments(log, questions);
   const later = laterHistoryOf(log);
   return {
-    timeline: timeline.length ? timeline : EMPTY_TIMELINE,
+    timeline,
     questions: questions.length ? questions : EMPTY_QUESTIONS,
     judgments: judgments.length ? judgments : EMPTY_JUDGMENTS,
     later,

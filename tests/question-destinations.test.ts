@@ -6,7 +6,7 @@ import { taskFlow, type Seat } from './task-flow.fixture.ts';
 import { call, run, textFile } from './helpers/cli-session.ts';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
-import { laterInstructions } from '@alpacawork/backend/test-dist/analysis/rules.js';
+import { laterInstructionsFrom, summarizeTaskLog } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { returnsAt, TaskTransition, withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { returnIdOf } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { returnLines, returnLinesOf } from '@alpacawork/backend/test-dist/control/return-lines.js';
@@ -342,7 +342,8 @@ test('a result reported in a continuation is judged in the turn its answer opene
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
   const rework = findings.findings.find(finding => finding.id === `rework:${sent.outcome.opId}`);
   assert.deepEqual(rework?.evidence.at(-1), { run: follow.runId });
-  assert.deepEqual(laterInstructions(revised.meta.log, [revised.meta.log]).decisions, [{ by: 'user', taken: verdict?.taken }]);
+  const later = summarizeTaskLog(revised.meta.log).later;
+  assert.deepEqual(laterInstructionsFrom(later, [later]).decisions, [{ by: 'user', taken: verdict?.taken }]);
 });
 
 test('a second result one Run reports is judged apart from the first', async t => {
