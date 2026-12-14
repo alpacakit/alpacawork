@@ -57,16 +57,27 @@ test.describe('a phone sheet', () => {
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: to }] });
     await press('touchStart', y);
     await press('touchMove', y + 20);
+    await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(20);
+    // Once taken, a move changes nothing in the sheet but its own style (the height the hand holds it at).
+    const writes = await panel(page).evaluateHandle(sheet => {
+      const seen: string[] = [];
+      new MutationObserver(records => { for (const record of records) if (record.target !== sheet || record.attributeName !== 'style') seen.push(`${record.type} ${record.attributeName ?? ''} ${(record.target as Element).outerHTML?.slice(0, 80) ?? record.target.nodeName}`); })
+        .observe(sheet, { subtree: true, attributes: true, childList: true, characterData: true });
+      return seen;
+    });
     for (let by = 40; by <= 100; by += 20) await press('touchMove', y + by);
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
+    expect(await writes.evaluate(seen => seen)).toEqual([]);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
     await press('touchEnd', y + 100);
     await settleMotion(page, undefined, true);
     await expect.poll(async () => Math.abs(await dock(page) - await covered(page))).toBeLessThanOrEqual(1);
     expect(Math.round(rested - await dock(page))).toBe(100);
+    // The room changes under the page alone: the conversation does not carry it, so it is not restyled each time.
+    expect(await panel(page).locator('[data-card-scroll]').evaluate(el => getComputedStyle(el).getPropertyValue('--coordinator-dock'))).toBe('0px');
   });
   // On a phone the foot stays under the finger, so held there the sheet grows twice the finger's way (the grip at
   // the top carries its edge, once); held, the sizing area takes the pressed step, and gives it back when let go.
@@ -102,7 +113,23 @@ test.describe('a phone sheet', () => {
     const area = await box(page, '[data-coordinator-size-area]');
     await page.touchscreen.tap(area.x + area.width / 2, area.y + area.height / 2);
     await expect(hint).toHaveText('Drag to resize\nSwipe up for full screen, down to close');
-    expect((await hint.boundingBox())!.y + (await hint.boundingBox())!.height).toBeLessThanOrEqual(area.y + area.height / 2);
+    // Just over where it was tapped, not over the sheet as it would be drawn while the hand still held it.
+    const over = area.y + area.height / 2 - (await hint.boundingBox())!.y - (await hint.boundingBox())!.height;
+    expect(over).toBeGreaterThanOrEqual(0);
+    expect(over).toBeLessThanOrEqual(40);
     expect((await panel(page).boundingBox())!.height).toBe(tall);
+  });
+  // Opened from its line, the conversation rises and the line becomes the input reshaped, as when only the input is opened.
+  test('opened from its line, the line reshapes into the input (phone)', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    await open(page, runtime, '?agent=1');
+    const reshaped = await page.evaluateHandle(() => {
+      const seen = { reshaped: false };
+      new MutationObserver(records => { for (const record of records) if ((record.target as Element).matches('[data-composer-frame][data-reshaping]')) seen.reshaped = true; })
+        .observe(document.body, { subtree: true, attributeFilter: ['data-reshaping'] });
+      return seen;
+    });
+    await openCoordinator(page);
+    await expect.poll(() => reshaped.evaluate(seen => seen.reshaped)).toBe(true);
   });
 });

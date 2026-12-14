@@ -19,6 +19,14 @@ import { sheetRelease, SHEET_LEAST as LEAST, FLICK_MS } from "./sheet-release";
 const STEP = 24;
 /** The height a sheet starts at, of the screen without the keyboard. */
 const FIRST = 0.6;
+/**
+ * Held by the hand, the sheet itself says so: `data-sheet-sizing`, the height the hand holds it at (HAND, px without a
+ * unit, written at each move) and the height it fades under (FADE). Written when it is taken and taken off when it is let
+ * go, in the same event, so its height and look switch at once, with nothing rendered. Held, it follows the hand under its
+ * least too (down to nothing, fading under FADE), so letting go there is seen before it happens.
+ */
+const HAND = "--sheet-hand";
+const FADE = "--sheet-fade";
 
 /**
  * The screen's height without the keyboard: the tallest the window has been at this width. With the keyboard up the
@@ -126,7 +134,6 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     addEventListener(HALF_SCREEN, half);
     return () => removeEventListener(HALF_SCREEN, half);
   }, [roomyScreen, store]);
-  const [held, setHeld] = useState<number | null>(null);
   // Where a tap on what it marks `data-sheet-tip` was (in the sheet), its words shown over it for a moment: how it is sized.
   const [hint, setHint] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -134,9 +141,6 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     const gone = setTimeout(() => setHint(null), HINT_MS);
     return () => clearTimeout(gone);
   }, [hint]);
-  // Held, what it is let go under: its least, or the height it was taken at when that is less (a low screen draws it
-  // shorter than its least), so it is always pulled down clearly before it fades and closes.
-  const [floor, setFloor] = useState(LEAST);
   const unnamed = useRef(unname);
   unnamed.current = unname;
   useLayoutEffect(() => () => { if (own.current) leaveSheet(own.current, undefined, unnamed.current); }, []);
@@ -152,9 +156,8 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   // The height it keeps, as the hand gave it (or its first), before the room draws it shorter.
   const kept = extent === null ? roomyScreen * first : extent - below;
   const resting = within(kept);
-  // Held, it follows the hand under its least too (down to nothing), so letting go there is seen before it happens.
   // Gliding, it is laid out as tall as the taller end of the way, and a clip shows as much of it as the edge has come to.
-  const height = held !== null ? Math.round(Math.max(0, Math.min(held, most))) : glideFrom !== null ? Math.max(glideFrom, resting) : resting;
+  const height = glideFrom !== null ? Math.max(glideFrom, resting) : resting;
   const least = Math.min(LEAST, most);
   // As tall as it is drawn for a height: no more than the room over the input, clear of the entrance.
   const cap = (h: number) => `${Math.min(h, most)}px`;
@@ -207,7 +210,8 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     // the same gestures from anywhere.
     // `tip`: pressed on what says how it is sized (`data-sheet-tip`), so a tap there says it.
     let drag: { id: number; x: number; y: number; from: number; to: number | null; far: number; gain: number; trail: [number, number][]; opening: number; pull: boolean; tip: boolean } | null = null;
-    // What it fades under as it is held (`floor`).
+    // What it fades under as it is held: its least, or the height it was taken at when that is less (a low screen draws
+    // it shorter than its least), so it is always pulled down clearly before it fades and closes.
     let fade = LEAST;
     // Whether the conversation a press began on is still the one open (folded since, it is going: sink owns it).
     const live = (opening: number) => folds.current === opening && latest.current.expanded;
@@ -215,8 +219,15 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     const take = (drawn: number, under: number) => {
       settling.current?.cancel();
       setHint(null);
-      fade = under; setFloor(under);
-      setHeld(drawn);
+      fade = Math.max(1, under);
+      sheet.toggleAttribute("data-sheet-sizing", true);
+      sheet.style.setProperty(FADE, String(fade));
+      sheet.style.setProperty(HAND, String(drawn));
+    };
+    const letGo = () => {
+      sheet.removeAttribute("data-sheet-sizing");
+      sheet.style.removeProperty(FADE);
+      sheet.style.removeProperty(HAND);
     };
     // The hand that lets the conversation go takes the focus too: touch drags do not synthesize the mouse focus a tap
     // would, and focus left in the editor would keep it "being written in" even after the conversation was let go.
@@ -227,7 +238,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       if (Math.abs(next - to) > 2) settling.current = sheet.animate(reducedMotion()
         ? [{ opacity }, { opacity: 1 }]
         : [{ height: cap(Math.max(0, to)), opacity }, { height: cap(next), opacity: 1 }], glide);
-      setHeld(null);
+      letGo();
     };
     // The one hand that sizes it, for a pointer pressed at `y` (at `at`): taken from the height it is drawn at (under the
     // entrance's room it may be shorter than the height it keeps), so the hand moves it from where it is seen.
@@ -255,9 +266,8 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       if (!drag || !live(drag.opening)) return;
       const way = drag.y - y, to = drag.from + way * drag.gain;
       drag.to = to; drag.far = Math.max(drag.far, Math.abs(way)); drag.trail = [...drag.trail.filter(([time], index, all) => at - time <= FLICK_MS || index === all.length - 1), [at, drag.from + way]];
-      // Drawn at once, in the move that asked for it: left to React's own time it could come a frame late, or two moves
-      // in one frame, and what it holds would step unevenly under the finger.
-      flushSync(() => setHeld(to));
+      // Drawn at once, in the move that asked for it, and nothing but the sheet is restyled: a move renders nothing.
+      sheet.style.setProperty(HAND, String(Math.round(to)));
     };
     const move = (event: PointerEvent) => { if (drag?.id === event.pointerId && !drag.pull) follow(event.clientY, event.timeStamp); };
     const up = (event: PointerEvent) => {
@@ -266,9 +276,9 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       drag = null;
       if (!live(opening)) return;
       const result = sheetRelease({ from, to, far, trail, at: event.timeStamp, most, cancelled: event.type !== "pointerup" });
-      if (result.kind === "cancel") { setHeld(null); return; }
+      if (result.kind === "cancel") { letGo(); return; }
       // Tapped, it stays as it was; tapped on what says how it is sized, it says so, over where it was tapped.
-      if (result.kind === "tap") { setHeld(null); if (tip) { const box = sheet.getBoundingClientRect(); setHint({ x: x - box.left, y: y - box.top }); } return; }
+      if (result.kind === "tap") { letGo(); if (tip) { const box = sheet.getBoundingClientRect(); setHint({ x: x - box.left, y: y - box.top }); } return; }
       // Held where it was released, so closing begins from that rendered height.
       if (result.kind === "close") { latest.current.onLetGo(); return; }
       saveHeight(result.height);
@@ -284,7 +294,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         begin(id, x, y, at, true);
         return {
           follow: (rise, when) => { if (drag?.id === id) follow(y - rise, when); },
-          release: (speed) => { if (speed === undefined && drag?.id === id) { drag = null; setHeld(null); } },
+          release: (speed) => { if (speed === undefined && drag?.id === id) { drag = null; letGo(); } },
         };
       } };
     });
@@ -298,10 +308,12 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     };
   }, []);
   // The room is also held by the style itself, so the keyboard coming up never shows it taller than the room for a frame.
-  // The height it rests at is published for what keeps room under it (the coordinator's dock), which follows that, not
-  // each height the hand draws.
-  return <div ref={own} {...props} data-sheet-sizing={held !== null || undefined} data-sheet-rest={resting}
-    style={{ ...style, bottom: below, height: cap(height), maxHeight: room, opacity: held !== null && height < floor ? Math.max(0.2, height / floor) : undefined }}
+  // Its height is the hand's while held (HAND), else the one rendered; it fades only under the hand (FADE). The height it
+  // rests at is published for what keeps room under it (the coordinator's dock), which follows that, not each height the
+  // hand draws. `data-sheet-sizing` is the hand's to write (take, letGo), not rendered.
+  return <div ref={own} {...props} data-sheet-rest={resting}
+    style={{ ...style, bottom: below, maxHeight: room, height: `calc(clamp(0, var(${HAND}, ${height}), ${most}) * 1px)`,
+      opacity: `clamp(0.2, calc(var(${HAND}, 1) / var(${FADE}, 1)), 1)` }}
     className={cn("fixed inset-x-0 flex flex-col overflow-hidden", className)}>
     <div role="separator" aria-orientation="horizontal" aria-label={label} aria-valuenow={height} aria-valuemin={Math.min(LEAST, most)} aria-valuemax={most}
       tabIndex={0} data-card-grab data-sheet-grip data-sheet-handle

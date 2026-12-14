@@ -61,8 +61,9 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
 }
 /* The workbench and its scroll containers consume these reservations. Stop their changing inherited values
-   at content boundaries so resizing the window or moving the coordinator does not restyle every report and task row. */
-[data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card] {
+   at content boundaries so resizing the window or moving the coordinator does not restyle every report and task row,
+   nor the coordinator's own surfaces (its input and its conversation), which stand over the foot instead of keeping room. */
+[data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card], [data-coordinator-panel] {
   --coordinator-dock: initial;
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
@@ -72,6 +73,10 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
 @property --coordinator-width { syntax: "<length>"; inherits: false; initial-value: 440px; }
 @property --coordinator-panel-room { syntax: "*"; inherits: false; }
 @property --coordinator-editor-room { syntax: "*"; inherits: false; }
+/* A phone sheet held by the hand (PhoneSheet): the height it is held at, written at each move, and the height it fades
+ * under. Set only while held, and not inherited, so a move restyles the sheet alone. */
+@property --sheet-hand { syntax: "*"; inherits: false; }
+@property --sheet-fade { syntax: "*"; inherits: false; }
 /* A still copy of a surface (lib/motion.ts stillCopy) shows it as it was, held where it was seen: what pulses or fades
  * in by the sheet's rules inside it would start again from nothing. */
 [data-still-copy] * { animation: none !important; }
