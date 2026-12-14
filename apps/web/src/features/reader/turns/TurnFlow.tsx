@@ -1,10 +1,11 @@
-import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { reducedMotion } from "@/lib/motion";
+import { useWidthBucket } from "@/lib/element-width";
 import { useNarrow } from "@/state/view-store";
 import { flowParticipants } from "@/domain/flow-participants";
 import { seatsOfWork, workItems } from "@/domain/history-turns";
@@ -32,15 +33,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   const narrow = useNarrow();
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState("");
   const [attention, setAttention] = useState<Attention | null>(null);
-  const [available, setAvailable] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = root.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width) setAvailable(Math.floor(entry.contentRect.width)); });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
   const work = useMemo(() => flowParticipants(seatsOfWork(told, records)), [told, records]);
   const allRows = useMemo(() => {
     const endings = new Set(work.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
@@ -83,9 +76,15 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   }, [columns, filter, rows]);
   const count = visibleColumns.length;
   const size = narrow ? count > 6 ? flowSizes.tight : flowSizes.dense : count > 8 ? flowSizes.dense : flowSizes.wide;
-  // Gracefully compress the track for turns with unusually many simultaneous participants.
-  const budget = (available || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
-  const pitch = Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
+  // Gracefully compress the track for turns with unusually many simultaneous participants; stays constant while uncompressed.
+  const pitch = useWidthBucket(
+    root,
+    (measured) => {
+      const budget = (Math.floor(measured) || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
+      return Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
+    },
+    { ignoreZero: true },
+  );
   const width = count ? 2 * size.inset + (count - 1) * pitch : 0;
   const active = visibleColumns.filter(column => column.since).length;
   const tallies = { adopted: 0, sentBack: 0, dropped: 0 };

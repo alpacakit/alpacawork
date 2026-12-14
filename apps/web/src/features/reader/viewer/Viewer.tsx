@@ -32,6 +32,7 @@ import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, type Dra
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
+import { useWidthBucket } from "@/lib/element-width";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
 import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
@@ -432,8 +433,15 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const scrollport = useCallback((node: HTMLDivElement | null) => { body.current = node; attach(node); }, [attach]);
   // How it is read on a computer: as chosen, else side by side once the frame is wide enough (readsSideBySide).
   const choice = useLookChoice();
-  const width = useWidth(body, desktop);
-  const look: Look = { split: desktop && doc.looks.split && readsSideBySide(choice.split, width, doc.looks.code), source: doc.looks.source && choice.source };
+  const autoSplit = useWidthBucket(
+    body,
+    (width) => readsSideBySide(null, width, doc.looks.code),
+    { active: desktop && doc.looks.split && choice.split === null, source: "offset" },
+  );
+  const look: Look = {
+    split: desktop && doc.looks.split && (choice.split ?? autoSplit),
+    source: doc.looks.source && choice.source,
+  };
   // Start its colour worker as the pages open; text is readable while its colours arrive.
   useEffect(() => { void import("../diff/diff-runtime").then(runtime => runtime.startPainting()); }, []);
   // Opened on a computer, the keys go to what is read: the arrows and space scroll it.
@@ -582,20 +590,6 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
 function PathCopy({ path, className }: { path: string; className?: string }) {
   const { t } = useTranslation("reader");
   return <CopyButton clip={() => textClip(path)} label={t("files.copyPath")} className={cn("shrink-0 narrow:size-11", className)} />;
-}
-
-/** The whole width of a frame, its scrollbar's too, kept as it changes (`on`: a computer's, which chooses a look by it). */
-function useWidth(frame: React.RefObject<HTMLElement | null>, on: boolean) {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const element = frame.current;
-    if (!on || !element) return;
-    setWidth(element.offsetWidth);
-    const observer = new ResizeObserver(() => setWidth(element.offsetWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [frame, on]);
-  return width;
 }
 
 /** The pages marked read in one document, kept on the device: one stored value per document address. */

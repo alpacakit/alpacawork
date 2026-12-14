@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
-import { canFitDock, fitReaderWidth, MIN_WORKSPACE_WIDTH, readerWidth } from "@/state/screen-settings";
+import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
@@ -13,15 +13,16 @@ import { useChatMaximize } from "./chat-height";
 import { useInboxPage } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
-import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./column-width";
+import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
 import { TenantRail } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
   const readerOpen = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
-  const analysis = useViewStore((state) => state.analysis);
-  const analysisLayerOpen = !readerOpen && !!analysis && analysisSurfaces(analysis).length > 0;
+  const analysisLayerOpen = useViewStore(
+    (state) => !state.reader.open && !!state.analysis && analysisSurfaces(state.analysis).length > 0,
+  );
   const windowOpen = readerOpen || automationOpen || analysisLayerOpen;
   const face = useViewStore(faceOf);
   const railPinned = useDeviceValue(railPin);
@@ -40,18 +41,17 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   );
   useInboxPage("columns");
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
-  const faceStageWidth = useStageWidth(faceStageRef, regionReady && face !== "use");
-  const faceSplit = canFitDock(faceStageWidth);
+  const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
-  const faceWindowWidth = fitReaderWidth(savedReaderWidth, faceStageWidth);
-  const faceStageStyle = useMemo<CSSProperties>(
-    () => ({
+  const faceStageStyle = useMemo<CSSProperties>(() => {
+    const vars: Record<string, string> = {
       "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
-      "--face-window-w": `${faceWindowWidth}px`,
-    }) as CSSProperties,
-    [faceWindowWidth],
-  );
+      "--face-window-min": `${READER_MIN_WIDTH}px`,
+    };
+    if (savedReaderWidth !== null) vars["--face-window-w"] = `${savedReaderWidth}px`;
+    return vars as CSSProperties;
+  }, [savedReaderWidth]);
 
   return (
     <div
@@ -80,7 +80,11 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                   <InboxCenterWorkspace />
                 </div>
                 {readerOpen && (
-                  <div data-inbox-col data-inbox-side={placement === "pinned" ? "pinned" : "strip"} className="flex min-h-0 min-w-0 flex-col">
+                  <div
+                    data-inbox-col
+                    data-inbox-side={placement === "pinned" ? "pinned" : "strip"}
+                    className="flex min-h-0 min-w-0 flex-col"
+                  >
                     {placement === "pinned" && <ColumnEdge column="right" />}
                     <InboxRightPanel placement={placement} />
                   </div>
@@ -109,7 +113,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                     data-inbox-face-pane
                     className={faceStageMode === "split" ? "relative flex min-h-0 min-w-0 flex-col" : "flex min-h-0 min-w-0 flex-col"}
                   >
-                    {faceStageMode === "split" && <FaceWindowEdge room={faceStageWidth} />}
+                    {faceStageMode === "split" && <FaceWindowEdge />}
                     {(readerOpen || automationOpen) && <InboxReader keepTabs />}
                   </div>
                 )}

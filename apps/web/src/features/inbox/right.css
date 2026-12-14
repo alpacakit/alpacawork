@@ -6,6 +6,11 @@
   min-height: 0;
 }
 
+/* Forward the non-inheriting --inbox-peek-w from the unpinned strip only to the peeking panel, never its children. */
+[data-inbox] [data-inbox-side="strip"] > [data-inbox-right] {
+  --inbox-peek-w: inherit;
+}
+
 [data-inbox] [data-inbox-right-panel] {
   display: flex;
   flex-direction: column;
@@ -18,10 +23,11 @@
 }
 
 [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  --inbox-peek-w: inherit;
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
-  width: var(--inbox-right-track);
+  width: var(--inbox-peek-w);
   z-index: var(--layer-inbox-peek);
   background: var(--inbox-raised);
   border-inline-start: var(--inbox-hair) solid var(--inbox-line-strong);
