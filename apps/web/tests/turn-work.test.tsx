@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -19,7 +19,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
-import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type WorkOpen } from "@/features/reader/turns/TurnWork";
+import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type TurnWorkProps, type WorkOpen } from "@/features/reader/turns/TurnWork";
 import { LiveFlow, LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
 import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, useTurnLiveDisclosure } from "@/features/reader/feed-chosen";
@@ -38,6 +38,7 @@ const seat = (key: string, role: TurnSeat["role"]): TurnSeat => ({ key, role, ta
 const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdicts: [] });
 const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, version, live: false, reasons: [] });
 const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () => undefined;
+const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const t = ((key: string) => key) as never;
 const client = () => new QueryClient();
 function ChosenScope({ children }: { children: ReactNode }) {
@@ -234,7 +235,7 @@ test("the timeline heading and the seat summary use the mark of the agent that r
   expect(flow.querySelector('[data-lane-mark-of="o"] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
   cleanup();
   read.work.mockImplementation(async () => ({ ...work([job("1", 1)]), seats }));
-  const { container } = render(page(client(), <TurnWork hang turnKey="t" head={head("1", 2)} records={records} open="@all" named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
+  const { container } = render(page(client(), <TurnWork hang turnKey="t" head={head("1", 2)} records={records} open="@all" rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
   await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
   const mark = (key: string) => container.querySelector(`[data-turn-seat="${key}"] [data-turn-seat-model]`);
   expect(mark("o")?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("codex");
@@ -288,7 +289,7 @@ test("a record in the work says the word its History row says: a request that ca
 });
 
 test("a turn somebody starts to work in after it was drawn is read, and read again once for another version", async () => {
-  const queries = client(), ui = (value: TurnHead) => page(queries, <TurnWork turnKey="t" head={value} records={records} open="@all" named={null} setOpen={none} task={task} onFollow={none} />);
+  const queries = client(), ui = (value: TurnHead) => page(queries, <TurnWork turnKey="t" head={value} records={records} open="@all" rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />);
   read.work.mockImplementation(async () => work([job("1", 1)], "2"));
   const { container, rerender } = render(ui(head("1", 0)));
   expect(read.work).not.toHaveBeenCalled();
@@ -304,7 +305,7 @@ test("a turn somebody starts to work in after it was drawn is read, and read aga
 
 test("while its owner has only begun, a turn's work says who and for how long nowhere: the working card does", async () => {
   const queries = client(), begun = { ...work([], "1"), seats: [seat("o", "owner")] };
-  const ui = (version: string, open: string | null = null) => page(queries, <TurnWork turnKey="t" head={{ ...head(version, 1), live: true }} records={records} open={open} named={null} setOpen={none} task={task} onFollow={none} />);
+  const ui = (version: string, open: string | null = null) => page(queries, <TurnWork turnKey="t" head={{ ...head(version, 1), live: true }} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />);
   read.work.mockImplementation(async () => begun);
   const first = render(ui("1"));
   await waitFor(() => expect(first.container.querySelector("[data-turn-work]")?.childElementCount).toBe(0));
@@ -329,7 +330,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
     tokens: 7200, seats: [seat("o", "owner"), ...members.map(key => ({ ...seat(key, "member"), ms: 60_000, tokens: 1200 }))] }));
-  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork hang turnKey="t" head={head("1", 6)} records={records} open={open} named={null} setOpen={set} task={task} onFollow={none} />);
+  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork hang turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
   const { container, rerender } = render(ui(null));
   // Folded under its result, its head line is what a press opens, and it opens with everyone's work in it.
   await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
@@ -368,7 +369,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
   // Where no result has come to hang it under, it is folded the same until a press opens it.
-  const loose = render(page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={null} named={null} setOpen={set} task={task} onFollow={none} />));
+  const loose = render(page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={null} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
   // With no record under which its time stands, its folded head line says it; hung under its result it does not.
@@ -392,7 +393,7 @@ test("in the card, two people on one seat each say what they were asked, and one
     seats: [seat("o", "owner"), { ...seat("m", "member"), agent: "codex", modelId: "gpt-6.2-sol" },
       { ...seat("neon", "member"), agent: "agy", modelId: "gemini-4-neon", effort: "high" }],
   }));
-  const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none };
+  const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none };
   const below: never[] = [];
   function Card() {
     const live = useLiveTurn(turn, null, runs, below, useTurnLiveDisclosure(turn.turnKey));
@@ -421,7 +422,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
   const none_: never[] = [];
   function Card({ done }: { done: boolean }) {
     const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
-    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, null, runs as never, none_, useTurnLiveDisclosure("t"));
+    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none }, null, runs as never, none_, useTurnLiveDisclosure("t"));
     return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   read.work.mockImplementation(async () => value(false));
@@ -446,7 +447,7 @@ test("in the card, a person done opens to their whole report only when it is cut
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
   const followed: string[] = [];
   function Card() {
-    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, null, runs, below, useTurnLiveDisclosure("t"));
+    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, null, runs, below, useTurnLiveDisclosure("t"));
     return <LiveRest live={live} />;
   }
   // The member's report is drawn two lines high where one is shown.
@@ -481,7 +482,7 @@ test("in the card, liveWork updates a member's report while detail reads are hel
   read.work.mockImplementation(() => new Promise(() => {}));
   const none_: never[] = [];
   function Card({ turnKey, liveWork, runs }: { turnKey: string; liveWork: Work; runs: readonly { id: string; placementId: string }[] }) {
-    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, none_, useTurnLiveDisclosure(turnKey));
+    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 2), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, none_, useTurnLiveDisclosure(turnKey));
     return <>{runs.map(each => <Person key={each.id} run={each} live={live} />)}<LiveRest live={live} /></>;
   }
   const queries = client();
@@ -644,13 +645,13 @@ test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off in
         toggleMoreDone: () => {},
       }), [openPeople, rowStates]);
       const live = useLiveTurn(
-        active ? { turnKey: "t1", head: liveHead, records, open: EVERYONE, rowStates, openPeople, named: null, setOpen: none, task, onFollow: none } : null,
+        active ? { turnKey: "t1", head: liveHead, records, open: EVERYONE, rowStates, openPeople, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none } : null,
         active ? settledWork : null, [], [], disclosure,
       );
       return <LastLiveTurn.Provider value={{ key: "t1", head: liveHead, work: settledWork }}><div data-reader-content><ul data-report-feed>
         {active
           ? <li data-working-row=""><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></li>
-          : <li data-work-row="t1"><TurnWork turnKey="t1" head={finishedHead} records={records} open={EVERYONE} rowStates={rowStates} openPeople={openPeople} named={null} setOpen={none} task={task} onFollow={none} /></li>}
+          : <li data-work-row="t1"><TurnWork turnKey="t1" head={finishedHead} records={records} open={EVERYONE} rowStates={rowStates} openPeople={openPeople} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} /></li>}
       </ul></div></LastLiveTurn.Provider>;
     }
 
@@ -697,9 +698,19 @@ test("work details stage rows across frames until all mount, release DOM when fo
     const queries = client();
     queries.setQueryData(["turn", "root", "T1", "t-long"], { work: work(jobs, "v-long") });
     function LongHarness() {
-      const [open, setOpen] = useState<WorkOpen>(null);
-      return <TurnWork turnKey="t-long" head={head("v-long", 2)} records={records} open={open}
-        named={null} setOpen={(_turn, next) => setOpen(next)} task={task} onFollow={none} />;
+      const [open, setOpen] = useState<WorkOpen | false>(null);
+      const [rowStates, setRowStates] = useState<ReadonlyMap<string, boolean>>(NO_ROW_STATES);
+      const onRowOpenChange = useCallback((_turn: string, rowKey: string, nextOpen: boolean) => {
+        setRowStates(prev => {
+          const next = new Map(prev);
+          next.set(rowKey, nextOpen);
+          return next;
+        });
+      }, []);
+      return <TurnWork turnKey="t-long" head={head("v-long", 2)} records={records}
+        open={typeof open === "string" ? open : null} explicitClosed={open === false}
+        rowStates={rowStates} onRowOpenChange={onRowOpenChange}
+        named={null} setOpen={(_turn, next) => setOpen(next ?? false)} task={task} onFollow={none} />;
     }
     const { container } = render(page(queries, <LongHarness />));
 
@@ -743,4 +754,16 @@ test("work details stage rows across frames until all mount, release DOM when fo
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Compile-time guard: TurnWorkProps requires both rowStates and onRowOpenChange together (single caller-owned row state).
+void (() => {
+  const base = { turnKey: "t", head: head("1", 1), records, open: null as WorkOpen, named: null, setOpen: none, task, onFollow: none };
+  // @ts-expect-error rowStates cannot be passed without onRowOpenChange
+  const _missingHandler: TurnWorkProps = { ...base, rowStates: NO_ROW_STATES };
+  // @ts-expect-error onRowOpenChange cannot be passed without rowStates
+  const _missingStates: TurnWorkProps = { ...base, onRowOpenChange: none };
+  // @ts-expect-error neither rowStates nor onRowOpenChange can be omitted
+  const _missingBoth: TurnWorkProps = { ...base };
+  return [_missingHandler, _missingStates, _missingBoth];
 });

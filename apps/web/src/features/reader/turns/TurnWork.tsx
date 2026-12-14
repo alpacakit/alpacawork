@@ -48,7 +48,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   }
 });
 
-export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the feed. */ rowStates?: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange?: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
@@ -85,7 +85,7 @@ const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false, liveWork?: TurnWorkDTO | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const { turnKey = "", head, records = NONE, open = null, explicitClosed = false, rowStates, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
+  const { turnKey = "", head, records = NONE, open = null, explicitClosed = false, rowStates = NO_ROW_STATES, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
   const taskId = task?.id ?? "";
   // Attach immediately when opening prefetch already started or populated this turn's query, avoiding an extra IO commit.
   const [prefetched, setPrefetched] = useState(() => {
@@ -94,7 +94,6 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     return !!existing && (existing.state.data !== undefined || existing.state.fetchStatus === "fetching");
   });
   const hasExplicitOpenRow = useMemo(() => {
-    if (!rowStates) return false;
     for (const on of rowStates.values()) if (on) return true;
     return false;
   }, [rowStates]);
@@ -134,44 +133,37 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
       return base.filter === filter ? prev : { ...base, filter };
     });
   }, [turnKey]);
-  const effectiveOpenRows = useMemo(() => {
-    if (!rowStates && !openPeople) return undefined;
+  const effectiveOpenRows = useMemo<ReadonlySet<string>>(() => {
+    if (!rowStates.size && !openPeople?.size) return NO_OPEN_ROWS;
     const active = new Set<string>();
-    if (rowStates) for (const [key, on] of rowStates) if (on) active.add(key);
+    for (const [key, on] of rowStates) if (on) active.add(key);
     if (work && openPeople?.size) {
       const latest = latestReportKeysByPerson(work);
       for (const person of openPeople) {
         const reportKey = latest.get(person);
-        if (reportKey && rowStates?.get(reportKey) !== false) active.add(reportKey);
+        if (reportKey && rowStates.get(reportKey) !== false) active.add(reportKey);
       }
     }
     return active;
   }, [rowStates, openPeople, work]);
   const handleRowOpenChange = useCallback((rowKey: string, nextOpen: boolean) => {
-    if (onRowOpenChange) { onRowOpenChange(turnKey, rowKey, nextOpen); return; }
-    setFlowView(prev => {
-      const base = viewFor(prev, turnKey);
-      const next = new Set(base.openRows);
-      if (nextOpen) next.add(rowKey);
-      else next.delete(rowKey);
-      return { ...base, openRows: next };
-    });
+    onRowOpenChange?.(turnKey, rowKey, nextOpen);
   }, [onRowOpenChange, turnKey]);
-  const flowOpenRows = effectiveOpenRows ?? currentView.openRows;
   /** Everyone's work in one flow: the only place the turn's hand-overs are read, in its details and in the working card alike. */
   const flow = useCallback(() => work && task && onFollow && <TurnFlow work={work} records={records} named={named} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow}
-    surface={inView ? "live-flow" : "history"} openRows={flowOpenRows} onRowOpenChange={handleRowOpenChange}
+    surface={inView ? "live-flow" : "history"} openRows={effectiveOpenRows} onRowOpenChange={handleRowOpenChange}
     oldFirst={currentView.oldFirst} onOldFirstChange={setOldFirst} filter={currentView.filter} onFilterChange={setFilter} />, [
-    work, records, named, task, turnKey, onFollow, inView, flowOpenRows, handleRowOpenChange,
+    work, records, named, task, turnKey, onFollow, inView, effectiveOpenRows, handleRowOpenChange,
     currentView.oldFirst, setOldFirst, currentView.filter, setFilter,
   ]);
-  const hasOpenDetail = (effectiveOpenRows?.size ?? 0) > 0 || (!work && hasExplicitOpenRow);
+  const hasOpenDetail = effectiveOpenRows.size > 0 || (!work && hasExplicitOpenRow);
   return { read, head, work, gone, worked, near: prefetched, pickAll, flow, hasOpenDetail };
 }
-type FlowView = { turnKey: string; oldFirst: boolean; filter: string; openRows: ReadonlySet<string> };
+type FlowView = { turnKey: string; oldFirst: boolean; filter: string };
 const NONE: readonly HistoryRow[] = [];
+const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const NO_OPEN_ROWS: ReadonlySet<string> = new Set();
-const initialFlowView = (turnKey: string): FlowView => ({ turnKey, oldFirst: false, filter: "", openRows: NO_OPEN_ROWS });
+const initialFlowView = (turnKey: string): FlowView => ({ turnKey, oldFirst: false, filter: "" });
 const viewFor = (prev: FlowView, turnKey: string): FlowView => prev.turnKey === turnKey ? prev : initialFlowView(turnKey);
 
 /**
