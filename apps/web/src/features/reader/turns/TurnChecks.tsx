@@ -69,7 +69,7 @@ export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; 
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
     {/* A request that counted none opens straight to what had passed before it; one that counted some lists them, and
         under them what had passed before, opened in place below. */}
-    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1">
+    <DisclosureBody open={open}><ul data-fold-surface="" className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1">
       {then.size ? <>{counted}
         {kept.size > 0 && <li className="border-t border-rule">
           <button type="button" data-passed-before aria-expanded={before} onClick={event => { keepPressedRow(event.currentTarget); setBefore(!before); }} className={WELL_FOOT}>
