@@ -353,7 +353,7 @@ function FreshMark() {
   );
 }
 
-export function InboxRightPanel({ placement }: { placement: RightPlacement }) {
+export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { placement: RightPlacement }) {
   const data = useSideTaskData();
   const { t } = useTranslation("ui");
   return data.task ? (
@@ -363,7 +363,7 @@ export function InboxRightPanel({ placement }: { placement: RightPlacement }) {
       {() => <p data-widget-empty className="m-0">{t("inbox.nothingChosen")}</p>}
     </RightPanel>
   );
-}
+});
 
 type ReadySnapshot = {
   task: Task;

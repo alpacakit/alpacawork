@@ -281,7 +281,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
       className="relative animate-rise border-b border-rule py-3 pl-(--gutter) last:border-b-0">
       {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
-        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} />}<Attempts turn={turn} /><AutomationResults turns={[turn, ...joined]} /></>} />
+        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} />}<Attempts turn={turn} /><AutomationResults turn={turn} joined={joined} /></>} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
         // its words), or a drag that selects its words, does not.

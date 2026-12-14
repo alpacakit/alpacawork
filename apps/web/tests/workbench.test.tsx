@@ -245,14 +245,17 @@ test("desktop coordinator preserves the input element across expand and fold ins
   act(() => { useConversation.setState({ open: true, expanded: false }); });
   const input = card.querySelector<HTMLElement>("[data-one-input-area]")!;
   expect(input).toBeTruthy();
+  expect(left.hasAttribute("data-inbox-talking")).toBe(false);
 
   act(() => { useConversation.setState({ expanded: true }); });
   const panel = left.querySelector<HTMLElement>("[data-coordinator-panel]")!;
   expect(panel).toBeTruthy();
+  expect(left.hasAttribute("data-inbox-talking")).toBe(true);
   expect(panel.querySelector("[data-inbox-chat-edge]")).toBeTruthy();
   expect(left.querySelector("[data-coordinator-card] [data-one-input-area]")).toBe(input);
 
   act(() => { useConversation.setState({ expanded: false }); });
+  expect(left.hasAttribute("data-inbox-talking")).toBe(false);
   expect(left.querySelector("[data-coordinator-card] [data-one-input-area]")).toBe(input);
 });
 

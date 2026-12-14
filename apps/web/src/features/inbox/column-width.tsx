@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { canFitDock, fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
@@ -68,7 +68,7 @@ const mainOf = (edge: HTMLElement) => edge.closest<HTMLElement>("main");
  * at the list's end edge and grows the list rightwards; `right` stands at the side column's start edge and grows it
  * leftwards.
  */
-export function ColumnEdge({ column }: { column: Column }) {
+export const ColumnEdge = memo(function ColumnEdge({ column }: { column: Column }) {
   const { t } = useTranslation("ui");
   const start = useRef(0);
   const heldRef = useRef<{ main: HTMLElement; edge: HTMLElement } | null>(null);
@@ -127,7 +127,7 @@ export function ColumnEdge({ column }: { column: Column }) {
       onReset={() => keep(column, null)}
     />
   );
-}
+});
 
 /** Resize the window within the space left by the face. */
 export function FaceWindowEdge() {
