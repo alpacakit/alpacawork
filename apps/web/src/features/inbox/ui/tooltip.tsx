@@ -77,22 +77,84 @@ export function titleTipPlace(
   return { left: Math.round(left), top: Math.round(top) };
 }
 
-type TipSource = { kind: "data" | "title"; text: string; side: TipSide };
+type TipSource = {
+  kind: "data" | "title";
+  /** Original attribute text kept so a blanked native `title` is restored on release. */
+  raw: string;
+  /** Text rendered in the shared tooltip layer, or `null` when native `title` is suppressed without showing a box. */
+  text: string | null;
+  /** Whether to attach `aria-describedby` when shown (omitted when the tip repeats visible text). */
+  describe: boolean;
+  side: TipSide;
+};
+
+const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
+const isSkipped = (node: Element) =>
+  node.hasAttribute("hidden") || node.classList.contains("sr-only") || node instanceof SVGElement;
+const isClipping = (overflow: string) => overflow !== "" && overflow !== "visible";
+
+function visibleText(element: Element): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.nodeValue) parts.push(node.nodeValue);
+      return;
+    }
+    if (!(node instanceof Element) || isSkipped(node)) return;
+    for (const child of node.childNodes) walk(child);
+  };
+  walk(element);
+  return normalizeText(parts.join(""));
+}
+
+function isTextCut(element: Element): boolean {
+  const walk = (node: Element): boolean => {
+    if (isSkipped(node)) return false;
+    const style = getComputedStyle(node);
+    // Check each axis only when it clips overflow (`cap-truncate` clips x with `overflow-y: visible` and `text-box`
+    // trimming, where scrollHeight exceeds clientHeight even when nothing is cut). The 1px slack matches `words-cut.ts`.
+    if (
+      (isClipping(style.overflowX) && node.scrollWidth > node.clientWidth + 1) ||
+      (isClipping(style.overflowY) && node.scrollHeight > node.clientHeight + 1)
+    ) {
+      return true;
+    }
+    for (const child of node.children) {
+      if (walk(child)) return true;
+    }
+    return false;
+  };
+  return walk(element);
+}
 
 function readTip(element: Element): TipSource | null {
   if (element.hasAttribute("data-inbox-tip")) {
     const text = element.getAttribute("data-inbox-tip");
-    return text ? { kind: "data", text, side: parseSide(element.getAttribute("data-inbox-tip-side")) } : null;
+    return text
+      ? { kind: "data", raw: text, text, describe: true, side: parseSide(element.getAttribute("data-inbox-tip-side")) }
+      : null;
   }
-  const text = element.getAttribute("title");
-  return text ? { kind: "title", text, side: "bottom" } : null;
+  const raw = element.getAttribute("title");
+  if (!raw) return null;
+  const normalized = normalizeText(raw);
+  if (!normalized) return null;
+  // A native title repeating visible text only reveals truncated content: measure truncation once here, still hold and
+  // blank `title` so the browser's native box cannot appear, and omit `aria-describedby` so screen readers do not repeat it.
+  if (visibleText(element) === normalized) {
+    return { kind: "title", raw, text: isTextCut(element) ? raw : null, describe: false, side: "bottom" };
+  }
+  return { kind: "title", raw, text: raw, describe: true, side: "bottom" };
 }
 
-function findTipTarget(target: EventTarget | null, heldElement: Element | null): Element | null {
+function findTipTarget(
+  target: EventTarget | null,
+  heldElement: Element | null,
+): { element: Element; source: TipSource | null } | null {
   let node: Element | null = target instanceof Element ? target.closest("[data-inbox-tip], [title]") : null;
   while (node) {
-    if (node === heldElement) return node;
-    if (readTip(node)) return node;
+    if (node === heldElement) return { element: node, source: null };
+    const source = readTip(node);
+    if (source) return { element: node, source };
     node = node.parentElement?.closest("[data-inbox-tip], [title]") ?? null;
   }
   return null;
@@ -104,13 +166,21 @@ function findTipTarget(target: EventTarget | null, heldElement: Element | null):
  * release. Follows live attribute updates on the held element without observing `document.body` as a subtree.
  */
 function TooltipLayer() {
-  const [tip, setTip] = useState<{ text: string; side: TipSide; anchor: Element } | null>(null);
+  const [tip, setTip] = useState<{ text: string; side: TipSide; describe: boolean; anchor: Element } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const releaseRef = useRef<() => void>(() => {});
   const tipId = useId();
 
   useEffect(() => {
-    let held: { element: Element; kind: "data" | "title"; text: string | null; side: TipSide; watch: MutationObserver } | null = null;
+    let held: {
+      element: Element;
+      kind: "data" | "title";
+      raw: string | null;
+      text: string | null;
+      describe: boolean;
+      side: TipSide;
+      watch: MutationObserver;
+    } | null = null;
     let timer = 0;
     let shown = false;
     let closedAt = Number.NEGATIVE_INFINITY;
@@ -128,46 +198,53 @@ function TooltipLayer() {
       if (!held) return;
       held.watch.disconnect();
       // Only our own blank is filled again: a title the app set or removed meanwhile is the app's.
-      if (held.kind === "title" && held.text !== null && held.element.getAttribute("title") === "") {
-        held.element.setAttribute("title", held.text);
+      if (held.kind === "title" && held.raw !== null && held.element.getAttribute("title") === "") {
+        held.element.setAttribute("title", held.raw);
       }
       held = null;
     };
     releaseRef.current = release;
 
-    const hold = (element: Element, atOnce: boolean) => {
-      const source = readTip(element);
+    const hold = (element: Element, source: TipSource, atOnce: boolean) => {
       release();
-      if (!source) return;
       const show = () => {
         if (!held?.text || !held.element.isConnected) return;
         shown = true;
-        setTip({ text: held.text, side: held.side, anchor: held.element });
+        setTip({ text: held.text, side: held.side, describe: held.describe, anchor: held.element });
       };
       const watch = new MutationObserver(() => {
         if (!held) return;
-        if (held.kind === "title") {
-          const now = held.element.getAttribute("title");
-          if (now === "") return;
-          held.text = now;
-          if (!now) return hide();
-          held.element.setAttribute("title", "");
-          if (shown) show();
-        } else {
-          const now = held.element.getAttribute("data-inbox-tip");
-          held.text = now;
-          held.side = parseSide(held.element.getAttribute("data-inbox-tip-side"));
-          if (!now) return hide();
-          if (shown) show();
+        if (held.kind === "title" && held.element.getAttribute("title") === "") return;
+        const next = readTip(held.element);
+        if (!next || next.kind !== held.kind) {
+          held.raw = null;
+          held.text = null;
+          return hide();
         }
+        held.raw = next.raw;
+        held.text = next.text;
+        held.describe = next.describe;
+        held.side = next.side;
+        if (held.kind === "title") held.element.setAttribute("title", "");
+        if (!held.text) return hide();
+        if (shown) show();
       });
-      held = { element, kind: source.kind, text: source.text, side: source.side, watch };
+      held = {
+        element,
+        kind: source.kind,
+        raw: source.raw,
+        text: source.text,
+        describe: source.describe,
+        side: source.side,
+        watch,
+      };
       if (source.kind === "title") {
         element.setAttribute("title", "");
         watch.observe(element, { attributes: true, attributeFilter: ["title"] });
       } else {
         watch.observe(element, { attributes: true, attributeFilter: ["data-inbox-tip", "data-inbox-tip-side"] });
       }
+      if (!source.text) return;
       // Read after the tip before this one closed (release, above): the next one nearby does not wait.
       if (atOnce || performance.now() - closedAt < TIP_SKIP_MS) show();
       else timer = window.setTimeout(show, TIP_DELAY_MS);
@@ -177,20 +254,25 @@ function TooltipLayer() {
     const options = { capture: true, signal: listeners.signal };
     document.addEventListener("pointerover", (event) => {
       if (event.pointerType !== "mouse") return;
-      const element = findTipTarget(event.target, held?.element ?? null);
-      if (element === (held?.element ?? null)) return;
-      if (element) hold(element, false);
+      const found = findTipTarget(event.target, held?.element ?? null);
+      if (found?.element === (held?.element ?? null)) return;
+      if (found?.source) hold(found.element, found.source, false);
       else release();
     }, options);
     document.addEventListener("focusin", (event) => {
-      const element = findTipTarget(event.target, held?.element ?? null);
-      if (element && element !== held?.element && document.documentElement.dataset.input === "keyboard") hold(element, true);
+      const found = findTipTarget(event.target, held?.element ?? null);
+      if (found?.source && found.element !== held?.element && document.documentElement.dataset.input === "keyboard") {
+        hold(found.element, found.source, true);
+      }
     }, options);
     document.addEventListener("focusout", (event) => {
       if (held && event.target instanceof Node && held.element.contains(event.target)) release();
     }, options);
-    // A press, a key or a scroll ends the tip; a native title stays blank until the pointer leaves, so the grey box cannot follow.
-    for (const type of ["pointerdown", "keydown", "scroll", "wheel"]) document.addEventListener(type, hide, { ...options, passive: true });
+    // A press, a key, a scroll or a window resize ends the tip; a native title stays blank until the pointer leaves,
+    // so the browser's grey box cannot follow.
+    for (const type of ["pointerdown", "keydown", "scroll", "wheel", "resize"]) {
+      window.addEventListener(type, hide, { ...options, passive: true });
+    }
     document.documentElement.addEventListener("pointerleave", release, { signal: listeners.signal });
     window.addEventListener("blur", release, { signal: listeners.signal });
     return () => {
@@ -210,10 +292,10 @@ function TooltipLayer() {
     }, tip.side);
     element.style.transform = `translate(${left}px, ${top}px)`;
 
-    // Link the visible tooltip for assistive tech, preserving any existing aria-describedby tokens.
-    const before = anchor.getAttribute("aria-describedby");
+    // Link the visible tooltip for assistive tech unless it only repeats visible text, preserving existing tokens.
+    const before = tip.describe ? anchor.getAttribute("aria-describedby") : null;
     const tokens = before ? before.split(/\s+/).filter(Boolean) : [];
-    const added = !tokens.includes(tipId);
+    const added = tip.describe && !tokens.includes(tipId);
     if (added) anchor.setAttribute("aria-describedby", [...tokens, tipId].join(" "));
 
     // Watch only direct child removals along the anchor's ancestor chain (no subtree observer on body).
