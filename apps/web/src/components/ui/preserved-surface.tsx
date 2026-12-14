@@ -1,25 +1,38 @@
-import { Activity, memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { Activity, createContext, memo, useContext, useState, type ReactNode } from "react";
+
+const SurfaceRevealContext = createContext(0);
 
 /**
- * Keeps a hidden surface's DOM, React state, and optional scroll position intact while disconnecting
- * effects, observers, and external-store subscriptions through React `<Activity>`.
+ * Increments each time an enclosing `PreservedSurface` transitions from hidden to visible,
+ * so deferred consumers inside `<Activity>` can flush pending updates synchronously on reveal.
+ */
+export function useSurfaceReveal(): number {
+  return useContext(SurfaceRevealContext);
+}
+
+/**
+ * Keeps a hidden surface's DOM and React state intact while disconnecting effects, observers,
+ * and external-store subscriptions through React `<Activity>`.
  * Also skips prop-driven offscreen re-renders while hidden; the latest children render immediately on reveal.
  */
 export function PreservedSurface({
   shown,
-  scrollRef,
-  scrollKey,
   children,
 }: {
   shown: boolean;
-  scrollRef?: RefObject<HTMLElement | null>;
-  scrollKey?: string;
   children: ReactNode;
 }) {
+  const parentReveal = useContext(SurfaceRevealContext);
+  const [state, setState] = useState({ shown, reveal: 0 });
+  if (state.shown !== shown) {
+    setState({ shown, reveal: shown ? state.reveal + 1 : state.reveal });
+  }
+  const reveal = parentReveal + state.reveal;
   return (
     <Activity mode={shown ? "visible" : "hidden"}>
-      {scrollRef && <PreserveScroll target={scrollRef} placeKey={scrollKey ?? ""} />}
-      <FrozenWhenHidden shown={shown}>{children}</FrozenWhenHidden>
+      <SurfaceRevealContext value={reveal}>
+        <FrozenWhenHidden shown={shown}>{children}</FrozenWhenHidden>
+      </SurfaceRevealContext>
     </Activity>
   );
 }
@@ -30,22 +43,3 @@ const FrozenWhenHidden = memo(
   },
   (_prev, next) => !next.shown,
 );
-
-/** Captures scroll offsets before `<Activity>` hides the surface and restores them before paint on return. */
-function PreserveScroll({ target, placeKey }: { target: RefObject<HTMLElement | null>; placeKey: string }) {
-  const saved = useRef<{ key: string; top: number; left: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = target.current;
-    if (!el) return;
-    const prior = saved.current;
-    saved.current = null;
-    if (prior && prior.key === placeKey) {
-      el.scrollTop = prior.top;
-      el.scrollLeft = prior.left;
-    }
-    return () => {
-      saved.current = { key: placeKey, top: el.scrollTop, left: el.scrollLeft };
-    };
-  }, [target, placeKey]);
-  return null;
-}

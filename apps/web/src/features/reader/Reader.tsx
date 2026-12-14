@@ -288,10 +288,14 @@ function ReaderSurface({
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, sheet,
     `true/${placeKey}`, placing);
   useLayoutEffect(() => {
-    if (!inlinePlace) return;
-    content.current?.scrollTo(0, 0);
-    syncHeaderScrolled(false);
-    resetHeader();
+    if (inlinePlace) {
+      content.current?.scrollTo(0, 0);
+      syncHeaderScrolled(false);
+      resetHeader();
+      return;
+    }
+    const area = content.current;
+    if (area) syncScrolled(headerRef.current, area.scrollTop);
   }, [inlinePlace, resetHeader, syncHeaderScrolled, content]);
   useEffect(() => {
     const area = content.current;
@@ -334,7 +338,7 @@ function ReaderSurface({
           <ReaderPanelSlot />{!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}
         </div>
-        <PreservedSurface shown={!inlinePlace} scrollRef={content} scrollKey={placeKey}>
+        <PreservedSurface shown={!inlinePlace}>
           <ReadingColumn
             task={task}
             pane={pane}
@@ -414,11 +418,14 @@ function ReadingColumn({
     if (!area) return;
     return subscribeScroll(area, (_target, top) => noteScroll(top), "read");
   }, [content, noteScroll]);
+  const column = useRef<HTMLDivElement>(null);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
-  useReaderReportPosition(content, `${task.id}/${pane}`, placing, rebaseHeader);
+  // Pass our own `column` ref (attached before child layout effects run) so `useReaderReportPosition` finds
+  // `[data-reader-content]` on the very first layout pass before paint.
+  useReaderReportPosition(column, `${task.id}/${pane}/${shownPath ?? ""}`, placing, rebaseHeader);
 
   return <ReadRetryContext value={retryReading}>
-    <div data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+    <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
       className={cn(!wide && COLUMN.body, hidden && "invisible")}>
       <ReaderBody stageBody={stageBody} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { currentEntry, type HistoryEntry } from "@/state/history-step";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
 import { tint } from "@/lib/motion";
@@ -43,7 +42,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   onStart: (scrolled: boolean) => void, placing: RefObject<string | null>) {
   const request = useRef<ReadRequest | null>(null);
   const restoredScroll = useRef<number | null>(null);
-  const lastPlace = useRef<{ key: string; entry: HistoryEntry | null } | null>(null);
+  const placedKey = useRef<string | null>(null);
   // While a position is being put back, the column says so, and every History record is drawn at its own height
   // (reader.css): a pixel is the same place only over the same heights. The mark stays until the frame that put it back
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
@@ -100,22 +99,20 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     restoredScroll.current = null;
     noteReaderPlace();
     const placeKey = open && task ? `${task}/${pane}/${shownPath ?? ""}` : null;
-    const entry = currentEntry();
-    const sameKey = placeKey !== null && lastPlace.current?.key === placeKey;
-    const sameStep = sameKey && lastPlace.current?.entry === entry;
-    lastPlace.current = placeKey ? { key: placeKey, entry } : null;
-    // Reappearing on the exact same browser entry (e.g. inline tab -> History) keeps PreserveScroll's live offset
-    // rather than rewinding to an older debounced history snapshot.
-    const position = open && task && !sameStep ? readerHistoryPosition(task, pane, shownPath) : null;
+    // Showing the same mounted place again (e.g. returning from another tab via `<Activity>`) keeps the live
+    // anchored position owned by `useReaderReportPosition` instead of re-running initial history restoration.
+    const resumed = placeKey !== null && placedKey.current === placeKey;
+    placedKey.current = placeKey;
+    const position = open && task && !resumed ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: placeKey!,
       event: useViewStore.getState().event, position: { ...position } } : null;
     holdPlace(request.current?.key ?? null, request.current?.position.task);
     const area = content.current;
-    if (sameKey) {
+    if (resumed) {
       const top = area?.scrollTop ?? 0;
       onStart(top > 0);
       resetHeader();
-      if (!request.current && top > 0) saveScroll(top);
+      if (top > 0) saveScroll(top);
     } else {
       area?.scrollTo(0, 0);
       onStart(false);
@@ -153,7 +150,10 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         saveScroll(area.scrollTop);
       event = view.event;
     });
-    return () => { offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null); };
+    return () => {
+      if (request.current && !request.current.moved) placedKey.current = null;
+      offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null);
+    };
   }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry, saveScroll]);
   // Back on a place the reader left (Back, the browser's Back): it stands where it was read. What it shows may still be
   // coming (a file's text read after the task, older reports, pictures): it is placed again whenever that grows, until it

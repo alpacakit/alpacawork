@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, subscribeScroll } from "@/lib/scroll-hub";
@@ -163,9 +163,26 @@ export function noteExplicitScroll(area: HTMLElement): void {
  */
 export function useReaderReportPosition(content: RefObject<HTMLElement | null>, place: string | null,
   placing: RefObject<string | null>, rebaseDirection: () => void) {
-  useEffect(() => {
-    const area = content.current;
-    if (!area || !place) return;
+  const rebaseRef = useRef(rebaseDirection);
+  rebaseRef.current = rebaseDirection;
+  // Snapshot of the live anchored position captured when `<Activity>` suspends this place, restored before paint on return.
+  const suspended = useRef<{
+    place: string;
+    top: number;
+    left: number;
+    anchors: Anchor[];
+    scrollFloor: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const node = content.current;
+    const area = node?.matches(READING_SCOPE) ? node : node?.closest<HTMLElement>(READING_SCOPE) ?? node;
+    const saved = suspended.current;
+    suspended.current = null;
+    if (!area || !place) {
+      if (area) innerScrollsIn.delete(area);
+      return;
+    }
+    if (saved && saved.place !== place) innerScrollsIn.delete(area);
     // The row held and, after it, the next ones in view, each with the key it moves by: one taken into another (a request
     // its reply takes in, the reply naming its key) is held as the row that took it; one that goes leaves the next to be
     // held, so the column still keeps what is read where it stands.
@@ -414,7 +431,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         area.scrollTop = want;
         rememberedTop = area.scrollTop;
         // This is layout compensation, not a person's reading movement that hides the phone's header.
-        rebaseDirection();
+        rebaseRef.current();
       }
       anchor.relocated = false;
       // While a press opens a live report, attach its newly mounted reading anchor behind the pressed row so an immediate
@@ -456,7 +473,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         rememberedTop = area.scrollTop;
         if (prior) { anchors = prior.anchors; dropped = null; }
         keepScrollRange(anchors.length ? rememberedTop : 0);
-        rebaseDirection();
+        rebaseRef.current();
       }
     });
     explicitIn.set(area, {
@@ -535,11 +552,50 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     });
     watchLayout();
     const unwatchScroll = subscribeScroll(area, (_target, top) => scrolled(top), "read");
-    remember(area.scrollTop);
+    if (!placing.current && saved && saved.place === place) {
+      area.scrollLeft = saved.left;
+      const resumed = saved.top > 0 || saved.anchors.some(each => each.relocated || (!!each.handoffOnly && !live(each.row)))
+        ? saved.anchors.find(held) : undefined;
+      if (resumed) {
+        const want = Math.max(0, topIn(resumed.row) - resumed.offset);
+        keepScrollRange(saved.scrollFloor);
+        area.scrollTop = want;
+        if (area.scrollTop < want - 1) {
+          keepScrollRange(want);
+          area.scrollTop = want;
+        }
+        rememberedTop = area.scrollTop;
+        resumed.relocated = false;
+        anchors = saved.anchors.filter(each => each.handoffOnly ? live(each.row) : held(each));
+        for (const each of anchors) if (each !== resumed) each.offset = topIn(each.row) - area.scrollTop;
+        rebaseRef.current();
+      } else if (saved.top > 0) {
+        keepScrollRange(saved.scrollFloor);
+        area.scrollTop = saved.top;
+        remember(area.scrollTop);
+        rebaseRef.current();
+      } else {
+        remember(area.scrollTop);
+      }
+    } else {
+      remember(area.scrollTop);
+    }
     return () => {
+      const visible = area.getClientRects().length > 0;
+      if (visible) {
+        flushScroll(area);
+        if (area.scrollTop !== rememberedTop) remember(area.scrollTop);
+      }
+      suspended.current = {
+        place,
+        top: visible ? area.scrollTop : rememberedTop,
+        left: visible ? area.scrollLeft : 0,
+        anchors: anchors.map(each => ({ ...each })),
+        scrollFloor,
+      };
       stopMutations(); sizes.disconnect(); unwatchScroll();
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
-  }, [content, place, placing, rebaseDirection]);
+  }, [content, place, placing]);
 }

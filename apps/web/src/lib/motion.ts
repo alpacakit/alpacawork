@@ -1272,7 +1272,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const root = box.current;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
     if (!root) { cancelSettle(); spots.current = null; painted.current = null; return; }
-    if (watchesDrawing) readContents(root, canAnimate(root));
+    if (watchesDrawing) readContents(root, !!spots.current && canAnimate(root));
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -1384,6 +1384,21 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     resizeObserver.current = { root, first, observer, onEnd };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // Reset measured positions on layout teardown (including React `<Activity mode="hidden">`) so rows that
+  // arrived or shifted while hidden take a fresh baseline on reveal with zero entrance or glide animation.
+  useLayoutEffect(() => () => {
+    cancelSettle();
+    for (const active of moves.values()) active.animation.cancel();
+    moves.clear();
+    for (const { animation } of reveals.values()) animation.cancel();
+    reveals.clear();
+    spots.current = null;
+    painted.current = null;
+    width.current = 0;
+    drawnAt.current = 0;
+    boxes.current.clear();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => () => {
     cancelSettle();
     disconnectMutation();
