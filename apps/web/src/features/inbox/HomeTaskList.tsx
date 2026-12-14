@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
+import { COUNT_HEADING, useCountHeadingsWatch } from "./list-counts";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
@@ -56,6 +57,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useInboxStore((state) => state.setListMode);
+  useCountHeadingsWatch();
 
   // The list's own width decides the row layout and how much room the speed column gets.
   const containerRef = useRef<HTMLDivElement>(null);
@@ -168,6 +170,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
       {/* In progress: one heading whether folded or opened, so the list keeps its place when it opens. */}
       <section data-inbox-section="doing">
         <InboxSectionHeading
+          ref={COUNT_HEADING.working}
           id="doing"
           name={sectionName(tt, "doing")}
           count={doingCount}
@@ -200,6 +203,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
       {/* What waits for the person, in one group: stopped runs, failed automations and results to judge, by day. */}
       <section data-inbox-section="review">
         <InboxSectionHeading
+          ref={COUNT_HEADING.waiting}
           id="review"
           name={sectionName(tt, "review")}
           count={waitingCount}
@@ -242,7 +246,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
         )}
       </section>
 
-      {/* The way to the tasks that wait for nothing from the person: the list's last line, kept in view. */}
+      {/* The way to the tasks that wait for nothing from the person: the list's last line, scrolling with its rows. */}
       <div data-inbox-other-footer className="flex">
         <button
           type="button"
@@ -260,7 +264,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
     <div ref={containerRef} data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       {!overlaid && back}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
-        className={cn(overlaid && "isolate me-0 overscroll-y-none pe-0", !overlaid && other && "pb-(--inbox-sp-4)")}>
+        className={overlaid ? "isolate me-0 overscroll-y-none pe-0" : "pb-(--inbox-sp-4)"}>
         {overlaid ? <PullableList scroll={scrollRoot}>{back}{content}</PullableList> : content}
       </ListScroll>
     </div>

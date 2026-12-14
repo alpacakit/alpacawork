@@ -4,6 +4,12 @@ import { shownInReader, useViewStore } from "@/state/view-store";
 import { leastHeight } from "./foot";
 
 export const BETWEEN = 8;
+/**
+ * How much of the screen's foot the coordinator stands over, published on the page for what keeps room there: all of it,
+ * its open conversation included (--coordinator-dock, a task's report), and what always stands there, the input and the
+ * row over it (--coordinator-foot, the list).
+ */
+const FOOT_LENGTHS = ["--coordinator-dock", "--coordinator-foot"];
 
 /**
  * What stands at the foot as the coordinator's input, of the two that take each other's place reshaped: its one line,
@@ -79,7 +85,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     if (!element || own) {
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
-      root.removeProperty("--coordinator-dock");
+      for (const name of FOOT_LENGTHS) root.removeProperty(name);
       for (const name of ["--coordinator-input-top", "--coordinator-left", "--coordinator-width"]) entrance.current?.style.removeProperty(name);
       panel.current?.style.removeProperty("--coordinator-panel-room");
       shape.current = null;
@@ -125,6 +131,9 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const sheet = panel.current;
     const over = expanded ? panelBottom + (Number(sheet?.dataset.sheetRest) || 0) : 0;
     setLength(root, "--coordinator-dock", Math.max(foot + (expanded ? 0 : noticeRoom), over));
+    // The list keeps room only for what always stands at the foot, the input and the row over it: the open conversation
+    // lies over the list, which stays as it is laid out under it.
+    setLength(root, "--coordinator-foot", foot + noticeRoom);
     if (entrance.current) {
       setLength(entrance.current.style, "--coordinator-input-top", foot);
       setLength(entrance.current.style, "--coordinator-left", inputBox.left);
@@ -203,7 +212,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
   useEffect(() => () => {
     if (mode !== "viewport") return;
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
-    document.documentElement.style.removeProperty("--coordinator-dock");
+    for (const name of FOOT_LENGTHS) document.documentElement.style.removeProperty(name);
   }, [mode]);
   return { shown, footSize };
 }

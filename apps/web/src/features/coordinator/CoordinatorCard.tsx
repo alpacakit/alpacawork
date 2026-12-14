@@ -6,7 +6,7 @@ import { useServerTask, useTask } from '@/data/queries';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { readerTurn } from '@/features/reader/submission';
 import { useSitting } from '@/features/reader/next-question';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -180,6 +180,11 @@ const END_ROW = "min-w-0 flex-1";
  */
 const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain [&:has([data-coordinator-start])]:[container-type:size]";
 const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
+/**
+ * A note in a computer's head row: words of the controls' height, with no ground until pointed at, as the marks are.
+ * It has the room the controls leave (PaneHeadControls) and no more, so what it says gives way inside it.
+ */
+const HEAD_NOTE = "pointer-events-auto inline-flex h-8 max-w-full min-w-0 rounded-full px-2.5 text-sm text-muted hover:bg-hover hover:text-ink";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
 /** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
 const NO_HEAD = "[--pane-head:0px]";
@@ -193,12 +198,19 @@ function PanelHead({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * Where the pane's own controls stand: the head's right end, each circle 8px inside the pane's top and side as the
- * input's round action is, so the last one shares its corner's centre (tokens.css --radius-pane). They are the
- * reader's frame buttons' face and room (HEAD_MARK, HEAD_MARK_GAP): a mark alone, no ground until pointed at.
+ * The head's one row, 8px inside the pane's top and sides: the page's note from its left end, the pane's own controls
+ * at its right. The controls keep their width and the note has what is left, so the two never stand over each other
+ * at any width of the pane. Only what can be pressed takes the pointer.
+ */
+const HEAD_ROW = "pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-2";
+
+/**
+ * The pane's own controls, at the head row's right end: each circle 8px inside the pane's top and side as the input's
+ * round action is, so the last one shares its corner's centre (tokens.css --radius-pane). They are the reader's frame
+ * buttons' face and room (HEAD_MARK, HEAD_MARK_GAP): a mark alone, no ground until pointed at.
  */
 function HeadControls({ children }: { children: React.ReactNode }) {
-  return <div data-coordinator-pane-controls className={cn("absolute top-2 right-2 flex items-center", HEAD_MARK_GAP)}>{children}</div>;
+  return <div data-coordinator-pane-controls className={cn("pointer-events-auto flex flex-none items-center", HEAD_MARK_GAP)}>{children}</div>;
 }
 
 function HeadButton({ icon, label, title = label, pressed, expanded, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean;
@@ -223,16 +235,19 @@ function useFold(sheet?: boolean) {
 }
 
 /** Desktop controls for popping out the conversation, changing its height, and folding it. */
-function PaneHeadControls({ popOut, maximize }: { popOut?: () => void; maximize: CoordinatorColumn["maximize"] }) {
+function PaneHeadControls({ popOut, maximize, note }: { popOut?: () => void; maximize: CoordinatorColumn["maximize"]; note?: (fold: () => void) => ReactNode }) {
   const { t } = useTranslation("ui");
   const fold = useFold();
   const { maximized } = maximize;
-  return <HeadControls>
+  return <div className={HEAD_ROW}>
+  {note && <div className="flex min-w-0 flex-1 items-center">{note(fold.press)}</div>}
+  <HeadControls>
     {popOut && <HeadButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={popOut} />}
     <HeadButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
       pressed={maximized} onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
     <HeadButton data-coordinator-fold icon="down" label={fold.label} title={fold.title} expanded onPress={fold.press} />
-  </HeadControls>;
+  </HeadControls>
+  </div>;
 }
 
 /**
@@ -242,7 +257,7 @@ function PaneHeadControls({ popOut, maximize }: { popOut?: () => void; maximize:
  * flicked down it closes (PhoneSheet, sheetRelease). Beside it stands what closes it; a phone has no ↗↙, its height
  * is the hand's alone. They stay whole when the pane is low (PANE_FOOT).
  */
-function SheetControls() {
+function SheetControls({ note }: { note?: (fold: () => void) => ReactNode }) {
   const { t } = useTranslation("ui");
   const fold = useFold(true);
   return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-2 pl-(--foot-inset)">
@@ -254,6 +269,7 @@ function SheetControls() {
       className={cn(conversationTool, "w-20 cursor-ns-resize touch-none justify-center px-0 text-soft transition-colors duration-100 [[data-sheet-sizing]_&]:border-press-line [[data-sheet-sizing]_&]:bg-press [[data-sheet-sizing]_&]:text-ink")}><Icon name="dragHandle" className="size-7" /></span>
     <button type="button" data-coordinator-fold aria-label={fold.label} title={fold.title} aria-expanded onClick={fold.press}
       className={cn(conversationTool, markTool)}><Icon name="down" className="size-4" /></button>
+    {note?.(fold.press)}
   </div>;
 }
 
@@ -276,13 +292,19 @@ export type CoordinatorColumn = {
   chatEdge?: ReactNode;
   maximize: { maximized: boolean; toggle: () => void };
 };
+/**
+ * What the page says of itself among the open conversation's controls, about what that stands over (the list's counts
+ * while their headings are under it): it is given the conversation's surface, whether that stands open, what folds it,
+ * and the look of the controls it stands with (a computer's head, a phone's foot).
+ */
+export type CoverNote = (cover: { surface: RefObject<HTMLElement | null>; open: boolean; fold: () => void; className: string }) => ReactNode;
 // The desktop left column supplies in-flow column wiring. On a phone the composer docks to the viewport.
-type CardProps = { column?: CoordinatorColumn };
+type CardProps = { column?: CoordinatorColumn; coverNote?: CoverNote };
 
 export function CoordinatorCard(props: CardProps) {
   return <ShownConversationProvider><Card {...props} /></ShownConversationProvider>;
 }
-function Card({ column }: CardProps) {
+function Card({ column, coverNote }: CardProps) {
   const { t, i18n } = useTranslation("ui");
   const clock = `${i18n.language}|${new Date().toDateString()}|${new Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   // The conversation's identity only: its usage and turns are read where they are drawn, so a new figure redraws the ring.
@@ -512,7 +534,7 @@ function Card({ column }: CardProps) {
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
-        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
+        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls note={coverNote && (fold => coverNote({ surface: panel, open: expanded, fold, className: conversationTool }))} /><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
         className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
@@ -520,7 +542,8 @@ function Card({ column }: CardProps) {
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
         <div data-coordinator-surface className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
+            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined}
+              note={coverNote && (fold => coverNote({ surface: panel, open: expanded, fold, className: HEAD_NOTE }))} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
           <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
         </div>

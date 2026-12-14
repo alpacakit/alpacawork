@@ -500,6 +500,7 @@
       "automations": "Automations"
     },
     "backToInbox": "Back to inbox",
+    "showList": "Show the task list ({{counts}})",
     "otherHeading": "Other tasks",
     "searchOpen": "Search",
     "searchClose": "Close search",

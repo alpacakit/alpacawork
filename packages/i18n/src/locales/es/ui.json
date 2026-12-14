@@ -513,6 +513,7 @@
       "automations": "Automatizaciones"
     },
     "backToInbox": "Volver a pendientes",
+    "showList": "Mostrar la lista de tareas ({{counts}})",
     "otherHeading": "Otras tareas",
     "searchOpen": "Buscar",
     "searchClose": "Cerrar búsqueda",

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 export const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
 export const SECTION_MARK = { error: "bg-error", review: "bg-turn", muted: "bg-muted", working: "bg-working", todo: "bg-todo", done: "bg-done" } as const;
 /** A group heading, with a disclosure when the group can be collapsed. Its caller supplies the words, colour, and any measurements alongside them. */
-export function SectionHead({ id, first, compact = false, name, count, mark, open, onToggle, style, className, aside, children }: {
-  id: string; first: boolean; compact?: boolean; name: string; count?: number; mark?: string; open?: boolean; onToggle?: () => void;
+export function SectionHead({ ref, id, first, compact = false, name, count, mark, open, onToggle, style, className, aside, children }: {
+  ref?: Ref<HTMLDivElement>; id: string; first: boolean; compact?: boolean; name: string; count?: number; mark?: string; open?: boolean; onToggle?: () => void;
   style?: CSSProperties; className?: string | false; aside?: ReactNode; children?: ReactNode;
 }) {
   const words = <span className="flex items-baseline gap-1.5">
@@ -22,7 +22,7 @@ export function SectionHead({ id, first, compact = false, name, count, mark, ope
     {count !== undefined && <span className="font-normal tabular-nums text-muted">{count}</span>}
     {onToggle && <TextMark><span className={cn("block size-3 text-muted transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>}
   </span>;
-  return <div data-section={id} data-motion-key={`section:${id}`} className="flex border-b border-rule">
+  return <div ref={ref} data-section={id} data-motion-key={`section:${id}`} className="flex border-b border-rule">
     <div style={style} className={cn(
       "sticky left-0 flex min-w-0 bg-bg pl-list-text text-base font-semibold text-ink",
       compact ? "h-auto items-center py-0" : "h-8 items-baseline-last pb-1.5 narrow:h-11 narrow:items-center narrow:pb-0",

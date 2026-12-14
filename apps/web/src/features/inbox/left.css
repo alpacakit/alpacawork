@@ -119,7 +119,7 @@
   @apply shadow-none;
 }
 
-/* Chat height intermediates stay on the panel and list scroller that compute them, never cascading into rows or turns. */
+/* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
 @property --inbox-chat-tallest { syntax: "*"; inherits: false; }
 @property --inbox-chat-room { syntax: "*"; inherits: false; }
 @property --inbox-chat-first { syntax: "*"; inherits: false; }
@@ -132,9 +132,11 @@
   grid-template-rows: minmax(0, 1fr) auto;
   padding: 0 var(--inbox-col-pad) var(--inbox-col-pad);
 }
+/* The list stands --inbox-list-bar-gap under the pane's bar; the list counts it into the room over its first heading
+   (Level 1). */
 [data-inbox] [data-inbox-left-stage] {
-  container: inbox-left-stage / size;
-  gap: var(--inbox-sp-1);
+  --inbox-list-bar-gap: var(--inbox-sp-1);
+  gap: var(--inbox-list-bar-gap);
 }
 /* Reserve --coordinator-head-room above the composer for the conversation or folded row (surfaces.css owns the rule).
    LabelEditor caps ordinary growth at 10 lines; this clamps the card on short windows or when expanded tall, keeping
@@ -149,24 +151,17 @@
     )
   );
 }
-/* One height rule for both the conversation panel over the list and the list scroller's bottom clearance.
-   The panel's height is the person's once they pull its top edge or press ↗↙ (--inbox-chat-h, chat-height.tsx),
-   clamped between the least and the tallest (Row 1's height). Until then it opens at a share of the room under the header. */
-[data-inbox] [data-inbox-left] > [data-coordinator-panel],
-[data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-list-scroll] {
+/* The conversation panel over the list, standing on the composer. The list under it is laid out as if it were not
+   there: it neither shrinks nor moves when the panel opens, grows or folds. The panel's height is the person's once
+   they pull its top edge or press ↗↙ (--inbox-chat-h, chat-height.tsx), clamped between the least and the tallest
+   (Row 1's height). Until then it opens at a share of the room under the header. */
+[data-inbox] [data-inbox-left] > [data-coordinator-panel] {
+  --inbox-chat-tallest: 100%;
   --inbox-chat-room: calc(var(--inbox-chat-tallest) - var(--inbox-bar-h) - var(--inbox-sp-1));
   --inbox-chat-first: max(min(var(--inbox-chat-room), var(--inbox-chat-min-h)), calc(var(--inbox-chat-room) * var(--inbox-chat-share)));
   --inbox-chat-asked: var(--inbox-chat-h, var(--inbox-chat-first));
   --inbox-chat-drawn: clamp(min(var(--inbox-chat-tallest), var(--inbox-chat-least-h)), var(--inbox-chat-asked), var(--inbox-chat-tallest));
-}
-[data-inbox] [data-inbox-left] > [data-coordinator-panel] {
-  --inbox-chat-tallest: 100%;
   height: var(--inbox-chat-drawn);
-}
-/* While the chat panel is open, pad the list scroller by the panel's height (resolved against the Row 1 stage container). */
-[data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-list-scroll] {
-  --inbox-chat-tallest: 100cqb;
-  padding-bottom: var(--inbox-chat-drawn);
 }
 /* Stop --inbox-chat-h inheritance at content boundaries so dragging the chat edge does not restyle rows, turns, or editor. */
 [data-inbox] [data-inbox-left] :is([data-coordinator-surface], [data-coordinator-card], [data-coordinator-fold-area], [data-inbox-section], [data-inbox-other-footer]) {
@@ -274,26 +269,22 @@
 
 /* ── The task list ──
    Four levels, each written one way and told apart by its form, not by its words:
-   1 section  — a hairline between sections; square in the margin, name (ui, strong), count, fold; figures at the end
+   1 section  — a step of space between sections; square in the margin, name (ui, strong), count, fold; figures at the end
    2 day      — name (meta, medium) and count at the start, date at the end, in the column of the rows' times
    3 row      — a task's line (body); the open one is the tinted pill
    4 row end  — why it waits and for how long (meta); the time stands in one column to the row's end
    Everything that is words starts on the text line (--spacing-list-text) and ends on the row's end inset; only the
    marks that say "new" or name a section's colour hang before that line. */
+/* Level 1. Between two sections, and before the list's last line: one step of space, and nothing drawn in it. Over
+   the first section the list keeps as much as puts its heading's words as far under the bar as one heading's words
+   stand under the last one's when nothing is listed between them: the step, and the half of a heading's bar that is
+   not its letters (a heading has that over its words, and the one over it has it under its own), less what already
+   parts the list from the bar. One rule for a computer and a phone, whose step and bar differ. */
 [data-inbox-task-list] [data-inbox-list-scroll] {
-  padding-block-start: var(--inbox-sp-1);
+  padding-block-start: round(calc(var(--inbox-list-gap-section) + (var(--inbox-row-h) - var(--inbox-fs-ui)) / 2 - var(--inbox-list-bar-gap, 0px)), 1px);
 }
-/* Level 1. Between two sections, and before the list's last line: a step of space and one hairline over the words. */
 [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
   margin-block-start: var(--inbox-list-gap-section);
-}
-[data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer])::before {
-  content: "";
-  display: block;
-  height: var(--inbox-hair);
-  margin-inline: var(--spacing-list-text) var(--inbox-row-inset);
-  margin-block-end: var(--inbox-sp-1);
-  background: var(--inbox-line);
 }
 [data-inbox-task-list] [data-section] {
   border: 0;
@@ -379,24 +370,11 @@
   font-feature-settings: "halt";
 }
 
-/* The list's last line stays at the foot when the list overflows. On the phone the scroller's bottom padding
-   reserves the space covered by the input and sheet, and also sets the edge for this sticky row. */
+/* The list's last line: the way to the other tasks, a line of the list as its rows are. It scrolls with them and ends
+   the list wherever that ends, whatever stands over the list's foot. */
 [data-inbox-other-footer] {
   display: block;
-  position: sticky;
-  inset-block-end: 0;
-  z-index: var(--inbox-z-list-foot);
   padding-inline-start: var(--spacing-list-text);
-  padding-block-end: var(--inbox-sp-1);
-  background: var(--inbox-here);
-}
-/* While the conversation covers the list's foot, the last line is where the list ends, under the conversation: pinned
-   it would stand a row above the conversation, with rows showing between the two. */
-[data-inbox-left][data-inbox-talking] [data-inbox-other-footer] {
-  position: static;
-}
-[data-inbox-section] + [data-inbox-other-footer]::before {
-  margin-inline-start: 0;
 }
 [data-inbox-open-other] {
   margin-block: calc((var(--inbox-row-h) - var(--inbox-chip-h)) / 2);
@@ -529,8 +507,16 @@
   --inbox-list-row-h: 44px;
   --inbox-chip-h: 44px;
   --inbox-ctrl-sm-h: 44px;
+  /* A heading's line is a finger's height here and brings its own room: the step between sections is smaller. */
+  --inbox-list-gap-section: var(--inbox-sp-2);
 }
-/* Rows being scrolled past the sticky footer must not reappear below it in the reserved space. */
+/* A day's line that is only read (it folds nothing) is as tall as its words need, not a finger's target, so the day
+   stands close over its own rows. */
+[data-inbox="sheet"] [data-inbox-day-line]:not(:has(button)) {
+  min-height: var(--inbox-list-day-h);
+}
+/* The list is drawn down to what always stands at the screen's foot (the input and the row over it), and no row shows
+   through that row. What opens over the list (the conversation) changes nothing of this. */
 [data-inbox-task-list="inbox"] [data-under-bar] {
   clip-path: inset(0 0 var(--list-foot));
 }
@@ -677,4 +663,55 @@
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
+}
+
+/* The list's counts among the open conversation's controls (CoveredCounts): the headings' own marks, names and
+   figures, the figures in the list's ink. A wait that arrived while its heading was out of sight tints the control in
+   the colour of "your turn" and rings it once (opacity and transform only); it stays tinted until that heading is read. */
+[data-inbox] [data-list-counts] {
+  transition:
+    background-color var(--inbox-dur) var(--inbox-ease-out),
+    border-color var(--inbox-dur) var(--inbox-ease-out),
+    color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox] [data-list-counts] [data-list-count-value] {
+  font-weight: var(--inbox-fw-medium);
+  color: var(--inbox-ink);
+}
+/* What the line leaves out where it does not fit its room (CoveredCounts SAYS): the names, then the working count. */
+[data-inbox] [data-list-counts]:not([data-says="names"]) [data-list-count-name],
+[data-inbox] [data-list-counts][data-says="waiting"] [data-list-count="working"] {
+  display: none;
+}
+[data-inbox] [data-list-counts][data-arrived] {
+  background: color-mix(in oklab, var(--turn) 14%, var(--inbox-raised));
+  border-color: color-mix(in oklab, var(--turn) 44%, transparent);
+}
+[data-inbox] [data-list-counts][data-arrived] [data-list-count="waiting"] [data-list-count-value] {
+  font-weight: var(--inbox-fw-strong);
+  color: var(--turn);
+}
+@keyframes inbox-list-counts-arrival {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.16, 1.44);
+  }
+}
+[data-inbox] [data-list-counts-arrival] {
+  position: absolute;
+  inset: calc(var(--inbox-hair) * -1);
+  border: var(--inbox-ring) solid var(--turn);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  animation: inbox-list-counts-arrival var(--inbox-dur-arrival) var(--inbox-ease-out) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-inbox] [data-list-counts-arrival] {
+    animation: none;
+  }
 }

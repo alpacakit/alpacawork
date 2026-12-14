@@ -42,6 +42,23 @@ const dock = (page: Page) => page.evaluate(() => Number.parseFloat(getComputedSt
 const covered = (page: Page) => panel(page).evaluate(el => Math.round(innerHeight - el.getBoundingClientRect().top));
 test.describe('a phone sheet', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('opened over the list, the conversation leaves the list as it is laid out: it is drawn as far down, and no row or last line moves (phone)', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    await open(page, runtime, '?agent=1');
+    await expect(page.locator('[data-inbox-other-footer]')).toBeVisible();
+    // The input is up in both states compared: the list keeps room for the input, and none for the conversation over it.
+    await writeCoordinator(page); await settleMotion(page, undefined, true);
+    const laidOut = () => page.locator('[data-inbox-list-scroll]').evaluate(list => {
+      const top = (selector: string) => Math.round(list.querySelector(selector)!.getBoundingClientRect().top);
+      // How far down the list is drawn: its box, less what is cut off its foot.
+      const cut = Number.parseFloat(/inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(list).clipPath)?.[1] ?? '0');
+      return { drawnTo: Math.round(list.getBoundingClientRect().bottom - cut), scrolled: list.scrollTop,
+        waiting: top('[data-section="review"]'), last: top('[data-inbox-other-footer]') };
+    });
+    const before = await laidOut();
+    await openCoordinator(page); await settleMotion(page, undefined, true);
+    expect(await laidOut()).toEqual(before);
+  });
   test("held by the hand, the conversation's height moves no room behind it; let go, the room is the height it rests at (phone)", async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
     await open(page, runtime, '?agent=1');

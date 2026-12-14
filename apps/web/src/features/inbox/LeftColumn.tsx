@@ -5,21 +5,24 @@ import { useAutomationsAttention } from "@/features/automations/data";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { useConversation } from "@/features/coordinator/coordinator";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge } from "./column-width";
+import { coveredCounts } from "./CoveredCounts";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
+import { useCountPlace } from "./list-counts";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
-/** The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. */
+/**
+ * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
+ * laid out the same whether the conversation is open or not: that opens over it, and folds to give it back.
+ */
 export function LeftColumn({ ready, coordinatorReady }: {
   ready: boolean;
   coordinatorReady: boolean;
 }) {
-  const talking = useConversation((state) => state.expanded);
   const columnRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const chatHeight = useChatHeightStyle();
@@ -37,7 +40,6 @@ export function LeftColumn({ ready, coordinatorReady }: {
     <div
       ref={columnRef}
       data-inbox-left
-      data-inbox-talking={talking || undefined}
       className="grid min-h-0 min-w-0"
       style={chatHeight}
     >
@@ -52,7 +54,7 @@ export function LeftColumn({ ready, coordinatorReady }: {
         </div>
       </div>
 
-      {coordinatorReady && <CoordinatorCard column={coordinatorColumn} />}
+      {coordinatorReady && <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />}
     </div>
   );
 }
@@ -62,13 +64,16 @@ function ListViewButtons() {
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
   const attention = useAutomationsAttention().length;
+  // The waiting count has one place at a time (list-counts.ts): here only while it is read neither at its heading in
+  // the list nor among the controls of the conversation open over it.
+  const unread = useCountPlace("waiting") === "elsewhere";
   const items: {
     id: InboxNavTarget;
     icon: IconName;
     badge?: number;
     pressed: boolean;
   }[] = [
-    { id: "inbox", icon: "empty", badge: waiting, pressed: face === "use" },
+    { id: "inbox", icon: "empty", badge: unread ? waiting : 0, pressed: face === "use" },
     { id: "analysis", icon: "activity", pressed: face === "analysis" },
     { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
   ];
