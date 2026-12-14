@@ -58,8 +58,20 @@
   flex: none;
 }
 
+/* A section's folder tabs: the header controls' 32px drawn, a finger's 44px to press; the room between two lines of
+   them is what keeps one line's target off the next. */
+[data-phone-details] [data-widget-tabs] {
+  --inbox-tabs-row-gap: calc(var(--inbox-bar-h) - var(--inbox-sp-8));
+  padding-block: calc((var(--inbox-bar-h) - var(--inbox-sp-8)) / 2);
+}
+[data-phone-details] [data-widget-tabs] [data-inbox-tab] {
+  position: relative;
+  height: var(--inbox-sp-8);
+}
+
 /* Keep a 44px touch target inside the 44px bar while drawing a 32px pill matching header controls. */
 [data-phone-details] [data-phone-tab]::after,
+[data-phone-details] [data-widget-tabs] [data-inbox-tab]::after,
 [data-phone-item-tabs] [data-inbox-tab] [role="tab"]::after,
 [data-phone-item-tabs] [data-inbox-tab-close]::after {
   content: "";
