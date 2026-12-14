@@ -121,7 +121,7 @@ function TaskReader({ mode, chrome, inline }: {
   const open = readerOpen && !!task;
   const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
-  const headingFirst = useViewStore(state => surfaceShown && readerStartsWithHeading(state)) && mode !== "sheet" && !openingInput;
+  const stageBody = surfaceShown && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
   // The folder or file the files pane shows: with the task and the pane, the reader's place.
   const shownPath = pane === "files" && filePath && filePath.taskId === task?.id ? filePath.path || null : null;
@@ -190,7 +190,7 @@ function TaskReader({ mode, chrome, inline }: {
           filePath={filePath}
           people={people}
           detailRead={detailRead}
-          headingFirst={headingFirst}
+          stageBody={stageBody}
           walking={walking}
           swipeable={swipeable}
           titleRef={titleRef}
@@ -228,7 +228,7 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  */
 function ReaderSurface({
   task, mode, tabs, showUrlViewer, inline, pane, shownPath, filePath, people, detailRead,
-  headingFirst, walking, swipeable, titleRef, box, readArea, content,
+  stageBody, walking, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
   mode: ReaderMode;
@@ -240,7 +240,7 @@ function ReaderSurface({
   filePath: { taskId: string; path: string } | null;
   people: ReturnType<typeof useReaderPeople>;
   detailRead: TaskDetailRead;
-  headingFirst: boolean;
+  stageBody: boolean;
   walking: boolean;
   swipeable: boolean;
   titleRef: RefObject<HTMLHeadingElement | null>;
@@ -350,7 +350,7 @@ function ReaderSurface({
             opening={opening}
             waitFrom={waitFrom}
             first={first}
-            headingFirst={headingFirst}
+            stageBody={stageBody}
             detailsOverHistory={detailsOverHistory}
             showUrlViewer={showUrlViewer}
             root={root}
@@ -376,7 +376,7 @@ function ReaderSurface({
  */
 function ReadingColumn({
   task, pane, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
-  opening, waitFrom, first, headingFirst, detailsOverHistory, showUrlViewer, root,
+  opening, waitFrom, first, stageBody, detailsOverHistory, showUrlViewer, root,
   content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
 }: {
   task: Task;
@@ -393,7 +393,7 @@ function ReadingColumn({
   opening: string;
   waitFrom: number;
   first: boolean;
-  headingFirst: boolean;
+  stageBody: boolean;
   detailsOverHistory: boolean;
   showUrlViewer: boolean;
   root: string;
@@ -420,7 +420,7 @@ function ReadingColumn({
   return <ReadRetryContext value={retryReading}>
     <div data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
       className={cn(!wide && COLUMN.body, hidden && "invisible")}>
-      <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
+      <ReaderBody stageBody={stageBody} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
         {pane === "task" && historyWindowRefused(historyError) && <Message data-read-failure tone="error" size="line" title={problemText(historyError)}
           action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
@@ -443,10 +443,12 @@ function ReadingColumn({
   </ReadRetryContext>;
 }
 
-function ReaderBody({ headingFirst, measuredTask, children }: { headingFirst: boolean; measuredTask: string | null; children: ReactNode }) {
-  const [shown, setShown] = useState(!headingFirst);
-  // A switch or a restored entry can take over while the initial heading is up.
-  if (!headingFirst && !shown) setShown(true);
+function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean; measuredTask: string | null; children: ReactNode }) {
+  const [shown, setShown] = useState(() => !(stageBody && readerStartsWithHeading(useViewStore.getState())));
+  // Subscribe only while the heading-only initial paint is active so later event toggles never redraw the reader.
+  const waitingHeading = useViewStore((state) => (shown ? false : stageBody && readerStartsWithHeading(state)));
+  // A switch, restored entry, selected event, or opening input can take over while the initial heading is up.
+  if (!shown && !waitingHeading) setShown(true);
   useLayoutEffect(() => {
     if (shown) return;
     let active = true;
