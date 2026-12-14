@@ -70,7 +70,8 @@ test('the history opens in place of its entrance and is read back a page at a ti
   await expect(page.locator('[data-coordinator-message]')).toHaveCount(70);
   await settleMotion(page);
   await expect(entrance).toHaveCount(0);
-  expect(await where()).toBeCloseTo(at, 0);
+  // Subpixel folded-row heights can leave the integer scrollTop target 0.5px off at DPR 1.
+  expect(Math.abs(await where() - at)).toBeLessThanOrEqual(1);
   await expect(page.locator(`[data-coordinator-message="turn-${older + 18}"]`)).toBeInViewport();
   expect(await page.evaluate(() => (window as any).glides)).toBe(0);
   expect(pages).toEqual([`turn-${older}`]);

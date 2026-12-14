@@ -248,7 +248,8 @@ test.describe('attachment ownership through cancellation', () => {
       expect(answer.attachmentBytes).toEqual({ 'shot.png': PNG.length, 'notes.txt': Buffer.byteLength('New note'), 'notes-2.txt': Buffer.byteLength('Other') });
       await page.screenshot({ path: info.outputPath('attachments-resent.png') });
       expect((await page.request.post(runtime.origin + '/api/coordinator/clear', { data: { conversationId: conversation.id } })).ok()).toBe(true);
-      await expect.poll(() => existsSync(join(runtime.root, '.alpacawork/coordinator', conversation.id))).toBe(false);
+      // Cleared conversation files are removed on serve's 30s periodic sweep.
+      await expect.poll(() => existsSync(join(runtime.root, '.alpacawork/coordinator', conversation.id)), { timeout: 40_000 }).toBe(false);
     } finally { writeFileSync(release, ''); }
   });
 });
