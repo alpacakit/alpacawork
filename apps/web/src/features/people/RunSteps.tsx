@@ -376,7 +376,8 @@ function LogBox({ listed, open, className, children }: { listed: ListedSteps; op
     else if (!before || before.foot || listed.from > before.from) element.scrollTop = element.scrollHeight;
     remember();
   }, [listed, remember]);
+  // StepRow animates its own disclosure; changing max-height immediately avoids per-frame layout/scroll recalculation across the log box.
   return <div ref={box} data-run-log onScroll={remember}
-    className={cn("max-h-[min(19rem,45vh)] overflow-y-auto transition-[max-height] duration-(--motion-base) rounded-md border border-line bg-well px-2.5 py-1.5 [scrollbar-width:thin] narrow:max-h-[min(22rem,50vh)] has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] narrow:has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]", className)}>
+    className={cn("max-h-[min(19rem,45vh)] overflow-y-auto rounded-md border border-line bg-well px-2.5 py-1.5 [scrollbar-width:thin] narrow:max-h-[min(22rem,50vh)] has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] narrow:has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]", className)}>
     {children}</div>;
 }

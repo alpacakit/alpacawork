@@ -101,6 +101,75 @@ export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME
 const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
 
+/** A viewport-aligned box geometry used for FLIP (First-Last-Invert-Play) compositor transitions. */
+export type BoxRect = { left: number; top: number; width: number; height: number };
+
+/**
+ * Computes the transform that maps an element laid out at `layout` onto `visual`, anchored at `transform-origin: 0 0`.
+ * Returns `null` when either box has no area or the delta is sub-pixel.
+ */
+export function flipTransform(visual: BoxRect, layout: BoxRect): string | null {
+  if (layout.width <= 0 || layout.height <= 0 || visual.width <= 0 || visual.height <= 0) return null;
+  const dx = visual.left - layout.left;
+  const dy = visual.top - layout.top;
+  const sx = visual.width / layout.width;
+  const sy = visual.height / layout.height;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002) return null;
+  return `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+}
+
+const activeFlips = new WeakMap<HTMLElement, { animation: Animation; origin: string }>();
+
+/**
+ * Animates an element between `from` and `to` using only compositor `transform` (FLIP), so size and position changes
+ * measure layout once and never trigger per-frame layout or paint.
+ * - `layout: "to"` (default): element is already laid out at `to`, inverts back to `from`, and plays to identity.
+ * - `layout: "from"`: element is laid out at `from` and plays from identity to `to`.
+ */
+export function flipBox(
+  element: HTMLElement | null,
+  from: BoxRect,
+  to: BoxRect,
+  options: { layout?: "to" | "from"; duration: number; easing: string; fill?: FillMode; delay?: number },
+): Animation | null {
+  if (!canAnimate(element) || reducedMotion()) return null;
+  const layoutMode = options.layout ?? "to";
+  const inverted = layoutMode === "to" ? flipTransform(from, to) : flipTransform(to, from);
+  const prev = activeFlips.get(element);
+  if (prev) {
+    activeFlips.delete(element);
+    prev.animation.cancel();
+    element.style.transformOrigin = prev.origin;
+  }
+  if (!inverted) return null;
+  const origin = element.style.transformOrigin;
+  element.style.transformOrigin = "0 0";
+  const identity = "translate3d(0px, 0px, 0px) scale(1, 1)";
+  const frames = layoutMode === "to"
+    ? [{ transform: inverted }, { transform: identity }]
+    : [{ transform: identity }, { transform: inverted }];
+  const animation = element.animate(frames, {
+    duration: options.duration,
+    easing: options.easing,
+    fill: options.fill,
+    delay: options.delay,
+  });
+  const entry = { animation, origin };
+  activeFlips.set(element, entry);
+  const restore = () => {
+    if (activeFlips.get(element) === entry) {
+      activeFlips.delete(element);
+      element.style.transformOrigin = origin;
+    }
+  };
+  const keepFill = options.fill === "both" || options.fill === "forwards";
+  void animation.finished.then(
+    () => { if (!keepFill) restore(); },
+    restore,
+  );
+  return animation;
+}
+
 /** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
 export function fadeIn(element: Element | null) {
   if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(reducedMotion() ? "fast" : "base"), easing: easing("out") });
@@ -1171,8 +1240,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const item of items) {
         // Its place and the part of a move it was drawn off by, both under the key it came from.
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
-        // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
-        if (key === undefined) { if (seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); } continue; }
+        // Arriving, it fades in cleanly on the compositor as the items under it make room.
+        if (key === undefined) { if (seen(to.top) && decide.current(item, change)) arriving.push(item); continue; }
         // Spots for existing items were stale due to an unsettled passive height change: take their new places quietly
         // while still allowing genuinely new arriving items above to animate in.
         if (hadDirtyHeight) continue;
@@ -1259,11 +1328,32 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         });
       }
     }
-    // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
-    // like the glides that a later change takes over from where it is drawn. It appears at once, also where something
-    // went (a reply where the Coordinator's work stood): the two cross, so that place is never drawn empty.
+    // Arriving is two facts: it appears (opacity only on the compositor, timed to uncover after the item below moves
+    // past it when something stayed under it), and it comes into its place as a transform glide that a later change
+    // takes over from where it is drawn.
     for (const item of arriving) {
-      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+      const key = keysOf(item)[0]!;
+      const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
+      let frames: Keyframe[] | null = null;
+      let opacityTiming = fade;
+      let opacityStarted: CSSNumberish | null = null;
+      if (under) {
+        const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
+        const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
+        const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
+        const height = spot.height;
+        const closing = start(own) - start(below);
+        const off0 = Math.min(height, Math.max(0, closing - gap));
+        frames = height >= 1 && height < window.innerHeight && off0 >= 1
+          ? revealFrames(closing, gap, height, off => ({ opacity: off >= off0 - 0.5 ? 0 : Math.max(0, 1 - off / off0) }))
+          : null;
+        if (frames) {
+          opacityTiming = clock?.timing ?? timing;
+          opacityStarted = clock?.started ?? null;
+        }
+      }
+      const appear = item.animate(frames ?? [{ opacity: 0 }, { opacity: 1 }], opacityTiming);
+      if (opacityStarted !== null) appear.startTime = opacityStarted;
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }
@@ -1423,20 +1513,12 @@ function faceOf(button: Element, at: DOMRect, parent: Element, origin: DOMRect, 
   return face;
 }
 
-/** A box as the left, top, width and height it is drawn at, from `origin`'s top left. */
-const placed = (rect: DOMRect, origin: DOMRect, borderRadius: string) => ({ left: `${rect.left - origin.left}px`,
-  top: `${rect.top - origin.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderRadius });
-/** `rect` cut out of `box`: a clip-path that shows only it, with its corners. */
-const cutOut = (rect: DOMRect, box: DOMRect, radius: string) =>
-  `inset(${rect.top - box.top}px ${box.right - rect.right}px ${box.bottom - rect.bottom}px ${rect.left - box.left}px round ${radius})`;
-
 /**
  * A surface growing out of the button that opened it: from the shape on screen (`shapeOf`: the button, or a fold
- * still under way), it spreads to where it stands over --motion-slow, out, from the corner it shares with the button
- * (Popup places it so). What it holds is laid out where it ends and shown only inside the surface as it spreads (cut
- * out with the surface's own box and corners, in step), fading in as it is uncovered: no word moves or stretches.
- * `surface` is drawn behind `content` and fills its parent once still; the button's face fades as the surface leaves
- * it. Under reduced motion the content only fades in.
+ * still under way), `surface` spreads to its laid-out box via shared compositor FLIP (`flipBox`) over --motion-slow,
+ * out. `content` stays laid out at its final size (never scaled, so text never stretches) and fades in with a small
+ * compositor shift from the button's direction once the surface is mostly open; the button's face fades over the first
+ * part. Under reduced motion the content only fades in.
  */
 export function growOut(surface: HTMLElement, content: HTMLElement, button: Element) {
   const from = shapeOf(button);
@@ -1448,34 +1530,46 @@ export function growOut(surface: HTMLElement, content: HTMLElement, button: Elem
   // What is placed absolutely is placed from the parent's padding box.
   const outer = parent.getBoundingClientRect();
   const origin = new DOMRect(outer.left + parent.clientLeft, outer.top + parent.clientTop, outer.width, outer.height);
-  const to = surface.getBoundingClientRect(), radius = getComputedStyle(surface).borderRadius;
-  const timing = { duration: duration("slow"), easing: easing("out") };
-  surface.animate([placed(from.rect, origin, from.radius), placed(to, origin, radius)], timing);
+  const to = surface.getBoundingClientRect();
+  const slow = duration("slow"), out = easing("out");
+  // Finish scaling the surface slightly ahead of the content fade-in so content stays inside the surface border.
+  flipBox(surface, from.rect, to, { layout: "to", duration: Math.round(slow * 0.65), easing: out });
   const box = content.getBoundingClientRect();
-  content.animate([{ clipPath: cutOut(from.rect, box, from.radius), opacity: 0 }, { opacity: 0, offset: 0.5 },
-    { clipPath: cutOut(box, box, radius), opacity: 1 }], timing);
+  const shift = distance("shift");
+  const clamp = (value: number) => Math.max(-shift, Math.min(shift, value));
+  const dx = clamp((from.rect.left + from.rect.width / 2) - (box.left + box.width / 2));
+  const dy = clamp((from.rect.top + from.rect.height / 2) - (box.top + box.height / 2));
+  content.animate(
+    [
+      { opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0)` },
+      { opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0)`, offset: 0.55 },
+      { opacity: 1, transform: "translate3d(0px, 0px, 0px)" },
+    ],
+    { duration: slow, easing: out },
+  );
   const face = faceOf(button, button.getBoundingClientRect(), parent, origin, from.face);
   faces.set(button, face);
   // Gone before what the surface holds shows (it would sit over the form's last button).
-  void face.animate([{ opacity: from.face }, { opacity: 0 }], { duration: duration("slow") * 0.2 * from.face, easing: easing("out"), fill: "forwards" })
+  void face.animate([{ opacity: from.face }, { opacity: 0 }], { duration: slow * 0.2 * from.face, easing: out, fill: "forwards" })
     .finished.then(() => face.remove(), () => face.remove());
 }
 
-/** Ends `button`'s fold now, if it is folding: its surface goes and the button shows again. */
+/** Ends `button`'s fold now, if it is folding: its surface and face go and the button shows again. */
 function endFold(button: Element) {
   const fold = folds.get(button);
   if (!fold) return;
   folds.delete(button);
   fold.animation.cancel();
   fold.ghost.remove();
+  fold.face.remove();
   (button as HTMLElement).style.opacity = "";
 }
 
 /**
  * The reverse, once the surface is gone: from the shape it showed (`was`, `shapeOf` taken as it went; drawn like
- * `surface`) it folds back into the button over --motion-base, in-out, and the button's face comes back over it as it
- * lands (over the last of it, or from as much as showed); the button itself is unseen (still there to take the focus)
- * until then. Nothing travels under reduced motion.
+ * `surface`) it folds back into the button via shared compositor FLIP (`flipBox`) over --motion-base, in-out, and the
+ * button's face fades back over it on `body` (outside the transformed ghost so the face is never scaled). The button
+ * itself is unseen (still there to take the focus) until then. Nothing travels under reduced motion.
  */
 export function growBack(was: GrowShape, surface: Element, button: HTMLElement) {
   endFold(button);
@@ -1483,20 +1577,36 @@ export function growBack(was: GrowShape, surface: Element, button: HTMLElement) 
   const at = button.ownerDocument;
   if (reducedMotion() || !button.isConnected || typeof at.body.animate !== "function" || at.hidden) return;
   const to = button.getBoundingClientRect();
-  if (!to.width) return;
+  if (!to.width || !was.rect.width || !was.rect.height) return;
   button.style.opacity = "0";
   const ghost = at.createElement("div");
   ghost.className = surface.className;
   ghost.setAttribute("aria-hidden", "true");
   ghost.dataset.growBack = "";
-  Object.assign(ghost.style, { position: "fixed", pointerEvents: "none", zIndex: "var(--layer-popover)" });
+  Object.assign(ghost.style, {
+    position: "fixed",
+    left: `${was.rect.left}px`,
+    top: `${was.rect.top}px`,
+    right: "auto",
+    bottom: "auto",
+    width: `${was.rect.width}px`,
+    height: `${was.rect.height}px`,
+    borderRadius: was.radius,
+    pointerEvents: "none",
+    zIndex: "var(--layer-popover)",
+  });
   at.body.appendChild(ghost);
-  const origin = new DOMRect(0, 0, 0, 0);
   const total = duration("base");
-  const animation = ghost.animate([placed(was.rect, origin, was.radius), placed(to, origin, `${to.height / 2}px`)],
-    { duration: total, easing: easing("in-out"), fill: "both" });
-  const face = faceOf(button, to, ghost, origin, was.face);
-  Object.assign(face.style, { position: "fixed" });
+  const animation = flipBox(ghost, was.rect, to, { layout: "from", duration: total, easing: easing("in-out"), fill: "both" });
+  if (!animation) {
+    ghost.remove();
+    button.style.opacity = "";
+    return;
+  }
+  const origin = new DOMRect(0, 0, 0, 0);
+  // Mounted on `body` rather than inside `ghost`: transforming `ghost` creates a containing block that would scale `face`.
+  const face = faceOf(button, to, at.body, origin, was.face);
+  Object.assign(face.style, { position: "fixed", zIndex: "var(--layer-popover)" });
   // Shown once the surface is nearly the button again, sooner for a face that still showed.
   const hidden = total * 0.7 * (1 - was.face);
   face.animate([{ opacity: was.face }, { opacity: 1 }], { duration: total - hidden, delay: hidden, easing: easing("out"), fill: "both" });
