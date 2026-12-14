@@ -8,6 +8,7 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import { hasRequesterSeat, isSeatContinuation } from '@alpacawork/contract';
 import type { StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
+import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import type { RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { record } from '../runs-fixtures.ts';
@@ -76,6 +77,7 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     runErrorCause: (id, run) => runErrorCauseOfTask(byId.get(id), run),
     bundle: id => byId.get(id),
     recordParts: id => byId.get(id),
+    recordVersion: id => recordVersionOf(byId.get(id)),
     frozenVersion: () => undefined,
     run: id => runs().find(item => item.id === id),
     parent, children, ancestors, subtree,
@@ -95,7 +97,8 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     targetsFromAll: id => unique(requests().filter(item => callerTask(item) === id).map(item => item.taskId)),
     sentRequests: id => requests().filter(item => !isSeatContinuation(item.purpose) && hasRequesterSeat(item) && callerTask(item) === id),
     closedRequest: closed,
-    returnsByCauseTask: id => unique(returns().filter(row => row.causeLogId !== null && logOwner(row.causeLogId) === id).map(row => row.toTaskId)),
+    returnsByCauseTask: (id, otherTasksOnly) => unique(returns().filter(row =>
+      row.causeLogId !== null && logOwner(row.causeLogId) === id && (!otherTasksOnly || row.toTaskId !== id)).map(row => row.toTaskId)),
     deliveriesByWakeRequest: id => returns().filter(row => row.deliveries.some(each => each.wakeRequestId === id)).map(row => row.id),
     questionsByDestination: id => all().filter(item => item.task.meta.log.some(log => log.kind === 'asked' && log.askedTo === id)).map(item => item.task.id),
     dialogueTasks: id => list(extras.dialogueTasks, id),

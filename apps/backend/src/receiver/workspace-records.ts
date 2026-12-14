@@ -35,6 +35,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
+import { recordVersionOf } from './projection-contract.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
@@ -572,6 +573,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   isFrozen(id: TaskId): boolean { return this.frozen.has(id); }
   frozenBefore(id: TaskId): FrozenTaskRecords | undefined { return this.frozen.get(id); }
+  recordVersion(id: TaskId): object | undefined { return recordVersionOf(this.frozenBefore(id) ?? this.taskRecords(id)?.bundle); }
   frozenVersion(id: TaskId): object | undefined { return this.frozenBefore(id); }
   frozenCount(): number { return this.frozen.size; }
   seal(log: ChangeLog, applied: ChangeSeq, db: DatabaseSync): void { this.fence = { log, applied, db }; }
@@ -1114,8 +1116,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
     return bodies;
   }
-  returnsByCauseTask(task: TaskId): readonly TaskId[] {
-    return unique(this.values('returnsByCauseTask', task).flatMap(id => this.returnOwner(id) ?? []));
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[] {
+    // Edges across Tasks are resident. Only the returns to the cause Task itself may need reconstruction.
+    const ids = otherTasksOnly ? this.residentValues('returnsByCauseTask', task) : this.values('returnsByCauseTask', task);
+    return unique(ids.flatMap(id => {
+      const owner = this.returnOwner(id);
+      return owner && (!otherTasksOnly || owner !== task) ? [owner] : [];
+    }));
   }
   deliveriesByWakeRequest(request: string): readonly string[] { return this.values('deliveriesByWakeRequest', request); }
   questionsByDestination(task: TaskId): readonly TaskId[] { return this.values('questionsByDestination', task); }

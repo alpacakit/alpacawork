@@ -608,6 +608,64 @@ test('History reverse references cover exactly the Tasks named across all own an
   for (const id of records.taskIds()) assert.deepEqual(records.historyReferrers(id), [...expected.get(id) ?? []].sort(), id);
 });
 
+test('frozen History reopens and reads older windows without loading unchanged records', async t => {
+  const h = fixture(t), history = new ProjectedHistory(), journal = new ChangeLog();
+  log(h.db, 'T6', 'history-source', { kind: 'asked', askedTo: 'T7',
+    decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-6' } });
+  log(h.db, 'T7', 'history-follow-up', { kind: 'asked', askedTo: 'T3', runId: 'R6',
+    decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-7' } });
+  h.db.exec(`UPDATE tasks SET base_state='done',hold=0 WHERE kind='task';
+    INSERT INTO return_resolutions(return_id,reason,at) SELECT id,'migrated_handled',created_at FROM returns;
+    INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES ('history-delivery','T7','question','history-source','${at}');
+    INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at)
+      VALUES ('history-delivery','fixture-request-6','${at}','${at}','${at}')`);
+  const owner = new ProjectionOwner({ root: h.root, log: journal, history, generation: 'history-reopen',
+    locations: () => ({}), published: () => {}, personal: async () => ({
+      person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+  t.after(() => owner.close());
+  await owner.start();
+  const task = 'T3', cause = 'T6', first = owner.current!;
+  assert.ok(first.records.frozenVersion(task));
+  const read = (frame: PublishedFrame) => withFrozenReads(() => history.read(frame, task));
+  const opened = read(first);
+  assert.ok(opened.events.some(event => event.causes?.some(item => item.taskId === cause)));
+  const older = { mode: 'older', before: historyCursor(opened.events[0]!), limit: 1 } as const;
+  const publish = async (id: string, title: string) => {
+    h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
+    return owner.read(journal.append([{ kind: 'task', id }]));
+  };
+  const unrelated = await publish('T11', 'Unrelated title');
+  const parts = t.mock.method(Object.getPrototypeOf(unrelated.records), 'recordParts');
+  const withCurrentPv = { ...opened, sourcePv: unrelated.pv };
+  assert.deepEqual(read(unrelated), withCurrentPv);
+  const previousWindow = withFrozenReads(() => history.read(unrelated, task, older));
+  assert.ok(previousWindow.events.length);
+  assert.deepEqual(parts.mock.calls.map(call => call.arguments), []);
+
+  const updated = await publish(cause, 'Renamed cause task');
+  assert.equal(read(updated).tasks?.[cause]?.title, 'Renamed cause task');
+  const lifecycle = async (state: 'doing' | 'done') => {
+    h.db.prepare('UPDATE tasks SET base_state=?,revision=revision+1 WHERE external_id=?').run(state, task);
+    return owner.read(journal.append([{ kind: 'task', id: task }]));
+  };
+  const resident = await lifecycle('doing');
+  assert.equal(resident.records.frozenVersion(task), undefined);
+  read(resident);
+  const frozen = await lifecycle('done');
+  assert.ok(frozen.records.frozenVersion(task));
+  const fresh = new ProjectedHistory();
+  const windows = [{ mode: 'latest' } as const, older];
+  const expected = windows.map(window => withFrozenReads(() => fresh.read(frozen, task, window)));
+  const simultaneous = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(frozen, task, window))));
+  assert.deepEqual(simultaneous, expected);
+  parts.mock.resetCalls();
+  const next = await publish('T11', 'Another unrelated title');
+  parts.mock.resetCalls();
+  const reopened = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(next, task, window))));
+  assert.deepEqual(reopened, expected.map(value => ({ ...value, sourcePv: next.pv })));
+  assert.deepEqual(parts.mock.calls.map(call => call.arguments), []);
+});
+
 test('a context window written in the settings reaches every working Run\'s ring on the settings change alone', t => {
   const h = fixture(t);
   h.db.prepare(`UPDATE runs SET record=json_set(record,'$.state','running','$.ended_at',NULL,'$.exit',NULL,'$.reason',NULL,

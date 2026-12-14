@@ -116,6 +116,14 @@ export type TaskRecordPart = keyof TaskBundle | 'taskLog';
 export type TaskRecordParts<K extends TaskRecordPart> =
   Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)>;
 
+const recordVersions = new WeakMap<object, object>();
+export function recordVersionOf(record: object | undefined): object | undefined {
+  if (!record) return undefined;
+  let version = recordVersions.get(record);
+  if (!version) { version = {}; recordVersions.set(record, version); }
+  return version;
+}
+
 export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
@@ -126,6 +134,8 @@ export interface RecordsReader extends TaskSummaryReader {
   recordParts<K extends TaskRecordPart>(task: TaskId, parts: ReadonlySet<K>): TaskRecordParts<K> | undefined;
   /** An opaque map key for facts from one released record version. */
   frozenVersion(task: TaskId): object | undefined;
+  /** Version of selected Task records, without a reference back to them. */
+  recordVersion(task: TaskId): object | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
   // The tree.
@@ -167,7 +177,7 @@ export interface RecordsReader extends TaskSummaryReader {
   /** Whether a closing return exists for the Request. */
   closedRequest(request: string): boolean;
   /** The Tasks a return caused by one of `task`'s log entries is addressed to. */
-  returnsByCauseTask(task: TaskId): readonly TaskId[];
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[];
   /** The returns a wake Request delivered. */
   deliveriesByWakeRequest(request: string): readonly string[];
   /** The Tasks with a question addressed to `task`. */

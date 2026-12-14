@@ -6,6 +6,7 @@ import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
+import { recordVersionOf } from './projection-contract.js';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
@@ -88,6 +89,11 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: str
         evaluate?.(id);
         if (successor && target.isFrozen(id)) return successor.isFrozen(id) ? successor.recordParts(id, selection) : undefined;
         return successful(id)?.bundle ?? target.recordParts(id, selection);
+      };
+      if (property === 'recordVersion') return (id: string) => {
+        evaluate?.(id);
+        if (successor && target.isFrozen(id)) return successor.isFrozen(id) ? successor.recordVersion(id) : undefined;
+        return recordVersionOf(successful(id)?.bundle) ?? target.recordVersion(id);
       };
       if (property === 'frozenVersion') return (id: string) => {
         evaluate?.(id);
@@ -509,6 +515,7 @@ export class ProjectionOwner {
     const patch = this.patcher.patch(source);
     next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
     this.frame = next;
+    this.history.published(readFrame);
     this.globalFailure = undefined;
     this.taskFailures = taskFailures;
     for (const [id, kinds] of repairing) if (this.repairs.get(id) === kinds) this.repairs.delete(id);

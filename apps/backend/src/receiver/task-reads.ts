@@ -12,6 +12,7 @@ import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import { historyBundle, type HistoryBundle } from './workspace-records.js';
+import { recordVersionOf } from './projection-contract.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
@@ -249,7 +250,7 @@ function questionViews(task: HistoryTask, selected: ReturnType<typeof questionsO
  * say its agent without the reader holding finished Tasks.
  */
 const crewRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
-function historyCrew(bundle: Pick<HistoryBundle, 'placements' | 'runs'>, oldest: string, newest: string): HistoryCrewDTO {
+function historyCrewIndex(bundle: Pick<HistoryBundle, 'placements' | 'runs'>) {
   let index = crewRuns.get(bundle.runs);
   if (!index) {
     const byPlacement = new Map<string, HistoryCrewDTO['runs']>();
@@ -262,11 +263,16 @@ function historyCrew(bundle: Pick<HistoryBundle, 'placements' | 'runs'>, oldest:
     index = byPlacement;
     crewRuns.set(bundle.runs, index);
   }
-  const crew: HistoryCrewDTO = { placements: [], runs: [] };
-  for (const placement of bundle.placements) {
-    crew.placements.push({ id: placement.id, profileKey: placement.profileKey, responsible: placement.active && placement.responsible,
-      startedAt: placement.startedAt, endedAt: placement.endedAt });
-    const runs = index.get(placement.id);
+  return {
+    placements: bundle.placements.map(placement => ({ id: placement.id, profileKey: placement.profileKey,
+      responsible: placement.active && placement.responsible, startedAt: placement.startedAt, endedAt: placement.endedAt })),
+    runs: index,
+  };
+}
+function historyCrew(index: ReturnType<typeof historyCrewIndex>, oldest: string, newest: string): HistoryCrewDTO {
+  const crew: HistoryCrewDTO = { placements: index.placements, runs: [] };
+  for (const placement of index.placements) {
+    const runs = index.runs.get(placement.id);
     if (!runs?.length) continue;
     const bound = (at: string, include: boolean) => {
       let low = 0, high = runs.length;
@@ -319,6 +325,7 @@ const historyLog = new Set(['taskLog'] as const);
 const historyPlacements = new Set(['placements'] as const);
 const historyReturns = new Set(['returns'] as const);
 const historyDialogues = new Set(['dialogues'] as const);
+const historyChecklist = new Set(['checklist', 'runs'] as const);
 const historyCrewParts = new Set(['placements', 'runs'] as const);
 
 /** The small question tree this Task reads: itself, its ancestors, and fixed destinations. */
@@ -413,7 +420,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   }
   const deliveries: HistoryTree['historyFacts']['deliveries'] = [];
   const causes = new Map<string, Set<string>>();
-  for (const owner of new Set([id, ...records.returnsByCauseTask(id)])) {
+  for (const owner of new Set([id, ...records.returnsByCauseTask(id, true)])) {
     for (const row of records.recordParts(owner, historyReturns)?.returns ?? []) {
       yield;
       if (row.causeLogId === null || owner !== id && records.logOwner(row.causeLogId) !== id) continue;
@@ -470,7 +477,7 @@ function* recordedEventSteps(records: RecordsReader, id: string, fromChild = fal
 /** The words said on a Task, which a child's request may pass on. */
 const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(records.recordParts(id, historyDialogues)?.dialogues.map(dialogue => dialogue.messageId));
 
-type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };
+type ObservedRead = { method: keyof RecordsReader | 'runVersion'; args: unknown[]; value: unknown };
 const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
   Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
 
@@ -481,20 +488,34 @@ const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
 function observeRecords(records: RecordsReader) {
   const reads: ObservedRead[] = [];
   const seen = new Set<string>();
+  let released = false;
+  const remember = (method: ObservedRead['method'], args: unknown[], value: unknown) => {
+    const key = JSON.stringify([method, args]);
+    if (!seen.has(key)) { reads.push({ method, args, value }); seen.add(key); }
+  };
   const reader = new Proxy(records, { get(target, property) {
     const value = Reflect.get(target, property);
     if (typeof value !== 'function' || property === 'requestBodies') return value;
     return (...args: unknown[]) => {
       const result = Reflect.apply(value, target, args);
-      const key = JSON.stringify([property, args]);
-      if (!seen.has(key)) { reads.push({ method: property as keyof RecordsReader, args, value: result }); seen.add(key); }
+      if (property === 'recordParts' || property === 'bundle') {
+        const id = args[0] as string;
+        // A version covers every partial selection of this Task, including two disjoint sets in the same operation.
+        remember('recordVersion', [id], target.recordVersion(id));
+        released ||= target.frozenVersion(id) !== undefined;
+      } else if (property === 'run') {
+        const id = args[0] as Parameters<RecordsReader['run']>[0];
+        const stamp = recordVersionOf(result as ReadRunRecord | undefined);
+        remember('runVersion', [id], stamp);
+      } else remember(property as keyof RecordsReader, args, result);
       return result;
     };
   } });
-  return { reader, reads };
+  return { reader, reads, get released() { return released; } };
 }
 function readsUnchanged(records: RecordsReader, reads: readonly ObservedRead[]): boolean {
   return reads.every(read => {
+    if (read.method === 'runVersion') return read.value === recordVersionOf(records.run(read.args[0] as Parameters<RecordsReader['run']>[0]));
     const method = records[read.method];
     return typeof method === 'function' && sameRead(read.value, Reflect.apply(method, records, read.args));
   });
@@ -535,43 +556,77 @@ export function historyWindow(events: readonly HistoryEvent[], input: HistoryWin
 }
 
 type EventPart = { events: HistoryEvent[]; reads: ObservedRead[]; checkedPv: PublishedFrame['pv'] };
-type TurnOrder = {
+type TurnDisplay = {
+  summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
+  figures?: FiguresVersions;
+  activeLive?: { key: string; head: TurnHead } | null;
+  live?: LiveWorkingTurnDTO | null;
+};
+type ResidentTurns = {
   events: readonly HistoryEvent[];
   pv: number;
   causes: TurnCauses;
   boundaries: ReturnType<typeof historyTurnBoundaries>;
-  records: HistoryTurnRecords;
-  summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
-  /** Of this version of the records. */
-  figures?: FiguresVersions;
-  /** The active turn's key and head as of this History version; null when none. */
-  activeLive?: { key: string; head: TurnHead } | null;
-  /** The active turn for the live working card as of this History version; null when none. */
-  live?: LiveWorkingTurnDTO | null;
+  records: Omit<HistoryTurnRecords, 'records'>;
+  display: TurnDisplay;
 };
-type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string };
+type TurnOrder = ResidentTurns & { records: HistoryTurnRecords };
+type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: ResidentTurns; releasedTurns?: ReleasedTurns; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string; wordsVersion?: object; wordIds?: ReadonlySet<string>;
+  checklist?: { version: object | undefined; answer: ReturnType<typeof checklistVersion> };
+  crew?: Map<string, { version: object | undefined; answer: ReturnType<typeof historyCrewIndex> | undefined }>;
+  crewEvents?: readonly HistoryEvent[];
+  liveStart?: { pv: number; answer: LiveTurnStartDTO | undefined };
+};
+const historyNames = (events: readonly HistoryEvent[], told: (event: HistoryEvent) => boolean) =>
+  new Set(events.filter(event => !told(event)).flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
+    ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
+    ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
+
+
+type WindowTurns = {
+  parts: TurnOrder['boundaries']['parts'];
+  heads: ReadonlyMap<string, TurnHead>;
+  figures: FiguresVersions;
+  live: LiveWorkingTurnDTO | null;
+};
+type ReleasedTurns = WindowTurns & { events: readonly HistoryEvent[]; pv: number; reads: ObservedRead[]; checkedPv: number };
 
 const isProject = (frame: { records: Pick<RecordsReader, 'summary'> }, id: string) => frame.records.summary(id)?.kind === 'project';
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
   private generation: string | undefined;
+  private publication = 0;
   private readonly orders = new Map<string, HistoryOrder>();
   private readonly workAnswers = new Map<string, Promise<TurnWork>>();
+
+  published(frame: PublishedFrame): void {
+    this.publication = frame.pv;
+    for (const order of this.orders.values()) {
+      const records = order.turns?.records;
+      if (!records) continue;
+      const parent = records.parent?.task.id;
+      if (parent && frame.records.frozenVersion(parent) || [...records.bundles.keys()].some(id => frame.records.frozenVersion(id)))
+        order.turns = undefined;
+    }
+  }
 
   events(frame: PublishedFrame, id: string): readonly HistoryEvent[] {
     return finishRecords(this.eventSteps(frame, id)).events;
   }
   private *eventSteps(frame: PublishedFrame, id: string): RecordWork<HistoryOrder> {
     if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
-    requireBundle(frame.records, id, historyBundle);
-    const order: HistoryOrder = this.orders.get(id) ?? { parts: new Map(), events: [] };
+    requireBundle(frame.records, id, (records, id) => records.summary(id));
+    const held = this.orders.get(id);
+    const order: HistoryOrder = held && (held.checkedPv ?? 0) <= frame.pv ? held : { parts: new Map(), events: [] };
     if (order.checkedPv === frame.pv) return order;
     const keys = new Map([[id, false], ...frame.records.children(id).map(child => [child, true] as const)]);
     const removed = new Set<HistoryEvent>(), changed: EventPart[] = [];
     // A child's part reads the Task's words as an input, not as a read it depends on: words said here change only which of
     // its requests pass them on, so only new words read the children again, not every record written here.
-    const words = wordsSaidOn(frame.records, id), wordsKey = [...words].join('\n'), newWords = order.words !== undefined && order.words !== wordsKey;
+    const wordsVersion = frame.records.recordVersion(id);
+    const words = order.wordIds && wordsVersion === order.wordsVersion ? order.wordIds : wordsSaidOn(frame.records, id);
+    const wordsKey = [...words].join('\n'), newWords = order.words !== undefined && order.words !== wordsKey;
     // Read every source into a copy: a read that fails leaves the held order as it was, so a retry reads the same changes.
     const parts = new Map(order.parts);
     for (const [key, part] of parts) if (!keys.has(key) || newWords && keys.get(key)) {
@@ -615,7 +670,7 @@ export class ProjectedHistory {
       events = merged;
     }
     // Only a finished source order can enter the cache. A slow older read cannot replace a newer one.
-    const next = { ...order, parts, events, checkedPv: frame.pv, words: wordsKey };
+    const next = { ...order, parts, events, checkedPv: frame.pv, words: wordsKey, wordsVersion, wordIds: words };
     if (this.generation === frame.generation && (this.orders.get(id)?.checkedPv ?? 0) <= frame.pv) {
       this.orders.delete(id);
       this.orders.set(id, next);
@@ -627,27 +682,34 @@ export class ProjectedHistory {
   private turnOrder(frame: PublishedFrame, id: string): TurnOrder {
     return finishRecords(this.turnSteps(frame, id));
   }
-  private *turnSteps(frame: PublishedFrame, id: string, order?: HistoryOrder): RecordWork<TurnOrder> {
+  private *turnSteps(frame: PublishedFrame, id: string, order?: HistoryOrder, observation = observeRecords(frame.records)): RecordWork<TurnOrder> {
     order ??= yield* this.eventSteps(frame, id);
     const { events } = order;
-    const pv = frame.requiredPv.history[id] ?? 0, prior = order.turns;
-    if (prior?.events === events && prior.pv === pv) return prior;
-    const ran = prior && (yield* turnRunChangeSteps(prior.records.bundles, frame.records, id));
-    const causes = ran ? prior.causes : yield* turnCauseSteps(frame.records, id);
+    const pv = frame.requiredPv.history[id] ?? 0;
+    const prior = order.turns && frame.pv >= this.publication ? order.turns : undefined;
+    const reader = observation.reader;
+    if (prior?.events === events && prior.pv === pv) return { ...prior, records: { ...prior.records, records: reader } };
+    const ran = prior && (yield* turnRunChangeSteps(prior.records.bundles, reader, id));
+    const causes = ran ? prior.causes : yield* turnCauseSteps(reader, id);
     const boundaries = ran && prior.events === events ? prior.boundaries : historyTurnBoundaries(events, causes);
-    const changed = ran && advanceTurnRuns(prior.records, frame.records, id, boundaries.boundaries, ran);
-    if (prior && changed) {
-      for (const [key, input] of prior.summaries) if (changed.turns.has(key) ||
+    const previous = ran && { ...prior.records, records: reader };
+    const changed = previous && frame.pv >= this.publication && !observation.released &&
+      advanceTurnRuns(previous, reader, id, boundaries.boundaries, ran);
+    let value: TurnOrder;
+    if (prior && changed && previous) {
+      for (const [key, input] of prior.display.summaries) if (changed.turns.has(key) ||
         [...input.dependencies].some(job => changed.jobs.has(job)) ||
-        [...input.readiness].some(([run, ready]) => ready !== (frame.records.tallyReady?.(run) ?? false))) prior.summaries.delete(key);
-      const value: TurnOrder = { ...prior, events, pv, boundaries, figures: undefined, activeLive: undefined, live: undefined };
-      order.turns = value;
-      return value;
+        [...input.readiness].some(([run, ready]) => ready !== (reader.tallyReady?.(run) ?? false))) prior.display.summaries.delete(key);
+      value = { ...prior, events, pv, boundaries, records: previous, display: { summaries: prior.display.summaries } };
+    } else {
+      const current = ran ? yield* turnCauseSteps(reader, id) : causes;
+      const records = yield* turnRecordSteps(reader, id, boundaries, current);
+      value = { events, pv, causes: current, boundaries, records, display: { summaries: new Map() } };
     }
-    const current = ran ? yield* turnCauseSteps(frame.records, id) : causes;
-    const records = yield* turnRecordSteps(frame.records, id, boundaries, current);
-    const value = { events, pv, causes: current, boundaries, records, summaries: new Map() };
-    order.turns = value;
+    if (!observation.released && frame.pv >= this.publication) {
+      const { records: _reader, ...records } = value.records;
+      order.turns = { ...value, records };
+    }
     return value;
   }
 
@@ -660,7 +722,7 @@ export class ProjectedHistory {
    * `liveTurnStart` (SSE index) and `liveTurn` (History's `pages[0].live`).
    */
   private activeLiveTurn(order: TurnOrder, id: string): { key: string; head: TurnHead } | null {
-    if (order.activeLive !== undefined) return order.activeLive;
+    if (order.display.activeLive !== undefined) return order.display.activeLive;
     const pick = (match: (run: NonNullable<TurnOrder['records']['turns'] extends Map<string, infer T> ? T : never>['jobs'][number]['run']) => boolean) => {
       for (let i = order.boundaries.boundaries.length - 1; i >= 0; i--) {
         const key = order.boundaries.boundaries[i]!.key;
@@ -674,7 +736,7 @@ export class ProjectedHistory {
     };
     const found = pick(run => !!run && isWorkingTurnJobRun(order.records, run))
       ?? pick(run => !!run && isLiveTurnJobRun(order.records, run));
-    order.activeLive = found;
+    order.display.activeLive = found;
     return found;
   }
 
@@ -686,13 +748,13 @@ export class ProjectedHistory {
     if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
     if (isProject(frame, id)) return undefined;
     const pv = frame.requiredPv.history[id] ?? 0;
-    const held = this.orders.get(id)?.turns;
-    if (held && held.pv === pv && held.activeLive !== undefined)
-      return held.activeLive ? { key: held.activeLive.key, from: held.activeLive.head.from } : undefined;
-    const all = this.events(frame, id);
-    if (!all.length) return undefined;
-    const active = this.activeLiveTurn(this.turnOrder(frame, id), id);
-    return active ? { key: active.key, from: active.head.from } : undefined;
+    const cached = this.orders.get(id)?.liveStart;
+    if (cached?.pv === pv) return cached.answer;
+    const history = finishRecords(this.eventSteps(frame, id));
+    const active = history.events.length ? this.activeLiveTurn(finishRecords(this.turnSteps(frame, id, history)), id) : null;
+    const answer = active ? { key: active.key, from: active.head.from } : undefined;
+    history.liveStart = { pv, answer };
+    return answer;
   }
 
   /**
@@ -700,20 +762,20 @@ export class ProjectedHistory {
    * updates return without recomputing History or turn work.
    */
   private liveTurn(order: TurnOrder, id: string): LiveWorkingTurnDTO | null {
-    if (order.live !== undefined) return order.live;
+    if (order.display.live !== undefined) return order.display.live;
     const active = this.activeLiveTurn(order, id);
-    if (!active) { order.live = null; return null; }
+    if (!active) { order.display.live = null; return null; }
     const work = liveTurnWork(order.records, id, active.key, active.head.version);
     const found = work ? { key: active.key, head: active.head, work } : null;
-    order.live = found;
+    order.display.live = found;
     return found;
   }
 
   private turn(order: TurnOrder, id: string, key: string) {
-    const held = order.summaries.get(key);
+    const held = order.display.summaries.get(key);
     if (held) return held;
     const input = turnSummary(order.records, id, key, this.generation!);
-    if (input) order.summaries.set(key, input);
+    if (input) order.display.summaries.set(key, input);
     return input;
   }
 
@@ -741,6 +803,36 @@ export class ProjectedHistory {
     return { turns };
   }
 
+  private *windowTurns(frame: PublishedFrame, id: string, history: HistoryOrder): RecordWork<{
+    part: (event: HistoryEvent) => ReturnType<WindowTurns['parts']['get']>;
+    head: (key: string) => TurnHead | undefined;
+    live: LiveWorkingTurnDTO | null;
+    figures: FiguresVersions;
+  }> {
+    const held = history.releasedTurns, pv = frame.requiredPv.history[id] ?? 0;
+    if (held?.events === history.events && held.pv === pv &&
+      (held.checkedPv === frame.pv || readsUnchanged(frame.records, held.reads))) {
+      held.checkedPv = frame.pv;
+      return { part: event => held.parts.get(event), head: key => held.heads.get(key), live: held.live, figures: held.figures };
+    }
+    const observation = observeRecords(frame.records);
+    const order = yield* this.turnSteps(frame, id, history, observation);
+    const figures = order.display.figures ??= runStatsVersions(observation.reader, id, frame.generation);
+    const live = this.liveTurn(order, id);
+    const parts = order.boundaries.parts;
+    if (!observation.released) return { part: event => parts.get(event), head: key => this.turn(order, id, key)?.head, live, figures };
+    // Keep only what arbitrary windows can display. Details can build their inputs in their own operation.
+    const heads = new Map<string, TurnHead>();
+    for (const boundary of order.boundaries.boundaries) {
+      const turn = this.turn(order, id, boundary.key);
+      if (turn) heads.set(boundary.key, turn.head);
+      yield;
+    }
+    if (frame.pv >= this.publication) history.turns = undefined;
+    history.releasedTurns = { events: history.events, pv, reads: observation.reads, checkedPv: frame.pv, parts, heads, live, figures };
+    return { part: event => parts.get(event), head: key => heads.get(key), live, figures };
+  }
+
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {
     return finishRecords(this.readSteps(frame, id, request));
   }
@@ -750,35 +842,51 @@ export class ProjectedHistory {
   private *readSteps(frame: PublishedFrame, id: string, request: HistoryWindowRequest): RecordWork<TaskHistoryWindowDTO> {
     // A project's History is its records, one by one, without turns.
     const history = yield* this.eventSteps(frame, id), all = history.events;
-    const order = all.length && !isProject(frame, id) ? yield* this.turnSteps(frame, id, history) : undefined;
-    const window = historyWindow(all, request, event => order?.boundaries.parts.get(event)?.part === 'told');
+    const order = all.length && !isProject(frame, id) ? yield* this.windowTurns(frame, id, history) : undefined;
+    const window = historyWindow(all, request, event => order?.part(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
-    const bundle = historyBundle(frame.records, id), version = isProject(frame, id) ? undefined : checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? []);
-    const live = order ? this.liveTurn(order, id) : null;
+    const record = frame.records.recordVersion(id);
+    if (!isProject(frame, id) && (!history.checklist || history.checklist.version !== record)) {
+      const bundle = frame.records.recordParts(id, historyChecklist);
+      history.checklist = { version: record, answer: checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? []) };
+    }
+    const version = history.checklist?.answer, live = order?.live ?? null;
     const checklist = version === undefined ? {} : { checklist: version };
     if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, live, ...checklist };
     const events = window.events.map((event): HistoryEvent => {
       if (!order) return event;
-      const part = order.boundaries.parts.get(event)!;
-      if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
+      const part = order.part(event)!;
+      if (!Object.hasOwn(turns, part.key)) turns[part.key] = order.head(part.key)!;
       // What a job says is read with its turn: here it is only a place a link can name.
       return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',
         ...(event.open === undefined ? {} : { open: event.open }), ...(event.runId === undefined ? {} : { runId: event.runId }), turn: part } : { ...event, turn: part };
     });
-    const named = new Set(events.filter(event => event.turn?.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
-      ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
-      ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
-    const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
-    const tasks: TaskHistoryWindowDTO['tasks'] = {};
-    for (const key of named) {
-      const task = frame.records.summary(key);
-      if (!task) continue;
-      const bundle = oldest && newest ? frame.records.recordParts(key, historyCrewParts) : undefined;
-      tasks[key] = { title: task.title, parentId: task.parentId,
-        ...(bundle?.placements.length && oldest && newest ? { crew: historyCrew(bundle, oldest, newest) } : {}) };
+    const crew = new Map(history.crew);
+    if (history.crewEvents !== all) {
+      const named = historyNames(all, event => order?.part(event)?.part === 'told');
+      for (const key of crew.keys()) if (!named.has(key)) crew.delete(key);
+      for (const key of named) if (!crew.has(key)) {
+        crew.set(key, { version: undefined, answer: undefined });
+      }
+    }
+    // A different window can name any of these tasks, so keep the display fields for all its possible pages.
+    for (const [key, held] of crew) {
+      const version = frame.records.recordVersion(key);
+      if (version === held.version) continue;
+      const bundle = frame.records.recordParts(key, historyCrewParts);
+      crew.set(key, { version, answer: bundle?.placements.length ? historyCrewIndex(bundle) : undefined });
       yield;
     }
-    if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
+    history.crew = crew;
+    history.crewEvents = all;
+    const oldest = window.events.at(-1)!.at, newest = window.events[0]!.at;
+    const tasks: TaskHistoryWindowDTO['tasks'] = {};
+    for (const key of historyNames(events, event => event.turn?.part === 'told')) {
+      const task = frame.records.summary(key);
+      if (!task) continue;
+      const index = crew.get(key)?.answer;
+      tasks[key] = { title: task.title, parentId: task.parentId, ...(index ? { crew: historyCrew(index, oldest, newest) } : {}) };
+    }
     return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, live, ...order ? { figures: order.figures } : {}, ...checklist,
       tasks };
   }
