@@ -111,7 +111,11 @@ try {
       const shown = async () => { const id = page.locator('[data-reader-task-id]').first(); return await id.count() ? await id.textContent() : null; };
       const moved = (from: string | null) => async () => { const now = await shown(); return !!now && now !== from; };
       const rows = page.locator('[data-inbox-line-open]'), reader = page.locator('[data-reader-content]'), listScroll = page.locator('[data-inbox-list-scroll]');
-      const open = async () => { await press(rows.nth(3)); await page.waitForTimeout(2500); };
+      // Rows stand under the other tasks: open them first when `--only` skipped that window.
+      const open = async () => {
+        if (!await rows.nth(3).count()) { await press(page.locator('[data-inbox-open-other]')); await page.waitForTimeout(1500); }
+        await press(rows.nth(3)); await page.waitForTimeout(2500);
+      };
 
       await page.goto(new URL('?agent=1', app.url).toString(), { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(4000);
