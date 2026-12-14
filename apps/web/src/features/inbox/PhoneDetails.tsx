@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -203,10 +203,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
           >
             <span data-phone-figures aria-hidden="true">
               {summaryItems.map((entry, idx) => (
-                <Fragment key={entry.card.key}>
+                <span key={entry.card.key} data-phone-figure-entry>
                   {idx > 0 && <span data-phone-figure-sep>·</span>}
                   {renderSummaryItem(entry)}
-                </Fragment>
+                </span>
               ))}
             </span>
           </button>

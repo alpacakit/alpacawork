@@ -189,18 +189,25 @@
   background: var(--inbox-press);
 }
 
-[data-phone-figures],
-[data-phone-figures] > span {
+/* One line of whole figures: one that does not fit wraps, with its separator, to a second line that is cut off. */
+[data-phone-figures] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  justify-content: safe flex-end;
+  column-gap: var(--inbox-sp-1);
+  min-width: 0;
+  height: var(--inbox-lh-meta);
+  overflow: hidden;
+}
+
+[data-phone-figure-entry],
+[data-phone-figures] [data-figure] {
   display: inline-flex;
   align-items: center;
   gap: var(--inbox-sp-1);
-  min-width: 0;
+  flex: none;
   white-space: nowrap;
-}
-
-[data-phone-figures] {
-  gap: var(--inbox-sp-1);
-  overflow: hidden;
 }
 
 [data-phone-figure-sep] {
@@ -389,13 +396,6 @@
   }
   [data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
     max-inline-size: 7.75rem;
-  }
-}
-
-@media (width < 345px) {
-  [data-phone-figures] > [data-phone-figure-sep],
-  [data-phone-figures] > [data-phone-figure-sep] ~ * {
-    display: none;
   }
 }
 
