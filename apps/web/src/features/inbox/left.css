@@ -223,7 +223,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
 }
 [data-inbox-left-head] {
-  container: inbox-list-head / inline-size;
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
 }
@@ -495,21 +494,15 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* The list header's title steps down to fit its own box; on narrow columns tighten trailing controls so the project name never collapses. */
-@container inbox-left-stage (inline-size < 334px) {
-  [data-inbox-left-head] {
-    padding-inline-start: var(--inbox-col-pad);
-  }
-  [data-inbox-left-head] [data-project-trigger] {
-    min-inline-size: 4.5rem;
-    font-size: var(--inbox-fs-body);
-    line-height: var(--inbox-lh-body);
-  }
-}
+/* On narrow left columns, tighten trailing controls and step the title down while keeping its row-text alignment. */
 @container inbox-left-stage (inline-size < 312px) {
   [data-inbox-left-head] {
     --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
     gap: var(--inbox-sp-0);
+  }
+  [data-inbox-left-head] [data-project-trigger] {
+    font-size: var(--inbox-fs-body);
+    line-height: var(--inbox-lh-body);
   }
 }
 
@@ -551,12 +544,13 @@ html[data-inbox-page] {
   & [data-coordinator-fold-row] {
     height: var(--inbox-ctrl-h);
   }
-  /* CoordinatorCard's conversation: floating surface (16px) with 8px inset and 8px controls for concentric corners. */
+  /* CoordinatorCard's conversation: floating surface (16px) with 8px controls; PANE_FOOT derives 8px concentric inset. */
   & :is([data-coordinator-panel], [data-coordinator-own-window]) {
-    --foot-inset: var(--inbox-sp-2);
+    --radius-pane: var(--inbox-r-lg);
+    --foot-tool-r: var(--inbox-r-sm);
   }
   & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > [data-coordinator-surface], [data-coordinator-phone]) {
-    border-radius: var(--inbox-r-lg);
+    border-radius: var(--radius-pane);
     @apply shadow-float;
   }
   & [data-coordinator-fold-area] button {
@@ -570,8 +564,8 @@ html[data-inbox-page] {
   & [data-coordinator-fold-area] [data-coordinator-pill],
   & [data-task-action-slot] button,
   & [data-coordinator-end] button,
-  & [data-coordinator-pane-controls] :is(button, [data-coordinator-size-area]),
-  & [data-coordinator-panel-head] button {
+  & [data-coordinator-panel-head] :is(button, [data-coordinator-size-area]),
+  & [data-coordinator-pane-controls] :is(button, [data-coordinator-size-area]) {
     border-radius: var(--inbox-r-sm);
     @apply shadow-none;
   }

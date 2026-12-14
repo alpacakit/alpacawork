@@ -21,6 +21,7 @@ import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation 
 import { useDeliverableRead } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
+import { COLUMN } from "./reading-column";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
 
@@ -179,12 +180,13 @@ export function CheckStage({
     : [];
 
   const useDesktopSplit = !narrow;
+  const wide = showSideBySideComparison;
 
   return (
     <div data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header: clean title + collapsible vertical history toggle, zero internal IDs */}
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
+        <div className={cn("flex min-h-9 items-center gap-(--inbox-sp-2)", !showHistoryStrip && !wide && COLUMN.body)}>
           <span className="flex shrink-0 items-center">
             {status === "ok" || status === "ng" ? (
               <VerdictSquare kind={status} />
@@ -203,7 +205,7 @@ export function CheckStage({
               data-check-history-toggle=""
               aria-expanded={historyOpen}
               onClick={() => setHistoryOpen(prev => !prev)}
-              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-sm whitespace-nowrap narrow:min-h-11"
+              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
             >
               <Icon name="history" className="size-3.5" />
               <span>{t("entries.history")}</span>
@@ -294,7 +296,8 @@ export function CheckStage({
           </aside>
         )}
 
-        <div className={cn("@container/check-detail flex min-w-0 flex-col gap-(--inbox-sp-4) px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+          <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
           {isPastVerdict && activeEntry && latestEntry && (
             <div
               data-past-verdict-banner=""
@@ -483,6 +486,7 @@ export function CheckStage({
               </SummaryGrid>
             </details>
           )}
+          </div>
         </div>
       </div>
     </div>

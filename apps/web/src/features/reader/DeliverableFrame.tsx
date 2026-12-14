@@ -61,11 +61,12 @@ export function DeliverableFrame(props: Props) {
   const versionLabel = current && t("deliverable.version", { n: current.number });
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
 
+  // Row 1 is a 32px button with 6px internal top inset, so 8px top padding balances visually with 12px side/bottom padding.
   return (
     <section
       data-deliverable-frame=""
       aria-label={name}
-      className="flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-3)"
+      className="flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) pt-(--inbox-sp-2) pb-(--inbox-sp-3)"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-(--inbox-sp-2)">
         <Button
@@ -93,7 +94,7 @@ export function DeliverableFrame(props: Props) {
               variant="quiet"
               data-stage-toggle=""
               aria-expanded={isComparing}
-              className="min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm narrow:min-h-11 pointer-coarse:min-h-11"
+              className="min-h-(--inbox-ctrl-h) px-(--inbox-sp-2)"
               onClick={() => {
                 if (!isComparing) expandMobileSheetIfNarrow();
                 setComparing(!isComparing);

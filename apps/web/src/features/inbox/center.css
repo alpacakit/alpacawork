@@ -3,16 +3,11 @@
   gap: var(--inbox-gap-seg);
   padding-inline: var(--inbox-sp-3);
 }
-[data-inbox="columns"] [data-inbox-tabbar] {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
 [data-inbox="columns"] [data-inbox-tab] {
   max-inline-size: var(--inbox-file-tab-max);
 }
 [data-inbox="columns"] [data-inbox-tab]:not([data-inbox-tab="history"]) {
-  min-inline-size: 6.5rem;
+  min-inline-size: var(--inbox-file-tab-min);
 }
 [data-inbox="columns"] [data-inbox-tab="checklist"] {
   max-inline-size: var(--inbox-check-tab-max);
@@ -90,6 +85,8 @@
   border-radius: var(--inbox-r-sm);
   background: transparent;
   color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
@@ -109,17 +106,17 @@
 [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
   background: var(--inbox-tint-strong);
 }
-/* Deliverable part switcher on touch/narrow viewports: keep compact 32px pill height while expanding hit area to 44px. */
+/* Stage toggles on touch/narrow viewports: keep compact 32px pill height while expanding hit area to 44px. */
 [data-inbox="sheet"] [data-stage-parts] {
   row-gap: var(--inbox-sp-3);
   padding-block: var(--inbox-sp-1);
 }
-[data-inbox="sheet"] [data-stage-parts] [data-stage-toggle] {
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
   position: relative;
   height: var(--inbox-sp-8);
   min-height: var(--inbox-sp-8);
 }
-[data-inbox="sheet"] [data-stage-parts] [data-stage-toggle]::after {
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]::after {
   content: "";
   position: absolute;
   inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);

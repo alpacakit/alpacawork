@@ -1433,7 +1433,7 @@ function CheckRow({
         {item.status === "ok" || item.status === "ng" ? (
           <VerdictSquare kind={item.status} className="mt-[calc((var(--inbox-lh-body)-1rem)/2)]" />
         ) : (
-          <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
+          <Icon name={CHECK_MARK[item.status]} className={cn("mt-[calc((var(--inbox-lh-body)-var(--inbox-list-icon))/2)] size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
           <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">

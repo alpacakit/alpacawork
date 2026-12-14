@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { fileFormat } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -14,6 +15,7 @@ import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-d
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { ProductionMeta } from "./ProductionMeta";
+import { COLUMN, looksWide } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
 
@@ -98,16 +100,25 @@ export function DeliverableStage({
   const isPast = !!current && data.latest !== null && current.number !== data.latest;
   const hasMultipleVersions = (data.latest ?? 0) > 1;
   const useDesktopSplit = !narrow;
+  const partPath = part?.kind === "file" ? part.path ?? part.label : null;
+  const partFormat = partPath ? fileFormat(partPath) : null;
+  const wide =
+    isComparing ||
+    looksWide(partPath) ||
+    partFormat?.kind === "image" ||
+    partFormat?.kind === "video" ||
+    (!!partPath && /\.(csv|tsv)$/i.test(partPath));
 
   return (
     <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header: two clean rows, zero redundant mode tabs, zero internal IDs */}
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
+        <div className={cn(!journal && !wide && COLUMN.body)}>
         <div className="flex min-h-9 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
           <h2 className="m-0 min-w-[min(12rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {data.deliverable.name}
           </h2>
-          <div className="flex shrink-0 items-center gap-(--inbox-sp-1)">
+          <div className="flex shrink-0 items-center gap-(--inbox-sp-1) narrow:-ms-2.5">
             {canCompare && (
               <Button
                 variant="quiet"
@@ -115,7 +126,7 @@ export function DeliverableStage({
                 data-deliverable-compare=""
                 aria-pressed={isComparing}
                 onClick={() => setComparing(prev => !prev)}
-                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-sm whitespace-nowrap narrow:min-h-11"
+                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
               >
                 <Icon name="columns" className="size-3.5" />
                 <span>{t("deliverable.compare")}</span>
@@ -128,7 +139,7 @@ export function DeliverableStage({
                 data-history-toggle=""
                 aria-expanded={journal}
                 onClick={() => setJournal(prev => !prev)}
-                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 text-sm whitespace-nowrap narrow:min-h-11"
+                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
               >
                 <Icon name="history" className="size-3.5" />
                 <span>{t("deliverable.history")}</span>
@@ -192,6 +203,7 @@ export function DeliverableStage({
             )}
           </div>
         )}
+        </div>
       </header>
 
       {/* Content area: desktop split rail + stage, mobile single scroll */}
@@ -220,6 +232,7 @@ export function DeliverableStage({
         )}
 
         <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+          <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && COLUMN.body)}>
           {metadata && current && (
             <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
           )}
@@ -259,7 +272,7 @@ export function DeliverableStage({
                   data-stage-toggle=""
                   aria-pressed={option === selected}
                   onClick={() => setLabel(option)}
-                  className="min-h-(--inbox-ctrl-h) px-2.5 text-sm"
+                  className="min-h-(--inbox-ctrl-h) px-2.5"
                 >
                   {option}
                 </Button>
@@ -301,6 +314,7 @@ export function DeliverableStage({
           ) : !current ? (
             <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
           ) : null}
+          </div>
         </div>
       </div>
     </div>
