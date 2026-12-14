@@ -1,7 +1,7 @@
 /** The outbox's portions of the one input. Wire context is not evidence of a body's position. */
 import { z } from 'zod';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Mapping, StepMap } from '@tiptap/pm/transform';
+import type { Mapping } from '@tiptap/pm/transform';
 import { diffArrays } from 'diff';
 import type { DraftEntry } from '@/features/forms/draft-store';
 import { attachmentsOf } from '@/domain/attachments';
@@ -201,6 +201,21 @@ export function consumeInput(entries: Entries, entry: DraftEntry): boolean {
   return true;
 }
 
+/** Maps a unit boundary with association -1 through non-overlapping [start, oldSize, newSize] triples. */
+function mapUnitPosition(ranges: readonly number[], pos: number): number {
+  let diff = 0;
+  for (let i = 0; i < ranges.length; i += 3) {
+    const start = ranges[i]!, oldSize = ranges[i + 1]!, newSize = ranges[i + 2]!;
+    if (start > pos) break;
+    const end = start + oldSize;
+    if (pos <= end) {
+      const side = !oldSize ? -1 : pos === start ? -1 : pos === end ? 1 : -1;
+      return start + diff + (side < 0 ? 0 : newSize);
+    }
+    diff += newSize - oldSize;
+  }
+  return pos + diff;
+}
 /** Map a programmatic change in visible units. Retained originals never participate in this diff. */
 function visibleMapping(left: DocumentUnit[], right: DocumentUnit[]) {
   const ranges: number[] = [];
@@ -211,7 +226,7 @@ function visibleMapping(left: DocumentUnit[], right: DocumentUnit[]) {
     if (part.added) ranges[ranges.length - 1]! += part.count;
     else { ranges[ranges.length - 2]! += part.count; at += part.count; }
   }
-  return new StepMap(ranges);
+  return { map: (pos: number) => mapUnitPosition(ranges, pos) };
 }
 /** All visible edits, with or without an editor, preserve the same hidden originals atomically. */
 export function editProjectedInput(entries: Entries, input: string, values: Values, edit?: InputEdit): Entries {
@@ -230,7 +245,7 @@ export function editProjectedInput(entries: Entries, input: string, values: Valu
   if (edit && !same(documentUnits(parseDocument(edit.before.toJSON())), left)) throw new Error('Visible input changed before its edit');
   const mapping = edit ? null : visibleMapping(left, right);
   const move = (at: number) => {
-    if (!edit) return mapping!.map(at, -1);
+    if (!edit) return mapping!.map(at);
     const position = edit.mapping.map(oldPositions[at]!, -1);
     if (position < 0 || position > newPositions.at(-1)! + 1) throw new Error('Cannot map visible input boundary');
     // Native whole-document replacements can map to 0 or the closing boundary; between paragraphs

@@ -35,7 +35,7 @@ test('task badge card closes on browser Back, with the conversation folded',asyn
  mount();await reader();act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();
 
  await unfold();
- fireEvent.click(document.querySelector('[data-label-layer] [data-label="task"] button')!);await flush();
+ fireEvent.click(document.querySelector('[data-label-editor] [data-label="task"] button')!);await flush();
  expect(document.querySelector('[data-badge-card]')).toBeTruthy();
  await act(async()=>{history.back();await new Promise(resolve=>setTimeout(resolve,35));});await flush();
  expect(document.querySelector('[data-coordinator-card]:not([data-coordinator-folded])')).toBeNull();

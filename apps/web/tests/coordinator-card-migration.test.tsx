@@ -19,6 +19,7 @@ import { useViewStore } from '../src/state/view-store';
 import { setAutoSwipe, useSitting } from '../src/features/reader/next-question';
 import { useTaskActionSlot } from '../src/features/coordinator/task-action-slot';
 import { TestWorkspace, at, dto, logEntry, narrowScreen, screenData, taskFixture, tree, userBall } from './fixtures';
+import { activateEditor } from './editor-helper';
 const root = '/fixture', cid = 'card-migration';
 const empty = (id = cid) => served({ id, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] as any[] });
 const reply = (value: unknown) => new Response(snapshotJson(value));
@@ -26,7 +27,7 @@ const review = taskFixture({ id: 'T1', state: 'waiting', title: 'Review', log: [
   ball: userBall('review', 'L1', at, { aboutRunId: 'R1' }) });
 const data = () => screenData(tree({ tasks: [review, dto({ id: 'T2', state: 'doing', title: 'Working' })] }));
 const field = () => document.querySelector('[data-one-input]')!;
-const input = (text: string) => act(() => { (field() as HTMLElement & { editor: import('@tiptap/react').Editor }).editor.commands.setContent(textDocument(text)); });
+const input = async (text: string) => { const target = await activateEditor(); act(() => { target.editor.commands.setContent(textDocument(text)); }); };
 let current: FixtureConversation = empty();
 let posted: any[];
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
@@ -61,7 +62,7 @@ async function write() {
 test('unsent words return from the folded capsule on a phone; an unanswered send remains in the conversation for resend', async () => {
   const narrow = narrowScreen(true);
   try {
-    mount(); await write(); input('Draft to send later');
+    mount(); await write(); await input('Draft to send later');
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft to send later'));
     expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft');
@@ -71,7 +72,7 @@ test('unsent words return from the folded capsule on a phone; an unanswered send
     fireEvent.click(document.querySelector('[data-coordinator-pill]')!);
     await waitFor(() => expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later'));
     expect(field().textContent).toBe(''); expect(posted).toHaveLength(1);
-    input('Next unsent words');
+    await input('Next unsent words');
     expect(field().textContent).toBe('Next unsent words');
     expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later');
     expect(posted[0]).toMatchObject({ text: 'Draft to send later', conversationId: cid });
@@ -91,7 +92,7 @@ for (const submitted of [false, true]) test(`clear preserves an unsent draft but
   current = { ...empty(), turns: [{ id: 'previous', at, ask: 'Previous', status: 'succeeded', waiting: false, answer: 'Done', seen: true, answeredAt: at, error: null, result: { writes: [], refused: [], automations: [] }, attachments: [] }] };
   useConversation.setState({ open: true, expanded: true });
   await readConversationThroughOwner(current, root);
-  mount(); await waitFor(() => expect(field()).toBeTruthy()); input('Original unsent input'); expect(field().textContent).toBe('Original unsent input');
+  mount(); await waitFor(() => expect(field()).toBeTruthy()); await input('Original unsent input'); expect(field().textContent).toBe('Original unsent input');
   const key = draftKey(root, 'coordinator', cid);
   const requestId = useDraftStore.getState().entries[key]!.values.requestId!;
   const attachment = { name: 'retained.txt', size: 19, path: `attachments/${requestId}/retained.txt`, absolutePath: `/api/coordinator/file?requestId=${requestId}&name=retained.txt` };
@@ -163,7 +164,7 @@ for (const phone of [false, true]) test(`a tap away and a send take the coordina
     await tapOn(list);
     expect(useConversation.getState().open).toBe(!phone);
     if (phone) await write();
-    input('Sent from the open input');
+    await input('Sent from the open input');
     fireEvent.click(document.querySelector('[data-ask-send]')!); await waitFor(() => expect(posted).toHaveLength(1));
     expect(useConversation.getState()).toMatchObject({ open: !phone, expanded: false });
   } finally { list.remove(); Element.prototype.getAnimations = animations; narrow.restore(); }
