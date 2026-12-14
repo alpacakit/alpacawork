@@ -523,7 +523,7 @@ test("revealing a hidden PreservedSurface after rows arrive above keeps the anch
   view.unmount();
 });
 
-function installFoldHarness() {
+function installFoldHarness(getProgress: () => number = () => 0) {
   const liveAnims = new Map<Element, Set<Animation>>();
   const finishAll = new Set<() => void>();
   vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, _frames, options) {
@@ -543,7 +543,7 @@ function installFoldHarness() {
       get playState() { return state; },
       currentTime: 0,
       startTime: 0,
-      effect: { getComputedTiming: () => ({ progress: 0 }) },
+      effect: { getComputedTiming: () => ({ progress: getProgress() }) },
       finished,
       cancel() {
         if (state === "idle") return;
@@ -720,5 +720,62 @@ test("opposite-direction simultaneous folds keep the pressed lower row stationar
   });
   expect(mid.offsetTop - scroll.top).toBe(startViewportTop);
   expect(scroll.top).toBe(250);
+  view.unmount();
+});
+
+test("pressing a lower row mid-flight keeps both the pressed row and an intervening row stationary", async () => {
+  const scroll = { top: 100, height: 1200 };
+  let progress = 0;
+  const harness = installFoldHarness(() => progress);
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 500);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+
+  function ThreeRowColumn({ upperOpen, lowerOpen }: { upperOpen: boolean; lowerOpen: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      <li data-report-key="upper" data-motion-key="upper"><DisclosureBody open={upperOpen}><p>Upper body</p></DisclosureBody></li>
+      <li data-report-key="between" data-motion-key="between" />
+      <li data-report-key="lower" data-motion-key="lower"><DisclosureBody open={lowerOpen}><p>Lower body</p></DisclosureBody></li>
+    </ul></div>;
+  }
+
+  const view = render(<ThreeRowColumn upperOpen={true} lowerOpen={false} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const upper = area.querySelector<HTMLElement>('[data-report-key="upper"]')!;
+  const between = area.querySelector<HTMLElement>('[data-report-key="between"]')!;
+  const lower = area.querySelector<HTMLElement>('[data-report-key="lower"]')!;
+
+  // Start closing upper (height 200 -> 0): sibling glides pull both between and lower upward from 0 to -200.
+  keepPressedRow(upper);
+  await act(async () => { view.rerender(<ThreeRowColumn upperOpen={false} lowerOpen={false} />); });
+  expect(between.getAnimations()).toHaveLength(1);
+  expect(lower.getAnimations()).toHaveLength(1);
+
+  // Mid-flight at 50% progress, both between and lower are visually shifted by -100px.
+  progress = 0.5;
+  const betweenVisualTop = between.offsetTop - scroll.top - 100;
+  const lowerVisualTop = lower.offsetTop - scroll.top - 100;
+
+  // Pressing lower cancels both sibling glides and compensates scrollTop by +100px in the same turn.
+  keepPressedRow(lower);
+  await act(async () => { view.rerender(<ThreeRowColumn upperOpen={false} lowerOpen={true} />); });
+  expect(between.getAnimations()).toHaveLength(0);
+  expect(lower.getAnimations()).toHaveLength(0);
+  expect(scroll.top).toBe(200);
+  expect(between.offsetTop - scroll.top).toBe(betweenVisualTop);
+  expect(lower.offsetTop - scroll.top).toBe(lowerVisualTop);
+
+  // When upper finishes closing (layout shrinks by 200px), scrollTop compensates by -200px so neither row jumps.
+  await act(async () => {
+    harness.finishRunning();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(0);
+  expect(between.offsetTop - scroll.top).toBe(betweenVisualTop);
+  expect(lower.offsetTop - scroll.top).toBe(lowerVisualTop);
   view.unmount();
 });
