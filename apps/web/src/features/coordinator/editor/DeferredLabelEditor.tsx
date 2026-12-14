@@ -1,17 +1,38 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Editor } from '@tiptap/react';
 import { isComposingKey, observeComposition } from '@/components/ui/composing';
-import { PASTE_AS_FILE_CHARACTERS } from '@/domain/attachments';
 import { failedAddress } from '@/lib/failed-address';
-import { hasCoarsePointer } from '@/lib/input-capabilities';
 import { sizeObserver, useSurfaceDocument } from '@/lib/surface';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
-import { slideChips } from './answer-chips';
-import { draftDocument, hasInlineContent, sameAnswer, type Document, type Inline } from './document';
+import { slideChips, stopChipMotion } from './answer-chips';
+import { draftDocument, sameAnswer, type Document, type Inline } from './document';
 import { changeInputDraft, currentInputDraftValues, registerCoordinatorField, useInputDraftSelector } from './draft';
+import {
+  DRAFT_HINT_CLASS,
+  EDITOR_FRAME_CLASS,
+  EDITOR_INPUT_CLASS,
+  EDITOR_SCROLL_CLASS,
+  EMPTY_PLACEHOLDER_CLASS,
+  LABEL_FACE_CLASS,
+  LABEL_LAYER_CLASS,
+  describeDraftHint,
+  editorMaxHeight,
+  inputHintTitleKey,
+  isAttachmentPaste,
+  isEditorLong,
+  layoutAtomLayer,
+  shouldSendOnEnter,
+  type AtomLayerEntry,
+  type DraftHintPlacement,
+} from './editor-surface';
 import { AnswerLabelView, AutomationLabelView, ReplyLabelView, SkillLabelView, TaskLabelView } from './label-views';
-import { readShellDocument } from './shell-document';
+import {
+  extractShellAtoms,
+  readShellDocument,
+  removeInlineAtPos,
+  renderShellDom,
+  type ShellAtom,
+} from './shell-document';
 import { type SkillCatalog } from './skills';
 import type { LabelEditorHandoff, LabelEditorProps, TriggerChar } from './LabelEditor';
 
@@ -52,19 +73,9 @@ function defineLazyModule<T>(importer: () => Promise<T>): LazyModuleHandle<T> {
 
 const labelEditorModule = defineLazyModule<LabelEditorModule>(() => import('./LabelEditor'));
 
-/** Delay before idle preloading starts so initial page load and stabilization stay free of editor JS. */
-const IDLE_PRELOAD_DELAY_MS = 4500;
-const IDLE_PRELOAD_TIMEOUT_MS = 2000;
-
 /** Starts loading the rich editor chunk ahead of activation; safe to call repeatedly. */
 export function preloadLabelEditor(): Promise<LabelEditorModule | undefined> {
   return labelEditorModule.load().catch(() => undefined);
-}
-
-const enterBreaksLine = (at: globalThis.Document) => (at.defaultView ? hasCoarsePointer(at.defaultView) : false);
-
-function isAtomInline(node: Inline): boolean {
-  return node.type !== 'text' && node.type !== 'hardBreak';
 }
 
 function matchesFocusAt(node: Inline, at: FocusAt): boolean {
@@ -73,28 +84,31 @@ function matchesFocusAt(node: Inline, at: FocusAt): boolean {
   return node.type === 'answerLabel' && sameAnswer(node.attrs as AnswerAt, at);
 }
 
-function placeCaretInShell(root: HTMLElement, atoms: readonly Inline[], at: true | FocusAt) {
+function placeCaretInShell(
+  root: HTMLElement,
+  atoms: readonly ShellAtom[],
+  slotMap: ReadonlyMap<number, HTMLImageElement>,
+  at: true | FocusAt,
+) {
   const selection = root.ownerDocument.getSelection();
   if (!selection) return;
   const range = root.ownerDocument.createRange();
 
   if (at !== true) {
-    const targetIndex = atoms.findIndex(atom => matchesFocusAt(atom, at));
-    if (targetIndex >= 0) {
-      const atomEl = root.querySelector<HTMLElement>(`[data-shell-atom="${targetIndex}"]`);
-      if (atomEl && atomEl.parentNode) {
-        const next = atomEl.nextSibling;
-        if (('label' in at || 'automation' in at) && next?.nodeType === 3 && (next.textContent ?? '').startsWith(' ')) {
-          range.setStart(next, 1);
-          range.collapse(true);
-        } else {
-          range.setStartAfter(atomEl);
-          range.collapse(true);
-        }
-        selection.removeAllRanges();
-        selection.addRange(range);
-        return;
+    const target = atoms.find(atom => matchesFocusAt(atom.node, at));
+    const slotEl = target ? slotMap.get(target.id) : undefined;
+    if (slotEl && slotEl.isConnected && slotEl.parentNode) {
+      const next = slotEl.nextSibling;
+      if (('label' in at || 'automation' in at) && next?.nodeType === 3 && (next.textContent ?? '').startsWith(' ')) {
+        range.setStart(next, 1);
+        range.collapse(true);
+      } else {
+        range.setStartAfter(slotEl);
+        range.collapse(true);
       }
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return;
     }
   }
 
@@ -102,7 +116,7 @@ function placeCaretInShell(root: HTMLElement, atoms: readonly Inline[], at: true
   const lastParagraph = paragraphs.length ? paragraphs[paragraphs.length - 1]! : root;
   const children = [...lastParagraph.childNodes];
   const last = children.at(-1);
-  if (last && last.nodeType === 1 && (last as HTMLElement).hasAttribute('data-shell-sentinel')) {
+  if (last && last.nodeType === 1 && (last as HTMLElement).hasAttribute('data-shell-trailing')) {
     range.setStart(lastParagraph, Math.max(0, children.length - 1));
   } else if (last && last.nodeType === 3) {
     range.setStart(last, (last.textContent ?? '').length);
@@ -115,39 +129,32 @@ function placeCaretInShell(root: HTMLElement, atoms: readonly Inline[], at: true
   selection.addRange(range);
 }
 
-function removeAtomFromDocument(doc: Document, targetAtomIndex: number): Document {
-  let seen = 0;
-  return {
-    type: 'doc',
-    content: doc.content.map(paragraph => {
-      if (!paragraph.content?.length) return paragraph;
-      const kept = paragraph.content.filter(node => {
-        if (!isAtomInline(node)) return true;
-        const match = seen === targetAtomIndex;
-        seen += 1;
-        return !match;
-      });
-      return kept.length ? { type: 'paragraph', content: kept } : { type: 'paragraph' };
-    }),
-  };
+function sameAtoms(a: readonly ShellAtom[], b: readonly ShellAtom[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.id !== b[i]!.id || a[i]!.pos !== b[i]!.pos) return false;
+  }
+  return true;
 }
 
-const inShellAtom = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-shell-atom]');
+function sameHint(a: DraftHintPlacement, b: DraftHintPlacement): boolean {
+  if (a.kind !== b.kind) return false;
+  return a.kind !== 'afterLabel' || (b.kind === 'afterLabel' && a.pos === b.pos);
+}
 
-function ShellAtom({
-  node,
-  atomIndex,
-  hintAnchor,
+function ShellAtomFace({
+  atom,
   catalog,
   onRemove,
+  faceRef,
 }: {
-  node: Inline;
-  atomIndex: number;
-  hintAnchor: boolean;
+  atom: ShellAtom;
   catalog: SkillCatalog;
-  onRemove: (index: number) => void;
+  onRemove: (atomId: number) => void;
+  faceRef: (el: HTMLSpanElement | null) => void;
 }) {
-  const remove = () => onRemove(atomIndex);
+  const remove = () => onRemove(atom.id);
+  const { node } = atom;
   let face = null;
   if (node.type === 'taskLabel') face = <TaskLabelView id={node.attrs.id} title={node.attrs.title} remove={remove} />;
   else if (node.type === 'answerLabel') face = <AnswerLabelView {...node.attrs} remove={() => { slideChips(); remove(); }} />;
@@ -155,48 +162,27 @@ function ShellAtom({
   else if (node.type === 'automationLabel') face = <AutomationLabelView id={node.attrs.id} name={node.attrs.name} remove={remove} />;
   else if (node.type === 'skillLabel') face = <SkillLabelView name={node.attrs.name} catalog={catalog} />;
   if (!face) return null;
-  return <span data-shell-atom={atomIndex} data-shell-hint-anchor={hintAnchor || undefined} contentEditable={false} className="inline">{face}</span>;
+  return <span ref={faceRef} data-label-face="" className={LABEL_FACE_CLASS} style={{ whiteSpace: 'normal' }}>
+    {face}
+    <span data-label-baseline="" aria-hidden="true" style={{ display: 'inline-block', width: 0, height: 0 }} />
+  </span>;
 }
-
-const ShellParagraphs = memo(function ShellParagraphs({
-  doc,
-  placeholder,
-  emptyHint,
-  hintAtomIndex,
-  catalog,
-  onRemoveAtom,
-}: {
-  doc: Document;
-  placeholder: string;
-  emptyHint: boolean;
-  hintAtomIndex: number | null;
-  catalog: SkillCatalog;
-  onRemoveAtom: (index: number) => void;
-}) {
-  let atomCursor = 0;
-  return <>
-    {doc.content.map((paragraph, pIndex) => {
-      const items = paragraph.content ?? [];
-      const firstEmpty = pIndex === 0 && emptyHint;
-      return <p key={pIndex}
-        data-placeholder={firstEmpty ? placeholder : undefined}
-        className={firstEmpty ? 'relative before:pointer-events-none before:absolute before:inset-x-0 before:truncate before:text-soft before:content-[attr(data-placeholder)]' : undefined}>
-        {items.length ? items.map((node, iIndex) => {
-          if (node.type === 'text') return node.text;
-          if (node.type === 'hardBreak') return <br key={iIndex} />;
-          const atomIndex = atomCursor++;
-          return <ShellAtom key={iIndex} node={node} atomIndex={atomIndex} hintAnchor={hintAtomIndex === atomIndex} catalog={catalog} onRemove={onRemoveAtom} />;
-        }) : <br data-shell-sentinel />}
-      </p>;
-    })}
-  </>;
-});
 
 type ShellProps = Omit<LabelEditorProps, 'initialHandoff' | 'onHandoffConsumed'> & {
   onActivate: () => void;
   readyModule: LabelEditorModule | null;
   onCompleteHandoff: (loaded: LabelEditorModule, handoff: LabelEditorHandoff | null) => void;
   pendingTriggerRef: React.RefObject<TriggerChar | null>;
+};
+
+type ShellView = {
+  key: string;
+  docRaw: string;
+  doc: Document;
+  atoms: ShellAtom[];
+  hint: DraftHintPlacement;
+  placeholder: string;
+  domRev: number;
 };
 
 function LightweightEditorShell({
@@ -216,63 +202,37 @@ function LightweightEditorShell({
   const { t } = useTranslation('ui');
   const at = useSurfaceDocument();
   const shellRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLSpanElement>(null);
   const editingRef = useRef(false);
   const composingRef = useRef(false);
   const swappedRef = useRef(false);
   const pendingFocusAtRef = useRef<true | FocusAt | null>(null);
+  const nextAtomIdRef = useRef(1);
+  const allocAtomId = useCallback(() => nextAtomIdRef.current++, []);
 
   const docRaw = useInputDraftSelector(draftKey, values => values.doc ?? '');
   const lastSyncedDocRef = useRef(docRaw);
-  const [committed, setCommitted] = useState(() => ({
-    key: draftKey,
-    docRaw,
-    doc: draftDocument({ doc: docRaw }),
-    placeholder,
-    rev: 0,
-  }));
+  const syncedKeyRef = useRef(draftKey);
+  const slotMapRef = useRef(new Map<number, HTMLImageElement>());
+  const faceMapRef = useRef(new Map<number, HTMLElement>());
 
-  useLayoutEffect(() => {
-    if (composingRef.current) return;
-    const sameDoc = docRaw === lastSyncedDocRef.current && draftKey === committed.key;
-    if (editingRef.current && sameDoc) return;
-    if (sameDoc && placeholder === committed.placeholder) return;
-    editingRef.current = false;
-    lastSyncedDocRef.current = docRaw;
-    setCommitted(prev => ({
-      key: draftKey,
-      docRaw,
-      doc: draftDocument({ doc: docRaw }),
-      placeholder,
-      rev: prev.rev + 1,
-    }));
-  }, [docRaw, placeholder, draftKey, committed.key, committed.placeholder]);
+  const buildView = useCallback((key: string, raw: string, nextPlaceholder: string, domRev: number): ShellView => {
+    const doc = draftDocument({ doc: raw });
+    const atoms = extractShellAtoms(doc, allocAtomId);
+    const hint = describeDraftHint(doc);
+    return { key, docRaw: raw, doc, atoms, hint, placeholder: nextPlaceholder, domRev };
+  }, [allocAtomId]);
 
-  const { atoms, hasContent: docHasContent, lastLabelAtomIndex } = useMemo(() => {
-    const list: Inline[] = [];
-    let content = false;
-    let lastLabel: number | null = null;
-    for (const paragraph of committed.doc.content) {
-      for (const node of paragraph.content ?? []) {
-        if (!content) {
-          content = hasInlineContent(node.type, node.type === 'text' ? node.text : undefined);
-        }
-        if (isAtomInline(node)) {
-          const index = list.length;
-          list.push(node);
-          if (!content && (node.type === 'taskLabel' || node.type === 'replyLabel' || node.type === 'automationLabel')) {
-            lastLabel = index;
-          }
-        }
-      }
-    }
-    return { atoms: list, hasContent: content, lastLabelAtomIndex: lastLabel };
-  }, [committed.doc]);
+  const [view, setView] = useState<ShellView>(() => buildView(draftKey, docRaw, placeholder, 0));
 
-  const atomsRef = useRef(atoms);
-  atomsRef.current = atoms;
+  const atomsByIdRef = useRef(new Map<number, Inline>(view.atoms.map(atom => [atom.id, atom.node])));
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const draftKeyRef = useRef(draftKey);
   draftKeyRef.current = draftKey;
+  const placeholderRef = useRef(placeholder);
+  placeholderRef.current = placeholder;
   const onLongRef = useRef(onLong);
   onLongRef.current = onLong;
   const onActivateRef = useRef(onActivate);
@@ -282,28 +242,206 @@ function LightweightEditorShell({
   const readyModuleRef = useRef(readyModule);
   readyModuleRef.current = readyModule;
 
-  const emptyHint = !docHasContent && lastLabelAtomIndex === null;
-  const hasLabelHint = !docHasContent && lastLabelAtomIndex !== null;
+  const measureLayer = useCallback(() => {
+    const root = shellRef.current;
+    const layer = layerRef.current;
+    if (!root || !layer || !root.isConnected || !layer.isConnected) return;
+    const current = viewRef.current;
+    const entries: AtomLayerEntry[] = [];
+    for (const atom of current.atoms) {
+      const slot = slotMapRef.current.get(atom.id);
+      const face = faceMapRef.current.get(atom.id);
+      if (slot && slot.isConnected && face && face.isConnected) {
+        entries.push({ slot, face });
+      }
+    }
+    const hintSlot = composingRef.current ? null : root.querySelector<HTMLElement>('[data-draft-hint]');
+    layoutAtomLayer({
+      editableRoot: root,
+      layer,
+      entries,
+      hint: hintRef.current,
+      hintSlot,
+      hintText: current.hint.kind === 'afterLabel' ? current.placeholder : null,
+    });
+  }, []);
+
+  const replaceFromStore = useCallback((key: string, raw: string, nextPlaceholder: string) => {
+    editingRef.current = false;
+    lastSyncedDocRef.current = raw;
+    syncedKeyRef.current = key;
+    const nextDomRev = viewRef.current.domRev + 1;
+    const next = buildView(key, raw, nextPlaceholder, nextDomRev);
+    atomsByIdRef.current = new Map(next.atoms.map(atom => [atom.id, atom.node]));
+    viewRef.current = next;
+    const root = shellRef.current;
+    if (root) {
+      renderShellDom(root, next.doc, {
+        placeholder: next.placeholder,
+        hint: next.hint,
+        atoms: next.atoms,
+        slotMap: slotMapRef.current,
+      });
+      onLongRef.current(isEditorLong(root));
+    }
+    setView(next);
+    return next;
+  }, [buildView]);
+
+  // Synchronize external canonical draft updates into the imperative editable DOM and React label layer.
+  useLayoutEffect(() => {
+    if (composingRef.current) return;
+    const sameDoc = docRaw === lastSyncedDocRef.current && draftKey === syncedKeyRef.current;
+    if (editingRef.current && sameDoc) {
+      if (placeholder !== viewRef.current.placeholder) {
+        setView(prev => ({ ...prev, placeholder }));
+      }
+      return;
+    }
+    if (sameDoc && placeholder === viewRef.current.placeholder) return;
+    replaceFromStore(draftKey, docRaw, placeholder);
+  }, [docRaw, placeholder, draftKey, replaceFromStore]);
+
+  // Initial imperative DOM render of the editable surface before first paint (React never owns children of `shellRef`).
+  const renderedDomRevRef = useRef(-1);
+  useLayoutEffect(() => {
+    const root = shellRef.current;
+    if (!root) return;
+    if (renderedDomRevRef.current !== view.domRev) {
+      renderedDomRevRef.current = view.domRev;
+      // `replaceFromStore` already rendered into `root` for rev > 0; rev 0 renders on initial mount.
+      if (view.domRev === 0) {
+        renderShellDom(root, view.doc, {
+          placeholder: view.placeholder,
+          hint: view.hint,
+          atoms: view.atoms,
+          slotMap: slotMapRef.current,
+        });
+      }
+      onLongRef.current(isEditorLong(root));
+    }
+    measureLayer();
+  }, [view.domRev, view.doc, view.placeholder, view.hint, view.atoms, measureLayer]);
+
+  // Keep slot widths, face coordinates, and inline hint aligned on resize, font load, or label content updates.
+  useLayoutEffect(() => {
+    const root = shellRef.current;
+    const layer = layerRef.current;
+    if (!root || !layer) return;
+    const hostWindow = layer.ownerDocument.defaultView;
+    let pending: number | null = null;
+    const schedule = () => {
+      if (pending !== null || !hostWindow) return;
+      pending = hostWindow.requestAnimationFrame(() => {
+        pending = null;
+        measureLayer();
+      });
+    };
+    measureLayer();
+    const ro = sizeObserver(layer, schedule);
+    ro.observe(root);
+    for (const face of faceMapRef.current.values()) ro.observe(face);
+    const mo = new MutationObserver(schedule);
+    mo.observe(layer, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    hostWindow?.addEventListener('resize', schedule);
+    return () => {
+      if (pending !== null) hostWindow?.cancelAnimationFrame(pending);
+      ro.disconnect();
+      mo.disconnect();
+      hostWindow?.removeEventListener('resize', schedule);
+    };
+  }, [view.atoms, view.domRev, view.hint, view.placeholder, tall, measureLayer]);
+
+  useLayoutEffect(() => {
+    const root = shellRef.current;
+    if (!root) return;
+    onLongRef.current(isEditorLong(root));
+  }, [view.domRev, tall]);
+
+  useLayoutEffect(() => {
+    const editorRoot = shellRef.current?.closest('[data-label-editor]');
+    return () => { if (editorRoot) stopChipMotion(editorRoot); };
+  }, []);
 
   const hideHintsImmediately = () => {
     const root = shellRef.current;
     if (root) {
-      for (const p of root.querySelectorAll('p[data-placeholder]')) p.removeAttribute('data-placeholder');
+      for (const p of root.querySelectorAll('p[data-placeholder]')) {
+        p.removeAttribute('data-placeholder');
+        p.className = '';
+      }
+      for (const slot of root.querySelectorAll('[data-draft-hint]')) {
+        slot.removeAttribute('data-draft-hint');
+      }
     }
-    if (hintRef.current) hintRef.current.hidden = true;
+    if (hintRef.current) {
+      hintRef.current.hidden = true;
+      hintRef.current.removeAttribute('data-placeholder');
+    }
+  };
+
+  const applyHintMarkersInDom = (root: HTMLElement, hint: DraftHintPlacement, atoms: readonly ShellAtom[], text: string) => {
+    const firstP = root.querySelector('p');
+    for (const p of root.querySelectorAll('p[data-placeholder]')) {
+      p.removeAttribute('data-placeholder');
+      p.className = '';
+    }
+    for (const slot of root.querySelectorAll('[data-draft-hint]')) {
+      slot.removeAttribute('data-draft-hint');
+    }
+    if (hint.kind === 'empty' && firstP) {
+      firstP.dataset.placeholder = text;
+      firstP.className = EMPTY_PLACEHOLDER_CLASS;
+    } else if (hint.kind === 'afterLabel') {
+      const target = atoms.find(atom => atom.pos === hint.pos);
+      const slot = target ? slotMapRef.current.get(target.id) : undefined;
+      if (slot && slot.isConnected) slot.dataset.draftHint = text;
+    }
   };
 
   const syncShellToDraft = useCallback(() => {
     const root = shellRef.current;
     if (!root) return null;
-    const snapshot = readShellDocument(root, atomsRef.current, at.getSelection());
-    // Update lastSyncedDocRef to the canonical doc written by our own edit so the effect skips self-writes.
-    lastSyncedDocRef.current = JSON.stringify(snapshot.doc);
-    changeInputDraft(draftKeyRef.current, () => snapshot.doc);
-    lastSyncedDocRef.current = currentInputDraftValues(draftKeyRef.current).doc ?? '';
-    onLongRef.current(root.scrollHeight > 112);
+    const snapshot = readShellDocument(root, atomsByIdRef.current, at.getSelection());
+    // A1: Never overwrite the canonical draft when the DOM cannot parse cleanly (e.g. duplicate reply labels).
+    if (!snapshot.doc) {
+      const preserved = currentInputDraftValues(draftKeyRef.current).doc ?? '';
+      replaceFromStore(draftKeyRef.current, preserved, placeholderRef.current);
+      return null;
+    }
+    const candidateJson = JSON.stringify(snapshot.doc);
+    lastSyncedDocRef.current = candidateJson;
+    changeInputDraft(draftKeyRef.current, () => snapshot.doc!);
+    const writtenDoc = currentInputDraftValues(draftKeyRef.current).doc ?? '';
+    if (writtenDoc !== candidateJson) {
+      replaceFromStore(draftKeyRef.current, writtenDoc, placeholderRef.current);
+      return null;
+    }
+    lastSyncedDocRef.current = writtenDoc;
+    const nextHint = describeDraftHint(snapshot.doc);
+    atomsByIdRef.current = new Map(snapshot.survivingAtoms.map(atom => [atom.id, atom.node]));
+    // Prune detached slots so layoutAtomLayer only aligns live slots.
+    for (const [id, slot] of slotMapRef.current) {
+      if (!slot.isConnected) slotMapRef.current.delete(id);
+    }
+    applyHintMarkersInDom(root, nextHint, snapshot.survivingAtoms, placeholderRef.current);
+    const prev = viewRef.current;
+    if (!sameAtoms(prev.atoms, snapshot.survivingAtoms) || !sameHint(prev.hint, nextHint)) {
+      const updated: ShellView = {
+        ...prev,
+        docRaw: writtenDoc,
+        doc: snapshot.doc,
+        atoms: snapshot.survivingAtoms,
+        hint: nextHint,
+      };
+      viewRef.current = updated;
+      setView(updated);
+    } else {
+      measureLayer();
+    }
+    onLongRef.current(isEditorLong(root));
     return snapshot;
-  }, [at]);
+  }, [at, measureLayer, replaceFromStore]);
 
   const tryFinishHandoff = useCallback((loaded: LabelEditorModule) => {
     if (swappedRef.current || composingRef.current) return;
@@ -314,7 +452,7 @@ function LightweightEditorShell({
     if (root) {
       const snapshot = editingRef.current
         ? syncShellToDraft()
-        : readShellDocument(root, atomsRef.current, at.getSelection());
+        : readShellDocument(root, atomsByIdRef.current, at.getSelection());
       if (wasFocused && snapshot && snapshot.caret !== null) {
         selection = snapshot.caret;
       }
@@ -345,65 +483,44 @@ function LightweightEditorShell({
     observeComposition(at);
   }, [at]);
 
+  // Register the shell with coordinator focus so external actions (e.g. "Add task to input") commit latest store state
+  // into the shell DOM before placing the caret, matching LabelEditor's commitDraft registration.
   useLayoutEffect(() => {
     const root = shellRef.current;
     if (!root) return;
-    onLongRef.current(root.scrollHeight > 112);
-  }, [committed.rev, tall]);
-
-  useLayoutEffect(() => {
-    const root = shellRef.current;
-    if (!root) return;
+    const commitIfNeeded = () => {
+      if (composingRef.current) return;
+      const latestRaw = currentInputDraftValues(draftKeyRef.current).doc ?? '';
+      if (latestRaw !== lastSyncedDocRef.current || draftKeyRef.current !== syncedKeyRef.current) {
+        replaceFromStore(draftKeyRef.current, latestRaw, placeholderRef.current);
+      }
+    };
     return registerCoordinatorField(
       root,
-      () => {},
+      commitIfNeeded,
       focusAt => {
+        commitIfNeeded();
         pendingFocusAtRef.current = focusAt;
-        placeCaretInShell(root, atomsRef.current, focusAt);
+        placeCaretInShell(root, viewRef.current.atoms, slotMapRef.current, focusAt);
         onActivateRef.current();
       },
     );
-  }, [at]);
+  }, [at, replaceFromStore]);
 
-  useLayoutEffect(() => {
-    const hint = hintRef.current, root = shellRef.current;
-    if (!hint || !root) return;
-    if (!hasLabelHint || editingRef.current) {
-      hint.hidden = true;
-      return;
-    }
-    const anchor = root.querySelector<HTMLElement>('[data-shell-hint-anchor]');
-    if (!anchor) {
-      hint.hidden = true;
-      return;
-    }
-    const place = () => {
-      if (editingRef.current || !root.isConnected || !anchor.isConnected) {
-        hint.hidden = true;
-        return;
-      }
-      const faceBox = (anchor.querySelector<HTMLElement>('[data-label-face]')?.parentElement ?? anchor).getBoundingClientRect();
-      const rootBox = root.getBoundingClientRect();
-      const style = getComputedStyle(root);
-      const room = Math.max(0, Math.floor(rootBox.right - Number.parseFloat(style.paddingRight) - faceBox.right));
-      hint.hidden = room < 4 * Number.parseFloat(style.fontSize);
-      if (!hint.hidden) {
-        hint.style.left = `${faceBox.right - rootBox.left}px`;
-        hint.style.top = `${faceBox.top - rootBox.top}px`;
-        hint.style.width = `${room}px`;
-      }
-    };
-    place();
-    const ro = sizeObserver(root, place);
-    ro.observe(root);
-    return () => ro.disconnect();
-  }, [hasLabelHint, committed.rev, placeholder, tall]);
-
-  const handleRemoveAtom = useCallback((atomIndex: number) => {
+  // A3: Remove a label by its exact canonical document position rather than DOM order.
+  const handleRemoveAtom = useCallback((atomId: number) => {
     if (disabled) return;
+    let targetPos: number | undefined;
+    if (editingRef.current && shellRef.current) {
+      const snapshot = syncShellToDraft();
+      targetPos = snapshot?.survivingAtoms.find(atom => atom.id === atomId)?.pos;
+    } else {
+      targetPos = viewRef.current.atoms.find(atom => atom.id === atomId)?.pos;
+    }
+    if (targetPos === undefined) return;
     editingRef.current = false;
-    changeInputDraft(draftKeyRef.current, current => removeAtomFromDocument(current, atomIndex));
-  }, [disabled]);
+    changeInputDraft(draftKeyRef.current, current => removeInlineAtPos(current, targetPos));
+  }, [disabled, syncShellToDraft]);
 
   const handleCompositionStart = () => {
     composingRef.current = true;
@@ -428,9 +545,8 @@ function LightweightEditorShell({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Enter' || composingRef.current || isComposingKey(event.nativeEvent) || event.shiftKey) return;
-    const shortcut = event.metaKey || event.ctrlKey;
-    if (!shortcut && enterBreaksLine(at)) return;
+    const isComposing = composingRef.current || isComposingKey(event.nativeEvent);
+    if (!shouldSendOnEnter(event, isComposing, at)) return;
     event.preventDefault();
     if (!disabled) {
       if (editingRef.current) syncShellToDraft();
@@ -442,12 +558,12 @@ function LightweightEditorShell({
     if (disabled) return;
     const data = event.clipboardData;
     if (!data) return;
-    const plain = data.getData('text/plain');
     // Let CoordinatorInput's frame onPaste handle files and attachment-length pastes without inserting raw text.
-    if (data.files.length || (attaching && [...plain].length > PASTE_AS_FILE_CHARACTERS)) {
+    if (isAttachmentPaste(data, attaching)) {
       event.preventDefault();
       return;
     }
+    const plain = data.getData('text/plain');
     if (!plain) return;
     event.preventDefault();
     editingRef.current = true;
@@ -471,9 +587,8 @@ function LightweightEditorShell({
     syncShellToDraft();
   };
 
-  return <div className="relative flex min-h-0 min-w-0 flex-col [&_p]:m-0">
-    <div data-label-editor className="grid min-h-control-md min-w-0 overflow-y-auto text-base"
-      style={{ maxHeight: `min(${tall ? '65dvh' : 'calc(10lh + 16px)'}, var(--coordinator-editor-room, 100dvh))` }}>
+  return <div className={EDITOR_FRAME_CLASS}>
+    <div data-label-editor className={EDITOR_SCROLL_CLASS} style={{ maxHeight: editorMaxHeight(tall) }}>
       <div className="col-start-1 row-start-1 min-w-0">
         <div
           ref={shellRef}
@@ -482,40 +597,35 @@ function LightweightEditorShell({
           role="textbox"
           aria-multiline="true"
           aria-label={t('coordinatorCard.sendTo')}
-          title={t(enterBreaksLine(at) ? 'ui:input.touchEnterHint' : 'ui:input.enterHint')}
+          title={t(inputHintTitleKey(at))}
           data-one-input=""
           data-editor-shell=""
-          className="min-h-control-md px-4 pt-3 pb-1 text-base whitespace-break-spaces break-words outline-none narrow:px-5.5 narrow:pt-4 pointer-coarse:px-5.5 pointer-coarse:pt-4"
-          onPointerDown={e => { if (!disabled && !inShellAtom(e.target)) void preloadLabelEditor(); }}
-          onClick={e => { if (!disabled && !inShellAtom(e.target)) onActivate(); }}
-          onFocus={e => { if (!disabled && !inShellAtom(e.target)) onActivate(); }}
+          className={`${EDITOR_INPUT_CLASS} whitespace-break-spaces break-words`}
+          onPointerDown={() => { if (!disabled) void preloadLabelEditor(); }}
+          onClick={() => { if (!disabled) onActivate(); }}
+          onFocus={() => { if (!disabled) onActivate(); }}
           onBlur={() => { pendingFocusAtRef.current = null; }}
           onCompositionStart={handleCompositionStart}
           onCompositionEnd={handleCompositionEnd}
           onInput={handleInput}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-        >
-          <ShellParagraphs
-            key={committed.rev}
-            doc={committed.doc}
-            placeholder={committed.placeholder}
-            emptyHint={emptyHint}
-            hintAtomIndex={lastLabelAtomIndex}
-            catalog={catalog}
-            onRemoveAtom={handleRemoveAtom}
-          />
-        </div>
+        />
       </div>
-      <div data-label-layer className="pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]">
-        <span
-          ref={hintRef}
-          hidden
-          data-shell-hint=""
-          aria-hidden="true"
-          data-placeholder={hasLabelHint ? placeholder : undefined}
-          className="relative col-start-1 row-start-1 self-start justify-self-start pointer-events-none truncate text-soft"
-        >{hasLabelHint ? placeholder : null}</span>
+      <div ref={layerRef} data-label-layer className={LABEL_LAYER_CLASS}>
+        {view.atoms.map(atom => (
+          <ShellAtomFace
+            key={atom.id}
+            atom={atom}
+            catalog={catalog}
+            onRemove={handleRemoveAtom}
+            faceRef={el => {
+              if (el) faceMapRef.current.set(atom.id, el);
+              else faceMapRef.current.delete(atom.id);
+            }}
+          />
+        ))}
+        <span ref={hintRef} hidden aria-hidden="true" className={DRAFT_HINT_CLASS} />
       </div>
     </div>
   </div>;
@@ -528,8 +638,8 @@ export type DeferredLabelEditorProps = Omit<LabelEditorProps, 'initialHandoff' |
 
 /**
  * Defers downloading and instantiating the Tiptap/ProseMirror LabelEditor until the user interacts with the input
- * (or idle preload finishes and the input is activated), keeping initial render light while preserving visual parity,
- * focus, IME composition, and first keystrokes through the single canonical draft owner.
+ * (or post-load idle preload completes and the input is activated), keeping initial render light while preserving
+ * visual parity, focus, IME composition, and first keystrokes through the single canonical draft owner.
  */
 export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props }: DeferredLabelEditorProps) {
   const open = useConversation(state => state.open);
@@ -575,27 +685,52 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
   }, []);
 
   useEffect(() => {
-    if (activateWhen || (open && focusRequested)) activate();
-  }, [activateWhen, open, focusRequested, activate]);
+    if (activateWhen || (open && !props.disabled && focusRequested)) activate();
+  }, [activateWhen, open, props.disabled, focusRequested, activate]);
 
-  // Preload the editor chunk quietly during post-load idle time once the composer is open,
-  // so clicking the input later activates synchronously with zero fetch wait.
+  // Preload the editor chunk on the first real idle slice after initial load settles (only while open and writable),
+  // so subsequent interaction activates synchronously without using an arbitrary fixed delay.
   useEffect(() => {
-    if (!open || mountedModule || activated || labelEditorModule.peek()) return;
+    if (!open || props.disabled || mountedModule || activated || labelEditorModule.peek()) return;
+    let cancelled = false;
+    let rafId: number | null = null;
     let idleId: number | null = null;
-    const timer = window.setTimeout(() => {
-      if (labelEditorModule.peek()) return;
-      if (typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(() => { void preloadLabelEditor(); }, { timeout: IDLE_PRELOAD_TIMEOUT_MS });
-      } else {
-        void preloadLabelEditor();
-      }
-    }, IDLE_PRELOAD_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-      if (idleId !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
+    let fallbackTimer: number | null = null;
+
+    const scheduleIdle = () => {
+      if (cancelled || labelEditorModule.peek()) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (cancelled || labelEditorModule.peek()) return;
+        if (typeof window.requestIdleCallback === 'function') {
+          idleId = window.requestIdleCallback(() => {
+            idleId = null;
+            if (!cancelled) void preloadLabelEditor();
+          });
+        } else {
+          fallbackTimer = window.setTimeout(() => {
+            fallbackTimer = null;
+            if (!cancelled) void preloadLabelEditor();
+          }, 0);
+        }
+      });
     };
-  }, [open, mountedModule, activated]);
+
+    const onLoad = () => scheduleIdle();
+    if (document.readyState === 'complete') {
+      scheduleIdle();
+    } else {
+      window.addEventListener('load', onLoad, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('load', onLoad);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    };
+  }, [open, props.disabled, mountedModule, activated]);
 
   useLayoutEffect(() => {
     if (!triggerRef) return;

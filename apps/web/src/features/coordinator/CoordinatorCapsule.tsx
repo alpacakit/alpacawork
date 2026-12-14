@@ -83,8 +83,8 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
     <button type="button" data-coordinator-write title={t('coordinatorCard.open')} disabled={!writing && !loading}
       aria-label={!waiting && draftName ? `${t('coordinatorCard.draft')} ${draftName}` : undefined}
       aria-busy={loading && trying} data-coordinator-loading={waiting || undefined}
-      onPointerEnter={() => { void preloadLabelEditor(); }}
-      onPointerDown={() => { void preloadLabelEditor(); }}
+      onPointerEnter={() => { if (writing) void preloadLabelEditor(); }}
+      onPointerDown={() => { if (writing) void preloadLabelEditor(); }}
       onClick={press}
       // Its words start where the open input's do (LabelEditor), so a press that opens it does not move them sideways.
       // Reached by the keyboard, the line itself says so (its edge darkens, its ground as pointed at), not a ring inside it.

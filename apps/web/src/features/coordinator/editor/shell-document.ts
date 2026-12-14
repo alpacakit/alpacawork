@@ -1,4 +1,10 @@
 import { documentSchema, emptyDocument, type Document, type Inline } from './document';
+import {
+  EMPTY_PLACEHOLDER_CLASS,
+  createLabelSlot,
+  labelAccessibleText,
+  type DraftHintPlacement,
+} from './editor-surface';
 
 const ZERO_WIDTH = /\u200B/g;
 
@@ -10,140 +16,320 @@ function cleanPrefixLength(raw: string, offset: number): number {
   return cleanText(raw.slice(0, Math.max(0, Math.min(offset, raw.length)))).length;
 }
 
+export type ShellAtom = {
+  id: number;
+  /** ProseMirror-compatible document position (paragraph 0 opens at 1; +2 between paragraphs; text adds length; atoms/breaks add 1). */
+  pos: number;
+  node: Inline;
+};
+
+export function isAtomInline(node: Inline): boolean {
+  return node.type !== 'text' && node.type !== 'hardBreak';
+}
+
+/** Extracts all inline atoms from a canonical document together with their exact ProseMirror document positions. */
+export function extractShellAtoms(doc: Document, allocId: () => number): ShellAtom[] {
+  const atoms: ShellAtom[] = [];
+  let pos = 1;
+  for (let pIndex = 0; pIndex < doc.content.length; pIndex++) {
+    if (pIndex > 0) pos += 2;
+    for (const node of doc.content[pIndex]!.content ?? []) {
+      if (isAtomInline(node)) {
+        atoms.push({ id: allocId(), pos, node });
+      }
+      pos += node.type === 'text' ? node.text.length : 1;
+    }
+  }
+  return atoms;
+}
+
+/** Removes the single inline node at the given canonical ProseMirror document position. */
+export function removeInlineAtPos(doc: Document, targetPos: number): Document {
+  let pos = 1;
+  let changed = false;
+  const content = doc.content.map((paragraph, pIndex) => {
+    if (pIndex > 0) pos += 2;
+    const items = paragraph.content;
+    if (!items?.length) return paragraph;
+    const kept: Inline[] = [];
+    for (const node of items) {
+      const size = node.type === 'text' ? node.text.length : 1;
+      if (pos === targetPos && isAtomInline(node)) {
+        changed = true;
+      } else {
+        kept.push(node);
+      }
+      pos += size;
+    }
+    if (!changed) return paragraph;
+    return kept.length ? { type: 'paragraph' as const, content: kept } : { type: 'paragraph' as const };
+  });
+  return changed ? { type: 'doc', content } : doc;
+}
+
+/**
+ * The single owner of the lightweight shell's imperative `contentEditable` DOM.
+ * React never owns any child nodes inside `root`, so browser mutations (`Ctrl+A`, `Delete`, IME, paste)
+ * can never conflict with React reconciliation when external draft updates arrive.
+ */
+export function renderShellDom(
+  root: HTMLElement,
+  doc: Document,
+  options: {
+    placeholder: string;
+    hint: DraftHintPlacement;
+    atoms: readonly ShellAtom[];
+    slotMap: Map<number, HTMLImageElement>;
+  },
+): void {
+  const ownerDoc = root.ownerDocument;
+  const { placeholder, hint, atoms, slotMap } = options;
+  slotMap.clear();
+  let atomIndex = 0;
+  let pos = 1;
+  const fragment = ownerDoc.createDocumentFragment();
+
+  for (let pIndex = 0; pIndex < doc.content.length; pIndex++) {
+    if (pIndex > 0) pos += 2;
+    const paragraph = doc.content[pIndex]!;
+    const p = ownerDoc.createElement('p');
+    const items = paragraph.content ?? [];
+    if (pIndex === 0 && hint.kind === 'empty') {
+      p.dataset.placeholder = placeholder;
+      p.className = EMPTY_PLACEHOLDER_CLASS;
+    }
+
+    for (const node of items) {
+      if (node.type === 'text') {
+        p.append(ownerDoc.createTextNode(node.text));
+        pos += node.text.length;
+      } else if (node.type === 'hardBreak') {
+        const br = ownerDoc.createElement('br');
+        br.dataset.shellBreak = '';
+        p.append(br);
+        pos += 1;
+      } else {
+        const atom = atoms[atomIndex++];
+        const slot = createLabelSlot(ownerDoc, node.type, labelAccessibleText(node));
+        if (atom) {
+          slot.dataset.shellAtomId = String(atom.id);
+          slotMap.set(atom.id, slot);
+        }
+        if (hint.kind === 'afterLabel' && hint.pos === pos) {
+          slot.dataset.draftHint = placeholder;
+        }
+        p.append(slot);
+        pos += 1;
+      }
+    }
+
+    // Match ProseMirror's trailing break rule: empty paragraphs and paragraphs ending with a hardBreak
+    // need a single trailing caret-holder `<br>` so the browser can place the caret on that line.
+    const last = items.at(-1);
+    if (!items.length || last?.type === 'hardBreak') {
+      const trailing = ownerDoc.createElement('br');
+      trailing.dataset.shellTrailing = '';
+      p.append(trailing);
+    }
+
+    fragment.append(p);
+  }
+
+  root.replaceChildren(fragment);
+}
+
+type BlockToken =
+  | { kind: 'inline'; node: Inline; atomId?: number }
+  | { kind: 'browserBreak' };
+
 /**
  * Projects the lightweight pre-activation contentEditable DOM and its browser Selection into the canonical
- * coordinator Document and the corresponding ProseMirror caret position.
+ * coordinator Document, surviving atoms with live document positions, and the corresponding ProseMirror caret offset.
+ * Returns `doc: null` when the DOM fails `documentSchema` validation so callers preserve the previous canonical draft.
  */
 export function readShellDocument(
   root: HTMLElement,
-  atoms: readonly Inline[],
+  atomsById: ReadonlyMap<number, Inline>,
   selection: Selection | null,
-): { doc: Document; caret: number | null } {
+): { doc: Document | null; caret: number | null; survivingAtoms: ShellAtom[] } {
   const anchorNode = selection?.anchorNode && root.contains(selection.anchorNode) ? selection.anchorNode : null;
   const anchorOffset = selection?.anchorOffset ?? 0;
 
-  const paragraphs: Inline[][] = [];
-  let current: Inline[] | null = null;
-  // ProseMirror position: opening of first paragraph is 1; each subsequent paragraph adds 2 (close + open).
-  let pos = 1;
-  let caret: number | null = null;
+  type PendingBlock = { tokens: BlockToken[]; endedWithSentinel: boolean };
+  const blocks: PendingBlock[] = [];
+  let current: PendingBlock | null = null;
+  type CaretTokenRef = { blockIndex: number; tokenIndex: number; textOffset: number };
+  const caretRef: { current: CaretTokenRef | null } = { current: null };
 
-  const ensureParagraph = () => {
-    if (current !== null) return;
-    if (paragraphs.length > 0) pos += 2;
-    current = [];
-    paragraphs.push(current);
+  const ensureBlock = (): PendingBlock => {
+    if (current !== null) return current;
+    current = { tokens: [], endedWithSentinel: false };
+    blocks.push(current);
+    return current;
   };
 
-  const pushInline = (node: Inline) => {
-    ensureParagraph();
-    const prev = current!.at(-1);
-    if (node.type === 'text' && prev?.type === 'text' && !prev.marks && !node.marks) {
-      prev.text += node.text;
-    } else {
-      current!.push(node);
+  const recordCaret = (block: PendingBlock, textOffset = 0) => {
+    if (caretRef.current !== null) return;
+    caretRef.current = {
+      blockIndex: blocks.indexOf(block),
+      tokenIndex: block.tokens.length,
+      textOffset,
+    };
+  };
+
+  const pushTextWithBreaks = (block: PendingBlock, raw: string, isAnchor: boolean) => {
+    const cleaned = cleanText(raw);
+    const caretInClean = isAnchor ? cleanPrefixLength(raw, anchorOffset) : -1;
+    if (!cleaned.length) {
+      if (isAnchor) recordCaret(block, 0);
+      return;
     }
-    pos += node.type === 'text' ? node.text.length : 1;
+    let cursor = 0;
+    const parts = cleaned.split('\n');
+    for (let p = 0; p < parts.length; p++) {
+      const seg = parts[p]!;
+      if (isAnchor && caretRef.current === null && caretInClean <= cursor + seg.length) {
+        if (seg.length) {
+          recordCaret(block, caretInClean - cursor);
+        } else {
+          recordCaret(block, 0);
+        }
+      }
+      if (seg.length) {
+        block.tokens.push({ kind: 'inline', node: { type: 'text', text: seg } });
+        block.endedWithSentinel = false;
+      }
+      cursor += seg.length;
+      if (p < parts.length - 1) {
+        // A literal `\n` in a contentEditable text node (from `white-space: break-spaces`) is a browser break.
+        block.tokens.push({ kind: 'browserBreak' });
+        block.endedWithSentinel = false;
+        cursor += 1;
+      }
+    }
+    if (isAnchor && caretRef.current === null) {
+      recordCaret(block, 0);
+    }
   };
 
-  const walkBlockChildren = (parent: Node) => {
+  const walkChildren = (parent: Node, topLevel: boolean) => {
     const children = [...parent.childNodes];
     for (let i = 0; i < children.length; i++) {
-      if (parent === anchorNode && i === anchorOffset && caret === null) {
-        ensureParagraph();
-        caret = pos;
+      if (parent === anchorNode && i === anchorOffset && caretRef.current === null) {
+        recordCaret(ensureBlock(), 0);
       }
       const child = children[i]!;
       if (child.nodeType === 3) {
-        const raw = child.textContent ?? '';
-        const text = cleanText(raw);
-        if (child === anchorNode && caret === null) {
-          ensureParagraph();
-          caret = pos + cleanPrefixLength(raw, anchorOffset);
-        }
-        if (text) pushInline({ type: 'text', text });
+        pushTextWithBreaks(ensureBlock(), child.textContent ?? '', child === anchorNode);
         continue;
       }
       if (child.nodeType !== 1) continue;
       const el = child as HTMLElement;
       if (el.hasAttribute('data-shell-hint')) continue;
-      if (el.hasAttribute('data-shell-atom')) {
-        const index = Number(el.getAttribute('data-shell-atom'));
-        const atom = atoms[index];
+
+      if (el.tagName === 'P' || el.tagName === 'DIV') {
+        current = null;
+        ensureBlock();
+        walkChildren(el, false);
+        current = null;
+        continue;
+      }
+
+      if (el.hasAttribute('data-shell-atom-id')) {
+        const block = ensureBlock();
+        const id = Number(el.getAttribute('data-shell-atom-id'));
+        const atom = atomsById.get(id);
         if (atom) {
-          if (anchorNode && el.contains(anchorNode) && caret === null) {
-            ensureParagraph();
-            caret = pos + 1;
+          if (anchorNode && (el === anchorNode || el.contains(anchorNode)) && caretRef.current === null) {
+            // Caret on or inside the atom maps right after it.
+            block.tokens.push({ kind: 'inline', node: atom, atomId: id });
+            block.endedWithSentinel = false;
+            recordCaret(block, 0);
+            continue;
           }
-          pushInline(atom);
+          block.tokens.push({ kind: 'inline', node: atom, atomId: id });
+          block.endedWithSentinel = false;
         }
         continue;
       }
+
       if (el.tagName === 'BR') {
-        if (el.hasAttribute('data-shell-sentinel')) continue;
-        // A trailing browser <br> at the end of an otherwise empty or line-terminated block is a placeholder, not a hardBreak.
-        const trailingOnly = i === children.length - 1;
-        if (!trailingOnly) pushInline({ type: 'hardBreak' });
+        const block = ensureBlock();
+        if (el.hasAttribute('data-shell-trailing')) {
+          block.endedWithSentinel = true;
+        } else if (el.hasAttribute('data-shell-break')) {
+          block.tokens.push({ kind: 'inline', node: { type: 'hardBreak' } });
+          block.endedWithSentinel = false;
+        } else {
+          block.tokens.push({ kind: 'browserBreak' });
+          block.endedWithSentinel = false;
+        }
         continue;
       }
-      if (el.tagName === 'P' || el.tagName === 'DIV') {
-        current = null;
-        ensureParagraph();
-        walkBlockChildren(el);
-        current = null;
-        continue;
-      }
-      walkBlockChildren(el);
+
+      walkChildren(el, topLevel);
     }
-    if (parent === anchorNode && anchorOffset >= children.length && caret === null) {
-      ensureParagraph();
-      caret = pos;
+    if (parent === anchorNode && anchorOffset >= children.length && caretRef.current === null) {
+      recordCaret(ensureBlock(), 0);
     }
   };
 
-  const topChildren = [...root.childNodes];
-  for (let i = 0; i < topChildren.length; i++) {
-    if (root === anchorNode && i === anchorOffset && caret === null) {
-      ensureParagraph();
-      caret = pos;
-    }
-    const child = topChildren[i]!;
-    if (child.nodeType === 1 && ((child as HTMLElement).tagName === 'P' || (child as HTMLElement).tagName === 'DIV')) {
-      current = null;
-      ensureParagraph();
-      walkBlockChildren(child);
-      current = null;
-    } else if (child.nodeType === 3) {
-      const raw = child.textContent ?? '';
-      const text = cleanText(raw);
-      if (child === anchorNode && caret === null) {
-        ensureParagraph();
-        caret = pos + cleanPrefixLength(raw, anchorOffset);
-      }
-      if (text) pushInline({ type: 'text', text });
-    } else if (child.nodeType === 1) {
-      const el = child as HTMLElement;
-      if (el.hasAttribute('data-shell-hint')) continue;
-      if (el.hasAttribute('data-shell-atom')) {
-        const atom = atoms[Number(el.getAttribute('data-shell-atom'))];
-        if (atom) pushInline(atom);
-      } else if (el.tagName === 'BR' && !el.hasAttribute('data-shell-sentinel')) {
-        pushInline({ type: 'hardBreak' });
-      } else {
-        walkBlockChildren(el);
-      }
-    }
-  }
-  if (root === anchorNode && anchorOffset >= topChildren.length && caret === null) {
-    ensureParagraph();
-    caret = pos;
+  walkChildren(root, true);
+
+  const caretTokenRef = caretRef.current;
+
+  if (!blocks.length) {
+    return { doc: emptyDocument(), caret: caretTokenRef ? 1 : null, survivingAtoms: [] };
   }
 
-  if (!paragraphs.length) return { doc: emptyDocument(), caret };
+  // Build final paragraphs, stripping at most one browser-inserted trailing caret-holder break per block
+  // when our own `<br data-shell-trailing>` was not already serving as the block's trailing sentinel.
+  const paragraphs: Inline[][] = [];
+  const survivingAtoms: ShellAtom[] = [];
+  let pos = 1;
+  let caret: number | null = null;
+
+  for (let bIndex = 0; bIndex < blocks.length; bIndex++) {
+    if (bIndex > 0) pos += 2;
+    const block = blocks[bIndex]!;
+    const tokens = block.tokens;
+    const effectiveLen =
+      !block.endedWithSentinel && tokens.length > 0 && tokens[tokens.length - 1]!.kind === 'browserBreak'
+        ? tokens.length - 1
+        : tokens.length;
+
+    const items: Inline[] = [];
+    for (let tIndex = 0; tIndex < effectiveLen; tIndex++) {
+      if (caretTokenRef && caretTokenRef.blockIndex === bIndex && caretTokenRef.tokenIndex === tIndex && caret === null) {
+        caret = pos + caretTokenRef.textOffset;
+      }
+      const token = tokens[tIndex]!;
+      const node: Inline = token.kind === 'browserBreak' ? { type: 'hardBreak' } : token.node;
+      if (token.kind === 'inline' && token.atomId !== undefined) {
+        survivingAtoms.push({ id: token.atomId, pos, node });
+      }
+      const prev = items.at(-1);
+      if (node.type === 'text' && prev?.type === 'text' && !prev.marks && !node.marks) {
+        prev.text += node.text;
+      } else {
+        items.push(node);
+      }
+      pos += node.type === 'text' ? node.text.length : 1;
+    }
+
+    if (caretTokenRef && caretTokenRef.blockIndex === bIndex && caretTokenRef.tokenIndex >= effectiveLen && caret === null) {
+      caret = pos;
+    }
+    paragraphs.push(items);
+  }
+
   const candidate = {
     type: 'doc' as const,
-    content: paragraphs.map(items => items.length ? { type: 'paragraph' as const, content: items } : { type: 'paragraph' as const }),
+    content: paragraphs.map(items => (items.length ? { type: 'paragraph' as const, content: items } : { type: 'paragraph' as const })),
   };
   const parsed = documentSchema.safeParse(candidate);
-  return { doc: parsed.success ? parsed.data : emptyDocument(), caret };
+  if (!parsed.success) {
+    return { doc: null, caret, survivingAtoms };
+  }
+  return { doc: parsed.data, caret, survivingAtoms };
 }
