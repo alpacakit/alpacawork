@@ -16,9 +16,9 @@ import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFi
 import { childProgress, type TaskIndex } from "@/domain/tasks";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
-import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/data";
+import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
 import { openAutomation } from "@/features/automations/open";
-import { outcomeWord } from "@/features/automations/words";
+import { outcomeWord } from "@/features/automations/home-data";
 import { useActivityText, useDuration } from "@/features/people/labels";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { liveRuns } from "@/domain/working";

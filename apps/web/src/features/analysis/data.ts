@@ -1,23 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { commandRoute } from "@alpacawork/contract/command-path";
-import { api, resources } from "@/data/resources";
+import { useEffect, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
-import { tasksBreakdownSchema, tasksViewSchema, unitListSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
+import { type WorkspaceData } from "@/data/workspace-store";
+import { tasksBreakdownSchema, tasksViewSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
+import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, usePublicationRefresh, useTodayFinished, type Answer } from "./today";
+
+export { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer };
 
 /**
  * The analysis reads its numbers from the same commands an AI reads them with (`alpacawork analysis …`), by their GET
  * routes. Each answer is kept under what was asked, and asked again when the workspace has moved on (a few seconds after
  * its index changes, so a burst of writes asks once).
  */
-const route = (name: string, input: Record<string, string | null | undefined>) => {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(input)) if (value !== null && value !== undefined && value !== "") query.set(key, value);
-  return `${commandRoute(`analysis/${name}`)}?${query}`;
-};
 const scope = (project: string | null, span: Span) => ({ project, ...spanQuery(span) });
 
 /**
@@ -109,7 +106,6 @@ export function useNear(root: HTMLElement | null): [(node: HTMLElement | null) =
   return [setNode, near];
 }
 
-export const LIST_PAGE = 100;
 export function useUnitList(project: string | null, span: Span, list: ListPlace | null) {
   const root = useWorkspaceInfo(info => info.root);
   // A list opened from a chart's bin is for that bin's days; one opened from a number, for the span.
@@ -118,77 +114,16 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
   return useInfiniteQuery({ ...resources.analysisList(root, input), enabled: !!list });
 }
 
-/**
- * Today's finished tasks, for their marks beside Done on the list of tasks: every page of them (they come oldest first,
- * so the newest are on the last), read again when the server says the marks may have changed.
- */
-export function useTodayFinished(project: string | null) {
-  const root = useWorkspaceInfo(info => info.root);
-  const input = useMemo(() => ({ project, period: "today", set: "finished", limit: String(LIST_PAGE) }), [project]);
-  const queryKey = useMemo(() => ["analysis", root, "list", input, "marks"] as const, [root, input]);
-  usePublicationRefresh(queryKey, marksChanged);
-  const query = useInfiniteQuery({ queryKey, initialPageParam: null as string | null,
-    queryFn: ({ signal, pageParam }) => api.request(route("list", { ...input, cursor: pageParam }), unitListSchema, signal),
-    getNextPageParam: page => page.cursor, retry: false });
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
-  // The next page is asked for once each: a page that failed is not asked again until the workspace changes.
-  useEffect(() => { if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage(); },
-    [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-  return useCompleteMarks(query.data?.pages, !hasNextPage, JSON.stringify([root, input]));
-}
-
-/**
- * The marks of a reading only once every page of it is read: until then the last whole reading stands (or none), so a
- * count of a part is never shown as the day's. It stands as an answer for what it was read for (`asked`): for another
- * project it is not current (`Answer`).
- */
-export function useCompleteMarks(pages: UnitList[] | undefined, whole: boolean, asked: string): Answer<{ total: number; rows: UnitList["rows"] }> | null {
-  const last = useRef<{ asked: string; data: { total: number; rows: UnitList["rows"] } } | null>(null);
-  if (pages && whole) {
-    const rows = pages.flatMap(page => page.rows);
-    if (last.current?.asked !== asked || last.current.data.rows.length !== rows.length || last.current.data.rows.some((row, at) => row !== rows[at]))
-      last.current = { asked, data: { total: pages[0]!.total, rows } };
-  }
-  const kept = last.current;
-  return useMemo(() => kept && { data: kept.data, current: kept.asked === asked }, [kept, asked]);
-}
-
-/**
- * An answer and whether it was read for what is chosen now (the project, the span, the look, the step of time, the
- * breakdown, the face). One that is not stands dimmed and out of reach (`Shown`), so nothing on screen opens what it
- * does not show.
- */
-export type Answer<T> = { data: T; current: boolean };
 export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: boolean }): Answer<T> | null =>
   query.data === undefined ? null : { data: query.data, current: !query.isPlaceholderData };
 
 const analysisKey = ["analysis-view"] as const;
 const revisionChanged = (next: WorkspaceData, before: WorkspaceData) => next.info.rev !== before.info.rev;
-const marksChanged = (next: WorkspaceData, before: WorkspaceData) => next.finishedMarksVersion !== before.finishedMarksVersion;
 
 /** Analysis charts include live clocks and refresh on workspace publications. */
 export function useAnalysisFreshness() {
   usePublicationRefresh(analysisKey, revisionChanged);
 }
-
-/** Coalesce publications for a read and let a failed read recover on the next workspace update. */
-function usePublicationRefresh(queryKey: readonly unknown[], changed: (next: WorkspaceData, before: WorkspaceData) => boolean) {
-  const client = useQueryClient();
-  const workspace = useWorkspaceStore();
-  useEffect(() => {
-    let waiting: ReturnType<typeof setTimeout> | undefined;
-    const stop = workspace.subscribe((next, before) => {
-      if (waiting !== undefined) return;
-      if (!changed(next, before) && (!revisionChanged(next, before) || client.getQueryState(queryKey)?.status !== "error")) return;
-      waiting = setTimeout(() => {
-        waiting = undefined;
-        void client.invalidateQueries({ queryKey });
-      }, FRESH_AFTER_MS);
-    });
-    return () => { stop(); clearTimeout(waiting); };
-  }, [client, workspace, queryKey, changed]);
-}
-export const FRESH_AFTER_MS = 4000;
 
 /**
  * When what Runs ran under changed (`analysis changes`) over the face's span, read with the face. `enabled`: false for

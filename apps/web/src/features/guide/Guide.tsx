@@ -12,30 +12,12 @@ import { useViewStore } from "@/state/view-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { showHowReach, useShowHow } from "@/lib/show-how";
 import { notify } from "@/lib/notify";
-import { useDeviceValue } from "@/lib/device-storage";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
 import { PARTS, SCREENS, shownAgainAt, stepsLeft, type GuideAlign, type GuideEntry, type GuideFacts, type GuideScreen, type GuideSide } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { useGoingGuide, useGuide, useGuideScreen, useGuideStart } from "./use-guide";
-
-/**
- * Says that the computer's guide is over when it is read to its end: it never just stops showing (no other guide is
- * ever over by being read: SCREENS). Said once, where the person read its last step: on a computer's screen (`shown`),
- * saw it going and then read to its end (whichever tab stored that), and is the window they are working in. Closed by
- * hand, the close mark says so itself, there alone.
- */
-function useOverNotice(shown: boolean) {
-  const { t } = useTranslation("tree");
-  const stage = useDeviceValue(guideStages.computer);
-  const was = useRef(stage);
-  useEffect(() => {
-    const before = was.current;
-    was.current = stage;
-    if (stage?.stage === "done" && stage.read && going(before) && shown && document.hasFocus())
-      notify.info(t("guide.over", shownAgainAt(t as TFunction)), { id: "guide-closed" });
-  }, [stage]);
-}
+import { useGuideOverNotice } from "./GuideHost";
 
 function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
@@ -308,12 +290,12 @@ export function GuideBalloon() {
   // Each screen draws its own guide alone (useGuideScreen); one begun on another screen keeps its stage for it.
   const screen = useGuideScreen();
   const stage = useGoingGuide(screen ?? "computer");
-  useOverNotice(screen === "computer");
+  useGuideOverNotice(screen === "computer");
   // With no step left to say, nothing is read for it (stepsLeft).
   return stage && screen && stepsLeft(screen, stage.seen).length > 0 && <GoingBalloon key={screen} screen={screen} stage={stage} />;
 }
 
-function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
+export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
   const [placement, setPlaced] = useState<(Placed & { step: string; restoreFocus: boolean }) | null>(null);
   const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, placement?.step ?? null);

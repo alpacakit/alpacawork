@@ -8,7 +8,6 @@ import { memo, useRef, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { later } from "@/lib/later";
 import { warmMotionStyles } from "@/lib/motion";
-import { loadAnalysisLayers } from "@/features/analysis/AnalysisLayers";
 import { useWorkspaceWritable } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,7 +24,7 @@ import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { DialogHost } from "./DialogHost";
 import { useCoordinatorShortcut } from "@/features/coordinator/CoordinatorCard";
-import { GuideBalloon } from "@/features/guide/Guide";
+import { GuideHost } from "@/features/guide/GuideHost";
 import "@/features/inbox/left.css";
 import "@/features/inbox/system.css";
 import "@/features/inbox/center.css";
@@ -67,7 +66,6 @@ export function Workbench() {
   const ready = useFrameSelector((data) => data !== null);
   const navigationReady = useViewStore(state => state.navigationReady);
   const regionReady = ready && navigationReady;
-  useEffect(() => { if (ready) later(() => void loadAnalysisLayers().catch(() => {}), { priority: 'background' }); }, [ready]);
   useEffect(() => { if (regionReady) later(warmMotionStyles, { priority: 'background' }); }, [regionReady]);
   return (
     <ListNavigationProvider>
@@ -87,7 +85,7 @@ export function Workbench() {
 
 const MemoProgressLine = memo(ProgressLine);
 const MemoDialogHost = memo(DialogHost);
-const MemoGuideBalloon = memo(GuideBalloon);
+const MemoGuideBalloon = memo(GuideHost);
 const MemoTelemetryReaskDialog = memo(TelemetryReaskDialog);
 
 /** Index and preference changes perform navigation work without redrawing the page frame. */

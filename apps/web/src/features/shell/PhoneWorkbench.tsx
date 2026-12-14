@@ -5,8 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { readerHasTask } from "@/data/queries";
 import { subscribeReads } from "@/data/read-model";
 import { WorkspaceContext } from "@/data/workspace-store";
-import { AnalysisView } from "@/features/analysis/AnalysisView";
-import { AutomationsFace } from "@/features/automations/AutomationsFace";
+import { LazyAnalysisView } from "@/features/analysis/lazy";
+import { LazyAutomationsFace } from "@/features/automations/lazy";
 import { usePresenceActivity } from "@/data/presence";
 import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
@@ -81,8 +81,8 @@ const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthT
   const automations = useViewStore(state => state.automations);
   const analysis = useViewStore(state => state.analysis);
   const alternate = automations ? <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
-    <BarRoom /><AutomationsFace place={automations} />
-  </div> : analysis ? <AnalysisView place={analysis} mode="sheet" /> : null;
+    <BarRoom /><LazyAutomationsFace place={automations} />
+  </div> : analysis ? <LazyAnalysisView place={analysis} mode="sheet" /> : null;
   return <ListPane ready overlaid alternate={alternate} widthTier={widthTier} />;
 });
 

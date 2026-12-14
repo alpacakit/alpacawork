@@ -12,6 +12,8 @@ import { Popup } from '@/components/ui/popup';
 import { usePersonalSettings } from '@/data/personal-settings';
 import { useFrameSelector } from '@/data/workspace-store';
 import { useDialogStore } from '@/state/dialog-store';
+import { settingsDialogSurface } from '@/features/panels/lazy';
+import { preloadOnIntent } from '@/lib/lazy-surface';
 import { useNow } from '@/state/clock';
 import { cn } from '@/lib/utils';
 import { notify } from '@/lib/notify';
@@ -77,9 +79,9 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
 }) {
   const { t } = useTranslation('chrome');
   const { presence, until, busy, pauses, mute, resume, here, away } = usePresenceControls({ open: true, anchorRef, present, onClose });
-  const item = (id: string, label: string, action: () => void, icon = false) =>
+  const item = (id: string, label: string, action: () => void, icon = false, intent?: ReturnType<typeof preloadOnIntent>) =>
     <Button key={id} variant="ghost" role="menuitem" disabled={busy} data-presence-item={id}
-      onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
+      {...intent} onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
       {icon ? <PresenceGlyph state="muted" className="text-muted" /> : <span className="size-4" />}
       <span className="flex-1 text-left">{label}</span>
     </Button>;
@@ -109,7 +111,7 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
       <div role="group" className="mt-1 border-t border-line pt-1">
         {item('settings', t('presence.settings'), () => {
           onClose(); useDialogStore.getState().open('settings', { tab: 'notifications', focus: 'notifications' });
-        })}
+        }, false, preloadOnIntent(settingsDialogSurface))}
       </div>
     </div>
   </Popup>;

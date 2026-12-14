@@ -12,6 +12,8 @@ import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWork
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
+import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
+import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
@@ -97,6 +99,7 @@ export const TenantRail = memo(function TenantRail() {
           type="button"
           data-inbox-rail-add
           aria-label={tc("projects.new")}
+          {...preloadOnIntent(projectDialogSurface)}
           onClick={() => useDialogStore.getState().openProject()}
           className="flex size-(--inbox-ctrl-h) flex-none cursor-pointer items-center justify-center text-muted"
           {...inboxTip(tc("projects.new"), "right")}
@@ -307,6 +310,7 @@ export function RailSettingsControl() {
             <MenuItem
               icon={<Icon name="settings" className="size-(--inbox-sp-4) text-muted" />}
               label={t("inbox.notifySettings")}
+              intent={preloadOnIntent(settingsDialogSurface)}
               onClick={() => {
                 setOpen(false);
                 useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" });
@@ -316,6 +320,7 @@ export function RailSettingsControl() {
               <MenuItem
                 icon={<Icon name="folder" className="size-(--inbox-sp-4) text-muted" />}
                 label={t("inbox.projectSettings")}
+                intent={preloadOnIntent(projectDialogSurface)}
                 onClick={() => {
                   setOpen(false);
                   const targetId = currentProject ?? (projects.length === 1 ? projects[0]!.id : null);
@@ -336,6 +341,7 @@ export function RailSettingsControl() {
             <MenuItem
               icon={<Icon name="settings" className="size-(--inbox-sp-4) text-muted" />}
               label={t("inbox.allSettings")}
+              intent={preloadOnIntent(settingsDialogSurface)}
               onClick={() => {
                 setOpen(false);
                 openSettings();
@@ -356,6 +362,7 @@ function MenuItem({
   hint,
   active,
   disabled,
+  intent,
   onClick,
 }: {
   icon: React.ReactNode;
@@ -363,6 +370,7 @@ function MenuItem({
   hint?: string;
   active?: boolean;
   disabled?: boolean;
+  intent?: ReturnType<typeof preloadOnIntent>;
   onClick: () => void;
 }) {
   return (
@@ -370,6 +378,7 @@ function MenuItem({
       type="button"
       aria-pressed={active}
       disabled={disabled}
+      {...intent}
       onClick={onClick}
       className={cn(
         "flex h-(--inbox-row-h) w-full cursor-pointer items-center gap-(--inbox-sp-2) rounded-sm px-(--inbox-sp-2) text-left text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-ink transition-colors disabled:opacity-50",

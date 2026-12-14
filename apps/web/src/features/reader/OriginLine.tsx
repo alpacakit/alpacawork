@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import type { Task, TaskDetail } from "@/data/types";
+import { preloadOnIntent } from "@/lib/lazy-surface";
+import { automationWindowSurface } from "@/features/automations/lazy";
 import { openAutomation } from "@/features/automations/open";
-import { useAutomation } from "@/features/automations/data";
+import { useAutomation } from "@/features/automations/home-data";
 
 /**
  * Under the title of a task an automation made (itself, or an agent below one it made): which automation, as it was
@@ -15,6 +17,7 @@ export function OriginLine({ task, detail }: { task: Task; detail: TaskDetail | 
   if (!origin) return null;
   const deleted = automation?.deleted === true;
   return <button type="button" data-task-origin={origin.automationId} disabled={deleted} aria-label={deleted ? undefined : t("origin.open", { id: origin.automationId })}
+    {...preloadOnIntent(automationWindowSurface)}
     onClick={() => openAutomation(origin.automationId, "log", origin.runNumber)}
     className="mb-1 flex max-w-full items-center gap-1.5 rounded-sm text-start text-sm text-muted enabled:hover:text-ink disabled:cursor-default">
     {/* A trial's task says so: it is not one of the runs it counts. */}

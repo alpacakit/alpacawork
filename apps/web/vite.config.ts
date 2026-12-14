@@ -29,6 +29,105 @@ const pwaColors = {
   },
 };
 
+/**
+ * Discover every deferred app surface reachable from `index.html` in `asset-manifest.json` so the Service Worker
+ * precaches them automatically without a hand-maintained list. Heavy optional renderers stay on-demand:
+ * - Mermaid/ELK/Cytoscape/KaTeX/Shiki live behind the separate `mermaid-frame.html` entry (unreachable from `index.html`).
+ * - Worker-backed renderers (such as the diff worker) appear as `.js` worker bundles under a dynamic chunk's `assets`,
+ *   so skipping dynamic chunks that own a worker keeps them cached on first use instead of precached on every upgrade.
+ */
+type ManifestEntry = {
+  imports?: string[];
+  dynamicImports?: string[];
+  startup?: string[];
+  assets?: string[];
+};
+
+function collectOfflineSurfaces(manifest: Record<string, ManifestEntry>, rootKey: string): string[] {
+  const visited = new Set<string>();
+  const discovered: string[] = [];
+  const walk = (key: string, fromDynamic: boolean) => {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const entry = manifest[key];
+    if (!entry) return;
+    if (fromDynamic && entry.assets?.some((asset) => asset.endsWith(".js"))) return;
+    if (fromDynamic) discovered.push(key);
+    for (const next of entry.imports ?? []) walk(next, false);
+    for (const next of entry.dynamicImports ?? []) walk(next, true);
+    for (const next of entry.startup ?? []) walk(next, false);
+  };
+  walk(rootKey, false);
+  return discovered;
+}
+
+const offlineSurfaces = (() => {
+  let outDir = fileURLToPath(new URL("../backend/public", import.meta.url));
+  return {
+    name: "offline-surfaces",
+    apply: "build" as const,
+    configResolved(config: { root: string; build: { outDir: string } }) {
+      outDir = new URL(config.build.outDir.endsWith("/") ? config.build.outDir : `${config.build.outDir}/`, `file://${config.root}/`).pathname;
+    },
+    closeBundle() {
+      const path = `${outDir}asset-manifest.json`;
+      const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, ManifestEntry>;
+      const entry = manifest["index.html"];
+      if (!entry) throw new Error("Missing index.html entry in asset-manifest.json");
+      const discovered = collectOfflineSurfaces(manifest, "index.html");
+      entry.startup = [...new Set([...(entry.startup ?? []), ...discovered])];
+      writeFileSync(path, JSON.stringify(manifest, null, 2));
+    },
+  };
+})();
+
+/**
+ * Shared priority table for rolldown `codeSplitting.groups` (higher number wins).
+ * Keep every custom group registered here so deferred locale chunks and startup chunks share one ordering.
+ */
+const CHUNK_PRIORITY = {
+  zod: 20,
+  i18nLocale: 15,
+  startup: 10,
+} as const;
+
+const appMain = fileURLToPath(new URL("./src/main.tsx", import.meta.url));
+
+/**
+ * True when `moduleId` is statically required only by `src/main.tsx` (never solely behind a dynamic import,
+ * and never shared with a separate bootstrap or frame entry such as `mermaid-frame.html` or `diagnostic-bootstrap.ts`).
+ */
+function isExclusiveAppStartupModule(moduleId: string, getModuleInfo: (id: string) => { isEntry?: boolean; importers: readonly string[] } | null): boolean {
+  const seen = new Set<string>();
+  const stack = [moduleId];
+  let reachesMain = false;
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (id === appMain) {
+      reachesMain = true;
+      continue;
+    }
+    const info = getModuleInfo(id);
+    if (!info) continue;
+    if (info.isEntry) return false;
+    for (const importer of info.importers) stack.push(importer);
+  }
+  return reachesMain;
+}
+
+/** Partition statically required startup modules into a few balanced chunks so lazy surfaces do not shatter initial loads while V8 still compiles chunks in parallel. */
+function startupChunkName(moduleId: string, getModuleInfo: (id: string) => { isEntry?: boolean; importers: readonly string[] } | null): string | null {
+  if (moduleId === appMain) return null;
+  const info = getModuleInfo(moduleId);
+  if (!info || info.isEntry) return null;
+  if (!isExclusiveAppStartupModule(moduleId, getModuleInfo)) return null;
+  if (/[\\/]node_modules[\\/]/.test(moduleId)) return "vendor";
+  if (/[\\/]packages[\\/]/.test(moduleId)) return "packages";
+  return "startup";
+}
+
 /** The version this page is built as: the app's own (root package.json), drawn at the foot of settings. */
 const appVersion = JSON.parse(readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8")).version as string;
 
@@ -71,14 +170,19 @@ export function webConfig(optimized = true): UserConfig {
   // Force React's optimized conditions even when invoked from a development shell.
   define: { __APP_VERSION__: JSON.stringify(appVersion), ...optimized ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {} },
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [devPerformance(), react(), tailwind(), pwaColors, precompressAssets, thirdParty.plugin],
+  plugins: [devPerformance(), react(), tailwind(), pwaColors, offlineSurfaces, precompressAssets, thirdParty.plugin],
   resolve: { alias: [
     { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
   ] },
   worker: { format: "es", plugins: () => [thirdParty.worker] },
   build: { rolldownOptions: { output: { entryFileNames: 'assets/[name]-[hash].js',
     // zod with its setting (src/zod-jitless.ts) in one chunk, which runs before every chunk importing zod.
-    codeSplitting: { groups: [{ name: 'zod', test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ }] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
+    // Modules statically required by index.html are partitioned into balanced startup chunks (vendor, packages, startup)
+    // so lazy surfaces do not shatter initial loading into dozens of tiny modulepreload chunks while V8 still parses in parallel.
+    codeSplitting: { groups: [
+      { name: 'zod', priority: CHUNK_PRIORITY.zod, test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ },
+      { debugName: 'startup', name: (moduleId, ctx) => startupChunkName(moduleId, (id) => ctx.getModuleInfo(id)), priority: CHUNK_PRIORITY.startup, includeDependenciesRecursively: false },
+    ] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
   },
 }; }
 export default defineConfig(({ command, mode }) => {

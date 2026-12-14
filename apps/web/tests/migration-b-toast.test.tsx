@@ -10,10 +10,10 @@ import { problemResponse } from './problem';
 
 setupForms();
 function Recovery() { useDirectWriteRecovery(); return <><DialogHost /><Toaster /></>; }
-const open = () => {
+const open = async () => {
   render(<TestWorkspace><Recovery /></TestWorkspace>);
   act(() => useDialogStore.getState().openProject());
-  return screen.getByRole('dialog', { name: 'New project' });
+  return screen.findByRole('dialog', { name: 'New project' });
 };
 
 test('dialog check is not duplicated; after closing, the same operation has a Check toast', async () => {
@@ -21,13 +21,13 @@ test('dialog check is not duplicated; after closing, the same operation has a Ch
     if (String(url) === '/api/commands/task/new') throw new TypeError('lost');
     return new Response(JSON.stringify({ folder: '/fixture', home: '/home', entries: [], truncated: false }));
   });
-  const dialog = open();
+  const dialog = await open();
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: '見本' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() => expect(document.querySelector('[data-toast]')).toBeTruthy());
   act(() => useDialogStore.getState().openProject());
-  const reopened = screen.getByRole('dialog', { name: 'New project' });
+  const reopened = await screen.findByRole('dialog', { name: 'New project' });
   await within(reopened).findByRole('button', { name: 'Check' });
   expect(document.querySelectorAll('[data-toast]')).toHaveLength(0);
   fireEvent.click(within(reopened).getByRole('button', { name: 'Cancel' }));
@@ -43,7 +43,7 @@ test('folder failure persists and Retry performs another read', async () => {
     if (String(url).startsWith('/api/workspace/folders')) reads++;
     return problemResponse('unavailable', 'x');
   });
-  const dialog = open();
+  const dialog = await open();
   fireEvent.click(dialog.querySelector('[data-folder-walk]')!);
   await waitFor(() => expect(dialog.querySelector('[data-folder-list] [data-read-failure]')).toBeTruthy());
   const before = reads;

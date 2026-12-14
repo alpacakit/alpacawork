@@ -23,7 +23,7 @@ import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
 import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import type { AutomationBadge } from './editor/document';
-import { useAutomation } from '@/features/automations/data';
+import { useAutomation } from '@/features/automations/home-data';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';

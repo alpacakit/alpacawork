@@ -132,7 +132,7 @@ test.each([false, true])("one body gallery mixes repeated diagrams, repeated ima
   vi.mocked(renderMermaid).mockResolvedValue({ ok: true, src: svg });
   body(`**![same](same.png)**${diagram}![same](same.png)${diagram}![clip](clip.mp4)`, published);
   fireEvent.click(await screen.findByRole("button", { name: "Diagram 2" }));
-  const dialog = screen.getByRole("dialog", { name: "Diagram 2" });
+  const dialog = await screen.findByRole("dialog", { name: "Diagram 2" });
   expect(screen.getByText("4 of 5")).toBeTruthy();
   expect(dialog.querySelector("[data-image-slider-caption]")?.tagName).toBe("SPAN");
   await waitFor(() => expect(dialog.querySelector("[data-image-slider-current] img")?.getAttribute("src")).toBe(svg));
@@ -171,7 +171,7 @@ test.each(["comment", "request"] as const)("feed %s diagrams use URL identities 
   if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
   fireEvent.click(await screen.findByRole("button", { name: "Diagram 2" }));
   expect(useViewStore.getState().image).toBe(JSON.stringify([reportKey, "diagram", 1]));
-  expect(screen.getByText("4 of 4")).toBeTruthy();
+  expect(await screen.findByText("4 of 4")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Previous image" }));
   expect(useViewStore.getState().image).toBe(JSON.stringify([reportKey, 1]));
   act(() => useViewStore.getState().setImage(JSON.stringify([reportKey, "diagram", 0])));
@@ -186,7 +186,7 @@ test("the copy stands under the drawing, and the slider grows a drawing up to tw
   expect(open.closest("figure")?.querySelector("figcaption")?.querySelector("button")?.getAttribute("aria-label")).toBe("Copy code");
   expect(open.querySelector("button")).toBeNull();
   fireEvent.click(open);
-  const dialog = screen.getByRole("dialog", { name: "Diagram 1" });
+  const dialog = await screen.findByRole("dialog", { name: "Diagram 1" });
   // 600px: twice its 300px; the height it may take, at its 3:1 shape.
   await waitFor(() => expect(dialog.querySelector<HTMLImageElement>("[data-image-slider-current] img")?.style.width)
     .toMatch(/^min\(100%, 600px, .*3.*\(100dvh - 200px\).*\)$/));
