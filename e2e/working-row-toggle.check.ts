@@ -871,3 +871,53 @@ runningRunsTest('a done person opens on the disclosure step and lights the whole
     await page.unroute('**/commands/run/get?*', resultHandler);
   }
 });
+
+runningRunsTest('a live Work row header never overlaps its owner/agent with its live status at phone widths', async ({ page, runtime, scene }) => {
+  for (const width of [390, 320, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
+    const head = page.locator('li[data-work-row] [data-work-row-head]').first();
+    await expect(head.locator('[data-work-live]')).toBeVisible();
+    await expect(head.locator('[data-row-agent]')).toBeVisible();
+    await settleMotion(page, head, true);
+
+    const layout = await head.evaluate(el => {
+      const box = (sel: string) => {
+        const node = el.querySelector<HTMLElement>(sel);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      const overlaps = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) =>
+        !!(a && b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5);
+      const name = box('[data-row-name]')!;
+      const time = box('[data-rail-time]')!;
+      const kind = box('[data-row-kind]')!;
+      const end = box('[data-row-end]')!;
+      const agent = box('[data-row-agent]')!;
+      const live = box('[data-work-live]')!;
+      const liveSpans = [...el.querySelectorAll<HTMLElement>('[data-work-live] > span')].map(n => {
+        const r = n.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      });
+      return {
+        kindOverlapsEnd: overlaps(kind, end),
+        endOverlapsLive: overlaps(end, live),
+        agentOverlapsLive: overlaps(agent, live),
+        liveSpansOverlap: liveSpans.length >= 2 && overlaps(liveSpans[0]!, liveSpans[1]!),
+        agentOverflow: Math.max(0, agent.right - name.right),
+        liveOverflow: Math.max(0, live.right - name.right),
+        viewportOverflow: Math.max(0, name.right - window.innerWidth),
+        timeOutsideFirstLine: time.top < kind.top - 1 || time.bottom > kind.bottom + 1,
+      };
+    });
+    expect(layout.kindOverlapsEnd, `${width}px: kind must not overlap party tag`).toBe(false);
+    expect(layout.endOverlapsLive, `${width}px: party tag must not overlap live status`).toBe(false);
+    expect(layout.agentOverlapsLive, `${width}px: agent label must not overlap live status`).toBe(false);
+    expect(layout.liveSpansOverlap, `${width}px: live status parts must not overlap`).toBe(false);
+    expect(layout.agentOverflow, `${width}px: agent label stays inside row name`).toBeLessThanOrEqual(1);
+    expect(layout.liveOverflow, `${width}px: live status stays inside row name`).toBeLessThanOrEqual(1);
+    expect(layout.viewportOverflow, `${width}px: row name stays inside viewport`).toBeLessThanOrEqual(1);
+    expect(layout.timeOutsideFirstLine, `${width}px: rail time stays aligned with the first line`).toBe(false);
+  }
+});
