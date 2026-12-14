@@ -11,6 +11,7 @@ import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunD
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
+import { FACETS } from './projection-contract.js';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
@@ -397,7 +398,8 @@ export interface DerivedRows {
   before(task: TaskId): TaskDerived | undefined;
   after(task: TaskId): TaskDerived | undefined;
 }
-export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined): AffectedSet => {
+export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined,
+  fault?: (task: TaskId, cause: unknown) => void): AffectedSet => {
   const { before, after } = change;
   const gather = new Gather([before, after]);
   if (change.deliverableOwners) gather.addAll(change.deliverableOwners, ['view']);
@@ -410,64 +412,70 @@ export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore
   // History (H5: the coordinator end of a record, the dialogue's answer), whether or not its own records moved.
   const coordinator = coordinatorRequests.size > 0 || coordinatorRuns.size > 0 || change.keys.some(key => key.kind === 'conversation');
   for (const y of owners) {
-    const frozen = frozenBefore?.(y);
-    const was = frozen ? undefined : before.bundle(y), is = after.bundle(y);
-    const c = changesOf(was, is, frozen);
-    if (coordinator) gather.add(y, ['history']);
-    // The folder's list is its own read: a file written under a working Task moves nothing else.
-    if (c.files) gather.add(y, ['files']);
-    if (!c.any) continue;
-    // The owner itself: its row, ball, view and seat read its own records.
-    gather.add(y, ALL_ROW);
-    if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
+    try {
+      const frozen = frozenBefore?.(y);
+      const was = frozen ? undefined : before.bundle(y), is = after.bundle(y);
+      const c = changesOf(was, is, frozen);
+      if (coordinator) gather.add(y, ['history']);
+      // The folder's list is its own read: a file written under a working Task moves nothing else.
+      if (c.files) gather.add(y, ['files']);
+      if (!c.any) continue;
+      // The owner itself: its row, ball, view and seat read its own records.
+      gather.add(y, ALL_ROW);
+      if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
 
-    // R14: the Tasks that start after Y (their rows, views, closed page rows and search rows carry the start order).
-    if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row', 'view']);
-    // R5, R6, R19, B9: a move, a kind change or a lifecycle change re-places and re-judges the whole subtree.
-    if (c.parent || c.kind || c.lifecycle) gather.addAll(gather.subtree(y), [...ALL_ROW, 'history']);
-    // R16: the ancestors' heads every view below shows; H8: the History events that name Y.
-    if (c.title || c.parent || c.kind || c.lifecycle) {
-      gather.addAll(gather.subtree(y), ['view']);
-      gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
+      // R14: the Tasks that start after Y (their rows, views, closed page rows and search rows carry the start order).
+      if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row', 'view']);
+      // R5, R6, R19, B9: a move, a kind change or a lifecycle change re-places and re-judges the whole subtree.
+      if (c.parent || c.kind || c.lifecycle) gather.addAll(gather.subtree(y), [...ALL_ROW, 'history']);
+      // R16: the ancestors' heads every view below shows; H8: the History events that name Y.
+      if (c.title || c.parent || c.kind || c.lifecycle) {
+        gather.addAll(gather.subtree(y), ['view']);
+        gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
+      }
+      // R19, B9: the questions addressed to Y.
+      if (c.kind || c.lifecycle || c.parent) gather.addAll(gather.each(reader => reader.questionsByDestination(y)), [...BALL, 'view', 'history']);
+      // N2: the direct children's end notices read Y's kind and lifecycle.
+      if (c.kind || c.lifecycle) gather.addAll(gather.each(reader => reader.children(y)), ['push', 'membership']);
+      // B6, S3: the Tasks waiting on a Request to Y (closureOf reads Y's log, lifecycle, responsible and Runs, and
+      // whether a Request awaits closure reads its delivery state).
+      if (c.log || c.lifecycle || c.responsible || c.runs || c.requests) gather.addAll(gather.each(reader => reader.sendersTo(y)), BALL);
+      // B7: a failed Task whose requester is Y reads Y's open questions to the user and whether Y works.
+      if (c.openUserQuestions || c.working) {
+        const candidates = gather.each(reader => [...reader.targetsFromAll(y), ...reader.children(y)]);
+        gather.addAll([...candidates].filter(id => after.summary(id)?.baseState === 'error'), BALL);
+      }
+      // B4, S4: the returns caused by Y's questions read whether they are still open and applicable.
+      if (c.openQuestions || c.lifecycle || c.state) gather.addAll(gather.each(reader => reader.returnsByCauseTask(y)), BALL);
+      // B8: a reset of the automatic limit on Y reaches every seat below it.
+      if (c.reset) gather.addAll(gather.subtree(y), BALL);
+      // H1: a parent shows its children's parent-visible events and Requests, whether a child's question is still open,
+      // and the child's title; a move takes them from the old parent's History to the new one's.
+      if (c.parentVisible || c.openQuestions || c.parent || c.title || c.requests || c.runs) gather.addAll(gather.each(reader => {
+        const parent = reader.parent(y);
+        return parent === null ? [] : [parent];
+      }), ['history']);
+      // History turn details also use the grandchildren's Runs and the logs that judge their results.
+      if (c.log || c.runs || c.requests || c.placements || c.returns || c.parent || c.title || c.lifecycle)
+        gather.addAll(gather.each(reader => reader.ancestors(y)), ['history']);
+      // H8: the crew a History names reads Y's placements and Runs.
+      if (c.placements || c.runs) gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
+      // H2: History authors and recipients read the placements Y wrote with.
+      if (c.placements) for (const placement of gather.each(reader => reader === before && frozen ? [] : reader.bundle(y)?.placements ?? []))
+        gather.addAll(gather.each(reader => reader.placementWritesTo(placement.id)), ['history']);
+      // R11, B2, S2, H2: Runs elsewhere name Y's Runs (caller, resumes, into), and deliveries name the Requests they carried.
+      if (c.runs) for (const run of changedItems(was?.runs, is?.runs)) runRelations(run.id, run.requestId, gather);
+      // H2, S2: the returns to Y name the log they were caused by.
+      if (c.returns) for (const row of changedItems(was?.returns, is?.returns))
+        if (row.causeLogId !== null) for (const reader of gather.readers) gather.add(reader.logOwner(row.causeLogId), ['history']);
+      // A9: the projects the screen lists.
+      if (is?.task.meta.kind === 'project' || (was?.task.meta.kind ?? frozen?.summary.kind) === 'project')
+        if (c.title || c.settings || c.lifecycle || c.parent || c.appeared) gather.meta = true;
+    } catch (cause) {
+      if (!fault) throw cause;
+      fault(y, cause);
+      gather.add(y, FACETS);
     }
-    // R19, B9: the questions addressed to Y.
-    if (c.kind || c.lifecycle || c.parent) gather.addAll(gather.each(reader => reader.questionsByDestination(y)), [...BALL, 'view', 'history']);
-    // N2: the direct children's end notices read Y's kind and lifecycle.
-    if (c.kind || c.lifecycle) gather.addAll(gather.each(reader => reader.children(y)), ['push', 'membership']);
-    // B6, S3: the Tasks waiting on a Request to Y (closureOf reads Y's log, lifecycle, responsible and Runs, and
-    // whether a Request awaits closure reads its delivery state).
-    if (c.log || c.lifecycle || c.responsible || c.runs || c.requests) gather.addAll(gather.each(reader => reader.sendersTo(y)), BALL);
-    // B7: a failed Task whose requester is Y reads Y's open questions to the user and whether Y works.
-    if (c.openUserQuestions || c.working) {
-      const candidates = gather.each(reader => [...reader.targetsFromAll(y), ...reader.children(y)]);
-      gather.addAll([...candidates].filter(id => after.summary(id)?.baseState === 'error'), BALL);
-    }
-    // B4, S4: the returns caused by Y's questions read whether they are still open and applicable.
-    if (c.openQuestions || c.lifecycle || c.state) gather.addAll(gather.each(reader => reader.returnsByCauseTask(y)), BALL);
-    // B8: a reset of the automatic limit on Y reaches every seat below it.
-    if (c.reset) gather.addAll(gather.subtree(y), BALL);
-    // H1: a parent shows its children's parent-visible events and Requests, whether a child's question is still open,
-    // and the child's title; a move takes them from the old parent's History to the new one's.
-    if (c.parentVisible || c.openQuestions || c.parent || c.title || c.requests || c.runs) gather.addAll(gather.each(reader => {
-      const parent = reader.parent(y);
-      return parent === null ? [] : [parent];
-    }), ['history']);
-    // History turn details also use the grandchildren's Runs and the logs that judge their results.
-    if (c.log || c.runs || c.requests || c.placements || c.returns || c.parent || c.title || c.lifecycle)
-      gather.addAll(gather.each(reader => reader.ancestors(y)), ['history']);
-    // H8: the crew a History names reads Y's placements and Runs.
-    if (c.placements || c.runs) gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
-    // H2: History authors and recipients read the placements Y wrote with.
-    if (c.placements) for (const placement of gather.each(reader => reader === before && frozen ? [] : reader.bundle(y)?.placements ?? []))
-      gather.addAll(gather.each(reader => reader.placementWritesTo(placement.id)), ['history']);
-    // R11, B2, S2, H2: Runs elsewhere name Y's Runs (caller, resumes, into), and deliveries name the Requests they carried.
-    if (c.runs) for (const run of changedItems(was?.runs, is?.runs)) runRelations(run.id, run.requestId, gather);
-    // H2, S2: the returns to Y name the log they were caused by.
-    if (c.returns) for (const row of changedItems(was?.returns, is?.returns))
-      if (row.causeLogId !== null) for (const reader of gather.readers) gather.add(reader.logOwner(row.causeLogId), ['history']);
-    // A9: the projects the screen lists.
-    if (is?.task.meta.kind === 'project' || (was?.task.meta.kind ?? frozen?.summary.kind) === 'project')
-      if (c.title || c.settings || c.lifecycle || c.parent || c.appeared) gather.meta = true;
   }
 
   // H4, H5: the coordinator's Requests and Runs reach the Tasks their messages and dialogues name.

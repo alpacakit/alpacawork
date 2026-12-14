@@ -2,17 +2,19 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { requestHeading, RESULT_HEAD_LENGTH, runUsage, runUsageSource, type FiguresVersions, type RunId, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
 import { isRunEnded } from '@alpacawork/contract/run';
-import type { RecordsReader, TaskBundle } from './projection-contract.js';
+import type { RecordsReader } from './projection-contract.js';
 import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
 import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import { runMark, sumRuns, tokenTotal } from './history-turn-work.js';
 
+import type { HistoryBundle } from './workspace-records.js';
+
 /** What an ended Run brings to the figures is fixed, but for when its tally is here. */
 const counted = (run: ReadRunRecord) => isRunEnded(run.state) && !!runUsage(runUsageSource(run));
-const endedOf = new WeakMap<TaskBundle, { mark: string; runs: RunId[] }>();
-function endedRuns(bundle: TaskBundle) {
+const endedOf = new WeakMap<HistoryBundle, { mark: string; runs: RunId[] }>();
+function endedRuns(bundle: HistoryBundle) {
   let held = endedOf.get(bundle);
   if (!held) {
     const runs = bundle.runs.filter(counted);
@@ -23,7 +25,7 @@ function endedRuns(bundle: TaskBundle) {
 }
 /** Changes whenever what `task/run-stats` answers may have, for the Task alone and with every Task under it. */
 export function runStatsVersions(records: RecordsReader, task: string, generation: string): FiguresVersions {
-  const version = (family: readonly TaskBundle[]) => {
+  const version = (family: readonly HistoryBundle[]) => {
     const hash = createHash('sha256').update(generation);
     for (const bundle of family) {
       const { mark, runs } = endedRuns(bundle);

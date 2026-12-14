@@ -13,11 +13,13 @@ import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-e
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { historyCursor } from '@alpacawork/contract';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { FrozenRecordsMoved } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
 import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
@@ -47,8 +49,9 @@ test('reads bypass batching, preserve old frames and recover every resource afte
   const updated = await owner.read(floor);
   assert.ok(updated.applied >= floor);
   assert.equal(updated.records.bundle('T5')!.task.meta.title, 'Synthetic newer title');
-  assert.equal(first.records.bundle('T5')!.task.meta.title, originalTitle);
-  assert.equal(updated.records.bundle('T14'), other, 'an unrelated bundle is shared');
+  assert.equal(first.records.summary('T5')!.title, originalTitle);
+  assert.throws(() => first.records.bundle('T5'), FrozenRecordsMoved);
+  assert.deepEqual(updated.records.bundle('T14'), other, 'an unrelated bundle has the same facts');
   assert.ok(updated.requiredPv.view.T5! > (first.requiredPv.view.T5 ?? 0));
   assert.equal(updated.requiredPv.view.T14, first.requiredPv.view.T14);
   assert.equal(updated.patch?.tasks.upsert.find(row => row.id === 'T5')?.title, 'Synthetic newer title');
@@ -75,15 +78,15 @@ test('reads bypass batching, preserve old frames and recover every resource afte
     title('Synthetic after R');
   });
   await Promise.all([building, mutation]);
-  const resync = frames.find(frame => frame.applied === resyncFloor)!;
-  assert.ok(resync, 'the full rebuild publishes at its captured boundary');
+  const resync = frames.find(frame => frame.applied >= resyncFloor)!;
+  assert.ok(resync, 'the full rebuild covers the lost range');
   assert.notEqual(during, resync, 'publication waits for the complete assembly');
-  assert.equal(resync.records.bundle('T5')!.task.meta.title, 'Synthetic at R');
+  assert.equal(resync.records.summary('T5')!.title, 'Synthetic after R');
+  assert.equal(frames.filter(frame => frame.applied >= resyncFloor).length, 1);
   assert.equal(resync.patch, null, 'recovery requires a complete index');
   assert.ok(resync.requiredPv.view.T14! > (held.requiredPv.view.T14 ?? 0), 'recovery raises unchanged resources too');
   const final = await owner.read(log.latest);
   assert.equal(final.records.bundle('T5')!.task.meta.title, 'Synthetic after R');
-  assert.equal(resync.records.bundle('T5')!.task.meta.title, 'Synthetic at R');
   assert.equal(JSON.parse(owner.index()).sourcePv, final.pv);
   changeDuringPersonal = true;
   const personalFloor = title('Synthetic before asynchronous personal read');
@@ -143,7 +146,7 @@ test('deliverable writes refresh only the owning view even in a mixed batch', as
     assert.ok(frame.pv > previous);
     assert.deepEqual(frame.patch?.requiredPv.view.upsert, { T5: frame.pv });
     assert.equal(projectedView(frame, 'T5').deliverableCount, count);
-    assert.equal(projectedView(first, 'T5').deliverableCount, 0);
+    assert.throws(() => projectedView(first, 'T5'), FrozenRecordsMoved);
     return result.body.id;
   };
   const id = await write({ kind: 'declare', task: 'T5', name: 'Draft' }, 1);
@@ -200,7 +203,7 @@ test('a renamed deliverable changes every checklist that inspected its version i
       expected[index]![1] = 'Reviewed report';
       assert.deepEqual(names(checklist(frame.records)), expected);
       assert.notDeepEqual(checklist(frame.records), oldNames);
-      assert.deepEqual(checklist(old.records), oldNames);
+      assert.throws(() => checklist(old.records), FrozenRecordsMoved);
       assert.equal(frame.requiredPv.view[reviewer.id], frame.pv);
       assert.ok(frame.requiredPv.view[reviewer.id]! > old.requiredPv.view[reviewer.id]!);
       const full = emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv);
@@ -258,6 +261,7 @@ test('failed acquisition serves explicitly stale old facts and retries with back
 
 test('one failed derivation retains only that Task and its contribution while fresh records and other Tasks publish', async t => {
   const h = workspace(t, 'projection-task-isolation');
+  h.db.prepare("UPDATE tasks SET base_state='doing',hold=0 WHERE external_id='T5'").run();
   let failed = false;
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'derive-generation', locations: () => ({}), published: () => {},
     derive: (records, id) => { if (failed && id === 'T5') throw new Error('Synthetic Task derivation failure'); return deriveTask(records, id); } }));
@@ -268,9 +272,9 @@ test('one failed derivation retains only that Task and its contribution while fr
   const current = await owner.read(floor);
   assert.equal(current.applied, floor, 'the records were successfully acquired at this boundary');
   assert.equal(owner.current!.records.bundle('T5')!.task.meta.title, 'Failed derived title');
-  assert.equal(current.derived('T5'), old);
+  assert.deepEqual(current.derived('T5'), old);
   assert.equal(current.derived('T14')!.row.title, 'Independent fresh title');
-  assert.equal(current.derived('T6'), untouched);
+  assert.deepEqual(current.derived('T6'), untouched);
   assert.equal(current.requiredPv.view.T5, current.pv, 'the old derived value does not suppress the invalidation');
   const index = JSON.parse(owner.index());
   assert.deepEqual(index.staleIds, ['T5']);
@@ -281,6 +285,62 @@ test('one failed derivation retains only that Task and its contribution while fr
   assert.equal(owner.current!.derived('T5')!.row.title, 'Failed derived title');
   assert.deepEqual(JSON.parse(owner.index()).staleIds, []);
   assert.deepEqual(JSON.parse(owner.index()).errors, []);
+});
+
+test('a failed thaw leaves the listed row and references at their last successful title until recovery', async t => {
+  const h = workspace(t, 'projection-readability-reconciliation');
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();
+  h.db.prepare("UPDATE tasks SET base_state='doing',parent_id=(SELECT id FROM tasks WHERE external_id='T5') WHERE external_id='T14'").run();
+  let fail = false;
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'failed-thaw', locations: () => ({}), published() {},
+    derive: (records, id) => {
+      if (fail && id === 'T5') throw new Error('Synthetic derivation failure');
+      return deriveTask(records, id);
+    } }));
+  await owner.start();
+  const first = owner.current!;
+  const title = projectedView(first, 'T5').task.title;
+  fail = true;
+  h.title('T5', 'A title the projection could not assemble');
+  const frame = await owner.read(h.title('T14', 'Unrelated successful change'));
+  assert.equal(frame.projectedSummary('T5')!.row.title, title);
+  assert.equal(JSON.parse(owner.index()).tasks.find((row: { id: string }) => row.id === 'T5').title, title);
+  assert.equal(projectedView(frame, 'T14').ancestors.find(task => task.id === 'T5')!.title, title);
+  assert.equal(projectedView(frame, 'T14').task.title, 'Unrelated successful change');
+  assert.deepEqual(frame.meta.staleIds, ['T5']);
+  assert.throws(() => requireListedTask(frame, 'T5'), { code: 'unavailable', reason: { kind: 'task_publication_unavailable' } });
+  assert.throws(() => projectedView(first, 'T5'), FrozenRecordsMoved);
+
+  fail = false;
+  const restored = await owner.read(h.title('T5', 'Published title'));
+  assert.doesNotThrow(() => requireListedTask(restored, 'T5'));
+  assert.equal(projectedView(restored, 'T5').task.title, 'Published title');
+  assert.equal(projectedView(restored, 'T14').ancestors.find(task => task.id === 'T5')!.title, 'Published title');
+  assert.ok(restored.requiredPv.history.T5! > frame.requiredPv.history.T5!);
+});
+
+test('a task whose first assembly failed cannot be opened even if it has finished', async t => {
+  const h = workspace(t, 'projection-readability-reconciliation');
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'failed-first-assembly', locations: () => ({}), published() {},
+    derive: (records, id) => {
+      if (id === 'T5') throw new Error('Synthetic startup failure');
+      return deriveTask(records, id);
+    } }));
+  const { collectHttpRoutes } = await import('@alpacakit/channels/http');
+  const { screenTree } = await import('@alpacawork/backend/test-dist/receiver/entries.js');
+  await owner.start();
+  assert.equal(owner.current!.projectedSummary('T5'), undefined);
+  const reads: Promise<void>[] = [];
+  collectHttpRoutes(screenTree).forEach(route => {
+    if (route.path !== '/task/view' && route.path !== '/task/history') return;
+    const values = route.input.parseQuery(route.path.endsWith('history') ? { task: ['T5'], mode: ['latest'] } : { task: ['T5'] });
+    const handler = route.handler as (input: unknown, context: unknown) => unknown;
+    reads.push(assert.rejects(async () => handler(values, { readFrame: () => owner.read() }),
+      { code: 'unavailable', reason: { kind: 'task_publication_unavailable' } }));
+  });
+  assert.equal(reads.length, 2);
+  await Promise.all(reads);
 });
 
 test('a Task the index cannot send never precedes a shown home row, at startup or after its project leaves the list', async t => {
@@ -356,7 +416,7 @@ test('a missing parent retains the last usable Task across publications while in
   const floor = h.title('T14', 'Independent facts after missing parent');
   const current = await owner.read(floor);
   assert.equal(current.applied, floor);
-  assert.equal(current.derived('T5'), old);
+  assert.deepEqual(current.derived('T5'), old);
   assert.equal(owner.current!.records.bundle('T5')!.task.meta.title, 'Temporarily orphaned Task');
   assert.equal(current.derived('T14')!.row.title, 'Independent facts after missing parent');
   assert.equal(projectedView(current, 'T5').task.title, old!.row.title);
@@ -381,6 +441,33 @@ test('a missing parent retains the last usable Task across publications while in
   await owner.catchUp(true);
   assert.equal(owner.current!.derived('T5')!.row.title, 'Temporarily orphaned Task');
   assert.deepEqual(JSON.parse(owner.index()).staleIds, []);
+});
+
+test('a missing parent after a frozen task changes does not block independent updates', async t => {
+  const h = workspace(t, 'projection-missing-parent');
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'missing-parent-generation', locations: () => ({}), published: () => {} }));
+  await owner.start();
+  const first = owner.current!, old = first.derived('T5');
+  const parent = h.db.prepare("SELECT parent_id FROM tasks WHERE external_id='T5'").get()!.parent_id;
+  // Ordinary writes cannot create this state. Bypass the synthetic database's guards only to inject storage corruption.
+  const guard = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='tasks_shape_update'").get()!.sql);
+  h.db.exec('DROP TRIGGER tasks_shape_update');
+  h.db.exec('PRAGMA foreign_keys=OFF');
+  try { h.db.prepare("UPDATE tasks SET parent_id='missing-synthetic-parent',title='Temporarily orphaned Task',revision=revision+1 WHERE external_id='T5'").run(); }
+  finally { h.db.exec('PRAGMA foreign_keys=ON'); h.db.exec(guard); }
+  h.log.append([{ kind: 'task', id: 'T5' }]);
+  const floor = h.title('T14', 'Independent facts after missing parent');
+  const current = await owner.read(floor);
+  assert.equal(current.applied, floor);
+  assert.equal(current.projectedSummary('T5')!.row.title, old!.row.title);
+  assert.equal(owner.current!.records.bundle('T5')!.task.meta.title, 'Temporarily orphaned Task');
+  assert.equal(current.derived('T14')!.row.title, 'Independent facts after missing parent');
+  assert.throws(() => requireListedTask(current, 'T5'), { code: 'unavailable', reason: { kind: 'task_publication_unavailable' } });
+  const index = JSON.parse(owner.index());
+  assert.ok(index.staleIds.includes('T5'));
+  assert.ok(index.errors.some((error: { path: string }) => error.path === 'tasks/T5'));
+
 });
 
 test('Run readability changes preserve reconciliation for Tasks whose own facts changed', async t => {

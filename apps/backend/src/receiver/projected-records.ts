@@ -5,8 +5,8 @@ import type { RecordsReader } from './projection-contract.js';
 
 export { recordedRun } from '../runs/run-view.js';
 
-export function recordedRequests(records: RecordsReader, task: string): ControlRequestDTO[] {
-  const requests = records.bundle(task)?.requests ?? [], bodies = records.requestBodies(requests.map(saved => saved.id));
+export function recordedRequests(records: RecordsReader, task: string, requests = records.bundle(task)?.requests ?? []): ControlRequestDTO[] {
+  const bodies = records.requestBodies(requests.map(saved => saved.id));
   return requests.map(saved => {
     const runId = saved.runId ?? records.runByRequest(saved.id);
     const run = runId ? records.run(runId) : undefined;

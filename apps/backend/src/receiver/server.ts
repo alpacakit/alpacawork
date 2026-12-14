@@ -63,7 +63,7 @@ import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpa
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
-import { historyReads } from './task-read-entries.js';
+import { historyReads, requireListedTask } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
@@ -559,7 +559,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = floor => projection.read(Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal);
+  context.readFrame = (floor, retain) => projection.read(
+    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain);
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;
@@ -582,6 +583,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         fileVersions.get(task)?.observed ?? 0) as ChangeSeq;
       try {
         const frame = await projection.read(floor, readAbort.signal);
+        requireListedTask(frame, task);
         const summary = frame.records.summary(task);
         if (queue.publication !== publication || summary && summary.fileVersion !== listing.version)
           throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');

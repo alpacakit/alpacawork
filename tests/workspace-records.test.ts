@@ -32,7 +32,13 @@ function fixture(t: TestContext) {
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
   t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
-  return { root, db, load: () => emptyWorkspaceRecords(root).load(db, pv(1)) };
+  const load = () => emptyWorkspaceRecords(root).load(db, pv(1));
+  const loadFrozen = () => {
+    const records = load();
+    for (const id of records.taskIds()) records.freezeTask(id);
+    return records;
+  };
+  return { root, db, load, loadFrozen };
 }
 test('record reads declare their SQLite column dependencies', t => {
   const h = fixture(t);
@@ -40,7 +46,7 @@ test('record reads declare their SQLite column dependencies', t => {
   h.db.prepare(`INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at)
     SELECT 'fixture-record-dependencies','T5','work_changed',l.id,?
     FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE t.external_id='T14' LIMIT 1`).run(at);
-  const live = h.load(), frozen = emptyWorkspaceRecords(h.root).load(h.db, pv(1), true);
+  const live = h.load(), frozen = h.loadFrozen();
   assert.ok(frozen.isFrozen('T14'));
   const journal = new ChangeLog();
   frozen.seal(journal, journal.latest, h.db);
@@ -103,7 +109,7 @@ test('reverse relations agree with complete records through each thaw', t => {
       ('fixture-input-self','fixture-attempt-2',2,'synthetic','taken',1),
       ('fixture-input-other','fixture-attempt-2',1,'synthetic','taken',0)`);
   const full = h.load();
-  let frozen = emptyWorkspaceRecords(h.root).load(h.db, pv(1), true), version = 1;
+  let frozen = h.loadFrozen(), version = 1;
   const ids = [...frozen.taskIds()].filter(id => frozen.isFrozen(id));
   assert.ok(ids.includes('T2') && ids.includes('T3') && ids.length > 2);
   const compare = (left: DatabaseWorkspaceRecords, right: DatabaseWorkspaceRecords) => {
@@ -130,7 +136,7 @@ test('reverse relations agree with complete records through each thaw', t => {
 test('a Run tally publishes without closing the record read fence', t => {
   const h = fixture(t);
   h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();
-  const records = emptyWorkspaceRecords(h.root).load(h.db, pv(1), true), journal = new ChangeLog();
+  const records = h.loadFrozen(), journal = new ChangeLog();
   assert.ok(records.isFrozen('T5'));
   records.seal(journal, journal.latest, h.db);
   const tally = { kind: 'tally', id: 'R4' } as const;
@@ -146,7 +152,7 @@ test('a finished Task opens from frozen records and a write publishes its new vi
   const change = (state: string, title: string) => h.db.prepare(
     "UPDATE tasks SET base_state=?,title=?,hold=0,revision=revision+1 WHERE external_id='T14'").run(state, title);
   change('done', 'Frozen fixture');
-  const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal, freezeFinished: true,
+  const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal,
     locations: () => ({}), published: () => {}, personal: async () => ({
       person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   try {

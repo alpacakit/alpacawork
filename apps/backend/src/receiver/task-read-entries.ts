@@ -9,7 +9,8 @@ import type { ChangeSeq } from '@alpacawork/db';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import { jsonHeaders } from './request-scope.js';
 import type { TaskFileListing } from './workspace-file-thread.js';
-import type { PublishedFrame, RecordsReader } from './projection-contract.js';
+import { hasPublishedTaskRecords } from './projection-owner.js';
+import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedHistory, projectedView } from './task-reads.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
@@ -21,20 +22,20 @@ import { atFrozenReadPoint, FrozenRecordsMoved } from './frozen-records.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = {
-  readFrame?: (floor?: ChangeSeq) => PublishedFrame | Promise<PublishedFrame>;
+  readFrame?: (floor?: ChangeSeq, retain?: ReadonlySet<string>) => PublishedFrame | Promise<PublishedFrame>;
   readTaskFiles?: (task: string) => Promise<{ frame: PublishedFrame; listing: TaskFileListing }>;
 };
 type Context = TaskContext & ProjectedReadContext;
-export async function requireReadFrame(context: ProjectedReadContext, floor?: ChangeSeq): Promise<PublishedFrame> {
+export async function requireReadFrame(context: ProjectedReadContext, floor?: ChangeSeq, retain?: ReadonlySet<string>): Promise<PublishedFrame> {
   if (!context.readFrame) throw new Problem(PROBLEM_CODE.unavailable, 'Projection is not running', undefined,
     { reason: { kind: 'index_not_running' } });
-  return context.readFrame(floor);
+  return context.readFrame(floor, retain);
 }
 /** A Task read: the published frame, then its answer in one read session, so its body reads share one connection. */
 export async function answerOnFrame<T>(context: ProjectedReadContext, answer: (frame: PublishedFrame) => T | Promise<T>): Promise<T> {
   try {
-    return await atFrozenReadPoint(async floor => {
-      const frame = await requireReadFrame(context, floor);
+    return await atFrozenReadPoint(async (floor, retain) => {
+      const frame = await requireReadFrame(context, floor, retain);
       return withReadSession(() => answer(frame));
     });
   } catch (cause) {
@@ -48,13 +49,21 @@ export const query = <Name extends string>(name: Name, description: string) => d
   name, description, requirement: required(), codec: codecs.string(),
 });
 
-function requireListedTask({ records }: { records: Pick<RecordsReader, 'summary' | 'projectOf' | 'shelf'> }, id: string): void {
+export function requireListedTask(frame: PublishedFrame, id: string): void {
+  const { records } = frame;
   const task = records.summary(id);
   if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: id }, { reason: { kind: 'task_does_not_exist' } });
-  const projectId = records.projectOf(id), shelf = records.shelf().of(projectId);
-  if (!shelf.listed) throw new Problem(PROBLEM_CODE.notFound, 'Task belongs to an archived project',
+  const available = hasPublishedTaskRecords(frame, id);
+  let projectId: string | undefined;
+  try { projectId = records.projectOf(id); }
+  catch (error) { if (available || error instanceof FrozenRecordsMoved) throw error; }
+  const shelf = projectId && records.shelf().of(projectId);
+  if (shelf && !shelf.listed) throw new Problem(PROBLEM_CODE.notFound, 'Task belongs to an archived project',
     { task: { id, title: task.title, kind: task.kind, lifecycle: task.lifecycle, projectId }, shelf },
     { reason: { kind: 'task_archived' } });
+  if (!available)
+    throw new Problem(PROBLEM_CODE.unavailable, 'Task records are temporarily unavailable', { task: id },
+      { reason: { kind: 'task_publication_unavailable' } });
 }
 
 const viewEntry = defineEntry({ name: 'view', parameters: [
@@ -114,7 +123,7 @@ export const history = withAct(defineEntryEndpoint(historyEntry, {
     const values = parseInput(historyWindowInput, input);
     return answerOnFrame(context, frame => {
       requireListedTask(frame, values.task);
-      return historyReads.read(frame, values.task, values.window);
+      return historyReads.readAsync(frame, values.task, values.window);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

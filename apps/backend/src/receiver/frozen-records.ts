@@ -39,26 +39,31 @@ export class FrozenRecordsMoved extends Error {
   }
 }
 
-/** Retry the entire operation at the floor the previous read could not cross. */
-export async function atFrozenReadPoint<T>(work: (floor?: ChangeSeq) => Promise<T>): Promise<T> {
+/** Retry from an applied floor. The final attempt first keeps the visited tasks resident. */
+export async function atFrozenReadPoint<T>(work: (floor?: ChangeSeq, retain?: ReadonlySet<TaskId>) => Promise<T>): Promise<T> {
   let floor: ChangeSeq | undefined;
-  for (let retry = 0; ; retry++) {
-    try { return await withFrozenReads(() => work(floor)); }
-    catch (error) {
-      if (!(error instanceof FrozenRecordsMoved) || retry >= 3) throw error;
+  const visited = new Set<TaskId>();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operations.run({ memo: new WeakMap(), visited }, () => work(floor, attempt === 3 ? visited : undefined));
+    } catch (error) {
+      if (!(error instanceof FrozenRecordsMoved) || attempt === 3) throw error;
       floor = error.through;
     }
   }
 }
 
-// A read may revisit the same Task through several reverse relations. Its decoded bundle
-// belongs to the operation, never to a published frame.
-const operations = new AsyncLocalStorage<WeakMap<object, Map<string, unknown>>>();
+// Decoded values belong to the operation, never to a published frame. A shorter read scope
+// can release its decoded values early and still contribute to the retry's visited tasks.
+const operations = new AsyncLocalStorage<{ memo: WeakMap<object, Map<string, unknown>>; visited?: Set<TaskId> }>();
 export function withFrozenReads<T>(read: () => T): T {
-  return operations.run(new WeakMap(), read);
+  return operations.run({ memo: new WeakMap(), visited: operations.getStore()?.visited }, read);
+}
+export function visitedFrozenTask(id: TaskId): void {
+  operations.getStore()?.visited?.add(id);
 }
 export function frozenReadMemo<T>(owner: object, key: string, read: () => T): T {
-  const operation = operations.getStore();
+  const operation = operations.getStore()?.memo;
   let records = operation?.get(owner);
   if (operation && !records) { records = new Map(); operation.set(owner, records); }
   if (records?.has(key)) return records.get(key) as T;
@@ -68,12 +73,15 @@ export function frozenReadMemo<T>(owner: object, key: string, read: () => T): T 
 }
 /** Reuse the identities already decoded from this frame's bundle within the same operation. */
 export function rememberFrozenOwners(owner: object, id: TaskId, bundle: TaskBundle): void {
-  const reads = operations.getStore()?.get(owner);
+  const reads = operations.getStore()?.memo.get(owner);
   if (!reads) return;
   for (const [kind, rows] of [
     ['log', bundle.task.meta.log], ['request', bundle.requests],
     ['placement', bundle.placements], ['return', bundle.returns],
   ] as const) for (const row of rows) reads.set(`owner:${kind}:${row.id}`, id);
+}
+export function cachedFrozenBundle(owner: object, id: TaskId): TaskBundle | undefined {
+  return operations.getStore()?.memo.get(owner)?.get(`bundle:${id}`) as TaskBundle | undefined;
 }
 export function readFrozenOnce(owner: object, id: TaskId, read: () => TaskBundle): TaskBundle {
   return frozenReadMemo(owner, `bundle:${id}`, read);
