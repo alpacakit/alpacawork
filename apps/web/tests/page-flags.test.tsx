@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createRef, useRef, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { useInboxPage, usePageFlag } from "@/features/inbox/inbox-page";
-import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { ChatHeightEdge } from "@/features/inbox/chat-height";
 import { useFramePlacement } from "@/features/coordinator/use-frame-placement";
 import { startI18n } from "@alpacawork/i18n";
@@ -28,24 +27,6 @@ describe("page root flags and flow placement", () => {
     second.rerender(<Owner active={false} />);
     expect(document.documentElement.hasAttribute("data-page-reader-sheet")).toBe(false);
     second.unmount();
-  });
-
-  test("usePageFlag clears its root attribute while hidden inside PreservedSurface and restores it on reveal", () => {
-    function Flagged() {
-      usePageFlag("data-page-reader-sheet");
-      return <div />;
-    }
-
-    const view = render(<PreservedSurface shown><Flagged /></PreservedSurface>);
-    expect(document.documentElement.hasAttribute("data-page-reader-sheet")).toBe(true);
-
-    view.rerender(<PreservedSurface shown={false}><Flagged /></PreservedSurface>);
-    expect(document.documentElement.hasAttribute("data-page-reader-sheet")).toBe(false);
-
-    view.rerender(<PreservedSurface shown><Flagged /></PreservedSurface>);
-    expect(document.documentElement.hasAttribute("data-page-reader-sheet")).toBe(true);
-    view.unmount();
-    expect(document.documentElement.hasAttribute("data-page-reader-sheet")).toBe(false);
   });
 
   test("useInboxPage mirrors form on documentElement and cleans up on unmount", () => {

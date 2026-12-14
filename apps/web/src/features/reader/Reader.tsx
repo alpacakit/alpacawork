@@ -204,7 +204,7 @@ function TaskReader({ mode, chrome, inline }: {
       </PreservedSurface>
       {!completed && <HoldKey task={task} />}
       {/* The reader owns Change state and Done, drawn in the conversation's row over its input. */}
-      <TaskActions task={task} phone={sheet && surfaceShown} />
+      <TaskActions task={task} phone={sheet} />
       </div>
       {/* The reader owns the check catalog when it is outside the three-column workspace's center pane. */}
       {(sheet || tabs) && <CheckCatalogLayer task={task.id} />}
@@ -215,7 +215,7 @@ function TaskReader({ mode, chrome, inline }: {
   </>;
   return <>
     <ReaderCardContext value={card}>
-    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole} shown={surfaceShown}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>
     {family}
     {sitting}
@@ -523,8 +523,8 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
  * A finger sliding it away, or a press on nothing behind it, closes it as × does. On a wider screen the frame is no box
  * of its own, so the window is the same element at every width.
  */
-function ReaderFrame({ sheet, whole, shown = true, children }: { sheet: boolean; whole: boolean; shown?: boolean; children: ReactNode }) {
-  usePageFlag("data-page-reader-sheet", sheet && shown);
+function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
+  usePageFlag("data-page-reader-sheet", sheet);
   const setWhole = useViewStore((state) => state.setReaderWhole);
   const rising = useViewStore(readerOpenedByPress);
   const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising, on: sheet });
