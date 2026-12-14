@@ -347,3 +347,79 @@ test("disclosure and instruction hand-over animate only compositor properties an
   expect(body.style.height).toBe("");
   expect(view.container.querySelector("[data-row-said-lines]")).toBeNull();
 });
+
+test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap", async () => {
+  const { recorded } = installWaapiHarness();
+  let height = 40;
+  let observed: (() => void) | null = null;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(tell: () => void) { observed = tell; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+
+  const view = render(<DisclosureBody open={false} swap="preview"><p>preview</p></DisclosureBody>);
+  view.rerender(<DisclosureBody open={true} swap="preview"><p>preview</p></DisclosureBody>);
+  // ResizeObserver fires during the opening fold (box already laid out at 40px) and is skipped while moving.
+  act(() => { observed?.(); });
+  const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+  expect(verticalSpan(openClip).distance).toBe(40);
+
+  // Opening finishes without changing box layout height again; onFoldSettled records 40px as the settled height.
+  await act(async () => { openClip.finish(); await Promise.resolve(); });
+
+  // Full report arrives (swap changes and height grows 40 -> 140): animates the 100px delta instead of jumping.
+  recorded.length = 0;
+  height = 140;
+  view.rerender(<DisclosureBody open={true} swap="full"><p>full report</p></DisclosureBody>);
+  const swapClip = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(swapClip).toBeDefined();
+  expect(verticalSpan(swapClip!)).toEqual({ startY: -100, endY: 0, distance: 100 });
+});
+
+test("growing disclosure inside a data-fold-surface animates the background via clipFramedBox without clipping the surface itself", async () => {
+  const { recorded } = installWaapiHarness();
+  let height = 80;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-fold-surface")) {
+      const h = 40 + (this.querySelector<HTMLElement>("[data-disclosure-body]")?.style.height === "0px" ? 0 : height);
+      return { left: 0, top: 0, right: 300, bottom: h, width: 300, height: h } as DOMRect;
+    }
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { left: 0, top: 0, right: 300, bottom: h, width: 300, height: h } as DOMRect;
+  });
+
+  const view = render(
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
+      <p data-first-child="">header</p>
+      <DisclosureBody open={false}><p>details</p></DisclosureBody>
+    </div>,
+  );
+  const surface = view.container.querySelector<HTMLElement>("[data-fold-surface]")!;
+
+  view.rerender(
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
+      <p data-first-child="">header</p>
+      <DisclosureBody open={true}><p>details</p></DisclosureBody>
+    </div>,
+  );
+
+  // Surface itself must not carry a clipPath animation while growing (which would clip hit-testing to its 0% frame).
+  expect(recorded.some(entry => entry.target === surface)).toBe(false);
+  const frame = surface.querySelector<HTMLElement>("[data-clip-frame]");
+  expect(frame).not.toBeNull();
+  expect(surface.firstElementChild?.hasAttribute("data-first-child")).toBe(true);
+  expect(recorded.some(entry => entry.target.parentElement === frame && "clipPath" in (entry.frames[0] ?? {}))).toBe(true);
+
+  const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+  await act(async () => { openClip.finish(); await Promise.resolve(); });
+  expect(surface.querySelector("[data-clip-frame]")).toBeNull();
+  expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
+});

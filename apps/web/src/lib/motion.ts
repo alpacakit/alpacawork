@@ -789,6 +789,100 @@ export function trackOwnHeight(box: Element, from: number | null): void {
   else contentStarts.set(box, from);
 }
 
+type ActiveSurfaceFrame = { animation: Animation; stop: () => void };
+const activeSurfaceFrames = new WeakMap<HTMLElement, ActiveSurfaceFrame>();
+
+/** Stops and cleans up any active growing-surface backdrop frame on `surface`. */
+export function stopSurfaceFrame(surface: HTMLElement): void {
+  activeSurfaceFrames.get(surface)?.stop();
+}
+
+/**
+ * Animates a growing `data-fold-surface` background through a dedicated `z-index: -1` backdrop layer instead of a
+ * `clip-path` animation on the surface itself, so Chromium hit-testing never clips controls to the 0% keyframe.
+ */
+export function clipGrowingSurface(
+  surface: HTMLElement,
+  delta: number,
+  radius: string,
+  timing: KeyframeAnimationOptions,
+): { animation: Animation; cleanup: () => void } | null {
+  stopSurfaceFrame(surface);
+  const computed = getComputedStyle(surface);
+  const bgColor = computed.backgroundColor;
+  const hasFill = !!bgColor && bgColor !== "transparent" && bgColor !== "rgba(0, 0, 0, 0)";
+  const bw = Number.parseFloat(computed.borderTopWidth) || 0;
+  const borderColor = computed.borderTopColor;
+  const hasShadow = !!computed.boxShadow && computed.boxShadow !== "none";
+  if (!hasFill && bw <= 0 && !hasShadow) return null;
+
+  const savedBg = surface.style.backgroundColor;
+  const savedBorder = surface.style.borderColor;
+  const savedShadow = surface.style.boxShadow;
+  const savedIsolation = surface.style.isolation;
+  const savedPosition = surface.style.position;
+  surface.style.backgroundColor = "transparent";
+  surface.style.borderColor = "transparent";
+  surface.style.boxShadow = "none";
+  surface.style.isolation = "isolate";
+  if (computed.position === "static") surface.style.position = "relative";
+
+  const doc = surface.ownerDocument;
+  const frame = doc.createElement("div");
+  frame.setAttribute("aria-hidden", "true");
+  frame.dataset.clipFrame = "";
+  Object.assign(frame.style, {
+    position: "absolute",
+    inset: `${-bw}px`,
+    zIndex: "-1",
+    pointerEvents: "none",
+    contain: "layout style",
+  });
+
+  const round = radius ? ` round ${radius}` : "";
+  const clipFrames: Keyframe[] = [
+    { clipPath: `inset(0px 0px ${delta}px 0px${round})` },
+    { clipPath: `inset(0px 0px 0px 0px${round})` },
+  ];
+  const layer = doc.createElement("div");
+  Object.assign(layer.style, {
+    position: "absolute",
+    inset: "0",
+    background: hasFill ? bgColor : "transparent",
+    border: bw > 0 ? `${bw}px solid ${borderColor}` : "",
+    borderRadius: computed.borderRadius,
+    boxShadow: hasShadow ? computed.boxShadow : "",
+    boxSizing: "border-box",
+  });
+  frame.appendChild(layer);
+  // Appending (with z-index: -1 inside `isolation: isolate`) paints behind content without shifting `:first-child`.
+  surface.append(frame);
+
+  const animation = layer.animate(clipFrames, timing);
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (activeSurfaceFrames.get(surface)?.stop === stop) activeSurfaceFrames.delete(surface);
+    animation.cancel();
+    frame.remove();
+    surface.style.backgroundColor = savedBg;
+    surface.style.borderColor = savedBorder;
+    surface.style.boxShadow = savedShadow;
+    surface.style.isolation = savedIsolation;
+    surface.style.position = savedPosition;
+  };
+  activeSurfaceFrames.set(surface, { animation, stop });
+  const keepFill = timing.fill === "both" || timing.fill === "forwards";
+  void animation.finished.then(() => { if (!keepFill) stop(); }, stop);
+  return {
+    animation,
+    cleanup: () => {
+      if (activeSurfaceFrames.get(surface)?.animation === animation) stop();
+    },
+  };
+}
+
 /** The boxes whose height moves by itself inside `at` now, including the room around content moving by its margin or folding. */
 const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).flatMap(each => {
   const box = (each.effect as KeyframeEffect | null)?.target;

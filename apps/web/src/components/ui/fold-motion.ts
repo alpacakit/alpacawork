@@ -1,4 +1,4 @@
-import { duration, easing, FOLD_CLIP_ID, reducedMotion, trackOwnHeight } from "@/lib/motion";
+import { clipGrowingSurface, duration, easing, FOLD_CLIP_ID, reducedMotion, stopSurfaceFrame, trackOwnHeight } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 
 const FOLD_HELD_ID = "fold-held";
@@ -263,14 +263,28 @@ export function startFold({
     siblingGlides.push({ element: sibling, animation, fromY: siblingFromY, toY: siblingToY });
   }
 
+  const surfaceCleanups: (() => void)[] = [];
   for (const { element, radius } of surfaces) {
     if (typeof element.animate !== "function") continue;
-    const round = radius ? ` round ${radius}` : "";
-    const surfaceFrames: Keyframe[] = opening
-      ? [{ clipPath: `inset(0px 0px ${delta}px 0px${round})` }, { clipPath: `inset(0px 0px 0px 0px${round})` }]
-      : [{ clipPath: `inset(0px 0px 0px 0px${round})` }, { clipPath: `inset(0px 0px ${delta}px 0px${round})` }];
-    animations.push(element.animate(surfaceFrames, { ...options, id: FOLD_SURFACE_ID }));
+    if (opening) {
+      const surfaceFrame = clipGrowingSurface(element, delta, radius, { ...options, id: FOLD_SURFACE_ID });
+      if (surfaceFrame) {
+        animations.push(surfaceFrame.animation);
+        surfaceCleanups.push(surfaceFrame.cleanup);
+      }
+    } else {
+      stopSurfaceFrame(element);
+      const round = radius ? ` round ${radius}` : "";
+      const surfaceFrames: Keyframe[] = [
+        { clipPath: `inset(0px 0px 0px 0px${round})` },
+        { clipPath: `inset(0px 0px ${delta}px 0px${round})` },
+      ];
+      animations.push(element.animate(surfaceFrames, { ...options, id: FOLD_SURFACE_ID }));
+    }
   }
+  const cleanupSurfaces = () => {
+    for (const stop of surfaceCleanups) stop();
+  };
 
   const baseStart = clipAnimation.startTime;
   if (baseStart !== null && baseStart !== undefined) {
@@ -303,6 +317,7 @@ export function startFold({
       for (const anim of session.animations) {
         anim.cancel();
       }
+      cleanupSurfaces();
       session.siblingGlides = [];
     },
   };
@@ -319,6 +334,7 @@ export function startFold({
     for (const anim of session.animations) {
       anim.cancel();
     }
+    cleanupSurfaces();
     session.siblingGlides = [];
     body.style.height = finalHeight;
     findFoldAnchor(body)?.host.onHeightCommit();
@@ -330,6 +346,7 @@ export function startFold({
     runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);
     trackOwnHeight(body, null);
+    cleanupSurfaces();
     session.finished = true;
     session.siblingGlides = [];
   });
