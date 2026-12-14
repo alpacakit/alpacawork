@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { leastHeight } from "./foot";
@@ -26,25 +26,28 @@ function laidOutAcross(element: HTMLElement) {
   for (let at: HTMLElement | null = element; at; at = at.offsetParent as HTMLElement | null) left += at.offsetLeft;
   return { left, width: element.offsetWidth };
 }
-/** A column that reserves slots for the coordinator's composer and conversation on desktop. */
+
+/** Desktop column wiring for the coordinator rendered in-flow inside LeftColumn's grid. */
 export type CoordinatorColumn = {
-  host: RefObject<HTMLElement | null>;
-  main: RefObject<HTMLElement | null>;
-  input: RefObject<HTMLElement | null>;
-  chat: RefObject<HTMLElement | null>;
-  ready: boolean;
+  panelRef?: (element: HTMLDivElement | null) => void;
+  chatEdge?: ReactNode;
   maximize: { maximized: boolean; toggle: () => void };
 };
 
-/** Measures the coordinator surfaces and positions them over the desktop slots or the phone's foot. */
+/**
+ * Single placement owner for the coordinator surfaces:
+ * - "flow" (desktop column): CSS Grid in LeftColumn owns geometry; JS handles only transitions (`arise`, `sink`, `reshape`).
+ * - "viewport" (phone): fixed surfaces docked to the viewport, measured by ResizeObserver and published via `--coordinator-*`.
+ */
 export function useFramePlacement({ column, surfaces, open, expanded, own, ceiling }: {
   column?: CoordinatorColumn;
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
   open: boolean; expanded: boolean; own: Window | null; ceiling: number;
 }) {
+  const mode = column ? "flow" : "viewport";
   const { card, panel, entrance } = surfaces;
-  // The selected task or automation.
-  const selectedTask = useViewStore((state) => column ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
+  // The selected task or automation (phone only: changing it can change the foot's controls or ground).
+  const selectedTask = useViewStore((state) => mode === "flow" ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
   // A phone's open conversation stands `below` px over the screen's foot, clear of the input, with `room` above that.
   const [footSize, setFootSize] = useState(() => ({ below: BETWEEN, room: innerHeight }));
@@ -60,22 +63,27 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     if (now && was && now.kind !== was.kind)
       reshape(now.element, drawnShape(was.element) ?? was.shape, { anchor: "bottom",
         riders: [entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null] });
-  }, [open, expanded, own]);
+    if (mode === "flow") {
+      // Clear any leftover viewport dock reservation when switching from phone to desktop or entering PiP.
+      document.documentElement.style.removeProperty("--coordinator-dock");
+      shape.current = !own && now ? { ...now, shape: surfaceShape(now.element) } : null;
+    }
+  }, [mode, open, expanded, own]);
   useLayoutEffect(() => {
     if (expanded) { arise(panel.current); return; }
     if (!shown) return;
     // Phone sheets depart with the same inert copy as the task sheet.
-    if (!column) { setShown(false); return; }
+    if (mode === "viewport") { setShown(false); return; }
     // Not cancelled here: opened again on the way, `arise` takes it over from where it is drawn (a cancelled sink never
     // takes the conversation away).
     const move = sink(panel.current);
     if (!move) { setShown(false); return; }
     void move.finished.then(() => setShown(false), () => {});
-  }, [expanded]);
-  // One owner measures the two actual surfaces and publishes all geometry derived from them. Position-only changes
-  // are measured after a committed layout; size changes between commits come from ResizeObserver, not a frame loop.
+  }, [expanded, mode]);
+
+  // Viewport mode (phone): one owner measures the fixed surfaces and publishes all geometry derived from them.
   const placementFrame = useRef<number | null>(null);
-  const placeFoot = useEffectEvent(() => {
+  const placeViewport = useEffectEvent(() => {
     const element = card.current, root = document.documentElement.style;
     if (!element || own) {
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
@@ -101,7 +109,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
       const editor = element.querySelector<HTMLElement>("[data-label-editor]");
       if (cappedEditor.current !== editor) cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = editor;
-      const least = editor ? leastHeight(element, editor, part => watch.current?.observe(part)) : column ? element.scrollHeight : 0;
+      const least = editor ? leastHeight(element, editor, part => watch.current?.observe(part)) : 0;
       const inputRoom = Math.min(space, Math.max(least, space - Math.max(head + BETWEEN, noticeRoom)));
       const maxHeight = `${inputRoom}px`;
       if (element.style.maxHeight !== maxHeight) element.style.maxHeight = maxHeight;
@@ -111,55 +119,6 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
       }
     };
 
-    // The slots reserve the composer and conversation's space in the desktop layout.
-    if (column) {
-      const host = column.host.current, inputSlot = column.input.current, chatSlot = column.chat.current;
-      setLength(root, "--coordinator-dock", 0);
-      if (!host || !inputSlot || !chatSlot) return;
-      const initialInput = inputSlot.getBoundingClientRect();
-      Object.assign(element.style, {
-        left: `${initialInput.left}px`,
-        width: `${initialInput.width}px`,
-        top: "",
-        bottom: `${innerHeight - initialInput.bottom}px`,
-      });
-      fitInput(Math.max(0, initialInput.bottom - ceiling));
-      const cardHeight = Math.ceil(element.getBoundingClientRect().height);
-      if (cardHeight > 0) setLength(host.style, "--coordinator-slot-input-height", cardHeight);
-      // Read slots after updating --coordinator-slot-input-height so input and chat settle in the same layout pass.
-      const composer = inputSlot.getBoundingClientRect();
-      const panelBox = chatSlot.getBoundingClientRect();
-      Object.assign(element.style, {
-        left: `${composer.left}px`,
-        width: `${composer.width}px`,
-        top: "",
-        bottom: `${innerHeight - composer.bottom}px`,
-      });
-      const sheet = panel.current;
-      if (sheet) {
-        Object.assign(sheet.style, {
-          left: `${panelBox.left}px`,
-          width: `${panelBox.width}px`,
-          top: `${panelBox.top}px`,
-          height: `${panelBox.height}px`,
-          bottom: "",
-        });
-        setLength(sheet.style, "--coordinator-panel-room", panelBox.height);
-      }
-      if (entrance.current) {
-        setLength(entrance.current.style, "--coordinator-left", composer.left);
-        setLength(entrance.current.style, "--coordinator-width", composer.width);
-        setLength(entrance.current.style, "--coordinator-input-top", Math.max(0, Math.round(innerHeight - composer.top)));
-      }
-      setLength(host.style, "--coordinator-slot-chat-left", panelBox.left);
-      setLength(host.style, "--coordinator-slot-chat-width", panelBox.width);
-      setLength(host.style, "--coordinator-slot-chat-top", panelBox.top);
-      setLength(host.style, "--coordinator-slot-chat-height", panelBox.height);
-      const surface = footSurface(element);
-      shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
-      return;
-    }
-    Object.assign(element.style, { left: "", width: "", top: "", bottom: "" });
     const bottom = Number.parseFloat(getComputedStyle(element).bottom) || 0;
     fitInput(Math.max(0, innerHeight - ceiling - bottom));
     const surface = footSurface(element);
@@ -191,21 +150,23 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
   // jumping in sight. One rule for opening and folding, the input up and down, its own window and reduced motion.
   const footState = `${open}|${expanded}|${own !== null}`, wasFootState = useRef(footState);
   useLayoutEffect(() => {
+    if (mode !== "viewport") return;
     const root = document.documentElement.style;
     const before = root.getPropertyValue("--coordinator-dock");
     cancelPlacement();
-    placeFoot();
+    placeViewport();
     if (wasFootState.current === footState) return;
     wasFootState.current = footState;
     const after = root.getPropertyValue("--coordinator-dock");
     const moved = after !== before && !(Math.abs(Number.parseFloat(after) - Number.parseFloat(before)) <= 2);
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
-  }, [footState, own, ceiling, selectedTask, shown, column?.ready]);
-  // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
-  // input's least is made of.
+  }, [mode, footState, own, ceiling, selectedTask, shown]);
+  // What placeViewport measures, watched: the viewport surface and (added as placeViewport reads them) the parts the
+  // input's least is made of. Desktop ("flow") installs no observers.
   const watch = useRef<ResizeObserver | null>(null);
   useEffect(() => {
+    if (mode !== "viewport") return;
     const element = card.current;
     if (!element || own) return;
     // A window resize listener would schedule a pass before layout and force it during the first geometry read.
@@ -215,30 +176,25 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     document.body.append(viewportBox);
     let windowSize = `${innerWidth}x${innerHeight}`;
     // Keep the input and its neighbors clear in the same frame when their dimensions change. The conversation's surface is
-    // not among them: placed here (desktop) or sized by the hand (phone), its size is never what placement starts from.
+    // not among them: sized by the hand on a phone, its size is never what placement starts from.
     const observer = watch.current = new ResizeObserver(() => {
       windowSize = `${innerWidth}x${innerHeight}`;
       cancelPlacement();
-      placeFoot();
+      placeViewport();
     });
     observer.observe(element); observer.observe(viewportBox);
     // The phone sheet's resting height, which the dock keeps room for: read where the sheet publishes it. Its drawn size is
     // not watched, as the hand draws it at every move. Heard after the commit that changed it, so placing never runs ahead
     // of that commit's own reshaping and rising above.
-    const rest = new MutationObserver(() => { cancelPlacement(); placeFoot(); });
-    if (!column && panel.current) rest.observe(panel.current, { attributeFilter: ["data-sheet-rest"] });
-    if (column) {
-      for (const target of [column.host.current, column.main.current, column.input.current, column.chat.current]) {
-        if (target) observer.observe(target);
-      }
-    }
+    const rest = new MutationObserver(() => { cancelPlacement(); placeViewport(); });
+    if (panel.current) rest.observe(panel.current, { attributeFilter: ["data-sheet-rest"] });
     // A keyboard or pinch can resize the visual viewport alone. Place on the next frame in that case.
     // When the layout viewport resizes too, the observer already covers it.
     const viewportResized = () => {
       if (`${innerWidth}x${innerHeight}` !== windowSize || placementFrame.current !== null) return;
       placementFrame.current = requestAnimationFrame(() => {
         placementFrame.current = null;
-        placeFoot();
+        placeViewport();
       });
     };
     window.visualViewport?.addEventListener("resize", viewportResized);
@@ -251,10 +207,10 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
       window.visualViewport?.removeEventListener("resize", viewportResized);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
-  }, [own, shown, expanded, selectedTask, ceiling, column?.ready]);
+  }, [mode, own, shown, expanded, selectedTask, ceiling]);
   useEffect(() => () => {
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
     document.documentElement.style.removeProperty("--coordinator-dock");
   }, []);
-  return { shown, footSize };
+  return { mode, shown, footSize };
 }

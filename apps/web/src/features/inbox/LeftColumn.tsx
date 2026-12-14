@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useAutomationsAttention } from "@/features/automations/data";
@@ -6,43 +6,53 @@ import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
+import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
+import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge } from "./column-width";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
-/** The inbox's left column: header (or search), persistent list pane, input, and the chat measuring box over the list. */
-export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
+/** The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. */
+export function LeftColumn({ ready, coordinatorReady }: {
   ready: boolean;
-  columnRef: RefObject<HTMLDivElement | null>;
-  inputSlotRef: RefObject<HTMLDivElement | null>;
-  chatSlotRef: RefObject<HTMLDivElement | null>;
+  coordinatorReady: boolean;
 }) {
   const talking = useConversation((state) => state.expanded);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const chatHeight = useChatHeightStyle();
+  const { maximized, toggle, slotRef, attachSlot } = useChatMaximize(ready, { column: columnRef, stage: stageRef });
+  const chatEdge = useMemo(
+    () => <ChatHeightEdge columnRef={columnRef} slotRef={slotRef} stageRef={stageRef} />,
+    [slotRef],
+  );
+  const coordinatorColumn = useMemo<CoordinatorColumn>(
+    () => ({ panelRef: attachSlot, chatEdge, maximize: { maximized, toggle } }),
+    [attachSlot, chatEdge, maximized, toggle],
+  );
 
   return (
     <div
       ref={columnRef}
       data-inbox-left
       data-inbox-talking={talking || undefined}
-      className="flex min-h-0 min-w-0 flex-col"
+      className="grid min-h-0 min-w-0"
       style={chatHeight}
     >
-      <ListHeader ready={ready} trailing={<ListViewButtons />} />
-      {ready && <WorkspaceNotice />}
       <ColumnEdge column="left" />
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <ListPane ready={ready} />
-        <div aria-hidden="true" className="h-11 flex-none" />
-        <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--coordinator-slot-input-height,3rem) flex-none" />
+      <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
+        <ListHeader ready={ready} trailing={<ListViewButtons />} />
+        {ready && <WorkspaceNotice />}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ListPane ready={ready} />
+          <div aria-hidden="true" className="h-11 flex-none" />
+        </div>
       </div>
 
-      <div ref={chatSlotRef} data-chat-slot="chat" className="min-h-0" />
-      {talking && <ChatHeightEdge columnRef={columnRef} slotRef={chatSlotRef} />}
+      {coordinatorReady && <CoordinatorCard column={coordinatorColumn} />}
     </div>
   );
 }

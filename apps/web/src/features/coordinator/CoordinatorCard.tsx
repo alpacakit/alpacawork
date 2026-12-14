@@ -306,7 +306,12 @@ function Card({ column }: CardProps) {
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.
   useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, drawn, focusRequested]);
-  const { shown, footSize } = useFramePlacement({ column, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
+  const { mode, shown, footSize } = useFramePlacement({ column, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
+  const columnPanelRef = column?.panelRef;
+  const attachPanel = useCallback((node: HTMLDivElement | null) => {
+    panel.current = node;
+    columnPanelRef?.(node);
+  }, [columnPanelRef]);
   // Put down with the focus in it (sent, Esc), the input hands the focus to its line, so the keys keep their place.
   // The focus may have dropped to the page already (its send button disabled while sending): it was in the input last.
   useEffect(() => {
@@ -444,9 +449,12 @@ function Card({ column }: CardProps) {
         the same room at the top in either state; inert removes it from focus and accessibility while open (aria-hidden
         would hide the focus that a press on its pill leaves in it, and the browser refuses that). */}
     <div ref={entrance} data-coordinator-fold-area inert={!folded}
-      className="invisible pointer-events-none fixed z-(--layer-edit-surface) *:visible"
-      style={{ display: folded ? undefined : "none", left: "var(--coordinator-left, 12px)", top: ceiling,
-        bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>
+      className={cn("invisible pointer-events-none *:visible",
+        mode === "flow" ? "relative col-start-1 row-start-1 z-(--layer-coordinator) min-h-0 min-w-0" : "fixed z-(--layer-edit-surface)")}
+      style={mode === "flow"
+        ? (folded ? undefined : { display: "none" })
+        : { display: folded ? undefined : "none", left: "var(--coordinator-left, 12px)", top: ceiling,
+          bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>
       <div ref={foldRow} data-coordinator-fold-row className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-center gap-2 whitespace-nowrap">
         <LastWordsPill style={{}} />
         {folded && !soon && <ThreadQueue area={entrance} />}
@@ -468,13 +476,13 @@ function Card({ column }: CardProps) {
       <SurfaceDocument value={own.document}><Toaster name="coordinator" /></SurfaceDocument>
     </div>, own.document.body) : <>
       <div ref={card} data-coordinator-card data-inbox-controls data-coordinator-folded={expanded ? undefined : true} role="region" aria-label={t("coordinatorCard.title")}
-        // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer there is no band
-        // round it: what scrolls shows round it and passes behind it, and a press round it reaches what is there. On a
-        // phone it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top
-        // down: what scrolls ends at its top, not showing in the slips beside and under it.
-        className={cn("pointer-events-none fixed z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
-          phone ? "inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
-            : "max-h-[85dvh]")}>
+        // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer it lives in
+        // LeftColumn's grid flow with no band round it; what scrolls shows round it and passes behind it. On a phone
+        // it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top down.
+        className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
+          mode === "viewport"
+            ? "fixed inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
+            : "relative col-start-1 row-start-2 mt-(--inbox-sp-2) min-w-0")}>
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
       </div>
@@ -492,11 +500,12 @@ function Card({ column }: CardProps) {
           <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
         <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
-      </PhoneSheet></> : <div ref={panel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
+      </PhoneSheet></> : <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
-        className={cn("fixed z-(--layer-coordinator) flex max-h-(--coordinator-panel-room) origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
+        className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
+        {expanded && column.chatEdge}
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
+        <div data-coordinator-surface className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
             <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>

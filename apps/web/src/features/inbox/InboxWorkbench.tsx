@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
-import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -9,7 +8,6 @@ import { railPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
-import { useChatMaximize } from "./chat-height";
 import { useInboxPage } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
@@ -27,18 +25,9 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const face = useViewStore(faceOf);
   const railPinned = useDeviceValue(railPin);
   const savedReaderWidth = useDeviceValue(readerWidth);
-  const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const leftRef = useRef<HTMLDivElement>(null);
-  const inputSlotRef = useRef<HTMLDivElement>(null);
-  const chatSlotRef = useRef<HTMLDivElement>(null);
   const faceStageRef = useRef<HTMLDivElement>(null);
   const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
-  const chatMaximize = useChatMaximize(regionReady, { column: leftRef, slot: chatSlotRef });
-  const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ host: pageRef, main: mainRef, input: inputSlotRef, chat: chatSlotRef, ready: regionReady, maximize: chatMaximize }),
-    [regionReady, chatMaximize],
-  );
   useInboxPage("columns");
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
   const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
@@ -55,7 +44,6 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
 
   return (
     <div
-      ref={pageRef}
       data-page
       data-inbox="columns"
       data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
@@ -71,7 +59,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
         style={columnWidths}
         className="grid min-h-0 min-w-0 flex-1"
       >
-        <LeftColumn ready={regionReady} columnRef={leftRef} inputSlotRef={inputSlotRef} chatSlotRef={chatSlotRef} />
+        <LeftColumn ready={regionReady} coordinatorReady={ready} />
         {regionReady ? (
           <>
             {face === "use" ? (
@@ -126,7 +114,6 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </main>
 
       {dialogs}
-      {ready && <CoordinatorCard column={coordinatorColumn} />}
       {guide}
     </div>
   );

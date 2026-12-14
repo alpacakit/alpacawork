@@ -234,3 +234,34 @@ test("closing a desktop item tab via × restores focus to the active tab", async
   expect(new URLSearchParams(location.search).get("view")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" })));
 });
+
+test("desktop coordinator surfaces render in-flow inside the left column and preserve the input across expand/fold", () => {
+  const { container } = mount();
+  const left = container.querySelector<HTMLElement>("[data-inbox-left]")!;
+  const card = left.querySelector<HTMLElement>("[data-coordinator-card]")!;
+  const foldArea = left.querySelector<HTMLElement>("[data-coordinator-fold-area]")!;
+  expect(card).toBeTruthy();
+  expect(foldArea).toBeTruthy();
+  expect(card.className).not.toContain("fixed");
+  expect(foldArea.className).not.toContain("fixed");
+  expect(card.style.left).toBe("");
+  expect(card.style.width).toBe("");
+  expect(card.style.bottom).toBe("");
+  expect(left.querySelector("[data-chat-slot]")).toBeNull();
+
+  act(() => { useConversation.setState({ open: true, expanded: false }); });
+  const input = card.querySelector<HTMLElement>("[data-one-input-area]")!;
+  expect(input).toBeTruthy();
+
+  act(() => { useConversation.setState({ expanded: true }); });
+  const panel = left.querySelector<HTMLElement>("[data-coordinator-panel]")!;
+  expect(panel).toBeTruthy();
+  expect(panel.className).not.toContain("fixed");
+  expect(panel.style.left).toBe("");
+  expect(panel.style.top).toBe("");
+  expect(panel.querySelector("[data-inbox-chat-edge]")).toBeTruthy();
+  expect(left.querySelector("[data-coordinator-card] [data-one-input-area]")).toBe(input);
+
+  act(() => { useConversation.setState({ expanded: false }); });
+  expect(left.querySelector("[data-coordinator-card] [data-one-input-area]")).toBe(input);
+});

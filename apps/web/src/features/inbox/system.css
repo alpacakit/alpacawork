@@ -560,8 +560,8 @@ body {
   border-bottom-color: transparent;
 }
 
-/* Role: scroll area. Thin, quiet scrollbars in every pane (the rail, outside main, keeps its hidden one). */
-[data-inbox="columns"] main#main * {
+/* Role: scroll area. Thin, quiet scrollbars in every pane (the rail, outside main, and the thread's own fade scroller keep theirs). */
+[data-inbox="columns"] main#main *:not(.thread-scrollbar) {
   scrollbar-width: thin;
   scrollbar-color: var(--inbox-line-strong) transparent;
 }
