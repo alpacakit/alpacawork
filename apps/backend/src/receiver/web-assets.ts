@@ -74,7 +74,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       for (const [coding, suffix] of WEB_ASSET_ENCODINGS) {
         const candidate = file + suffix;
         const bytes = readAssetFile(candidate);
-        if (bytes === undefined) throw new Error(`Missing pre-compressed web asset: ${candidate}`);
+        if (bytes === undefined) throw new Error(`Missing pre-compressed web asset: ${candidate}. Rebuild the browser application with pnpm build.`);
         pairs[coding] = { file: candidate, tag: entityTag(bytes) };
       }
       encoded = pairs;
