@@ -847,7 +847,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"
   padding-block: 0;
 }
 [data-inbox-search] label:focus-within,
-[data-inbox] :is([data-composer-frame], [data-coordinator-capsule]):focus-within,
+html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule]):focus-within,
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--inbox-ink-2);
   outline: none;
@@ -859,7 +859,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-inline-form]
 /* Role: writing surface. The input is a box in the list's pane: an outline, no shadow. Folded (no task open) it
    keeps the same corners and edge, so focusing it changes its height, not its shape. Only the open conversation
    floats over the list. */
-[data-inbox] :is([data-composer-frame], [data-coordinator-capsule]) {
+html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-md);
   background: var(--inbox-raised);

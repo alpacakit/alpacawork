@@ -12,15 +12,36 @@ export function documentPip(): DocumentPip | null {
 }
 
 /**
- * What of the app's root a window of its own keeps the same: the theme, the language, keys or a pointer in use, and the
- * values set on it. Not the rest: the root also names the screen the app shows (`data-inbox-page`), not the window's.
+ * Document-root attributes that define the app's shared visual contract across every window: theme, language, input
+ * modality, inbox design-system root marker (`data-inbox-page`, which supplies the `--inbox-*` tokens and portal
+ * surface rules in `system.css`), and root inline custom properties.
+ *
+ * Main-window layout flags (such as `data-page-*`) belong only to the primary viewport and stay excluded by this
+ * allowlist.
  */
-const FOLLOWED = ["data-theme", "lang", "data-input", "style"];
+const SHARED_ROOT_ATTRIBUTES = ["data-theme", "lang", "data-input", "data-inbox-page", "style"];
+
+/**
+ * Keeps an owned sub-window's `<html>` aligned with the primary document's shared visual root contract until the
+ * returned cleanup disconnects the observer.
+ */
+function followDocumentRoot(source: HTMLElement, target: HTMLElement): () => void {
+  const sync = () => {
+    for (const name of SHARED_ROOT_ATTRIBUTES) {
+      const value = source.getAttribute(name);
+      if (value === null) target.removeAttribute(name); else target.setAttribute(name, value);
+    }
+  };
+  sync();
+  const observer = new MutationObserver(sync);
+  observer.observe(source, { attributes: true, attributeFilter: SHARED_ROOT_ATTRIBUTES });
+  return () => observer.disconnect();
+}
 
 /**
  * Opens a picture-in-picture window `size` big (only right after a press), dressed as the app: its styles, and its
- * root's attributes (FOLLOWED) kept the same while it is open. What is drawn in it is the caller's; it closes with the
- * app's window, or by its own close.
+ * shared visual root contract (`SHARED_ROOT_ATTRIBUTES`) kept the same while it is open. What is drawn in it is the
+ * caller's; it closes with the app's window, or by its own close.
  */
 export async function openPipWindow(size: { width: number; height: number }, title: string): Promise<Window> {
   const pip = await documentPip()!.requestWindow(size);
@@ -29,19 +50,10 @@ export async function openPipWindow(size: { width: number; height: number }, tit
   // A computer's window, however narrow: the `narrow` sizes are a phone's (styles.css).
   to.body.dataset.surface = "pip";
   for (const sheet of document.styleSheets) to.head.append(copySheet(sheet, to));
-  const root = document.documentElement, own = to.documentElement;
-  const follow = () => {
-    for (const name of FOLLOWED) {
-      const value = root.getAttribute(name);
-      if (value === null) own.removeAttribute(name); else own.setAttribute(name, value);
-    }
-  };
-  follow();
-  const observer = new MutationObserver(follow);
-  observer.observe(root, { attributes: true, attributeFilter: FOLLOWED });
+  const stopRoot = followDocumentRoot(document.documentElement, to.documentElement);
   const unfollow = followInput(to);
   const unguard = guardPinchZoom(pip);
-  pip.addEventListener("pagehide", () => { observer.disconnect(); unfollow(); unguard(); }, { once: true });
+  pip.addEventListener("pagehide", () => { stopRoot(); unfollow(); unguard(); }, { once: true });
   return pip;
 }
 

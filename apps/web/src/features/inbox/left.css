@@ -523,8 +523,8 @@
   min-height: var(--inbox-list-day-h);
 }
 
-/* The bar above the input and the composer. */
-[data-page][data-inbox] {
+/* The bar above the input and the composer. Keyed on the document root so the same rules apply in an owned PiP window. */
+html[data-inbox-page] {
   & [data-coordinator-fold-row] {
     height: var(--inbox-ctrl-h);
   }
@@ -548,7 +548,7 @@
   }
 }
 
-[data-page][data-inbox="columns"] {
+html[data-inbox-page="columns"] {
   & [data-coordinator-fold-area] [data-coordinator-pill] {
     height: var(--inbox-ctrl-h);
     /* Its mark stands on the rows' mark line. */
@@ -623,7 +623,7 @@
   }
 }
 
-[data-page][data-inbox] {
+html[data-inbox-page] {
   & [data-coordinator-card] [data-composer-frame] [data-label-editor] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
