@@ -50,12 +50,16 @@ export function DisclosureBody({ open, least, swap, release, className, children
   const swaps = swap !== undefined;
   useLayoutEffect(() => {
     const box = body.current;
-    if (!swaps || !open || !box || typeof ResizeObserver === "undefined") return;
-    const sizes = new ResizeObserver(() => {
+    if (!swaps || !open || !box) { drawn.current = null; return; }
+    const record = () => {
       if (!isDisclosureMoving(box)) drawn.current = box.getBoundingClientRect().height;
-    });
-    sizes.observe(box);
-    return () => sizes.disconnect();
+    };
+    const sizes = typeof ResizeObserver !== "undefined" ? new ResizeObserver(record) : null;
+    sizes?.observe(box);
+    // Compositor folds lay out `box` at its final height on open start, so ResizeObserver does not fire again when the
+    // fold finishes; record the settled height once the fold completes so a subsequent `swap` starts from it.
+    const stopSettled = onFoldSettled(box, settled => { if (settled === box) record(); });
+    return () => { sizes?.disconnect(); stopSettled(); drawn.current = null; };
   }, [swaps, open]);
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
