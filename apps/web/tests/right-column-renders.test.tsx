@@ -1,0 +1,182 @@
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { startI18n } from "@alpacawork/i18n";
+import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { queryClient } from "../src/data/query-client";
+import { mapWorkspace } from "../src/data/map";
+import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
+import { indexPeople } from "../src/domain/people";
+import { InboxRightPanel } from "../src/features/inbox/RightPanel";
+import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
+import { useViewStore } from "../src/state/view-store";
+import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
+import { baselines, dto, indexOf, run, screenData, seedHistory, seedViews, tree } from "./fixtures";
+
+let familyTreeRenders = 0;
+
+vi.mock("../src/features/reader/FamilyTree", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/features/reader/FamilyTree")>();
+  const ActualFamilyTree = actual.FamilyTree;
+  return {
+    ...actual,
+    FamilyTree: (props: Parameters<typeof ActualFamilyTree>[0]) => {
+      familyTreeRenders += 1;
+      return <ActualFamilyTree {...props} />;
+    },
+  };
+});
+
+beforeAll(() => startI18n());
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  familyTreeRenders = 0;
+  useInboxStore.setState({ seen: {}, historySeen: {}, tabsByTask: {}, sourceCheckByTask: {} });
+  useViewStore.setState((state) => ({ selected: null, view: "", reader: { ...state.reader, open: false, pane: "task" } }));
+});
+
+function toWorkspaceData(index: ProjectedIndexDTO): WorkspaceData {
+  const mapped = mapWorkspace(index, baselines([]));
+  return {
+    ...mapped,
+    people: indexPeople(index),
+    drawing: { root: index.root, restoredAt: null },
+    finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
+    info: {
+      root: index.root,
+      rev: index.rev,
+      checkpointAt: "",
+      automationsVersion: index.automationsVersion,
+      writable: true,
+      migrationVerify: false,
+      errors: [],
+      staleIds: index.staleIds,
+      runs: index.runs,
+      profiles: [],
+      attachmentBytes: 1024,
+      projects: index.projects,
+      presence: index.presence,
+      host: index.host,
+      coordinatorWork: index.coordinatorWork,
+      counts: index.counts,
+      home: index.home,
+    },
+  };
+}
+
+function makeLiveRun(id: string, toolName: string, startedAt: string): LiveRunDTO {
+  return {
+    ...run(id, { taskId: "T1", state: "running", startedAt, createdAt: startedAt, endedAt: null }),
+    activity: {
+      kind: "tool_start",
+      at: startedAt,
+      toolName,
+      doing: null,
+      note: null,
+    },
+    usage: null,
+  } as unknown as LiveRunDTO;
+}
+
+test("right column skips full redraws on Run activity ticks and center tab switches while updating the running row and active tab", () => {
+  const startedAt = new Date().toISOString();
+  const initialTree = tree({
+    tasks: [
+      dto({ id: "T1", title: "Parent task", state: "doing", body: "Important context" }),
+      dto({ id: "T2", title: "Child task", parentId: "T1", state: "todo" }),
+    ],
+  });
+  const baseIndex = indexOf(initialTree);
+  const initialIndex: ProjectedIndexDTO = {
+    ...baseIndex,
+    runs: [makeLiveRun("R1", "Step 1", startedAt)],
+  };
+
+  seedViews(initialTree);
+  seedHistory(initialTree);
+  const dataForSeed = screenData(initialTree);
+  seedAutomations(
+    dataForSeed,
+    listOf([automation({ id: "auto-1", name: "Nightly sync" })]),
+  );
+  queryClient.setQueryData(
+    ["automation-task-runs", initialIndex.root, "T1", initialIndex.automationsVersion],
+    [automationRun(1, { automationId: "auto-1", state: "done" })],
+  );
+
+  useViewStore.setState((state) => ({
+    selected: "T1",
+    view: "",
+    reader: { ...state.reader, open: true, pane: "task" },
+  }));
+
+  const store = createWorkspaceStore(toWorkspaceData(initialIndex));
+
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider>
+          <InboxRightPanel placement="pinned" />
+        </TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByText(/Step 1/)).toBeTruthy();
+  expect(screen.getByText("Nightly sync")).toBeTruthy();
+  expect(familyTreeRenders).toBe(1);
+
+  // Activity ticks on the running agent update only the running row, not the rest of the right column.
+  const tick1: ProjectedIndexDTO = {
+    ...initialIndex,
+    rev: initialIndex.rev + 1,
+    runs: [makeLiveRun("R1", "Step 2", startedAt)],
+  };
+  act(() => {
+    publishWorkspace(store, toWorkspaceData(tick1));
+  });
+  expect(screen.getByText(/Step 2/)).toBeTruthy();
+  expect(familyTreeRenders).toBe(1);
+
+  const tick2: ProjectedIndexDTO = {
+    ...tick1,
+    rev: tick1.rev + 1,
+    runs: [makeLiveRun("R1", "Step 3", startedAt)],
+  };
+  act(() => {
+    publishWorkspace(store, toWorkspaceData(tick2));
+  });
+  expect(screen.getByText(/Step 3/)).toBeTruthy();
+  expect(familyTreeRenders).toBe(1);
+
+  // Switching center tabs updates the Context button active mark without redrawing unrelated widgets.
+  const contextButton = () => container.querySelector<HTMLButtonElement>('[data-inbox-widget="context"]');
+  expect(contextButton()?.hasAttribute("data-active")).toBe(false);
+
+  act(() => {
+    openInboxPage("T1", "context");
+  });
+  expect(contextButton()?.hasAttribute("data-active")).toBe(true);
+  expect(familyTreeRenders).toBe(1);
+
+  act(() => {
+    useViewStore.getState().setView("", "task");
+  });
+  expect(contextButton()?.hasAttribute("data-active")).toBe(false);
+  expect(familyTreeRenders).toBe(1);
+
+  // A Run lifecycle change (adding a second live Run) draws the right column once, not twice via held state.
+  const lifecycleChange: ProjectedIndexDTO = {
+    ...tick2,
+    rev: tick2.rev + 1,
+    runs: [makeLiveRun("R1", "Step 3", startedAt), makeLiveRun("R2", "Second agent step", startedAt)],
+  };
+  act(() => {
+    publishWorkspace(store, toWorkspaceData(lifecycleChange));
+  });
+  expect(screen.getByText(/Second agent step/)).toBeTruthy();
+  expect(familyTreeRenders).toBe(2);
+});
