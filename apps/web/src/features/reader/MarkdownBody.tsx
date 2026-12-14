@@ -2,7 +2,7 @@ import { deliverableReference } from "@alpacawork/contract/report-media";
 import { DeliverableFrame, DeliverableLink } from "./DeliverableFrame";
 import { openView } from "./viewer/Viewer";
 import { Message } from "@/components/ui/message";
-import { markdownDocument, markdownMediumId, listTexts, type InlineContent, type List } from "@/domain/markdown";
+import { markdownDocument, markdownMediumId, type InlineContent, type List } from "@/domain/markdown";
 import { CodeBlock } from "./CodeBlock";
 import { CELL_FLOOR, TableFrame } from "./TableFrame";
 import type { DiffSource } from "./diff/DiffSummary";
@@ -61,34 +61,7 @@ type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: Mark
 
 const EMPTY_CODE_ROOTS: readonly string[] = [];
 const EMPTY_SLIDES: SliderImage[] = [];
-const ABSOLUTE_PATH = /(?:^|[\s(\[`"'])(?:\/|file:\/\/)[^\s/]/;
-
-/** Whether any inline block in a parsed Markdown document may name an absolute local path. */
-function documentHasAbsolutePath(blocks: ReturnType<typeof markdownDocument>["blocks"]): boolean {
-  for (const block of blocks) {
-    switch (block.type) {
-      case "heading":
-      case "p":
-        if (ABSOLUTE_PATH.test(block.text.text)) return true;
-        break;
-      case "quote":
-        if (block.paragraphs.some(paragraph => ABSOLUTE_PATH.test(paragraph.text))) return true;
-        break;
-      case "list":
-        if (listTexts(block).some(item => ABSOLUTE_PATH.test(item.text))) return true;
-        break;
-      case "table":
-        for (const row of block.rows) {
-          if (row.some(cell => ABSOLUTE_PATH.test(cell.text))) return true;
-        }
-        break;
-      case "html":
-        if (htmlPieces(block.text).some(piece => ABSOLUTE_PATH.test(piece.text))) return true;
-        break;
-    }
-  }
-  return false;
-}
+const ABSOLUTE_PATH = /(?:^|[\s(\[`"'|>])(?:\/|file:\/\/)[^\s/]/;
 
 /** A press that is the page's to take: a modified or other-button press stays the browser's. */
 const plainPress = (event: React.MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -224,7 +197,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
   const { open: openViewer, viewer } = useImageViewer();
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
-  const hasAbsolute = useMemo(() => !!task && documentHasAbsolutePath(document.blocks), [task, document]);
+  const hasAbsolute = useMemo(() => !!task && ABSOLUTE_PATH.test(text), [task, text]);
   // The places the task's words may name code files in (its projects' code locations and their worktrees): read once
   // per body that names an absolute path and distributed down to every inline block.
   const codeRootsQuery = useQuery({ ...resources.codeRoots(root, hasAbsolute ? task!.id : ""), enabled: hasAbsolute });
