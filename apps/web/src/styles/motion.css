@@ -35,9 +35,9 @@
            then hint and examples after fast; with reduced motion all three fade together
    Distance --motion-shift 6px (a surface rising into place) · --motion-shift-far 16px (coming in from further off)
    Grow    a surface grown out of its button (the conversation's queue, ThreadQueue): from the shape on screen (the button, or a
-           fold still under way) the background spreads via compositor FLIP (`flipBox`) over slow out while its content fades
-           and shifts in without scaling; it folds back via compositor FLIP over base in-out, the button's face fading back
-           outside the transformed ghost over its last part (lib/motion.ts growOut, growBack)
+           fold still under way) its border and fill spread via a two-layer clip-path frame (`clipFramedBox`) over slow out
+           while its content is uncovered by a matching clip-path inset (0 layout per frame, crisp corners); it folds back
+           via `clipFramedBox` over base in-out, the button's face fading back over its last part (lib/motion.ts growOut, growBack)
    Placeholder a region's pale blocks fade in as one over --motion-slow with ease-in (opacity only, no endless pulse
            during fetches): a read that ends while they come in is hardly seen, and what it read is drawn at once
            (Loadable holds nothing). What a panel reads for the first time is one wait with one placeholder; once data

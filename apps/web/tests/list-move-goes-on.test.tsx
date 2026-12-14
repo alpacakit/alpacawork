@@ -170,23 +170,22 @@ test("a row taking in two, held as the second it took in, stands where that one 
   expect(fades).toEqual(["gone"]);
 });
 
-test("an arriving row reveals with compositor opacity instead of main-thread clip-path", () => {
+test("an arriving row's reveal reaches only a little past its top and sides: a clip as large as a screen is drawn so", () => {
   const { at } = stubMotion();
   const clips: string[] = [];
-  const opacityFrames: Keyframe[][] = [];
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
     for (const frame of frames) if (frame.clipPath) clips.push(String(frame.clipPath));
-    if (this.dataset.motionKey === "new" && frames.some(frame => frame.opacity !== undefined)) opacityFrames.push(frames);
     return animate.call(this, frames, timing);
   } as Element["animate"];
   const { rerender } = render(<List rows={["a", "b"]} />);
   at(2000);
   rerender(<List rows={["new", "a", "b"]} />);
-  expect(clips).toEqual([]);
-  expect(opacityFrames.length).toBe(1);
-  expect(opacityFrames[0]![0]!.opacity).toBe(0);
-  expect(opacityFrames[0]!.at(-1)!.opacity).toBe(1);
+  expect(clips.length).toBeGreaterThan(0);
+  for (const clip of clips) {
+    const [top, right, , left] = /inset\(([^)]*)\)/.exec(clip)![1]!.split(/\s+/).map(Number.parseFloat);
+    expect(Math.max(-top!, -right!, -left!)).toBeLessThanOrEqual(24);
+  }
 });
 
 /** The pictures of rows that have gone, as drawn for the fade. */

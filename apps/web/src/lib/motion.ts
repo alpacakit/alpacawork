@@ -101,12 +101,33 @@ export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME
 const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
 
-/** A viewport-aligned box geometry used for FLIP (First-Last-Invert-Play) compositor transitions. */
+/** A viewport-aligned box geometry used for FLIP (First-Last-Invert-Play) and clip-bounds transitions. */
 export type BoxRect = { left: number; top: number; width: number; height: number };
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerpRect = (a: BoxRect, b: BoxRect, t: number): BoxRect => ({
+  left: lerp(a.left, b.left, t),
+  top: lerp(a.top, b.top, t),
+  width: lerp(a.width, b.width, t),
+  height: lerp(a.height, b.height, t),
+});
+const unionRect = (a: BoxRect, b: BoxRect): BoxRect => {
+  const left = Math.min(a.left, b.left);
+  const top = Math.min(a.top, b.top);
+  const right = Math.max(a.left + a.width, b.left + b.width);
+  const bottom = Math.max(a.top + a.height, b.top + b.height);
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+};
+const insetRect = (rect: BoxRect, by: number): BoxRect => ({
+  left: rect.left + by,
+  top: rect.top + by,
+  width: Math.max(0, rect.width - by * 2),
+  height: Math.max(0, rect.height - by * 2),
+});
 
 /**
  * Computes the transform that maps an element laid out at `layout` onto `visual`, anchored at `transform-origin: 0 0`.
- * Returns `null` when either box has no area or the delta is sub-pixel.
+ * Uses pure translation when size is unchanged, and returns `null` when either box has no area or the delta is sub-pixel.
  */
 export function flipTransform(visual: BoxRect, layout: BoxRect): string | null {
   if (layout.width <= 0 || layout.height <= 0 || visual.width <= 0 || visual.height <= 0) return null;
@@ -114,15 +135,30 @@ export function flipTransform(visual: BoxRect, layout: BoxRect): string | null {
   const dy = visual.top - layout.top;
   const sx = visual.width / layout.width;
   const sy = visual.height / layout.height;
-  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002) return null;
+  const scaled = Math.abs(sx - 1) >= 0.002 || Math.abs(sy - 1) >= 0.002;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && !scaled) return null;
+  if (!scaled) return Math.abs(dx) < 0.5 ? `translateY(${dy}px)` : `translate3d(${dx}px, ${dy}px, 0)`;
   return `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
 }
 
-const activeFlips = new WeakMap<HTMLElement, { animation: Animation; origin: string }>();
+/** Single compositor-FLIP primitive for 1D vertical glides (shared by `useListMotion` and `useRowsMove`). */
+export function flipTranslateY(
+  element: HTMLElement,
+  by: number,
+  timing: KeyframeAnimationOptions,
+  startTime?: CSSNumberish | null,
+): Animation {
+  const animation = element.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
+  if (startTime !== undefined && startTime !== null) animation.startTime = startTime;
+  return animation;
+}
+
+const activeFlips = new WeakMap<HTMLElement, { animation: Animation; from: BoxRect; to: BoxRect; origin: string }>();
 
 /**
- * Animates an element between `from` and `to` using only compositor `transform` (FLIP), so size and position changes
- * measure layout once and never trigger per-frame layout or paint.
+ * Animates an element between `from` and `to` using only compositor `transform` (FLIP), so position and uniform-box
+ * moves measure layout once and never trigger per-frame layout. When retargeted mid-flight, continues from the current
+ * painted rect derived from the running animation's eased progress instead of snapping back to a stale target.
  * - `layout: "to"` (default): element is already laid out at `to`, inverts back to `from`, and plays to identity.
  * - `layout: "from"`: element is laid out at `from` and plays from identity to `to`.
  */
@@ -134,17 +170,23 @@ export function flipBox(
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
   const layoutMode = options.layout ?? "to";
-  const inverted = layoutMode === "to" ? flipTransform(from, to) : flipTransform(to, from);
+  let effectiveFrom = from;
   const prev = activeFlips.get(element);
   if (prev) {
     activeFlips.delete(element);
+    const progress = Number(prev.animation.effect?.getComputedTiming().progress ?? 1);
+    if (prev.animation.playState === "running" && Number.isFinite(progress) && progress >= 0 && progress < 1) {
+      effectiveFrom = lerpRect(prev.from, prev.to, progress);
+    }
     prev.animation.cancel();
     element.style.transformOrigin = prev.origin;
   }
+  const inverted = layoutMode === "to" ? flipTransform(effectiveFrom, to) : flipTransform(to, effectiveFrom);
   if (!inverted) return null;
+  const needsScale = inverted.includes("scale(");
   const origin = element.style.transformOrigin;
-  element.style.transformOrigin = "0 0";
-  const identity = "translate3d(0px, 0px, 0px) scale(1, 1)";
+  if (needsScale) element.style.transformOrigin = "0 0";
+  const identity = needsScale ? "translate3d(0px, 0px, 0px) scale(1, 1)" : "none";
   const frames = layoutMode === "to"
     ? [{ transform: inverted }, { transform: identity }]
     : [{ transform: identity }, { transform: inverted }];
@@ -154,7 +196,7 @@ export function flipBox(
     fill: options.fill,
     delay: options.delay,
   });
-  const entry = { animation, origin };
+  const entry = { animation, from: effectiveFrom, to, origin };
   activeFlips.set(element, entry);
   const restore = () => {
     if (activeFlips.get(element) === entry) {
@@ -167,6 +209,216 @@ export function flipBox(
     () => { if (!keepFill) restore(); },
     restore,
   );
+  return animation;
+}
+
+type FourRadii = [number, number, number, number];
+const parseRadii = (radius: string): FourRadii => {
+  const parts = radius.split("/")[0]!.trim().split(/\s+/).map(part => Number.parseFloat(part) || 0);
+  const tl = parts[0] ?? 0;
+  const tr = parts[1] ?? tl;
+  const br = parts[2] ?? tl;
+  const bl = parts[3] ?? tr;
+  return [tl, tr, br, bl];
+};
+const formatRadii = (radii: FourRadii) => {
+  const [tl, tr, br, bl] = radii.map(value => Math.max(0, value));
+  return tl === tr && tr === br && br === bl ? `${tl}px` : `${tl}px ${tr}px ${br}px ${bl}px`;
+};
+const lerpRadii = (a: FourRadii, b: FourRadii, t: number): FourRadii => [
+  lerp(a[0], b[0], t),
+  lerp(a[1], b[1], t),
+  lerp(a[2], b[2], t),
+  lerp(a[3], b[3], t),
+];
+const shrinkRadii = (radii: FourRadii, by: number): FourRadii => [
+  Math.max(0, radii[0] - by),
+  Math.max(0, radii[1] - by),
+  Math.max(0, radii[2] - by),
+  Math.max(0, radii[3] - by),
+];
+
+/** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */
+const cutOut = (rect: BoxRect, box: BoxRect, radius: string) =>
+  `inset(${rect.top - box.top}px ${box.left + box.width - (rect.left + rect.width)}px ${box.top + box.height - (rect.top + rect.height)}px ${rect.left - box.left}px round ${radius})`;
+
+/** Converts a computed non-inset CSS `box-shadow` into a matching `drop-shadow(...)` filter that follows `clip-path`. */
+function boxShadowToDropShadow(shadow: string): string {
+  if (!shadow || shadow === "none") return "";
+  // Computed box-shadow in Chromium serializes color first: "rgba(...) 0px 2px 6px 2px".
+  const colorFirst = /^((?:rgba?|oklch|lab|lch|color|hsla?)\([^)]*\)|#[0-9a-f]+|[a-z]+)\s+(-?[\d.]+px)\s+(-?[\d.]+px)(?:\s+(-?[\d.]+px))?(?:\s+(-?[\d.]+px))?/i.exec(shadow.trim());
+  if (colorFirst && !/\binset\b/i.test(shadow)) {
+    const [, color, x, y, blur = "0px", spread = "0px"] = colorFirst;
+    const spreadPx = Math.max(0, Number.parseFloat(spread) || 0);
+    const main = `drop-shadow(${x} ${y} ${blur} ${color})`;
+    // drop-shadow has no spread argument; a tight second pass preserves the edge density of box-shadow spread.
+    return spreadPx > 0 ? `${main} drop-shadow(0px 0px ${spreadPx}px ${color})` : main;
+  }
+  return "";
+}
+
+type ActiveClipBox = {
+  animation: Animation;
+  from: BoxRect;
+  to: BoxRect;
+  fromRadii: FourRadii;
+  toRadii: FourRadii;
+  stop: () => void;
+};
+const activeClipBoxes = new WeakMap<Element, ActiveClipBox>();
+
+/** Returns the current painted rect and border-radius of an element running `clipFramedBox`, or `null` when idle. */
+function visualClipShape(element: Element): { rect: DOMRect; radius: string } | null {
+  const active = activeClipBoxes.get(element);
+  if (!active || active.animation.playState === "finished" || active.animation.playState === "idle") return null;
+  const p = Number(active.animation.effect?.getComputedTiming().progress ?? 1);
+  const progress = Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : 1;
+  const rect = lerpRect(active.from, active.to, progress);
+  return {
+    rect: new DOMRect(rect.left, rect.top, rect.width, rect.height),
+    radius: formatRadii(lerpRadii(active.fromRadii, active.toRadii, progress)),
+  };
+}
+
+/** Stops and cleans up any active `clipFramedBox` overlay on `element`, restoring its static styles. */
+function stopClipBox(element: Element) {
+  activeClipBoxes.get(element)?.stop();
+}
+
+/**
+ * Animates a bordered/rounded surface's visible bounds between `from` and `to` without per-frame layout or non-uniform
+ * `scale()` distortion. The host stays laid out once; a two-layer `clip-path: inset(...) round ...` frame draws crisp
+ * 1px borders, fill, rounded corners, and drop-shadow along the exact animated contour.
+ */
+export function clipFramedBox(
+  element: HTMLElement | null,
+  from: BoxRect,
+  to: BoxRect,
+  options: { fromRadius: string; toRadius: string; duration: number; easing: string; fill?: FillMode },
+): Animation | null {
+  if (!canAnimate(element) || reducedMotion()) return null;
+  stopClipBox(element);
+  if (from.width <= 0 || from.height <= 0 || to.width <= 0 || to.height <= 0) return null;
+  const computed = getComputedStyle(element);
+  const bw = Number.parseFloat(computed.borderTopWidth) || 0;
+  const borderColor = computed.borderTopColor;
+  const bgColor = computed.backgroundColor;
+  const shadowFilter = boxShadowToDropShadow(computed.boxShadow);
+  const hostRect = element.getBoundingClientRect();
+  const union = unionRect(from, to);
+  const fromRadii = parseRadii(options.fromRadius);
+  const toRadii = parseRadii(options.toRadius);
+  const fromRadiusStr = formatRadii(fromRadii);
+  const toRadiusStr = formatRadii(toRadii);
+
+  const savedBg = element.style.backgroundColor;
+  const savedBorder = element.style.borderColor;
+  const savedShadow = element.style.boxShadow;
+  element.style.backgroundColor = "transparent";
+  element.style.borderColor = "transparent";
+  element.style.boxShadow = "none";
+
+  const doc = element.ownerDocument;
+  const frame = doc.createElement("div");
+  frame.setAttribute("aria-hidden", "true");
+  frame.dataset.clipFrame = "";
+  Object.assign(frame.style, {
+    position: "absolute",
+    left: `${union.left - (hostRect.left + bw)}px`,
+    top: `${union.top - (hostRect.top + bw)}px`,
+    width: `${union.width}px`,
+    height: `${union.height}px`,
+    pointerEvents: "none",
+    contain: "layout style",
+    ...(shadowFilter ? { filter: shadowFilter } : {}),
+  });
+
+  const timing: KeyframeAnimationOptions = {
+    duration: options.duration,
+    easing: options.easing,
+    fill: options.fill,
+  };
+  const animations: Animation[] = [];
+  if (bw > 0) {
+    const outer = doc.createElement("div");
+    Object.assign(outer.style, { position: "absolute", inset: "0", background: borderColor });
+    frame.appendChild(outer);
+    animations.push(outer.animate(
+      [{ clipPath: cutOut(from, union, fromRadiusStr) }, { clipPath: cutOut(to, union, toRadiusStr) }],
+      timing,
+    ));
+  }
+  const inner = doc.createElement("div");
+  Object.assign(inner.style, { position: "absolute", inset: "0", background: bgColor });
+  frame.appendChild(inner);
+  const innerFrom = bw > 0 ? insetRect(from, bw) : from;
+  const innerTo = bw > 0 ? insetRect(to, bw) : to;
+  const innerFromR = formatRadii(bw > 0 ? shrinkRadii(fromRadii, bw) : fromRadii);
+  const innerToR = formatRadii(bw > 0 ? shrinkRadii(toRadii, bw) : toRadii);
+  const primary = inner.animate(
+    [{ clipPath: cutOut(innerFrom, union, innerFromR) }, { clipPath: cutOut(innerTo, union, innerToR) }],
+    timing,
+  );
+  animations.push(primary);
+  element.appendChild(frame);
+
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (activeClipBoxes.get(element)?.stop === stop) activeClipBoxes.delete(element);
+    for (const anim of animations) anim.cancel();
+    frame.remove();
+    element.style.backgroundColor = savedBg;
+    element.style.borderColor = savedBorder;
+    element.style.boxShadow = savedShadow;
+  };
+  activeClipBoxes.set(element, { animation: primary, from, to, fromRadii, toRadii, stop });
+  const keepFill = options.fill === "both" || options.fill === "forwards";
+  void primary.finished.then(() => { if (!keepFill) stop(); }, stop);
+  return primary;
+}
+
+const activeHeights = new WeakMap<HTMLElement, { animation: Animation; maxHeight: string }>();
+
+/**
+ * Single flow-height Owner for containers whose height change must push nested siblings, enclosing card backgrounds,
+ * and anchored scrollports together (recognized by `useListMotion`'s `animatesHeight()`). Does nothing when height is
+ * unchanged or under reduced motion, and continues from the current painted height when interrupted mid-flight.
+ */
+export function glideHeight(
+  element: HTMLElement | null,
+  from: number,
+  to: number,
+  options: { duration?: number; easing?: string } = {},
+): Animation | null {
+  if (!canAnimate(element)) return null;
+  let start = from;
+  const prev = activeHeights.get(element);
+  if (prev) {
+    activeHeights.delete(element);
+    if (prev.animation.playState === "running") {
+      start = element.getBoundingClientRect().height;
+    }
+    prev.animation.cancel();
+    element.style.maxHeight = prev.maxHeight;
+  }
+  if (reducedMotion() || Math.abs(to - start) < 1) return null;
+  const maxHeight = element.style.maxHeight;
+  element.style.maxHeight = `${Math.max(start, to)}px`;
+  const animation = element.animate(
+    [{ height: `${start}px` }, { height: `${to}px` }],
+    { duration: options.duration ?? duration("base"), easing: options.easing ?? easing("unfold") },
+  );
+  const entry = { animation, maxHeight };
+  activeHeights.set(element, entry);
+  const restore = () => {
+    if (activeHeights.get(element) === entry) {
+      activeHeights.delete(element);
+      element.style.maxHeight = maxHeight;
+    }
+  };
+  void animation.finished.then(restore, restore);
   return animation;
 }
 
@@ -217,7 +469,7 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
     for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
       const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
       if (from === undefined) row.animate(rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
-      else if (Math.abs(by) >= 1 && !still) row.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
+      else if (Math.abs(by) >= 1 && !still) flipTranslateY(row, by, timing);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
@@ -708,8 +960,7 @@ const drawnOffs = (moves: Moves, stop: boolean) => {
 /** A move that waits (`delay`) is drawn as it starts until then: where the item stood, or not yet there. One that goes on keeps its clock, so a slow frame meanwhile does not hold it up. */
 const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: KeyframeAnimationOptions) => {
   const by = on ? on.by : from;
-  const animation = item.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], on ? on.timing : timing);
-  if (on && on.started !== null) animation.startTime = on.started;
+  const animation = flipTranslateY(item, by, on ? on.timing : timing, on?.started);
   const under = { animation, by };
   for (const key of keysOf(item)) moves.set(key, under);
   void animation.finished.then(() => { for (const [key, each] of moves) if (each === under) moves.delete(key); }, () => {});
@@ -1240,8 +1491,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const item of items) {
         // Its place and the part of a move it was drawn off by, both under the key it came from.
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
-        // Arriving, it fades in cleanly on the compositor as the items under it make room.
-        if (key === undefined) { if (seen(to.top) && decide.current(item, change)) arriving.push(item); continue; }
+        // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
+        if (key === undefined) { if (seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); } continue; }
         // Spots for existing items were stale due to an unsettled passive height change: take their new places quietly
         // while still allowing genuinely new arriving items above to animate in.
         if (hadDirtyHeight) continue;
@@ -1328,32 +1579,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         });
       }
     }
-    // Arriving is two facts: it appears (opacity only on the compositor, timed to uncover after the item below moves
-    // past it when something stayed under it), and it comes into its place as a transform glide that a later change
-    // takes over from where it is drawn.
+    // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
+    // like the glides that a later change takes over from where it is drawn. It appears at once, also where something
+    // went (a reply where the Coordinator's work stood): the two cross, so that place is never drawn empty.
     for (const item of arriving) {
-      const key = keysOf(item)[0]!;
-      const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
-      let frames: Keyframe[] | null = null;
-      let opacityTiming = fade;
-      let opacityStarted: CSSNumberish | null = null;
-      if (under) {
-        const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
-        const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
-        const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
-        const height = spot.height;
-        const closing = start(own) - start(below);
-        const off0 = Math.min(height, Math.max(0, closing - gap));
-        frames = height >= 1 && height < window.innerHeight && off0 >= 1
-          ? revealFrames(closing, gap, height, off => ({ opacity: off >= off0 - 0.5 ? 0 : Math.max(0, 1 - off / off0) }))
-          : null;
-        if (frames) {
-          opacityTiming = clock?.timing ?? timing;
-          opacityStarted = clock?.started ?? null;
-        }
-      }
-      const appear = item.animate(frames ?? [{ opacity: 0 }, { opacity: 1 }], opacityTiming);
-      if (opacityStarted !== null) appear.startTime = opacityStarted;
+      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }
@@ -1498,7 +1728,12 @@ export function shapeOf(button: Element, surface?: Element): GrowShape {
   const fold = folds.get(button);
   const shown = fold?.ghost ?? surface;
   if (!shown) { const rect = button.getBoundingClientRect(); return { rect, radius: `${rect.height / 2}px`, face: 1 }; }
-  return { rect: shown.getBoundingClientRect(), radius: getComputedStyle(shown).borderRadius, face: opacityOf(fold?.face ?? faces.get(button)) };
+  const live = visualClipShape(shown);
+  return {
+    rect: live?.rect ?? shown.getBoundingClientRect(),
+    radius: live?.radius ?? getComputedStyle(shown).borderRadius,
+    face: opacityOf(fold?.face ?? faces.get(button)),
+  };
 }
 
 /** The button drawn again over a surface growing out of it (its face, without what makes it a control), at `at`. */
@@ -1515,10 +1750,10 @@ function faceOf(button: Element, at: DOMRect, parent: Element, origin: DOMRect, 
 
 /**
  * A surface growing out of the button that opened it: from the shape on screen (`shapeOf`: the button, or a fold
- * still under way), `surface` spreads to its laid-out box via shared compositor FLIP (`flipBox`) over --motion-slow,
- * out. `content` stays laid out at its final size (never scaled, so text never stretches) and fades in with a small
- * compositor shift from the button's direction once the surface is mostly open; the button's face fades over the first
- * part. Under reduced motion the content only fades in.
+ * still under way), `surface` spreads to its laid-out box via `clipFramedBox` over --motion-slow, out, keeping crisp
+ * 1px borders and rounded corners without per-frame layout. `content` stays laid out at its final size and is uncovered
+ * by a matching `clip-path` inset on the same clock, so no divider or control overflows the surface edge; the button's
+ * face fades over the first part. Under reduced motion the content only fades in.
  */
 export function growOut(surface: HTMLElement, content: HTMLElement, button: Element) {
   const from = shapeOf(button);
@@ -1530,20 +1765,17 @@ export function growOut(surface: HTMLElement, content: HTMLElement, button: Elem
   // What is placed absolutely is placed from the parent's padding box.
   const outer = parent.getBoundingClientRect();
   const origin = new DOMRect(outer.left + parent.clientLeft, outer.top + parent.clientTop, outer.width, outer.height);
-  const to = surface.getBoundingClientRect();
+  stopClipBox(surface);
+  const to = surface.getBoundingClientRect(), radius = getComputedStyle(surface).borderRadius;
   const slow = duration("slow"), out = easing("out");
-  // Finish scaling the surface slightly ahead of the content fade-in so content stays inside the surface border.
-  flipBox(surface, from.rect, to, { layout: "to", duration: Math.round(slow * 0.65), easing: out });
+  const fromR = formatRadii(parseRadii(from.radius)), toR = formatRadii(parseRadii(radius));
+  clipFramedBox(surface, from.rect, to, { fromRadius: fromR, toRadius: toR, duration: slow, easing: out });
   const box = content.getBoundingClientRect();
-  const shift = distance("shift");
-  const clamp = (value: number) => Math.max(-shift, Math.min(shift, value));
-  const dx = clamp((from.rect.left + from.rect.width / 2) - (box.left + box.width / 2));
-  const dy = clamp((from.rect.top + from.rect.height / 2) - (box.top + box.height / 2));
   content.animate(
     [
-      { opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0)` },
-      { opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0)`, offset: 0.55 },
-      { opacity: 1, transform: "translate3d(0px, 0px, 0px)" },
+      { clipPath: cutOut(from.rect, box, fromR), opacity: 0 },
+      { opacity: 0, offset: 0.5 },
+      { clipPath: cutOut(box, box, toR), opacity: 1 },
     ],
     { duration: slow, easing: out },
   );
@@ -1559,6 +1791,7 @@ function endFold(button: Element) {
   const fold = folds.get(button);
   if (!fold) return;
   folds.delete(button);
+  stopClipBox(fold.ghost);
   fold.animation.cancel();
   fold.ghost.remove();
   fold.face.remove();
@@ -1567,9 +1800,9 @@ function endFold(button: Element) {
 
 /**
  * The reverse, once the surface is gone: from the shape it showed (`was`, `shapeOf` taken as it went; drawn like
- * `surface`) it folds back into the button via shared compositor FLIP (`flipBox`) over --motion-base, in-out, and the
- * button's face fades back over it on `body` (outside the transformed ghost so the face is never scaled). The button
- * itself is unseen (still there to take the focus) until then. Nothing travels under reduced motion.
+ * `surface`) it folds back into the button via `clipFramedBox` over --motion-base, in-out, preserving crisp borders
+ * and pill corners without per-frame layout, while the button's face fades back over the last part. The button itself
+ * is unseen (still there to take the focus) until then. Nothing travels under reduced motion.
  */
 export function growBack(was: GrowShape, surface: Element, button: HTMLElement) {
   endFold(button);
@@ -1583,28 +1816,34 @@ export function growBack(was: GrowShape, surface: Element, button: HTMLElement) 
   ghost.className = surface.className;
   ghost.setAttribute("aria-hidden", "true");
   ghost.dataset.growBack = "";
+  const union = unionRect(was.rect, to);
   Object.assign(ghost.style, {
     position: "fixed",
-    left: `${was.rect.left}px`,
-    top: `${was.rect.top}px`,
+    left: `${union.left}px`,
+    top: `${union.top}px`,
     right: "auto",
     bottom: "auto",
-    width: `${was.rect.width}px`,
-    height: `${was.rect.height}px`,
+    width: `${union.width}px`,
+    height: `${union.height}px`,
     borderRadius: was.radius,
     pointerEvents: "none",
     zIndex: "var(--layer-popover)",
   });
   at.body.appendChild(ghost);
   const total = duration("base");
-  const animation = flipBox(ghost, was.rect, to, { layout: "from", duration: total, easing: easing("in-out"), fill: "both" });
+  const animation = clipFramedBox(ghost, was.rect, to, {
+    fromRadius: was.radius,
+    toRadius: `${to.height / 2}px`,
+    duration: total,
+    easing: easing("in-out"),
+    fill: "both",
+  });
   if (!animation) {
     ghost.remove();
     button.style.opacity = "";
     return;
   }
   const origin = new DOMRect(0, 0, 0, 0);
-  // Mounted on `body` rather than inside `ghost`: transforming `ghost` creates a containing block that would scale `face`.
   const face = faceOf(button, to, at.body, origin, was.face);
   Object.assign(face.style, { position: "fixed", zIndex: "var(--layer-popover)" });
   // Shown once the surface is nearly the button again, sooner for a face that still showed.
