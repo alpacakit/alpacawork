@@ -101,6 +101,7 @@ type EdgeRows = {
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
 const empty: readonly string[] = Object.freeze([]);
+const emptyChanges: ReadonlySet<string> = new Set();
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 /** A read that finds what is already held keeps the held value, so unchanged records stay shared between versions. */
 const held = <T>(before: T | undefined, value: T): T => isDeepStrictEqual(before, value) ? before as T : value;
@@ -589,12 +590,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private readBundle(db: DatabaseSync, store: RunStore, previous: TaskBundle, read: ReadonlySet<keyof TaskBundle>): TaskBundle {
     return finishRecords(this.readBundleSteps(db, store, previous, read));
   }
-  private *readBundleSteps(db: DatabaseSync, store: RunStore, previous: TaskBundle, read: ReadonlySet<keyof TaskBundle>, delta?: { requests: readonly string[]; returns: readonly string[] }): RecordWork<TaskBundle> {
+  private *readBundleSteps(db: DatabaseSync, store: RunStore, previous: TaskBundle, read: ReadonlySet<keyof TaskBundle>, delta?: { requests: ReadonlySet<string>; returns: ReadonlySet<string> }): RecordWork<TaskBundle> {
     let value = previous;
     const id = previous.task.id;
     const put = <K extends keyof TaskBundle>(key: K, data: TaskBundle[K]) => { value = { ...value, [key]: data }; };
     if (read.has('placements')) put('placements', db.prepare('SELECT * FROM placements WHERE task_id=? ORDER BY started_at,id').all(id).map(parseStoredPlacement));
-    if (read.has('requests')) {
+    if (read.has('requests') && (!delta || delta.requests.size)) {
       if (delta) {
         const requests = new Map(previous.requests.map(row => [row.id, row]));
         for (const requestId of delta.requests) {
@@ -614,7 +615,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }));
     }
     yield;
-    if (read.has('returns')) {
+    if (read.has('returns') && (!delta || delta.returns.size)) {
       const returns = delta ? new Map(previous.returns.map(row => [row.id, row])) : new Map<string, TaskBundle['returns'][number]>();
       if (delta) {
         for (const returnId of delta.returns) {
@@ -633,7 +634,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       put('returns', [...returns.values()].sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       const causes = delta ? new Map(previous.returnCauseTasks) : new Map<string, string>();
       if (delta) for (const key of delta.returns) causes.delete(key);
-      const changed = delta ? delta.returns.flatMap(key => returns.get(key) ?? []) : [...returns.values()];
+      const changed = delta ? [...delta.returns].flatMap(key => returns.get(key) ?? []) : [...returns.values()];
       const owners = ownerLookup.log(db, [...new Set(changed.flatMap(row => row.causeLogId ?? []))]);
       for (const row of changed) if (row.causeLogId) {
         const owner = owners.get(row.causeLogId)?.task;
@@ -698,11 +699,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const rows = db.prepare(`SELECT i.input_id,i.attempt_id,i.instruction_run_no,r.task_id FROM run_inputs i
       JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no
       ${ids === undefined ? '' : 'WHERE i.input_id IN (SELECT value FROM json_each(?))'}`).all(...ids === undefined ? [] : [JSON.stringify(ids)]);
-    for (const id of ids ?? []) {
-      const before = this.inputEdges.get(id);
-      if (before) yield* this.edgeSteps(`input:${id}`, before, false);
-      this.inputEdges = this.inputEdges.delete(id);
-    }
+    const missing = new Set(ids);
     for (const row of rows) {
       yield;
       const id = String(row.input_id), owner = row.task_id == null ? undefined : String(row.task_id);
@@ -711,10 +708,17 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         return kind === 'attempt' ? owner : kind === 'run' ? this.runOwner(key as RunId) : undefined;
       };
       const edges = inputContributions(row).filter(([index, key]) => !owner || !this.isFrozen(owner) || edgeOwner(index, key) !== owner);
-      if (edges.length) {
-        yield* this.edgeSteps(`input:${id}`, edges, true);
-        this.inputEdges = this.inputEdges.set(id, edges);
-      }
+      missing.delete(id);
+      const before = this.inputEdges.get(id);
+      if (isDeepStrictEqual(before ?? empty, edges)) continue;
+      if (before) yield* this.edgeSteps(`input:${id}`, before, false);
+      yield* this.edgeSteps(`input:${id}`, edges, true);
+      this.inputEdges = edges.length ? this.inputEdges.set(id, edges) : this.inputEdges.delete(id);
+    }
+    for (const id of missing) {
+      const before = this.inputEdges.get(id);
+      if (before) yield* this.edgeSteps(`input:${id}`, before, false);
+      this.inputEdges = this.inputEdges.delete(id);
     }
   }
   private resolveIdentity(db: DatabaseSync, key: ChangeKey): ResolvedIdentity {
@@ -861,7 +865,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const keys = recordKeys(db, written);
     const next = this.fork(pv), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
-    const changedRuns = new Set<RunId>(), inputIds = new Set<string>();
+    const changedRuns = new Set<RunId>(), recordRunKeys = new Set<RunId>(), inputIds = new Set<string>();
+    const requestChanges = new Map<TaskId, Set<string>>(), returnChanges = new Map<TaskId, Set<string>>();
+    const addBundleChange = (changes: Map<TaskId, Set<string>>, task: TaskId, row: string) => {
+      let group = changes.get(task);
+      if (!group) changes.set(task, group = new Set());
+      group.add(row);
+    };
     let projectFacts = false;
     const need = (id: string, ...parts: (keyof TaskBundle)[]) => {
       owners.add(id); const wanted = reads.get(id) ?? new Set<keyof TaskBundle>();
@@ -893,17 +903,24 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
       if (key.kind === 'task_value') ids.forEach(id => values.add(id));
       if (key.kind === 'deliverable') ids.forEach(id => deliverableOwners.add(id));
+      if (key.kind === 'run') recordRunKeys.add(asRunId(key.id));
+      if (key.kind === 'request' || key.kind === 'start_grant')
+        for (const id of ids) addBundleChange(requestChanges, id, key.id);
+      if (key.kind === 'return' || key.kind === 'delivery' || key.kind === 'resolution')
+        for (const id of ids) addBundleChange(returnChanges, id, key.kind === 'delivery' ? key.id.slice(0, key.id.indexOf(':')) : key.id);
     }
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
     try {
       for (const id of changedRuns) {
         yield;
         const held = this.runs.get(id);
-        const after = held && !keys.some(key => key.kind === 'run' && key.id === id)
+        const after = held && !recordRunKeys.has(id)
           ? { ...held, files: deepFreeze(next.readRunFiles(held.record)) }
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
-
+        // The database enforces that a Run and its Request have the same Task owner.
+        if (recordRunKeys.has(id)) for (const run of [held?.record, after?.record])
+          if (run?.task) addBundleChange(requestChanges, run.task, run.requestId);
       }
       for (const [id, wanted] of reads) {
         yield;
@@ -922,12 +939,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           }
           for (const row of db.prepare('SELECT input_id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.task_id=?').all(id)) inputIds.add(String(row.input_id));
         }
-        const requestIds = new Set(keys.filter(key => key.kind === 'request').map(key => key.id));
-        for (const run of changedRuns) for (const row of [this.runs.get(run), next.runs.get(run)]) if (row) requestIds.add(row.record.requestId);
-        const returnIds = keys.filter(key => ['return', 'delivery', 'resolution'].includes(key.kind))
-          .map(key => key.kind === 'delivery' ? key.id.slice(0, key.id.indexOf(':')) : key.id);
         const bundle = yield* next.readBundleSteps(db, store, { ...(before ?? freshBundle(task)), task }, wanted,
-          before && !reloadTasks.has(id) ? { requests: [...requestIds], returns: returnIds } : undefined);
+          before && !reloadTasks.has(id) ? { requests: requestChanges.get(id) ?? emptyChanges, returns: returnChanges.get(id) ?? emptyChanges } : undefined);
         yield* next.setBundleSteps(id, bundle);
         if (task.meta.kind === 'project' && !before) next.readSchema(db, id);
       }

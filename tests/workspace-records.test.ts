@@ -489,6 +489,23 @@ test('folder observations, Request ordering and personal count facts all read th
   assert.equal(withConfig.bundle('T5'), withFiles.bundle('T5'));
 });
 
+test('mixed Task updates read each modified Request once for its owner', t => {
+  const h = fixture(t), before = h.load();
+  const { resultHead: _, ...run } = before.run('R7')!;
+  h.db.prepare(`UPDATE requests SET delivery_state='aborted' WHERE id='fixture-request-3'`).run();
+  h.db.prepare(`INSERT INTO runs(id,record,prompt) VALUES (8,?,'Synthetic retry')`).run(
+    JSON.stringify({ ...run, id: 'R8', firstRunId: run.id, attempt: 1 }));
+
+  const requests = t.mock.method(RunStore.prototype, 'getRequest');
+  const after = before.advance(h.db, [{ kind: 'request', id: 'fixture-request-3' }, { kind: 'run', id: 'R8' }], pv(2)).next;
+
+  assert.equal(after.bundle('T4')!.requests.find(request => request.id === 'fixture-request-3')?.deliveryState, 'aborted');
+  assert.equal(after.bundle('T8')!.requests.find(request => request.id === 'fixture-request-7')?.runId, 'R8');
+  const changed = requests.mock.calls.map(({ arguments: [id] }) => id)
+    .filter(id => id === 'fixture-request-3' || id === 'fixture-request-7').sort();
+  assert.deepEqual(changed, ['fixture-request-3', 'fixture-request-7']);
+});
+
 test('History reverse references cover exactly the Tasks named across all own and direct-child events', async t => {
   const h = fixture(t);
   log(h.db, 'T6', 'named-question', { kind: 'asked', askedTo: 'T4', decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-2' } });
