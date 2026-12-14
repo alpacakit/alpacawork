@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userJudgments, userQuestions, userWaits,
+import { clocks, firstConversations, lastEndedAt, laterInstructions, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -502,4 +502,41 @@ test('a replacing instruction after acceptance, a send-back label, an instructio
   const before = event('before', 'request_accepted', 0, { fromState: 'todo' });
   const sendBack = judged(event('back', 'review_sent_back', 50), { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
   assert.deepEqual(laterInstructions([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.decisions?.[0]?.taken }] });
+});
+
+test('summarizeTaskLog matches full-log analysis rules without retaining non-transition reports or prose', () => {
+  const owner = { kind: 'placement', placementId: 'PL-owner' } as const;
+  const created = event('created', 'created', 0, { toState: 'todo', title: 'Large title', description: 'Large description' });
+  const initial = event('req-1', 'request_accepted', 10, { fromState: 'todo', toState: 'doing', title: 'Initial request', description: 'Body' });
+  const noise = event('note-1', 'reported', 20, { actor: owner, title: 'Progress', description: 'x'.repeat(2048) });
+  const member = event('mem-1', 'placement_changed', 25, { actor: owner, placementEffect: 'member', placementId: 'PL-1' });
+  const asked = event('ask-1', 'asked', 30, { actor: owner, askedTo: null,
+    decide: [{ decide_kind: 'accept', decide_question: 'Ship?' }] });
+  const answered = event('ans-1', 'answered', 40, { answers: 'ask-1' });
+  const submit = event('sub-1', 'reported', 50, { actor: owner, fromState: 'doing', toState: 'waiting', title: 'Done', description: 'Summary' });
+  const back = judged(event('back-1', 'review_sent_back', 60, { fromState: 'waiting', toState: 'doing', title: 'Fix' }),
+    { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
+  const submit2 = event('sub-2', 'reported', 70, { actor: owner, fromState: 'doing', toState: 'waiting' });
+  const approved = event('ok-1', 'review_approved', 80, { fromState: 'waiting', toState: 'done' });
+  const log = [created, initial, noise, member, asked, answered, submit, back, submit2, approved];
+  const child = [event('c-req', 'request_accepted', 45, { fromState: 'todo', toState: 'doing' })];
+
+  const summary = summarizeTaskLog(log);
+  const childSummary = summarizeTaskLog(child);
+  assert.equal(summary.timeline.some(entry => entry.id === 'note-1'), false);
+  assert.equal(summary.timeline.some(entry => 'title' in entry || 'description' in entry), false);
+  assert.deepEqual(summary.memberPlacements, ['PL-1']);
+
+  const rawQuestions = userQuestions(log);
+  assert.deepEqual(summary.questions, rawQuestions);
+  assert.deepEqual(summary.judgments, userJudgments(log, rawQuestions));
+  assert.deepEqual(laterInstructionsFrom(summary.later, [summary.later, childSummary.later]), laterInstructions(log, [log, child]));
+  assert.deepEqual(taskOutcome(summary.timeline, 'done', created.at, summary.questions), taskOutcome(log, 'done', created.at, rawQuestions));
+  assert.deepEqual(clocks(summary.timeline, summary.questions, [], [], epoch + 10, epoch + 80, epoch + 80),
+    clocks(log, rawQuestions, [], [], epoch + 10, epoch + 80, epoch + 80));
+  assert.deepEqual(userWaits(summary.timeline, summary.questions, [], epoch + 10), userWaits(log, rawQuestions, [], epoch + 10));
+  assert.deepEqual(reviewRounds(summary.timeline, summary.questions, [], epoch + 10, epoch + 80),
+    reviewRounds(log, rawQuestions, [], epoch + 10, epoch + 80));
+  assert.deepEqual(unitMarks(summary.timeline, epoch + 10, epoch + 80), unitMarks(log, epoch + 10, epoch + 80));
+  assert.equal(lastEndedAt(summary.timeline, epoch + 100), lastEndedAt(log, epoch + 100));
 });
