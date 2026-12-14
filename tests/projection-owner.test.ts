@@ -134,21 +134,23 @@ test('deliverable writes refresh only the owning view even in a mixed batch', as
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'deliverables', locations: () => ({}), published: () => {} }));
   await owner.start();
   const first = owner.current!;
-  const write = async (input: Parameters<typeof writeDeliverable>[3]) => {
+  assert.equal(projectedView(first, 'T5').deliverableCount, 0);
+  const write = async (input: Parameters<typeof writeDeliverable>[3], count: number) => {
     const previous = owner.current!.pv;
     const result = await writeDeliverable(store, { kind: 'human' }, randomUUID(), input);
     if (input.kind === 'update') h.log.append([{ kind: 'task', id: 'T14' }]);
     const frame = await owner.read(h.log.latest);
     assert.ok(frame.pv > previous);
     assert.deepEqual(frame.patch?.requiredPv.view.upsert, { T5: frame.pv });
-    assert.equal(frame.records.bundle('T5'), first.records.bundle('T5'));
+    assert.equal(projectedView(frame, 'T5').deliverableCount, count);
+    assert.equal(projectedView(first, 'T5').deliverableCount, 0);
     return result.body.id;
   };
-  const id = await write({ kind: 'declare', task: 'T5', name: 'Draft' });
-  await write({ kind: 'update', id, name: 'Report' });
-  await write({ kind: 'drop', id, reason: 'Archived' });
-  await write({ kind: 'update', id, restore: true });
-  await write({ kind: 'add', target: { id }, parts: [{ kind: 'url', role: 'whole', label: 'Report', ref: 'https://example.org/' }] });
+  const id = await write({ kind: 'declare', task: 'T5', name: 'Draft' }, 1);
+  await write({ kind: 'update', id, name: 'Report' }, 1);
+  await write({ kind: 'drop', id, reason: 'Archived' }, 0);
+  await write({ kind: 'update', id, restore: true }, 1);
+  await write({ kind: 'add', target: { id }, parts: [{ kind: 'url', role: 'whole', label: 'Report', ref: 'https://example.org/' }] }, 1);
 });
 
 test('a renamed deliverable changes every checklist that inspected its version in the same publication', async t => {

@@ -7,7 +7,7 @@ import { runFolder } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeKey } from '@alpacawork/db';
 import type { DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
@@ -15,6 +15,7 @@ import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-f
 import { emptyWorkspaceRecords, ownerLookup, resultHeadOf, type DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
@@ -44,13 +45,20 @@ test('a finished Task opens from frozen records and a write publishes its new vi
     assert.equal((before.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
     assert.equal(projectedView(before, 'T14').task.title, 'Frozen fixture');
     assert.equal(history.read(before, 'T14').sourcePv, before.pv);
-    const field = { ...before.records.catalog().get('notes')!, id: 'frozen_field', title: 'Frozen field', required: false };
+    assert.equal(projectedView(before, 'T14').deliverableCount, 0);
+    const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
+    try { await writeDeliverable(writer, { kind: 'human' }, randomUUID(), { kind: 'declare', task: 'T14', name: 'Report' }); }
+    finally { changes.close(); writer.close(); }
+    assert.throws(() => projectedView(before, 'T14'), /newer publication/);
+    const deliverable = await owner.read(journal.latest);
+    assert.equal(projectedView(deliverable, 'T14').deliverableCount, 1);
+    const field = { ...deliverable.records.catalog().get('notes')!, id: 'frozen_field', title: 'Frozen field', required: false };
     h.db.prepare('INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?)').run(field.id, JSON.stringify(field), at);
     for (const [position, name] of [...DEFAULT_SCHEMA, field.id].entries())
       h.db.prepare("INSERT INTO project_fields(project_task_id,position,field_id) VALUES ((SELECT id FROM tasks WHERE external_id='P1'),?,?)")
         .run(position, name);
     const schemaFloor = journal.append([{ kind: 'field_def', id: field.id }, { kind: 'project_field', id: 'P1' }]);
-    assert.throws(() => projectedView(before, 'T14'), /newer publication/);
+    assert.throws(() => projectedView(deliverable, 'T14'), /newer publication/);
     const schema = await owner.read(schemaFloor);
     assert.equal((schema.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
     assert.ok(schema.requiredPv.view.T14 > before.requiredPv.view.T14);
