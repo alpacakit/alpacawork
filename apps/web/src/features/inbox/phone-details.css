@@ -208,14 +208,6 @@
   flex: none;
 }
 
-[data-phone-running-mark] {
-  width: var(--inbox-mark);
-  height: var(--inbox-mark);
-  flex: none;
-  border-radius: var(--inbox-r-mark);
-  background: var(--working);
-}
-
 [data-phone-figures] svg {
   width: var(--inbox-list-icon);
   height: var(--inbox-list-icon);
@@ -234,10 +226,6 @@
 /* Match desktop right strip and History tally: only the icon takes --done while the text stays neutral. */
 [data-phone-figures] [data-tone="done"] svg {
   color: var(--done);
-}
-
-[data-phone-figures] [data-tone="working"] {
-  color: var(--working);
 }
 
 /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. */

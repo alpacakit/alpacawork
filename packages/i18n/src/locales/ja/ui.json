@@ -521,7 +521,6 @@
     },
     "widgets": {
       "card": {
-        "running": "動いている",
         "checklist": "チェック",
         "artifacts": "成果物",
         "automations": "自動化",
@@ -545,7 +544,6 @@
     "nothingChosen": "タスクが選ばれていません",
     "none": "ありません",
     "emptyTitle": "タスクを選ぶと履歴が表示されます",
-    "runningNoActivity": "作業を進めています",
     "others_other": "それ以外 {{count}}",
     "runningFolded_other": "作業中 {{count}}件を開く"
   }

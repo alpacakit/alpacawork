@@ -142,13 +142,6 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   const renderSummaryItem = (entry: (typeof summaryItems)[number]) => {
     const { card, brief } = entry;
     switch (card.key) {
-      case "running":
-        return (
-          <span data-figure="running" data-tone="working">
-            <span data-phone-running-mark aria-hidden="true" className="motion-safe:animate-pulse" />
-            <span>{t("inbox.widgets.card.running")} {brief.value}</span>
-          </span>
-        );
       case "checklist":
         return (
           <span data-figure="checklist" data-tone={brief.tone}>

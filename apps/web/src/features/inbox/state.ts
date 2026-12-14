@@ -13,7 +13,7 @@ export function expandMobileSheetIfNarrow() {
 export type InboxListMode = "inbox" | "other";
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
 /** Right-column sections in the order the user judges a task. */
-export type InboxSectionKey = "running" | "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
+export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
 export type InboxPage = "stats" | "context";
 
 export type InboxTab =

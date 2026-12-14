@@ -132,10 +132,6 @@
   text-align: center;
 }
 
-[data-inbox] [data-inbox-right-icon-button][data-tone="working"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
-  color: var(--working);
-}
-
 [data-inbox] [data-inbox-right-icon-button][data-tone="ng"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
   color: var(--sent-back);
 }
@@ -283,15 +279,6 @@
 }
 [data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab][data-active] {
   background: var(--color-tab-shown);
-}
-
-[data-inbox] [data-widget-running-mark] {
-  width: var(--inbox-mark);
-  height: var(--inbox-mark);
-  margin-top: calc((var(--inbox-lh-body) - var(--inbox-mark)) / 2);
-  margin-inline: calc((var(--inbox-list-icon) - var(--inbox-mark)) / 2);
-  border-radius: var(--inbox-r-mark);
-  background: var(--working);
 }
 
 [data-inbox] [data-widget-empty] {

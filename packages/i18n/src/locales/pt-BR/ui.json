@@ -547,7 +547,6 @@
     },
     "widgets": {
       "card": {
-        "running": "Em andamento",
         "checklist": "Verificações",
         "artifacts": "Entregas",
         "automations": "Automações",
@@ -571,7 +570,6 @@
     "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",
     "emptyTitle": "Selecione uma tarefa para ver o histórico",
-    "runningNoActivity": "Trabalhando na tarefa",
     "others_many": "Outros {{count}}",
     "others_one": "Outro {{count}}",
     "others_other": "Outros {{count}}",
