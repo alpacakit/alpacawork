@@ -72,7 +72,7 @@ export function ContextMeter({ context, press, conversations }: { context: Conte
     className={cn("inline-flex items-center gap-1 text-xs", !context && "invisible")}>{face}</span>;
   // The line under it opens and closes on a press: the meter's own press stops there. Its hover and touch room reach
   // past its face (negative margins), so the figure stands where an unpressable meter's would.
-  return <Tip align="end" className={cn("p-3", conversations?.changes.length ? "w-80 max-w-[calc(100vw-1rem)]" : "w-64")} onClick={event => event.stopPropagation()}
+  return <Tip align="end" className={cn("p-3", conversations?.changes.length ? "w-80 max-w-[calc(100vw-1rem)]" : "w-64")}
     body={<>
       <p className="m-0 text-xs font-medium text-muted">{t("context.title")}{figure.percent !== null && ` ${percentText(figure.percent)}`}</p>
       <ContextFigures words={words} />

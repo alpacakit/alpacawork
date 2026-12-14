@@ -237,6 +237,9 @@ importers:
       '@tiptap/suggestion':
         specifier: 3.32.0
         version: 3.32.0(@floating-ui/dom@1.8.0)(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/pm@3.32.0)
+      aria-hidden:
+        specifier: 1.2.6
+        version: 1.2.6
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
