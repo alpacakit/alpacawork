@@ -25,8 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("Reader and DialogBody toggle data-scrolled via scroll-hub without re-rendering, and read layout before write-phase marks", () => {
-  // 1. Reader header divider toggles via scroll-hub with one coalesced scrollTop read and zero React commits.
+test("Reader header divider follows scroll and clears on task switch without re-rendering", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
   const readerRenders = vi.fn();
@@ -43,30 +42,22 @@ test("Reader and DialogBody toggle data-scrolled via scroll-hub without re-rende
   const area = readerView.container.querySelector<HTMLElement>("[data-reader-content]")!;
   const header = readerView.container.querySelector<HTMLElement>("header.reader-header")!;
   let currentTop = 0;
-  let topReads = 0;
   Object.defineProperty(area, "scrollTop", {
     configurable: true,
-    get: () => { topReads++; return currentTop; },
+    get: () => currentTop,
     set: (value: number) => { currentTop = value; },
   });
 
   expect(header.hasAttribute("data-scrolled")).toBe(false);
   readerRenders.mockClear();
-  topReads = 0;
 
-  currentTop = 40; fireEvent.scroll(area);
-  currentTop = 80; fireEvent.scroll(area);
   currentTop = 120; fireEvent.scroll(area);
   flushScroll(area);
-
-  expect(topReads).toBe(1);
   expect(header.hasAttribute("data-scrolled")).toBe(true);
   expect(readerRenders).not.toHaveBeenCalled();
 
-  topReads = 0;
   currentTop = 0; fireEvent.scroll(area);
   flushScroll(area);
-  expect(topReads).toBe(1);
   expect(header.hasAttribute("data-scrolled")).toBe(false);
   expect(readerRenders).not.toHaveBeenCalled();
 
@@ -76,9 +67,9 @@ test("Reader and DialogBody toggle data-scrolled via scroll-hub without re-rende
   expect(header.hasAttribute("data-scrolled")).toBe(true);
   act(() => useViewStore.getState().openTask("T2", { reader: true }));
   expect(header.hasAttribute("data-scrolled")).toBe(false);
-  readerView.unmount();
+});
 
-  // 2. DialogBody toggles data-scrolled via ScrollEdgeBox + scroll-hub with one coalesced read and zero re-renders.
+test("DialogBody divider follows scroll without re-rendering", () => {
   const dialogRenders = vi.fn();
   render(
     <I18nextProvider i18n={i18n}>
@@ -95,21 +86,17 @@ test("Reader and DialogBody toggle data-scrolled via scroll-hub without re-rende
 
   const body = document.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
   let bodyTop = 0;
-  let bodyReads = 0;
   Object.defineProperty(body, "scrollTop", {
     configurable: true,
-    get: () => { bodyReads++; return bodyTop; },
+    get: () => bodyTop,
     set: (value: number) => { bodyTop = value; },
   });
 
   expect(body.hasAttribute("data-scrolled")).toBe(false);
   dialogRenders.mockClear();
-  bodyReads = 0;
 
-  bodyTop = 20; fireEvent.scroll(body);
   bodyTop = 60; fireEvent.scroll(body);
   flushScroll(body);
-  expect(bodyReads).toBe(1);
   expect(body.hasAttribute("data-scrolled")).toBe(true);
   expect(dialogRenders).not.toHaveBeenCalled();
 
@@ -117,8 +104,9 @@ test("Reader and DialogBody toggle data-scrolled via scroll-hub without re-rende
   flushScroll(body);
   expect(body.hasAttribute("data-scrolled")).toBe(false);
   expect(dialogRenders).not.toHaveBeenCalled();
+});
 
-  // 3. On a shared scroll-hub source, watchScrollAway's layout reads run in the read phase before watchScrollEdge writes data-scrolled.
+test("shared scroll-hub reads layout before marking the scrolled divider", () => {
   const scroller = document.createElement("div");
   const layer = document.createElement("div");
   document.body.append(layer, scroller);

@@ -163,8 +163,8 @@ function TaskReader({ mode, chrome, inline }: {
   const readArea = useRef<HTMLDivElement>(null);
   // Read away from the top, the head is ruled off from what passes under it via data-scrolled (no React state).
   const headerRef = useRef<HTMLElement>(null);
-  const setScrolled = useCallback((scrolled: boolean) => {
-    syncScrolled(headerRef.current, scrolled ? 1 : 0);
+  const clearScrolled = useCallback(() => {
+    syncScrolled(headerRef.current, 0);
   }, []);
   // The reader card comes in when opened; its header shares the list bar's reading direction.
   const box = useRef<HTMLElement>(null);
@@ -178,13 +178,13 @@ function TaskReader({ mode, chrome, inline }: {
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && sheet,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
-  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open && !inlinePlace, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
+  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open && !inlinePlace, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, clearScrolled, placing);
   useLayoutEffect(() => {
     if (!inlinePlace) return;
     content.current?.scrollTo(0, 0);
-    setScrolled(false);
+    clearScrolled();
     resetHeader();
-  }, [inlinePlace, resetHeader]);
+  }, [inlinePlace, resetHeader, clearScrolled]);
   useEffect(() => {
     const area = content.current;
     if (!open || !area) return;
