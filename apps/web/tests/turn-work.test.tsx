@@ -591,6 +591,8 @@ test("disclosure ownership preserves open member reports and flow details across
     expect(workHead.getAttribute("aria-expanded")).toBe("true");
     expect(reportToggle.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector("[data-turn-whole]")?.textContent).toContain("Detailed member finding");
+    expect(container.querySelector("[data-turn-whole] .flow-detail-fields")).toBeNull();
+    expect(container.querySelector("[data-turn-detail] .flow-detail-fields")).not.toBeNull();
     expect(container.querySelector("[data-turn-whole] [data-reading-anchor]")?.getAttribute("data-reading-anchor")).toBe("turn-row:t1:report:j-rep");
 
     // Closing the report row inside TurnWork keeps TurnWork itself open.
@@ -754,6 +756,52 @@ test("work details stage rows across frames until all mount, release DOM when fo
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("handoff prefers the last live snapshot over a stale cached turn, then keeps the fetched turn on later refreshes", async () => {
+  const earlyCached: Work = { ...work([], "v1"), seats: [seat("o", "owner")] };
+  const member = seat("m", "member");
+  const liveReport: TurnJob = {
+    ...job("j-live", 1),
+    seat: "m",
+    report: { at: at(2), receivedAt: at(2), run: "R-live" as never, words: "Live member report", more: false, failure: null },
+  };
+  const finishedReport: TurnJob = {
+    ...liveReport,
+    report: { at: at(2), receivedAt: at(2), run: "R-live" as never, words: "Finished member report", more: false, failure: null },
+  };
+  const lastLiveWork: Work = { ...work([liveReport], "v3"), seats: [seat("o", "owner"), member] };
+  const finishedWork: Work = { ...work([finishedReport], "v4"), seats: [seat("o", "owner"), member] };
+  const lastLive = { key: "t1", head: { ...head("v3", 2), live: true }, work: lastLiveWork };
+
+  let resolveFetch: ((value: Work) => void) | null = null;
+  read.work.mockImplementation(() => new Promise<Work>(resolve => { resolveFetch = resolve; }));
+
+  const queries = client();
+  queries.setQueryData(["turn", "root", "T1", "t1"], { work: earlyCached });
+  const rowStates = new Map<string, boolean>([["report:j-live", true]]);
+
+  const view = render(page(queries, <LastLiveTurn.Provider value={lastLive}>
+    <TurnWork turnKey="t1" head={{ ...head("v4", 2), live: false }} records={records}
+      open={EVERYONE} rowStates={rowStates} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />
+  </LastLiveTurn.Provider>));
+
+  // Before the finished detail arrives, LastLiveTurn beats the stale early-turn cache.
+  expect(view.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("true");
+  expect(view.container.textContent).toContain("Live member report");
+
+  // Once the finished detail lands, TurnWork switches to it and retires LastLiveTurn.
+  await act(async () => { resolveFetch?.(finishedWork); });
+  await waitFor(() => expect(view.container.textContent).toContain("Finished member report"));
+
+  // A subsequent refresh (e.g. a verdict advancing head.version) keeps the fetched finished detail rather than reverting to LastLiveTurn.
+  read.work.mockImplementation(() => new Promise(() => {}));
+  view.rerender(page(queries, <LastLiveTurn.Provider value={lastLive}>
+    <TurnWork turnKey="t1" head={{ ...head("v5", 2), live: false }} records={records}
+      open={EVERYONE} rowStates={rowStates} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />
+  </LastLiveTurn.Provider>));
+  expect(view.container.textContent).toContain("Finished member report");
+  expect(view.container.textContent).not.toContain("Live member report");
 });
 
 // Compile-time guard: TurnWorkProps requires both rowStates and onRowOpenChange together (single caller-owned row state).

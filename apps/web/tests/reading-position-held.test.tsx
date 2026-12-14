@@ -521,3 +521,58 @@ test("revealing a hidden PreservedSurface after rows arrive above keeps the anch
   expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("r2");
   view.unmount();
 });
+
+test("mid-body outer-scroll handoff anchors to the visible paragraph so narrower reflow above does not push it off-screen", async () => {
+  const scroll = { top: 520, height: 4000 };
+  vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-reader-content") ? null : this.closest<HTMLElement>("[data-reader-content]");
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return Number(this.dataset.top ?? 0);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return Number(this.dataset.height ?? 0);
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-reader-content") ? scroll.top : 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-reader-content")) scroll.top = value;
+  });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 2000 : 400;
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 2000 : scroll.height;
+  });
+
+  function InlineHandoff({ working }: { working: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, () => {});
+    // In working card each paragraph is 50px tall; in History's narrower lane each wraps to 70px (+20px each).
+    const step = working ? 50 : 70;
+    const base = 100;
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      <li key={working ? "working" : "work"} data-working-row={working ? "" : undefined} data-work-row={working ? undefined : "t1"}>
+        <div data-turn-whole>
+          <div data-reading-anchor="turn-row:t1:report:j1" data-reading-surface={working ? "live-done" : "history"} data-top={String(base)} data-height={String(step * 20)}>
+            <div>
+              {Array.from({ length: 20 }, (_, i) => (
+                <p key={i} data-top={String(base + i * step)} data-height={String(step)}>Paragraph {i + 1}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+      </li>
+    </ul></div>;
+  }
+
+  const view = render(<InlineHandoff working />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  // At scrollTop 520, paragraph index 9 starts at 550 (first paragraph fully inside viewport, offset +30).
+  await act(async () => { area.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  // Handoff to narrower History: paragraph index 9 now starts at 100 + 9*70 = 730. Keeping offset +30 puts scrollTop at 700.
+  await act(async () => { view.rerender(<InlineHandoff working={false} />); await Promise.resolve(); });
+  expect(scroll.top).toBe(700);
+  view.unmount();
+});

@@ -24,6 +24,8 @@ type Anchor = {
   offset: number;
   keys: readonly string[];
   readingKey?: string;
+  /** Index of the visible block inside `[data-reading-anchor]` when reading mid-body without inner scroll. */
+  readingBlock?: number;
   /** Captured at scrollTop === 0 for an opened live report: activates only when relocated to a replacement element. */
   handoffOnly?: boolean;
   /** True once a reading/motion anchor has relocated to a replacement element and is awaiting settle() to apply scroll. */
@@ -255,13 +257,24 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const live = (row: HTMLElement) => isLiveIn(area, row);
     const motionKeysOf = (row: HTMLElement): readonly string[] =>
       row.closest<HTMLElement>("[data-motion-key]")?.dataset.motionKey?.split(" ").filter(Boolean) ?? [];
-    const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false): Anchor => ({
+    const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false,
+      reading?: { key: string; block?: number }): Anchor => ({
       row,
       offset,
       keys: motionKeysOf(row),
-      readingKey: row.dataset.readingAnchor || undefined,
+      readingKey: reading?.key ?? (row.dataset.readingAnchor || undefined),
+      readingBlock: reading?.block,
       handoffOnly: handoffOnly || undefined,
     });
+    const readingBlocks = (anchor: HTMLElement): HTMLElement[] => {
+      const first = anchor.firstElementChild;
+      const host = first instanceof HTMLElement && first.children.length > 1 ? first : anchor;
+      const blocks: HTMLElement[] = [];
+      for (const child of host.children) if (child instanceof HTMLElement) blocks.push(child);
+      return blocks;
+    };
+    const resolveReadingBlock = (anchor: HTMLElement, block?: number): HTMLElement =>
+      block !== undefined ? (readingBlocks(anchor)[block] ?? anchor) : anchor;
     const findReadingAnchor = (readingKey: string) => {
       const matches = [...area.querySelectorAll<HTMLElement>("[data-report-feed] [data-reading-anchor]")]
         .filter(other => live(other) && other.dataset.readingAnchor === readingKey);
@@ -273,7 +286,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (!listNodes.length) return [];
       const columnTop = layout?.columnTop ?? layoutTop(area);
       const viewBottom = scrollTop + (layout?.viewHeight ?? area.clientHeight);
-      const candidates = new Map<string, Array<{ node: HTMLElement; top: number; overlap: number; surface: string }>>();
+      const candidates = new Map<string, Array<{ node: HTMLElement; top: number; height: number; overlap: number; surface: string }>>();
       for (const node of listNodes) {
         if (!live(node) || !node.dataset.readingAnchor) continue;
         const top = layoutTop(node) - columnTop;
@@ -283,7 +296,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const key = node.dataset.readingAnchor;
         const surface = node.dataset.readingSurface ?? DEFAULT_SURFACE;
         const list = candidates.get(key) ?? [];
-        list.push({ node, top, overlap, surface });
+        list.push({ node, top, height, overlap, surface });
         candidates.set(key, list);
       }
       const found: Anchor[] = [];
@@ -296,7 +309,39 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           if (preferred && preferred.overlap >= best.overlap * 0.5) best = preferred;
         }
         if (inner) inner.activeSurface = best.surface;
-        found.push(anchorAt(best.node, best.top - scrollTop, handoffOnly));
+        const scroller = best.node.closest<HTMLElement>("[data-turn-whole]");
+        const innerScrolls = !!scroller && scroller.scrollHeight > scroller.clientHeight + 2;
+        // When reading mid-body in the outer scroller (e.g. phone layout where the report body expands inline),
+        // anchor to the first visible block rather than the off-screen top of the whole report so width changes
+        // across surfaces (working card -> History timeline) do not accumulate reflow drift from above.
+        let picked: Anchor | null = null;
+        if (!innerScrolls && best.top < scrollTop) {
+          const blocks = readingBlocks(best.node);
+          if (blocks.length > 1) {
+            let chosen = -1;
+            let chosenTop = 0;
+            for (let i = 0; i < blocks.length; i++) {
+              const block = blocks[i]!;
+              const blockTop = layoutTop(block) - columnTop;
+              const blockBottom = blockTop + block.offsetHeight;
+              if (blockBottom <= scrollTop) continue;
+              if (blockTop > viewBottom) break;
+              if (chosen < 0) {
+                chosen = i;
+                chosenTop = blockTop;
+              }
+              if (blockTop >= scrollTop) {
+                chosen = i;
+                chosenTop = blockTop;
+                break;
+              }
+            }
+            if (chosen >= 0) {
+              picked = anchorAt(blocks[chosen]!, chosenTop - scrollTop, handoffOnly, { key: readingKey, block: chosen });
+            }
+          }
+        }
+        found.push(picked ?? anchorAt(best.node, best.top - scrollTop, handoffOnly));
         if (found.length === HELD_ROWS) break;
       }
       return found;
@@ -307,7 +352,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (live(each.row)) return !each.handoffOnly;
         const next = findReadingAnchor(each.readingKey);
         if (next) {
-          each.row = next;
+          each.row = resolveReadingBlock(next, each.readingBlock);
           each.keys = motionKeysOf(next);
           each.handoffOnly = false;
           each.relocated = true;
