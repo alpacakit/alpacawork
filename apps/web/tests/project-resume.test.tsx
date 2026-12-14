@@ -3,7 +3,6 @@ import { act,cleanup,fireEvent,render,waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
 import { queryClient } from '../src/data/query-client';
 import { useConnection } from '../src/data/connection';
-import { useEveryTaskIndex } from '../src/data/queries';
 import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useViewStore } from '../src/state/view-store';
 import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
@@ -14,7 +13,7 @@ import { refusal } from './forms-fixture';
 
 const storage = 'alpacawork.navigation.v2';
 const source = () => tree({ tasks: [project(), project({ id: 'P200', title: 'Second project' }), dto({ id: 'T111' })] });
-function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return <ProjectMenu />; }
+function Bootstrap() { useUrlBootstrap(); return <ProjectMenu />; }
 function mount(value = source()) { return render(<TestWorkspace data={screenData(value)}><Bootstrap /></TestWorkspace>); }
 const saved = () => JSON.parse(localStorage.getItem(storage)!);
 const seed = (search: string, root = '/fixture') => localStorage.setItem(storage, JSON.stringify({ root, search }));

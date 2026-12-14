@@ -11,7 +11,7 @@ import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
 import { useConnection } from "@/data/connection";
-import { useEveryTaskIndex, usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
+import { usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { awaitedReasons, type AwaitedReasons } from "@/domain/awaited-reason";
 import { asNamedItem } from "@/domain/start-order";
 import { TaskIcon } from "@/components/ui/state-label";
@@ -251,7 +251,7 @@ function AwaitedNote({ task }: { task: Task }) {
 }
 
 function AwaitedBadge({ task }: { task: Task }) {
-  const index = useEveryTaskIndex();
+  const index = useTaskIndexFor(task.id);
   const found = useMemo(() => awaitedReasons(task.id, index), [task.id, index]);
   return found ? <ReasonBadge found={found} /> : null;
 }

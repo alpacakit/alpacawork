@@ -27,7 +27,7 @@ function item(id: string, read: { title: string; state: string; finished: boolea
   // The state and whether it has finished are the server's, from the same read as the row that names them; the live row
   // of the same index gives only whose move it is, and only while it says the same state.
   const live = index.byId.get(id);
-  const look = namedLook(id, read.state as Task["state"], index), { state, ball } = look;
+  const look = namedLook(read.state as Task["state"], live), { state, ball } = look;
   const finished = read.finished;
   // A failed or held task waits on the reader too, but it says first that it will not finish by itself. Only the
   // server's ball says the reader's move: a task waiting for an answer from an agent above it is on its way.

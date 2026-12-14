@@ -1,5 +1,5 @@
-import { splitMessage, type MessagePart } from './editor/wire';
-import { useEveryTaskIndex, useReferenceRow } from '@/data/queries';
+import { candidateTaskIds, splitMessage, type MessagePart } from './editor/wire';
+import { useReferenceRow, useTaskNames } from '@/data/queries';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readAnswer } from '@/domain/questions';
@@ -12,20 +12,18 @@ import { piecesClip, writeClip } from '@/lib/clipboard';
 import { useLongPress } from '@/lib/long-press';
 import { useSurfaceDocument } from '@/lib/surface';
 import { messagePieces } from './editor/clip';
-import type { TaskIndex } from '@/domain/tasks';
 import { UseMark } from '@/components/ui/use-mark';
 import type { SentTurn } from './shown';
-const names = new WeakMap<TaskIndex, Map<string, string>>();
 /** Parts shared by a sent message's display and copy; history stays plain text except explicit labels. */
 export function useMessageParts(text: string, skills: readonly { name: string }[],
   badge: Pick<SentTurn, 'automation' | 'automationName'> = {}): readonly MessagePart[] {
-  const index = useEveryTaskIndex();
-  let titles = names.get(index);
-  if (!titles) {
-    titles = new Map();
-    for (const task of index.byId.values()) titles.set(task.id, task.title);
-    names.set(index, titles);
-  }
+  const ids = useMemo(() => candidateTaskIds(text), [text]);
+  const names = useTaskNames(ids, false);
+  const titles = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const [id, name] of names) map.set(id, name.title);
+    return map;
+  }, [names]);
   const { automation, automationName } = badge;
   return useMemo(() => splitMessage(text, new Set(skills.map(skill => skill.name)), titles,
     new Map(automation && automationName !== undefined ? [[automation, automationName]] : [])), [text, skills, titles, automation, automationName]);

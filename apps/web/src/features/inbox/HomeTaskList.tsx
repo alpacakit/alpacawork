@@ -9,8 +9,8 @@ import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
+import { useTaskExists } from "@/data/queries";
 import type { Task } from "@/data/types";
-import { type TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
@@ -109,7 +109,6 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           task={task}
           row={row}
           dated={!row && dated}
-          index={index}
           stacked={stacked}
           timeApart={timeApart && !stacked}
           speedLaneWidth={speedLaneWidth}
@@ -374,7 +373,6 @@ const TodayTaskRow = memo(function TodayTaskRow({
   task: rawTask,
   row,
   dated,
-  index,
   stacked,
   timeApart,
   speedLaneWidth,
@@ -383,13 +381,13 @@ const TodayTaskRow = memo(function TodayTaskRow({
   task: Task;
   row: HomeRow | null;
   dated: boolean;
-  index: TaskIndex;
   stacked: boolean;
   timeApart: boolean;
   speedLaneWidth: number;
   compactSpeed: boolean;
 }) {
-  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated }, index);
+  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
+  const parentInView = useTaskExists(stacked && !dated ? task.parent : null, true);
   const endId = useId();
   const timeId = useId();
   const titleRef = useRef<HTMLButtonElement>(null);
@@ -410,7 +408,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
       stacked={stacked ? {
         unread,
         label: <SentWord task={task} />,
-        parent: !dated && task.parent && index.byId.has(task.parent) ? task.parent : null,
+        parent: parentInView ? task.parent : null,
       } : undefined}
       ref={titleRef}
       {...titleProps}

@@ -9,7 +9,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { useTaskLook } from "@/components/ui/tone";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useEveryTaskIndex, useReadState, useWorkspaceInfo } from "@/data/queries";
+import { useReadState, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";

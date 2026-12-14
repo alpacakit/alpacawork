@@ -14,12 +14,12 @@ import { rowTask } from '@/data/map';
 import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useQueryClient, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO, TaskPageRowDTO } from "@alpacawork/contract/control";
-import { useClosedCounts, useHomeList, useIsTaskRead, readerTask, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { useClosedCounts, useHomeList, useIsTaskRead, readerTask, useReadState, useTaskChildProgress, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import { pageRow } from "@/data/read-model";
-import { childProgress, childrenOf, pathTo, type TaskIndex } from "@/domain/tasks";
+import { pathTo, type TaskIndex } from "@/domain/tasks";
 import { SECTION_MARK } from "./SectionHead";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -147,28 +147,22 @@ export function sectionTops(rows: readonly Listed[], index: TaskIndex) {
 /** A node's task as its row in the home list is drawn: with the section the row is listed in. */
 const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
 
-function progressOf({ task, row }: Listed, index: TaskIndex) {
-  // A home row's summary is the server's: its children finished of all. A row without a home summary uses the index's child
-  // counts.
-  const summary = row?.summary ?? null;
-  const hasChildren = childrenOf(task.id, index).length > 0
-    || ((index.childCounts?.[task.id]?.live ?? 0) + (index.childCounts?.[task.id]?.finished ?? 0) > 0);
-  return summary ? summary.total > 0 ? summary : null : hasChildren ? childProgress(task.id, index) : null;
-}
-
 /** Opens a task from the task list, leaving any non-task face so the task screen takes center stage. */
 export function openListedTask(id: string) {
   useViewStore.getState().openTask(id, { reader: true, leaveFace: true });
 }
 
 /** A selection change updates only the two affected rows. */
-export function useListedRow(listed: Listed, index: TaskIndex) {
+export function useListedRow(listed: Listed) {
   const task = listedTask(listed);
   const selected = useViewStore(state => shownInReader(state) === task.id);
   const readHere = useIsTaskRead(task.id);
   const titleKeys = useTitleKeys(task);
+  const summary = listed.row?.summary ?? null;
+  const fallbackProgress = useTaskChildProgress(task.id, summary === null);
+  const progress = summary ? (summary.total > 0 ? summary : null) : fallbackProgress;
   return {
-    task, selected, progress: progressOf(listed, index), unread: !listed.dated && !readHere,
+    task, selected, progress, unread: !listed.dated && !readHere,
     rowProps: {
       "data-row": task.id,
       "data-held": task.state === "held" || undefined,

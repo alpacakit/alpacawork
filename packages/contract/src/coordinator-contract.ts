@@ -233,6 +233,6 @@ export type CoordinatorSnapshot = z.infer<typeof coordinatorSnapshotSchema>;
 export type CoordinatorTurn = z.infer<typeof coordinatorTurnSchema>;
 export type CoordinatorConversation = z.infer<typeof coordinatorConversationSchema>;
 
-export { taskTokens, firstTaskToken, formatTask, taskStatement } from './task-tokens.js';
+export { TASK_NUMBER_PATTERN, taskTokens, firstTaskToken, formatTask, taskStatement } from './task-tokens.js';
 /** Read no more than 1,200 characters from a delivered Request's referenced reply. */
 export const coordinatorReplyGetInput = z.object({ message: z.string().min(1).max(256), from: z.number().int().positive().safe().default(1) }).strict();

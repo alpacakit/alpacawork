@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
+import { useStoreWithEqualityFn } from "zustand/traditional";
 import type { PeopleIndex } from "@/domain/people";
 import type { mapWorkspace } from "./map";
 import type { WorkspaceInfo } from "./types";
@@ -19,8 +20,11 @@ export function useWorkspaceStore(): WorkspaceStore {
   return store;
 }
 
-export function useWorkspaceSelector<T>(selector: (data: WorkspaceData) => T): T {
-  return useStore(useWorkspaceStore(), selector);
+export function useWorkspaceSelector<T>(
+  selector: (data: WorkspaceData) => T,
+  equalityFn?: (a: T, b: T) => boolean,
+): T {
+  return useStoreWithEqualityFn(useWorkspaceStore(), selector, equalityFn);
 }
 
 const notYet = createStore<WorkspaceData | null>(() => null);
@@ -29,7 +33,7 @@ export function useFrameSelector<T>(selector: (data: WorkspaceData | null) => T)
   return useStore((useContext(WorkspaceContext) ?? notYet) as StoreApi<WorkspaceData | null>, selector);
 }
 
-const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, i) => item === b[i]);
+export const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, i) => item === b[i]);
 const sameSet = <T,>(a: ReadonlySet<T>, b: ReadonlySet<T>) => a.size === b.size && [...a].every((item) => b.has(item));
 const sameShelved = (a: WorkspaceData["shelved"], b: WorkspaceData["shelved"]) =>
   a.length === b.length && a.every((item, i) => item.task === b[i]?.task && item.lifecycle === b[i]?.lifecycle);

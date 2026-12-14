@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { taskIdSchema } from "@alpacawork/contract";
 import { viewerTarget } from "@/domain/viewer-target";
-import { heldTaskFiles, readerTask, taskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
+import { useWorkspaceStore } from "@/data/workspace-store";
 import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
 import { readState, resources, shelvedReadDetail } from "@/data/resources";
@@ -228,12 +229,17 @@ function writeNavigation(url: URL, navigation: Navigation): URL {
   return url;
 }
 
-/** `index` holds every project's tasks: a URL may name a task of any project. */
-export function useUrlBootstrap(index: TaskIndex) {
+/** Reads every project's tasks on demand from the workspace store: a URL may name a task of any project. */
+export function useUrlBootstrap() {
+  const store = useWorkspaceStore();
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useWorkspaceInfo((info) => info.projects);
-  const current = useRef({ index, root, projects });
-  current.current = { index, root, projects };
+  const current = useRef({ root, projects });
+  current.current = { root, projects };
+  const currentIndex = () => {
+    const state = store.getState();
+    return taskIndex(state.tasks, state.info.counts.children);
+  };
   /** Shows the URL again once the data it is read with has changed: only when the screen does not show it as it is. */
   const refresh = useRef<() => void>(() => {});
   useEffect(() => {
@@ -260,7 +266,8 @@ export function useUrlBootstrap(index: TaskIndex) {
      * asked again (`lookUpAgain`).
      */
     const showNavigation = (url: URL, { fresh = false, whole }: { fresh?: boolean; whole?: boolean } = {}): Navigation => {
-      const { index, root, projects } = current.current;
+      const { root, projects } = current.current;
+      const index = currentIndex();
       for (const address of unresolved(url, index).filter((address) => !pending.has(address))) {
         pending.add(address);
         void queryClient.fetchQuery(resources.taskView(root, address)).then((view) => {
@@ -324,7 +331,8 @@ export function useUrlBootstrap(index: TaskIndex) {
       // A reference followed belongs to this intent's step alone, whether it takes one or not.
       const followed = takeFollowedReference();
       if (!live) return;
-      const { index, root, projects } = current.current;
+      const { root, projects } = current.current;
+      const index = currentIndex();
       fitProject(before, index, projects, root);
       const beforeUrl = new URL(location.href);
       const was = readNavigation(beforeUrl, index, root, projects, missing);
@@ -346,7 +354,8 @@ export function useUrlBootstrap(index: TaskIndex) {
     };
     refresh.current = () => {
       if (resume?.waiting()) return;
-      const { index, root, projects } = current.current;
+      const { root, projects } = current.current;
+      const index = currentIndex();
       const url = new URL(location.href);
       // The URL as it is read now (a task or pane gone after a feed update, an address found or not), and the screen as
       // it is: shown again only when either differs from the URL, or the screen waits for what is now known.
@@ -379,11 +388,12 @@ export function useUrlBootstrap(index: TaskIndex) {
   }, []);
   // The opened task's view and files, as the reader reads them: once they arrive, a tab or path they do not show is repaired.
   const opened = useViewStore(readerShows);
+  const openedRow = useTask(opened);
   const readable = useReaderTask(opened);
   const view = useQuery({ ...resources.taskView(root, opened ?? ""), enabled: false }).data;
   const files = useQuery({ ...resources.taskFiles(root, opened ?? ""), enabled: false }).data;
   useEffect(() => {
     // A task or pane can disappear after a feed update; the URL is read again, in turn with every other intent.
     navigate(refresh.current);
-  }, [index, root, view, files, readable, projects]);
+  }, [openedRow, root, view, files, readable, projects]);
 }

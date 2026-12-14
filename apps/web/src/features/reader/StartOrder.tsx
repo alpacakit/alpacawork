@@ -5,16 +5,15 @@ import type { PanelForm } from "./ReaderPanel";
 import { useTranslation } from "react-i18next";
 import { TaskIcon, TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
-import { useEveryTaskIndex } from "@/data/queries";
+import { useStartOrder, useWaiters } from "@/data/queries";
 import type { Task } from "@/data/types";
-import { asNamedItem, byOrderAttention, startOrderOf, waitersOf, type NamedItem, type OrderItem } from "@/domain/start-order";
+import { asNamedItem, byOrderAttention, type NamedItem, type OrderItem } from "@/domain/start-order";
 import { cn } from "@/lib/utils";
 
 /** The list's and the tree's word in place of "Queued" while a task waits for others; null when it does not. */
 export function useOrderWord(task: Task): { shown: string; items: OrderItem[] } | null {
   const { t } = useTranslation("reader");
-  const index = useEveryTaskIndex();
-  const order = startOrderOf(task, index);
+  const order = useStartOrder(task);
   if (!order?.waitingFor.length) return null;
   const items = order.waitingFor, first = items[0]!;
   const shown = items.length <= 2 ? t("order.list.wait", { ids: items.map(each => each.id).join(t("order.separator")) })
@@ -25,9 +24,9 @@ export function useOrderWord(task: Task): { shown: string; items: OrderItem[] } 
 /** The list's word on a row others wait for: which tasks wait for it to finish; null when none. */
 export function useWaitedWord(task: Task): { shown: string; items: NamedItem[] } | null {
   const { t } = useTranslation("reader");
-  const index = useEveryTaskIndex();
-  const items = waitersOf(task.id, index).map(asNamedItem);
-  if (!items.length) return null;
+  const waiters = useWaiters(task.id);
+  if (!waiters.length) return null;
+  const items = waiters.map(asNamedItem);
   return { shown: items.length === 1 ? t("order.list.waited", { id: items[0]!.id })
     : t("order.list.waitedMore", { id: items[0]!.id, count: items.length - 1 }), items };
 }
@@ -64,10 +63,9 @@ export function OrderList({ task, form, onFollow, onClose }: {
   task: Task; form: PanelForm; onFollow: (id: string) => void; onClose: () => void;
 }) {
   const { t } = useTranslation("reader");
-  const index = useEveryTaskIndex();
-  const order = startOrderOf(task, index);
+  const order = useStartOrder(task);
   const after = order?.after.slice().sort(byOrderAttention) ?? [];
-  const waiters = waitersOf(task.id, index).map(asNamedItem);
+  const waiters = useWaiters(task.id);
   const list = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
@@ -109,18 +107,21 @@ export function OrderList({ task, form, onFollow, onClose }: {
       {waiters.length > 0 && <section data-order-section="waiters" className={after.length ? "mt-3" : undefined}>
         {after.length > 0 && <h3 className="m-0 flex h-7.5 items-center px-1.5 text-xs font-medium text-muted narrow:h-10">{t("entries.waiters")} {t("family.count", { count: waiters.length })}</h3>}
         <ul aria-label={t("entries.waiters")} className="m-0 grid list-none gap-0.5 p-0">
-          {waiters.map(each => {
-            const others = startOrderOf(index.byId.get(each.id)!, index)?.waitingFor.filter(item => item.id !== task.id) ?? [];
-            return <li key={each.id} className="min-w-0">
-              <OrderLink item={each} onFollow={onFollow} className={ORDER_ROW} />
-              <p className="m-0 mb-1 px-1.5 text-xs text-muted">{others.length
-                ? t("order.alsoWaits", { ids: others.map(item => item.id).join(t("order.separator")) }) : t("order.onlyThis")}</p>
-            </li>;
-          })}
+          {waiters.map(each => <WaiterRow key={each.id} waiter={each} ownId={task.id} onFollow={onFollow} />)}
         </ul>
       </section>}
     </div>
   </div>;
+}
+
+function WaiterRow({ waiter, ownId, onFollow }: { waiter: Task; ownId: string; onFollow: (id: string) => void }) {
+  const { t } = useTranslation("reader");
+  const others = useStartOrder(waiter)?.waitingFor.filter(item => item.id !== ownId) ?? [];
+  return <li className="min-w-0">
+    <OrderLink item={asNamedItem(waiter)} onFollow={onFollow} className={ORDER_ROW} />
+    <p className="m-0 mb-1 px-1.5 text-xs text-muted">{others.length
+      ? t("order.alsoWaits", { ids: others.map(item => item.id).join(t("order.separator")) }) : t("order.onlyThis")}</p>
+  </li>;
 }
 
 /** History's structured dependency IDs, said in the reader's words with the tasks' titles. */

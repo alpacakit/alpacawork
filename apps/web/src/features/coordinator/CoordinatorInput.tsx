@@ -2,13 +2,14 @@ import type { CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { mutateInput } from './editor/draft';
 import { useSendGrace } from '@/data/send-grace';
 import { useQueryClient } from '@tanstack/react-query';
-import { useServerTasks, serverTasksFor, useReaderUserQuestion, readerPeopleFor } from '@/data/queries';
+import { serverTasksFor, useReaderUserQuestion, readerPeopleFor } from '@/data/queries';
+import { subscribeReads } from '@/data/read-model';
 import { coordinatorWriteBasis } from '@/data/coordinator';
 import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
-import { memo, useContext, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
@@ -76,7 +77,6 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const draft = useInputDraft();
   const workspace = useWorkspaceStore();
   const client = useQueryClient();
-  const serverTasks = useServerTasks();
   // Selected, not read once: the input is memoized and must be drawn again for another workspace.
   const root = useWorkspaceSelector(data => data.info.root);
   // What each request sent from here may retire in the reader, captured at its press; a recovered one has none.
@@ -90,13 +90,20 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   useSendGrace(state => state.revision);
   const next = useDraftStore(state => conversation ? nextDelivery(state.entries, root, conversation.id)?.requestId ?? null : null);
   // Opening a task without a user turn cannot settle or miss a reader answer; keep CoordinatorInput out of those card changes.
-  const activeCardId = useSitting(state => {
-    const id = state.card?.taskId;
-    if (!id) return null;
-    const task = serverTasks?.find(each => each.id === id);
-    return task && userTurn(task.ball) ? id : null;
-  });
-  const cardTask = activeCardId ? serverTasks?.find(each => each.id === activeCardId) : undefined;
+  const cardTask = useSyncExternalStore(
+    useCallback(changed => {
+      const offSitting = useSitting.subscribe(changed);
+      const offReads = subscribeReads(client, changed);
+      return () => { offSitting(); offReads(); };
+    }, [client]),
+    () => {
+      const id = useSitting.getState().card?.taskId;
+      if (!id) return undefined;
+      const task = serverTasksFor(client)?.find(each => each.id === id);
+      return task && userTurn(task.ball) ? task : undefined;
+    },
+  );
+  const activeCardId = cardTask?.id ?? null;
   const heldReader = useReaderTurnUnadmitted(cardTask?.id) && !!conversation;
   const shownConversation = useShownConversation();
   const [long, setLong] = useState(false), [tall, setTall] = useState(false);
