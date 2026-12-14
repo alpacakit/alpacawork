@@ -10,7 +10,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
 import { activateInboxTab, closeInboxTab, showInboxHistory, type InboxTab } from "./state";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
@@ -219,29 +219,27 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   const closeLabel = t("inbox.tabs.close", { name });
   return (
     <div data-inbox-tab={kind} data-active={active || undefined} className="relative flex min-w-0 items-center">
-      <IconTip label={tip}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={active}
-          onClick={onPick}
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
-        >
-          {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
-          <span className="min-w-0 truncate">{name}</span>
-        </button>
-      </IconTip>
-      <IconTip label={closeLabel}>
-        <button
-          type="button"
-          data-inbox-tab-close
-          aria-label={closeLabel}
-          onClick={onClose}
-          className="flex flex-none cursor-pointer items-center justify-center"
-        >
-          <Icon name="close" className="size-(--inbox-sp-3)" />
-        </button>
-      </IconTip>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onClick={onPick}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
+        {...inboxTip(tip)}
+      >
+        {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
+        <span className="min-w-0 truncate">{name}</span>
+      </button>
+      <button
+        type="button"
+        data-inbox-tab-close
+        aria-label={closeLabel}
+        onClick={onClose}
+        className="flex flex-none cursor-pointer items-center justify-center"
+        {...inboxTip(closeLabel)}
+      >
+        <Icon name="close" className="size-(--inbox-sp-3)" />
+      </button>
     </div>
   );
 }
@@ -413,9 +411,7 @@ function CenterFileViewer({
           {showPath && (
             <>
               <Icon name={iconForFile(path)} className="size-(--inbox-list-icon) text-soft" />
-              <IconTip label={path}>
-                <span className="min-w-0 truncate font-mono text-muted">{path}</span>
-              </IconTip>
+              <span className="min-w-0 truncate font-mono text-muted" {...inboxTip(path)}>{path}</span>
             </>
           )}
           {file && (
@@ -431,18 +427,18 @@ function CenterFileViewer({
                 { source: false, icon: "preview", label: t("viewer.rendered") },
                 { source: true, icon: "code", label: t("viewer.source") },
               ] as const).map(({ source, icon, label }) => (
-                <IconTip key={icon} label={label}>
-                  <button
-                    type="button"
-                    data-inbox-icon-button
-                    aria-label={label}
-                    aria-pressed={showSource === source}
-                    onClick={() => onShowSource(source)}
-                    className="flex cursor-pointer items-center justify-center"
-                  >
-                    <Icon name={icon} className="size-(--inbox-list-icon)" />
-                  </button>
-                </IconTip>
+                <button
+                  key={icon}
+                  type="button"
+                  data-inbox-icon-button
+                  aria-label={label}
+                  aria-pressed={showSource === source}
+                  onClick={() => onShowSource(source)}
+                  className="flex cursor-pointer items-center justify-center"
+                  {...inboxTip(label)}
+                >
+                  <Icon name={icon} className="size-(--inbox-list-icon)" />
+                </button>
               ))}
             </div>
           )}

@@ -6,7 +6,7 @@ import { TONE, useTaskLook, type LookTask } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { cn } from "@/lib/utils";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /**
  * The task's state, title button and metadata. A narrow list draws the metadata above the title on a shared grid.
@@ -43,12 +43,10 @@ export function TaskLine({ task, over, marks, end, className, stacked, ...button
   </RowLines>;
   return (
     <>
-      <IconTip label={look.word}>
-        <span className="relative flex flex-none">
-          {icon}
-          {over}
-        </span>
-      </IconTip>
+      <span className="relative flex flex-none" {...inboxTip(look.word)}>
+        {icon}
+        {over}
+      </span>
       {open(<>
         {marks}
         <TaskId data-inbox-row-id id={task.id} className="flex-none tabular-nums cap-box" />

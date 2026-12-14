@@ -11,7 +11,7 @@ import { ColumnEdge } from "./column-width";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /** The inbox's left column: header (or search), persistent list pane, input, and the chat measuring box over the list. */
 export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
@@ -69,24 +69,24 @@ function ListViewButtons() {
         const name = t(`inbox.view.${item.id}`);
         const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;
         return (
-          <IconTip key={item.id} label={label}>
-            <button
-              type="button"
-              data-inbox-icon-button
-              aria-label={label}
-              data-face={item.id}
-              aria-pressed={item.pressed}
-              onClick={() => pickInboxTarget(item.id)}
-              className="relative flex cursor-pointer items-center justify-center"
-            >
-              <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-              {!!item.badge && (
-                <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          </IconTip>
+          <button
+            key={item.id}
+            type="button"
+            data-inbox-icon-button
+            aria-label={label}
+            data-face={item.id}
+            aria-pressed={item.pressed}
+            onClick={() => pickInboxTarget(item.id)}
+            className="relative flex cursor-pointer items-center justify-center"
+            {...inboxTip(label)}
+          >
+            <Icon name={item.icon} className="size-(--inbox-sp-4)" />
+            {!!item.badge && (
+              <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
+                {item.badge}
+              </span>
+            )}
+          </button>
         );
       })}
     </div>
