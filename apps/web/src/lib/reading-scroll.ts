@@ -19,12 +19,15 @@ type ReadingLayout = { size: readonly number[]; room?: readonly number[] };
  * reserved room, so incoming report text can grow while read.
  * A document delegates to matching scrollers; an element starts with its current position already known.
  */
-export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
-  source: Document | HTMLElement;
+export function followReading({ initial, accepts, topRoom, turn, layoutSize, subscribe }: {
+  /** Initial scrollport when tracking one known element rather than delegated scrollers. */
+  initial?: HTMLElement;
   accepts: (list: HTMLElement) => boolean;
   topRoom: () => number;
   turn: (way: ReadingWay) => void;
   layoutSize: (list: HTMLElement, height: number) => ReadingLayout;
+  /** External scroll feed supplying an already-sampled `scrollTop` (from `scroll-hub.ts`). */
+  subscribe: (onScroll: (list: HTMLElement, top: number) => void) => () => void;
 }) {
   const last = new WeakMap<Element, { top: number; layout: ReadingLayout }>();
   let run = 0;
@@ -51,11 +54,10 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
       showAtTop(top, list.scrollHeight, height);
     }
   });
-  const scroll = (event: Event) => {
-    const list = event.target;
-    if (!(list instanceof HTMLElement) || !accepts(list)) return;
+  const sample = (list: HTMLElement, top: number) => {
+    if (!accepts(list)) return;
     // One scrollport sample feeds bounds, layout and visibility; no writes occur between these reads.
-    const top = list.scrollTop, extent = list.scrollHeight, height = list.clientHeight;
+    const extent = list.scrollHeight, height = list.clientHeight;
     if (top < 0 || top > Math.max(0, extent - height)) return;
     const previous = last.get(list), layout = layoutSize(list, height);
     if (!previous) resized.observe(list);
@@ -68,7 +70,7 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
     if (run > READING_THRESHOLD) turn("down");
     else if (run < -READING_THRESHOLD) turn("up");
   };
-  if (source instanceof HTMLElement) { reset(source); resized.observe(source); }
-  source.addEventListener("scroll", scroll, { capture: true, passive: true });
-  return { reset, stop: () => { resized.disconnect(); source.removeEventListener("scroll", scroll, { capture: true }); } };
+  if (initial) { reset(initial); resized.observe(initial); }
+  const stopScroll = subscribe(sample);
+  return { reset, stop: () => { resized.disconnect(); stopScroll(); } };
 }

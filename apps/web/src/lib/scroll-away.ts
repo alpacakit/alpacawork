@@ -1,4 +1,5 @@
 import { followReading } from "./reading-scroll";
+import { subscribeScroll } from "./scroll-hub";
 
 /**
  * Tells `measured` a layer's laid-out height now and whenever it changes, for the room kept for it under it. The height
@@ -41,7 +42,11 @@ export function watchScrollAway({ source, accepts, height, hidden, setHidden, co
   controls: () => ParentNode | null;
 }) {
   const protectedControl = () => controls()?.querySelector('[aria-expanded="true"], :focus-visible, form');
-  const tracking = followReading({ source, accepts, topRoom: height,
+  const tracking = followReading({
+    initial: source instanceof HTMLElement ? source : undefined,
+    accepts,
+    topRoom: height,
+    subscribe: onScroll => subscribeScroll(source, onScroll, "write"),
     // Reserved space can anchor the position; report text growing while the person reads is still reading.
     layoutSize: (list, viewportHeight) => {
       const style = getComputedStyle(list);
