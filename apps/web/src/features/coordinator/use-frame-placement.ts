@@ -4,6 +4,12 @@ import { shownInReader, useViewStore } from "@/state/view-store";
 import { leastHeight } from "./foot";
 
 export const BETWEEN = 8;
+/**
+ * How much of the screen's foot the coordinator stands over, published on the page for what keeps room there: all of it,
+ * its open conversation included (--coordinator-dock, a task's report), and what always stands there, the input and the
+ * row over it (--coordinator-foot, the list).
+ */
+const FOOT_LENGTHS = ["--coordinator-dock", "--coordinator-foot"];
 
 /**
  * What stands at the foot as the coordinator's input, of the two that take each other's place reshaped: its one line,
@@ -80,7 +86,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     if (!element || own) {
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
-      root.removeProperty("--coordinator-dock");
+      for (const name of FOOT_LENGTHS) root.removeProperty(name);
       for (const name of ["--coordinator-input-top", "--coordinator-left", "--coordinator-width"]) entrance.current?.style.removeProperty(name);
       panel.current?.style.removeProperty("--coordinator-panel-room");
       shape.current = null;
@@ -114,7 +120,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     // The slots reserve the composer and conversation's space in the desktop layout.
     if (column) {
       const host = column.host.current, inputSlot = column.input.current, chatSlot = column.chat.current;
-      setLength(root, "--coordinator-dock", 0);
+      for (const name of FOOT_LENGTHS) setLength(root, name, 0);
       if (!host || !inputSlot || !chatSlot) return;
       const initialInput = inputSlot.getBoundingClientRect();
       Object.assign(element.style, {
@@ -174,6 +180,9 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     const sheet = panel.current;
     const over = expanded ? panelBottom + (Number(sheet?.dataset.sheetRest) || 0) : 0;
     setLength(root, "--coordinator-dock", Math.max(foot + (expanded ? 0 : noticeRoom), over));
+    // The list keeps room only for what always stands at the foot, the input and the row over it: the open conversation
+    // lies over the list, which stays as it is laid out under it.
+    setLength(root, "--coordinator-foot", foot + noticeRoom);
     if (entrance.current) {
       setLength(entrance.current.style, "--coordinator-input-top", foot);
       setLength(entrance.current.style, "--coordinator-left", inputBox.left);
@@ -254,7 +263,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
   }, [own, shown, expanded, selectedTask, ceiling, column?.ready]);
   useEffect(() => () => {
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
-    document.documentElement.style.removeProperty("--coordinator-dock");
+    for (const name of FOOT_LENGTHS) document.documentElement.style.removeProperty(name);
   }, []);
   return { shown, footSize };
 }

@@ -10,6 +10,7 @@ import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
 import { useChatMaximize } from "./chat-height";
+import { coveredCounts } from "./CoveredCounts";
 import { useInboxPage } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
@@ -122,7 +123,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </main>
 
       {dialogs}
-      {ready && <CoordinatorCard column={coordinatorColumn} />}
+      {ready && <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />}
       {guide}
     </div>
   );

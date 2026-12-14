@@ -487,6 +487,7 @@
       "automations": "自动化"
     },
     "backToInbox": "返回待确认",
+    "showList": "显示任务列表（{{counts}}）",
     "otherHeading": "其他任务",
     "searchOpen": "搜索",
     "searchClose": "关闭搜索",

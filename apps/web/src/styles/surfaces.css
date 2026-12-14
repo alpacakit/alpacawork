@@ -27,14 +27,17 @@
 }
 
 /* The coordinator at the screen's foot (CoordinatorCard), as one line or brought up: --coordinator-dock is how
- * much of the screen's foot it stands over. The list runs behind it and keeps that much room inside its end
- * (--list-foot); every reader box goes on under it to the screen's foot (readerBox), and toasts stand over it. The
- * task's Done is in the input's button row. */
+ * much of the screen's foot it stands over, its open conversation included; --coordinator-foot is the part that always
+ * stands there, the input and the row over it. The list runs behind it and keeps room inside its end for that part only
+ * (--list-foot): the open conversation lies over the list, which neither shrinks nor moves under it. Every reader box
+ * goes on under it to the screen's foot (readerBox), and toasts stand over it. The task's Done is in the input's
+ * button row. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main { padding-bottom: 0; }
 /* On a screen lower than the list's least height it stays within the screen, so its end can still come clear of the input. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .min-h-75 { min-height: 0; }
 /* The last item in each scroller must clear the coordinator and phone sheet. */
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --coordinator-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
 :root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; }
@@ -43,7 +46,7 @@ html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .
 :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--bg); }
 html:has([data-reader-mode="sheet"]) :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--lit); }
 [data-list-scroll] {
-  --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-dock, 0px)) + var(--foot-gap));
+  --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-foot, 0px)) + var(--foot-gap));
 }
 /* The list of checks standing over a task (CheckCatalog) ends as the task's page under it does. */
 [data-reader-mode] :is([data-reader-content], [data-check-catalog-scroll]),
@@ -65,6 +68,7 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
    nor the coordinator's own surfaces (its input and its conversation), which stand over the foot instead of keeping room. */
 [data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card], [data-coordinator-panel] {
   --coordinator-dock: initial;
+  --coordinator-foot: initial;
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */

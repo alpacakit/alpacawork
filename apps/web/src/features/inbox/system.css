@@ -83,9 +83,9 @@ html[data-inbox-page] {
   --inbox-list-mark: 8px;       /* row box → centre of the small marks (unread dot, section square) */
   --inbox-list-lead: 16px;      /* row box → state icon */
   --inbox-list-icon: 14px;
-  --inbox-list-gap-section: var(--inbox-sp-3); /* space above the hairline between list sections */
+  --inbox-list-gap-section: var(--inbox-sp-4); /* space over each list section, and before the list's last line */
   --inbox-list-gap-day: var(--inbox-sp-2);     /* space before each day heading inside a section */
-  --inbox-z-list-foot: 1;       /* sticky footer stays above scrolled list rows */
+  --inbox-list-day-h: 36px;     /* a phone's day heading that is only read: lower than a finger's target */
   --inbox-time-col: 3.25em;     /* right-aligned elapsed-time column on list rows */
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
   --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet */
@@ -143,6 +143,7 @@ html[data-inbox-page] {
   --inbox-dur: 120ms;
   --inbox-dur-panel-in: 180ms;
   --inbox-dur-panel-out: 120ms;
+  --inbox-dur-arrival: 720ms;   /* the one ring round a count when a new wait arrives */
   --inbox-panel-shift: 12px;
 
   /* Layer of the right column while it lies over the middle: above the reader, below the app's popovers. */
@@ -189,6 +190,7 @@ html[data-theme="dark"][data-inbox-page] {
     --inbox-dur: 1ms;
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
+    --inbox-dur-arrival: 1ms;
     --inbox-panel-shift: 0px;
     --inbox-rail-rest-in: 0ms;
   }

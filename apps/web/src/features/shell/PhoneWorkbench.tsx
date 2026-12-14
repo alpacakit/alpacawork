@@ -12,6 +12,7 @@ import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
+import { coveredCounts } from "@/features/inbox/CoveredCounts";
 import { useInboxPage } from "@/features/inbox/inbox-page";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { Reader, readerBox } from "@/features/reader/Reader";
@@ -56,7 +57,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </> : null}
     </main>
     {dialogs}
-    {ready && <CoordinatorCard />}
+    {ready && <CoordinatorCard coverNote={coveredCounts} />}
     {guide}
   </div>;
 }
