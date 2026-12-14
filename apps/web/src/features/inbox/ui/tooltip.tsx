@@ -79,13 +79,35 @@ export function titleTipPlace(
 
 type TipSource = { kind: "data" | "title"; text: string; side: TipSide };
 
+const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
+
+function visibleText(element: Element): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.nodeValue) parts.push(node.nodeValue);
+      return;
+    }
+    if (!(node instanceof Element)) return;
+    if (node.hasAttribute("hidden") || node.classList.contains("sr-only") || node instanceof SVGElement) return;
+    for (const child of node.childNodes) walk(child);
+  };
+  walk(element);
+  return normalizeText(parts.join(""));
+}
+
 function readTip(element: Element): TipSource | null {
   if (element.hasAttribute("data-inbox-tip")) {
     const text = element.getAttribute("data-inbox-tip");
     return text ? { kind: "data", text, side: parseSide(element.getAttribute("data-inbox-tip-side")) } : null;
   }
   const text = element.getAttribute("title");
-  return text ? { kind: "title", text, side: "bottom" } : null;
+  if (!text) return null;
+  // A native title that only repeats what is already visibly written adds nothing for sighted users and duplicates
+  // assistive-technology announcements.
+  const normalized = normalizeText(text);
+  if (!normalized || visibleText(element) === normalized) return null;
+  return { kind: "title", text, side: "bottom" };
 }
 
 function findTipTarget(target: EventTarget | null, heldElement: Element | null): Element | null {
@@ -146,20 +168,16 @@ function TooltipLayer() {
       };
       const watch = new MutationObserver(() => {
         if (!held) return;
-        if (held.kind === "title") {
-          const now = held.element.getAttribute("title");
-          if (now === "") return;
-          held.text = now;
-          if (!now) return hide();
-          held.element.setAttribute("title", "");
-          if (shown) show();
-        } else {
-          const now = held.element.getAttribute("data-inbox-tip");
-          held.text = now;
-          held.side = parseSide(held.element.getAttribute("data-inbox-tip-side"));
-          if (!now) return hide();
-          if (shown) show();
+        if (held.kind === "title" && held.element.getAttribute("title") === "") return;
+        const next = readTip(held.element);
+        if (!next || next.kind !== held.kind) {
+          held.text = null;
+          return hide();
         }
+        held.text = next.text;
+        held.side = next.side;
+        if (held.kind === "title") held.element.setAttribute("title", "");
+        if (shown) show();
       });
       held = { element, kind: source.kind, text: source.text, side: source.side, watch };
       if (source.kind === "title") {
@@ -189,8 +207,11 @@ function TooltipLayer() {
     document.addEventListener("focusout", (event) => {
       if (held && event.target instanceof Node && held.element.contains(event.target)) release();
     }, options);
-    // A press, a key or a scroll ends the tip; a native title stays blank until the pointer leaves, so the grey box cannot follow.
-    for (const type of ["pointerdown", "keydown", "scroll", "wheel"]) document.addEventListener(type, hide, { ...options, passive: true });
+    // A press, a key, a scroll or a window resize ends the tip; a native title stays blank until the pointer leaves,
+    // so the browser's grey box cannot follow.
+    for (const type of ["pointerdown", "keydown", "scroll", "wheel", "resize"]) {
+      window.addEventListener(type, hide, { ...options, passive: true });
+    }
     document.documentElement.addEventListener("pointerleave", release, { signal: listeners.signal });
     window.addEventListener("blur", release, { signal: listeners.signal });
     return () => {

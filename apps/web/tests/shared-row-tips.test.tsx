@@ -73,3 +73,38 @@ test("one shared tooltip layer shows tips for rows and buttons", async () => {
   });
   expect(tipEl()).toBeNull();
 });
+
+test("skips a native title that repeats visible text and closes an open tooltip on window resize", () => {
+  vi.useFakeTimers();
+  const view = render(
+    <TooltipProvider>
+      <h1 title="All projects">
+        <button type="button">
+          <span>All projects</span>
+        </button>
+      </h1>
+      <button type="button" title="Close panel">
+        <span className="sr-only">Close panel</span>
+        <svg aria-hidden="true"><title>Close panel</title></svg>
+      </button>
+    </TooltipProvider>,
+  );
+
+  const tipEl = () => document.querySelector<HTMLElement>('[role="tooltip"][data-inbox-tooltip]');
+  const headingBtn = view.getByRole("button", { name: "All projects" });
+  const iconBtn = view.getByRole("button", { name: "Close panel" });
+
+  // A title that matches the element's visible text shows no tooltip on hover or keyboard focus.
+  fireEvent.pointerOver(headingBtn, { pointerType: "mouse" });
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(tipEl()).toBeNull();
+  document.documentElement.dataset.input = "keyboard";
+  fireEvent.focusIn(headingBtn);
+  expect(tipEl()).toBeNull();
+
+  // An icon-only button whose visible text is empty still shows its title, and window resize closes it.
+  fireEvent.focusIn(iconBtn);
+  expect(tipEl()?.textContent).toBe("Close panel");
+  fireEvent(window, new Event("resize"));
+  expect(tipEl()).toBeNull();
+});
