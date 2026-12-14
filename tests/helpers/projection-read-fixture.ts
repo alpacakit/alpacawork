@@ -4,6 +4,7 @@ import { initialControlDocument, type ControlTask, type TaskLog } from '@alpacaw
 import { taskRowFields, taskViewRowSchema, type ProjectionVersion } from '@alpacawork/contract/control';
 import { ProjectShelf } from '@alpacawork/backend/test-dist/control/project-shelf.js';
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
+import { projectedSummary, summarizeTask } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import type { RecordsReader, TaskBundle, PublishedFrame, ScreenAggregate, TaskDerived } from '../../apps/backend/src/receiver/projection-contract.js';
 
 export const at = (n: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, n)).toISOString();
@@ -36,6 +37,10 @@ export class FakeRecords implements RecordsReader {
     this.shelfValue = new ProjectShelf(items.filter(item => item.task.meta.kind === 'project').map(item => item.task));
   }
   taskIds() { return this.bundles.keys(); }
+  summary(id: string) {
+    const task = this.bundle(id)?.task;
+    return task && summarizeTask(task);
+  }
   bundle(id: string) { return this.bundles.get(id); }
   run(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.id === id); }
   parent(id: string) { return this.bundle(id)?.task.meta.parentId ?? null; }
@@ -102,6 +107,6 @@ export function frame(records: FakeRecords, options: Partial<PublishedFrame> = {
         lifecycle: bundle.task.meta.lifecycle, state: bundle.task.meta.state, baseState: bundle.task.meta.baseState,
         hold: bundle.task.meta.hold, ball: null, running: false, working: false, homeWorking: false, usage: null, openRuns: [], movedAt: 0 } });
   }
-  return { generation: 'g', pv: records.pv, applied: 0 as PublishedFrame['applied'], records, derived: id => derived.get(id),
+  return { generation: 'g', pv: records.pv, applied: 0 as PublishedFrame['applied'], records, derived: id => derived.get(id), projectedSummary,
     aggregate: emptyAggregate, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, patch: null, ...options };
 }

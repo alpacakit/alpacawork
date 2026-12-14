@@ -29,7 +29,7 @@ import { projectRowFacts } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
-import type { AffectedSet, AggregateContribution, DeriveTask, Facet, RecordsChange, RecordsReader, TaskBundle,
+import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId } from './projection-contract.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -97,7 +97,7 @@ const byPosition = (a: StoredRequestFacts, b: StoredRequestFacts) =>
  * The seat and ball source of the records: what ballFactsOf and seatFactsOf read, looked up when they ask. The seat's
  * own Task, its senders and targets, its ancestors and the Tasks its questions came from are read; no other.
  */
-export function recordsSource(records: RecordsReader): BallSource {
+export function recordsSource(records: BallRecordsReader): BallSource {
   const bundle = (id: string) => records.bundle(id);
   const ownerBundle = (placementId: string) => {
     const owner = records.placementOwner(placementId);
@@ -237,9 +237,7 @@ export const deriveTask: DeriveTask = (records, id) => {
   const latest = runs.reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
   const unresolved = runFailureResolution(runs).filter(failure => !failure.resolvedBy).map(failure => failure.run)
     .reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
-  const parent = view.parentId === null ? undefined : records.bundle(view.parentId);
-  const pushKeys = [...holdingKeys([view, ...(parent ? [controlTaskView(parent.task)] : [])], ball ? { [id]: ball } : {}).keys()]
-    .filter(key => key.startsWith(`${id}:`));
+  const pushKeys = [...holdingKeys([view], ball ? { [id]: ball } : {}, parent => records.summary(parent)).keys()];
   return { id, row, ball, placements, runs,
     live: { placements: new Set(shown.map(placement => placement.id)),
       runs: new Set(runs.filter(run => current.has(run.id) || run === latest || run === unresolved).map(run => run.id)) },
@@ -361,12 +359,12 @@ class Gather {
  * it): what a changed row of it reaches. Whether work runs below it does not matter here (it decides only the doing
  * section, never a closed page).
  */
-function pageScopes(reader: RecordsReader, derived: TaskDerived | undefined, task: TaskId): string[] {
+function pageScopes(reader: Pick<RecordsReader, 'summary' | 'scopes'>, derived: TaskDerived | undefined, task: TaskId): string[] {
   const own = derived?.contribution;
   if (!own) return [];
-  const parent = own.parentId === null ? undefined : reader.bundle(own.parentId)?.task;
-  const home = homeRowOf(own, parent ? [{ id: parent.id, kind: parent.meta.kind, lifecycle: parent.meta.lifecycle,
-    baseState: parent.meta.baseState, hold: parent.meta.hold, working: false }] : [], false);
+  const parent = own.parentId === null ? undefined : reader.summary(own.parentId);
+  const home = homeRowOf(own, parent ? [{ id: parent.id, kind: parent.kind, lifecycle: parent.lifecycle,
+    baseState: parent.baseState, hold: parent.hold, working: false }] : [], false);
   return closedPagesOf(own, home?.section, reader.scopes(task));
 }
 

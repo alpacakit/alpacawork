@@ -234,7 +234,7 @@ const notices = withAct(defineEntryEndpoint(empty('notices'), {
     if (result.state) return result;
     const frame = await requireReadFrame(context);
     return { ...result, initialBaselines: Object.fromEntries([...frame.records.taskIds()].flatMap(id => {
-      const row = frame.derived(id)?.row;
+      const row = frame.projectedSummary(id)?.row;
       return row ? [[id, { log: row.notice.logCount, state: row.state, body: row.notice.bodyHash, turnKey: row.notice.turnKey }]] : [];
     })) };
   },

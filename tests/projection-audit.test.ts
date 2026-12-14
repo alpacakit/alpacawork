@@ -18,6 +18,7 @@ import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive
 import { createScreenAggregate, repairScreenAggregate, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { projectedSummary } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 
 const pv = 1 as ProjectionVersion, seq = 0 as ChangeSeq, at = '2026-11-16T00:00:00.000Z';
 function fixture(t: TestContext) {
@@ -32,7 +33,7 @@ function fixture(t: TestContext) {
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution), facts);
-  const frame: PublishedFrame = { generation: 'synthetic-audit', pv, applied: seq, records, derived: id => values.get(id), aggregate,
+  const frame: PublishedFrame = { generation: 'synthetic-audit', pv, applied: seq, records, derived: id => values.get(id), projectedSummary, aggregate,
     requiredPv: { view: {}, history: {}, page: {}, search: {} }, patch: null };
   return { root, db, records, values, aggregate, frame };
 }

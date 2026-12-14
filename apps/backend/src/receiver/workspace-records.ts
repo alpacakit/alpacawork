@@ -37,6 +37,7 @@ import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RunFileRecord, TaskBundle, TaskId, WorkspaceRecords } from './projection-contract.js';
 import { historyReferrersOf } from './workspace-history-refs.js';
+import { summarizeTask } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { WatchedRun } from './workspace-file-thread.js';
@@ -667,6 +668,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
 
   taskIds(): Iterable<TaskId> { return this.bundles.keys(); }
+  summary(id: TaskId) {
+    const task = this.bundle(id)?.task;
+    return task && summarizeTask(task);
+  }
   bundle(task: TaskId): TaskBundle | undefined { return this.bundles.get(task); }
   run(id: RunId): WorkspaceRunRecord | undefined {
     return this.runs.get(id)?.view;

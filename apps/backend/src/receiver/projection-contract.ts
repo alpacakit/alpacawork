@@ -3,7 +3,6 @@
  * derivations read them (RecordsReader), what a change affects (affected), each Task's derived values (deriveTask), the
  * aggregates kept by difference (aggregate), the frame published at once (PublishedFrame) and the work handed to return
  * routing. Which input reaches which Task is the dependency ledger's; the reverse indexes below are the ones it names.
- * Nothing here is wired yet: the implementations replace the per-project tree reads piece by piece.
  */
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
@@ -75,6 +74,22 @@ export interface TaskBundle {
   /** Deliverable versions linked to this task's checklist verdicts. Present on database-backed bundles. */
   readonly checklistVerdictVersions?: readonly TaskChecklistVerdictVersion[];
 }
+
+/** Task attributes available for every Task in a frame, including Tasks whose records can be released. */
+export type TaskSummary = Readonly<Pick<ControlTask['meta'],
+  'id' | 'parentId' | 'kind' | 'lifecycle' | 'state' | 'baseState' | 'hold' | 'title' | 'userRequested' | 'analysisSubject'>
+  & Pick<ControlTask, 'path'>>;
+
+export interface TaskSummaryReader {
+  taskIds(): Iterable<TaskId>;
+  summary(task: TaskId): TaskSummary | undefined;
+}
+
+/** The ball and seat rules read their inputs directly from the records at one projection point. */
+export type BallRecordsReader = Pick<RecordsReader,
+  'bundle' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  | 'seatSettings' | 'logOwner' | 'sentRequests'>;
+
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {
   execution?: DeepReadonly<CoordinatorRunRecord>;
@@ -84,10 +99,10 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
-export interface RecordsReader {
+export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
-  taskIds(): Iterable<TaskId>;
+  /** The full records of one Task at this projection point. */
   bundle(task: TaskId): TaskBundle | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
@@ -278,11 +293,18 @@ export interface TaskDerived {
 }
 export type DeriveTask = (records: RecordsReader, task: TaskId) => TaskDerived;
 
+/** The per-Task row and aggregate input, independent of the seat and Run lists used to build them. */
+export type ProjectedTaskSummary = Readonly<Pick<TaskDerived, 'row' | 'contribution'>>;
+
+export interface ProjectedSummaryReader {
+  projectedSummary(task: TaskId): ProjectedTaskSummary | undefined;
+}
+
 /**
  * One published projection, swapped in at once: readers (opened Tasks, routing, SSE) see one frame whole. `applied` is
  * the change log position its records reach; `requiredPv` is every resource's version as of it.
  */
-export interface PublishedFrame {
+export interface PublishedFrame extends ProjectedSummaryReader {
   readonly generation: string;
   readonly pv: ProjectionVersion;
   readonly applied: ChangeSeq;
