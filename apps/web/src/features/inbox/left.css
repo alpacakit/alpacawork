@@ -515,11 +515,6 @@
 [data-inbox="sheet"] [data-inbox-day-line]:not(:has(button)) {
   min-height: var(--inbox-list-day-h);
 }
-/* The list is drawn down to what always stands at the screen's foot (the input and the row over it), and no row shows
-   through that row. What opens over the list (the conversation) changes nothing of this. */
-[data-inbox-task-list="inbox"] [data-under-bar] {
-  clip-path: inset(0 0 var(--list-foot));
-}
 
 /* The bar above the input and the composer. */
 [data-page][data-inbox] {

@@ -50,12 +50,11 @@ test.describe('a phone sheet', () => {
     await writeCoordinator(page); await settleMotion(page, undefined, true);
     const laidOut = () => page.locator('[data-inbox-list-scroll]').evaluate(list => {
       const top = (selector: string) => Math.round(list.querySelector(selector)!.getBoundingClientRect().top);
-      // How far down the list is drawn: its box, less what is cut off its foot.
-      const cut = Number.parseFloat(/inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(list).clipPath)?.[1] ?? '0');
-      return { drawnTo: Math.round(list.getBoundingClientRect().bottom - cut), scrolled: list.scrollTop,
+      return { clipPath: getComputedStyle(list).clipPath, drawnTo: Math.round(list.getBoundingClientRect().bottom), scrolled: list.scrollTop,
         waiting: top('[data-section="review"]'), last: top('[data-inbox-other-footer]') };
     });
     const before = await laidOut();
+    expect(before.clipPath).toBe('none');
     await openCoordinator(page); await settleMotion(page, undefined, true);
     expect(await laidOut()).toEqual(before);
   });
@@ -86,6 +85,7 @@ test.describe('a phone sheet', () => {
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
+    expect(await page.locator('[data-inbox-list-scroll]').evaluate(el => getComputedStyle(el).clipPath)).toBe('none');
     expect(await writes.evaluate(seen => seen)).toEqual([]);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
