@@ -572,6 +572,11 @@ html[data-inbox-page] {
 }
 
 html[data-inbox-page="columns"] {
+  & [data-coordinator-fold-row] {
+    height: auto;
+    padding-block-start: var(--inbox-sp-2);
+    border-top: var(--inbox-hair) solid var(--inbox-line);
+  }
   & [data-coordinator-fold-area] [data-coordinator-pill] {
     height: var(--inbox-ctrl-h);
     /* Its mark stands on the rows' mark line. */
