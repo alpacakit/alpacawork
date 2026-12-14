@@ -25,7 +25,7 @@ node --import ./e2e/guard-loader.mjs e2e/perf/reader-switch.ts /abs/switch-t1.js
 node --import ./e2e/guard-loader.mjs e2e/perf/reader-switch.ts /abs/switch-t4.json --rounds 3 --throttle 4
 ```
 
-Both scripts measure rAF / LoAF / CDP layout/style/script / React commit / Element.animate with the shared `motion-probe.ts`.
+Both scripts measure frames / LoAF / CDP layout/style/script / React commit / Element.animate with the shared `motion-probe.ts`.
 reader-motion also captures the keyframes/timing of CSS transitions/animations when they start. There are also `--reduced`, `--widths 390`,
 `--film` (composited frames of each window), `--slow 1500` and `--stall` (main thread stopped for 500ms, 40ms after the last operation).
 film, stall and slow are kept separate from timing. `--counts` adds per-component render counts in a profiling build.
@@ -184,7 +184,7 @@ other browsers. For guarantees about motion and focus, also use the correspondin
 
 `open-close-motion.ts`, for each width, starts an isolated serve with a fake coordinator and a time limit, creates a project of question cards,
 opens the reader on the first card, and measures in each round: input open/close, conversation open/close, send and fold, send while pinned (no folding), and swipe to the next card
-(1440×900, touch 390×900). In each operation's window it records rAF intervals (dropped frames), Long Animation Frames,
+(1440×900, touch 390×900). In each operation's window it records drawn frames (dropped frames), Long Animation Frames,
 CDP layout/style/script, React commit counts, and the property names animated by Element.animate.
 Rounds where the card did not fly off (the send was not accepted) are marked `valid: false` and excluded from aggregation.
 
@@ -199,8 +199,9 @@ to inspect their shape. There are also `--profile` (function names remain in a `
 Saving and measuring themselves use CPU, so run them separately from the runs that compare time. Put the same script in the version before the change too, and
 run before and after in sequence (not in parallel).
 
-The measurement itself (rAF intervals, Long Animation Frames, CDP, React commits, animated property names, --film/--profile) is
+The measurement itself (drawn frames, Long Animation Frames, CDP, React commits, animated property names, --film/--profile) is
 gathered in `motion-probe.ts`; with `MOTION_TRACE=1` it also keeps a Chrome trace for each window (`<出力>.<幅>-<操作>.trace.json`).
+`frames` comes from each window's trace, not a rAF loop (one would make Chrome restyle every running CSS animation each frame): a frame's length is the vsync ticks from when the compositor first wanted it to when it drew it, so `missed`, `late` and `max` count only frames that waited, a main-thread stall under a compositor-only animation is no longer counted, idle stretches with nothing to draw count for nothing, and `count` is the frames drawn; compare them only with runs of this version.
 Layout entries in the trace that carry a script stack are forced layouts, and the same function lined up many times within one task is a read/write round trip.
 Function names remain with `vite build --minify false` (keep these runs separate from timing runs). `diff-motion.ts` (open a report's diff, open a file inside it, close) and `surface-motion.ts` (open and fold the conversation queue, maximize and restore the conversation) use the same thing.
 The conversation in `surface-motion.ts` is a fixed 12 turns with 3 queued items (only the contents of a real snapshot are replaced).
