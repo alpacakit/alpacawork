@@ -99,6 +99,7 @@ import { lightRow, scrollReport } from "./scroll-report";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
 import { heldReport, keepPressedRow, restoreClampedScroll } from "./reading-position";
 import { readerEventElement } from "./reader-event";
+import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
 import { FeedChosenContext, FeedChosenStore, slipRecords, useReplySlipsOpen, useRowChosen, useTurnLiveDisclosure, useTurnWorkChosen } from "./feed-chosen";
@@ -177,13 +178,16 @@ type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string)
  * while it follows, a render of the feed alone draws no row again (RecordRow). Reached by props and not by a store, so the update can be deferred.
  */
 export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
-  const deferred = useDeferredValue(props);
-  const { task, people } = deferred.task.id === props.task.id ? deferred : props;
+  const reveal = useSurfaceReveal();
+  const current = useMemo(() => ({ props, reveal }), [props, reveal]);
+  const deferred = useDeferredValue(current);
+  const { task, people } = deferred.reveal === reveal && deferred.props.task.id === props.task.id ? deferred.props : props;
   const [mounted] = useState(() => performance.now());
   return <Feed {...props} task={task} people={people} waitFrom={props.waitFrom ?? mounted} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.checklistBar === b.checklistBar && a.ownsUrl === b.ownsUrl && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
 const Feed = memo(function Feed(props: FeedProps) {
+  const reveal = useSurfaceReveal();
   const root = useWorkspaceInfo(info => info.root);
   const taskId = props.task.id;
   const key = resources.history(root, taskId).queryKey;
@@ -193,10 +197,10 @@ const Feed = memo(function Feed(props: FeedProps) {
   const historyQuery = readQuery(useQueryClient(), key);
   const offline = useConnection(state => state.offline);
   const heldPages = historyRead.assessment.display ? history.data?.pages : undefined;
-  const current = useMemo(() => ({ historyQuery, pages: heldPages }), [historyQuery, heldPages]);
+  const current = useMemo(() => ({ historyQuery, pages: heldPages, reveal }), [historyQuery, heldPages, reveal]);
   const deferred = useDeferredValue(current);
-  // Ordinary history updates can draw later. Install a change to live work together with the working rows.
-  const pages = heldPages && (deferred.historyQuery === historyQuery && deferred.pages?.[0]?.live === heldPages[0]?.live
+  // Ordinary history updates can draw later. Install live-work changes and reveal catch-up synchronously.
+  const pages = heldPages && (deferred.reveal === reveal && deferred.historyQuery === historyQuery && deferred.pages?.[0]?.live === heldPages[0]?.live
     ? deferred.pages ?? heldPages : heldPages);
   const scope = JSON.stringify([root, taskId]);
   const lastLive = useLastLiveTurn(scope, pages?.[0]?.live);

@@ -9,7 +9,7 @@ import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { indexTasks } from "../src/domain/tasks";
 import type { Task } from "../src/data/types";
-import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren } from "../src/features/reader/family";
+import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren,wayTo } from "../src/features/reader/family";
 import { Dialog,DialogContent,DialogHeading } from "../src/components/ui/dialog";
 import { TestWorkspace,at,userBall,dto,homeFixture,narrowScreen,screenData,tree } from "./fixtures";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
@@ -77,13 +77,13 @@ test("each opening opens the way to the task being read, even folded before, and
   const at = index([["T1", null], ["T2", "T1"], ["T3", "T2"], ["T4", "T1"], ["T5", "T4"], ["T6", "T5"]]);
   const shape = familyShape("T1");
   openOn(shape, "T3", at);
-  expect(branchOpen(shape, "T2", "T3", at)).toBe(true);
+  expect(branchOpen(shape, "T2", wayTo("T3", at))).toBe(true);
   shape.folds.set("T2", false);                     // the person folds the way to T3, closes, and opens again
   openOn(shape, "T3", at);
-  expect(branchOpen(shape, "T2", "T3", at)).toBe(true);
+  expect(branchOpen(shape, "T2", wayTo("T3", at))).toBe(true);
   openOn(shape, "T6", at);                          // reading another task: the way to T3 stays as it was seen
-  expect(branchOpen(shape, "T2", "T6", at)).toBe(true);
-  expect(branchOpen(shape, "T5", "T6", at)).toBe(true);
+  expect(branchOpen(shape, "T2", wayTo("T6", at))).toBe(true);
+  expect(branchOpen(shape, "T5", wayTo("T6", at))).toBe(true);
 });
 
 test("a level shows its first rows and the rest as more, the branch toward the task being read always among them", () => {
@@ -91,12 +91,13 @@ test("a level shows its first rows and the rest as more, the branch toward the t
   const at = index([["T1", null], ...kids]);
   const last = kids.at(-1)![0];
   const shape = familyShape("T1");
-  const { shown, rest } = shownChildren(shape, "T1", last, at);
+  const way = wayTo(last, at);
+  const { shown, rest } = shownChildren(shape, "T1", at, way);
   expect(shown).toHaveLength(FAMILY_LEVEL_CAP);
   expect(shown.map((task) => task.id)).toContain(last);
   expect(rest).toBe(4);
   shape.more.add("T1");
-  expect(shownChildren(shape, "T1", last, at)).toMatchObject({ rest: 0 });
+  expect(shownChildren(shape, "T1", at, way)).toMatchObject({ rest: 0 });
 });
 
 test("a task alone under its project shows no way to a family", () => {
@@ -513,10 +514,10 @@ test("a task has the same mark in the list as in the task tree: idle work waits,
   const data = () => screenData(tree({ tasks, balls: { T3: userBall("limit", "Llimit", at, { count: 1 }) },
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T3", section: "error" }]) }));
   const listData = data();
-  const list = render(<TestWorkspace data={listData}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  const list = render(<TestWorkspace data={listData}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const listed = (id: string) => document.querySelector(`[data-row="${id}"] [data-row-label] [data-icon]`)?.getAttribute("data-icon");
   expect(listed("T3")).toBe("error");
-  list.rerender(<TestWorkspace data={listData}><HomeTaskList mode="other" /></TestWorkspace>);
+  list.rerender(<TestWorkspace data={listData}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(listed("T1")).toBe("pause");
   list.unmount();
   open("T1", data());
@@ -584,4 +585,66 @@ test("PanelFirstRow refuses to render outside a ScrollEdgeBox so its scroll divi
   expect(() => render(<PanelFirstRow closeLabel="Close" onClose={() => {}}><span>Head</span></PanelFirstRow>))
     .toThrow(/ScrollEdgeBox/);
   spy.mockRestore();
+});
+
+test("switching current, folding a sibling branch, or re-rendering with a fresh onPick leaves unchanged family rows un-rendered", () => {
+  const tasks = [
+    dto({ id: "T1", title: "Root work" }),
+    dto({ id: "T2", title: "First child", parentId: "T1" }),
+    dto({ id: "T3", title: "Second child", parentId: "T1" }),
+    dto({ id: "T4", title: "Branch child", parentId: "T1" }),
+    dto({ id: "T5", title: "Unchanged sibling", parentId: "T1" }),
+    dto({ id: "T6", title: "Grandchild under branch", parentId: "T4" }),
+  ];
+  const data = screenData(tree({ tasks }));
+  const index = indexTasks(data.tasks);
+  const unchanged = index.byId.get("T5")!;
+  let siblingReads = 0;
+  Object.defineProperty(unchanged, "title", {
+    configurable: true,
+    enumerable: true,
+    get() { siblingReads += 1; return "Unchanged sibling"; },
+  });
+
+  const picked = vi.fn();
+  const view = render(
+    <TestWorkspace data={data}>
+      <FamilyTree form="beside" root={data.tasks[0]!} current="T2" index={index} onPick={(id) => picked(id)} onClose={() => {}} />
+    </TestWorkspace>,
+  );
+  expect(document.querySelector('[data-family-row="T2"][data-family-here]')).toBeTruthy();
+  expect(document.querySelector('[data-family-row="T5"]')).toBeTruthy();
+  expect(siblingReads).toBeGreaterThan(0);
+
+  // Switch current with a fresh inline onPick callback (as RightPanel and ReaderPanel pass).
+  siblingReads = 0;
+  view.rerender(
+    <TestWorkspace data={data}>
+      <FamilyTree form="beside" root={data.tasks[0]!} current="T3" index={index} onPick={(id) => picked(id)} onClose={() => {}} />
+    </TestWorkspace>,
+  );
+  expect(document.querySelector('[data-family-row="T3"][data-family-here]')).toBeTruthy();
+  expect(document.querySelector('[data-family-row="T2"][data-family-here]')).toBeNull();
+  expect(siblingReads).toBe(0);
+
+  // Clicking the row still invokes the latest onPick callback.
+  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-family-row="T5"] [data-family-go]')!);
+  expect(picked).toHaveBeenCalledWith("T5");
+
+  // Unfold and fold sibling branch T4: T6 appears and disappears without re-rendering T5.
+  siblingReads = 0;
+  const foldT4 = document.querySelector<HTMLButtonElement>('[data-family-row="T4"] [data-family-fold]')!;
+  fireEvent.click(foldT4);
+  expect(document.querySelector('[data-family-row="T6"]')).toBeTruthy();
+  fireEvent.click(foldT4);
+  expect(document.querySelector('[data-family-row="T6"]')).toBeNull();
+  expect(siblingReads).toBe(0);
+
+  // Unrelated parent re-render with a fresh onPick callback leaves T5 un-rendered.
+  view.rerender(
+    <TestWorkspace data={data}>
+      <FamilyTree form="beside" root={data.tasks[0]!} current="T3" index={index} onPick={(id) => picked(id)} onClose={() => {}} />
+    </TestWorkspace>,
+  );
+  expect(siblingReads).toBe(0);
 });

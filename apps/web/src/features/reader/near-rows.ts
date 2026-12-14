@@ -85,9 +85,11 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     });
     arrivals.observe(feed, { childList: true, subtree: true, attributes: true, attributeFilter: [PLACING] });
     return () => {
+      // Leave `data-near` in place on teardown: on a real unmount the rows leave the DOM anyway, and on
+      // `<Activity mode="hidden">` preserving the marks keeps rendered heights intact for the first visible
+      // frame on return; `sight.observe(row)` reconciles every row's `data-near` immediately on reconnect.
       arrivals.disconnect();
       sight.disconnect();
-      for (const row of watched) row.removeAttribute("data-near");
     };
   }, [list]);
 }

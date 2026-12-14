@@ -116,12 +116,12 @@ export function discardDraft(key: string): boolean {
   return writeDrafts(entries);
 }
 /** Open a stored draft entry once committed, creating or refreshing its editing revision without touching existing edits. */
-export function openStoredDraft(key: string, initial: () => Omit<DraftEntry, "status">) {
+export function openStoredDraft(key: string, initial: () => Omit<DraftEntry, "status">): boolean {
   const existing = useDraftStore.getState().entries[key];
   // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
   // but cannot mark this opening saved (or clear it), even before the person types again.
   const retained: DraftEntry = !existing || existing.status === "saved" ? { ...initial(), status: "editing" } : existing;
-  writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
+  return writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
 }
 export function useStoredDraft(operation: string, task: string | null, initial: () => Omit<DraftEntry, "status">) {
   const root = useWorkspaceInfo((info) => info.root);

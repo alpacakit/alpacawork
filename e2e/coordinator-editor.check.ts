@@ -119,7 +119,9 @@ test('a withdrawn question\'s chips, a choice and an Other with its words, reach
   await expect(old).toHaveAttribute('data-released', 'withdrawn');
   await expect(old).toContainText('Withdrawn');
   await expect(chip.first()).toHaveAttribute('class', unchanged!);
-  const history = await (await page.request.get(runtime.origin + '/api/task/history?task=T112&children=1&limit=80')).json();
+  const historyResponse = await page.request.get(runtime.origin + '/api/task/history?task=T112&mode=latest');
+  expect(historyResponse.ok()).toBe(true);
+  const history = await historyResponse.json();
   expect(history.events.find((e: any) => e.id === question)).toMatchObject({ open: false, closure: 'withdrawn' });
   // The withdrawal is still recorded, and told only by the old card: no row of its own above the new question.
   const withdrawal = history.events.find((e: any) => e.kind === 'withdrawn');
