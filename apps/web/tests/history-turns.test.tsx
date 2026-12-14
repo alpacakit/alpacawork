@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, liveTurnFrom, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -200,6 +200,37 @@ test("a turn's rail: the work going on stands at the top, but below a question o
     const [live] = feedTurns(rows, new Map([["t", head("f")]]));
     expect(turnRail(ended!, self, true).map(place => place.row?.key ?? place.part)).toEqual(turnRail(live!, self, true, true).map(place => place.row?.key ?? place.part));
   }
+});
+
+test("before History arrives, unplaced live work uses the latest owner ask (or moving Run start) to stay under its waiting question", () => {
+  const ownerPlacement = (id: string) => id === "P-owner";
+  const baseTask = {
+    requestHeads: [
+      { placementId: "P-owner", purpose: "instruction" as const, recipientRole: "owner" as const, deliveryState: "queued" as const, submittedAt: at(1) },
+      { placementId: "P-member", purpose: "instruction" as const, recipientRole: "worker" as const, deliveryState: "queued" as const, submittedAt: at(4) },
+      { placementId: "P-owner", purpose: "return_continuation" as const, recipientRole: "owner" as const, deliveryState: "queued" as const, submittedAt: at(5) },
+      { placementId: "P-owner", purpose: "instruction" as const, recipientRole: "owner" as const, deliveryState: "aborted" as const, submittedAt: at(6) },
+    ],
+    stateLog: [],
+  };
+  // History's TurnHead.from wins once available.
+  expect(liveTurnFrom(at(2), baseTask, ownerPlacement, at(4))).toBe(at(2));
+  // Without History, the latest non-aborted, non-continuation owner ask anchors the turn even if a member/child or continuation started after the question.
+  expect(liveTurnFrom(null, baseTask, ownerPlacement, at(5))).toBe(at(1));
+  // An answer to a previous question opens a newer turn than the earlier request.
+  expect(liveTurnFrom(null, { ...baseTask, stateLog: [{ kind: "answered", at: at(7) }] }, ownerPlacement, at(8))).toBe(at(7));
+  // With no recorded asks, the earliest moving Run's start anchors the turn; idle work returns null.
+  expect(liveTurnFrom(null, { requestHeads: [], stateLog: [] }, ownerPlacement, at(3))).toBe(at(3));
+  expect(liveTurnFrom(null, baseTask, ownerPlacement, null)).toBeNull();
+
+  const question = row("q", 3, "question", undefined, { question: "q", userQuestion: true });
+  const childQuestion = row("cq", 4, "question", undefined, { question: "cq", sourceTaskId: "T2" });
+  const turns = feedTurns([childQuestion, question], new Map());
+  // Waiting question asked after the turn started holds the unplaced card; a child's question to this Task does not.
+  expect(waitingTurnForWork(turns, [childQuestion, question], at(1))).toBe("q");
+  // An older waiting question from before a newer turn stays below the card.
+  expect(waitingTurnForWork(turns, [childQuestion, question], at(4))).toBeNull();
+  expect(waitingTurnForWork(turns, [childQuestion], at(1))).toBeNull();
 });
 
 test("a turn's rail: what was passed on of your words stands right above them, newest first, and the verdicts stand under what waits on you", () => {
