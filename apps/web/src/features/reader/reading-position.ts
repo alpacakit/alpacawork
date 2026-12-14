@@ -1,6 +1,8 @@
 import { useEffect, type RefObject } from "react";
 import type { Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
+import { flushScroll, subscribeScroll } from "@/lib/scroll-hub";
+import { observeSubtree } from "./observe-subtree";
 
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
@@ -429,14 +431,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (const each of anchors) if (each !== anchor) each.offset = topIn(each.row) - area.scrollTop;
     };
     // A scroll that is its own compensation echoing back, or a clamp of a held target, is a layout change.
-    const scrolled = () => {
-      const top = area.scrollTop;
+    const scrolled = (top: number) => {
       if (top === rememberedTop) return;
       if (top < rememberedTop && hasClampHeldAnchor() && holding()) { settle(); return; }
       if (dropped && dropped.to !== top) dropped = null;
       remember(top);
     };
     heldIn.set(area, () => {
+      flushScroll(area);
       const anchor = holding();
       if (!anchor) return null;
       const shift = topIn(anchor.row) - area.scrollTop - anchor.offset;
@@ -524,19 +526,18 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     area.addEventListener("transitionrun", unfolding);
     area.addEventListener("transitionend", unfolded);
     area.addEventListener("transitioncancel", unfolded);
-    const mutations = new MutationObserver(records => {
+    const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();
       // Updates within an existing feed still settle its anchor. Only changed layout targets need a new watch.
       if (records.some(({ target, addedNodes, removedNodes }) => target === area
           || Array.from(addedNodes).some(holdsFeed) || Array.from(removedNodes).some(holdsFeed))) watchLayout();
       settle();
     });
-    mutations.observe(area, { childList: true, subtree: true });
     watchLayout();
-    area.addEventListener("scroll", scrolled, { passive: true });
+    const unwatchScroll = subscribeScroll(area, (_target, top) => scrolled(top), "read");
     remember(area.scrollTop);
     return () => {
-      mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
+      stopMutations(); sizes.disconnect(); unwatchScroll();
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
       pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
