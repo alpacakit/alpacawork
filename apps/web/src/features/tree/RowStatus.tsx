@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
-import { AgentCounts, RowTokenSpeed, TimeRoom } from "./token-speed";
+import { RowTokenSpeed, RunFigures, TimeRoom } from "./token-speed";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
@@ -84,10 +84,7 @@ export function StatusTime({ task }: { task: Task }) {
  */
 function RunningRuns({ task, stacked }: { task: Task; stacked: boolean }) {
   if (!runningRunsSaid(task)) return null;
-  return <span data-row-running-runs={runningRunsSaid(task)} className="ml-1.5 flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap">
-    <AgentCounts tasks={[task]} />
-    {stacked && <RowTokenSpeed task={task} inline />}
-  </span>;
+  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className="ml-1.5" tasks={[task]} speed={stacked && <RowTokenSpeed task={task} inline />} />;
 }
 
 /**

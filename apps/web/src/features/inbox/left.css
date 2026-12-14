@@ -311,8 +311,12 @@
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):hover {
-  background: var(--inbox-hover);
   text-decoration: none;
+}
+@media (hover: hover) {
+  [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):hover {
+    background: var(--inbox-hover);
+  }
 }
 [data-inbox-task-list] :is([data-section] h2 button[aria-expanded], [data-inbox-day-line] button, [data-inbox-open-other]):active {
   background: var(--inbox-press);
@@ -444,14 +448,11 @@
   text-align: end;
 }
 
-/* Preserve the app's type steps and colors for the two-line row inside the inbox surface (the app's values: system.css). */
+/* The two-line row of a narrow list. It is a row of this screen as the one-line row is: it stands on the list's ground
+   and takes the role's ink, press and open tint (system.css), on the list's own lines (mark, icon, text, end inset).
+   Its own are its height, a box's corners (two lines are no pill) and the app's type steps for its two lines. Nothing
+   is drawn between two rows: its two lines stand close, and the room round them parts it from the rows beside it. */
 [data-inbox-task-list] li[data-row][data-inbox-stacked-row] {
-  --bg: var(--app-bg);
-  --ink: var(--app-ink);
-  --muted: var(--app-muted);
-  --soft: var(--app-soft);
-  --aside: var(--app-aside);
-  --rule: var(--app-rule);
   --text-micro: var(--app-text-micro);
   --text-micro--line-height: 1;
   --text-xs: var(--app-text-xs);
@@ -460,16 +461,23 @@
   --text-sm--line-height: var(--app-text-sm--line-height);
   --text-base: var(--text-phone-base);
   --text-base--line-height: var(--text-phone-base--line-height);
-  --spacing-list-mark: calc(var(--spacing) * 3.75);
-  --spacing-list-lead: calc(var(--spacing) * 5.5);
-  --spacing-list-icon: calc(var(--spacing) * 4);
   height: auto;
-  border-radius: 0;
-  border-block-end: 1px solid var(--rule);
-  background: var(--bg);
-  color: var(--ink);
+  border-radius: var(--inbox-r-md);
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
+}
+[data-inbox-task-list] [data-inbox-stacked-row] > [data-row-label] {
+  border-radius: inherit;
+}
+[data-inbox-task-list] [data-inbox-stacked-row] [data-row-lines] {
+  padding-block: var(--inbox-sp-1);
+}
+/* The rows' lines and the line of figures their heading sets over them (HeadingRunLine) end on one line. */
+[data-inbox-task-list] :is([data-inbox-stacked-row] [data-row-lines], [data-heading-run-line]) {
+  padding-inline-end: var(--inbox-row-inset);
+}
+[data-inbox-task-list] [data-inbox-stacked-row] [data-row-title-line] {
+  margin-block-start: 0;
 }
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
@@ -486,8 +494,7 @@
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
-  --spacing-list-icon: var(--inbox-list-icon);
-  --spacing-list-text: calc(var(--inbox-list-lead) + var(--inbox-list-icon) * 4 / 24);
+  --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
 }
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-ctrl-h: 44px;

@@ -19,6 +19,7 @@ import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
 import { cn } from "@/lib/utils";
+import { ROW_META_LINE } from "./RowLines";
 
 /** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
 let second = Math.floor(Date.now() / 1000);
@@ -205,6 +206,17 @@ function rowTip(t: (key: string, options?: Record<string, unknown>) => string, r
 }
 
 /**
+ * A speed among a line's words: its number in five figures' room, the unit after it. A two-line row says its own with
+ * it and the heading over such rows their total (strong, as a heading's total is), so the numbers stand in one column.
+ */
+function InlineRate({ rate, live, title, strong }: { rate: number; live: boolean; title: string; strong?: boolean }) {
+  const { t } = useTranslation("tree");
+  return <span data-token-speed title={title} className="inline-block min-w-[5ch] text-right tabular-nums">
+    <span className={cn(strong && "font-medium", rateInk({ rate, live }))}>{formatRate(rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
+  </span>;
+}
+
+/**
  * One cell of the speed column, in every row and heading alike, so the numbers stand in one column: pr-2
  * before the time, a step more (pr-3) with the number alone, where no bars stand between.
  */
@@ -219,9 +231,7 @@ export function RowTokenSpeed({ task, compact, inline }: { task: Task; compact?:
   const { t } = useTranslation("tree");
   const row = useSpeedSnapshot((data, now) => readRowShown(task, data, now), sameRowShown);
   if (!row) return null;
-  if (inline) return <span data-token-speed title={rowTip(t, row)} className="inline-block min-w-[5ch] text-right tabular-nums">
-    <span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
-  </span>;
+  if (inline) return <InlineRate rate={row.rate} live={row.live} title={rowTip(t, row)} />;
   return <span data-token-speed title={rowTip(t, row)} className={cn("flex items-baseline whitespace-nowrap", compact ? "gap-1" : "gap-2")}>
     <RateNumber rate={row.rate} live={row.live} />
     {!compact && <MinuteBars bars={row.bars} scale={row.scale} />}
@@ -300,6 +310,34 @@ export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
   return <span className="flex items-baseline gap-0.5 text-micro">
     <span title={t("speed.totalTip", { count: tops.length })} className="text-muted">{t("speed.perSecond")}</span>
     <SpeedHelp bars={false} />
+  </span>;
+}
+
+/**
+ * The agents that run and, where the line also says it, their speed after them, as one group of a line: a working
+ * row's own (RowStatus) and, over two-line rows, the heading's of all its rows.
+ */
+export function RunFigures({ tasks, speed, className, ...rest }: { tasks: readonly Task[]; speed?: ReactNode; className?: string }
+  & Record<`data-${string}`, string | number>) {
+  return <span {...rest} className={cn("flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap", className)}>
+    <AgentCounts tasks={tasks} />
+    {speed}
+  </span>;
+}
+
+/**
+ * The In progress heading's figures over two-line rows, which say their agents, speed and time in one line: the
+ * heading's line is the rows' line (ROW_META_LINE) with the rows' own parts, its agents and total (RunFigures) before
+ * the room of the rows' times (TimeRoom), so each stands over the rows' column. The line ends where the rows' lines
+ * end (left.css). The speed's help stands in the time's room, after the unit it explains.
+ */
+export function HeadingRunLine({ tops }: { tops: readonly Task[] }) {
+  const { t } = useTranslation("tree");
+  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
+  return <span data-heading-run-line className={cn(ROW_META_LINE, "shrink whitespace-nowrap font-normal text-muted")}>
+    <RunFigures tasks={tops} speed={total && <InlineRate rate={total.rate} live={total.live} title={t("speed.totalTip", { count: tops.length })} strong />} />
+    {/* At the unit's size, as beside the heading's other forms. */}
+    <TimeRoom align="start">{total && <span className="flex items-baseline text-micro"><SpeedHelp bars={false} /></span>}</TimeRoom>
   </span>;
 }
 
