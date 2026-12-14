@@ -15,6 +15,7 @@ import { WorkspaceFileThread, type WorkspaceFileObservation, type TaskFileListin
 import { backendEntry } from '@alpacawork/backend/test-dist/app-paths.js';
 import type { FileWorkerRequest, FileWorkerMessage } from '@alpacawork/backend/test-dist/receiver/workspace-file-thread.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 
 async function until(check: () => boolean, message: string) {
@@ -46,6 +47,7 @@ test('initialization publishes file versions and reads preserve file classificat
   await writeFile(join(root, 'tasks', 'T1', 'note.md'), 'notes');
   await writeFile(join(root, 'tasks', 'T1', 'work', 'bytes.bin'), Buffer.from([0, 1, 2]));
   await symlink(join(root, 'tasks', 'T1', 'note.md'), join(root, 'tasks', 'T1', 'link.md'));
+  await symlink(join(root, 'tasks', 'T1'), join(root, 'tasks', 'T3'), 'dir');
   await mkdir(join(root, 'tasks', 'P2'));
   await writeFile(join(root, 'tasks', 'P2', 'plan.md'), 'plan');
   const worker = start();
@@ -55,6 +57,7 @@ test('initialization publishes file versions and reads preserve file classificat
   assert.equal(second.version, latest(observations, 'P2'));
   assert.deepEqual(list(first).map(file => file.name), ['note.md', 'work/bytes.bin']);
   assert.deepEqual(list(second).map(file => file.name), ['plan.md']);
+  assert.deepEqual(list(await worker.readFiles('T3')), [], 'an explicit Task path must not follow a linked directory');
   assert.equal(list(first).find(file => file.name === 'work/bytes.bin')?.size, 3);
   assert(worker.healthy);
   assert(observations.some(value => value.keys.some(key => key.kind === 'files' && key.id === 'T1')));
@@ -75,6 +78,47 @@ class FixtureWorker extends EventEmitter {
     this.emit('message', { kind: 'ready' } satisfies FileWorkerMessage);
   }
 }
+
+test('the first file list for an empty Task succeeds when the worker is still starting', async t => {
+  const area = await mkdtemp(join(tmpdir(), 'workspace-file-startup-'));
+  const original = createOriginal({ tasks: 4, logs: 4, runs: 0, seed: 'worker-http-startup' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  let server: Awaited<ReturnType<typeof startServer>> | undefined;
+  t.after(async () => {
+    try { await server?.close(); }
+    finally { removeWorkspace(root); removeWorkspace(original.root); await rm(area, { recursive: true, force: true }); }
+  });
+  const worker = new FixtureWorker();
+  let ready = false;
+  const finishInitialization = () => {
+    if (ready) return;
+    ready = true;
+    worker.ready();
+  };
+  const start = WorkspaceFileThread.start;
+  t.mock.method(WorkspaceFileThread, 'start', (workspace: string, observed: Parameters<typeof start>[1]) => {
+    const thread = start(workspace, observed, () => worker);
+    queueMicrotask(() => worker.emit('message', { kind: 'observation', observation: {
+      fileVersions: [{ task: 'T1', version: 'present' }], keys: [{ kind: 'files', id: 'T1' }],
+      paths: [], repair: false, healthy: true, faults: [],
+    } } satisfies FileWorkerMessage));
+    const timer = setTimeout(finishInitialization, 200);
+    t.after(() => clearTimeout(timer));
+    return thread;
+  });
+  const load = DatabaseWorkspaceRecords.prototype.load;
+  t.mock.method(DatabaseWorkspaceRecords.prototype, 'load', function (this: DatabaseWorkspaceRecords, ...args: Parameters<typeof load>) {
+    const records = load.apply(this, args);
+    // If the initial observation started publication, finish initialization before that frame is published.
+    finishInitialization();
+    return records;
+  });
+  server = await startServer(root, 0);
+  const response = await fetch(new URL('/api/task/files?task=T2', server.url), { signal: AbortSignal.timeout(5_000) });
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.deepEqual(taskProjectedFilesSchema.parse(body).files, []);
+});
 
 test('worker failures reject file reads, back off, recover, and cannot restart after close', async t => {
   const observations: WorkspaceFileObservation[] = [], workers: FixtureWorker[] = [];
@@ -179,20 +223,27 @@ test('an unexpected real worker exit restores watches and Task files through HTT
   await until(() => observations.some(value => value.paths.includes(tail)), 'replacement worker lost execution-tail watches');
   await until(() => !!latest(observations, task), 'replacement worker lost active Task polling');
   assert.ok((await readFiles()).files.some(file => file.name === 'work/polled.md'), 'the HTTP files read receives file observations from the replacement worker');
-  const originalRead = thread.readFiles.bind(thread);
-  let raced = false;
-  const race = t.mock.method(thread, 'readFiles', async (task: string) => {
-    const earlier = await originalRead(task);
-    if (!raced) {
-      raced = true;
-      await writeFile(join(root, 'tasks', task, 'work', 'raced.md'), 'changed just after the walk');
+  const projection = server.feed()!;
+  const originalRead = projection.read.bind(projection);
+  let collisions = 0;
+  const race = t.mock.method(projection, 'read', async (...args: Parameters<typeof originalRead>) => {
+    if (args[1] && collisions < 2) {
+      collisions++;
+      await writeFile(join(root, 'tasks', task, 'work', `raced-${collisions}.md`), 'changed just after the walk');
       await thread.observeTask(task);
     }
-    return earlier;
+    return originalRead(...args);
   });
-  const refreshed = await readFiles();
-  assert.ok(refreshed.files.some(file => file.name === 'work/raced.md'), 'a stale walk must not be returned under a newer frame');
+  const first = await readFiles();
+  const second = await readFiles();
+  assert.equal(collisions, 2);
+  assert.ok(!first.files.some(file => file.name === 'work/raced-1.md'));
+  assert.ok(second.files.some(file => file.name === 'work/raced-1.md'));
+  assert.ok(!second.files.some(file => file.name === 'work/raced-2.md'));
   race.mock.restore();
+  const refreshed = await readFiles();
+  assert.ok(refreshed.files.some(file => file.name === 'work/raced-2.md'));
+  assert.ok(refreshed.sourcePv > second.sourcePv && second.sourcePv > first.sourcePv);
   await server.close();
   await thread.close();
   const closed = workers.length;

@@ -410,6 +410,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const streams = new Set<Subscriber>();
   const arrival = new AsyncLocalStorage<{ floor: ChangeSeq }>();
   const fileVersions = new Map<string, { version: string | null; observed: ChangeSeq }>();
+  type FileReadQueue = { tail: Promise<void>; publication?: { nextVersion?: string } };
+  const fileReads = new Map<string, FileReadQueue>();
   let fileWorkerAvailable = false, fileAvailabilityObserved = changes.log.latest;
   const fileVersion = (task: string) => {
     if (!fileWorkerAvailable) return null;
@@ -430,18 +432,29 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (observation.available === false) {
       fileVersions.clear();
       fileFaults.clear();
+      for (const queue of fileReads.values()) queue.publication = undefined;
     }
-    for (const result of observation.fileVersions) if (result.version !== null) fileFaults.delete(result.task);
+    for (const result of observation.fileVersions) {
+      if (result.version !== null) fileFaults.delete(result.task);
+      else {
+        const queue = fileReads.get(result.task);
+        if (queue) queue.publication = undefined;
+      }
+    }
     for (const fault of observation.faults) fileFaults.set(fault.task ?? '', { code: PROBLEM_CODE.readFailed,
       path: fault.path ?? (fault.task ? taskFolder(fault.task) : 'tasks'), message: fault.message, reason: faultReason(new Error(fault.message)) });
-    const keys: ChangeKey[] = [...observation.keys];
+    const keys: ChangeKey[] = observation.keys.filter(key => key.kind !== 'files' || !fileReads.get(key.id)?.publication);
     if (availabilityChanged && projection?.current) {
       for (const task of projection.current.records.taskIds()) keys.push({ kind: 'files', id: task });
     }
     if (observation.faults.length || fileFaults.size !== previousFaults) keys.push({ kind: 'person', id: 'file-health' });
     const observed = changes.log.append(keys);
     if (availabilityChanged) fileAvailabilityObserved = observed;
-    for (const { task, version } of observation.fileVersions) fileVersions.set(task, { version, observed });
+    for (const { task, version } of observation.fileVersions) {
+      const publication = fileReads.get(task)?.publication;
+      if (publication && version !== null) publication.nextVersion = version;
+      else fileVersions.set(task, { version, observed });
+    }
     if (observation.paths.some(path => path.includes('/protocol/') || path.includes('/local-stops/'))) executionPrompt = true;
   });
   const releaseExecutionDemand = changes.log.subscribe(() => {
@@ -558,18 +571,45 @@ export async function startServer(root: string, port: number, options: ServerOpt
   startupCleanup.push(() => routing.close());
   context.readFrame = () => projection.read(arrival.getStore()?.floor ?? changes.log.latest, readAbort.signal);
   context.readTaskFiles = async task => {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
+    const prior = queue.tail;
+    let release!: () => void;
+    const turn = new Promise<void>(resolve => { release = resolve; });
+    queue.tail = turn;
+    fileReads.set(task, queue);
+    try {
+      await prior;
+      readAbort.signal.throwIfAborted();
+      // The worker sends the observation from the walk before resolving this request.
       const listing = await watcher.readFiles(task);
+      if (fileVersion(task) !== listing.version)
+        throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+      // Let the version read by this request reach a frame before publishing further changes to this Task.
+      // Only the newest pending version is needed. Other Tasks continue to publish normally.
+      const publication: NonNullable<FileReadQueue['publication']> = {};
+      queue.publication = publication;
       const floor = Math.max(arrival.getStore()?.floor ?? changes.log.latest, fileAvailabilityObserved,
         fileVersions.get(task)?.observed ?? 0) as ChangeSeq;
-      const frame = await projection.read(floor, readAbort.signal);
-      const bundle = frame.records.bundle(task);
-      // A newer observation can land while the projection catches up. A response may only name the frame
-      // containing the version actually read, and that version must still be the latest one observed.
-      if (!bundle || bundle.fileVersion === listing.version && fileVersion(task) === listing.version)
+      try {
+        const frame = await projection.read(floor, readAbort.signal);
+        const bundle = frame.records.bundle(task);
+        if (queue.publication !== publication || bundle && bundle.fileVersion !== listing.version)
+          throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
         return { frame, listing };
+      } finally {
+        if (queue.publication === publication) {
+          queue.publication = undefined;
+          const version = publication.nextVersion;
+          if (version !== undefined && version !== fileVersion(task)) {
+            const observed = changes.log.append([{ kind: 'files', id: task }]);
+            fileVersions.set(task, { version, observed });
+          }
+        }
+      }
+    } finally {
+      release();
+      if (queue.tail === turn) fileReads.delete(task);
     }
-    throw new Problem(PROBLEM_CODE.busy, 'Task files changed during the read');
   };
   /** The one test of whether the screen still shows the person's presence; reports, manual away and the poll ask it. */
   function publishPresence(current: PresenceStatus) {

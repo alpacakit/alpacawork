@@ -75,8 +75,7 @@ export const files = withAct(defineEntryEndpoint(filesEntry, {
     if (!context.readTaskFiles) throw new Problem(PROBLEM_CODE.unavailable, 'Task file reads are not running');
     const { frame, listing } = await context.readTaskFiles(task);
     requireListedTask(frame, task);
-    const stamp = JSON.stringify({ generation: frame.generation, sourcePv: frame.pv });
-    const prefix = new TextEncoder().encode(`${stamp.slice(0, -1)},"files":`);
+    const prefix = new TextEncoder().encode(`{"generation":${JSON.stringify(frame.generation)},"sourcePv":${frame.pv},"files":`);
     const suffix = new Uint8Array([0x7d]); // Closing brace of the response object.
     // The file worker transfers ownership of these bytes. Write them without making another copy.
     const body = new ReadableStream<Uint8Array>({

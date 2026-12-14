@@ -35,6 +35,7 @@ let execution: readonly string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let work: Promise<void> = Promise.resolve();
 let repairing: Promise<void> | undefined;
+let nextRepair: Promise<void> | undefined;
 let registered = false;
 
 function batch(repair = false): { fileVersions: WorkspaceFileObservation['fileVersions'][number][];
@@ -187,7 +188,18 @@ function removeRun(id: RunId) {
     observedStamps.delete(`.alpacawork/runs/${id}/${file}`);
 }
 function repair(): Promise<void> {
-  if (repairing) return repairing;
+  if (nextRepair) return nextRepair;
+  if (repairing) {
+    // A newer request can concern a folder this pass has already visited.
+    nextRepair = repairing.then(() => {
+      nextRepair = undefined;
+      return repair();
+    }, error => {
+      nextRepair = undefined;
+      throw error;
+    });
+    return nextRepair;
+  }
   // Each synchronous scan publishes before yielding. A foreground open cannot wait behind an entire repair
   // or be followed by an older observation collected earlier in the sweep.
   repairing = (async () => {
