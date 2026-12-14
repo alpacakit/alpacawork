@@ -2,7 +2,7 @@ import { eventOf, type RunId } from '@alpacawork/contract';
 import { compareRunIds } from '@alpacawork/contract/run';
 import type { AnalysisTurnLink } from '@alpacawork/contract/analysis';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
-import type { StoredRequest, StoredReturn } from '@alpacawork/runs';
+import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import { recordedVerdicts, type Decision } from '../control/recorded-verdicts.js';
 import type { RecordsReader, TaskBundle } from '../receiver/projection-contract.js';
 import type { TurnRun } from '../receiver/history-turn-records.js';
@@ -11,7 +11,7 @@ type Origin = { id: string; at: string; kind: 'message' | 'request' | 'answer'; 
 type Link = { origins: readonly string[]; basis: AnalysisTurnLink; incomplete: boolean };
 type Reply = { task: string; at: string; id: string; run: RunId; kind: 'message' | 'report' | 'review' | 'question'; text: string };
 export type Turn = {
-  origin: Origin; tasks: Set<string>; direct: Set<string>; requests: StoredRequest[];
+  origin: Origin; tasks: Set<string>; direct: Set<string>; requests: StoredRequestFacts[];
   runs: LinkedRun[]; replies: Reply[]; notes: { task: string; log: TaskLog }[]; decisions: Map<string, Decision & { task: string; run: RunId; attribution: ReturnType<typeof attribution> }>;
 };
 export type LinkedRun = { run: TurnRun; link: Link };
@@ -34,7 +34,7 @@ export const attribution = (link: Link) =>
  * Timestamps only limit which recorded receipts a Run could have seen when it wrote a record.
  */
 export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[], visibleMessage: (id: string) => boolean) {
-  const requests = new Map<string, StoredRequest>(), logs = new Map<string, TaskLog>();
+  const requests = new Map<string, StoredRequestFacts>(), logs = new Map<string, TaskLog>();
   const runs = new Map<RunId, TurnRun>(), trials = new Map<string, TurnRun[]>();
   const logTasks = new Map<string, string>();
   const returns = new Map<string, StoredReturn[]>(), closing = new Map<string, StoredReturn>();
@@ -136,12 +136,15 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
     }
     yield;
   }
+  // A person's own Request is its turn's words; a coordinator's quotes them.
+  const said = records.requestBodies([...requests.values()].flatMap(request =>
+    request.purpose !== 'return_continuation' && request.author.kind === 'human' ? [request.id] : []));
   for (const request of requests.values()) {
     if (request.purpose === 'return_continuation') continue;
     const message = isMessage(request.author);
     const origin = message ? messages.get(message) : isDirect(request.author)
       ? { id: request.id, at: request.submittedAt, kind: request.answersQuestion ? 'answer' as const : 'request' as const,
-        text: request.author.kind === 'main' ? request.author.quote ?? null : request.body }
+        text: request.author.kind === 'main' ? request.author.quote ?? null : said.get(request.id) ?? null }
       : undefined;
     if (origin) {
       const turn = newTurn(origin);

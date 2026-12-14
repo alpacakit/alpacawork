@@ -41,6 +41,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words'>;
     runs: ReadRunRecord[]; words: { at: string; text: string }[] };
   const groups = new Map<string, Group>(), ended: ReadRunRecord[] = [];
+  const bodies = records.requestBodies(family.flatMap(bundle => bundle.requests.map(request => request.id)));
   for (const bundle of family) {
     const requests = new Map(bundle.requests.map(request => [request.id, request]));
     for (const run of bundle.runs) {
@@ -53,7 +54,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
       group.runs.push(run);
       const head = resultHeadOf(run), request = requests.get(run.requestId);
       const words = run.role === 'owner' && head !== null ? reportWords(head, head.length === RESULT_HEAD_LENGTH).words
-        : request ? excerpt(requestHeading(request.body).words, historyRequestLength).words : '';
+        : request ? excerpt(requestHeading(bodies.get(request.id)!).words, historyRequestLength).words : '';
       if (words) group.words.push({ text: words, at: run.ended_at ?? run.created_at });
       groups.set(key, group);
     }

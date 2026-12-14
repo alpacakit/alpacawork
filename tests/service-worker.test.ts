@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { get, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createWebAssets } from '../apps/backend/test-dist/receiver/web-assets.js';
+import { precompressWebAssets } from '../apps/backend/test-dist/receiver/web-asset-policy.js';
 import { runInNewContext } from 'node:vm';
 import { startServer } from '../apps/backend/test-dist/receiver/server.js';
 
@@ -96,6 +97,8 @@ test('packaged text compression preserves decoded bytes and keeps a validator fo
     assert.equal(image.headers['content-encoding'], undefined, 'already encoded media is unchanged');
     const identityImage = await wire(base + '/icons/icon-192-2c.png', { 'accept-encoding': 'identity' });
     assert.deepEqual(image.body, identityImage.body);
+    assert.equal((await wire(base + script + '.br', {})).status, 404, 'pre-compressed sidecars are never served directly');
+    assert.equal((await wire(base + script + '.gz', {})).status, 404, 'pre-compressed sidecars are never served directly');
   });
 });
 
@@ -218,6 +221,7 @@ test('offline build identity changes with the shell, worker policy and startup g
     mkdirSync(join(folder, 'assets'));
     writeFileSync(join(folder, 'assets', 'entry.js'), 'export {};');
     writeFileSync(join(folder, 'assets', 'optional.js'), 'export const optional = true;');
+    precompressWebAssets(folder);
     writeFileSync(join(folder, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/entry.js', isEntry: true } }));
     const identity = () => {
       let body = '', headers: Record<string, string> = {};
@@ -252,6 +256,7 @@ test('an incomplete Vite startup graph is rejected before a worker can replace t
     mkdirSync(join(folder, 'assets'));
     const required = ['entry.js', 'imported.js', 'entry.css', 'image.svg'];
     for (const file of required) writeFileSync(join(folder, 'assets', file), 'synthetic startup asset');
+    precompressWebAssets(folder);
     const graph = { 'index.html': { file: 'assets/entry.js', isEntry: true, imports: ['_imported.js'], css: ['assets/entry.css'], assets: ['assets/image.svg'] },
       '_imported.js': { file: 'assets/imported.js' } };
     const metadata = join(folder, 'asset-manifest.json');
@@ -417,6 +422,7 @@ test('a build missing asset-manifest.json still serves sw.js and precaches every
     mkdirSync(join(folder, 'assets'));
     writeFileSync(join(folder, 'assets', 'entry.js'), 'export {};');
     writeFileSync(join(folder, 'assets', 'optional.js'), 'export {};');
+    precompressWebAssets(folder);
     const sent: { status: number; body: Buffer } = { status: 0, body: Buffer.alloc(0) };
     const response = { writeHead(status: number) { sent.status = status; }, end(bytes: Buffer) { sent.body = bytes; } } as unknown as ServerResponse;
     const { serve } = createWebAssets(folder, folder);
@@ -450,4 +456,27 @@ test('the optional Mermaid document alone has a resource-free rendering CSP, inc
     assert.equal(unchanged.headers.get('content-security-policy'), csp);
     assert.notEqual((await fetch(base)).headers.get('content-security-policy'), csp);
   });
+});
+
+test('missing pre-compressed sidecars fail at startup and files removed after startup return not found without throwing', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-web-assets-missing-'));
+  const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.url));
+  try {
+    for (const name of ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js']) copyFileSync(join(packaged, name), join(folder, name));
+    mkdirSync(join(folder, 'assets'));
+    const entry = join(folder, 'assets', 'entry.js');
+    writeFileSync(entry, 'export const ready = true;');
+    writeFileSync(join(folder, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/entry.js', isEntry: true } }));
+    assert.throws(() => createWebAssets(folder, folder), /Missing pre-compressed web asset/);
+
+    precompressWebAssets(folder);
+    const web = createWebAssets(folder, folder);
+    rmSync(entry);
+    rmSync(entry + '.br');
+    let wrote = false;
+    const response = { writeHead() { wrote = true; }, end() { wrote = true; } } as unknown as ServerResponse;
+    assert.equal(web.serve('/assets/entry.js', { 'accept-encoding': 'identity' }, response), false);
+    assert.equal(web.serve('/assets/entry.js', { 'accept-encoding': 'br' }, response), false);
+    assert.equal(wrote, false);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });

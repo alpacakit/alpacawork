@@ -14,7 +14,7 @@ import { compareRunIds, hasContinuableSession, runFailureResolution, type ReadRu
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
-import { automaticIndex, type AutomaticIndex, type StoredRequest } from '@alpacawork/runs';
+import { automaticIndex, type AutomaticIndex, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
 import { ballFactsOf, ballOf, type BallSource } from '../control/ball.js';
@@ -90,7 +90,7 @@ const questionNode = (task: ControlTask): QuestionNode =>
  * The Requests whose order the automatic limit reads: by submission time, then ID, compared as SQLite compares text
  * (the order the Run snapshot reads them in, `ORDER BY submitted_at, id`).
  */
-const byPosition = (a: StoredRequest, b: StoredRequest) =>
+const byPosition = (a: StoredRequestFacts, b: StoredRequestFacts) =>
   a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /**
@@ -148,7 +148,7 @@ export function recordsSource(records: RecordsReader): BallSource {
     inputClosed: id => runOwnerBundle(id)?.inputs.closed.has(id) ?? false,
     returnsTo: id => (bundle(id)?.returns ?? []).filter(row =>
       questionReturnApplicableBy(row, logId => records.logOwner(logId), questions)),
-    get requests(): readonly StoredRequest[] { return refuse('the Requests'); },
+    get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
     profiles: settings.profiles, automaticLimit: settings.automaticLimit,

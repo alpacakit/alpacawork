@@ -5,6 +5,16 @@ import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { devPerformance } from './dev/performance-plugin.ts';
 import { thirdPartyRecord } from '../../scripts/third-party-record.ts';
+import { precompressWebAssets } from '../backend/src/receiver/web-asset-policy.ts';
+
+/** Pre-compress static web assets at build time so serve streams them from disk without caching buffers in memory. */
+const precompressAssets = {
+  name: "precompress-assets",
+  apply: "build" as const,
+  closeBundle() {
+    precompressWebAssets(fileURLToPath(new URL("../backend/public", import.meta.url)));
+  },
+};
 
 /** The CSS ground is also the source for the browser's launch and chrome colours. */
 const pwaColors = {
@@ -61,7 +71,7 @@ export function webConfig(optimized = true): UserConfig {
   // Force React's optimized conditions even when invoked from a development shell.
   define: { __APP_VERSION__: JSON.stringify(appVersion), ...optimized ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {} },
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [devPerformance(), react(), tailwind(), pwaColors, thirdParty.plugin],
+  plugins: [devPerformance(), react(), tailwind(), pwaColors, precompressAssets, thirdParty.plugin],
   resolve: { alias: [
     { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
   ] },

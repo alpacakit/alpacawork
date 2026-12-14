@@ -26,8 +26,12 @@ function balance<V>(root: Node<V>): Node<V> {
 function put<V>(root: Node<V> | undefined, key: string, value: V): Node<V> {
   if (!root) return node(key, value);
   if (key === root.key) return value === root.value ? root : node(key, value, root.left, root.right);
-  return balance(key < root.key ? node(root.key, root.value, put(root.left, key, value), root.right)
-    : node(root.key, root.value, root.left, put(root.right, key, value)));
+  if (key < root.key) {
+    const left = put(root.left, key, value);
+    return left === root.left ? root : balance(node(root.key, root.value, left, root.right));
+  }
+  const right = put(root.right, key, value);
+  return right === root.right ? root : balance(node(root.key, root.value, root.left, right));
 }
 function remove<V>(root: Node<V> | undefined, key: string): Node<V> | undefined {
   if (!root) return undefined;
@@ -55,21 +59,30 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
     return undefined;
   }
   has(key: string) { return this.get(key) !== undefined; }
-  set(key: string, value: V): RecordsMap<V> { return new RecordsMap(put(this.root, key, value)); }
+  /** Setting the value a key already holds returns this map, so an unchanged read shares the whole tree. */
+  set(key: string, value: V): RecordsMap<V> {
+    const root = put(this.root, key, value);
+    return root === this.root ? this : new RecordsMap(root);
+  }
   delete(key: string): RecordsMap<V> { return this.has(key) ? new RecordsMap(remove(this.root, key)) : this; }
   [Symbol.iterator]() { return entries(this.root); }
   *keys() { for (const [key] of this) yield key; }
   *values() { for (const [, value] of this) yield value; }
 }
-/** A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. */
+/**
+ * A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. Each edge's
+ * contributors are a small frozen list (almost always one), and a change that leaves them as they were returns this
+ * index itself, so an unchanged relation stays the same object across publications.
+ */
 export class RecordsIndex {
-  constructor(private readonly rows = new RecordsMap<RecordsMap<ReadonlySet<string>>>()) {}
+  constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
   values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
   change(key: string, value: string, source: string, add: boolean): RecordsIndex {
-    const group = this.rows.get(key) ?? new RecordsMap<ReadonlySet<string>>();
-    const sources = new Set(group.get(value) ?? []);
-    if (add) sources.add(source); else sources.delete(source);
-    const next = sources.size ? group.set(value, sources) : group.delete(value);
-    return new RecordsIndex(next.size ? this.rows.set(key, next) : this.rows.delete(key));
+    const group = this.rows.get(key) ?? new RecordsMap<readonly string[]>();
+    const sources = group.get(value) ?? [];
+    if (sources.includes(source) === add) return this;
+    const next = add ? Object.freeze([...sources, source]) : Object.freeze(sources.filter(item => item !== source));
+    const changed = next.length ? group.set(value, next) : group.delete(value);
+    return new RecordsIndex(changed.size ? this.rows.set(key, changed) : this.rows.delete(key));
   }
 }

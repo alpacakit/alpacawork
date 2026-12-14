@@ -22,7 +22,8 @@ import { carrierOf, runFolder, runNumber, runResultStateSchema, type RuntimeRunR
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey } from '@alpacawork/db';
-import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest } from '@alpacawork/runs';
+import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { readControlDatabase } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -72,7 +73,21 @@ type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
 const empty: readonly string[] = Object.freeze([]);
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
+/** A read that finds what is already held keeps the held value, so unchanged records stay shared between versions. */
+const held = <T>(before: T | undefined, value: T): T => isDeepStrictEqual(before, value) ? before as T : value;
+/** The bundle with every part that equals the held one replaced by it; the held bundle itself when nothing differs. */
+function keptParts(before: TaskBundle, read: TaskBundle): TaskBundle {
+  const value: Record<string, unknown> = {}, kept = before as unknown as Record<string, unknown>;
+  let changed = Object.keys(before).length !== Object.keys(read).length;
+  for (const [part, data] of Object.entries(read)) {
+    value[part] = held(kept[part], data);
+    changed ||= value[part] !== kept[part];
+  }
+  return changed ? value as unknown as TaskBundle : before;
+}
 const asRunId = (id: string) => (id.startsWith('R') ? id : `R${id}`) as RunId;
+/** What serve keeps of a stored Request: all but its body, which `requestBodies` reads when a Task's read shows it. */
+const recorded = ({ body: _body, ...request }: StoredRequest): StoredRequestFacts => deepFreeze(request);
 const rowOrder = (a: { submittedAt: string; id: string }, b: { submittedAt: string; id: string }) =>
   a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
 /** Immutable Request arrays share their lookup across publications; replacement arrays get a fresh lookup. */
@@ -194,7 +209,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
   }
   private setRun(id: RunId, value: RunFact | undefined) { finishRecords(this.setRunSteps(id, value)); }
-  private *setRunSteps(id: RunId, value: RunFact | undefined): RecordWork<void> {
+  private *setRunSteps(id: RunId, read: RunFact | undefined): RecordWork<void> {
+    const value = held(this.runs.get(id), read);
+    if (value === this.runs.get(id)) return;
     const previous = this.runs.get(id)?.record, record = value?.record;
     const senderChanged = previous?.task !== record?.task || previous?.requestId !== record?.requestId || previous?.caller?.run !== record?.caller?.run;
     const callers = senderChanged ? unique([id, ...this.values('runReferrers', id)]) : [];
@@ -212,8 +229,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const ref of callers) yield* this.edgeSteps(`sender:${ref}`, senderEdges(this.runs.get(ref)?.record), true);
   }
   private setBundle(id: TaskId, value: TaskBundle | undefined) { finishRecords(this.setBundleSteps(id, value)); }
-  private *setBundleSteps(id: TaskId, value: TaskBundle | undefined): RecordWork<void> {
+  private *setBundleSteps(id: TaskId, read: TaskBundle | undefined): RecordWork<void> {
     const before = this.bundles.get(id);
+    const value = before && read ? keptParts(before, read) : read;
+    if (value === before) return;
     const oldLog = before?.task.meta.log ?? [], newLog = value?.task.meta.log ?? [];
     if (oldLog !== newLog) {
       const extended = newLog.length >= oldLog.length && (!oldLog.length || newLog[oldLog.length - 1] === oldLog.at(-1));
@@ -294,18 +313,18 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const put = <K extends keyof TaskBundle>(key: K, data: TaskBundle[K]) => { value = { ...value, [key]: data }; };
     if (read.has('placements')) put('placements', db.prepare('SELECT * FROM placements WHERE task_id=? ORDER BY started_at,id').all(id).map(parseStoredPlacement));
     if (read.has('requests')) {
-      const requests = delta ? new Map(previous.requests.map(row => [row.id, row])) : new Map<string, StoredRequest>();
+      const requests = delta ? new Map(previous.requests.map(row => [row.id, row])) : new Map<string, StoredRequestFacts>();
       const ids = delta?.requests ?? db.prepare('SELECT id FROM requests WHERE task_id=? ORDER BY submitted_at,id').all(id).map(row => String(row.id));
       for (const requestId of ids) {
         const row = store.getRequest(requestId);
-        if (row?.taskId === id) requests.set(row.id, deepFreeze(row)); else requests.delete(requestId);
+        if (row?.taskId === id) requests.set(row.id, recorded(row)); else requests.delete(requestId);
         yield;
       }
       put('requests', [...requests.values()].sort(rowOrder));
     }
     if (read.has('unclosedSent')) {
       const candidates = unclosedSent(db, this.root, [id]).get(id)!;
-      put('unclosedSent', candidates.flatMap(request => store.getRequest(request) ?? []));
+      put('unclosedSent', candidates.flatMap(request => { const row = store.getRequest(request); return row ? [recorded(row)] : []; }));
     }
     yield;
     if (read.has('returns')) {
@@ -415,25 +434,30 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const kind = key.kind === 'activity' ? 'run' : key.kind;
     if (kind === 'files' || kind === 'config' || kind === 'person' || kind === 'tally') return undefined;
     const primary = ownerLookup[kind as DatabaseChangeKind](db, [key.id]).get(key.id);
-    const identity = primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined;
     const canonical = this.identityKey(key), before = this.identities.get(canonical);
-    for (const [value, add] of [[before, false], [identity, true]] as const)
-      for (const owner of [value?.primary.task, value?.instruction?.task]) if (owner)
-        this.ownerIdentities = this.ownerIdentities.change(owner, canonical, canonical, add);
-    this.identities = identity ? this.identities.set(canonical, identity) : this.identities.delete(canonical);
+    const identity = held(before, primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined);
+    if (identity !== before) {
+      for (const [value, add] of [[before, false], [identity, true]] as const)
+        for (const owner of [value?.primary.task, value?.instruction?.task]) if (owner)
+          this.ownerIdentities = this.ownerIdentities.change(owner, canonical, canonical, add);
+      this.identities = identity ? this.identities.set(canonical, identity) : this.identities.delete(canonical);
+    }
     if (key.kind === 'request' || key.kind === 'run') {
       const oldConversation = this.identityConversations.get(canonical);
       const row = key.kind === 'request' ? db.prepare('SELECT * FROM requests WHERE id=? AND task_id IS NULL').get(key.id)
         : db.prepare('SELECT conversation_id FROM runs WHERE id=? AND task_id IS NULL').get(runNumber(asRunId(key.id)));
-      if (oldConversation) this.conversationIdentities = this.conversationIdentities.change(oldConversation, canonical, canonical, false);
       const conversation = row?.conversation_id == null ? undefined : String(row.conversation_id);
-      this.identityConversations = conversation ? this.identityConversations.set(canonical, conversation) : this.identityConversations.delete(canonical);
-      if (conversation) this.conversationIdentities = this.conversationIdentities.change(conversation, canonical, canonical, true);
-      if (key.kind === 'request') this.coordinatorRequests = row ? this.coordinatorRequests.set(key.id, deepFreeze({ ...row })) : this.coordinatorRequests.delete(key.id);
+      if (conversation !== oldConversation) {
+        if (oldConversation) this.conversationIdentities = this.conversationIdentities.change(oldConversation, canonical, canonical, false);
+        this.identityConversations = conversation ? this.identityConversations.set(canonical, conversation) : this.identityConversations.delete(canonical);
+        if (conversation) this.conversationIdentities = this.conversationIdentities.change(conversation, canonical, canonical, true);
+      }
+      if (key.kind === 'request') this.coordinatorRequests = row
+        ? this.coordinatorRequests.set(key.id, held(this.coordinatorRequests.get(key.id), deepFreeze({ ...row }))) : this.coordinatorRequests.delete(key.id);
     }
     if (key.kind === 'conversation') {
       const row = db.prepare('SELECT * FROM coordinator_conversations WHERE id=?').get(key.id);
-      this.conversations = row ? this.conversations.set(key.id, deepFreeze({ ...row })) : this.conversations.delete(key.id);
+      this.conversations = row ? this.conversations.set(key.id, held(this.conversations.get(key.id), deepFreeze({ ...row }))) : this.conversations.delete(key.id);
     }
     return identity;
   }
@@ -694,7 +718,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const owner = this.requestOwner(id), requests = owner ? this.bundle(owner)?.requests : undefined;
     return requests ? requestIn(requests, id) : undefined;
   }
-  private sender(request: StoredRequest | undefined): TaskId | null {
+  private sender(request: StoredRequestFacts | undefined): TaskId | null {
     if (!request || isSeatContinuation(request.purpose) || !hasRequesterSeat(request)) return null;
     const run = this.runByRequest(request.id);
     const caller = run && this.runs.get(run)?.record.caller?.run;
@@ -708,7 +732,15 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   targetsFromAll(task: TaskId): readonly TaskId[] {
     return this.values('requesterTasks', task);
   }
-  sentRequests(task: TaskId): readonly StoredRequest[] { return this.bundle(task)?.unclosedSent ?? []; }
+  sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.bundle(task)?.unclosedSent ?? []; }
+  requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
+    if (!requests.length) return new Map();
+    const bodies = readControlDatabase(this.root, db => new Map(db.prepare('SELECT id, body FROM requests WHERE id IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(requests)).map(row => [String(row.id), String(row.body)])));
+    const missing = requests.find(id => !bodies.has(id));
+    if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
+    return bodies;
+  }
   returnsByCauseTask(task: TaskId): readonly TaskId[] {
     return unique(this.values('returnsByCauseTask', task).flatMap(id => this.returnOwner(id) ?? []));
   }

@@ -23,6 +23,28 @@ export function currentControlConnection(root: string): DatabaseSync | undefined
   const current = operationConnection.getStore();
   return current?.root === root ? current.db : undefined;
 }
+const readSessions = new AsyncLocalStorage<{ open: boolean; stores: Map<string, ControlStore> }>();
+/** One answer's reads: the control database stores they open are shared within it and closed when it ends. */
+export async function withReadSession<T>(work: () => T | Promise<T>): Promise<T> {
+  const session = { open: true, stores: new Map<string, ControlStore>() };
+  try { return await readSessions.run(session, work); }
+  finally { session.open = false; for (const store of session.stores.values()) store.close(); }
+}
+/**
+ * Read the control database of `root`, on the running read session's store (opened on its first read) when there is one.
+ * Inside another read or write, its transaction's connection is borrowed for this call alone: a session keeps only the
+ * stores it opened, so it never holds a connection that another owner closes.
+ */
+export function readControlDatabase<T>(root: string, read: (db: DatabaseSync) => T): T {
+  const session = readSessions.getStore();
+  if (!session?.open || currentControlConnection(root)) {
+    const control = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
+    try { return control.read(read); } finally { control.close(); }
+  }
+  let control = session.stores.get(root);
+  if (!control) session.stores.set(root, control = new ControlStore(root, { busyTimeoutMs: 1_000 }, true));
+  return control.read(read);
+}
 
 /**
  * The control database files this process has found sound (`PRAGMA quick_check` and `foreign_key_check`), by the

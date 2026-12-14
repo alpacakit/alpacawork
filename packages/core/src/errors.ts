@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { faultReasonSchema, type FaultReason, type ProblemReason } from './reasons.js';
 import { EntryInputError } from '@alpacakit/channels';
 import { config, ZodError, type ZodType, type output } from 'zod';
@@ -122,19 +123,25 @@ export function deepFreeze<T>(value: T, seen?: WeakSet<object>): T {
   return value;
 }
 
+/** The digest a long-lived reader remembers a stored text by, in place of the text itself. */
+export const storedTextDigest = (text: string): string => createHash('sha256').update(text).digest('base64url');
 /**
  * A stored JSON text decoded with its schema, for a server that reads the same rows again and again. A schema's verdict
  * on a text never changes, so once it has passed a text and given back just what the text says, reading that text again
  * needs only JSON.parse: the result is as fresh and as mutable as ever. A schema that changes what it reads is simply
- * applied each time. Texts are compared whole, against what was last seen under the same key.
+ * applied each time. What was last passed under a key is remembered by `remembered(text)`: by default its SHA-256 digest,
+ * so the server does not keep a second copy of every stored text; any other text under the key is checked again. A reader
+ * whose key is the text itself remembers the text, which is already held as the key.
  */
-export function storedJsonDecoder<T>(schema: { parse(value: unknown): T }): (key: unknown, text: string) => T {
+export function storedJsonDecoder<T>(schema: { parse(value: unknown): T },
+  remembered: (text: string) => string = storedTextDigest): (key: unknown, text: string) => T {
   const passed = new Map<unknown, string>();
   return (key, text) => {
-    if (passed.get(key) === text) return JSON.parse(text) as T;
+    const mark = remembered(text);
+    if (passed.get(key) === mark) return JSON.parse(text) as T;
     const value = schema.parse(JSON.parse(text));
     // Compared as text: a row stored in another key order is read in the schema's order, the same every time.
-    if (JSON.stringify(value) === JSON.stringify(JSON.parse(text))) passed.set(key, text);
+    if (JSON.stringify(value) === JSON.stringify(JSON.parse(text))) passed.set(key, mark);
     else passed.delete(key);
     return value;
   };

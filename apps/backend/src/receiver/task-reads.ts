@@ -471,13 +471,16 @@ type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unkno
 const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
   Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
 
-/** Keep the read dependencies beside each source so a child's change rebuilds only that child's events. */
+/**
+ * Keep the read dependencies beside each source so a child's change rebuilds only that child's events. Request bodies
+ * never change, and which Requests are read comes from the bundle reads kept here, so a body read is no dependency.
+ */
 function observeRecords(records: RecordsReader) {
   const reads: ObservedRead[] = [];
   const seen = new Set<string>();
   const reader = new Proxy(records, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (typeof value !== 'function') return value;
+    if (typeof value !== 'function' || property === 'requestBodies') return value;
     return (...args: unknown[]) => {
       const result = Reflect.apply(value, target, args);
       const key = JSON.stringify([property, args]);
@@ -561,13 +564,14 @@ export class ProjectedHistory {
     // A child's part reads the Task's words as an input, not as a read it depends on: words said here change only which of
     // its requests pass them on, so only new words read the children again, not every record written here.
     const words = wordsSaidOn(frame.records, id), wordsKey = [...words].join('\n'), newWords = order.words !== undefined && order.words !== wordsKey;
-    order.words = wordsKey;
-    for (const [key, part] of order.parts) if (!keys.has(key) || newWords && keys.get(key)) {
+    // Read every source into a copy: a read that fails leaves the held order as it was, so a retry reads the same changes.
+    const parts = new Map(order.parts);
+    for (const [key, part] of parts) if (!keys.has(key) || newWords && keys.get(key)) {
       for (const event of part.events) removed.add(event);
-      order.parts.delete(key);
+      parts.delete(key);
     }
     for (const [key, child] of keys) {
-      let part = order.parts.get(key);
+      let part = parts.get(key);
       if (!part || part.checkedPv !== frame.pv && !readsUnchanged(frame.records, part.reads)) {
         const { reader, reads } = observeRecords(frame.records);
         const events = recordedEvents(reader, key, child, id, child && isProject(frame, id), child ? words : undefined);
@@ -583,11 +587,11 @@ export class ProjectedHistory {
           for (const event of previous.values()) removed.add(event);
         }
         part = { events, reads, checkedPv: frame.pv };
-        order.parts.set(key, part);
+        parts.set(key, part);
         if (added.length) changed.push({ ...part, events: added });
-      }
-      part.checkedPv = frame.pv;
+      } else if (part.checkedPv !== frame.pv) parts.set(key, part = { ...part, checkedPv: frame.pv });
     }
+    let events = order.events;
     if (removed.size || changed.length) {
       const kept = order.events.filter(event => !removed.has(event));
       // Startup combines all sources once; a child's change merges only that child's already sorted events.
@@ -599,9 +603,10 @@ export class ProjectedHistory {
           merged.push(kept[left++]!);
         else merged.push(added[right++]!);
       }
-      order.events = merged;
+      events = merged;
     }
-    order.checkedPv = frame.pv;
+    // Every source was read: its parts, the merged order and the checked version advance together.
+    order.parts = parts; order.events = events; order.checkedPv = frame.pv; order.words = wordsKey;
     // Retain recently opened Tasks; browsing history must not retain the whole workspace.
     this.orders.delete(id);
     this.orders.set(id, order);

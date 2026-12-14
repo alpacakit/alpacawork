@@ -13,7 +13,7 @@ import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTot
 import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, PlacementDTO, ProjectionVersion,
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
-import type { RunSnapshot, StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
+import type { RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
@@ -49,10 +49,13 @@ export interface TaskBundle {
   readonly resultStates: ReadonlyMap<RunId, RunResultState>;
   /** By its placement, the newest Run of the placement's conversation that is neither joined nor aborted, every role. */
   readonly headRunIds: ReadonlyMap<string, RunId | null>;
-  /** The Requests it received. */
-  readonly requests: readonly StoredRequest[];
+  /**
+   * The Requests it received, without their bodies: only the per-Task reads show a body, and they fetch it with
+   * `requestBodies` instead of every frame keeping every body.
+   */
+  readonly requests: readonly StoredRequestFacts[];
   /** Sent candidates without a permanent close, with mutable rows captured at this frame. */
-  readonly unclosedSent?: readonly StoredRequest[];
+  readonly unclosedSent?: readonly StoredRequestFacts[];
   readonly returnCauseTasks?: ReadonlyMap<string, string>;
   /** The returns addressed to it, with their deliveries and resolution. */
   readonly returns: readonly StoredReturn[];
@@ -103,6 +106,11 @@ export interface RecordsReader {
   logOwner(log: string): TaskId | undefined;
   runOwner(run: RunId): TaskId | null;
   requestOwner(request: string): TaskId | null;
+  /**
+   * The bodies of these Requests, by ID. A Request's body never changes and its row is never deleted, so a read after
+   * this frame was published returns the text the frame's Request had.
+   */
+  requestBodies(requests: readonly string[]): ReadonlyMap<string, string>;
   placementOwner(placement: string): TaskId | undefined;
   returnOwner(returnId: string): TaskId | undefined;
 
@@ -117,7 +125,7 @@ export interface RecordsReader {
   /** The Tasks `task` ever sent a Request to, closed ones included. */
   targetsFromAll(task: TaskId): readonly TaskId[];
   /** Requests sent by this seat, including closed ones; the Request rules decide which still wait for a return. */
-  sentRequests(task: TaskId): readonly StoredRequest[];
+  sentRequests(task: TaskId): readonly StoredRequestFacts[];
   /** Whether a closing return exists for the Request. */
   closedRequest(request: string): boolean;
   /** The Tasks a return caused by one of `task`'s log entries is addressed to. */
