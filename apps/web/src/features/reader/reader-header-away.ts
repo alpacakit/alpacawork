@@ -22,7 +22,7 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
     const setHidden = (hidden: boolean) => {
       const value = hidden ? "hidden" : "shown";
       if (layer.dataset.readerHeader === value) return;
-      flipStickyHeads(area, hidden, () => writeState(hidden));
+      flipStickyHeads(area, hidden, height, () => writeState(hidden));
       setStickyHeadInset(area, hidden ? 0 : height);
     };
     writeState(false);
