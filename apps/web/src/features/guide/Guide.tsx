@@ -7,6 +7,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHea
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
+import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { giveFocusBack } from "@/lib/focus-return";
@@ -303,6 +304,8 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
   const dialog = useDialogStore((state) => state.dialog);
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
+  const prevTargetRef = useRef<BoxRect | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const returnToGuide = useRef(false);
   const covered = useRef(false);
@@ -372,9 +375,23 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
       keepRoom(roomed, null);
     };
   }, [part, entry?.id, entry?.side, entry?.align]);
+  const ringTarget = entry && part && placed ? placed.target : null;
+  useLayoutEffect(() => {
+    const prev = prevTargetRef.current;
+    prevTargetRef.current = ringTarget;
+    if (prev && ringTarget && ringRef.current) {
+      const radius = getComputedStyle(ringRef.current).borderRadius;
+      clipFramedBox(ringRef.current, prev, ringTarget, {
+        fromRadius: radius,
+        toRadius: radius,
+        duration: duration("fast"),
+        easing: easing("in-out"),
+      });
+    }
+  }, [ringTarget?.left, ringTarget?.top, ringTarget?.width, ringTarget?.height]);
   return createPortal(<>
     {entry && part && <>
-      {placed && <div aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg transition-[left,top,width,height] duration-(--motion-fast) motion-reduce:transition-none"
+      {placed && <div ref={ringRef} aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg"
         style={{ left: placed.target.left, top: placed.target.top, width: placed.target.width, height: placed.target.height }} />}
       <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
         className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}
