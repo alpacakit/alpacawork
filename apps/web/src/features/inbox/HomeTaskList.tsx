@@ -28,7 +28,7 @@ import { SPEED_LANE } from "@/state/screen-settings";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
@@ -292,30 +292,27 @@ function PullableList({ scroll, children }: { scroll: RefObject<HTMLDivElement |
 function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) {
   const { t } = useTranslation("ui");
   const running = useRunning();
-  const [pointed, setPointed] = useState<string | null>(null);
   if (running.length === 0) return null;
   // Centred on the heading's capitals, as its own square is; not read out (the heading's count says how many).
-  const marks = (
+  return (
     <CapCentred
       aria-hidden="true"
       data-inbox-running-marks
       onClick={count > 0 ? onOpen : undefined}
-      onPointerLeave={() => setPointed(null)}
+      {...inboxTip(count > 0 ? t("inbox.runningFolded", { count }) : null)}
       className={cn("ml-auto", count > 0 && "cursor-pointer")}
     >
       {running.slice(0, 12).map(({ run, task }) => (
         <span
           key={run.id}
           data-inbox-running-mark={run.state === "queued" ? "queued" : "running"}
-          onPointerEnter={() => setPointed(`${run.taskId} ${task?.title ?? ""}`)}
+          {...inboxTip(`${run.taskId} ${task?.title ?? ""}`)}
           className={cn("flex-none", run.state !== "queued" && "motion-safe:animate-pulse")}
         />
       ))}
       {running.length > 12 && <span data-inbox-count className="tabular-nums">+{running.length - 12}</span>}
     </CapCentred>
   );
-  const tip = pointed ?? (count > 0 ? t("inbox.runningFolded", { count }) : null);
-  return tip ? <IconTip label={tip}>{marks}</IconTip> : marks;
 }
 
 /**

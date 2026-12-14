@@ -11,7 +11,7 @@ import { SearchField, type SearchScope } from "@/features/chrome/SearchField";
 import { dismissSearch, focusSearchInput } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
   ready: boolean;
@@ -62,17 +62,16 @@ function SearchLine({ scope }: { scope: SearchScope }) {
       }}
     >
       <SearchField scope={scope} className="min-w-0 flex-1" />
-      <IconTip label={t("inbox.searchClose")}>
-        <button
-          type="button"
-          data-inbox-icon-button
-          onClick={close}
-          aria-label={t("inbox.searchClose")}
-          className="flex flex-none cursor-pointer items-center justify-center"
-        >
-          <Icon name="close" className="size-(--inbox-sp-4)" />
-        </button>
-      </IconTip>
+      <button
+        type="button"
+        data-inbox-icon-button
+        onClick={close}
+        aria-label={t("inbox.searchClose")}
+        className="flex flex-none cursor-pointer items-center justify-center"
+        {...inboxTip(t("inbox.searchClose"))}
+      >
+        <Icon name="close" className="size-(--inbox-sp-4)" />
+      </button>
     </div>
   );
 }
@@ -80,22 +79,21 @@ function SearchLine({ scope }: { scope: SearchScope }) {
 function SearchButton() {
   const { t } = useTranslation("ui");
   return (
-    <IconTip label={t("inbox.searchOpen")}>
-      <button
-        type="button"
-        data-inbox-icon-button
-        data-search-toggle
-        onClick={() => {
-          countUse("search");
-          // Focus within the tap so iOS can bring up its keyboard.
-          flushSync(() => useViewStore.getState().openSearch());
-          focusSearchInput();
-        }}
-        aria-label={t("inbox.searchOpen")}
-        className="flex flex-none cursor-pointer items-center justify-center"
-      >
-        <Icon name="search" className="size-(--inbox-sp-4)" />
-      </button>
-    </IconTip>
+    <button
+      type="button"
+      data-inbox-icon-button
+      data-search-toggle
+      onClick={() => {
+        countUse("search");
+        // Focus within the tap so iOS can bring up its keyboard.
+        flushSync(() => useViewStore.getState().openSearch());
+        focusSearchInput();
+      }}
+      aria-label={t("inbox.searchOpen")}
+      className="flex flex-none cursor-pointer items-center justify-center"
+      {...inboxTip(t("inbox.searchOpen"))}
+    >
+      <Icon name="search" className="size-(--inbox-sp-4)" />
+    </button>
   );
 }
