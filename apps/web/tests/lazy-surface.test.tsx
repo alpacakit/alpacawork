@@ -3,8 +3,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { ReadFailure } from "@/components/ui/loadable";
 import { queryClient as appQueryClient } from "@/data/query-client";
-import { defineLazyModule, isRetryableLazyModuleError } from "@/lib/lazy-module";
+import { defineLazyModule, lazyModuleFailure } from "@/lib/lazy-module";
 import { defineLazySurface, LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 
 beforeAll(async () => {
@@ -173,7 +174,7 @@ describe("defineLazySurface", () => {
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("marks only the first lazy-module error as retryable so data retries stop after one attempt", async () => {
+  it("records retry then reload recovery on lazy-module errors and escalates ReadFailure through the same path", async () => {
     const firstError = new TypeError("first chunk error");
     const secondError = new TypeError("second chunk error");
     let attempt = 0;
@@ -182,48 +183,30 @@ describe("defineLazySurface", () => {
       throw attempt === 1 ? firstError : secondError;
     });
 
-    await expect(mod.load()).rejects.toBe(firstError);
-    expect(isRetryableLazyModuleError(firstError)).toBe(true);
-    expect(mod.failure()?.recovery).toBe("retry");
-
-    await expect(mod.load()).rejects.toBe(secondError);
-    expect(isRetryableLazyModuleError(secondError)).toBe(false);
-    expect(mod.failure()?.recovery).toBe("reload");
-
-    // Further calls without an explicit override fail fast without re-running the importer.
-    await expect(mod.load()).rejects.toBe(secondError);
-    expect(attempt).toBe(2);
-  });
-
-  it("retries a data query once through the app query policy when a deferred runtime chunk fails once, then stops on repeated failure", async () => {
     const queryDefaults = appQueryClient.getDefaultOptions().queries;
     const testClient = new QueryClient({ defaultOptions: { queries: queryDefaults } });
 
-    let transientAttempts = 0;
-    const transientMod = defineLazyModule(async () => {
-      transientAttempts += 1;
-      if (transientAttempts === 1) throw new TypeError("Failed to fetch dynamically imported module");
-      return { value: "recovered" };
-    });
-    const recovered = await testClient.fetchQuery({
-      queryKey: ["lazy-retry-transient"],
-      queryFn: () => transientMod.load().then((mod) => mod.value),
-    });
-    expect(recovered).toBe("recovered");
-    expect(transientAttempts).toBe(2);
-
-    let permanentAttempts = 0;
-    const permanentMod = defineLazyModule(async () => {
-      permanentAttempts += 1;
-      throw new TypeError(`shared chunk failure ${permanentAttempts}`);
-    });
+    // First failure stops at "retry" instead of auto-retrying silently in the background.
     await expect(
-      testClient.fetchQuery({
-        queryKey: ["lazy-retry-permanent"],
-        queryFn: () => permanentMod.load(),
-      }),
-    ).rejects.toThrow("shared chunk failure 2");
-    expect(permanentAttempts).toBe(2);
+      testClient.fetchQuery({ queryKey: ["lazy-read-failure"], queryFn: () => mod.load() }),
+    ).rejects.toBe(firstError);
+    expect(attempt).toBe(1);
+    expect(lazyModuleFailure(firstError)).toEqual({ error: firstError, recovery: "retry" });
+
+    const { rerender } = render(<ReadFailure size="line" error={firstError} retry={() => mod.load().catch(() => undefined)} />);
+    expect(screen.getByRole("alert").getAttribute("data-lazy-recovery")).toBe("retry");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+
+    // Second failure escalates to "reload" and subsequent calls fail fast without re-running the importer.
+    await expect(mod.load()).rejects.toBe(secondError);
+    expect(attempt).toBe(2);
+    expect(lazyModuleFailure(secondError)).toEqual({ error: secondError, recovery: "reload" });
+    await expect(mod.load()).rejects.toBe(secondError);
+    expect(attempt).toBe(2);
+
+    rerender(<ReadFailure size="line" error={secondError} retry={() => mod.load().catch(() => undefined)} />);
+    expect(screen.getByRole("alert").getAttribute("data-lazy-recovery")).toBe("reload");
+    expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
     testClient.clear();
   });
 

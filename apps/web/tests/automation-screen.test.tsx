@@ -10,6 +10,8 @@ import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
+import { automationRuntimeModule } from "../src/features/automations/runtime-lazy";
+import { defineLazyModule } from "../src/lib/lazy-module";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
@@ -675,4 +677,37 @@ test("automation list and detail window display cumulative calls, execution time
   expect(text("[data-automation-stat='calls']")).toBe("12 runs");
   expect(text("[data-automation-stat='duration']")).toBe("3 min");
   expect(text("[data-automation-stat='tokens']")).toBe("125k");
+});
+
+test("home attention row surfaces deferred automation chunk failures with Retry then Reload page", async () => {
+  const data = screenData();
+  let attempts = 0;
+  const failingRuntime = defineLazyModule(async () => {
+    attempts += 1;
+    throw new TypeError(`Failed to fetch dynamically imported module (${attempts})`);
+  });
+  vi.spyOn(automationRuntimeModule, "load").mockImplementation(() => failingRuntime.load());
+  vi.spyOn(api, "request").mockImplementation(async (_path, schema) => {
+    if ("then" in schema) await schema;
+    throw new Error("unreachable");
+  });
+
+  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
+
+  const firstAlert = await waitFor(() => {
+    const el = document.querySelector('[data-home-automations-error] [role="alert"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  expect(firstAlert.getAttribute("data-lazy-recovery")).toBe("retry");
+  const retryButton = firstAlert.querySelector<HTMLButtonElement>("button")!;
+  expect(retryButton.textContent).toContain("Retry");
+
+  fireEvent.click(retryButton);
+  await waitFor(() => {
+    const el = document.querySelector('[data-home-automations-error] [role="alert"]');
+    expect(el?.getAttribute("data-lazy-recovery")).toBe("reload");
+    expect(el?.querySelector("button")?.textContent).toContain("Reload page");
+  });
+  expect(attempts).toBe(2);
 });

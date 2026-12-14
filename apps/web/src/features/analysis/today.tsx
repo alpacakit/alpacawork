@@ -5,7 +5,6 @@ import { api } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { cn } from "@/lib/utils";
-import { isRetryableLazyModuleError } from "@/lib/lazy-module";
 import type { UnitList } from "./contract";
 import { analysisCodecsModule } from "./codecs-lazy";
 
@@ -82,7 +81,7 @@ export function useTodayFinished(project: string | null) {
       analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
       signal,
     ),
-    getNextPageParam: page => page.cursor, retry: (_count, error) => isRetryableLazyModuleError(error) });
+    getNextPageParam: page => page.cursor, retry: false });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   // The next page is asked for once each: a page that failed is not asked again until the workspace changes.
   useEffect(() => { if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage(); },

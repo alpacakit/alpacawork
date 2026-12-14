@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
-import { preloadOnIntent } from "@/lib/lazy-surface";
+import { lazyModuleFailure } from "@/lib/lazy-module";
+import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
+import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { useAutomationsAttention } from "./home-data";
+import { useAutomationsAttention, useAutomationsInView } from "./home-data";
 import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { openAutomation, openAutomationsList } from "./open";
 
@@ -18,8 +20,21 @@ export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 
 
 export function AutomationAttentionRows() {
   const { t } = useTranslation("automations");
-  const items = useAutomationsAttention();
+  const { automations, failed: readError, retry } = useAutomationsInView();
   const open = useViewStore(state => state.automation?.id ?? null);
+  if (!automations) {
+    const lazyFailure = lazyModuleFailure(readError);
+    if (!lazyFailure) return null;
+    return <ul data-home-automations className="m-0 list-none p-0">
+      <li data-home-automations-error className="border-b border-rule px-3 py-2">
+        <LazyFailureView size="line" failure={lazyFailure} retry={retry} />
+      </li>
+    </ul>;
+  }
+  const items = automations.flatMap(automation => {
+    const attention = automationAttention(automation);
+    return attention ? [{ automation, attention }] : [];
+  });
   if (!items.length) return null;
 
   // When exactly one automation asks for attention, open it directly over the home list.

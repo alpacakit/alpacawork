@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Message, type MessageSize } from "@/components/ui/message";
 import {
   defineLazyModule,
+  reloadPage,
   useLazyModule,
   type LazyModuleFailure,
   type LazyModuleHandle,
@@ -34,17 +35,24 @@ export function useLazyFailureCopy(recovery: LazyModuleRecovery) {
 export function LazyFailureView({
   failure,
   retry,
-  reload,
+  reload = reloadPage,
+  disabled,
   size = "region",
   className,
 }: {
   failure: LazyModuleFailure;
-  retry: () => Promise<void>;
-  reload: () => void;
+  retry?: () => unknown;
+  reload?: () => void;
+  disabled?: boolean;
   size?: MessageSize;
   className?: string;
 }) {
   const { message, actionLabel } = useLazyFailureCopy(failure.recovery);
+  const action = failure.recovery === "reload"
+    ? { label: actionLabel, disabled, run: reload }
+    : retry
+      ? { label: actionLabel, disabled, run: retry }
+      : undefined;
   return (
     <Message
       key={failure.recovery}
@@ -54,10 +62,7 @@ export function LazyFailureView({
       size={size}
       className={className}
       title={message}
-      action={{
-        label: actionLabel,
-        run: failure.recovery === "reload" ? reload : retry,
-      }}
+      action={action}
     />
   );
 }

@@ -8,7 +8,6 @@ import { api } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
-import { isRetryableLazyModuleError } from "@/lib/lazy-module";
 import { useViewStore } from "@/state/view-store";
 import { inProject, triggerCategory } from "@/domain/automations";
 import { automationAttention } from "./attention";
@@ -127,8 +126,7 @@ export function useAutomation(id: string | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(id);
   return useQuery<Automation>({ queryKey: ["automation", root, id, version, made], enabled: !!root && id !== null, staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined,
-    retry: (_count, error) => isRetryableLazyModuleError(error),
+    placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined, retry: false,
     queryFn: ({ signal }) => fetchAutomation(
       `${commandRoute("automation/get")}?automation=${encodeURIComponent(id!)}`,
       mod => mod.automationProgramViewResultSchema,
