@@ -360,7 +360,7 @@ test("opening and jumping inside the desktop checklist scrolls History", async (
   try {
     lower.click();
     const well = await waitFor(() => {
-      const found = lower.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div");
+      const found = lower.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] .flow-root > div");
       expect(found).toBeTruthy(); return found!;
     });
     well.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 220);
@@ -393,6 +393,11 @@ test("opening a check glides its disclosure height when async timeline entries a
   let height = 240;
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("flow-root") ? height : 0; });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: 240 } as DOMRect));
+  const animated: { target: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+  vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, frames, options) {
+    animated.push({ target: this, frames: Array.isArray(frames) ? frames : [], options: (options ?? {}) as KeyframeAnimationOptions });
+    return { id: (options as KeyframeAnimationOptions | undefined)?.id ?? "", playState: "running", startTime: 0, currentTime: 0, finished: new Promise<void>(() => {}), cancel() {} } as unknown as Animation;
+  });
   let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
   read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
   read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
@@ -403,10 +408,16 @@ test("opening a check glides its disclosure height when async timeline entries a
     const body = await waitFor(() => { const found = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body]"); expect(found?.dataset.open).toBe("true"); return found!; });
     // Simulate settled initial disclosure height before the async timeline resolves.
     for (const cb of callbacks) cb();
-    body.style.height = "";
+    animated.length = 0;
     height = 520;
     resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" } }] });
-    await waitFor(() => expect(body.style.height).toBe("520px"));
+    await waitFor(() => {
+      const clipMove = animated.find(entry => entry.target.hasAttribute("data-disclosure-clip"));
+      expect(clipMove).toBeDefined();
+      expect(clipMove!.frames[0]).toEqual({ transform: "translate3d(0px, -280px, 0px)" });
+      expect(clipMove!.frames[1]).toEqual({ transform: "translate3d(0px, 0px, 0px)" });
+    });
+    expect(body.style.height).toBe("");
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -424,7 +435,7 @@ test("opening a check reveals the chosen result with its comment", async () => {
   const row = await waitFor(() => { const found = first.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(shown(row)).toContain("ok said at 2026-12-04T10:40:00Z"));
-  const well = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
+  const well = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] .flow-root > div")!;
   const lead = checklistOpening(well)!;
   expect(lead).toBe(well.querySelector("[data-check-row=result][data-check-selected]"));
   expect(lead.textContent).toContain("ok said at 2026-12-04T10:40:00Z");
@@ -435,7 +446,7 @@ test("opening a check reveals the chosen result with its comment", async () => {
   const single = await waitFor(() => { const found = second.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   single.click();
   await waitFor(() => expect(said(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
-  const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
+  const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] .flow-root > div")!;
   expect(checklistOpening(singleWell)).toBe(singleWell.querySelector("[data-check-said]"));
 });
 

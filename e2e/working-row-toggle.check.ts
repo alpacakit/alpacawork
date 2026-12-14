@@ -48,26 +48,42 @@ const frames = (row: Locator) => row.evaluate(item => new Promise<{ heights: num
     const part = item.querySelector(`[data-working-person] ${selector}`)?.getBoundingClientRect();
     return part ? Math.round((part.top + part.bottom) / 2) : null;
   }).join(',');
+  const visibleBottom = (body: HTMLElement) => {
+    const bodyRect = body.getBoundingClientRect();
+    const clip = body.querySelector<HTMLElement>(':scope > [data-disclosure-clip]');
+    if (!clip) return bodyRect.bottom;
+    return Math.max(bodyRect.top, Math.min(bodyRect.bottom, clip.getBoundingClientRect().bottom));
+  };
+  const visibleRowHeight = () => {
+    let hidden = 0;
+    for (const body of item.querySelectorAll<HTMLElement>('[data-disclosure-body]')) {
+      hidden += Math.max(0, body.getBoundingClientRect().bottom - visibleBottom(body));
+    }
+    return item.getBoundingClientRect().height - hidden;
+  };
   const said = () => [...item.querySelectorAll('[data-working-note]')].some(note => {
-    const box = note.getBoundingClientRect(), clip = note.closest('[data-disclosure-body]')?.getBoundingClientRect();
-    return box.height >= 1 && (!clip || clip.height >= Math.min(box.height, 1));
+    const box = note.getBoundingClientRect();
+    const body = note.closest<HTMLElement>('[data-disclosure-body]');
+    if (!body) return box.height >= 1;
+    const shown = Math.max(0, visibleBottom(body) - body.getBoundingClientRect().top);
+    return box.height >= 1 && shown >= Math.min(box.height, 1);
   });
   const copies = () => item.querySelectorAll('[data-working-note]').length;
   // What the lead's body shows under the end of its words: nothing, on any frame.
   const band = () => {
-    const body = item.querySelector<HTMLElement>('[data-working-person] [data-disclosure-body]')!;
-    const note = body.querySelector('[data-working-note]')!;
+    const note = item.querySelector<HTMLElement>('[data-working-note]')!;
+    const body = note.closest<HTMLElement>('[data-disclosure-body]')!;
     // The words are seen down to their end or to the first clip round them, whichever comes first.
     let seen = note.getBoundingClientRect().bottom;
     for (let clip = note.parentElement; clip; clip = clip.parentElement) {
       if (getComputedStyle(clip).overflowY !== 'visible') seen = Math.min(seen, clip.getBoundingClientRect().bottom);
       if (clip === body) break;
     }
-    return Math.max(0, Math.round(body.getBoundingClientRect().bottom - seen));
+    return Math.max(0, Math.round(visibleBottom(body) - seen));
   };
-  const heights = [item.getBoundingClientRect().height], heads = [head()], seen = [said()], counts = [copies()], bands = [band()], start = performance.now();
+  const heights = [visibleRowHeight()], heads = [head()], seen = [said()], counts = [copies()], bands = [band()], start = performance.now();
   const frame = () => {
-    heights.push(item.getBoundingClientRect().height); heads.push(head()); seen.push(said()); counts.push(copies()); bands.push(band());
+    heights.push(visibleRowHeight()); heads.push(head()); seen.push(said()); counts.push(copies()); bands.push(band());
     if (performance.now() - start < 450) requestAnimationFrame(frame); else done({ heights, heads, said: seen, copies: counts, bands });
   };
   item.querySelector<HTMLElement>('[data-working-model]')!.click();
@@ -84,6 +100,14 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
       const note = document.querySelector('[data-working-here] [data-working-note]');
       if (note && note.closest('[data-disclosure-body]') === event.target) seen.disclosureMoves++;
     }, true);
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (typeof options === 'object' && options?.id === 'fold-clip') {
+        const note = document.querySelector('[data-working-here] [data-working-note]');
+        if (note && note.closest('[data-disclosure-body]')?.contains(this)) seen.disclosureMoves++;
+      }
+      return animate.call(this, keyframes, options);
+    };
   });
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
@@ -709,22 +733,40 @@ runningRunsTest('a done person opens on the disclosure step and lights the whole
     const head = person.locator(':scope > button[data-turn-seat]');
     await expect(head).toHaveAttribute('aria-expanded', 'false');
     await settleMotion(page, row, true);
-    // The body's and the row's heights on every frame until the test stops it.
+    // The body's and the row's visible heights on every frame until the test stops it (following the compositor clip).
     const sample = () => person.evaluateHandle(element => {
       const box = element.querySelector<HTMLElement>('[data-disclosure-body]')!;
-      const heights = [box.getBoundingClientRect().height], rows = [element.getBoundingClientRect().height];
+      const clip = box.querySelector<HTMLElement>(':scope > [data-disclosure-clip]');
+      const bodyHeight = () => {
+        const boxRect = box.getBoundingClientRect();
+        if (!clip) return boxRect.height;
+        return Math.max(0, Math.min(boxRect.height, clip.getBoundingClientRect().bottom - boxRect.top));
+      };
+      const rowHeight = () => {
+        const boxRect = box.getBoundingClientRect();
+        return element.getBoundingClientRect().height - Math.max(0, boxRect.height - bodyHeight());
+      };
+      const heights = [bodyHeight()], rows = [rowHeight()];
       let frame = requestAnimationFrame(function tick() {
-        heights.push(box.getBoundingClientRect().height); rows.push(element.getBoundingClientRect().height);
+        heights.push(bodyHeight()); rows.push(rowHeight());
         frame = requestAnimationFrame(tick);
       });
       return { stop: () => { cancelAnimationFrame(frame);
-        return { body: [...heights, box.getBoundingClientRect().height], row: [...rows, element.getBoundingClientRect().height] }; } };
+        return { body: [...heights, bodyHeight()], row: [...rows, rowHeight()] }; } };
     });
     const measure = () => person.evaluate(async element => {
       const box = element.querySelector<HTMLElement>('[data-disclosure-body]')!;
-      const drawn = box.getBoundingClientRect().height;
+      const clip = box.querySelector<HTMLElement>(':scope > [data-disclosure-clip]');
+      const visible = () => {
+        const boxRect = box.getBoundingClientRect();
+        return clip ? Math.max(0, Math.min(boxRect.height, clip.getBoundingClientRect().bottom - boxRect.top)) : boxRect.height;
+      };
+      const moving = () => (box.getAnimations?.({ subtree: true }) ?? []).some(
+        move => move.playState === 'running' && move.id === 'fold-clip',
+      );
+      const drawn = visible();
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null))));
-      return { height: drawn, still: box.style.height === '' && Math.abs(drawn - box.getBoundingClientRect().height) < 0.5 };
+      return { height: drawn, still: box.style.height === '' && !moving() && Math.abs(drawn - visible()) < 0.5 };
     });
     const between = (heights: number[]) => heights.filter(height => height > Math.min(...heights) + 1 && height < Math.max(...heights) - 1).length;
     /** The largest step against the way the row goes (down while it opens, up while it closes). */

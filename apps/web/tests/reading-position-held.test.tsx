@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { PreservedSurface } from "../src/components/ui/preserved-surface";
+import { DisclosureBody } from "../src/components/ui/disclosure";
 import { forgetInnerScroll, heldReport, keepPressedRow, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
@@ -519,5 +520,262 @@ test("revealing a hidden PreservedSurface after rows arrive above keeps the anch
   view.rerender(<Harness shown={true} shiftAbove={240} />);
   expect(scroll.top).toBe(690);
   expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("r2");
+  view.unmount();
+});
+
+function installFoldHarness(getProgress: () => number = () => 0) {
+  const liveAnims = new Map<Element, Set<Animation>>();
+  const finishAll = new Set<() => void>();
+  vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, _frames, options) {
+    const id = typeof options === "object" && options && "id" in options ? String(options.id ?? "") : "";
+    let resolveFinished!: () => void;
+    let rejectFinished!: (reason?: unknown) => void;
+    const finished = new Promise<Animation>((res, rej) => {
+      resolveFinished = () => res(anim);
+      rejectFinished = rej;
+    });
+    finished.catch(() => {});
+    let set = liveAnims.get(this);
+    if (!set) liveAnims.set(this, set = new Set());
+    let state: AnimationPlayState = "running";
+    const anim = {
+      id,
+      get playState() { return state; },
+      currentTime: 0,
+      startTime: 0,
+      effect: { getComputedTiming: () => ({ progress: getProgress() }) },
+      finished,
+      cancel() {
+        if (state === "idle") return;
+        state = "idle";
+        set!.delete(anim);
+        rejectFinished(new DOMException("Aborted", "AbortError"));
+      },
+    } as unknown as Animation;
+    set.add(anim);
+    const complete = () => {
+      if (state !== "running") return;
+      state = "finished";
+      set!.delete(anim);
+      resolveFinished();
+    };
+    finishAll.add(complete);
+    return anim;
+  });
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (this: Element, opts?: GetAnimationsOptions) {
+    const out: Animation[] = [];
+    for (const [el, set] of liveAnims) {
+      if (el === this || (opts?.subtree && this.contains(el))) out.push(...set);
+    }
+    return out;
+  });
+
+  const bodyHeightOf = (body: HTMLElement | null) => {
+    if (!body) return 0;
+    if (body.style.height) return Number.parseFloat(body.style.height) || 0;
+    return 200;
+  };
+  const rowHeightOf = (row: HTMLElement) => 100 + bodyHeightOf(row.querySelector<HTMLElement>("[data-disclosure-body]"));
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("flow-root")) return 200;
+    if (this.matches("li")) return rowHeightOf(this);
+    return 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    if (!this.matches("li") || !this.parentElement) return 0;
+    let top = 0;
+    for (const child of this.parentElement.children) {
+      if (child === this) return top;
+      top += rowHeightOf(child as HTMLElement);
+    }
+    return top;
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.matches("[data-disclosure-body]") ? bodyHeightOf(this) : (this.matches("li") ? rowHeightOf(this) : 0);
+    return { top: 0, bottom: h, height: h, left: 0, right: 300, width: 300 } as DOMRect;
+  });
+
+  return {
+    liveAnims,
+    finishRunning() {
+      for (const complete of [...finishAll]) complete();
+      finishAll.clear();
+    },
+  };
+}
+
+test("closing a disclosure above a pressed row keeps the pressed row in place and releases it after fold arrival", async () => {
+  const scroll = { top: 250, height: 1000 };
+  const harness = installFoldHarness();
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+
+  function FoldingColumn({ topOpen }: { topOpen: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      <li data-report-key="a" data-motion-key="a"><DisclosureBody open={topOpen}><p>Upper body</p></DisclosureBody></li>
+      <li data-report-key="b" data-motion-key="b" />
+      <li data-report-key="c" data-motion-key="c" />
+      <li data-report-key="d" data-motion-key="d" />
+      <li data-report-key="e" data-motion-key="e" />
+    </ul></div>;
+  }
+
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+  const view = render(<FoldingColumn topOpen />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const rowC = area.querySelector<HTMLElement>('[data-report-key="c"]')!;
+
+  // Row c stands at offsetTop 400 with scrollTop 250 -> 150px below the viewport top.
+  expect(rowC.offsetTop - scroll.top).toBe(150);
+
+  // User presses row c while the upper disclosure a begins closing.
+  keepPressedRow(rowC);
+  await act(async () => { view.rerender(<FoldingColumn topOpen={false} />); });
+  expect(area.getAnimations({ subtree: true }).length).toBeGreaterThan(0);
+
+  // While the closing fold runs, row c stays held without any sibling transform pulling it upward.
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  expect(heldReport(area)?.row).toBe(rowC);
+  expect(rowC.getAnimations()).toHaveLength(0);
+  expect(scroll.top).toBe(250);
+
+  // When the closing fold finishes, row a collapses by 200px; reading-position adjusts scrollTop to keep row c at 150px
+  // and then releases `pressed`.
+  await act(async () => {
+    harness.finishRunning();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(rowC.offsetTop).toBe(200);
+  expect(scroll.top).toBe(50);
+  expect(rowC.offsetTop - scroll.top).toBe(150);
+  // Press has been released, so the normal top-visible row (a, spanning 0..100px at scrollTop 50) is now the held anchor.
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("a");
+  view.unmount();
+});
+
+test("opposite-direction simultaneous folds keep the pressed lower row stationary in both directions", async () => {
+  const scroll = { top: 250, height: 1200 };
+  const harness = installFoldHarness();
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+
+  function PairedColumn({ upperOpen, midOpen }: { upperOpen: boolean; midOpen: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      <li data-report-key="upper" data-motion-key="upper"><DisclosureBody open={upperOpen}><p>Upper body</p></DisclosureBody></li>
+      <li data-report-key="mid" data-motion-key="mid"><DisclosureBody open={midOpen}><p>Mid body</p></DisclosureBody></li>
+      <li data-report-key="after" data-motion-key="after" />
+    </ul></div>;
+  }
+
+  // Case 1: upper closes while pressed mid opens (rapid sequential presses before first paint).
+  const view = render(<PairedColumn upperOpen={true} midOpen={false} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const upper = area.querySelector<HTMLElement>('[data-report-key="upper"]')!;
+  const mid = area.querySelector<HTMLElement>('[data-report-key="mid"]')!;
+  const startViewportTop = mid.offsetTop - scroll.top;
+  expect(startViewportTop).toBe(50);
+
+  keepPressedRow(upper);
+  await act(async () => { view.rerender(<PairedColumn upperOpen={false} midOpen={false} />); });
+  keepPressedRow(mid);
+  await act(async () => { view.rerender(<PairedColumn upperOpen={false} midOpen={true} />); });
+
+  // Mid must not be pulled upward by upper's closing sibling glide, and stays at its exact viewport top.
+  expect(mid.getAnimations()).toHaveLength(0);
+  expect(mid.offsetTop - scroll.top).toBe(startViewportTop);
+
+  await act(async () => {
+    harness.finishRunning();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(mid.offsetTop - scroll.top).toBe(startViewportTop);
+  expect(scroll.top).toBe(50);
+
+  // Case 2: upper opens while pressed mid closes (rapid sequential presses before first paint).
+  keepPressedRow(upper);
+  await act(async () => { view.rerender(<PairedColumn upperOpen={true} midOpen={true} />); });
+  keepPressedRow(mid);
+  await act(async () => { view.rerender(<PairedColumn upperOpen={true} midOpen={false} />); });
+
+  // Mid's sibling glide from upper's opening is cancelled and scrollTop compensates immediately so mid never drifts down.
+  expect(mid.getAnimations()).toHaveLength(0);
+  expect(mid.offsetTop - scroll.top).toBe(startViewportTop);
+  expect(scroll.top).toBe(250);
+
+  await act(async () => {
+    harness.finishRunning();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(mid.offsetTop - scroll.top).toBe(startViewportTop);
+  expect(scroll.top).toBe(250);
+  view.unmount();
+});
+
+test("pressing a lower row mid-flight keeps both the pressed row and an intervening row stationary", async () => {
+  const scroll = { top: 100, height: 1200 };
+  let progress = 0;
+  const harness = installFoldHarness(() => progress);
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 500);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+
+  function ThreeRowColumn({ upperOpen, lowerOpen }: { upperOpen: boolean; lowerOpen: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      <li data-report-key="upper" data-motion-key="upper"><DisclosureBody open={upperOpen}><p>Upper body</p></DisclosureBody></li>
+      <li data-report-key="between" data-motion-key="between" />
+      <li data-report-key="lower" data-motion-key="lower"><DisclosureBody open={lowerOpen}><p>Lower body</p></DisclosureBody></li>
+    </ul></div>;
+  }
+
+  const view = render(<ThreeRowColumn upperOpen={true} lowerOpen={false} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const upper = area.querySelector<HTMLElement>('[data-report-key="upper"]')!;
+  const between = area.querySelector<HTMLElement>('[data-report-key="between"]')!;
+  const lower = area.querySelector<HTMLElement>('[data-report-key="lower"]')!;
+
+  // Start closing upper (height 200 -> 0): sibling glides pull both between and lower upward from 0 to -200.
+  keepPressedRow(upper);
+  await act(async () => { view.rerender(<ThreeRowColumn upperOpen={false} lowerOpen={false} />); });
+  expect(between.getAnimations()).toHaveLength(1);
+  expect(lower.getAnimations()).toHaveLength(1);
+
+  // Mid-flight at 50% progress, both between and lower are visually shifted by -100px.
+  progress = 0.5;
+  const betweenVisualTop = between.offsetTop - scroll.top - 100;
+  const lowerVisualTop = lower.offsetTop - scroll.top - 100;
+
+  // Pressing lower cancels both sibling glides and compensates scrollTop by +100px in the same turn.
+  keepPressedRow(lower);
+  await act(async () => { view.rerender(<ThreeRowColumn upperOpen={false} lowerOpen={true} />); });
+  expect(between.getAnimations()).toHaveLength(0);
+  expect(lower.getAnimations()).toHaveLength(0);
+  expect(scroll.top).toBe(200);
+  expect(between.offsetTop - scroll.top).toBe(betweenVisualTop);
+  expect(lower.offsetTop - scroll.top).toBe(lowerVisualTop);
+
+  // When upper finishes closing (layout shrinks by 200px), scrollTop compensates by -200px so neither row jumps.
+  await act(async () => {
+    harness.finishRunning();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(0);
+  expect(between.offsetTop - scroll.top).toBe(betweenVisualTop);
+  expect(lower.offsetTop - scroll.top).toBe(lowerVisualTop);
   view.unmount();
 });

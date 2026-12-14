@@ -32,10 +32,6 @@ film, stall and slow are kept separate from timing. `--counts` adds per-componen
 reader-switch's `--profile` gives per-function CPU samples. Render counts/CPU profiles are also kept separate from normal timing.
 The scripts have a 20-minute limit, and finally/keeper stops serve and the browser. Timing fluctuations are not used for test pass/fail.
 
-Opening and closing reports (`grid-template-rows` at the time, `height` now) and the date sticky's `top` trigger layout every frame.
-Their cost was measured under the same conditions before and after and compared with the cost of a structural change that keeps the nesting, rules, reading position and sticky boundaries,
-and the parent decided to keep these two places as explicit exceptions. They are not treated as having become composite-only.
-
 ## Phone operation measurement results
 
 `node scripts/perf/phone-survey-summary.ts <results-directory>` creates `latency-summary.json` and `latency-table.md` from the measurement results of `phone-survey.ts`.
