@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -40,6 +40,16 @@ const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () =>
 const t = ((key: string) => key) as never;
 const client = () => new QueryClient();
 const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+function Flow(props: Omit<ComponentProps<typeof TurnFlow>, "openRows" | "onRowOpenChange" | "oldFirst" | "onOldFirstChange" | "filter" | "onFilterChange">) {
+  const [oldFirst, setOldFirst] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
+  return <TurnFlow {...props} openRows={openRows} onRowOpenChange={(key, open) => setOpenRows(prev => {
+    const next = new Set(prev);
+    if (open) next.add(key); else next.delete(key);
+    return next;
+  })} oldFirst={oldFirst} onOldFirstChange={setOldFirst} filter={filter} onFilterChange={setFilter} />;
+}
 
 test("adopting says only that, however more work was asked after it; asking to go on never says adopted", () => {
   if (!i18n.isInitialized) startI18n();
@@ -75,7 +85,7 @@ test("a result taken as it is says so on its own row: no line of who took it sta
 });
 
 test("a row opened stays open and the same when work arrives above it", () => {
-  const queries = client(), ui = (value: Work) => page(queries, <TurnFlow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
+  const queries = client(), ui = (value: Work) => page(queries, <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
   const one = job("1", 1), { container, rerender } = render(ui(work([one])));
   const row = container.querySelector('[data-turn-job="1"]')!;
   fireEvent.click(row.querySelector('[data-turn-open="request"]')!);
@@ -85,7 +95,7 @@ test("a row opened stays open and the same when work arrives above it", () => {
 });
 
 test("a closed row opens on a press anywhere on the ground it is lit on, not only on its button", () => {
-  const { container } = render(page(client(), <TurnFlow work={work([job("1", 1)])} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const { container } = render(page(client(), <Flow work={work([job("1", 1)])} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const row = container.querySelector<HTMLElement>('[data-turn-job="1"]')!, open = row.querySelector('[data-turn-open="request"]')!;
   expect(row.className).toContain("data-opens:cursor-pointer");
   fireEvent.click(row);
@@ -101,7 +111,7 @@ test("a member's stop is drawn once and its standalone record stays when no job 
   const stopped = (id: string, minute: number): ReportEvent => ({ key: runPhaseKey(id, "finished"), id, at: at(minute),
     kind: "run_end", taskId: task.id, text: "stopped", description: null, mark: null, author: { kind: "member", profileKey: "fake" } });
   const rows = historyRows([stopped("R2", 3), stopped("R1", 2)], { id: task.id, parentId: null }, () => undefined);
-  const { container } = render(page(client(), <TurnFlow work={work([piece])} records={rows} named={null}
+  const { container } = render(page(client(), <Flow work={work([piece])} records={rows} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
   expect(container.querySelector('[data-turn-run="R1"]')).toBeTruthy();
   expect([...container.querySelectorAll("[data-turn-record]")].map(row => row.getAttribute("data-turn-record"))).toEqual([runPhaseKey("R2", "finished")]);
@@ -111,7 +121,7 @@ test("each instruction in the same job opens its own words, including a reply to
   const piece = job("1", 1);
   piece.requests.push({ ...piece.requests[0]!, id: "joined", at: at(2), words: "Check the returned work",
     answers: { id: "question", title: "Check again?" } });
-  const { container, findByText } = render(page(client(), <TurnFlow work={work([piece])} records={records} named={null}
+  const { container, findByText } = render(page(client(), <Flow work={work([piece])} records={records} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-turn-piece="1"]'));
   expect(rows.map(row => row.dataset.turnJob)).toEqual(["joined", "1"]);
@@ -132,7 +142,7 @@ test("a short request keeps its preview and opens to the assignment details", ()
   const fixture = globalThis as { wordsFit?: (element: HTMLElement) => boolean };
   fixture.wordsFit = element => element.textContent === "do short";
   try {
-    const { container } = render(page(client(), <TurnFlow work={work([piece])} records={records} named={null}
+    const { container } = render(page(client(), <Flow work={work([piece])} records={records} named={null}
       task={task} taskId={task.id} turnKey="t" onFollow={none} />));
     const row = container.querySelector('[data-turn-job="short"]')!;
     expect(row.querySelector("[data-turn-preview]")?.textContent).toBe("do short");
@@ -143,7 +153,7 @@ test("a short request keeps its preview and opens to the assignment details", ()
 });
 
 test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", () => {
-  const ui = (value: Work) => page(client(), <TurnFlow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
+  const ui = (value: Work) => page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
   // The owner's own two steps: every choice keeps both, two rows are read in either order, and one lane needs no mark.
   const own = (id: string, minute: number) => ({ ...job(id, minute), seat: "o" });
   const alone = render(ui({ ...work([own("1", 1), own("2", 2)]), seats: [seat("o", "owner")] }));
@@ -167,7 +177,7 @@ test("the band over the work offers only what changes it: no filter that keeps e
 
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
   const used = { ...job("u", 2), request: null, requests: [], skills: ["alpacawork"] };
-  const { container } = render(page(client(), <TurnFlow work={work([job("1", 1), used])} records={records} named={null}
+  const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const note = container.querySelector("li[data-turn-note]:has([data-turn-used])")!;
   expect(note.textContent).toMatch(/party\.member.*turns\.skills alpacawork/);
@@ -178,7 +188,7 @@ test("a record says whom it went to where that seat has no lane in the work", ()
   const event = (id: string, minute: number, values: Partial<ReportEvent> = {}): ReportEvent =>
     ({ key: id, id, at: at(minute), kind: "request", taskId: child.id, text: id, description: null, mark: null, by: "main", ...values });
   const rows = historyRows([event("asked", 5)], { id: "T1", parentId: null }, () => child);
-  const { container } = render(page(client(), <TurnFlow work={work([])} records={rows} named={null}
+  const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   expect(container.querySelector('[data-turn-record="asked"] [data-turn-to]')?.textContent).toContain("reportFeed.row.party.child T2");
 });
@@ -189,7 +199,7 @@ test("the first request shows the worker’s model and mark, including a recorde
     { ...seat("m", "member"), agent: "codex", modelId: "anthropic/claude-opus-5", effort: "medium" },
   ];
   const queries = client();
-  const flow = (piece: TurnJob) => page(queries, <TurnFlow work={{ ...work([piece]), seats }} records={records} named={null}
+  const flow = (piece: TurnJob) => page(queries, <Flow work={{ ...work([piece]), seats }} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />);
   const { container, rerender } = render(flow(job("1", 1)));
   const row = container.querySelector('[data-turn-job="1"]')!;
@@ -215,7 +225,7 @@ test("the first request shows the worker’s model and mark, including a recorde
 test("the timeline heading and the seat summary use the mark of the agent that ran", async () => {
   // The model names one maker and the agent another: the mark follows the agent. A seat with no agent recorded has no mark.
   const seats = [{ ...seat("o", "owner"), agent: "codex", modelId: "anthropic/claude-opus-5" }, { ...seat("m", "member"), agent: null, modelId: "openai/gpt-6.2-sol" }];
-  const flow = render(page(client(), <TurnFlow work={{ ...work([job("1", 1)]), seats }} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />)).container;
+  const flow = render(page(client(), <Flow work={{ ...work([job("1", 1)]), seats }} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />)).container;
   expect(flow.querySelector('[data-lane-mark-of="o"] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
   cleanup();
   read.work.mockImplementation(async () => ({ ...work([job("1", 1)]), seats }));
@@ -231,7 +241,7 @@ test("a mobile participant can filter the timeline without obscuring the request
   read.narrow = true;
   const value = { ...work([{ ...job("1", 1), placement: "first" }, { ...job("2", 2), placement: "second" }]),
     seats: [seat("o", "owner"), { ...seat("m", "member"), agents: 2 }] };
-  const { container, getByRole, findByRole } = render(page(client(), <TurnFlow work={value} records={records} named={null}
+  const { container, getByRole, findByRole } = render(page(client(), <Flow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
   const trigger = getByRole("button", { name: "turns.flow.participants" });
   fireEvent.click(trigger);
@@ -252,7 +262,7 @@ test("the diagram shows the same question closure as History and says when the a
     event("closed", 2, "withdrawn"),
     event("withdrawn", 1, "question", { askedTo: "user", released: "withdrawn" }),
   ], { id: "T1", parentId: null }, () => child);
-  const { getByText } = render(page(client(), <TurnFlow work={work([])} records={rows} named={null}
+  const { getByText } = render(page(client(), <Flow work={work([])} records={rows} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   expect(getByText("reportFeed.row.end.answered")).toBeTruthy();
   expect(getByText("reportFeed.row.end.closed.withdrawn")).toBeTruthy();
@@ -264,7 +274,7 @@ test("a record in the work says the word its History row says: a request that ca
   const event = (id: string, minute: number, values: Partial<ReportEvent> = {}): ReportEvent =>
     ({ key: id, id, at: at(minute), kind: "request", taskId: child.id, text: id, description: null, mark: null, by: "main", ...values });
   const rows = historyRows([event("carried", 6, { answers: "question" }), event("asked", 5)], { id: "T1", parentId: null }, () => child);
-  const { container } = render(page(client(), <TurnFlow work={work([])} records={rows} named={null}
+  const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const said = (key: string) => container.querySelector(`[data-turn-record="${key}"]`)?.textContent ?? "";
   expect(said("carried")).toContain("reportFeed.row.kind.answer");
@@ -664,5 +674,60 @@ test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off in
     viewB.unmount();
   } finally {
     sTopGet.mockRestore(); sTopSet.mockRestore(); cHeight.mockRestore(); sHeight.mockRestore();
+  }
+});
+
+test("work details stage rows across frames until all mount, release DOM when folded, and preserve open row and order on reopen", async () => {
+  vi.useFakeTimers();
+  try {
+    const jobs = Array.from({ length: 30 }, (_, index) => job(`j${index + 1}`, index + 1));
+    const queries = client();
+    queries.setQueryData(["turn", "root", "T1", "t-long"], { work: work(jobs, "v-long") });
+    function LongHarness() {
+      const [open, setOpen] = useState<WorkOpen>(null);
+      return <TurnWork turnKey="t-long" head={head("v-long", 2)} records={records} open={open}
+        named={null} setOpen={(_turn, next) => setOpen(next)} task={task} onFollow={none} />;
+    }
+    const { container } = render(page(queries, <LongHarness />));
+
+    // Folded: no flow rows are mounted.
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(0);
+
+    // Open: only the opening chunk mounts on the first frame, not all 30 rows.
+    const headButton = container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!;
+    fireEvent.click(headButton);
+    const initialCount = container.querySelectorAll("[data-flow-row]").length;
+    expect(initialCount).toBeGreaterThan(0);
+    expect(initialCount).toBeLessThan(30);
+
+    // Next committed frame appends one chunk without mounting everything at once.
+    await act(() => vi.advanceTimersByTimeAsync(20));
+    const afterOneFrame = container.querySelectorAll("[data-flow-row]").length;
+    expect(afterOneFrame).toBeGreaterThan(initialCount);
+    expect(afterOneFrame).toBeLessThan(30);
+
+    // Subsequent frames finish mounting every row so in-page find reaches the entire flow.
+    for (let step = 0; step < 4; step++) await act(() => vi.advanceTimersByTimeAsync(25));
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(30);
+
+    // Open a row past the initial chunk, switch sort order, then fold: DOM releases when folded.
+    const deepRow = container.querySelectorAll<HTMLElement>("[data-flow-row]")[initialCount + 5]!;
+    const deepKey = deepRow.dataset.flowRow!;
+    fireEvent.click(deepRow.querySelector<HTMLButtonElement>('[data-turn-open="request"]')!);
+    expect(deepRow.querySelector<HTMLButtonElement>('[data-turn-open="request"]')!.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-flow-order]")!);
+    expect(container.querySelector<HTMLButtonElement>("[data-flow-order]")!.textContent).toBe("turns.order.old");
+
+    fireEvent.click(headButton);
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(0);
+
+    // Reopen: preserved order and the previously opened deep row mount immediately on frame 1.
+    fireEvent.click(headButton);
+    expect(container.querySelector<HTMLButtonElement>("[data-flow-order]")!.textContent).toBe("turns.order.old");
+    const restored = container.querySelector<HTMLElement>(`[data-flow-row="${deepKey}"]`);
+    expect(restored).not.toBeNull();
+    expect(restored!.querySelector<HTMLButtonElement>('[data-turn-open="request"]')!.getAttribute("aria-expanded")).toBe("true");
+  } finally {
+    vi.useRealTimers();
   }
 });

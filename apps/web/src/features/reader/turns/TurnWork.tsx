@@ -120,6 +120,20 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const gone = !work && fetched === null;
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
+  const [flowView, setFlowView] = useState<FlowView>(() => initialFlowView(turnKey));
+  const currentView = viewFor(flowView, turnKey);
+  const setOldFirst = useCallback((oldFirst: boolean) => {
+    setFlowView(prev => {
+      const base = viewFor(prev, turnKey);
+      return base.oldFirst === oldFirst ? prev : { ...base, oldFirst };
+    });
+  }, [turnKey]);
+  const setFilter = useCallback((filter: string) => {
+    setFlowView(prev => {
+      const base = viewFor(prev, turnKey);
+      return base.filter === filter ? prev : { ...base, filter };
+    });
+  }, [turnKey]);
   const effectiveOpenRows = useMemo(() => {
     if (!rowStates && !openPeople) return undefined;
     const active = new Set<string>();
@@ -133,14 +147,32 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     }
     return active;
   }, [rowStates, openPeople, work]);
-  const handleRowOpenChange = useCallback((rowKey: string, nextOpen: boolean) => { onRowOpenChange?.(turnKey, rowKey, nextOpen); }, [onRowOpenChange, turnKey]);
+  const handleRowOpenChange = useCallback((rowKey: string, nextOpen: boolean) => {
+    if (onRowOpenChange) { onRowOpenChange(turnKey, rowKey, nextOpen); return; }
+    setFlowView(prev => {
+      const base = viewFor(prev, turnKey);
+      const next = new Set(base.openRows);
+      if (nextOpen) next.add(rowKey);
+      else next.delete(rowKey);
+      return { ...base, openRows: next };
+    });
+  }, [onRowOpenChange, turnKey]);
+  const flowOpenRows = effectiveOpenRows ?? currentView.openRows;
   /** Everyone's work in one flow: the only place the turn's hand-overs are read, in its details and in the working card alike. */
   const flow = useCallback(() => work && task && onFollow && <TurnFlow work={work} records={records} named={named} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow}
-    surface={inView ? "live-flow" : "history"} openRows={effectiveOpenRows} onRowOpenChange={onRowOpenChange ? handleRowOpenChange : undefined} />, [work, records, named, task, turnKey, onFollow, inView, effectiveOpenRows, onRowOpenChange, handleRowOpenChange]);
+    surface={inView ? "live-flow" : "history"} openRows={flowOpenRows} onRowOpenChange={handleRowOpenChange}
+    oldFirst={currentView.oldFirst} onOldFirstChange={setOldFirst} filter={currentView.filter} onFilterChange={setFilter} />, [
+    work, records, named, task, turnKey, onFollow, inView, flowOpenRows, handleRowOpenChange,
+    currentView.oldFirst, setOldFirst, currentView.filter, setFilter,
+  ]);
   const hasOpenDetail = (effectiveOpenRows?.size ?? 0) > 0 || (!work && hasExplicitOpenRow);
   return { read, head, work, gone, worked, near: prefetched, pickAll, flow, hasOpenDetail };
 }
+type FlowView = { turnKey: string; oldFirst: boolean; filter: string; openRows: ReadonlySet<string> };
 const NONE: readonly HistoryRow[] = [];
+const NO_OPEN_ROWS: ReadonlySet<string> = new Set();
+const initialFlowView = (turnKey: string): FlowView => ({ turnKey, oldFirst: false, filter: "", openRows: NO_OPEN_ROWS });
+const viewFor = (prev: FlowView, turnKey: string): FlowView => prev.turnKey === turnKey ? prev : initialFlowView(turnKey);
 
 /**
  * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
@@ -202,5 +234,5 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) group-data-opens/work:group-hover/work:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
-    <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
+    <DisclosureBody release open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
 });
