@@ -1,7 +1,4 @@
-import { duration, easing, reducedMotion } from "@/lib/motion";
-
-/** Viewport-aligned box geometry matching the shared FLIP contract (`lib/motion.ts` `BoxRect`). */
-export type FoldRect = { left: number; top: number; width: number; height: number };
+import { duration, easing, reducedMotion, trackOwnHeight } from "@/lib/motion";
 
 const FOLD_CLIP_ID = "fold-clip";
 const FOLD_HELD_ID = "fold-held";
@@ -12,12 +9,27 @@ const SHORT = 160;
 const LONG = 640;
 const VIEW_MARGIN = 200;
 
+export type FoldAnchorHost = {
+  /** The row currently held stationary in this scrollport, if any. */
+  pinnedRow: () => HTMLElement | null;
+  /** Synchronously settles scrollTop right after a fold commits a layout height change. */
+  onHeightCommit: () => void;
+};
+
+type SiblingGlide = {
+  element: HTMLElement;
+  animation: Animation;
+  fromY: number;
+  toY: number;
+};
+
 type FoldRecord = { from: number; to: number; at: number; time: number; curve: string };
 type FoldSession = {
   body: HTMLElement;
   clip: HTMLElement;
   held: HTMLElement;
   animations: Animation[];
+  siblingGlides: SiblingGlide[];
   clipAnimation: Animation;
   from: number;
   to: number;
@@ -29,9 +41,49 @@ type FoldSession = {
 };
 
 const activeFolds = new WeakMap<HTMLElement, FoldSession>();
+const runningFolds = new Set<FoldSession>();
 const lastRecord = new WeakMap<HTMLElement, FoldRecord>();
+const foldAnchors = new WeakMap<HTMLElement, FoldAnchorHost>();
 type FoldSettledListener = (body: HTMLElement) => void;
 const settledListeners = new Set<FoldSettledListener>();
+
+/** Registers the scrollport's single reading-position owner so folds query the pinned row and commit height symmetrically. */
+export function registerFoldAnchor(scope: HTMLElement, host: FoldAnchorHost): () => void {
+  foldAnchors.set(scope, host);
+  return () => {
+    if (foldAnchors.get(scope) === host) foldAnchors.delete(scope);
+  };
+}
+
+/**
+ * Cancels in-flight sibling glides on folds above `pinned` inside `scope` when `pinned` becomes the newly held row.
+ * Returns the vertical transform offset (in px) just removed from `pinned` (or an ancestor inside `scope`) so the
+ * reading-position owner can anchor `pinned` at the exact visual position where the user pressed it.
+ */
+export function syncFoldsToPinnedRow(scope: HTMLElement, pinned: HTMLElement): number {
+  let removedShiftY = 0;
+  for (const session of runningFolds) {
+    if (session.finished || !scope.contains(session.body) || !isBelow(session.body, pinned)) continue;
+    if (!session.siblingGlides.length) continue;
+    for (const glide of session.siblingGlides) {
+      if (glide.element === pinned || (scope.contains(glide.element) && glide.element.contains(pinned))) {
+        removedShiftY += currentGlideY(glide);
+      }
+      try { glide.animation.cancel(); } catch { /* ignore already-finished animations */ }
+      const index = session.animations.indexOf(glide.animation);
+      if (index !== -1) session.animations.splice(index, 1);
+    }
+    session.siblingGlides = [];
+  }
+  return removedShiftY;
+}
+
+function currentGlideY(glide: SiblingGlide): number {
+  if (glide.animation.playState !== "running") return 0;
+  const progress = glide.animation.effect?.getComputedTiming().progress;
+  const t = typeof progress === "number" && Number.isFinite(progress) ? progress : 0;
+  return glide.fromY + (glide.toY - glide.fromY) * t;
+}
 
 /** How long a disclosure takes to move `distance` px: up to SHORT px, `base`; LONG px or more, `slow`; between, in proportion. */
 export function unfoldTime(distance: number, base: number, slow: number) {
@@ -109,9 +161,11 @@ export function cancelFold(body: HTMLElement): void {
 /**
  * Runs a single compositor-only fold/unfold transition on `body` (`[data-disclosure-body]`) using:
  * - Two-layer pure `translate3d` clipping (`clip` + counter-translated `held`) so text stays stationary and never distorts.
- * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout.
- * - Synchronized `clip-path: inset(...)` on an ancestor card surface with an opaque background (if any) so its bottom
- *   edge and rounded corners follow the fold without bleeding behind moving siblings.
+ * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout,
+ *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
+ *   and the owner compensates `scrollTop` symmetrically when height commits).
+ * - Synchronized `clip-path: inset(...)` on ancestor surfaces explicitly marked with `data-fold-surface` so card
+ *   bottom edges and rounded corners follow the fold without bleeding behind moving siblings.
  *
  * Returns the started `FoldSession`, or `null` if no animation ran (sub-pixel distance, reduced motion, or unsupported
  * environment such as unmocked jsdom).
@@ -151,9 +205,11 @@ export function startFold({
 
   prevSession?.cancel();
 
+  const anchor = findFoldAnchor(body);
   const distance = Math.abs(to - from);
   if (distance < 1 || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
     body.style.height = finalHeight;
+    anchor?.host.onHeightCommit();
     return null;
   }
 
@@ -166,11 +222,15 @@ export function startFold({
     ? `cubic-bezier(${x1}, ${Math.min(1, x1 * startSlope).toFixed(3)}, ${x2}, ${y2})`
     : unfold;
 
-  const { siblings, surfaces } = collectAffected(body, opening);
+  const pinned = anchor?.host.pinnedRow() ?? null;
+  const pinnedBelow = !!pinned && isBelow(body, pinned);
+  const { siblings, surfaces } = collectAffected(body, pinned, pinnedBelow);
 
-  // Layout once: opening lays out at the final height immediately; closing holds `from` until finish so content stays
-  // painted while folding and collapses in one layout pass when the animation ends.
+  // Layout once: opening lays out at the final height immediately and settles any pinned row in the same turn;
+  // closing holds `from` until finish so content stays painted while folding and collapses in one layout pass at the end.
   body.style.height = opening ? finalHeight : `${from}px`;
+  trackOwnHeight(body, from);
+  if (opening) anchor?.host.onHeightCommit();
 
   const delta = distance;
   const clipFrames: Keyframe[] = opening
@@ -187,13 +247,19 @@ export function startFold({
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
   const animations: Animation[] = [clipAnimation, heldAnimation];
 
-  const siblingFrames: Keyframe[] = opening
-    ? [{ transform: `translate3d(0px, ${-delta}px, 0px)` }, { transform: "translate3d(0px, 0px, 0px)" }]
-    : [{ transform: "translate3d(0px, 0px, 0px)" }, { transform: `translate3d(0px, ${-delta}px, 0px)` }];
+  const siblingFromY = opening ? -delta : 0;
+  const siblingToY = opening ? 0 : -delta;
+  const siblingFrames: Keyframe[] = [
+    { transform: `translate3d(0px, ${siblingFromY}px, 0px)` },
+    { transform: `translate3d(0px, ${siblingToY}px, 0px)` },
+  ];
 
+  const siblingGlides: SiblingGlide[] = [];
   for (const sibling of siblings) {
     if (typeof sibling.animate !== "function") continue;
-    animations.push(sibling.animate(siblingFrames, { ...options, id: FOLD_SIBLING_ID, composite: "add" }));
+    const animation = sibling.animate(siblingFrames, { ...options, id: FOLD_SIBLING_ID, composite: "add" });
+    animations.push(animation);
+    siblingGlides.push({ element: sibling, animation, fromY: siblingFromY, toY: siblingToY });
   }
 
   for (const { element, radius } of surfaces) {
@@ -208,11 +274,7 @@ export function startFold({
   const baseStart = clipAnimation.startTime;
   if (baseStart !== null && baseStart !== undefined) {
     for (let index = 1; index < animations.length; index++) {
-      try {
-        animations[index]!.startTime = baseStart;
-      } catch {
-        // Ignore timeline sync errors in mocked environments.
-      }
+      animations[index]!.startTime = baseStart;
     }
   }
 
@@ -223,6 +285,7 @@ export function startFold({
     clip,
     held,
     animations,
+    siblingGlides,
     clipAnimation,
     from,
     to,
@@ -233,30 +296,41 @@ export function startFold({
     cancel() {
       if (session.finished) return;
       session.finished = true;
+      runningFolds.delete(session);
       if (activeFolds.get(body) === session) activeFolds.delete(body);
-      for (const anim of animations) {
+      trackOwnHeight(body, null);
+      for (const anim of session.animations) {
         try { anim.cancel(); } catch { /* ignore already-finished animations */ }
       }
+      session.siblingGlides = [];
     },
   };
   activeFolds.set(body, session);
+  runningFolds.add(session);
 
   const settle = () => {
     if (session.finished) return;
     session.finished = true;
+    runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);
+    trackOwnHeight(body, null);
     // Cancel forwards-filled closing animations in the same turn as setting the collapsed height so siblings never jump.
-    for (const anim of animations) {
+    for (const anim of session.animations) {
       try { anim.cancel(); } catch { /* ignore */ }
     }
+    session.siblingGlides = [];
     body.style.height = finalHeight;
+    findFoldAnchor(body)?.host.onHeightCommit();
     onFinish?.();
     for (const listener of [...settledListeners]) listener(body);
   };
 
   void clipAnimation.finished.then(settle, () => {
+    runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);
+    trackOwnHeight(body, null);
     session.finished = true;
+    session.siblingGlides = [];
   });
 
   return session;
@@ -286,45 +360,31 @@ export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, 
 type SurfaceTarget = { element: HTMLElement; radius: string };
 
 /**
- * Walks ancestors from `body` up to the nearest scroll container (or viewport root) to collect:
- * 1. Visible following siblings that should glide via compositor FLIP (`translate3d`).
- * 2. Opaque-background ancestor cards whose bottom edge should clip in sync so background fills do not bleed past
- *    moving siblings.
- *
- * Ownership boundary with `useListMotion`:
- * - Opening (`opening === true`): stops sibling/surface collection at `[data-motion-key]` and `[data-motion-content]`
- *   because `useListMotion` owns outer layout-change FLIP (`list-reveal` / `moveContent`) at those boundaries.
- * - Closing (`opening === false`): layout height is held until completion so `useListMotion` stays idle; siblings at
- *   and above `[data-motion-key]` glide cleanly unless a pressed anchor (`[data-history-keep]`) sits below the closing
- *   disclosure (in which case the anchor must stay stationary).
+ * Walks ancestors from `body` up to the nearest scroll container (or registered fold-anchor scope) to collect:
+ * 1. Visible following siblings that should glide via compositor FLIP (`translate3d`), omitted symmetrically on both
+ *    open and close when the scrollport's pinned row sits below `body`.
+ * 2. Ancestor surfaces explicitly marked with `data-fold-surface` whose bottom edge should clip in sync so card
+ *    backgrounds and rounded corners follow the fold without bleeding behind moving siblings.
  */
-function collectAffected(body: HTMLElement, opening: boolean): { siblings: HTMLElement[]; surfaces: SurfaceTarget[] } {
+function collectAffected(body: HTMLElement, pinned: HTMLElement | null, pinnedBelow: boolean): {
+  siblings: HTMLElement[];
+  surfaces: SurfaceTarget[];
+} {
   const siblings: HTMLElement[] = [];
   const surfaces: SurfaceTarget[] = [];
   const viewHeight = body.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -VIEW_MARGIN;
   const maxBottom = viewHeight + VIEW_MARGIN;
 
-  // If a pressed reading anchor sits below a closing disclosure in the same scrollport, the reading-position owner
-  // keeps that anchor stationary on screen rather than pulling it upward toward the closing row.
   const scrollRoot = findScrollContainer(body);
-  const pinnedBelow = !opening && hasPinnedAnchorBelow(body, scrollRoot);
 
   let current: HTMLElement | null = body;
   while (current && current !== scrollRoot && current !== body.ownerDocument.body) {
     const parent: HTMLElement | null = current.parentElement;
     if (!parent) break;
 
-    const isMotionItem = current.hasAttribute("data-motion-key");
-    const isMotionContent = current.hasAttribute("data-motion-content");
-    if (opening && (isMotionItem || isMotionContent)) {
-      // `useListMotion` owns sibling FLIP and outer card reveal at `[data-motion-key]` / `[data-motion-content]` when opening.
-      break;
-    }
-
-    const style = getComputedStyle(current);
-    if (current !== body && hasVisibleSurface(style) && !isMotionItem) {
-      surfaces.push({ element: current, radius: nonZeroRadius(style) });
+    if (current !== body && current.hasAttribute("data-fold-surface") && (!pinnedBelow || !pinned?.contains(current) && !current.contains(pinned))) {
+      surfaces.push({ element: current, radius: nonZeroRadius(getComputedStyle(current)) });
     }
 
     if (!pinnedBelow) {
@@ -350,9 +410,20 @@ function collectAffected(body: HTMLElement, opening: boolean): { siblings: HTMLE
   return { siblings, surfaces };
 }
 
+function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {
+  let node = element.parentElement;
+  while (node) {
+    const host = foldAnchors.get(node);
+    if (host) return { scope: node, host };
+    node = node.parentElement;
+  }
+  return null;
+}
+
 function findScrollContainer(element: HTMLElement): HTMLElement | null {
   let node = element.parentElement;
   while (node && node !== element.ownerDocument.body) {
+    if (foldAnchors.has(node)) return node;
     const overflowY = getComputedStyle(node).overflowY;
     if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return node;
     node = node.parentElement;
@@ -360,21 +431,14 @@ function findScrollContainer(element: HTMLElement): HTMLElement | null {
   return element.ownerDocument.body;
 }
 
-function hasPinnedAnchorBelow(body: HTMLElement, scope: HTMLElement | null): boolean {
-  if (!scope) return false;
-  const pinned = scope.querySelector<HTMLElement>("[data-history-keep]");
-  if (!pinned || pinned.contains(body)) return false;
-  return !!(body.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING);
+function isBelow(body: HTMLElement, target: HTMLElement): boolean {
+  if (target === body || target.contains(body) || body.contains(target)) return false;
+  return !!(body.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
 function isFlowSibling(element: HTMLElement): boolean {
   const style = getComputedStyle(element);
   return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed" && style.position !== "sticky";
-}
-
-function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
-  const bg = style.backgroundColor;
-  return !!bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
 }
 
 function nonZeroRadius(style: CSSStyleDeclaration): string {

@@ -278,7 +278,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
         line's and ends before the next line starts. A record first says the result that set its mark, whole; the current
         list says it in its timeline row. Then every result as a row to read any of them in its place, then what it asks
         and where it comes from. */}
-    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
+    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} data-fold-surface="" className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       <CheckDetailBody item={item} senders={senders} state={state} timelineRead={timelineRead} inWell={inWell}
         scope={scope} saidRef={saidRef} onPick={pick} />
     </div></DisclosureBody></li>;

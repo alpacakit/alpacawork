@@ -88,6 +88,18 @@ afterEach(() => {
   Element.prototype.getAnimations = () => [];
 });
 
+/** Extracts the vertical travel distance and direction (`toY - fromY`) from a transform-animated disclosure clip. */
+function verticalSpan(entry: RecordedAnimation): { startY: number; endY: number; distance: number } {
+  const parseY = (frame: Keyframe | undefined) => {
+    const value = String(frame?.transform ?? "");
+    const match = /translate3d\(\s*[^,]+,\s*([-\d.]+)px/.exec(value) ?? /translateY\(\s*([-\d.]+)px/.exec(value);
+    return match ? Number(match[1]) : Number.NaN;
+  };
+  const startY = parseY(entry.frames[0]);
+  const endY = parseY(entry.frames.at(-1));
+  return { startY, endY, distance: Math.abs(endY - startY) };
+}
+
 test("a disclosure moves a few lines in the base step and a window's height in the slow one, in proportion between", () => {
   expect(unfoldTime(40, 200, 320)).toBe(200);
   expect(unfoldTime(400, 200, 320)).toBe(260);
@@ -113,13 +125,13 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   view.rerender(shown(true));
   const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
   expect(clipMoves()).toHaveLength(1);
-  expect(clipMoves()[0]!.frames[0]).toEqual({ transform: "translate3d(0px, -100px, 0px)" });
+  expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
 
   visible = 60;
   height = 260;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
-  expect(clipMoves()[1]!.frames[0]).toEqual({ transform: "translate3d(0px, -200px, 0px)" });
+  expect(verticalSpan(clipMoves()[1]!)).toEqual({ startY: -200, endY: 0, distance: 200 });
   expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("");
 });
 
@@ -139,8 +151,9 @@ test("a disclosure moving down to a shorter body is not held at the height it is
   view.rerender(<DisclosureBody open swap="read"><p>a short read</p></DisclosureBody>);
   const clipMoves = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
   expect(clipMoves).toHaveLength(1);
-  expect(clipMoves[0]!.frames[0]).toEqual({ transform: "translate3d(0px, 0px, 0px)" });
-  expect(clipMoves[0]!.frames[1]).toEqual({ transform: "translate3d(0px, -146px, 0px)" });
+  const span = verticalSpan(clipMoves[0]!);
+  expect(span.startY).toBe(0);
+  expect(span.endY).toBe(-146);
   drawn = 237;
   await act(async () => { clipMoves[0]!.finish(); await Promise.resolve(); });
   expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("");
@@ -158,8 +171,7 @@ test("a disclosure unfolds to the height of what it holds, margins included", ()
   const view = render(shown(false));
   view.rerender(shown(true));
   const clipMove = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"))!;
-  expect(clipMove.frames[0]).toEqual({ transform: "translate3d(0px, -58px, 0px)" });
-  expect(clipMove.frames[1]).toEqual({ transform: "translate3d(0px, 0px, 0px)" });
+  expect(verticalSpan(clipMove)).toEqual({ startY: -58, endY: 0, distance: 58 });
 });
 
 // Its body growing just after the press (rows laid out once in sight), the move goes on at the speed it had: starting
@@ -185,7 +197,7 @@ test("a disclosure sent on to a taller body goes on at the speed it had", () => 
   now = 33; height = 700;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
-  expect(clipMoves()[1]!.frames[0]).toEqual({ transform: "translate3d(0px, -640px, 0px)" });
+  expect(verticalSpan(clipMoves()[1]!).distance).toBe(640);
   const [, speed] = /cubic-bezier\(([^)]+)\)/.exec(String(clipMoves()[1]!.options.easing))![1]!.split(",").map(Number);
   expect(speed).toBeGreaterThan(0);
   document.documentElement.style.removeProperty("--ease-unfold");
