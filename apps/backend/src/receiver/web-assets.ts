@@ -1,7 +1,7 @@
 import { appRoot } from '../app-paths.js';
 /** Only packaged build files are public. This never serves workspace/RAW paths. */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, extname } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -31,9 +31,18 @@ const BUILD_PLACEHOLDER = '/*__PWA_BUILD__*/{ version: "dev", files: [], precach
 const IMMUTABLE = "max-age=31536000, immutable";
 const digest = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("base64url");
 const entityTag = (bytes: Buffer) => `"${digest(bytes).slice(0, 27)}"`;
-type Representation = { bytes: Buffer; tag: string };
 type Encoding = 'br' | 'gzip';
-type Asset = Representation & { type: string; encoded?: Partial<Record<Encoding, Representation>> };
+type DiskRepresentation = { readonly file: string; readonly tag: string };
+type DiskAsset = DiskRepresentation & {
+  readonly kind: 'disk';
+  readonly type: string;
+  readonly encoded?: Partial<Record<Encoding, DiskRepresentation>>;
+};
+type MemoryAsset = { readonly kind: 'memory'; readonly type: string; readonly bytes: Buffer; readonly tag: string };
+type Asset = DiskAsset | MemoryAsset;
+const isCompressible = (type: string) =>
+  type.startsWith('text/') || type === 'image/svg+xml; charset=utf-8' || type === 'application/manifest+json; charset=utf-8';
+const ENCODING_SUFFIXES = [['br', '.br'], ['gzip', '.gz']] as const;
 const encoders = {
   br: (bytes: Buffer) => brotliCompressSync(bytes, { params: {
     [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT, [constants.BROTLI_PARAM_QUALITY]: 5,
@@ -63,8 +72,17 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
   const add = (pathname: string, file: string) => {
     const type = types[extname(file)];
     if (!type) return;
-    const bytes = readFileSync(file);
-    assets.set(pathname, { bytes, type, tag: entityTag(bytes) });
+    const tag = entityTag(readFileSync(file));
+    let encoded: Partial<Record<Encoding, DiskRepresentation>> | undefined;
+    if (isCompressible(type)) {
+      for (const [coding, suffix] of ENCODING_SUFFIXES) {
+        const candidate = file + suffix;
+        if (!existsSync(candidate)) continue;
+        encoded ??= {};
+        encoded[coding] = { file: candidate, tag: entityTag(readFileSync(candidate)) };
+      }
+    }
+    assets.set(pathname, { kind: 'disk', file, type, tag, encoded });
   };
   try {
     index = readFileSync(join(directory, "index.html"), "utf8");
@@ -118,7 +136,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       version = digest(JSON.stringify([index, manifest, colors, source, MERMAID_CSP, startup,
         kept.map(pathname => [pathname, assets.get(pathname)!.tag])])).slice(0, 16);
       const bytes = Buffer.from(source.replace(BUILD_PLACEHOLDER, () => JSON.stringify({ version, files: ["/", ...kept], precache: startup })));
-      assets.set("/" + SERVICE_WORKER, { bytes, type: types[".js"]!, tag: entityTag(bytes) });
+      assets.set("/" + SERVICE_WORKER, { kind: 'memory', bytes, type: types[".js"]!, tag: entityTag(bytes) });
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -136,36 +154,46 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
         const bytes = Buffer.from(index.replace('</head>', `${buildMeta}${voiceMeta}</head>`)
           .replace("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
           .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark));
-        asset = { bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };
+        asset = { kind: 'memory', bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };
       } else {
         // An installed app keeps these colours from its last update and paints Android's navigation bar with theme_color;
         // the page cannot change it at runtime.
         const color = saved === "dark" ? colors.dark : colors.light;
         const bytes = Buffer.from(JSON.stringify({ ...manifest, theme_color: color, background_color: color }));
-        asset = { bytes, type: "application/manifest+json; charset=utf-8", tag: entityTag(bytes) };
+        asset = { kind: 'memory', bytes, type: "application/manifest+json; charset=utf-8", tag: entityTag(bytes) };
       }
     }
     if (!asset) return false;
-    // Compress a packaged text representation once, when first requested. Its decoded bytes and the
-    // Service Worker's build identity stay canonical; optional chunks need no eager compression work.
-    const compressible = asset.type.startsWith('text/') || ['image/svg+xml; charset=utf-8', 'application/manifest+json; charset=utf-8'].includes(asset.type);
+    // Serve packaged static files from disk (preferring build-time pre-compressed sidecars) without retaining buffers
+    // in process memory. Synthetic directories without sidecars compress on the fly without caching the result.
+    const compressible = isCompressible(asset.type);
     const encoding = compressible ? preferredEncoding(headers['accept-encoding']) : undefined;
-    let representation: Representation = asset;
-    if (encoding) {
-      const encoded = asset.encoded ??= {};
-      if (!encoded[encoding]) {
-        const bytes = encoders[encoding](asset.bytes);
-        encoded[encoding] = { bytes, tag: entityTag(bytes) };
-      }
-      representation = encoded[encoding]!;
-    }
     // Files outside `/assets/` may be kept but are checked each time; an unchanged one costs a 304.
     const ifNoneMatch = headers['if-none-match'];
-    const fresh = ifNoneMatch !== undefined && ifNoneMatch.split(",").some(tag => tag.trim().replace(/^W\//, "") === representation.tag);
+    const matches = (tag: string) =>
+      ifNoneMatch !== undefined && ifNoneMatch.split(",").some(item => item.trim().replace(/^W\//, "") === tag);
+    let tag: string;
+    let body: Buffer | undefined;
+    if (asset.kind === 'disk') {
+      const prebuilt = encoding ? asset.encoded?.[encoding] : asset;
+      if (prebuilt) {
+        tag = prebuilt.tag;
+        if (!matches(tag)) body = readFileSync(prebuilt.file);
+      } else {
+        const compressed = encoders[encoding!](readFileSync(asset.file));
+        tag = entityTag(compressed);
+        if (!matches(tag)) body = compressed;
+      }
+    } else {
+      const bytes = encoding ? encoders[encoding](asset.bytes) : asset.bytes;
+      tag = encoding ? entityTag(bytes) : asset.tag;
+      if (!matches(tag)) body = bytes;
+    }
+    const fresh = body === undefined;
     response.writeHead(fresh ? 304 : 200, {
       "Content-Type": asset.type,
       "Cache-Control": pathname.startsWith("/assets/") ? IMMUTABLE : "no-cache",
-      ETag: representation.tag,
+      ETag: tag,
       ...(version ? { [WEB_BUILD_HEADER]: version } : {}),
       ...(compressible ? { Vary: 'Accept-Encoding' } : {}),
       ...(encoding ? { 'Content-Encoding': encoding } : {}),
@@ -174,7 +202,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       "Content-Security-Policy": pathname === MERMAID_FRAME ? MERMAID_CSP :
         `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'${voice && voice.provider !== 'local' ? ` ${new URL(voice.endpoint).origin}` : ''}; img-src 'self' data:; media-src 'self'; frame-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
     });
-    response.end(fresh ? undefined : representation.bytes);
+    response.end(body);
     return true;
   }
   return { build: version, serve };

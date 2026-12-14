@@ -96,6 +96,8 @@ test('packaged text compression preserves decoded bytes and keeps a validator fo
     assert.equal(image.headers['content-encoding'], undefined, 'already encoded media is unchanged');
     const identityImage = await wire(base + '/icons/icon-192-2c.png', { 'accept-encoding': 'identity' });
     assert.deepEqual(image.body, identityImage.body);
+    assert.equal((await wire(base + script + '.br', {})).status, 404, 'pre-compressed sidecars are never served directly');
+    assert.equal((await wire(base + script + '.gz', {})).status, 404, 'pre-compressed sidecars are never served directly');
   });
 });
 
