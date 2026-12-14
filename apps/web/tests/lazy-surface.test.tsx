@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { queryClient as appQueryClient } from "@/data/query-client";
 import { defineLazyModule, isRetryableLazyModuleError } from "@/lib/lazy-module";
 import { defineLazySurface, LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 
@@ -191,6 +193,38 @@ describe("defineLazySurface", () => {
     // Further calls without an explicit override fail fast without re-running the importer.
     await expect(mod.load()).rejects.toBe(secondError);
     expect(attempt).toBe(2);
+  });
+
+  it("retries a data query once through the app query policy when a deferred runtime chunk fails once, then stops on repeated failure", async () => {
+    const queryDefaults = appQueryClient.getDefaultOptions().queries;
+    const testClient = new QueryClient({ defaultOptions: { queries: queryDefaults } });
+
+    let transientAttempts = 0;
+    const transientMod = defineLazyModule(async () => {
+      transientAttempts += 1;
+      if (transientAttempts === 1) throw new TypeError("Failed to fetch dynamically imported module");
+      return { value: "recovered" };
+    });
+    const recovered = await testClient.fetchQuery({
+      queryKey: ["lazy-retry-transient"],
+      queryFn: () => transientMod.load().then((mod) => mod.value),
+    });
+    expect(recovered).toBe("recovered");
+    expect(transientAttempts).toBe(2);
+
+    let permanentAttempts = 0;
+    const permanentMod = defineLazyModule(async () => {
+      permanentAttempts += 1;
+      throw new TypeError(`shared chunk failure ${permanentAttempts}`);
+    });
+    await expect(
+      testClient.fetchQuery({
+        queryKey: ["lazy-retry-permanent"],
+        queryFn: () => permanentMod.load(),
+      }),
+    ).rejects.toThrow("shared chunk failure 2");
+    expect(permanentAttempts).toBe(2);
+    testClient.clear();
   });
 
   it("keeps loaded surface state intact across parent rerenders after a cold open", async () => {

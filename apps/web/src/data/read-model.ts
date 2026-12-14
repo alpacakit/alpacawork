@@ -99,22 +99,31 @@ const historyPages = pages(taskHistorySchema).refine(value => value.pages.length
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
 type ReadCodecResolver = (key: QueryKey) => z.ZodType | undefined;
 const registeredCodecs = new Map<string, ReadCodecResolver>();
-const lazyCodecModules: Record<string, { load: () => Promise<unknown> }> = {
-  'analysis-view': analysisCodecsModule,
+const lazyCodecLoaders: Record<string, () => Promise<ReadCodecResolver>> = {
+  'analysis-view': () => analysisCodecsModule.load().then(mod => mod.resolveAnalysisViewCodec),
 };
-/** Registers a feature-owned read codec on demand so startup never bundles schemas for unopened features. */
-export function registerReadCodecKind(kind: string, resolve: ReadCodecResolver) {
-  registeredCodecs.set(kind, resolve);
-}
-/** Loads deferred read codecs only when persisted or requested keys actually need them. */
-export async function ensureReadCodecs(keys: readonly QueryKey[]): Promise<void> {
+export type UnloadedReadCodec = { kind: string; error: unknown };
+/**
+ * Loads and explicitly registers deferred read codecs for keys that need them.
+ * Returns any kinds whose deferred module failed to load without throwing, so callers can
+ * skip unverified slots rather than mistaking a chunk fetch error for storage corruption.
+ */
+export async function ensureReadCodecs(keys: readonly QueryKey[]): Promise<readonly UnloadedReadCodec[]> {
   const needed = new Set<string>();
   for (const key of keys) {
     const kind = String(key[0]);
-    if (!registeredCodecs.has(kind) && Object.hasOwn(lazyCodecModules, kind)) needed.add(kind);
+    if (!registeredCodecs.has(kind) && Object.hasOwn(lazyCodecLoaders, kind)) needed.add(kind);
   }
-  if (!needed.size) return;
-  await Promise.all([...needed].map(kind => lazyCodecModules[kind]!.load()));
+  if (!needed.size) return [];
+  const kinds = [...needed];
+  const results = await Promise.allSettled(kinds.map(kind => lazyCodecLoaders[kind]!()));
+  const failed: UnloadedReadCodec[] = [];
+  for (let i = 0; i < kinds.length; i += 1) {
+    const kind = kinds[i]!, result = results[i]!;
+    if (result.status === 'fulfilled') registeredCodecs.set(kind, result.value);
+    else failed.push({ kind, error: result.reason });
+  }
+  return failed;
 }
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();

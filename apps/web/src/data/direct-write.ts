@@ -2,7 +2,6 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { type WriteBasis } from './connection';
 import type { QueryClient } from '@tanstack/react-query';
 import { stopResponseSchema, serverSettingsSchema, personalSettingsResponseSchema } from '@alpacawork/contract';
-import type { automationTrialReceiptSchema } from '@alpacawork/contract/automation-program';
 import { taskWriteResultSchema, taskPlacementResultSchema } from '@alpacawork/contract/control';
 import { automationRuntimeModule } from '@/features/automations/runtime-lazy';
 import { ApiError, requireWriteAccess } from './client';
@@ -11,13 +10,18 @@ import { writeTask } from './task-write';
 import { checkWriteIntent, sendWriteIntent, submitWriteIntent, bindIntentTransport, intentKeyParts, reloadedWrites, reloadedWaiting, useWriteIntentStore, type WriteIntent, type WriteOptions } from './write-intent';
 
 type DirectRecovery = NonNullable<WriteIntent['recovery']>;
-const responseSchemas = { stop: stopResponseSchema, settings: serverSettingsSchema,
-  personal: personalSettingsResponseSchema };
+const responseSchemas = {
+  stop: () => stopResponseSchema,
+  settings: () => serverSettingsSchema,
+  personal: () => personalSettingsResponseSchema,
+  automationTrial: () => automationRuntimeModule.load().then(mod => mod.automationTrialReceiptSchema),
+} as const;
 type Results = {
   task: ReturnType<typeof taskWriteResultSchema.parse> & { local: 'applied' | 'scope-changed' | 'failed' };
   placement: ReturnType<typeof taskPlacementResultSchema.parse>;
-  automationTrial: ReturnType<typeof automationTrialReceiptSchema.parse>;
-} & { [K in keyof typeof responseSchemas]: ReturnType<(typeof responseSchemas)[K]['parse']> };
+} & {
+  [K in keyof typeof responseSchemas]: ReturnType<Awaited<ReturnType<(typeof responseSchemas)[K]>>['parse']>;
+};
 
 /** The fixed route and response contract travel with the fixed input, including after reload. */
 async function deliver<K extends keyof Results>(client: QueryClient, recovery: DirectRecovery & { response: K }, input: Record<string, unknown>, opId: string, basis: WriteBasis, keepalive = false): Promise<Results[K]> {
@@ -30,9 +34,7 @@ async function deliver<K extends keyof Results>(client: QueryClient, recovery: D
   if (response === 'placement') {
     return await writeTask(client, recovery.path, input, taskPlacementResultSchema, opId, basis, keepalive) as Results[K];
   }
-  const schema: import('zod').z.ZodType<unknown> = response === 'automationTrial'
-    ? (await automationRuntimeModule.load()).automationTrialReceiptSchema
-    : responseSchemas[response];
+  const schema: import('zod').z.ZodType<unknown> | PromiseLike<import('zod').z.ZodType<unknown>> = responseSchemas[response]();
   return await api.request(commandRoute(recovery.path), schema, undefined, input, opId, basis, keepalive) as Results[K];
 }
 

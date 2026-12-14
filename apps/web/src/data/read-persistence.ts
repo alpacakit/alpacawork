@@ -248,6 +248,8 @@ export function restoreReadPersistence(client: QueryClient, fault?: (error: unkn
         return { control, slots: [] };
       });
       if (!valid()) return;
+      // A deferred codec chunk that failed to load is not a storage fault: leave those kinds unregistered
+      // so `validSlot` skips only their slots during restore while every other slot and future save continue.
       await ensureReadCodecs(checkpoint.slots.map(slot => slot.key));
       if (!valid()) return;
       state.expectedEpoch = checkpoint.control.epoch;

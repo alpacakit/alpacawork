@@ -3,6 +3,7 @@ import { MutationCache, notifyManager, QueryCache, QueryClient } from "@tanstack
 import { observeReadProofs } from './read-model';
 import { READ_RETRIES, readDeadlinePassed, readRetryDelay, requireWriteAccess } from './client';
 import { notify, recordFailure } from "@/lib/notify";
+import { isRetryableLazyModuleError } from "@/lib/lazy-module";
 import { later } from "@/lib/later";
 
 // A read's readers draw in a task of their own already (the default is a timer); this lets a waiting key go first.
@@ -34,8 +35,13 @@ export const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { networkMode: "always", retry: (count, error) => count < READ_RETRIES && readDeadlinePassed(error), retryDelay: readRetryDelay,
-      refetchOnReconnect: false, refetchOnWindowFocus: false },
+    queries: {
+      networkMode: "always",
+      retry: (count, error) => (count < READ_RETRIES && readDeadlinePassed(error)) || isRetryableLazyModuleError(error),
+      retryDelay: (failures, error) => isRetryableLazyModuleError(error) ? 0 : readRetryDelay(failures),
+      refetchOnReconnect: false,
+      refetchOnWindowFocus: false,
+    },
     mutations: { networkMode: "always", retry: false },
   },
 });

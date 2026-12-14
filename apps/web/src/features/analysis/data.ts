@@ -1,4 +1,3 @@
-import "./codecs";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { resources } from "@/data/resources";
