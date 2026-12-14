@@ -48,7 +48,7 @@ function local() {
   return { id, key };
 }
 beforeAll(() => startI18n());
-beforeEach(async () => { useToasts.setState({ toasts: [] }); await i18n.changeLanguage('en'); screenData(tree()); setConversationState({ root, conversation: conversation(), open: true, expanded: true, engaged: false }); });
+beforeEach(async () => { useToasts.setState({ toasts: [] }); await i18n.changeLanguage('en'); screenData(tree()); setConversationState({ root, conversation: conversation(), open: true, expanded: true, engaged: false, focusRequested: false }); });
 // Withdrawals a test's serve answered are this page's knowledge: the next test starts with none.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); useOutbox.setState({ live: new Set() }); setConversationState({ conversation: null }); });
 

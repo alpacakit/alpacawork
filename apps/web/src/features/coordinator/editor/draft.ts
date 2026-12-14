@@ -135,15 +135,19 @@ export function lockInputVoice(key: string, active: boolean) {
   if (active || useVoiceLock.getState().key === key) useVoiceLock.setState({ key: active ? key : null });
 }
 
-let coordinatorField: { element: HTMLElement; commit: () => void } | null = null;
-export function registerCoordinatorField(element: HTMLElement, commit: () => void = () => {}) {
-  const field = { element, commit };
+let coordinatorField: { element: HTMLElement; commit: () => void; place?: (at: true | FocusAt) => void } | null = null;
+export function registerCoordinatorField(
+  element: HTMLElement,
+  commit: () => void = () => {},
+  place?: (at: true | FocusAt) => void,
+) {
+  const field = { element, commit, place };
   coordinatorField = field;
   return () => { if (coordinatorField === field) coordinatorField = null; };
 }
 type Editor = TiptapEditor;
 /** Right after that chip or label in the editor's document, where its words are written; null when it is not there. */
-function afterAtom(editor: Editor, at: FocusAt) {
+export function afterAtom(editor: Editor, at: FocusAt) {
   let found = null as number | null;
   editor.state.doc.descendants((node, pos) => {
     if ('label' in at ? node.type.name === 'taskLabel' && node.attrs.id === at.label
@@ -173,7 +177,10 @@ export function applyCoordinatorFocus() {
     // atoms, Chromium can report the right range but still type at its old offset.
     field.ownerDocument.getSelection()?.removeAllRanges();
     editor.view.focus();
-  } else field.focus();
+  } else {
+    field.focus();
+    registered.place?.(at);
+  }
 }
 /** Brings the input up with focus: at the end of what is written, or right after an answer's chip or a task's label (`at`). */
 export function focusCoordinator(at: true | FocusAt = true) {

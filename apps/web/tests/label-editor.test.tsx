@@ -713,6 +713,11 @@ test('typing subsequent characters into the open input does not redraw outer coo
       </Profiler>
     </TestWorkspace>,
   );
+  // Touching the open input activates the deferred rich editor before steady-state typing.
+  const field = document.querySelector<HTMLElement>('[data-one-input]')!;
+  expect((field as HTMLElement & { editor?: Editor }).editor).toBeUndefined();
+  fireEvent.focus(field);
+  await waitFor(() => expect(current()).toBeTruthy());
   const editor = current();
   // First character transitions the draft from empty/prepared to composing (send button becomes enabled),
   // and settles any initial async query fetches before measuring steady-state typing.

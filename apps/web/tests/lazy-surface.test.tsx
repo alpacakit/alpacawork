@@ -50,22 +50,30 @@ describe("defineLazySurface", () => {
     expect(screen.getByText("Ready")).toBeTruthy();
   });
 
-  it("clears failed load state so a subsequent open can recover", async () => {
+  it("does not count a failed surface preload as a user-visible failure so a subsequent open still offers Retry and recovers", async () => {
     let attempt = 0;
     const load = vi.fn(async () => {
       attempt += 1;
-      if (attempt === 1) throw new Error("offline");
+      if (attempt <= 2) throw new Error(`offline ${attempt}`);
       return { SamplePanel };
     });
     const surface = defineLazySurface(load, (mod) => mod.SamplePanel, <div data-fallback>Loading</div>);
 
-    await expect(surface.preload()).rejects.toThrow("offline");
+    // Speculative preload fails silently without counting toward Retry -> Reload escalation.
+    await expect(surface.preload()).resolves.toBeUndefined();
     expect(surface.loaded()).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
 
+    // First real open fails and shows Retry (not Reload page), then Retry recovers.
     const Panel = surface.Surface;
     render(<Panel label="Recovered" />);
-    expect(await screen.findByText("Recovered")).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert.getAttribute("data-lazy-recovery")).toBe("retry");
     expect(load).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Recovered")).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(3);
   });
 
   it("isolates a cold open failure inside the surface and recovers on reopen without blanking the shell", async () => {
@@ -208,6 +216,71 @@ describe("defineLazySurface", () => {
     expect(screen.getByRole("alert").getAttribute("data-lazy-recovery")).toBe("reload");
     expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
     testClient.clear();
+  });
+
+  it("does not count preload failures toward user-visible retry/reload recovery and notifies subscribers on load", async () => {
+    let attempt = 0;
+    const preloadError = new TypeError("preload offline");
+    const firstOpenError = new TypeError("first open offline");
+    const mod = defineLazyModule(async () => {
+      attempt += 1;
+      if (attempt === 1) throw preloadError;
+      if (attempt === 2) throw firstOpenError;
+      return { value: 42 };
+    });
+
+    const seen: number[] = [];
+    const skipped: number[] = [];
+    const unsubscribe = mod.subscribe((loaded) => seen.push(loaded.value));
+    const unsubscribeSkipped = mod.subscribe((loaded) => skipped.push(loaded.value));
+    unsubscribeSkipped();
+
+    // Speculative preload fails silently and does NOT record a user-visible failure.
+    await expect(mod.preload()).resolves.toBeUndefined();
+    expect(mod.failure()).toBeUndefined();
+    expect(lazyModuleFailure(preloadError)).toBeUndefined();
+    expect(attempt).toBe(1);
+
+    // Repeated speculative preload calls do not spam failing background fetches.
+    await expect(mod.preload()).resolves.toBeUndefined();
+    expect(attempt).toBe(1);
+    expect(mod.failure()).toBeUndefined();
+
+    // First real load counts as the first user-visible failure ("retry", not "reload").
+    await expect(mod.load()).rejects.toBe(firstOpenError);
+    expect(attempt).toBe(2);
+    expect(mod.failure()?.recovery).toBe("retry");
+    expect(lazyModuleFailure(firstOpenError)).toEqual({ error: firstOpenError, recovery: "retry" });
+
+    // Speculative preload after a user-visible failure still does not consume the retry budget.
+    await expect(mod.preload()).resolves.toBeUndefined();
+    expect(attempt).toBe(2);
+    expect(mod.failure()?.recovery).toBe("retry");
+
+    // Explicit retry load succeeds, clears failure, and notifies active subscribers only.
+    await expect(mod.load()).resolves.toEqual({ value: 42 });
+    expect(attempt).toBe(3);
+    expect(mod.failure()).toBeUndefined();
+    expect(seen).toEqual([42]);
+    expect(skipped).toEqual([]);
+    unsubscribe();
+  });
+
+  it("counts an in-flight preload joined by a real load as the first user-visible Retry failure", async () => {
+    let rejectPending!: (error: unknown) => void;
+    const mod = defineLazyModule(() => new Promise<{ ok: true }>((_, reject) => {
+      rejectPending = reject;
+    }));
+
+    const preloadPromise = mod.preload();
+    const loadPromise = mod.load();
+    const error = new TypeError("joined failure");
+    rejectPending(error);
+
+    await expect(preloadPromise).resolves.toBeUndefined();
+    await expect(loadPromise).rejects.toBe(error);
+    expect(mod.failure()).toEqual({ error, recovery: "retry" });
+    expect(lazyModuleFailure(error)).toEqual({ error, recovery: "retry" });
   });
 
   it("keeps loaded surface state intact across parent rerenders after a cold open", async () => {

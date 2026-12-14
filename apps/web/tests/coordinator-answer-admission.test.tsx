@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-import type { Editor } from '@tiptap/react';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
@@ -12,6 +11,7 @@ import { queryClient } from '../src/data/query-client';
 import { notify } from '../src/lib/notify';
 import { receiveFullIndex } from '../src/data/resources';
 import { setConversationState, snapshotJson, messageJson, served, SERVED } from './conversation-fixture';
+import { activateEditor } from './editor-helper';
 import { TestWorkspace, tree, dto, screenData, decideItem, questionFixture } from './fixtures';
 
 const cid = 'fixed-answer-admission';
@@ -41,8 +41,7 @@ test('consecutive fixed-question answers reach HTTP despite Task changes and una
     return new Response(snapshotJson(url.includes('/skills') ? { status: 'unavailable', profile: 'claude', skills: [] } : conversation()));
   }));
   render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);
-  const input = document.querySelector('[data-one-input]') as HTMLElement & { editor: Editor };
-  await waitFor(() => expect(input.editor).toBeTruthy());
+  const input = await activateEditor();
   for (const [i, question] of ['Q1', 'Q2'].entries()) {
     act(() => {
       // Another request/Run updates this Task while the person answers its fixed question.
@@ -70,8 +69,7 @@ test('a failed pre-send read returns the unsent draft without asking to fix its 
   }));
   const notice = vi.spyOn(notify, 'error');
   render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);
-  const input = document.querySelector('[data-one-input]') as HTMLElement & { editor: Editor };
-  await waitFor(() => expect(input.editor).toBeTruthy());
+  const input = await activateEditor();
   act(() => input.editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [
     ...doc('Q1').content[0]!.content,
     { type: 'skillLabel', attrs: { name: 'fixture-skill', invocation: '/' } },

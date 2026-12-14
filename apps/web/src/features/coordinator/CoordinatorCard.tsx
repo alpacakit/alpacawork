@@ -21,6 +21,7 @@ import { SurfaceDocument, useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
+import { preloadLabelEditor, usePreloadLabelEditor } from './editor/DeferredLabelEditor';
 import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import type { AutomationBadge } from './editor/document';
 import { useAutomation } from '@/features/automations/home-data';
@@ -321,6 +322,7 @@ function Card({ column, coverNote }: CardProps) {
   const ceiling = useBar(state => mode === "viewport" ? 8 + (state.hidden ? 0 : state.height) : 12);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
   const disabled = useWriteDisabled();
+  const canWrite = useWorkspaceWritable() && conversationId !== null;
   const launch = useCoordinatorLaunch();
   const engaged = useConversation(state => state.engaged);
   const catalog = useCoordinatorSkills(launch.next?.agent ?? '');
@@ -340,6 +342,21 @@ function Card({ column, coverNote }: CardProps) {
   const [area, holdArea] = useState<HTMLDivElement | null>(null);
   const threadArea = useMemo(() => ({ current: area }), [area]);
   useConversationReading(own?.document ?? document, useConversation(state => state.root), conversationId);
+  // Preload the lazy rich editor chunk on idle after load, plus on pointer/focus intent on the main-window card
+  // (PiP windows do not mount `card.current`, so this DOM listener attaches only while rendered in the main window).
+  usePreloadLabelEditor(canWrite);
+  useEffect(() => {
+    const surface = card.current;
+    if (!canWrite || !surface) return;
+    const onIntent = () => { void preloadLabelEditor(); };
+    // Native DOM listeners cross the `drawn.foot` portal boundary so the closed capsule and open input share one entry in the main window.
+    surface.addEventListener("pointerdown", onIntent, { passive: true });
+    surface.addEventListener("focusin", onIntent);
+    return () => {
+      surface.removeEventListener("pointerdown", onIntent);
+      surface.removeEventListener("focusin", onIntent);
+    };
+  }, [canWrite, own]);
   // Ref attachment connects the footer; its layout effect prepares the canonical draft first.
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.
@@ -394,8 +411,13 @@ function Card({ column, coverNote }: CardProps) {
     if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
   useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? mode === "viewport", shownConversation.local);
-  // Moved, the input keeps the focus, in the window it is now in.
-  useEffect(() => { if (open && expanded) drawn.foot.querySelector<HTMLElement>("[data-one-input]")?.focus(); }, [own, drawn]);
+  // Moved between the main page and its own window, the input keeps the focus in the window it is now in.
+  const previousWindow = useRef(own);
+  useEffect(() => {
+    if (previousWindow.current === own) return;
+    previousWindow.current = own;
+    if (open && expanded) drawn.foot.querySelector<HTMLElement>("[data-one-input]")?.focus();
+  }, [own, drawn]);
   // Closed in the app (its button), its window closes too.
   useEffect(() => { if (!open) own?.close(); }, [open, own]);
   useEffect(() => () => own?.close(), [own]);

@@ -17,6 +17,7 @@ import { screenData, TestWorkspace, tree, dto, openReference } from "./fixtures"
 import { setAutoSwipe } from "../src/features/reader/next-question";
 import * as messageTimes from '../src/features/coordinator/message-time';
 import { useDialogStore } from '../src/state/dialog-store';
+import { activateEditor } from './editor-helper';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
 const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
@@ -29,8 +30,8 @@ function stubFetch(fetcher: (...args: any[]) => any) {
     return fetcher(url, ...args);
   });
 }
-function writeEditor(text: string) {
-  const field = screen.getByRole("textbox", { name: "Message the coordinator" }) as HTMLElement & { editor: import('@tiptap/react').Editor };
+async function writeEditor(text: string) {
+  const field = await activateEditor();
   act(() => field.editor.commands.setContent({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }));
 }
 const reply = (body: unknown) => new Response(snapshotJson(body), { status: 200 });
@@ -275,7 +276,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
   const shown = await waitFor(() => { const chip = document.querySelector<HTMLElement>("[data-coordinator-status]"); expect(chip?.textContent).toBe("opus(low)"); return chip!; });
-  writeEditor("Continued");
+  await writeEditor("Continued");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(true));
   const sent = JSON.parse(fetcher.mock.calls.find(([url]) => url === "/api/coordinator/messages")![1].body);
@@ -303,7 +304,7 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
   const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-status="none"]'); expect(chip).not.toBeNull(); return chip!; });
-  writeEditor("Continue please");
+  await writeEditor("Continue please");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
   fireEvent.click(none);
