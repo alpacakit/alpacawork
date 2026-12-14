@@ -194,6 +194,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  /* Where safe alignment is known, a first figure wider than the row keeps its start and loses its end. */
   justify-content: safe flex-end;
   column-gap: var(--inbox-sp-1);
   min-width: 0;

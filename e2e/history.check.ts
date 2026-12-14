@@ -320,13 +320,14 @@ checklistTest('the phone summary beside the tabs shows whole figures side by sid
           whole: figure.scrollWidth <= Math.ceil(own.width) }));
     });
     expect(shown.length, `${width}px`).toBeGreaterThan(0);
+    if (width === 430) expect(shown, 'both fit at 430px').toHaveLength(2);
     for (const figure of shown) expect(figure, `${width}px`).toMatchObject({ inside: true, whole: true });
     const [first, second] = shown;
     if (first && second) expect(first.right, `${width}px`).toBeLessThanOrEqual(second.left);
   }
 });
 
-const longRoute =`https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
+const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
 
 const checklistPlaceTest = readOnlyTest(root => {
   projectRows(root, ['T111', 'T112']);
