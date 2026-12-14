@@ -1,6 +1,6 @@
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -28,7 +28,7 @@ import { inboxTip } from "./ui/tooltip";
  * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it and while its
  * menu is open, and the list and the conversation keep its width. Showing and hiding is left.css's; nothing renders.
  */
-export function TenantRail() {
+export const TenantRail = memo(function TenantRail() {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
   const projects = useProjects();
@@ -113,7 +113,7 @@ export function TenantRail() {
       </div>
     </nav>
   );
-}
+});
 
 /** Keeps the rail beside the list, or lets it step aside until the pointer reaches the window's edge. */
 function RailPin() {

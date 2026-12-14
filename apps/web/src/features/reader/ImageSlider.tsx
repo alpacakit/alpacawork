@@ -280,5 +280,5 @@ export function useOpenUrlImage() {
     opener.current = null;
     focusBack(element);
   }, [id]);
-  return (from: HTMLElement, image: string) => { opener.current = from; useViewStore.getState().setImage(image); };
+  return useCallback((from: HTMLElement, image: string) => { opener.current = from; useViewStore.getState().setImage(image); }, []);
 }

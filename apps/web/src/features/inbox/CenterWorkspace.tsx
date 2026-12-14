@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
@@ -24,7 +24,7 @@ import {
 import { inboxTip } from "./ui/tooltip";
 
 /** Keeps the History tab mounted at one tree position so empty -> open and tab switches never remount Reader. */
-export function InboxCenterWorkspace() {
+export const InboxCenterWorkspace = memo(function InboxCenterWorkspace() {
   const { t } = useTranslation("ui");
   const readerOpen = useViewStore((state) => state.reader.open);
   const pane = useViewStore((state) => state.reader.pane);
@@ -76,7 +76,7 @@ export function InboxCenterWorkspace() {
       {openTask && <CheckCatalogLayer task={openTask.id} />}
     </section>
   );
-}
+});
 
 type OpenTaskData = ReturnType<typeof useOpenTaskCore>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;

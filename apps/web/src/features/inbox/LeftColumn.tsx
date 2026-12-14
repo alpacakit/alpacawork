@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useAutomationsAttention } from "@/features/automations/data";
@@ -20,7 +20,7 @@ import { inboxTip } from "./ui/tooltip";
  * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
  * laid out the same whether the conversation is open or not: that opens over it, and folds to give it back.
  */
-export function LeftColumn({ ready, coordinatorReady }: {
+export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: {
   ready: boolean;
   coordinatorReady: boolean;
 }) {
@@ -28,15 +28,6 @@ export function LeftColumn({ ready, coordinatorReady }: {
   const stageRef = useRef<HTMLDivElement>(null);
   const listTier = useListWidthTier(columnRef, { initialWidth: savedLeftWidth() ?? DEFAULT_LIST_WIDTH });
   const chatHeight = useChatHeightStyle();
-  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
-  const chatEdge = useMemo(
-    () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
-    [panel],
-  );
-  const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
-    [setPanel, chatEdge, maximized, toggle],
-  );
 
   return (
     <div
@@ -48,7 +39,7 @@ export function LeftColumn({ ready, coordinatorReady }: {
       <ColumnEdge column="left" />
 
       <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
-        <ListHeader ready={ready} trailing={<ListViewButtons />} />
+        <ListHeader ready={ready} trailing={LIST_VIEW_BUTTONS} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
@@ -56,12 +47,30 @@ export function LeftColumn({ ready, coordinatorReady }: {
         </div>
       </div>
 
-      {coordinatorReady && <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />}
+      {coordinatorReady && <LeftColumnCoordinator ready={ready} columnRef={columnRef} stageRef={stageRef} />}
     </div>
   );
-}
+});
 
-function ListViewButtons() {
+/** Owns the in-flow coordinator's panel/maximize wiring so chat open/close never re-renders the list stage. */
+const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, columnRef, stageRef }: {
+  ready: boolean;
+  columnRef: RefObject<HTMLDivElement | null>;
+  stageRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
+  const chatEdge = useMemo(
+    () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
+    [columnRef, stageRef, panel],
+  );
+  const coordinatorColumn = useMemo<CoordinatorColumn>(
+    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
+    [setPanel, chatEdge, maximized, toggle],
+  );
+  return <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />;
+});
+
+const ListViewButtons = memo(function ListViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
@@ -108,4 +117,6 @@ function ListViewButtons() {
       })}
     </div>
   );
-}
+});
+
+const LIST_VIEW_BUTTONS = <ListViewButtons />;
