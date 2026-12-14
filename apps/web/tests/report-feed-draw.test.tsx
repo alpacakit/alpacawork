@@ -5,6 +5,7 @@ import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
 import { indexKey, resources } from "../src/data/resources";
 import * as historyRows from "../src/domain/history-rows";
+import * as historyTurns from "../src/domain/history-turns";
 import { eventKey } from "../src/domain/history";
 import { useViewStore } from "../src/state/view-store";
 import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree } from "./fixtures";
@@ -247,4 +248,57 @@ test("opening the 18th visible row in an idle live turn (no working runs) does n
   fireEvent.click(button);
   expect(useViewStore.getState().event).toBe("log:T1:L16");
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
+});
+
+test("toggling a History row updates only that row without re-rendering day or turn sections", () => {
+  const rowRenders = new Map<string, number>();
+  const actualClosedSaysAll = historyRows.closedSaysAll;
+  vi.spyOn(historyRows, "closedSaysAll").mockImplementation((row, ...rest) => {
+    rowRenders.set(row.key, (rowRenders.get(row.key) ?? 0) + 1);
+    return actualClosedSaysAll(row, ...rest);
+  });
+  let turnSectionRenders = 0;
+  const actualTurnEnd = historyTurns.turnEnd;
+  vi.spyOn(historyTurns, "turnEnd").mockImplementation(turn => {
+    turnSectionRenders++;
+    return actualTurnEnd(turn);
+  });
+
+  const value = tree({ tasks: [dto()] });
+  const data = screenData(value);
+  const events = historyFixture([
+    { id: "L0", kind: "comment", at: "2026-09-25T10:00:00.000Z", title: "Day 2 turn A", summary: "Body A", turn: { key: "turn-a", part: "notice" } },
+    { id: "L1", kind: "comment", at: "2026-09-25T09:00:00.000Z", title: "Day 2 turn B", summary: "Body B", turn: { key: "turn-b", part: "notice" } },
+    { id: "L2", kind: "comment", at: "2026-09-24T10:00:00.000Z", title: "Day 1 turn C", summary: "Body C", turn: { key: "turn-c", part: "notice" } },
+    { id: "L3", kind: "comment", at: "2026-09-24T09:00:00.000Z", title: "Day 1 turn D", summary: "Body D", turn: { key: "turn-d", part: "notice" } },
+  ]);
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const buttonOf = (id: string) => document.querySelector<HTMLButtonElement>(`[data-report-key="log:T1:${id}"] button[aria-expanded]`)!;
+  expect(turnSectionRenders).toBe(4);
+
+  const turnsBefore = turnSectionRenders;
+  rowRenders.clear();
+
+  // Open L1, then open L3, then close L1: user-visible state changes while all 4 turn sections and untouched rows skip re-rendering.
+  fireEvent.click(buttonOf("L1"));
+  expect(buttonOf("L1").getAttribute("aria-expanded")).toBe("true");
+  expect(useViewStore.getState().event).toBe("log:T1:L1");
+
+  fireEvent.click(buttonOf("L3"));
+  expect(buttonOf("L3").getAttribute("aria-expanded")).toBe("true");
+  expect(useViewStore.getState().event).toBe("log:T1:L3");
+
+  fireEvent.click(buttonOf("L1"));
+  expect(buttonOf("L1").getAttribute("aria-expanded")).toBe("false");
+  expect(buttonOf("L3").getAttribute("aria-expanded")).toBe("true");
+
+  expect(turnSectionRenders - turnsBefore).toBe(0);
+  expect(rowRenders.get("log:T1:L0")).toBeUndefined();
+  expect(rowRenders.get("log:T1:L1")).toBeGreaterThan(0);
+  expect(rowRenders.get("log:T1:L2")).toBeUndefined();
+  expect(rowRenders.get("log:T1:L3")).toBeGreaterThan(0);
 });
