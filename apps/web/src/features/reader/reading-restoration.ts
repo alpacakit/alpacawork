@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
+import { isDisclosureMoving } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
@@ -189,9 +190,8 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       const reference = place.referenceId === undefined ? undefined
         : target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId)}"]`)[place.occurrence ?? 0];
       if (!marked && reference) { tint(reference, "turn", true); marked = true; }
-      // Disclosure transitions still change where that pixel falls. Their final transitionend also retries restore.
-      const unfolding = [...area.querySelectorAll<HTMLElement>("[data-disclosure-body]")]
-        .some(body => body.getAnimations?.().some(animation => animation.playState === "running"));
+      // Disclosure folds still change where that pixel falls. Their settled event also retries restore.
+      const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;
       // Re-create the range of an already acquired report after leaving its pane cleared the old range.
       if (place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1) restoreHeldScrollLimit(area, place.scroll);
