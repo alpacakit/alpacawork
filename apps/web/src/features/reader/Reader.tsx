@@ -3,7 +3,7 @@ import { useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { AutomationWindow } from "@/features/automations/AutomationWindow";
+import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
 import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
@@ -100,7 +100,7 @@ export function Reader({ mode, chrome = "full", inline, children }: {
   const sheet = mode === "sheet";
   return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
     {automation
-      ? <ReaderFrame sheet={sheet} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>
+      ? <ReaderFrame sheet={sheet} whole={whole}><LazyAutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>
       : <TaskReader mode={mode} chrome={chrome} inline={inline} />}
     {children}
   </div>;

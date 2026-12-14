@@ -7,6 +7,7 @@ import { launchName } from "@/domain/agent-label";
 import { formatLogDay } from "@/domain/time";
 import { workTimeWords } from "@/domain/work-time-words";
 import type { Facts, Operation, Run } from "./shape";
+export { outcomeWord } from "./home-data";
 
 /**
  * An automation said in the screen's words, made here from the facts the server took from its `config` and from its
@@ -183,14 +184,6 @@ export function builtinAbout(t: T, builtin: string): string {
 
 /** A sum in US dollars, as short as it reads: $0.0002, $0.12, $3. */
 export const usd = (value: number) => value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : value >= 0.01 ? value.toFixed(2) : value.toPrecision(1);
-
-export function outcomeWord(t: T, run: Pick<Run, "state">): string {
-  switch (run.state) {
-    case "done": return t("ui:state.done");
-    case "stopped": return t("ui:state.stopped");
-    default: return say(t, `runs.state.${run.state}`);
-  }
-}
 
 /**
  * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `trigger` said, or the

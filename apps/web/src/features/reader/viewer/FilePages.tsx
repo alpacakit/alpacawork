@@ -9,7 +9,7 @@ import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { cn } from "@/lib/utils";
 import { savedFileLink, taskFileUrl, type FileLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
-import { DELIMITED_MAX_BYTES, isDelimitedFile } from "@/domain/delimited-file";
+import { DELIMITED_MAX_BYTES, isDelimitedFile } from "@/domain/delimited-meta";
 import type { TaskFile } from "@/domain/task-files";
 import { DelimitedFile } from "../files/DelimitedFile";
 import { HtmlFrame, isHtml } from "../files/HtmlFrame";

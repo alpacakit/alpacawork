@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { formatLogTime } from "@/domain/time";
+import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
-import { useCachedAutomationList, useTaskAutomationRuns } from "./data";
+import { useCachedAutomationList, useTaskAutomationRuns } from "./home-data";
+import { automationWindowSurface } from "./lazy";
 import { openAutomation } from "./open";
 import { outcomeWord } from "./words";
 
@@ -30,6 +32,7 @@ export function TaskAutomationRuns({ taskId }: { taskId: string }) {
         const failed = run.state === "failed";
         return <li key={`${run.automationId}:${run.number}`}>
           <button type="button" data-task-automation-run={`${run.automationId}:${run.number}`}
+            {...preloadOnIntent(automationWindowSurface)}
             onClick={() => openAutomation(run.automationId, "log", run.number)}
             className="flex w-full items-baseline gap-2 rounded-sm py-1 text-start text-xs hover:bg-row-hover">
             <span className="flex-none rounded-sm px-1 text-xs text-muted ring-1 ring-line">{t("origin.chip")}</span>

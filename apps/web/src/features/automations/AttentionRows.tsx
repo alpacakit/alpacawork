@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
+import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { useAutomationsAttention } from "./data";
+import { useAutomationsAttention } from "./home-data";
+import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { openAutomation, openAutomationsList } from "./open";
 
 /**
@@ -33,7 +35,7 @@ export function AutomationAttentionRows() {
       <li data-home-automation={automation.id} className="border-b border-rule">
         <div className={cn("relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text",
           current ? "bg-row-picked" : "bg-bg hover:bg-row-hover")}>
-          <button type="button" aria-current={current ? "true" : undefined} onClick={() => openAutomation(automation.id)}
+          <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>
@@ -56,7 +58,7 @@ export function AutomationAttentionRows() {
   return <ul data-home-automations className="m-0 list-none p-0">
     <li data-home-automation-summary className="border-b border-rule">
       <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-2 bg-bg pr-2 pl-list-text hover:bg-row-hover">
-        <button type="button" data-home-automations-open onClick={openAutomationsList}
+        <button type="button" data-home-automations-open {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
           className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
           <span className="truncate text-base">{t("list.title")}</span>
         </button>

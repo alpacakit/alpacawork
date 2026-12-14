@@ -12,6 +12,8 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import type { WorkspaceInfo } from "@/data/types";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
+import { projectDialogSurface } from "@/features/panels/lazy";
+import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { moveMenuFocus } from "./menu-move";
 
@@ -72,12 +74,15 @@ export function useProjectShortcuts() {
  * every project is, Project settings, which asks which). In a folded bar the name opens the bar's menu instead
  * (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it then has no ▾.
  */
+const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
+
 export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?: () => void }) {
   const { t } = useTranslation("chrome");
   const name = useViewName();
   const projects = useProjects();
   const project = useViewStore((state) => state.project);
   const [open, setOpen] = useState(false);
+  usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
   // Every project's numbers, as the index counts them once over every project (none is added up here).
   const all = useAllProjectCounts();
   // While one project is in view, Your turn outside its tree is a dot on the name; which and how many are in the menu.
@@ -140,7 +145,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
       {projects.length > 1 && shortcut <= 9 && <kbd className="w-8 flex-none text-right font-sans text-xs text-soft narrow:hidden">{key}{shortcut}</kbd>}
     </Button>;
   const action = (mark: string, icon: "plus" | "settings", label: React.ReactNode, open: () => void, name?: string) =>
-    <Button variant="ghost" role="menuitem" aria-label={name} {...{ [`data-${mark}`]: "" }} onClick={() => {
+    <Button variant="ghost" role="menuitem" aria-label={name} {...{ [`data-${mark}`]: "" }} {...preloadOnIntent(projectDialogSurface)} onClick={() => {
         onDone();
         requestAnimationFrame(() => { focusBack?.current?.focus({ preventScroll: true }); open(); });
       }}

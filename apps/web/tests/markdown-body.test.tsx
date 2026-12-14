@@ -72,7 +72,7 @@ test("text written outside any task has no Task folder: relative paths and image
   expect(area.textContent).toContain("chart");
 });
 
-test("report descriptions use the task body's Markdown blocks and keep image enlargement", () => {
+test("report descriptions use the task body's Markdown blocks and keep image enlargement", async () => {
   const task = dto({ files: [{ name: "fig.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task, dto({ id: "T2", title: "Other" })] }));
   const text = "# Heading\n| a | b |\n|---|---|\n| c | d |\n```\nexact code\n```\n> quote\n\n- **bold** and `code`\n- [other](T2)\n\n![chart](fig.png)";
@@ -84,7 +84,7 @@ test("report descriptions use the task body's Markdown blocks and keep image enl
   // The image and its caption are framed as one figure, apart from the text.
   expect(view.container.querySelector("figure")!.className).toMatch(/(?=.*\bborder-line\b)(?=.*\bbg-bg\b)/);
   fireEvent.click(screen.getByRole("button", { name: "chart" }));
-  expect(screen.getByRole("dialog", { name: "chart" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "chart" })).toBeTruthy();
 });
 
 test("an image inside a sentence stands on its own lines instead of splitting the sentence to its sides", () => {
@@ -98,7 +98,7 @@ test("an image inside a sentence stands on its own lines instead of splitting th
   expect(figure.className).not.toMatch(/\binline-/);
 });
 
-test("a video in report and overview Markdown plays in place and opens in the slider", () => {
+test("a video in report and overview Markdown plays in place and opens in the slider", async () => {
   const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   const task = dto({ files: [{ name: "files/demo.webm", size: 24 * 1024 * 1024, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task] }));
@@ -106,12 +106,12 @@ test("a video in report and overview Markdown plays in place and opens in the sl
   expect(view.container.querySelector("figure video[controls]")).toBeTruthy();
   expect(view.container.querySelector("video")?.getAttribute("src")).toContain("/api/tasks/T1/file?path=files%2Fdemo.webm&v=rev1#t=0.001");
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
-  expect(screen.getByRole("dialog", { name: "demo" }).querySelector("video:not([controls])")).toBeTruthy();
+  expect((await screen.findByRole("dialog", { name: "demo" })).querySelector("video:not([controls])")).toBeTruthy();
   expect(screen.getByRole("slider", { name: "Playback position" })).toBeTruthy();
   expect(pause).toHaveBeenCalled();
 });
 
-test("arrow keys on the video's seek stay with playback instead of moving the slider", () => {
+test("arrow keys on the video's seek stay with playback instead of moving the slider", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   const files = ["one.webm", "two.mp4"].map(name => ({ name, size: 100, revision: "rev1", at: "2026-09-24T09:00:00Z" }));
   const data = screenData(tree({ tasks: [dto({ files })] }));
@@ -120,7 +120,7 @@ test("arrow keys on the video's seek stay with playback instead of moving the sl
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![one.webm](one.webm)" report
     gallery={() => gallery} galleryReportKey="report" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
-  const dialog = screen.getByRole("dialog", { name: "one.webm" });
+  const dialog = await screen.findByRole("dialog", { name: "one.webm" });
   const seek = dialog.querySelector<HTMLInputElement>("[data-video-seek]")!;
   fireEvent.keyDown(seek, { key: "ArrowRight" });
   expect(screen.getByText("1 of 2")).toBeTruthy();
@@ -137,8 +137,8 @@ test("the viewer's portal owns control clicks and keys instead of toggling the r
     <MarkdownBody task={data.tasks[0]!} text="![clip](clip.webm)" onFollow={() => {}} />
   </div></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
+  const play = await screen.findByRole("button", { name: "Play" });
   click.mockClear(); key.mockClear();
-  const play = screen.getByRole("button", { name: "Play" });
   await act(async () => { fireEvent.keyDown(play, { key: " " }); fireEvent.click(play); });
   fireEvent.keyDown(screen.getByRole("slider", { name: "Playback position" }), { key: "ArrowRight" });
   expect(click).not.toHaveBeenCalled(); expect(key).not.toHaveBeenCalled();
@@ -173,24 +173,24 @@ test("the time note's code frame has its padding once, not again on the code ins
   expect(frame.querySelector("pre")!.className).not.toContain("p-2");
 });
 
-test("report images with spaces render, while image notation in inline code stays literal", () => {
+test("report images with spaces render, while image notation in inline code stays literal", async () => {
   const task = dto({ files: [{ name: "my image.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task] }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text={"![spaced](my image.png) `![missing](no.png)`"} onFollow={() => {}} report /></TestWorkspace>);
   expect(screen.getByRole("img", { name: "spaced" }).getAttribute("src")).toContain("my%20image.png");
   fireEvent.click(screen.getByRole("button", { name: "spaced" }));
-  expect(screen.getByRole("dialog", { name: "spaced" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "spaced" })).toBeTruthy();
   expect(screen.getByText("![missing](no.png)", { selector: "code" })).toBeTruthy();
   expect(screen.queryByRole("img", { name: "missing" })).toBeNull();
 });
 
-test("a report image immediately after text opens the same image modal", () => {
+test("a report image immediately after text opens the same image modal", async () => {
   const task = dto({ files: [{ name: "my image.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task] }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!}
     text={"I checked the results.\n![Following image](my image.png)"} onFollow={() => {}} report /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Following image" }));
-  expect(screen.getByRole("dialog", { name: "Following image" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "Following image" })).toBeTruthy();
 });
 
 test("an image reference inside a report code fence is plain text", () => {
@@ -236,6 +236,7 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   const trigger = screen.getByRole("button", { name: "Check point in red" });
   trigger.focus();
   fireEvent.click(trigger);
+  await screen.findByRole("dialog", { name: "Check point in red" });
   const modal = document.querySelector<HTMLElement>("[data-image-slider-modal]")!;
   expect(modal).toBeTruthy();
   expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Check point in red");
@@ -262,7 +263,7 @@ test("a report image traps focus in its modal and restores focus on Escape or th
 });
 
 // Swipes, two fingers and wheels need a browser's layout and touch input: e2e/video-slider and report-image check them.
-test("report carousel keeps a caption below the image and moves by buttons, arrows, and neighbor", () => {
+test("report carousel keeps a caption below the image and moves by buttons, arrows, and neighbor", async () => {
   const files = ["wide.png", "tall.png", "small.png"].map(name => ({ name, size: 123, revision: "rev1", at: "2026-10-10T10:00:00Z" }));
   const data = screenData(tree({ tasks: [dto({ files })] }));
   const gallery = files.map((file, index) => ({ id: JSON.stringify([`report-${index}`, 0]), reportKey: `report-${index}`, path: file.name,
@@ -270,7 +271,7 @@ test("report carousel keeps a caption below the image and moves by buttons, arro
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![Portrait](tall.png)" report
     gallery={() => gallery} galleryReportKey="report-1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Portrait" }));
-  const dialog = screen.getByRole("dialog", { name: "Portrait" });
+  const dialog = await screen.findByRole("dialog", { name: "Portrait" });
   expect(dialog.querySelector("[data-image-slider-current] [data-image-slider-large]")?.nextElementSibling?.hasAttribute("data-image-slider-details")).toBe(true);
   expect(dialog.querySelector("[data-image-slider-track] [data-image-slider-pager]")).toBeNull();
   expect(dialog.querySelector("[data-image-slider-pager]")).toBeTruthy();
@@ -295,7 +296,7 @@ test("report carousel keeps a caption below the image and moves by buttons, arro
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
-test("an open gallery keeps the image selected when a new report arrives", () => {
+test("an open gallery keeps the image selected when a new report arrives", async () => {
   const files = ["first.png", "second.png"].map(name => ({ name, size: 1, revision: "rev1", at: "2026-10-10T10:00:00Z" }));
   const data = screenData(tree({ tasks: [dto({ files })] }));
   const first = { id: '["old",0]', reportKey: "old", path: "first.png", alt: "First", src: "/first.png" };
@@ -304,18 +305,18 @@ test("an open gallery keeps the image selected when a new report arrives", () =>
     text="![Shown](second.png)" report gallery={() => gallery} galleryReportKey="current" onFollow={() => {}} /></TestWorkspace>;
   const view = render(body([first, second]));
   fireEvent.click(screen.getByRole("button", { name: "Shown" }));
-  expect(screen.getByText("2 of 2")).toBeTruthy();
+  expect(await screen.findByText("2 of 2")).toBeTruthy();
   view.rerender(body([{ id: '["new",0]', reportKey: "new", path: "new.png", alt: "New", src: "/new.png" }, first, second]));
   const dialog = screen.getByRole("dialog", { name: "Shown" });
   expect(dialog.querySelector("[data-image-slider-large]")?.getAttribute("src")).toBe("/second.png");
   expect(screen.getByText("2 of 2")).toBeTruthy();
 });
 
-test("a single report image shows its caption without gallery controls", () => {
+test("a single report image shows its caption without gallery controls", async () => {
   const data = screenData(tree({ tasks: [dto({ files: [{ name: "one.png", size: 1, revision: "rev1", at: "2026-10-10T10:00:00Z" }] })] }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![Only one](one.png)" report onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Only one" }));
-  const dialog = screen.getByRole("dialog", { name: "Only one" });
+  const dialog = await screen.findByRole("dialog", { name: "Only one" });
   expect(dialog.querySelector("[data-image-slider-caption] span")?.textContent).toBe("Only one");
   expect(dialog.querySelector("[data-image-slider-count]")).toBeNull();
   expect(dialog.querySelector("[data-image-slider-thumbs]")).toBeNull();
@@ -324,13 +325,13 @@ test("a single report image shows its caption without gallery controls", () => {
   expect(screen.queryByRole("button", { name: /Next image/ })).toBeNull();
 });
 
-test("the second use of the same image opens at its own gallery position", () => {
+test("the second use of the same image opens at its own gallery position", async () => {
   const data = screenData(tree({ tasks: [dto({ files: [{ name: "same.png", size: 1, revision: "rev1", at: "2026-10-10T10:00:00Z" }] })] }));
   const gallery = [0, 1].map(index => ({ id: JSON.stringify(["R1", index]), reportKey: "R1", path: "same.png", alt: "Same image", src: "/same.png" }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!}
     text="![Same image](same.png) ![Same image](same.png)" report gallery={() => gallery} galleryReportKey="R1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getAllByRole("button", { name: "Same image" })[1]!);
-  expect(screen.getByText("2 of 2")).toBeTruthy();
+  expect(await screen.findByText("2 of 2")).toBeTruthy();
 });
 
 test("prose and explicit task references open the task with that ID while inline and fenced code stay literal", () => {
@@ -612,7 +613,7 @@ test('published answer files use the reports media renderer while ordinary links
   expect(container.querySelectorAll('[title="/tmp/preview.png"]')).toHaveLength(0);
 });
 
-test("a missing relative image stays out of the gallery while an unreadable file keeps its slide", () => {
+test("a missing relative image stays out of the gallery while an unreadable file keeps its slide", async () => {
   const at = "2026-09-24T09:00:00Z";
   const data = screenData(tree({ tasks: [dto({ files: [
     { name: "images/first.png", size: 8, revision: "r1", at },
@@ -621,7 +622,7 @@ test("a missing relative image stays out of the gallery while an unreadable file
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} sourceFile="notes/review.md" onFollow={() => {}}
     text={"![First](../images/first.png)\n\n![Missing](../images/missing.png)\n\n![Unreadable](../images/unreadable.png)"} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("img", { name: "First" }));
-  expect(screen.getByText("1 of 2")).toBeTruthy();
+  expect(await screen.findByText("1 of 2")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next image" }));
   const slide = screen.getByRole("dialog", { name: "Unreadable" });
   expect(slide.querySelector("[data-image-slider-large]")).toBeNull();

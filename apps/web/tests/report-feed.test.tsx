@@ -551,7 +551,7 @@ test("a child's report image resolves against the child's Task and opens the mod
   const image = await waitFor(() => screen.getByRole("img", { name: "Child image" }));
   expect(image.getAttribute("src")).toContain("T2");
   fireEvent.click(image.closest("button")!);
-  expect(screen.getByRole("dialog", { name: "Child image" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "Child image" })).toBeTruthy();
 });
 
 test("the report column gallery includes child images in visible order", async () => {
@@ -573,7 +573,7 @@ test("the report column gallery includes child images in visible order", async (
   if (disclosure.getAttribute("aria-expanded") === "false") fireEvent.click(disclosure);
   const childImage = await waitFor(() => within(childRow).getByRole("button", { name: "Child image" }));
   fireEvent.click(childImage);
-  expect(screen.getByText("1 of 2")).toBeTruthy();
+  expect(await screen.findByText("1 of 2")).toBeTruthy();
   expect(screen.getByRole("dialog", { name: "Child image" }).querySelector("[data-image-slider-large]")?.getAttribute("src")).toContain("T2");
   fireEvent.click(screen.getByRole("button", { name: /Next image/ }));
   expect(screen.getByText("2 of 2")).toBeTruthy();
