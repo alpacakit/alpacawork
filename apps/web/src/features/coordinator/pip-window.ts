@@ -16,8 +16,8 @@ export function documentPip(): DocumentPip | null {
  * modality, inbox design-system root marker (`data-inbox-page`, which supplies the `--inbox-*` tokens and portal
  * surface rules in `system.css`), and root inline custom properties.
  *
- * Main-window layout and interaction flags (such as `data-page-*` or `data-coordinator-cursor`) belong only to the
- * primary viewport and stay excluded by this allowlist.
+ * Main-window layout flags (such as `data-page-*`) belong only to the primary viewport and stay excluded by this
+ * allowlist.
  */
 const SHARED_ROOT_ATTRIBUTES = ["data-theme", "lang", "data-input", "data-inbox-page", "style"];
 
