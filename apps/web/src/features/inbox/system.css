@@ -1,8 +1,8 @@
 @reference "../../styles.css";
 
-/* Portals share the layout tokens through the document root. */
+/* Portals share the layout tokens through the document root, which names the screen's form (useInboxPage). */
 
-html:has([data-inbox]) {
+html[data-inbox-page] {
   /* Type: 8 steps, 3 weights. Letter-spacing is 0 everywhere. */
   --inbox-fs-micro: 0.6875rem;   --inbox-lh-micro: 1rem;       /* 11/16  digits in the count badge only */
   --inbox-fs-meta: 0.75rem;      --inbox-lh-meta: 1.125rem;    /* 12/18  ids, times, counts, captions, tooltips */
@@ -149,7 +149,7 @@ html:has([data-inbox]) {
   /* Layer of the rail while it lies over the list: above the conversation and its input, below dialogs and popovers. */
 }
 
-html[data-theme="dark"]:has([data-inbox]) {
+html[data-theme="dark"][data-inbox-page] {
   --inbox-ground: oklch(15% 0.012 262);
   --inbox-sheet: oklch(19.5% 0.012 262);
   --inbox-raised: oklch(23.5% 0.013 262);
@@ -185,7 +185,7 @@ html[data-theme="dark"]:has([data-inbox]) {
 
 /* Reduced motion: every transition in the inbox reads these tokens, so nothing else is needed. */
 @media (prefers-reduced-motion: reduce) {
-  html:has([data-inbox]) {
+  html[data-inbox-page] {
     --inbox-dur: 1ms;
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
@@ -194,8 +194,8 @@ html[data-theme="dark"]:has([data-inbox]) {
   }
 }
 
-html:has([data-inbox="columns"]),
-html:has([data-inbox="columns"]) body {
+html[data-inbox-page="columns"],
+html[data-inbox-page="columns"] body {
   overflow-x: clip;
 }
 
@@ -214,36 +214,30 @@ html:has([data-inbox="columns"]) body {
 [data-inbox] :is([data-reader-mode="sheet"], [data-inbox-col]) {
   --inbox-here: var(--inbox-sheet);
 }
-/* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface. */
+/* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface.
+   `:not([id="root"])`, not `:not(#root)`: an id would outweigh the rules that set these values for particular parts. */
 [data-inbox] :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
+html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here: var(--inbox-raised);
 }
 /* The ground. Every surface names it, History's ancestors included, so a part that paints the ground behind it (a
    sticky date heading, the ring round a dot on History's line) matches what it stands on. */
 [data-inbox],
 [data-inbox] :is([data-reader-mode="sheet"], [data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
+html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
   --lit: var(--inbox-here);
   --color-lit: var(--lit);
   /* What is set into a surface (--bg: a code block, a figure, a row still loading) takes the surface's colour in the
-     screen's own parts. Inside History it stays the app's, so a surface with History in it leaves --bg alone. */
-  &:not(:has([data-report-feed])) {
-    --bg: var(--inbox-here);
-    --color-bg: var(--bg);
-  }
-}
-/* The look: ink, lines, fills, state washes, corners and control height. History is the app's own part and shows as it
-   does everywhere else, so the look is never declared on one of History's ancestors: it goes on every part beside
-   them, on the whole screen while no History is in it, and on what is portaled to <body>. What one of those ancestors
-   paints itself (the phone sheet's edge) reads --inbox-* directly. */
-[data-inbox]:not(:has([data-report-feed])),
-:is([data-inbox], [data-inbox] *):has([data-report-feed]) > :not([data-report-feed], :has([data-report-feed])),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
-  /* The parts beside History's ancestors name what is set into their surface for themselves (the ground, above). */
+     screen's own parts. Inside History it stays the app's (History's own rule, below). */
   --bg: var(--inbox-here);
   --color-bg: var(--bg);
+}
+/* The look: ink, lines, fills, state washes, corners and control height. It goes on the screen and on what is portaled
+   to <body>, and every part takes it from there. History is the app's own part and shows as it does everywhere else: it
+   takes the app's values back (below). A value added here is also kept on <body> and taken back in History, below. */
+[data-inbox],
+html[data-inbox-page] body > :not([id="root"]) {
   --raised: var(--inbox-raised);
   --side: var(--inbox-ground);
   --paper: var(--inbox-sheet);
@@ -288,7 +282,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   border-top-color: var(--inbox-line-strong);
 }
 /* The phone shares the type scale, keeping the sheet and the capsule's own geometry. */
-html:has([data-inbox="sheet"]) {
+html[data-inbox-page="sheet"] {
   --inbox-ctrl-h: 2.25rem;
 }
 [data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
@@ -298,12 +292,11 @@ html:has([data-inbox="sheet"]) {
   --foot-ground: var(--inbox-sheet);
 }
 /* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's
-   scale on both, and so does the task's title over it (on a computer the reader's head is not among the parts named),
-   so here too nothing is declared on an ancestor of either. */
-[data-inbox="sheet"]:not(:has([data-report-feed], [data-reader-title])),
-:is([data-inbox="sheet"], [data-inbox="sheet"] *):has([data-report-feed], [data-reader-title]) > :not([data-report-feed], [data-reader-title], :has([data-report-feed], [data-reader-title])),
+   scale on both, and so does the task's title over it (on a computer the reader's head is not among the parts named):
+   both take it back (below). */
+[data-inbox="sheet"],
 [data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
-html:has([data-inbox]) body > :not(:has([data-inbox])) {
+html[data-inbox-page] body > :not([id="root"]) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
   --text-xs: var(--inbox-fs-meta);      --text-xs--line-height: var(--inbox-lh-meta);
   --text-sm: var(--inbox-fs-ui);        --text-sm--line-height: var(--inbox-lh-ui);
@@ -314,13 +307,77 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   --text-heading: var(--inbox-fs-title);  --text-heading--line-height: var(--inbox-lh-title);
   --text-display: var(--inbox-fs-display);  --text-display--line-height: var(--inbox-lh-display);  --text-display--letter-spacing: 0em;
 
-  html:has([data-inbox="columns"]) & {
+  html[data-inbox-page="columns"] & {
     --radius-pane: var(--inbox-r-lg);
     --spacing-list-mark: var(--inbox-list-mark);
     --spacing-list-lead: var(--inbox-list-lead);
     --spacing-list-icon: var(--inbox-list-icon);
     --spacing-list-text: calc(var(--inbox-list-lead) + var(--inbox-list-icon) * 4 / 24);
   }
+}
+
+/* History is the app's own part and shows as it does everywhere else, and so does the task's title over it for the type
+   scale: inside them the app's values come back, as <body> has them (a phone's type step is set there, tokens.css),
+   above every rule of the screen. Declared on the screen and taken back inside History, no rule has to find History's
+   ancestors: a selector that does (`:has()` around History) restyles the whole page on every change inside it. */
+body {
+  --app-bg: var(--bg); --app-raised: var(--raised); --app-side: var(--side); --app-paper: var(--paper);
+  --app-stamp: var(--stamp); --app-field: var(--field); --app-ink: var(--ink); --app-muted: var(--muted);
+  --app-soft: var(--soft); --app-aside: var(--aside); --app-hover: var(--hover); --app-card-hover: var(--card-hover);
+  --app-row-pointed: var(--row-pointed); --app-row-hover: var(--row-hover); --app-row-picked: var(--row-picked);
+  --app-press: var(--press); --app-rule: var(--rule); --app-line: var(--line); --app-lit-line: var(--lit-line);
+  --app-well: var(--well); --app-work-box: var(--work-box); --app-work-frame: var(--work-frame);
+  --app-you-ground: var(--you-ground); --app-you-hover: var(--you-hover); --app-new: var(--new);
+  --app-radius-xs: var(--radius-xs); --app-radius-sm: var(--radius-sm); --app-radius-md: var(--radius-md);
+  --app-radius-lg: var(--radius-lg); --app-height-control-md: var(--height-control-md); --app-lit: var(--lit);
+  --app-text-micro: var(--text-micro); --app-text-micro--line-height: var(--text-micro--line-height);
+  --app-text-xs: var(--text-xs); --app-text-xs--line-height: var(--text-xs--line-height);
+  --app-text-sm: var(--text-sm); --app-text-sm--line-height: var(--text-sm--line-height);
+  --app-text-base: var(--text-base); --app-text-base--line-height: var(--text-base--line-height);
+  --app-text-md: var(--text-md); --app-text-md--line-height: var(--text-md--line-height);
+  --app-text-lg: var(--text-lg); --app-text-lg--line-height: var(--text-lg--line-height);
+  --app-text-xl: var(--text-xl); --app-text-xl--line-height: var(--text-xl--line-height);
+  --app-text-xl--letter-spacing: var(--text-xl--letter-spacing); --app-text-heading: var(--text-heading);
+  --app-text-heading--line-height: var(--text-heading--line-height); --app-text-display: var(--text-display);
+  --app-text-display--line-height: var(--text-display--line-height);
+  --app-text-display--letter-spacing: var(--text-display--letter-spacing);
+}
+[data-inbox] [data-report-feed] {
+  --bg: var(--app-bg); --raised: var(--app-raised); --side: var(--app-side); --paper: var(--app-paper);
+  --stamp: var(--app-stamp); --field: var(--app-field); --ink: var(--app-ink); --muted: var(--app-muted);
+  --soft: var(--app-soft); --aside: var(--app-aside); --hover: var(--app-hover); --card-hover: var(--app-card-hover);
+  --row-pointed: var(--app-row-pointed); --row-hover: var(--app-row-hover); --row-picked: var(--app-row-picked);
+  --press: var(--app-press); --rule: var(--app-rule); --line: var(--app-line); --lit-line: var(--app-lit-line);
+  --well: var(--app-well); --work-box: var(--app-work-box); --work-frame: var(--app-work-frame);
+  --you-ground: var(--app-you-ground); --you-hover: var(--app-you-hover); --new: var(--app-new);
+  --radius-xs: var(--app-radius-xs); --radius-sm: var(--app-radius-sm); --radius-md: var(--app-radius-md);
+  --radius-lg: var(--app-radius-lg); --height-control-md: var(--app-height-control-md);
+  --color-bg: var(--bg); --color-raised: var(--raised); --color-ink: var(--ink); --color-muted: var(--muted);
+  --color-aside: var(--aside); --color-hover: var(--hover); --color-rule: var(--rule); --color-line: var(--line);
+  color: var(--ink);
+}
+[data-inbox] :is([data-report-feed], [data-reader-title]) {
+  --text-micro: var(--app-text-micro); --text-xs: var(--app-text-xs); --text-sm: var(--app-text-sm);
+  --text-base: var(--app-text-base); --text-md: var(--app-text-md); --text-lg: var(--app-text-lg);
+  --text-xl: var(--app-text-xl); --text-heading: var(--app-text-heading); --text-display: var(--app-text-display);
+  --text-micro--line-height: var(--app-text-micro--line-height);
+  --text-xs--line-height: var(--app-text-xs--line-height); --text-sm--line-height: var(--app-text-sm--line-height);
+  --text-base--line-height: var(--app-text-base--line-height);
+  --text-md--line-height: var(--app-text-md--line-height); --text-lg--line-height: var(--app-text-lg--line-height);
+  --text-xl--line-height: var(--app-text-xl--line-height);
+  --text-heading--line-height: var(--app-text-heading--line-height);
+  --text-display--line-height: var(--app-text-display--line-height);
+  --text-xl--letter-spacing: var(--app-text-xl--letter-spacing);
+  --text-display--letter-spacing: var(--app-text-display--letter-spacing);
+}
+/* What History inherits is the reader's body text, at the app's scale. */
+[data-inbox] [data-report-feed] {
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+}
+/* What one of History's ancestors makes of the look comes back too: a held task's grey (tokens.css), from the app's. */
+[data-inbox] [data-held] [data-report-feed] {
+  --turn: var(--muted);
 }
 
 /* ════════ 3. Layout: one sheet beside the rail ════════
@@ -690,7 +747,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 
 /* Role: button (the shared Button). */
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *)),
-html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"] {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"] {
   border-radius: var(--inbox-r-sm);
   @apply shadow-none;
   font-size: var(--inbox-fs-ui);
@@ -698,7 +755,7 @@ html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="butto
 }
 /* One height for every button with a face (an inline reference is words, not a button). */
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *)),
-html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
@@ -708,19 +765,19 @@ html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="butto
   border-radius: var(--inbox-r-sm);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"],
-html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"] {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"][data-variant="outline"] {
   background: var(--inbox-here);
   border-color: var(--inbox-line-strong);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):hover,
-html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
   background: var(--inbox-here-hover);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):active {
   background-image: linear-gradient(var(--inbox-press), var(--inbox-press));
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"],
-html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)) {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)) {
   background: var(--inbox-accent);
   border-color: var(--inbox-accent);
   color: var(--inbox-on-accent);
@@ -728,18 +785,18 @@ html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialo
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), border-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):hover,
-html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):hover {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):hover {
   background: var(--inbox-accent-hover);
   border-color: var(--inbox-accent-hover);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):active,
-html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):active {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):active {
   transform: translateY(var(--inbox-hair));
 }
 
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
 [data-inbox-search] label,
-html:has([data-inbox="columns"]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
+html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
@@ -751,17 +808,17 @@ html:has([data-inbox="columns"]) [data-slot="popover-content"] :is([data-slot="i
   height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
 }
-html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-slot="input"] {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"] {
   height: var(--inbox-ctrl-h);
   padding-block: 0;
 }
 [data-inbox-search] label:focus-within,
 [data-inbox] :is([data-composer-frame], [data-coordinator-capsule]):focus-within,
-html:has([data-inbox="columns"]) [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
+html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--inbox-ink-2);
   outline: none;
 }
-html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-inline-form] {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-inline-form] {
   background: transparent;
 }
 
@@ -814,21 +871,21 @@ html:has([data-inbox="columns"]) [data-slot="popover-content"] [data-inline-form
 /* Role: popover / menu / dialog in the column layout. The sheet layout keeps the app's overlay controls.
    One floating surface. Its rows and fields are controls (--inbox-r-sm, --inbox-ctrl-h);
    the row that is the current choice carries the tint, like the row of the open task. */
-html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [role="dialog"][data-popup], [data-inbox-popover], body > [role="listbox"]) {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"][data-popup], [data-inbox-popover], body > [role="listbox"]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-lg);
   background: var(--inbox-raised);
   @apply shadow-float;
   color: var(--inbox-ink);
 }
-html:has([data-inbox="columns"]) body > [role="listbox"] {
+html[data-inbox-page="columns"] body > [role="listbox"] {
   padding: var(--inbox-sp-1);
 }
-html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"]) {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"]) {
   min-height: var(--inbox-ctrl-h);
   border-radius: var(--inbox-r-sm);
 }
-html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], [role="radio"][aria-checked="true"], [aria-current="true"]) {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], [role="radio"][aria-checked="true"], [aria-current="true"]) {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
@@ -836,7 +893,7 @@ html:has([data-inbox="columns"]) :is([data-slot="popover-content"], [data-inbox-
 /* Role: tooltip (ui/tooltip.tsx; portaled). The name of an icon-only button, what a mark or a cut-off line says in
    full, and every native `title` of the shared parts. A name is one line; a path or a sentence wraps inside the tip's
    most width. */
-html:has([data-page]) [data-inbox-tooltip] {
+html[data-inbox-page] [data-inbox-tooltip] {
   max-inline-size: min(var(--inbox-tip-max-w), calc(100vw - var(--inbox-sp-3)));
   padding: var(--inbox-sp-1) var(--inbox-sp-2);
   border-radius: var(--inbox-r-sm);
@@ -851,7 +908,7 @@ html:has([data-page]) [data-inbox-tooltip] {
   z-index: var(--layer-popover);
 }
 /* The layer places a title's tip from the window's corner. */
-html:has([data-page]) [data-inbox-title-tip] {
+html[data-inbox-page] [data-inbox-title-tip] {
   position: fixed;
   inset-block-start: 0;
   inset-inline-start: 0;
@@ -861,7 +918,7 @@ html:has([data-page]) [data-inbox-title-tip] {
 
 /* Focus ring: instant, never animated, shown only during keyboard input (fields keep their ring always). */
 :root[data-input="keyboard"] :is([data-inbox="columns"], [data-inbox-controls]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
-:root[data-input="keyboard"]:has([data-inbox="columns"]) [data-slot="popover-content"] :is(button, a):focus-visible {
+:root[data-input="keyboard"][data-inbox-page="columns"] [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
@@ -877,6 +934,6 @@ html:has([data-page]) [data-inbox-title-tip] {
   outline: none;
 }
 html:not([data-input="keyboard"]) :is([data-inbox="columns"], [data-inbox-controls]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
-html:not([data-input="keyboard"]):has([data-inbox="columns"]) [data-slot="popover-content"] :is(button, a):focus-visible {
+html:not([data-input="keyboard"])[data-inbox-page="columns"] [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: none;
 }

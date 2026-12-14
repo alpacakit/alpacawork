@@ -439,7 +439,7 @@
 /* The row end's parts give way by RowStatus's weights. Where the reason or the awaited badge is the only part that can
    give way, its small weight adds up to less than one: it would give up only that share and push the children's count
    and the age past the row. There it takes a whole weight, so the count and the age always stay inside. */
-[data-inbox-task-list] [data-row-end]:not(:has([data-row-note], [data-row-waited])) > :is([data-row-kind], :has(> [data-row-awaited])) {
+[data-inbox-task-list] [data-row-end]:not([data-row-end-notes]) > :is([data-row-kind], [data-row-badge]) {
   flex-shrink: 1;
 }
 
@@ -449,34 +449,20 @@
   text-align: end;
 }
 
-/* Preserve the app's type steps and colors for the two-line row inside the inbox surface. */
-:root {
-  --stacked-row-bg: var(--bg);
-  --app-ink: var(--ink);
-  --app-lit: var(--lit);
-  --stacked-row-muted: var(--muted);
-  --stacked-row-soft: var(--soft);
-  --stacked-row-aside: var(--aside);
-  --stacked-row-rule: var(--rule);
-  --stacked-row-micro: var(--text-micro);
-  --stacked-row-xs: var(--text-xs);
-  --stacked-row-xs-leading: var(--text-xs--line-height);
-  --stacked-row-sm: var(--text-sm);
-  --stacked-row-sm-leading: var(--text-sm--line-height);
-}
+/* Preserve the app's type steps and colors for the two-line row inside the inbox surface (the app's values: system.css). */
 [data-inbox-task-list] li[data-row][data-inbox-stacked-row] {
-  --bg: var(--stacked-row-bg);
+  --bg: var(--app-bg);
   --ink: var(--app-ink);
-  --muted: var(--stacked-row-muted);
-  --soft: var(--stacked-row-soft);
-  --aside: var(--stacked-row-aside);
-  --rule: var(--stacked-row-rule);
-  --text-micro: var(--stacked-row-micro);
+  --muted: var(--app-muted);
+  --soft: var(--app-soft);
+  --aside: var(--app-aside);
+  --rule: var(--app-rule);
+  --text-micro: var(--app-text-micro);
   --text-micro--line-height: 1;
-  --text-xs: var(--stacked-row-xs);
-  --text-xs--line-height: var(--stacked-row-xs-leading);
-  --text-sm: var(--stacked-row-sm);
-  --text-sm--line-height: var(--stacked-row-sm-leading);
+  --text-xs: var(--app-text-xs);
+  --text-xs--line-height: var(--app-text-xs--line-height);
+  --text-sm: var(--app-text-sm);
+  --text-sm--line-height: var(--app-text-sm--line-height);
   --text-base: var(--text-phone-base);
   --text-base--line-height: var(--text-phone-base--line-height);
   --spacing-list-mark: calc(var(--spacing) * 3.75);

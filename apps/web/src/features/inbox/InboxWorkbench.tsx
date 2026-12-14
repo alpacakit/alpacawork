@@ -10,6 +10,7 @@ import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
 import { useChatMaximize } from "./chat-height";
+import { useInboxPage } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
 import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./column-width";
@@ -37,6 +38,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     () => ({ host: pageRef, main: mainRef, input: inputSlotRef, chat: chatSlotRef, ready: regionReady, maximize: chatMaximize }),
     [regionReady, chatMaximize],
   );
+  useInboxPage("columns");
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
   const faceStageWidth = useStageWidth(faceStageRef, regionReady && face !== "use");
   const faceSplit = canFitDock(faceStageWidth);

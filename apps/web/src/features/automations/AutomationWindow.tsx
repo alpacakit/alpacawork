@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { createTwoFilesPatch } from "diff";
 import { automationEventSource } from "@alpacawork/contract/automation-program";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
@@ -339,15 +339,18 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const held = writeDisabled || act.isPending || review.state === "running" || missing;
   const intents = latest.preview?.intents ?? [];
   const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
-  const enable = <div className="narrow:group-has-[[data-automation-destination-form]]/before-on:hidden">
+  // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
+  const [entering, setEntering] = useState(0);
+  const enter = useCallback((open: boolean) => setEntering(count => count + (open ? 1 : -1)), []);
+  const enable = <div className={entering > 0 ? "narrow:hidden" : undefined}>
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
     <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
       onClick={() => act.mutate({ act: "enable", automation, acknowledge: toRead })}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
   </div>;
-  return <div className="group/before-on"><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
+  return <div><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
     <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-1">
-      {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} /></Fact>}
+      {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
       {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
       <DirectEffects version={latest} />
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}

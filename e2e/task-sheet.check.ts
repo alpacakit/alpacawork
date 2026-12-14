@@ -162,6 +162,25 @@ test("a sheet pulled down from the whole screen keeps its top edge while the fin
   await session.detach();
 });
 
+// History arrives a few lines at a time while the sheet opens. A style rule that makes each line restyle the whole page
+// (a `:has()` that must look for History's ancestors) turns every arrival into a long frame on a phone.
+test("a line added to History in the sheet restyles what is near it, not the whole page", async ({ page, runtime, browser }) => {
+  await openList(page, runtime);
+  await row(page, "T113").tap();
+  await expect(shown(page)).toHaveText("T113");
+  const feed = reader(page).locator("[data-report-feed]");
+  await expect(feed).toBeVisible(); await settleMotion(page);
+  const elements = await page.evaluate(() => document.querySelectorAll("*").length);
+  await browser.startTracing(page, { categories: ["devtools.timeline"] });
+  await feed.evaluate((element) => {
+    const line = document.createElement("p"); line.textContent = "A line that just arrived.";
+    element.append(line); getComputedStyle(line).color;
+  });
+  const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+  const restyled = events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
+  expect(restyled).toBeLessThan(elements / 4);
+});
+
 test("dragging the detail sheet keeps the reading place and lets Back restore its own place", async ({ page, runtime }) => {
   patchTask(runtime.root, "T111", { values: { notes: "This fictional field guide describes a sample from the garden.\n\n".repeat(20) } });
   await openList(page, runtime);
