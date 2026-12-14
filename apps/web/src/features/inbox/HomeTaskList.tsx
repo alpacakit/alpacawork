@@ -24,12 +24,17 @@ import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
+import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
 import { COUNT_HEADING, useCountHeadingsWatch } from "./list-counts";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
+
+type ListWidthTier = "stacked" | "compact" | "wide";
+const listWidthTier = (width: number): ListWidthTier =>
+  width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
@@ -56,21 +61,9 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
 
   // The list's own width decides the row layout and how much room the speed column gets.
   const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(520);
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const width = el.getBoundingClientRect().width;
-    if (width) setContainerWidth(width);
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w) setContainerWidth(w);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const stacked = containerWidth < 400;
-  const compactSpeed = containerWidth < 430;
+  const widthTier = useWidthBucket(containerRef, listWidthTier, { initialWidth: 520, ignoreZero: true });
+  const stacked = widthTier === "stacked";
+  const compactSpeed = widthTier !== "wide";
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
@@ -296,30 +289,27 @@ function PullableList({ scroll, children }: { scroll: RefObject<HTMLDivElement |
 function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) {
   const { t } = useTranslation("ui");
   const running = useRunning();
-  const [pointed, setPointed] = useState<string | null>(null);
   if (running.length === 0) return null;
   // Centred on the heading's capitals, as its own square is; not read out (the heading's count says how many).
-  const marks = (
+  return (
     <CapCentred
       aria-hidden="true"
       data-inbox-running-marks
       onClick={count > 0 ? onOpen : undefined}
-      onPointerLeave={() => setPointed(null)}
+      {...inboxTip(count > 0 ? t("inbox.runningFolded", { count }) : null)}
       className={cn("ml-auto", count > 0 && "cursor-pointer")}
     >
       {running.slice(0, 12).map(({ run, task }) => (
         <span
           key={run.id}
           data-inbox-running-mark={run.state === "queued" ? "queued" : "running"}
-          onPointerEnter={() => setPointed(`${run.taskId} ${task?.title ?? ""}`)}
+          {...inboxTip(`${run.taskId} ${task?.title ?? ""}`)}
           className={cn("flex-none", run.state !== "queued" && "motion-safe:animate-pulse")}
         />
       ))}
       {running.length > 12 && <span data-inbox-count className="tabular-nums">+{running.length - 12}</span>}
     </CapCentred>
   );
-  const tip = pointed ?? (count > 0 ? t("inbox.runningFolded", { count }) : null);
-  return tip ? <IconTip label={tip}>{marks}</IconTip> : marks;
 }
 
 /**

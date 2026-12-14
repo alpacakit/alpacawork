@@ -13,22 +13,41 @@ import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-pl
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
-import { automationInDraft, automationLeftDraft, replyInDraft, useInputDraft } from '../src/features/coordinator/editor/draft';
+import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useInputDraftKey } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { useRef } from 'react';
+import { Profiler, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { inputPlaceholder } from '../src/features/coordinator/editor/placeholder';
+import { useInputPlaceholder } from '../src/features/coordinator/editor/placeholder';
 import * as wire from '../src/features/coordinator/editor/wire';
 const onSend = vi.fn();
 let active: Editor | null;
-let input: ReturnType<typeof useInputDraft>;
+type TestDraftHandle = {
+  readonly key: string;
+  readonly doc: Document;
+  readonly entry: { values: Record<string, string> };
+  change: (transform: (current: Document) => Document) => void;
+  observe: (screen: Parameters<typeof observeInputDraft>[1]) => void;
+  close: (task: string) => void;
+  intend: (task: Parameters<typeof intendInDraft>[1], intent: Parameters<typeof intendInDraft>[2], words: string) => boolean;
+};
+let input: TestDraftHandle;
 const catalog = { status: 'ready' as const, profile: 'claude', skills: [] };
 function Harness({ disabled = false }: { disabled?: boolean }) {
-  const { t } = useTranslation('ui');
-  input = useInputDraft(); const editorRef = useRef<Editor | null>(null);
-  return <LabelEditor draft={input} catalog={catalog} onSend={onSend} disabled={disabled} attaching tall={false} placeholder={inputPlaceholder(input.doc, t, () => 'task')} onLong={() => {}} editorRef={editorRef} />;
+  const key = useInputDraftKey();
+  const placeholder = useInputPlaceholder(key);
+  input = {
+    get key() { return key; },
+    get doc() { return currentInputDraftDocument(key); },
+    get entry() { return { values: currentInputDraftValues(key) }; },
+    change: transform => { changeInputDraft(key, transform); },
+    observe: screen => observeInputDraft(key, screen),
+    close: task => closeInputDraft(key, task),
+    intend: (task, intent, words) => intendInDraft(key, task, intent, words),
+  };
+  const editorRef = useRef<Editor | null>(null);
+  return <LabelEditor draftKey={key} catalog={catalog} onSend={onSend} disabled={disabled} attaching tall={false} placeholder={placeholder} onLong={() => {}} editorRef={editorRef} />;
 }
 const current = () => (screen.getByRole('textbox') as HTMLElement & { editor: Editor }).editor;
 const hintText = () => document.querySelector('[data-draft-hint]')?.getAttribute('data-draft-hint')
@@ -677,4 +696,34 @@ test('the end of a snippet filled in is no stop once its words are gone, or the 
   put(); act(() => { current().commands.insertContentAt(current().state.doc.content.size - 1, ' and more'); current().commands.setTextSelection(current().state.doc.content.size - 1); });
   act(() => { current().commands.setTextSelection(2); });
   expect(tab()).toBe(true);
+});
+
+test('typing subsequent characters into the open input does not redraw outer coordinator surfaces', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (String(url).includes('snippet')) return new Response(JSON.stringify({ revision: 'r1', snippets: [] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ status: 'ready', profile: 'claude', skills: [] }), { headers: { 'content-type': 'application/json' } });
+  }));
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  let commits = 0;
+  setConversationState({ open: true, expanded: true });
+  render(
+    <TestWorkspace>
+      <Profiler id="coordinator" onRender={() => { commits += 1; }}>
+        <TestCoordinatorCard />
+      </Profiler>
+    </TestWorkspace>,
+  );
+  const editor = current();
+  // First character transitions the draft from empty/prepared to composing (send button becomes enabled),
+  // and settles any initial async query fetches before measuring steady-state typing.
+  act(() => { editor.commands.insertContent('a'); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  commits = 0;
+  for (const ch of ['b', 'c', 'd', 'e', 'f']) {
+    act(() => { editor.commands.insertContent(ch); });
+  }
+  expect(commits).toBe(0);
+  expect(editor.getText()).toBe('abcdef');
+  const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
+  expect(serialize(currentInputDraftDocument(key))).toBe('abcdef');
 });

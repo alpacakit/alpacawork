@@ -1,9 +1,10 @@
-import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
-import { layoutTurnFlow, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
+import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
+import { useStagedCount } from "../staged-count";
 import { ConversationHit, type ConversationGroup } from "./TurnConversation";
 import { resultIcon, seatModel } from "./turn-words";
 
@@ -12,15 +13,22 @@ export type GraphFocus = { rows: ReadonlySet<string>; seats: ReadonlySet<string>
 
 type Measurement = { positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
 const NOW_LINE_HEIGHT = 30;
+/** Progressive mounting window for a turn's work rows: paint the first screen immediately and append across frames until all rows exist. */
+const INITIAL_ROWS = 10;
+const CHUNK_ROWS = 8;
 const equal = (a: RowPosition | undefined, b: RowPosition) => a && a.y === b.y && a.top === b.top && a.bottom === b.bottom
   && a.panel?.[0] === b.panel?.[0] && a.panel?.[1] === b.panel?.[1];
 
-function useMeasuredRows(list: HTMLOListElement | null, rows: readonly WorkRow[], direction: number, live: boolean) {
+function useMeasuredRows(listRef: RefObject<HTMLOListElement | null>, rows: readonly WorkRow[], direction: number, live: boolean) {
   const [measured, setMeasured] = useState<Measurement>({ positions: new Map(), now: null, height: 0 });
   const last = useRef(measured);
   useLayoutEffect(() => {
+    const list = listRef.current;
     if (!list) return;
-    const elements = [...list.querySelectorAll<HTMLElement>(":scope > [data-flow-row]")];
+    const entries = [...list.querySelectorAll<HTMLElement>(":scope > [data-flow-row]")].map(el => {
+      const first = el.querySelector("[data-flow-first]");
+      return { el, key: el.dataset.flowRow!, note: el.hasAttribute("data-turn-note"), first, clock: first?.querySelector("time") ?? null };
+    });
     const now = list.querySelector("[data-flow-now] > span");
     const measure = () => {
       const { top, height } = list.getBoundingClientRect();
@@ -29,15 +37,15 @@ function useMeasuredRows(list: HTMLOListElement | null, rows: readonly WorkRow[]
         const rect = el.getBoundingClientRect();
         return { top: rect.top - top, bottom: rect.bottom - top, height: rect.height };
       };
-      const positions = new Map(elements.map(el => {
+      const positions = new Map(entries.map(({ el, key, note, first, clock }) => {
         const row = bounds(el);
-        const first = el.querySelector("[data-flow-first]");
-        const clock = first?.querySelector("time");
-        const panel = el.querySelector("[data-disclosure-body]");
-        const detail = panel && bounds(panel);
+        const lastChild = el.lastElementChild;
+        const panel = lastChild?.hasAttribute("data-disclosure-body") ? lastChild : null;
+        const panelActive = !!panel && (panel.getAttribute("data-open") === "true" || (panel.firstElementChild?.childElementCount ?? 0) > 0);
+        const detail = panelActive ? bounds(panel) : null;
         const mark = clock ? bounds(clock) : first && bounds(first);
-        const y = mark?.height ? mark.top + mark.height / 2 : row.top + (el.hasAttribute("data-turn-note") ? 12 : 20);
-        return [el.dataset.flowRow!, { top: row.top, bottom: row.bottom, y,
+        const y = mark?.height ? mark.top + mark.height / 2 : row.top + (note ? 12 : 20);
+        return [key, { top: row.top, bottom: row.bottom, y,
           ...(detail && detail.height > 0.5 && { panel: [detail.top, detail.bottom] as const }) }];
       }));
       const nowPosition = now ? bounds(now) : null;
@@ -53,30 +61,45 @@ function useMeasuredRows(list: HTMLOListElement | null, rows: readonly WorkRow[]
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(list);
-    for (const el of elements) observer.observe(el);
+    for (const { el } of entries) observer.observe(el);
     return () => observer.disconnect();
-  }, [list, rows, direction, live]);
+  }, [listRef, rows, direction, live]);
   return measured;
 }
 
-export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowLabel, renderRow, onAttention }: {
+export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowLabel, all = false, requiredCount = 0, resetKey = "", renderRow, onAttention }: {
   rows: readonly WorkRow[]; columns: readonly FlowColumn[];
   spans: TurnWork["working"]; marks: ReadonlyMap<string, ConversationMark[]>; size: FlowSize; later: 1 | -1;
   focus: GraphFocus | null; narrow: boolean; width: number; pitch: number;
-  nowLabel: string | null; renderRow: (row: WorkRow, index: number) => ReactNode; onAttention: (row: string | null) => void;
+  nowLabel: string | null; all?: boolean; requiredCount?: number; resetKey?: string;
+  renderRow: (row: WorkRow, index: number) => ReactNode; onAttention: (row: string | null) => void;
 }) {
-  const [list, setList] = useState<HTMLOListElement | null>(null);
-  const { positions, height, now } = useMeasuredRows(list, rows, later, nowLabel !== null);
+  const list = useRef<HTMLOListElement>(null);
+  const { limit } = useStagedCount({
+    total: rows.length,
+    initial: INITIAL_ROWS,
+    chunk: CHUNK_ROWS,
+    all,
+    minimum: requiredCount,
+    resetKey,
+  });
+  const mountedCount = Math.min(rows.length, limit);
+  const hasMore = mountedCount < rows.length;
+  const shownRows = useMemo(() => hasMore ? rows.slice(0, mountedCount) : rows, [hasMore, mountedCount, rows]);
+  const shownSpans = useMemo(() => hasMore ? workingAmong(spans, shownRows) : spans, [hasMore, spans, shownRows]);
+
+  const showNow = nowLabel !== null && (later === -1 || !hasMore);
+  const { positions, height, now } = useMeasuredRows(list, shownRows, later, showNow);
   const minute = useClockValue(time => Math.floor(time / 60000));
-  const geometry = useMemo(() => layoutTurnFlow(rows, positions, columns.map(({ seat }) => seat.key), spans, marks, later, size,
-    now === null ? null : { at: Math.max(minute * 60000, ...rows.map(row => Date.parse(row.at) + 1),
-      ...spans.map(span => Date.parse(span.to ?? span.from) + 1)), y: now }, height), [rows, positions, columns, spans, marks, later, size, now, minute, height]);
+  const geometry = useMemo(() => layoutTurnFlow(shownRows, positions, columns.map(({ seat }) => seat.key), shownSpans, marks, later, size,
+    now === null ? null : { at: Math.max(minute * 60000, ...shownRows.map(row => Date.parse(row.at) + 1),
+      ...shownSpans.map(span => Date.parse(span.to ?? span.from) + 1)), y: now }, height), [shownRows, positions, columns, shownSpans, marks, later, size, now, minute, height]);
   const coords = useMemo(() => new Map(columns.map(({ seat }, index) => [seat.key, size.inset + index * pitch])), [columns, size.inset, pitch]);
   const hasLiveCompaction = spans.some(span => span.to === null && coords.has(span.seat)
     && marks.get(span.seat)?.some(mark => mark.run === span.run && mark.change.change === "compacted"));
   // Keep the space for a short live bar on the past side of the Now line.
   const nowPadding = hasLiveCompaction ? LIVE_COMPACTION_SPACE + 1 - NOW_LINE_HEIGHT / 2 : 0;
-  const nowRow = nowLabel !== null && <li data-flow-now className="flow-now text-xs" style={{
+  const nowRow = showNow && <li data-flow-now className="flow-now text-xs" style={{
     minHeight: NOW_LINE_HEIGHT + nowPadding, paddingBlockStart: later === 1 ? nowPadding : 0, paddingBlockEnd: later === -1 ? nowPadding : 0,
   }}><span>{nowLabel}</span></li>;
   const hits = useMemo(() => {
@@ -91,8 +114,8 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
     const intervals = new Map<string, ReactNode[]>();
     let rowIndex = 0;
     for (const hit of buttons) {
-      while (rowIndex < rows.length && (positions.get(rows[rowIndex]!.key)?.y ?? Infinity) <= hit.mark.y) rowIndex++;
-      const key = rows[rowIndex]?.key ?? "";
+      while (rowIndex < shownRows.length && (positions.get(shownRows[rowIndex]!.key)?.y ?? Infinity) <= hit.mark.y) rowIndex++;
+      const key = shownRows[rowIndex]?.key ?? "";
       const items = intervals.get(key) ?? [];
       const group = (column: FlowColumn): ConversationGroup => ({ label: column.label, model: seatModel(column.seat), events: [] });
       const nearest = new Map<string, ConversationGroup>();
@@ -109,14 +132,14 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
       intervals.set(key, items);
     }
     return intervals;
-  }, [columns, coords, geometry, narrow, positions, rows]);
+  }, [columns, coords, geometry, narrow, positions, shownRows]);
   const marksBefore = (key: string) => {
     const items = hits.get(key);
     return items && <li role="presentation">{items}</li>;
   };
   const attention = (target: EventTarget) => (target as Element).closest<HTMLElement>("[data-flow-row]")?.dataset.flowRow ?? null;
   return <div className="relative isolate">
-    <ol ref={setList} className="m-0 list-none p-0" onPointerOver={event => {
+    <ol ref={list} className="m-0 list-none p-0" onPointerOver={event => {
       if (event.pointerType === "touch" || (event.target as Element).closest("[data-flow-conversation]")) return;
       onAttention(attention(event.target));
     }} onFocus={event => {
@@ -125,11 +148,11 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
     }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onAttention(null); }}>
       {later === -1 && nowRow}
       {/* Keep the conversation buttons in timeline order for keyboard navigation. */}
-      {rows.map((row, index) => <Fragment key={row.key}>{marksBefore(row.key)}{renderRow(row, index)}</Fragment>)}
+      {shownRows.map((row, index) => <Fragment key={row.key}>{marksBefore(row.key)}{renderRow(row, index)}</Fragment>)}
       {later === 1 && nowRow}
       {marksBefore("")}
     </ol>
-    {!!width && !!height && <TurnFlowGraph {...{ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} />}
+    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} rows={shownRows} />}
   </div>;
 }
 

@@ -69,12 +69,6 @@
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body] {
     transition-delay: 0ms;
   }
-  /* Nothing of the conversation stands over the rail when it comes out. Main raises the row over the input (the way
-     into the folded conversation) above everything it floats across; here that row has its own place in the column,
-     so it stands on the conversation's layer, under the rail as the conversation, its top edge and the input do. */
-  [data-inbox="columns"][data-page][data-inbox-rail-mode="hover"] [data-coordinator-fold-area] {
-    z-index: var(--layer-coordinator);
-  }
 }
 [data-inbox] [data-inbox-rail-projects] {
   padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
@@ -125,37 +119,60 @@
   @apply shadow-none;
 }
 
-/* The list's pane. Rows, conversation and input share one inset from its edges. The list stands --inbox-list-bar-gap
-   under the pane's bar; the list counts it into the room over its first heading (Level 1). */
+/* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
+@property --inbox-chat-tallest { syntax: "*"; inherits: false; }
+@property --inbox-chat-room { syntax: "*"; inherits: false; }
+@property --inbox-chat-first { syntax: "*"; inherits: false; }
+@property --inbox-chat-asked { syntax: "*"; inherits: false; }
+@property --inbox-chat-drawn { syntax: "*"; inherits: false; }
+
+/* The list's pane. Row 1 holds the list stage, the folded row, and the open conversation; Row 2 holds the composer. */
 [data-inbox] [data-inbox-left] {
-  --inbox-list-bar-gap: var(--inbox-sp-1);
-  gap: var(--inbox-list-bar-gap);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   padding: 0 var(--inbox-col-pad) var(--inbox-col-pad);
 }
-/* Measuring box for the coordinator panel floating over the list, standing on the input. The list under it is laid
-   out as if it were not there: it neither shrinks nor moves when the panel opens, grows or folds. Its height is the person's
-   once they pull its top edge or press the head's ↗↙ (--inbox-chat-h, chat-height.tsx), held between the least and the
-   tallest: the column's whole height over the input, its header row included. Until then it opens at a share of the
-   room under the header row. The width stays the column's. */
-[data-inbox] [data-inbox-left] > [data-chat-slot="chat"] {
-  position: absolute;
-  inset-inline: var(--inbox-col-pad);
-  --inbox-chat-bottom: calc(var(--coordinator-slot-input-height, var(--inbox-input-fallback)) + var(--inbox-col-pad) + var(--inbox-sp-2));
-  --inbox-chat-tallest: calc(100% - var(--inbox-chat-bottom));
+/* The list stands --inbox-list-bar-gap under the pane's bar; the list counts it into the room over its first heading
+   (Level 1). */
+[data-inbox] [data-inbox-left-stage] {
+  --inbox-list-bar-gap: var(--inbox-sp-1);
+  gap: var(--inbox-list-bar-gap);
+}
+/* Reserve --coordinator-head-room above the composer for the conversation or folded row (surfaces.css owns the rule).
+   LabelEditor caps ordinary growth at 10 lines; this clamps the card on short windows or when expanded tall, keeping
+   at least one input line plus the tools row visible without ever overflowing the column. */
+[data-inbox] [data-inbox-left] > [data-coordinator-card] {
+  max-height: min(
+    85dvh,
+    calc(100dvh - 2 * var(--inbox-gutter) - var(--inbox-col-pad)),
+    max(
+      calc(var(--height-control-md) * 2 + var(--foot-gap)),
+      calc(100dvh - 2 * var(--inbox-gutter) - var(--inbox-col-pad) - var(--coordinator-head-room) - var(--foot-gap))
+    )
+  );
+}
+/* The conversation panel over the list, standing on the composer. The list under it is laid out as if it were not
+   there: it neither shrinks nor moves when the panel opens, grows or folds. The panel's height is the person's once
+   they pull its top edge or press ↗↙ (--inbox-chat-h, chat-height.tsx), clamped between the least and the tallest
+   (Row 1's height). Until then it opens at a share of the room under the header. */
+[data-inbox] [data-inbox-left] > [data-coordinator-panel] {
+  --inbox-chat-tallest: 100%;
   --inbox-chat-room: calc(var(--inbox-chat-tallest) - var(--inbox-bar-h) - var(--inbox-sp-1));
   --inbox-chat-first: max(min(var(--inbox-chat-room), var(--inbox-chat-min-h)), calc(var(--inbox-chat-room) * var(--inbox-chat-share)));
   --inbox-chat-asked: var(--inbox-chat-h, var(--inbox-chat-first));
-  bottom: var(--inbox-chat-bottom);
-  height: clamp(min(var(--inbox-chat-tallest), var(--inbox-chat-least-h)), var(--inbox-chat-asked), var(--inbox-chat-tallest));
-  pointer-events: none;
+  --inbox-chat-drawn: clamp(min(var(--inbox-chat-tallest), var(--inbox-chat-least-h)), var(--inbox-chat-asked), var(--inbox-chat-tallest));
+  height: var(--inbox-chat-drawn);
+}
+/* Stop --inbox-chat-h inheritance at content boundaries so dragging the chat edge does not restyle rows, turns, or editor. */
+[data-inbox] [data-inbox-left] :is([data-coordinator-surface], [data-coordinator-card], [data-coordinator-fold-area], [data-inbox-section], [data-inbox-other-footer]) {
+  --inbox-chat-h: initial;
 }
 /* The handle on the open conversation's top edge (chat-height.tsx): a short bar centred on the edge, clear of the
    panel's corners. It stands with the input, under the rail when that comes out over the column. */
 [data-inbox] [data-inbox-chat-edge] {
-  position: fixed;
-  left: calc(var(--coordinator-slot-chat-left) + var(--inbox-r-md));
-  width: max(0px, calc(var(--coordinator-slot-chat-width) - var(--inbox-r-md) * 2));
-  top: max(var(--inbox-sp-1), calc(var(--coordinator-slot-chat-top) - var(--inbox-chat-edge-h) / 2));
+  position: absolute;
+  inset-inline: var(--inbox-r-md);
+  top: calc(var(--inbox-chat-edge-h) / -2);
   height: var(--inbox-chat-edge-h);
   z-index: var(--layer-coordinator-input);
   display: flex;
@@ -177,10 +194,6 @@
 [data-inbox] [data-inbox-chat-edge]:is(:hover, :focus-visible, [data-held]) [data-inbox-chat-edge-bar] {
   width: var(--inbox-chat-edge-bar-w-near);
   background: var(--inbox-ink-2);
-}
-/* Moved into its own window, the conversation has left the column: there is no edge to take. */
-[data-inbox]:not(:has([data-coordinator-panel])) [data-inbox-chat-edge] {
-  display: none;
 }
 /* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
 [data-inbox]:has([data-inbox-chat-edge][data-held]) {
@@ -514,7 +527,7 @@
     height: var(--inbox-ctrl-h);
   }
   /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
-  & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > div, [data-coordinator-phone]) {
+  & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > [data-coordinator-surface], [data-coordinator-phone]) {
     border-radius: var(--inbox-r-md);
     @apply shadow-float;
   }

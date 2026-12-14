@@ -15,19 +15,18 @@ const KEPT = deviceValue<number | null>("alpacawork.inbox.chatHeight", pixels, n
 /** The last height kept clearly smaller than the tallest: what ↙↗ puts back (null: the first height). */
 const KEPT_SMALLER = deviceValue<number | null>("alpacawork.inbox.chatHeightSmaller", pixels, null);
 
-type ChatRefs = {
-  column: RefObject<HTMLElement | null>;
-  slot: RefObject<HTMLElement | null>;
+type ChatTargets = {
+  column: HTMLElement | null;
+  stage: HTMLElement | null;
+  panel: HTMLElement | null;
 };
 
-/** How tall the conversation is drawn now, and the least and the tallest the column has it (left.css clamps to both). */
-function measure({ column, slot }: ChatRefs) {
-  const columnEl = column.current, slotEl = slot.current;
-  if (!columnEl || !slotEl) return null;
-  const style = getComputedStyle(slotEl);
-  const tallest = Math.round(columnEl.getBoundingClientRect().height - parseFloat(style.bottom));
+/** How tall the conversation is laid out (unaffected by open/close scale transforms), and its column bounds (left.css clamps to both). */
+function measure({ column, stage, panel }: ChatTargets) {
+  if (!column || !stage || !panel) return null;
+  const tallest = stage.offsetHeight;
   const least = Math.min(tallest, LEAST_HEIGHT);
-  return { column: columnEl, drawn: Math.round(slotEl.getBoundingClientRect().height), least, tallest };
+  return { column, drawn: panel.offsetHeight, least, tallest };
 }
 type Measured = NonNullable<ReturnType<typeof measure>>;
 
@@ -58,29 +57,34 @@ function keep(next: number | null, at: Measured) {
   show(at.column, next);
 }
 
-/** The maximize button reflects the measured height, including after the column or input changed size. */
-export function useChatMaximize(ready: boolean, refs: ChatRefs) {
+/** The maximize button reflects the laid-out height, including after the stage or panel mounts or changes size. */
+export function useChatMaximize(ready: boolean, column: RefObject<HTMLElement | null>, stage: RefObject<HTMLElement | null>) {
   const [maximized, setMaximized] = useState(false);
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
   const toggle = useCallback(() => {
-    const at = measure(refs);
+    const at = measure({ column: column.current, stage: stage.current, panel });
     if (at) keep(atTallest(at) ? restorableHeight(KEPT_SMALLER.get(), at) : at.tallest, at);
-  }, [refs.column, refs.slot]);
+  }, [column, stage, panel]);
   useLayoutEffect(() => {
     if (!ready) return;
-    const column = refs.column.current, slot = refs.slot.current;
-    if (!column || !slot) return;
+    const stageEl = stage.current;
+    if (!stageEl) return;
     const read = () => {
-      const at = measure(refs);
+      if (KEPT.get() === null) { setMaximized(false); return; }
+      const at = measure({ column: column.current, stage: stageEl, panel });
       if (at) setMaximized(atTallest(at));
     };
     const sizes = new ResizeObserver(read);
-    sizes.observe(column);
-    sizes.observe(slot);
+    sizes.observe(stageEl);
+    if (panel) sizes.observe(panel);
     const unsubscribe = KEPT.subscribe(read);
     read();
-    return () => { sizes.disconnect(); unsubscribe(); };
-  }, [ready, refs.column, refs.slot]);
-  return useMemo(() => ({ maximized, toggle }), [maximized, toggle]);
+    return () => {
+      sizes.disconnect();
+      unsubscribe();
+    };
+  }, [ready, column, stage, panel]);
+  return useMemo(() => ({ maximized, toggle, panel, setPanel }), [maximized, toggle, panel]);
 }
 
 /** The height the person chose, as the style of the list's column; never chosen, it has no entry and takes the first. */
@@ -93,13 +97,14 @@ export function useChatHeightStyle(): CSSProperties {
 }
 
 /** Drag or use arrow keys to resize. Double-click to reset. */
-export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, slotRef }: {
+export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, stageRef, panel }: {
   columnRef: RefObject<HTMLElement | null>;
-  slotRef: RefObject<HTMLElement | null>;
+  stageRef: RefObject<HTMLElement | null>;
+  panel: HTMLElement | null;
 }) {
   const { t } = useTranslation("ui");
   const start = useRef<number | null>(null);
-  const refs = { column: columnRef, slot: slotRef };
+  const current = () => measure({ column: columnRef.current, stage: stageRef.current, panel });
 
   /**
    * After a move: an edge that went somewhere keeps the height that was drawn, not the one asked for. One that could
@@ -107,7 +112,7 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, slotRef 
    * the person's.
    */
   const settle = (from: number) => {
-    const at = measure(refs);
+    const at = current();
     if (!at) return;
     if (at.drawn === from) show(at.column, KEPT.get());
     else keep(at.drawn, at);
@@ -119,7 +124,7 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, slotRef 
       label={t("inbox.chatHeightEdge")}
       data-inbox-chat-edge
       onHold={(held) => {
-        if (held) start.current = measure(refs)?.drawn ?? null;
+        if (held) start.current = current()?.drawn ?? null;
         else {
           if (start.current !== null) settle(start.current);
           start.current = null;
@@ -130,12 +135,12 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, slotRef 
         if (start.current !== null && column) show(column, start.current - distance);
       }}
       onStep={(direction) => {
-        const at = measure(refs);
+        const at = current();
         if (!at) return;
         show(at.column, at.drawn - direction * STEP_PX);
         settle(at.drawn);
       }}
-      onReset={() => { const at = measure(refs); if (at) keep(null, at); }}
+      onReset={() => { const at = current(); if (at) keep(null, at); }}
     >
       <span aria-hidden="true" data-inbox-chat-edge-bar />
     </ResizeEdge>

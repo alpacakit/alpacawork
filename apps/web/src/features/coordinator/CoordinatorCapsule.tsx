@@ -7,9 +7,8 @@ import { Button } from '@/components/ui/button';
 import { useWorkspaceWritable, /* useWriteDisabled */ } from '@/data/queries';
 import { attachmentsOf } from '@/domain/attachments';
 import { useConversation } from './coordinator';
-import { focusCoordinator, useInputDraft } from './editor/draft';
-import { writtenIn } from './editor/document';
-import { serialize, replyIn, hasContent } from './editor/document';
+import { currentInputDraftValues, focusCoordinator, useInputDraftKey, useInputDraftSelector } from './editor/draft';
+import { draftDocument, serialize, replyIn, hasContent, writtenIn } from './editor/document';
 import { useReaderSend } from './reader-send';
 import { messageTime } from './message-time';
 import { DraftPreview, previewContent } from './DraftPreview';
@@ -33,8 +32,8 @@ const SAY_LOADING_MS = 400;
 // The line owns its draft and connection subscriptions; the frame following an animation changes neither.
 export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   const { t, i18n } = useTranslation('ui');
-  const draft = useInputDraft();
-  const placeholder = useInputPlaceholder(draft.doc, true);
+  const draftKey = useInputDraftKey();
+  const placeholder = useInputPlaceholder(draftKey, true);
   // Writing is the device's own: serve out of reach, the line still brings the input up (only sending waits). Before the
   // conversation is read, or with a workspace that takes no writes at all, there is nothing to write toward.
   const read = useConversation(state => state.conversation !== null), writable = useWorkspaceWritable();
@@ -59,18 +58,20 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // const unreachable = useWriteDisabled(); // Initial release.
   const send = useReaderSend(state => state.sendDraft);
   // As the open input's button: a short wait does not dim it, and a press in one sends what was written then once it ends.
-  const steady = useSteadyControl(!send, writtenIn(draft.entry.values));
-  const attached = attachmentsOf(draft.entry.values);
-  const content = hasContent(draft.doc, attached);
-  // Keep the existing spoken draft name; the visible preview reads its labels and text from the document.
-  const own = draft.doc;
-  const reply = replyIn(draft.doc);
+  const steady = useSteadyControl(!send, () => writtenIn(currentInputDraftValues(draftKey)));
+  const { docRaw, attachedCount } = useInputDraftSelector(draftKey, values => ({
+    docRaw: values.doc ?? '',
+    attachedCount: attachmentsOf(values).length,
+  }));
+  const own = useMemo(() => draftDocument({ doc: docRaw }), [docRaw]);
+  const content = hasContent(own) || attachedCount > 0;
+  const reply = replyIn(own);
   // Shown is what the preview draws (labels, a reply, words), not what may be sent: a draft of Task labels alone is
   // nothing to send, yet says whom the input is for.
-  const preview = useMemo(() => previewContent(draft.doc), [draft.doc]);
+  const preview = useMemo(() => previewContent(own), [own]);
   const populated = preview.labels.length > 0 || !!preview.text;
   const replyName = reply ? t('coordinatorCard.replyLabel', { time: messageTime(reply.answeredAt, i18n.language) }) : '';
-  const draftName = populated || attached.length > 0 ? [replyName, serialize(own).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') || t('coordinatorCard.attached') : '';
+  const draftName = populated || attachedCount > 0 ? [replyName, serialize(own).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') || t('coordinatorCard.attached') : '';
   // Its words and moves stand in the column the conversation is read in (reading-column.ts), as the input's do, so
   // folding and opening a wide coordinator leaves them where they are.
   // Its round action: 40px inside the 48px line, its press reaching the 44px a finger takes (the line's own padding).

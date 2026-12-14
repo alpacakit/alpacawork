@@ -21,7 +21,7 @@ import {
   useInboxStore,
   useTaskTabs,
 } from "./state";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /** Keeps the History tab mounted at one tree position so empty -> open and tab switches never remount Reader. */
 export function InboxCenterWorkspace() {
@@ -166,9 +166,7 @@ function OpenTaskChrome({
           <Icon name="history" className="size-(--inbox-list-icon)" />
           <span>{t("inbox.tabs.history")}</span>
           {historyHasNew && (
-            <IconTip label={t("inbox.tabs.historyUpdated")}>
-              <span data-inbox-new-dot aria-label={t("inbox.tabs.historyUpdated")} />
-            </IconTip>
+            <span data-inbox-new-dot aria-label={t("inbox.tabs.historyUpdated")} {...inboxTip(t("inbox.tabs.historyUpdated"))} />
           )}
         </button>
 

@@ -1,7 +1,7 @@
 import type { StartOrderDTO } from "@alpacawork/contract";
 import { useReaderPanel,forgetPanelPositions } from "../src/features/reader/reader-panel";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { useState } from "react";
+import { Profiler,useState } from "react";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
 import { startI18n,i18n } from "@alpacawork/i18n";
 import { Reader } from "../src/features/reader/Reader";
@@ -14,6 +14,8 @@ import { Dialog,DialogContent,DialogHeading } from "../src/components/ui/dialog"
 import { TestWorkspace,at,userBall,dto,homeFixture,narrowScreen,screenData,tree } from "./fixtures";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { FamilyTree } from "../src/features/reader/FamilyTree";
+import { PanelFirstRow } from "../src/features/reader/PanelFirstRow";
+import { flushScroll } from "../src/lib/scroll-hub";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 beforeEach(() => {
@@ -538,6 +540,7 @@ test("unrelated re-renders of FamilyTree do not read list scrollTop, while an un
   Object.defineProperty(list, "scrollTop", { configurable: true, get: reads, set: (v: number) => { top = v; } });
 
   fireEvent.scroll(list);
+  flushScroll(list);
   reads.mockClear();
 
   view.rerender(<TestWorkspace data={data}><FamilyTree form="under" root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} onClose={() => {}} /></TestWorkspace>);
@@ -546,4 +549,39 @@ test("unrelated re-renders of FamilyTree do not read list scrollTop, while an un
   top = 0;
   act(() => useReaderPanel.setState({ slot: slotB }));
   expect(reads).toHaveBeenCalledTimes(1);
+});
+
+test("scrolling FamilyTree toggles data-scrolled on the list without re-rendering the tree", () => {
+  const tasks = [dto({ id: "T1", title: "Root work" }), dto({ id: "T2", title: "Child", parentId: "T1" })];
+  const data = screenData(tree({ tasks }));
+  const index = indexTasks(data.tasks);
+  const renders = vi.fn();
+  render(
+    <TestWorkspace data={data}>
+      <Profiler id="family-tree" onRender={renders}>
+        <FamilyTree form="beside" root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} onClose={() => {}} />
+      </Profiler>
+    </TestWorkspace>,
+  );
+  const list = document.querySelector<HTMLElement>("[data-family-panel] > div")!;
+  renders.mockClear();
+
+  list.scrollTop = 48;
+  fireEvent.scroll(list);
+  flushScroll(list);
+  expect(list.hasAttribute("data-scrolled")).toBe(true);
+  expect(renders).not.toHaveBeenCalled();
+
+  list.scrollTop = 0;
+  fireEvent.scroll(list);
+  flushScroll(list);
+  expect(list.hasAttribute("data-scrolled")).toBe(false);
+  expect(renders).not.toHaveBeenCalled();
+});
+
+test("PanelFirstRow refuses to render outside a ScrollEdgeBox so its scroll divider cannot silently disappear", () => {
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(() => render(<PanelFirstRow closeLabel="Close" onClose={() => {}}><span>Head</span></PanelFirstRow>))
+    .toThrow(/ScrollEdgeBox/);
+  spy.mockRestore();
 });

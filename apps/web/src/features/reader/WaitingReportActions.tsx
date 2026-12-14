@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
-import { useInputDraft, answerInDraft, focusCoordinator } from '@/features/coordinator/editor/draft';
+import { answerInDraft, currentInputDraftDocument, focusCoordinator, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from '@/features/coordinator/editor/draft';
 import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion, type Answer } from '@/features/coordinator/editor/document';
 import { useWriteDisabled } from '@/data/queries';
 import { MarkdownBody, type MarkdownTask } from "./MarkdownBody";
@@ -40,21 +40,27 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   // Readable questions remain visible during refresh or offline restoration.
   // The shared write guard below owns whether their answers can be changed.
   const asked = useAsked(task, question);
-  const draft = useInputDraft();
+  const draftKey = useInputDraftKey();
+  const locked = useInputDraftLocked(draftKey);
+  const selectedKey = useInputDraftSelector(draftKey, (_, doc) => asked
+    ? answersIn(doc(), task.id).map(each => `${each.question}\0${each.n}\0${each.answer}`).join('\n') : '');
+  const selectedSet = useMemo(() => new Set(selectedKey ? selectedKey.split('\n') : []), [selectedKey]);
   // A choice only puts an answer in the input, so it waits as sending does: until serve admits the last message.
   const unadmitted = useReaderTurnUnadmitted(task.id);
   // Those waits are short in ordinary use, so the choices dim only when one lasts; a press in one toggles once it ends,
   // while the same question is still asked (useSteadyControl).
-  const steady = useSteadyControl(useWriteDisabled(task.id) || draft.locked || unadmitted, asked?.id);
+  const steady = useSteadyControl(useWriteDisabled(task.id) || locked || unadmitted, asked?.id);
   const disabled = steady.disabled;
   const cueAnswer = useCueAnswer(disabled);
   const answer = (question: Question, choice: Choice) => steady.press((event: MouseEvent<HTMLElement>) => {
     if (!asked) return;
     const badge = choiceAnswer(task, asked.id, question, choice);
     const button = event.currentTarget;
+    const picked = answersIn(currentInputDraftDocument(draftKey), task.id)
+      .some(each => sameQuestion(each, { question: asked.id, n: question.n }) && each.answer === choice.answer);
     // Other put in asks for the words that say what instead.
-    const write = isOther(question, choice) && !on(question, choice) ? { task: task.id, question: asked.id, n: question.n } : null;
-    answerInDraft(draft, doc => {
+    const write = isOther(question, choice) && !picked ? { task: task.id, question: asked.id, n: question.n } : null;
+    answerInDraft(draftKey, doc => {
       const next = toggleAnswer(doc, task, badge);
       cueAnswer({ button, task: task.id, question: asked.id, n: question.n, answer: choice.answer, adds: answersIn(next, task.id).some(each => sameQuestion(each, { question: asked.id, n: question.n })) });
       return next;
@@ -63,8 +69,6 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   // A press leaves focus where it is (the person's, in the input, or none): on a phone the input losing it puts the
   // keyboard down under the press, as gaining it raises it. Keys and a computer's opened input are as before.
   const keepFocus = (event: MouseEvent) => event.preventDefault();
-  // A choice is on while the draft holds it for this question: the same number of another question is another answer.
-  const on = (question: Question, choice: Choice, answers?: readonly Answer[]) => !!asked && (answers ?? answersIn(draft.doc, task.id)).some(each => sameQuestion(each, { question: asked.id, n: question.n }) && each.answer === choice.answer);
   /**
    * The question's choices, Stop when it offers one (with a cross: choosing it stops the task), then Other (dashed,
    * with a pen: it brings the input up to write in); a question with no choices is answered by writing (Write an answer).
@@ -75,10 +79,8 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   // choice's words and the next button. Outlined, it reads apart from what is chosen (filled).
   const choices = (question: Question, className: string, onFollow: (id: string) => void) => {
     const offeredChoices = offered(question);
-    // Share the collection for display; event handlers still read through on() when pressed.
-    const answers = asked && offeredChoices.length ? answersIn(draft.doc, task.id) : undefined;
     return offeredChoices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
-      question={question} choice={choice} selected={on(question, choice, answers)} className={className}
+      question={question} choice={choice} selected={!!asked && selectedSet.has(`${asked.id}\0${question.n}\0${choice.answer}`)} className={className}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")}
       press={{ disabled, onMouseDown: keepFocus, onClick: answer(question, choice) }} />);
   };

@@ -44,6 +44,9 @@ import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
 import { later } from "@/lib/later";
 import { useReaderHeaderAway } from "./reader-header-away";
+import { subscribeScroll } from "@/lib/scroll-hub";
+import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
+import { useStickyHeads } from "./sticky-heads";
 import { useWheelBack } from "./wheel-back";
 import { useReaderReportPosition } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -158,8 +161,11 @@ function TaskReader({ mode, chrome, inline }: {
   const content = useRef<HTMLDivElement>(null);
   // Where the card is read, its head over the reports: a sideways finger anywhere on it swipes the card (ReaderSwipe).
   const readArea = useRef<HTMLDivElement>(null);
-  // Read away from the top, the head is ruled off from what passes under it.
-  const [scrolled, setScrolled] = useState(false);
+  // Read away from the top, the head is ruled off from what passes under it via data-scrolled (no React state).
+  const headerRef = useRef<HTMLElement>(null);
+  const clearScrolled = useCallback(() => {
+    syncScrolled(headerRef.current, 0);
+  }, []);
   // The reader card comes in when opened; its header shares the list bar's reading direction.
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
@@ -172,12 +178,23 @@ function TaskReader({ mode, chrome, inline }: {
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && sheet,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
-  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open && !inlinePlace, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
+  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open && !inlinePlace, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, clearScrolled, placing);
   useLayoutEffect(() => {
     if (!inlinePlace) return;
     content.current?.scrollTo(0, 0);
+    clearScrolled();
     resetHeader();
-  }, [inlinePlace, resetHeader]);
+  }, [inlinePlace, resetHeader, clearScrolled]);
+  useEffect(() => {
+    const area = content.current;
+    if (!open || !area) return;
+    const stopRead = subscribeScroll(area, (_target, top) => {
+      if (!inlinePlace) noteScroll(top);
+    }, "read");
+    const stopEdge = headerRef.current ? watchScrollEdge(area, headerRef.current) : undefined;
+    return () => { stopRead(); stopEdge?.(); };
+  }, [open, inlinePlace, noteScroll]);
+  useStickyHeads(content, open);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
   useReaderReportPosition(content, open ? `${task!.id}/${pane}` : null, placing, rebaseHeader);
   useWheelBack(box, open);
@@ -204,7 +221,7 @@ function TaskReader({ mode, chrome, inline }: {
   // of this one, never lets go of it and takes it back: each change of it restyles all the content holds.
   const swipeable = !completed && !inlinePlace && pane === 'task' && task.state !== 'held';
   const wide = looksWide(shownPath);
-  const header = <ReaderHeader task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ruled={scrolled} />;
+  const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
@@ -228,7 +245,7 @@ function TaskReader({ mode, chrome, inline }: {
       <EmptyDeck taskId={task.id} />
       {/* Keep the reading layout when a completion card or the catalog covers it, and expose only the visible surface. */}
       <div className="contents" inert={completed || coveredByCatalog} aria-hidden={completed || coveredByCatalog || undefined}>
-      <div ref={readArea} className="reader-reading relative flex min-h-0 flex-1 flex-col">
+      <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
         <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-lit">
           <StandingGrip />{header}
           <ResponsibleSection task={task} /><MoveSection task={task} />
@@ -237,7 +254,7 @@ function TaskReader({ mode, chrome, inline }: {
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!inlinePlace) noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+        className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />

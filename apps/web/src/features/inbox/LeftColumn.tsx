@@ -1,51 +1,60 @@
-import type { RefObject } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useAutomationsAttention } from "@/features/automations/data";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { useConversation } from "@/features/coordinator/coordinator";
-import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
+import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
+import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge } from "./column-width";
+import { coveredCounts } from "./CoveredCounts";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { useCountPlace } from "./list-counts";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /**
- * The inbox's left column: header (or search), the list pane, the input, and the chat's measuring box over the list. The
- * list is laid out the same whether the conversation is open or not: that opens over it, and folds to give it back.
+ * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
+ * laid out the same whether the conversation is open or not: that opens over it, and folds to give it back.
  */
-export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
+export function LeftColumn({ ready, coordinatorReady }: {
   ready: boolean;
-  columnRef: RefObject<HTMLDivElement | null>;
-  inputSlotRef: RefObject<HTMLDivElement | null>;
-  chatSlotRef: RefObject<HTMLDivElement | null>;
+  coordinatorReady: boolean;
 }) {
-  const talking = useConversation((state) => state.expanded);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const chatHeight = useChatHeightStyle();
+  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
+  const chatEdge = useMemo(
+    () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
+    [panel],
+  );
+  const coordinatorColumn = useMemo<CoordinatorColumn>(
+    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
+    [setPanel, chatEdge, maximized, toggle],
+  );
 
   return (
     <div
       ref={columnRef}
       data-inbox-left
-      className="flex min-h-0 min-w-0 flex-col"
+      className="grid min-h-0 min-w-0"
       style={chatHeight}
     >
-      <ListHeader ready={ready} trailing={<ListViewButtons />} />
-      {ready && <WorkspaceNotice />}
       <ColumnEdge column="left" />
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <ListPane ready={ready} />
-        <div aria-hidden="true" className="h-11 flex-none" />
-        <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--coordinator-slot-input-height,3rem) flex-none" />
+      <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
+        <ListHeader ready={ready} trailing={<ListViewButtons />} />
+        {ready && <WorkspaceNotice />}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ListPane ready={ready} />
+          <div aria-hidden="true" className="h-11 flex-none" />
+        </div>
       </div>
 
-      <div ref={chatSlotRef} data-chat-slot="chat" className="min-h-0" />
-      {talking && <ChatHeightEdge columnRef={columnRef} slotRef={chatSlotRef} />}
+      {coordinatorReady && <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />}
     </div>
   );
 }
@@ -75,24 +84,24 @@ function ListViewButtons() {
         const name = t(`inbox.view.${item.id}`);
         const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;
         return (
-          <IconTip key={item.id} label={label}>
-            <button
-              type="button"
-              data-inbox-icon-button
-              aria-label={label}
-              data-face={item.id}
-              aria-pressed={item.pressed}
-              onClick={() => pickInboxTarget(item.id)}
-              className="relative flex cursor-pointer items-center justify-center"
-            >
-              <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-              {!!item.badge && (
-                <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          </IconTip>
+          <button
+            key={item.id}
+            type="button"
+            data-inbox-icon-button
+            aria-label={label}
+            data-face={item.id}
+            aria-pressed={item.pressed}
+            onClick={() => pickInboxTarget(item.id)}
+            className="relative flex cursor-pointer items-center justify-center"
+            {...inboxTip(label)}
+          >
+            <Icon name={item.icon} className="size-(--inbox-sp-4)" />
+            {!!item.badge && (
+              <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
+                {item.badge}
+              </span>
+            )}
+          </button>
         );
       })}
     </div>

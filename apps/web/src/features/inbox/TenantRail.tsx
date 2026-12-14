@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /**
  * Far-left tenant rail:
@@ -93,17 +93,16 @@ export function TenantRail() {
           );
         })}
 
-        <IconTip label={tc("projects.new")} side="right">
-          <button
-            type="button"
-            data-inbox-rail-add
-            aria-label={tc("projects.new")}
-            onClick={() => useDialogStore.getState().openProject()}
-            className="flex size-(--inbox-ctrl-h) flex-none cursor-pointer items-center justify-center text-muted"
-          >
-            <Icon name="plus" className="size-(--inbox-sp-4)" />
-          </button>
-        </IconTip>
+        <button
+          type="button"
+          data-inbox-rail-add
+          aria-label={tc("projects.new")}
+          onClick={() => useDialogStore.getState().openProject()}
+          className="flex size-(--inbox-ctrl-h) flex-none cursor-pointer items-center justify-center text-muted"
+          {...inboxTip(tc("projects.new"), "right")}
+        >
+          <Icon name="plus" className="size-(--inbox-sp-4)" />
+        </button>
       </div>
 
       {/* Bottom: Settings + Notification presence anchor */}
@@ -122,18 +121,17 @@ function RailPin() {
   const pinned = useDeviceValue(railPin);
   const label = t(pinned ? "inbox.railPin.unpin" : "inbox.railPin.pin");
   return (
-    <IconTip label={label} side="right">
-      <button
-        type="button"
-        data-inbox-rail-pin
-        aria-label={label}
-        aria-pressed={pinned}
-        onClick={() => railPin.set(!pinned)}
-        className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
-      >
-        <PinIcon />
-      </button>
-    </IconTip>
+    <button
+      type="button"
+      data-inbox-rail-pin
+      aria-label={label}
+      aria-pressed={pinned}
+      onClick={() => railPin.set(!pinned)}
+      className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+      {...inboxTip(label, "right")}
+    >
+      <PinIcon />
+    </button>
   );
 }
 
@@ -162,32 +160,31 @@ function RailTileButton({
           className="rounded-r-full bg-ink"
         />
       )}
-      <IconTip label={label} side="right">
-        <button
-          type="button"
-          {...rest}
-          aria-label={label}
-          aria-pressed={active}
-          onClick={onClick}
-          className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
-        >
-          {children}
-          {!active && turnCount > 0 && (
-            <span
-              aria-hidden="true"
-              data-inbox-rail-dot
-              className="rounded-full bg-turn"
-            />
-          )}
-          {!active && turnCount === 0 && runningCount > 0 && (
-            <span
-              aria-hidden="true"
-              data-inbox-rail-dot
-              className="rounded-full bg-working"
-            />
-          )}
-        </button>
-      </IconTip>
+      <button
+        type="button"
+        {...rest}
+        aria-label={label}
+        aria-pressed={active}
+        onClick={onClick}
+        className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
+        {...inboxTip(label, "right")}
+      >
+        {children}
+        {!active && turnCount > 0 && (
+          <span
+            aria-hidden="true"
+            data-inbox-rail-dot
+            className="rounded-full bg-turn"
+          />
+        )}
+        {!active && turnCount === 0 && runningCount > 0 && (
+          <span
+            aria-hidden="true"
+            data-inbox-rail-dot
+            className="rounded-full bg-working"
+          />
+        )}
+      </button>
     </div>
   );
 }
@@ -223,30 +220,29 @@ export function RailSettingsControl() {
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <IconTip label={`${gear} · ${short}`} side="right">
-          <PopoverTrigger asChild>
-            <button
-              ref={anchorRef}
-              type="button"
-              data-inbox-settings
-              data-guide-part="settings"
-              data-inbox-rail-hold={open || howOpen || undefined}
-              aria-label={`${gear} (${title})`}
-              aria-expanded={open}
-              className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
-            >
-              <span className="relative inline-flex"><Icon name="settings" className="size-(--inbox-sp-4)" /><UpdateMark /></span>
-              <span
-                aria-hidden="true"
-                data-inbox-presence-dot={presence.state}
-                className={cn(
-                  "rounded-full",
-                  presenceDot,
-                )}
-              />
-            </button>
-          </PopoverTrigger>
-        </IconTip>
+        <PopoverTrigger asChild>
+          <button
+            ref={anchorRef}
+            type="button"
+            data-inbox-settings
+            data-guide-part="settings"
+            data-inbox-rail-hold={open || howOpen || undefined}
+            aria-label={`${gear} (${title})`}
+            aria-expanded={open}
+            className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+            {...inboxTip(`${gear} · ${short}`, "right")}
+          >
+            <span className="relative inline-flex"><Icon name="settings" className="size-(--inbox-sp-4)" /><UpdateMark /></span>
+            <span
+              aria-hidden="true"
+              data-inbox-presence-dot={presence.state}
+              className={cn(
+                "rounded-full",
+                presenceDot,
+              )}
+            />
+          </button>
+        </PopoverTrigger>
         <PopoverContent
           side="right"
           align="end"

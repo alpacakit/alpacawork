@@ -93,15 +93,35 @@ function withoutFiles(sent: Values, draft: Values): Values {
   if (sent.uploadOps === draft.uploadOps) delete values.uploadOps;
   return values;
 }
+const projectedCache = new WeakMap<Entries, Map<string, Values>>();
 /** Read-only next-send projection from the same body ranges that admission will consume. */
 export function projectInput(entries: Entries, input: string, override = entries[input]?.values): Values | undefined {
   const original = entries[input];
   if (!original || !override) return override;
-  const draft = { ...original, values: override }, spans = pendingSpans(entries, input, draft);
+  const cacheable = override === original.values;
+  if (cacheable) {
+    const cached = projectedCache.get(entries)?.get(input);
+    if (cached) return cached;
+  }
+  const draft = { ...original, values: override };
   let values = override;
-  for (const entry of Object.values(entries)) if (bound(entry.values, input, draft) && retainingInput(entry.values)
-    && validSpans(entry.values, draft) !== null) values = withoutFiles(entry.values, values);
-  return { ...values, doc: JSON.stringify(unitsDocument(documentUnits(draftDocument(values)).filter((_, at) => !spans.some(span => covers(span, at))))) };
+  let spans: Span[] | null = null;
+  for (const entry of Object.values(entries)) {
+    if (!bound(entry.values, input, draft) || !retainingInput(entry.values)) continue;
+    const owned = validSpans(entry.values, draft);
+    if (owned === null) continue;
+    values = withoutFiles(entry.values, values);
+    if (owned.length) (spans ??= []).push(...owned);
+  }
+  const result = spans
+    ? { ...values, doc: JSON.stringify(unitsDocument(documentUnits(draftDocument(values)).filter((_, at) => !spans!.some(span => covers(span, at))))) }
+    : values.doc !== undefined ? values : { ...values, doc: JSON.stringify(draftDocument(values)) };
+  if (cacheable) {
+    let byInput = projectedCache.get(entries);
+    if (!byInput) { byInput = new Map(); projectedCache.set(entries, byInput); }
+    byInput.set(input, result);
+  }
+  return result;
 }
 function saved(entry: DraftEntry, owned: Portion): DraftEntry {
   return { ...entry, values: { ...entry.values, [INPUT_PORTION]: JSON.stringify(owned) } };

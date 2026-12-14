@@ -1,10 +1,11 @@
-import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { reducedMotion } from "@/lib/motion";
+import { useWidthBucket } from "@/lib/element-width";
 import { useNarrow } from "@/state/view-store";
 import { flowParticipants } from "@/domain/flow-participants";
 import { seatsOfWork, workItems } from "@/domain/history-turns";
@@ -12,6 +13,7 @@ import type { HistoryRow } from "@/domain/history-rows";
 import { conversationBySeat, workRows, type ConversationMark, type WorkRow } from "@/domain/work-rows";
 import { flowSizes, workingAmong } from "@/domain/turn-flow-layout";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
+import { useRestoringReading } from "../reading-restoration";
 import { lightRow } from "../scroll-report";
 import { Narrowing } from "./Narrowing";
 import { SeatNames, WorkDetailRow, type SeatName, type WorkReading } from "./TurnJob";
@@ -24,23 +26,18 @@ const touches = (row: WorkRow, seat: string) => row.seat === seat || row.to === 
 const jobOf = (row: WorkRow) => row.kind === "note" ? row.note.of === "note" ? null : row.note.job : row.job;
 
 /** The work's events and execution intervals share a timeline, by the people who did the work. */
-export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, surface = "history", openRows, onRowOpenChange }: {
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, surface = "history",
+  openRows, onRowOpenChange, oldFirst, onOldFirstChange, filter, onFilterChange }: {
   work: TurnWork; records: readonly HistoryRow[]; named: string | null; task: WorkReading["task"]; taskId: string; turnKey: string; onFollow: WorkReading["onFollow"];
-  surface?: WorkReading["surface"]; openRows?: ReadonlySet<string>; onRowOpenChange?: (rowKey: string, open: boolean) => void;
+  surface?: WorkReading["surface"]; openRows: ReadonlySet<string>; onRowOpenChange: (rowKey: string, open: boolean) => void;
+  oldFirst: boolean; onOldFirstChange: (oldFirst: boolean) => void; filter: string; onFilterChange: (filter: string) => void;
 }) {
   const { t, role, length } = useTurnWords();
   const narrow = useNarrow();
-  const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState("");
+  const restoring = useRestoringReading(taskId);
+  const [showAll, setShowAll] = useState(false);
   const [attention, setAttention] = useState<Attention | null>(null);
-  const [available, setAvailable] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = root.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width) setAvailable(Math.floor(entry.contentRect.width)); });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
   const work = useMemo(() => flowParticipants(seatsOfWork(told, records)), [told, records]);
   const allRows = useMemo(() => {
     const endings = new Set(work.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
@@ -83,9 +80,15 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   }, [columns, filter, rows]);
   const count = visibleColumns.length;
   const size = narrow ? count > 6 ? flowSizes.tight : flowSizes.dense : count > 8 ? flowSizes.dense : flowSizes.wide;
-  // Gracefully compress the track for turns with unusually many simultaneous participants.
-  const budget = (available || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
-  const pitch = Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
+  // Gracefully compress the track for turns with unusually many simultaneous participants; stays constant while uncompressed.
+  const pitch = useWidthBucket(
+    root,
+    (measured) => {
+      const budget = (Math.floor(measured) || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
+      return Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
+    },
+    { ignoreZero: true },
+  );
   const width = count ? 2 * size.inset + (count - 1) * pitch : 0;
   const active = visibleColumns.filter(column => column.since).length;
   const tallies = { adopted: 0, sentBack: 0, dropped: 0 };
@@ -95,6 +98,13 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   const choices = columns.filter(({ seat }) => rows.length !== 0 && (seat.key === filter || allRows.some(row => !touches(row, seat.key))));
   const read = useMemo(() => ({ task, taskId, turnKey, onFollow, surface }), [task, taskId, turnKey, onFollow, surface]);
   const ordered = useMemo(() => oldFirst ? rows : [...rows].reverse(), [oldFirst, rows]);
+  const requiredCount = useMemo(() => {
+    if (!openRows.size) return 0;
+    let max = -1;
+    for (let i = 0; i < ordered.length; i++) if (openRows.has(ordered[i]!.key)) max = i;
+    return max + 1;
+  }, [ordered, openRows]);
+  const mountAll = named !== null || showAll || restoring;
   const focus = useMemo(() => focusOf(rows, attention), [rows, attention]);
 
   /** Keep the controls under the pointer when the list below them changes. */
@@ -105,12 +115,12 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     if (past < 0) { area.scrollTop += past; noteExplicitScroll(area); }
     keepPressedRow(el);
   };
-  const choose = (next: string) => { hold(); setAttention(null); setFilter(next); };
+  const choose = (next: string) => { hold(); setAttention(null); setShowAll(false); onFilterChange(next); };
   const jump = useCallback((id: string, kind?: "report") => {
     const escaped = CSS.escape(id);
     const find = () => root.current?.querySelector<HTMLElement>(kind === "report" ? `[data-flow-row="report:${escaped}"]`
       : `[data-turn-job="${escaped}"], [data-turn-piece="${escaped}"]`);
-    if (!find()) setFilter("");
+    if (!find()) { onFilterChange(""); setShowAll(true); }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = find(), container = row?.closest<HTMLElement>("[data-reader-content]"), area = container?.getBoundingClientRect();
       if (!row || !container || !area) return;
@@ -121,7 +131,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       }
       lightRow(row);
     }));
-  }, []);
+  }, [onFilterChange]);
 
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
@@ -134,7 +144,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
         </div>}
         <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose, marks }} setAttention={setAttention} />
         <span data-lane-controls className="col-start-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-2">
-          {orders && <button type="button" data-flow-order onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
+          {orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAll(false); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
             className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
             {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
           </button>}
@@ -147,8 +157,8 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
         </span>
       </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
-      <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans }} rows={ordered} columns={visibleColumns}
-        later={oldFirst ? 1 : -1} nowLabel={active > 0 ? t("turns.flow.now") : null}
+      <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans, requiredCount }} rows={ordered} columns={visibleColumns}
+        all={mountAll} later={oldFirst ? 1 : -1} resetKey={`${oldFirst ? 1 : -1}:${filter}`} nowLabel={active > 0 ? t("turns.flow.now") : null}
         onAttention={row => setAttention(current => row ? current && "row" in current && current.row === row ? current : { row } : null)}
         renderRow={(row, index) => {
           const before = ordered[index - 1];
@@ -160,7 +170,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
               named={row.kind === "record" && named === row.row.key} reading={read} emphasized={focus?.rows.has(row.key)}
               firstRequest={firstRequests.has(row.key)} prior={row.kind === "request" && row.previous ? bySeat.get(row.previous.seat) : undefined}
               judge={row.kind === "report" ? bySeat.get(row.result?.judge ?? "") : undefined}
-              open={openRows ? openRows.has(row.key) : undefined} onOpenChange={onRowOpenChange} jump={jump}
+              open={openRows.has(row.key)} onOpenChange={onRowOpenChange} jump={jump}
               canJump={row.kind === "request" ? !!row.previous?.report : row.kind === "report" ? !!row.result?.next : row.kind === "note" ? false : byJob.has(row.verdict?.next?.job ?? "")} />
           </Fragment>;
         }} />

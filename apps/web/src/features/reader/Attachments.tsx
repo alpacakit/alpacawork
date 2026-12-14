@@ -1,6 +1,6 @@
 import { countUse } from '@/features/telemetry/count';
 import { onBackInReach } from "@/data/connection";
-import { useEffect, useRef, useState, type ClipboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -74,16 +74,23 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
   // What happens to these files is said in the window they were attached in.
   const at = useSurfaceDocument();
   const destinationKey = destination.kind === "task" ? `task:${destination.taskId}` : `coordinator:${destination.conversationId}`;
-  const values = useDraftStore(useShallow(state => owner?.project ? owner.project(state.entries, key) : state.entries[key]?.values));
+  const slice = useDraftStore(useShallow(state => {
+    const values = owner?.project ? owner.project(state.entries, key) : state.entries[key]?.values;
+    return {
+      exists: values !== undefined,
+      requestId: values?.requestId ?? values?.operationId,
+      attachments: values?.attachments,
+    };
+  }));
   // A movable draft supplies its stable file identity and its one storage owner.
-  const requestId = values?.requestId ?? values?.operationId;
+  const requestId = slice.requestId;
   const fileKey = owner?.identity ?? key;
   const location = owner?.locate ?? (() => key);
   const unavailable = useDraftStore(state => state.unavailable);
-  const attached = values ? attachmentsOf(values) : [];
+  const attached = useMemo(() => slice.attachments ? attachmentsOf({ attachments: slice.attachments }) : [], [slice.attachments]);
   const pending = usePending(state => state[fileKey] ?? EMPTY);
   const removing = useRemoving(state => !!state[fileKey]);
-  const editable = !locked && !unavailable && !!values;
+  const editable = !locked && !unavailable && slice.exists;
   const unreachable = useWriteDisabled();
   // New capture needs the server; a picker already opened may return during its foreground connection check.
   const disabled = !editable || unreachable;

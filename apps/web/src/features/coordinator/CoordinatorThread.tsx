@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, useRef, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
@@ -33,7 +33,7 @@ import { useActionFocus } from "./use-action-focus";
 import { ConversationStart } from "./ConversationStart";
 import { ResetLine } from "./ResetLine";
 import { useEarlierHistory } from "./earlier-history";
-import { handoffs, type Handoff } from "./handoff";
+import { handoffs, sameHandoff, type Handoff } from "./handoff";
 import { HandoffLines } from "./HandoffLines";
 
 /**
@@ -65,11 +65,15 @@ function Message({ turn, open, skills, mark, fold }: { turn: SentTurn; open: Ope
     </div>
   </div>;
 }
-// The answer's document is unchanged by opening or folding the conversation. Its time and controls still render.
-const AnswerBody = memo(function AnswerBody({ turn }: { turn: CoordinatorTurn }) {
+// The answer's document is unchanged by opening or folding the conversation, or by unrelated turn metadata updates.
+const AnswerBody = memo(function AnswerBody({ id, answer, answerFiles, filesExpired }: Pick<CoordinatorTurn, "id" | "answerFiles" | "filesExpired"> & { answer: string }) {
+  const files = useMemo(
+    () => answerBodyFiles({ id, answerFiles, filesExpired }),
+    [id, answerFiles, filesExpired],
+  );
   // Scrolled to, it stops clear of the head (--pane-head, CoordinatorCard) and the 16px its edge fades over, 48px from
   // the top at least.
-  return <div data-ask-answer className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={turn.answer!} task={null} variant="note" onFollow={followTask} files={answerBodyFiles(turn)} /></div>;
+  return <div data-ask-answer className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={answer} task={null} variant="note" onFollow={followTask} files={files} /></div>;
 });
 /**
  * One message open: its words, the messages joined to it, and the one reply place under them. A press's own row and serve's
@@ -99,7 +103,7 @@ function Answer({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn:
   if (turn.status === "succeeded" && turn.answer !== null) {
     const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
     return <div>
-      <AnswerBody turn={turn} />
+      <AnswerBody id={turn.id} answer={turn.answer} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
       <HandoffLines handoff={handoff} apart />
       <div data-coordinator-answer-meta className={cn(handoff ? ANSWER_FOOT.slips : ANSWER_FOOT.words, "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
         {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
@@ -330,17 +334,32 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   }, [earlier.turns, recent]);
   const grouped = useMemo(() => turns === recent ? null : partitionTurns(turns), [turns, recent]);
   const work = grouped?.thread ?? shown.thread;
-  const joinedTo = grouped?.joined ?? shown.joined;
+  const rawJoinedTo = grouped?.joined ?? shown.joined;
+  // Keep each turn's joined array reference while its items are unchanged so memoized ThreadRows skip re-rendering on arrivals.
+  const keptJoined = useRef<ReadonlyMap<string, readonly CoordinatorTurn[]>>(new Map());
+  const joinedTo = useMemo(() => {
+    const next = new Map<string, readonly CoordinatorTurn[]>();
+    for (const [id, list] of rawJoinedTo) {
+      const before = keptJoined.current.get(id);
+      const same = !!before && before.length === list.length && before.every((item, i) => item === list[i]);
+      next.set(id, same ? before : list);
+    }
+    return next;
+  }, [rawJoinedTo]);
   // Where each message's words went; one unchanged keeps its object, so its row is not drawn again for another's.
   const kept = useRef<ReadonlyMap<string, Handoff>>(new Map());
   const handed = useMemo(() => {
     const next = new Map(handoffs(turns, joinedTo));
     for (const [id, handoff] of next) {
       const before = kept.current.get(id);
-      if (before !== undefined && JSON.stringify(before) === JSON.stringify(handoff)) next.set(id, before);
+      if (before !== undefined && sameHandoff(before, handoff)) next.set(id, before);
     }
-    return kept.current = next;
+    return next;
   }, [turns, joinedTo]);
+  useLayoutEffect(() => {
+    keptJoined.current = joinedTo;
+    kept.current = handed;
+  }, [joinedTo, handed]);
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
   const opened = taken ?? opening(work);
   // History folds at the opening's latest exchange; read facts never change this boundary.

@@ -41,6 +41,9 @@ html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .
 @property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
 :root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; }
+/* Minimum headroom kept above the composer for the conversation or folded row (registered as a length so viewport placement reads it in px). */
+@property --coordinator-head-room { syntax: "<length>"; inherits: true; initial-value: 96px; }
+:root { --coordinator-head-room: max(96px, 5.5rem); }
 /* A phone's input, and its open conversation's foot, stand on the ground of what they stand over at the screen's foot
  * (CoordinatorCard): an open task's sheet, or else the list. */
 :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--bg); }

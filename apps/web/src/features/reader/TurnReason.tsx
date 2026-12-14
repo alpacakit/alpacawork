@@ -8,7 +8,7 @@ import type { ReasonedTurn } from "@/domain/lead";
 import { causeSentence, type ErrorCause } from "@/domain/run-labels";
 import { problemReasonText } from "@/data/client";
 import { intentAbout, sendIntent, useIntentReady } from "@/features/coordinator/reader-send";
-import { focusCoordinator, useInputDraft } from "@/features/coordinator/editor/draft";
+import { focusCoordinator, intendInDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasReaderOperation } from "@/features/coordinator/editor/document";
 import { Icon } from "@/components/ui/icon";
 import { useReaderCard } from "./next-question";
@@ -65,16 +65,18 @@ function TurnActions({ actions, task }: { actions: readonly TurnAction[]; task: 
   const people = useReaderPeople(task.id);
   const card = useReaderCard();
   const ready = useIntentReady(task);
-  const draft = useInputDraft();
+  const draftKey = useInputDraftKey();
+  const draftLocked = useInputDraftLocked(draftKey);
+  const hasOp = useInputDraftSelector(draftKey, (_, doc) => hasReaderOperation(doc()));
   const report = useTaskReport(task, people, card);
   const words: Record<TurnAction, string> = { continue: t("turn.continue"), retry: t("turn.retry"), switch: t("turn.switch"), stop: t("turn.stop") };
   const press = (action: TurnAction) => {
     if (action === "stop") report.submit("stop");
-    else if (action === "switch") { if (draft.intend(task, intentAbout(task, action, people), t("reader:intent.switch"))) focusCoordinator(); }
+    else if (action === "switch") { if (intendInDraft(draftKey, task, intentAbout(task, action, people), t("reader:intent.switch"))) focusCoordinator(); }
     else sendIntent(intentAbout(task, action, people), card);
   };
   const disabled = (action: TurnAction) => action === "stop" ? !report.ready
-    : action === "switch" ? !ready || draft.locked || hasReaderOperation(draft.doc) : !ready;
+    : action === "switch" ? !ready || draftLocked || hasOp : !ready;
   return <span className="mt-2 flex flex-wrap gap-2">{actions.map((action) => <Button key={action} variant="outline" data-turn-action={action} className="min-h-6 px-2 text-xs"
     disabled={disabled(action)} onClick={() => press(action)}>{action === "switch" && <Icon name="edit" className="size-3.5" />}{words[action]}</Button>)}</span>;
 }

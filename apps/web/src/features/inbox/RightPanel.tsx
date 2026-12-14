@@ -52,7 +52,7 @@ import {
 } from "./state";
 import { TaskLine } from "./TaskLine";
 import { PinIcon } from "./ui/pin-icon";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 type AutomationRun = NonNullable<ReturnType<typeof useTaskAutomationRuns>["data"]>[number];
@@ -499,24 +499,19 @@ const PinButton = memo(function PinButton({
   const { t } = useTranslation("ui");
   const label = t(pinned ? "inbox.rightPin.unpin" : "inbox.rightPin.pin");
   return (
-    <IconTip label={label} side={side}>
-      <button
-        type="button"
-        data-inbox-icon-button
-        data-inbox-right-icon-button
-        data-inbox-right-pin
-        onClick={onClick}
-        onFocusCapture={(event) => {
-          // Restoring the pin's focus after a pointer click should not open a keyboard tooltip.
-          if (event.currentTarget.ownerDocument.documentElement.dataset.input === "pointer") event.stopPropagation();
-        }}
-        aria-label={label}
-        aria-pressed={pinned}
-        tabIndex={covered ? -1 : undefined}
-      >
-        <PinIcon />
-      </button>
-    </IconTip>
+    <button
+      type="button"
+      data-inbox-icon-button
+      data-inbox-right-icon-button
+      data-inbox-right-pin
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={pinned}
+      tabIndex={covered ? -1 : undefined}
+      {...inboxTip(label, side)}
+    >
+      <PinIcon />
+    </button>
   );
 });
 
@@ -589,28 +584,28 @@ function RightStrip({
           const buttonLabel = stripButtonLabel(card, t);
           const iconName = card.brief?.tone === "ng" ? CHECK_MARK.ng : card.icon;
           return (
-            <IconTip key={card.key} label={buttonLabel} side="left">
-              <button
-                type="button"
-                data-inbox-icon-button
-                data-inbox-right-icon-button
-                data-has-figure={card.brief ? "" : undefined}
-                data-tone={card.brief?.tone}
-                onClick={(event) => onOpen(card.key, event)}
-                aria-label={buttonLabel}
-                aria-expanded={peek}
-                aria-controls="inbox-right-panel"
-                tabIndex={peek ? -1 : undefined}
-              >
-                <Icon name={iconName} data-inbox-right-strip-icon />
-                {card.brief && (
-                  <span data-inbox-right-strip-figure aria-hidden="true">
-                    {card.brief.value}
-                  </span>
-                )}
-                {fresh(card.key) && <span data-inbox-new-dot data-inbox-right-strip-dot aria-hidden="true" />}
-              </button>
-            </IconTip>
+            <button
+              key={card.key}
+              type="button"
+              data-inbox-icon-button
+              data-inbox-right-icon-button
+              data-has-figure={card.brief ? "" : undefined}
+              data-tone={card.brief?.tone}
+              onClick={(event) => onOpen(card.key, event)}
+              aria-label={buttonLabel}
+              aria-expanded={peek}
+              aria-controls="inbox-right-panel"
+              tabIndex={peek ? -1 : undefined}
+              {...inboxTip(buttonLabel, "left")}
+            >
+              <Icon name={iconName} data-inbox-right-strip-icon />
+              {card.brief && (
+                <span data-inbox-right-strip-figure aria-hidden="true">
+                  {card.brief.value}
+                </span>
+              )}
+              {fresh(card.key) && <span data-inbox-new-dot data-inbox-right-strip-dot aria-hidden="true" />}
+            </button>
           );
         })}
       </div>

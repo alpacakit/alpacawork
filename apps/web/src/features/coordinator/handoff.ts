@@ -43,3 +43,19 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
     .map(task => ({ task, handed: false, resent: reachedLater.has(task) }));
   return { slips: [...handed, ...refused] };
 }
+
+/** Value equality for a turn's handoff receipt so unchanged turns keep their object reference. */
+export function sameHandoff(a: Handoff, b: Handoff): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.slips.length !== b.slips.length) return false;
+  for (let i = 0; i < a.slips.length; i++) {
+    const left = a.slips[i]!, right = b.slips[i]!;
+    if (left.task !== right.task || left.handed !== right.handed) return false;
+    if (left.handed && right.handed) {
+      if (left.words !== right.words || left.answer !== right.answer) return false;
+    } else if (!left.handed && !right.handed) {
+      if (left.resent !== right.resent) return false;
+    }
+  }
+  return true;
+}

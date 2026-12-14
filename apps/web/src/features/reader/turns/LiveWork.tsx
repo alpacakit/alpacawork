@@ -32,13 +32,14 @@ const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work =
 /** What a person was asked last is what they are at. */
 export const partAim = (part: Part | undefined) => part?.jobs.filter(job => job.request).at(-1)?.request?.words;
 
+/** Disclosure state for a single live turn in WorkingCard, owned by FeedChosenStore. */
 export type LiveDisclosure = {
-  people: (turnKey: string) => ReadonlySet<string>;
-  togglePerson: (turnKey: string, key: string) => void;
-  rowStates: (turnKey: string) => ReadonlyMap<string, boolean>;
-  toggleReport: (turnKey: string, reportKey: string, personKey: string, currentlyOpen: boolean) => void;
-  moreDone: (turnKey: string) => boolean;
-  toggleMoreDone: (turnKey: string) => void;
+  people: ReadonlySet<string>;
+  togglePerson: (key: string) => void;
+  rowStates: ReadonlyMap<string, boolean>;
+  toggleReport: (reportKey: string, personKey: string, currentlyOpen: boolean) => void;
+  moreDone: boolean;
+  toggleMoreDone: () => void;
 };
 
 /** Latest reported job's `report:<job.id>` key for each member/child person key in a turn's work. */
@@ -58,7 +59,7 @@ export function latestReportKeysByPerson(work: Work): ReadonlyMap<string, string
 }
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly LiveRunDTO[], below: readonly ChildWork[], disclosure?: LiveDisclosure) {
+export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly LiveRunDTO[], below: readonly ChildWork[], disclosure: LiveDisclosure) {
   const box = useRef<HTMLDivElement>(null);
   const reading = useTurnWork(turn, box, true, liveWork);
   const { work, read } = reading, open = turn?.open ?? null, records = turn?.records;
@@ -91,54 +92,19 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
   }, [work, whoNow, belowNow, records]);
-  // Who stands open, scoped by turn and person: owned above card placement (Feed's chosen) so moving the card
-  // from the top of History into its turn keeps open reports and list overflow intact.
-  const turnKey = turn?.turnKey ?? "";
-  const [localOpened, setLocalOpened] = useState<ReadonlySet<string>>(NOBODY);
-  const [localRowStates, setLocalRowStates] = useState<ReadonlyMap<string, boolean>>(NO_ROW_STATES);
-  const [localMore, setLocalMore] = useState<ReadonlySet<string>>(NOBODY);
+  // Who stands open is owned by the caller (FeedChosenStore) and already scoped to this turn.
+  const { people, togglePerson, rowStates, toggleReport: toggleLiveReport, moreDone: more, toggleMoreDone: toggleMore } = disclosure;
   const toggle = useCallback((key: string, row: HTMLElement) => {
     keepPressedRow(row);
-    if (disclosure) { disclosure.togglePerson(turnKey, key); return; }
-    const scoped = `${turnKey}\n${key}`;
-    setLocalOpened(now => { const next = new Set(now); if (!next.delete(scoped)) next.add(scoped); return next; });
-  }, [disclosure, turnKey]);
+    togglePerson(key);
+  }, [togglePerson]);
   const toggleReport = useCallback((reportKey: string, person: string, currentlyOpen: boolean, row: HTMLElement) => {
     keepPressedRow(row);
-    if (disclosure) { disclosure.toggleReport(turnKey, reportKey, person, currentlyOpen); return; }
-    const scopedRow = `${turnKey}\n${reportKey}`, scopedPerson = `${turnKey}\n${person}`;
-    setLocalRowStates(now => { const next = new Map(now); next.set(scopedRow, !currentlyOpen); return next; });
-    setLocalOpened(now => {
-      const next = new Set(now);
-      if (currentlyOpen) { if (!next.delete(scopedPerson)) return now; }
-      else next.add(scopedPerson);
-      return next;
-    });
-  }, [disclosure, turnKey]);
-  const people = useMemo(() => {
-    if (disclosure) return disclosure.people(turnKey);
-    const prefix = `${turnKey}\n`;
-    const active = new Set<string>();
-    for (const entry of localOpened) if (entry.startsWith(prefix)) active.add(entry.slice(prefix.length));
-    return active;
-  }, [disclosure, localOpened, turnKey]);
-  const rowStates = useMemo(() => {
-    if (disclosure) return disclosure.rowStates(turnKey);
-    const prefix = `${turnKey}\n`;
-    const active = new Map<string, boolean>();
-    for (const [entry, value] of localRowStates) if (entry.startsWith(prefix)) active.set(entry.slice(prefix.length), value);
-    return active;
-  }, [disclosure, localRowStates, turnKey]);
-  const more = disclosure ? disclosure.moreDone(turnKey) : localMore.has(turnKey);
-  const toggleMore = useCallback(() => {
-    if (disclosure) { disclosure.toggleMoreDone(turnKey); return; }
-    setLocalMore(now => { const next = new Set(now); if (!next.delete(turnKey)) next.add(turnKey); return next; });
-  }, [disclosure, turnKey]);
+    toggleLiveReport(reportKey, person, currentlyOpen);
+  }, [toggleLiveReport]);
   return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, rowStates, toggleReport, more, toggleMore, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
-const NOBODY: ReadonlySet<string> = new Set();
-const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 
 /** Only what is off the usual way is said in the card: work sent back, set aside or failed. */
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);

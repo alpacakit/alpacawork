@@ -9,7 +9,7 @@ import { startI18n } from '@alpacawork/i18n';
 import { piecesClip, readPieces, textClip, writeClip, type Piece } from '../src/lib/clipboard';
 import { contentPieces, keepCopy, piecesContent } from '../src/features/coordinator/editor/clip';
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
-import { useInputDraft } from '../src/features/coordinator/editor/draft';
+import { useInputDraftKey } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { dto, screenData, tree, TestWorkspace } from './fixtures';
 import { LONG_PRESS_MS, useLongPress } from '../src/lib/long-press';
@@ -25,8 +25,8 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const current = () => (screen.getByRole('textbox') as HTMLElement & { editor: Editor }).editor;
 const skills = [{ name: 'deploy', description: 'local', invocation: '/' as const }];
 function Harness() {
-  const draft = useInputDraft(); const editorRef = useRef<Editor | null>(null);
-  return <LabelEditor draft={draft} catalog={{ status: 'ready', profile: 'claude', skills }} onSend={() => {}} disabled={false} attaching tall={false} placeholder="p" onLong={() => {}} editorRef={editorRef} />;
+  const draftKey = useInputDraftKey(); const editorRef = useRef<Editor | null>(null);
+  return <LabelEditor draftKey={draftKey} catalog={{ status: 'ready', profile: 'claude', skills }} onSend={() => {}} disabled={false} attaching tall={false} placeholder="p" onLong={() => {}} editorRef={editorRef} />;
 }
 const workspace = (title = 'Current title') => <TestWorkspace data={screenData(tree({ tasks: [dto({ id: 'T1', title })] }))}><Harness /></TestWorkspace>;
 /** A paste as ProseMirror hands it to the input (jsdom's events carry no clipboard of their own). */
