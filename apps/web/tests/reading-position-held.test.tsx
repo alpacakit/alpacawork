@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { PreservedSurface } from "../src/components/ui/preserved-surface";
 import { forgetInnerScroll, heldReport, keepPressedRow, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
@@ -450,5 +451,73 @@ test("scrolling inside an expanded work row still anchors the enclosing parent r
   view.rerender(<NestedColumn innerExtra={80} />);
   await Promise.resolve();
   expect(scroll.top).toBe(345);
+  view.unmount();
+});
+
+test("revealing a hidden PreservedSurface after rows arrive above keeps the anchored row at the same viewport offset", () => {
+  const scroll = { top: 0, height: 1800, client: 400 };
+  vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-reader-content") ? scroll.top : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation(function (this: HTMLElement, value: number) {
+    if (this.hasAttribute("data-reader-content")) scroll.top = Math.max(0, Math.min(value, scroll.height - scroll.client));
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-reader-content") ? scroll.height : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-reader-content") ? scroll.client : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.top ? Number(this.dataset.top) : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.height ? Number(this.dataset.height) : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
+    const hidden = this.closest('[style*="display: none"]');
+    return (hidden ? [] : [{}]) as unknown as DOMRectList;
+  });
+
+  function Column({ shiftAbove }: { shiftAbove: number }) {
+    const column = useRef<HTMLDivElement>(null);
+    const placing = useRef<string | null>(null);
+    useReaderReportPosition(column, "T1/task/", placing, () => {});
+    return (
+      <div ref={column} data-reading-column="">
+        <ul data-report-feed>
+          {shiftAbove > 0 && <li data-report-key="new-above" data-motion-key="new-above" data-top="0" data-height={String(shiftAbove)} />}
+          <li data-report-key="r1" data-motion-key="r1" data-top={String(shiftAbove)} data-height="300" />
+          <li data-report-key="r2" data-motion-key="r2" data-top={String(300 + shiftAbove)} data-height="400" />
+          <li data-report-key="r3" data-motion-key="r3" data-top={String(700 + shiftAbove)} data-height="400" />
+        </ul>
+      </div>
+    );
+  }
+  function Harness({ shown, shiftAbove }: { shown: boolean; shiftAbove: number }) {
+    return (
+      <div data-reader-content style={{ position: "relative", height: 400, overflowY: "auto" }}>
+        <PreservedSurface shown={shown}>
+          <Column shiftAbove={shiftAbove} />
+        </PreservedSurface>
+      </div>
+    );
+  }
+
+  const view = render(<Harness shown={true} shiftAbove={0} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  // Read at scrollTop 450: r2 (top 300, height 400) sits at viewport offset -150.
+  scroll.top = 450;
+  area.dispatchEvent(new Event("scroll"));
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("r2");
+
+  // Hide behind another tab while 240px of new rows arrive above r2 and the scrollport resets to 0.
+  view.rerender(<Harness shown={false} shiftAbove={240} />);
+  scroll.top = 0;
+
+  // Reveal: scrollTop is synchronously compensated to 690 so r2 remains at viewport offset -150 on Frame 1.
+  view.rerender(<Harness shown={true} shiftAbove={240} />);
+  expect(scroll.top).toBe(690);
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("r2");
   view.unmount();
 });

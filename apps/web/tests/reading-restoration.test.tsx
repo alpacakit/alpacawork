@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { ReadFailure, ReadRetryContext } from '../src/components/ui/loadable';
+import { PreservedSurface } from '../src/components/ui/preserved-surface';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { useReaderReportPosition } from '../src/features/reader/reading-position';
@@ -198,4 +199,54 @@ test('switching panes resets scroll to top and notifies onStart(false) without r
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
   expect(start).toHaveBeenLastCalledWith(false);
   expect(reads).not.toHaveBeenCalled();
+});
+
+test('returning to the same hidden PreservedSurface keeps live scroll once settled, but restarts an unfinished restoration', async () => {
+  function Column({ acquired, area }: { acquired: boolean; area: RefObject<HTMLDivElement | null> }) {
+    const column = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderRestoration(area, true, 'T1', 'task', null, 'T1', true, reset, start, placing);
+    useReaderReportPosition(column, 'T1/task/', placing, reset);
+    return (
+      <div ref={column} data-reading-column="">
+        <div data-report-feed data-history-ready={acquired} data-history-exhausted={acquired} aria-busy="false">
+          {acquired && <li data-report-key="request:original"><button aria-expanded="true">Original</button></li>}
+        </div>
+      </div>
+    );
+  }
+  function Harness({ shown, acquired }: { shown: boolean; acquired: boolean }) {
+    const area = useRef<HTMLDivElement>(null);
+    return (
+      <div ref={area} data-reader-content="">
+        <PreservedSurface shown={shown}>
+          <Column acquired={acquired} area={area} />
+        </PreservedSurface>
+      </div>
+    );
+  }
+
+  const view = render(<Harness shown={true} acquired={false} />);
+  const area = view.container.querySelector<HTMLElement>('[data-reader-content]')!;
+  let top = 0;
+  Object.defineProperty(area, 'scrollTop', { configurable: true, get: () => top, set: value => { top = value; } });
+  area.scrollTo = vi.fn((_x: number, y?: number) => { top = y ?? 0; }) as typeof area.scrollTo;
+  area.getClientRects = (() => [{}]) as unknown as typeof area.getClientRects;
+
+  // Hide before the initial restoration finishes, then reveal: restoration still runs and lands at 500.
+  view.rerender(<Harness shown={false} acquired={false} />);
+  view.rerender(<Harness shown={true} acquired={true} />);
+  await flush();
+  expect(top).toBe(500);
+
+  // Move to 320, hide while another tab resets the shared scrollport to 0, then reveal: keeps 320 without re-running restoration.
+  top = 320;
+  fireEvent.scroll(area);
+  await flush();
+  vi.mocked(readerHistoryPosition).mockClear();
+  view.rerender(<Harness shown={false} acquired={true} />);
+  top = 0;
+  view.rerender(<Harness shown={true} acquired={true} />);
+  await flush();
+  expect(top).toBe(320);
+  expect(readerHistoryPosition).not.toHaveBeenCalled();
 });

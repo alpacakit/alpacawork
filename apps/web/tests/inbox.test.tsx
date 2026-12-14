@@ -11,8 +11,10 @@ import {
   openInboxFile,
   openInboxPage,
   pickInboxTarget,
+  showInboxHistory,
   useInboxStore,
 } from "@/features/inbox/state";
+import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
 import { act,fireEvent,render,within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
@@ -699,4 +701,89 @@ test("tasks with no deliverable entities and only root logs/data omit the delive
   // The logs left off the card stay reachable through the card's "more" line.
   const card = withReaderWidgets.find((w) => w.key === "artifacts")!;
   expect(filesBeyondRows(card, fileShelves({ files: withReader }))).toBe(3);
+});
+
+test("leaving History suspends hidden live feed updates while keeping TaskActions, DOM, and scroll position on return", () => {
+  startI18n();
+  const at = "2026-12-12T00:01:00Z";
+  const makeData = (noteText: string) => {
+    const data = screenData(tree({
+      tasks: [dto({ id: "T1", title: "Task One", state: "doing" })],
+      placements: [{
+        id: "P1", taskId: "T1", agentId: "codex", profileKey: "codex", responsible: true,
+        active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
+        runtime: {
+          displayState: "running", reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0, since: at,
+        },
+      }],
+      runs: [run("R1", {
+        taskId: "T1",
+        placementId: "P1",
+        state: "running",
+        endedAt: null,
+        activity: {
+          at,
+          kind: "tool_start",
+          toolName: "Bash",
+          doing: { at, toolName: "Bash", command: null },
+          note: { at, text: noteText },
+          context: null,
+          steps: [],
+          stepEvents: 1,
+          stepsStarted: 1,
+        },
+      })],
+    }));
+    seedAutomations(data, listOf([]));
+    return data;
+  };
+  const slot = document.createElement("div");
+  document.body.appendChild(slot);
+  useTaskActionSlot.setState({ element: slot, page: document });
+  useViewStore.setState({
+    selected: "T1",
+    reader: { ...useViewStore.getState().reader, open: true, pane: "task", entry: "navigation" },
+  });
+  const view = render(
+    <TestWorkspace data={makeData("step-initial")}>
+      <TooltipProvider><InboxCenterWorkspace /></TooltipProvider>
+    </TestWorkspace>,
+  );
+  try {
+    const content = view.container.querySelector<HTMLElement>("[data-reader-content]");
+    const feed = view.container.querySelector<HTMLElement>("[data-report-feed]");
+    expect(content).toBeTruthy();
+    expect(feed?.textContent).toContain("step-initial");
+    content!.scrollTop = 240;
+
+    // Switch to Context: TaskActions stay in the coordinator slot while History is hidden.
+    act(() => openInboxPage("T1", "context"));
+    expect(slot.querySelectorAll("button").length).toBeGreaterThan(0);
+
+    // Live activity and non-History tab switches do not repaint the hidden History feed.
+    act(() => {
+      view.rerender(
+        <TestWorkspace data={makeData("step-while-hidden")}>
+          <TooltipProvider><InboxCenterWorkspace /></TooltipProvider>
+        </TestWorkspace>,
+      );
+    });
+    act(() => openInboxFile("T1", "notes.md"));
+    expect(feed?.textContent).toContain("step-initial");
+    expect(feed?.textContent).not.toContain("step-while-hidden");
+
+    // Returning to History keeps the same DOM node and scroll position, and catches up to the latest live note.
+    act(() => showInboxHistory());
+    const restoredContent = view.container.querySelector<HTMLElement>("[data-reader-content]");
+    expect(restoredContent).toBe(content);
+    expect(restoredContent!.scrollTop).toBe(240);
+    expect(view.container.querySelector("[data-report-feed]")?.textContent).toContain("step-while-hidden");
+  } finally {
+    view.unmount();
+    slot.remove();
+    useTaskActionSlot.setState(useTaskActionSlot.getInitialState());
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
 });
