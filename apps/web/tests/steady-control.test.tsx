@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { UNUSABLE_SHOWN_AFTER_MS, UNUSABLE_SHOWN_FOR_MS, useSteadyControl } from '@/lib/steady-control';
 
 function Control({ blocked, seen, run }: { blocked: boolean; seen?: string; run: () => void }) {
-  const steady = useSteadyControl(blocked, seen);
+  const steady = useSteadyControl(blocked, seen === undefined ? undefined : () => seen);
   return <button disabled={steady.disabled} onClick={steady.press(run)} />;
 }
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
@@ -54,7 +54,7 @@ test('a kept press is dropped when what it was made on changed, or the control c
 test('controls sharing one guard each keep their own press, the last of each, in the order last pressed', () => {
   const ran: string[] = [];
   function Choices({ blocked, seen }: { blocked: boolean; seen: string }) {
-    const steady = useSteadyControl(blocked, seen);
+    const steady = useSteadyControl(blocked, () => seen);
     return <>{['a', 'b'].map(name => <button key={name} data-name={name} disabled={steady.disabled} onClick={steady.press(() => { ran.push(name); })} />)}</>;
   }
   const view = render(<Choices blocked={false} seen="v1" />);

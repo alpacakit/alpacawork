@@ -13,7 +13,7 @@ import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-pl
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
-import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useInputDraftKey } from '../src/features/coordinator/editor/draft';
+import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
@@ -35,7 +35,7 @@ type TestDraftHandle = {
 let input: TestDraftHandle;
 const catalog = { status: 'ready' as const, profile: 'claude', skills: [] };
 function Harness({ disabled = false }: { disabled?: boolean }) {
-  const key = useInputDraftKey();
+  const key = useOpenInputDraft();
   const placeholder = useInputPlaceholder(key);
   input = {
     get key() { return key; },
@@ -738,7 +738,7 @@ test('retains an unsent draft when conversation loads and becomes editable while
   setConversationState({ conversation: null, open: false });
   function LoadingHarness() {
     const conversation = useConversation(state => state.conversation);
-    const key = useInputDraftKey();
+    const key = useOpenInputDraft();
     const editorRef = useRef<Editor | null>(null);
     return <LabelEditor draftKey={key} catalog={catalog} onSend={onSend} disabled={!conversation} attaching tall={false} placeholder="" onLong={() => {}} editorRef={editorRef} />;
   }
