@@ -110,7 +110,6 @@ html[data-inbox-page] {
   --inbox-chat-edge-bar-w-near: 56px; /* its bar while pointed at, focused or held */
   --inbox-tip-max-w: 320px;     /* most width of a tooltip that shows a title; past it the words wrap */
   --inbox-tree-max-h: 320px;    /* most height of the task tree in the right column; past it the tree scrolls */
-  --inbox-input-fallback: 3rem; /* fallback composer height before measurement */
   --inbox-file-tab-max: 210px;
   --inbox-check-tab-max: 230px;
   --inbox-check-body-max: 46rem;

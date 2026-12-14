@@ -6,7 +6,7 @@ import { useServerTask, useTask } from '@/data/queries';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { readerTurn } from '@/features/reader/submission';
 import { useSitting } from '@/features/reader/next-question';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -49,7 +49,7 @@ import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
-import { BETWEEN, useFramePlacement, type CoordinatorColumn } from "./use-frame-placement";
+import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-placement";
 
 /**
  * The AI the conversation's next message goes to, as the server says it (`nextLaunch`: its coordinator AI stack, and the
@@ -262,8 +262,13 @@ function SheetControls() {
  * holds it, as React does for a portal inside another); the surface's own handlers (the phone sheet's grip that sizes
  * it) are reached only by the second.
  */
-export type { CoordinatorColumn };
-// The desktop workbench supplies the column slots. On a phone the composer docks to the viewport.
+/** Desktop column wiring for the coordinator rendered in-flow inside LeftColumn's grid. */
+export type CoordinatorColumn = {
+  panelRef?: (element: HTMLDivElement | null) => void;
+  chatEdge?: ReactNode;
+  maximize: { maximized: boolean; toggle: () => void };
+};
+// The desktop left column supplies in-flow column wiring. On a phone the composer docks to the viewport.
 type CardProps = { column?: CoordinatorColumn };
 
 export function CoordinatorCard(props: CardProps) {
@@ -280,8 +285,8 @@ function Card({ column }: CardProps) {
   const soon = useSoon();
   const turns = shownConversation.turns;
   const last = turns.at(-1);
-  const phone = !column;
-  const ceiling = useBar(state => phone ? 8 + (state.hidden ? 0 : state.height) : 12);
+  const mode: PlacementMode = column ? "flow" : "viewport";
+  const ceiling = useBar(state => mode === "viewport" ? 8 + (state.hidden ? 0 : state.height) : 12);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
   const disabled = useWriteDisabled();
   const launch = useCoordinatorLaunch();
@@ -306,7 +311,7 @@ function Card({ column }: CardProps) {
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.
   useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, drawn, focusRequested]);
-  const { mode, shown, footSize } = useFramePlacement({ column, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
+  const { shown, footSize } = useFramePlacement({ mode, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
   const columnPanelRef = column?.panelRef;
   const attachPanel = useCallback((node: HTMLDivElement | null) => {
     panel.current = node;
@@ -355,7 +360,7 @@ function Card({ column }: CardProps) {
       : entrance.current?.querySelector<HTMLElement>("[data-coordinator-expand]");
     if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
-  useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? phone, shownConversation.local);
+  useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? mode === "viewport", shownConversation.local);
   // Moved, the input keeps the focus, in the window it is now in.
   useEffect(() => { if (open && expanded) drawn.foot.querySelector<HTMLElement>("[data-one-input]")?.focus(); }, [own, drawn]);
   // Closed in the app (its button), its window closes too.
@@ -369,7 +374,7 @@ function Card({ column }: CardProps) {
   // Nothing puts it down by itself while one speaks: sending waits for the words.
   const stepDown = (by: "key" | "tap", turned = false) => {
     const voice = drawn.foot.querySelector<HTMLElement>("[data-voice-recording]")?.dataset.voiceState;
-    if (by === "key" && voice === "finalizing" || by === "tap" && (turned || !phone)) return;
+    if (by === "key" && voice === "finalizing" || by === "tap" && (turned || mode !== "viewport")) return;
     if (expanded) { useConversation.getState().setExpanded(false); return; }
     if (by === "tap" && voice) return;
     tappedAway.current = by === "tap";
@@ -377,11 +382,11 @@ function Card({ column }: CardProps) {
   };
   // Pressed while the conversation is read, the input is as good as up: Esc and a tap away take the press back too.
   // In column mode the input stays docked at the foot of the list, so only the expanded conversation steps down.
-  const wanted = useConversation(state => state.wanted), up = !own && (wanted || (column ? expanded : open));
+  const wanted = useConversation(state => state.wanted), up = !own && (wanted || (mode === "flow" ? expanded : open));
   useEscapeLayer(up, ESCAPE_LAYER.coordinator, () => { stepDown("key"); return true; });
   // The conversation unfolded is open for a moment only: on a phone Back folds it, as Esc does, along with the page's
   // step. Folded, it is part of the screen's foot, which Back leaves alone.
-  useCloseOnBack(phone && open && expanded && !own, () => useConversation.getState().setExpanded(false));
+  useCloseOnBack(mode === "viewport" && open && expanded && !own, () => useConversation.getState().setExpanded(false));
   // Going from Use to the analysis (by any way: its switch, today's marks, Back, the address) folds the conversation,
   // which would otherwise stand over the charts. Going back to Use leaves it folded; in its own window it stays open.
   useEffect(() => useViewStore.subscribe((state, before) => {
@@ -396,7 +401,7 @@ function Card({ column }: CardProps) {
   const folded = !expanded && !own;
   // Folded, its row over the input holds the task actions by the same rule as the open conversation's foot.
   const foldRow = useRef<HTMLDivElement>(null), foldTools = useRef<HTMLSpanElement>(null);
-  useRowWords(foldRow, foldTools, folded, phone);
+  useRowWords(foldRow, foldTools, folded, mode === "viewport");
   const retry = async (turn: typeof turns[number]) => {
     // Pressed again, the same retry goes with the choice it first went with, and with the press's intent or the answered
     // questions the turn carried.
@@ -491,7 +496,7 @@ function Card({ column }: CardProps) {
           turned (no pane's corner is larger than --radius-pane): its edge and its shadow are drawn whole on that ground,
           and what scrolls shows neither between it and the input nor round its corners. The ground is laid under the
           conversation, never over it: laid over, a start a fraction of a pixel off covered its foot line. */}
-      {shown && (!column ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
+      {shown && (mode === "viewport" ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
         style={{ height: `calc(${footSize.below}px + var(--radius-pane))` }} />
       <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
         below={footSize.below} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
@@ -500,7 +505,7 @@ function Card({ column }: CardProps) {
           <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
         <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
-      </PhoneSheet></> : <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
+      </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
         className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
         {expanded && column.chatEdge}
@@ -514,7 +519,7 @@ function Card({ column }: CardProps) {
       </div>)}
     </>}
     {createPortal(<SurfaceDocument value={own?.document ?? null}>{content}</SurfaceDocument>, drawn.body)}
-    {createPortal(<SurfaceDocument value={own?.document ?? null}><ThreadEnd active={expanded || !!own} area={threadArea} phone={phone} /></SurfaceDocument>, drawn.end)}
+    {createPortal(<SurfaceDocument value={own?.document ?? null}><ThreadEnd active={expanded || !!own} area={threadArea} phone={mode === "viewport"} /></SurfaceDocument>, drawn.end)}
     {footer}
   </>;
 }

@@ -136,12 +136,17 @@
   container: inbox-left-stage / size;
   gap: var(--inbox-sp-1);
 }
-/* Reserve room above the composer for the conversation or folded row; the editor scrolls inside before tools shrink. */
+/* Reserve --coordinator-head-room above the composer for the conversation or folded row (surfaces.css owns the rule).
+   LabelEditor caps ordinary growth at 10 lines; this clamps the card on short windows or when expanded tall, keeping
+   at least one input line plus the tools row visible without ever overflowing the column. */
 [data-inbox] [data-inbox-left] > [data-coordinator-card] {
   max-height: min(
     85dvh,
     calc(100dvh - 2 * var(--inbox-gutter) - var(--inbox-col-pad)),
-    max(var(--inbox-input-fallback), calc(100dvh - 2 * var(--inbox-gutter) - var(--inbox-col-pad) - max(96px, 5.5rem) - var(--inbox-sp-2)))
+    max(
+      calc(var(--height-control-md) * 2 + var(--foot-gap)),
+      calc(100dvh - 2 * var(--inbox-gutter) - var(--inbox-col-pad) - var(--coordinator-head-room) - var(--foot-gap))
+    )
   );
 }
 /* One height rule for both the conversation panel over the list and the list scroller's bottom clearance.
@@ -164,7 +169,7 @@
   padding-bottom: var(--inbox-chat-drawn);
 }
 /* Stop --inbox-chat-h inheritance at content boundaries so dragging the chat edge does not restyle rows, turns, or editor. */
-[data-inbox] [data-inbox-left] :is([data-coordinator-surface], [data-coordinator-card], [data-coordinator-fold-area], [data-inbox-list-scroll] > *) {
+[data-inbox] [data-inbox-left] :is([data-coordinator-surface], [data-coordinator-card], [data-coordinator-fold-area], [data-inbox-section], [data-inbox-other-footer]) {
   --inbox-chat-h: initial;
 }
 /* The handle on the open conversation's top edge (chat-height.tsx): a short bar centred on the edge, clear of the

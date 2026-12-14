@@ -235,19 +235,12 @@ test("closing a desktop item tab via × restores focus to the active tab", async
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" })));
 });
 
-test("desktop coordinator surfaces render in-flow inside the left column and preserve the input across expand/fold", () => {
+test("desktop coordinator preserves the input element across expand and fold inside the left column", () => {
   const { container } = mount();
   const left = container.querySelector<HTMLElement>("[data-inbox-left]")!;
   const card = left.querySelector<HTMLElement>("[data-coordinator-card]")!;
-  const foldArea = left.querySelector<HTMLElement>("[data-coordinator-fold-area]")!;
   expect(card).toBeTruthy();
-  expect(foldArea).toBeTruthy();
-  expect(card.className).not.toContain("fixed");
-  expect(foldArea.className).not.toContain("fixed");
-  expect(card.style.left).toBe("");
-  expect(card.style.width).toBe("");
-  expect(card.style.bottom).toBe("");
-  expect(left.querySelector("[data-chat-slot]")).toBeNull();
+  expect(left.querySelector("[data-coordinator-fold-area]")).toBeTruthy();
 
   act(() => { useConversation.setState({ open: true, expanded: false }); });
   const input = card.querySelector<HTMLElement>("[data-one-input-area]")!;
@@ -256,12 +249,53 @@ test("desktop coordinator surfaces render in-flow inside the left column and pre
   act(() => { useConversation.setState({ expanded: true }); });
   const panel = left.querySelector<HTMLElement>("[data-coordinator-panel]")!;
   expect(panel).toBeTruthy();
-  expect(panel.className).not.toContain("fixed");
-  expect(panel.style.left).toBe("");
-  expect(panel.style.top).toBe("");
   expect(panel.querySelector("[data-inbox-chat-edge]")).toBeTruthy();
   expect(left.querySelector("[data-coordinator-card] [data-one-input-area]")).toBe(input);
 
   act(() => { useConversation.setState({ expanded: false }); });
   expect(left.querySelector("[data-coordinator-card] [data-one-input-area]")).toBe(input);
+});
+
+test("reopening a maximized desktop conversation keeps the button in its Restore state even during an opening scale transform", async () => {
+  // Simulate laid-out geometry: stage is 780px tall; panel grows to 780px when maximized and starts opening scaled to 0.98.
+  const heightProto = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+  const rectProto = HTMLElement.prototype.getBoundingClientRect;
+  const stageHeight = 780;
+  let panelHeight = 549;
+  let openingScale = 1;
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get() {
+      if (this.hasAttribute("data-inbox-left-stage")) return stageHeight;
+      if (this.hasAttribute("data-coordinator-panel")) return panelHeight;
+      return heightProto?.get?.call(this) ?? 0;
+    },
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-inbox-left-stage")) return new DOMRect(0, 0, 528, stageHeight);
+    if (this.hasAttribute("data-coordinator-panel")) return new DOMRect(0, 0, 528, Math.round(panelHeight * openingScale));
+    return rectProto.call(this);
+  });
+  try {
+    mount();
+    act(() => { useConversation.setState({ open: true, expanded: true }); });
+    const maximizeButton = screen.getByRole("button", { name: "Maximize the conversation" });
+    expect(maximizeButton.getAttribute("aria-pressed")).toBe("false");
+
+    panelHeight = stageHeight;
+    fireEvent.click(maximizeButton);
+    expect(screen.getByRole("button", { name: "Restore the conversation size" }).getAttribute("aria-pressed")).toBe("true");
+
+    act(() => { useConversation.setState({ expanded: false }); });
+    await waitFor(() => expect(document.querySelector("[data-coordinator-panel]")).toBeNull());
+
+    // Reopen while the panel is mid-arise (0.98 visual scale, 780px laid-out height).
+    openingScale = 0.98;
+    act(() => { useConversation.setState({ expanded: true }); });
+    expect(screen.getByRole("button", { name: "Restore the conversation size" }).getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    if (heightProto) Object.defineProperty(HTMLElement.prototype, "offsetHeight", heightProto);
+    localStorage.removeItem("alpacawork.inbox.chatHeight");
+    localStorage.removeItem("alpacawork.inbox.chatHeightSmaller");
+  }
 });

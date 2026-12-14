@@ -23,14 +23,14 @@ export function LeftColumn({ ready, coordinatorReady }: {
   const columnRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const chatHeight = useChatHeightStyle();
-  const { maximized, toggle, slotRef, attachSlot } = useChatMaximize(ready, { column: columnRef, stage: stageRef });
+  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
   const chatEdge = useMemo(
-    () => <ChatHeightEdge columnRef={columnRef} slotRef={slotRef} stageRef={stageRef} />,
-    [slotRef],
+    () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
+    [panel],
   );
   const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ panelRef: attachSlot, chatEdge, maximize: { maximized, toggle } }),
-    [attachSlot, chatEdge, maximized, toggle],
+    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
+    [setPanel, chatEdge, maximized, toggle],
   );
 
   return (

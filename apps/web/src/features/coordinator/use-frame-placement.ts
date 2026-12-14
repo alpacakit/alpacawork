@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { leastHeight } from "./foot";
@@ -27,24 +27,19 @@ function laidOutAcross(element: HTMLElement) {
   return { left, width: element.offsetWidth };
 }
 
-/** Desktop column wiring for the coordinator rendered in-flow inside LeftColumn's grid. */
-export type CoordinatorColumn = {
-  panelRef?: (element: HTMLDivElement | null) => void;
-  chatEdge?: ReactNode;
-  maximize: { maximized: boolean; toggle: () => void };
-};
+/** Placement mode: "flow" renders inside LeftColumn's CSS grid; "viewport" docks fixed surfaces to a phone viewport. */
+export type PlacementMode = "flow" | "viewport";
 
 /**
  * Single placement owner for the coordinator surfaces:
  * - "flow" (desktop column): CSS Grid in LeftColumn owns geometry; JS handles only transitions (`arise`, `sink`, `reshape`).
  * - "viewport" (phone): fixed surfaces docked to the viewport, measured by ResizeObserver and published via `--coordinator-*`.
  */
-export function useFramePlacement({ column, surfaces, open, expanded, own, ceiling }: {
-  column?: CoordinatorColumn;
+export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling }: {
+  mode: PlacementMode;
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
   open: boolean; expanded: boolean; own: Window | null; ceiling: number;
 }) {
-  const mode = column ? "flow" : "viewport";
   const { card, panel, entrance } = surfaces;
   // The selected task or automation (phone only: changing it can change the foot's controls or ground).
   const selectedTask = useViewStore((state) => mode === "flow" ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
@@ -63,11 +58,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     if (now && was && now.kind !== was.kind)
       reshape(now.element, drawnShape(was.element) ?? was.shape, { anchor: "bottom",
         riders: [entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null] });
-    if (mode === "flow") {
-      // Clear any leftover viewport dock reservation when switching from phone to desktop or entering PiP.
-      document.documentElement.style.removeProperty("--coordinator-dock");
-      shape.current = !own && now ? { ...now, shape: surfaceShape(now.element) } : null;
-    }
+    if (mode === "flow") shape.current = !own && now ? { ...now, shape: surfaceShape(now.element) } : null;
   }, [mode, open, expanded, own]);
   useLayoutEffect(() => {
     if (expanded) { arise(panel.current); return; }
@@ -94,9 +85,10 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
       shape.current = null;
       return;
     }
-    // Reserve room above the input for the conversation or folded row. The editor scrolls before the
-    // attachment and action rows lose their space.
-    const head = Math.max(96, 5.5 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+    // Read the shared headroom rule from surfaces.css (--coordinator-head-room). Viewport mode still measures
+    // max-height and editor room in JS because the phone composer floats over the screen and must fit inside
+    // visualViewport and the auto-hiding bar ceiling when a virtual keyboard opens.
+    const head = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--coordinator-head-room")) || 0;
     // The entrance keeps the same measured room while hidden by the open conversation. Opening it therefore
     // changes neither the frame's upper bound nor the input's position. Its actual type size sets that room.
     const notice = entrance.current?.querySelector<HTMLElement>("[data-coordinator-fold-row]");
@@ -209,8 +201,9 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
   }, [mode, own, shown, expanded, selectedTask, ceiling]);
   useEffect(() => () => {
+    if (mode !== "viewport") return;
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
     document.documentElement.style.removeProperty("--coordinator-dock");
-  }, []);
-  return { mode, shown, footSize };
+  }, [mode]);
+  return { shown, footSize };
 }
