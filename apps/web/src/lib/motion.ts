@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type DependencyList, type RefObject } from "react";
+import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -405,41 +406,46 @@ const pathIn = (root: Element, node: Element) => {
   for (let at: Element | null = node; at && at !== root; at = at.parentElement) path.unshift([...at.parentElement!.children].indexOf(at));
   return path;
 };
+const EMPTY_ATTRIBUTES: ReadonlySet<string> = new Set();
+
 /** The attributes a sheet selects on or draws from (`attr()`: a table cell's floor, TableFrame). */
-function attributesOf(sheet: CSSStyleSheet) {
-  const names = new Set<string>();
-  const read = (rules: CSSRuleList) => {
-    for (const rule of rules) {
-      if ("selectorText" in rule) {
-        const selector = String(rule.selectorText);
-        if (selector.includes("[")) for (const [, name] of selector.matchAll(/\[\s*([\w-]+)/g)) names.add(name!.toLowerCase());
-      }
-      if ("style" in rule) {
-        const declarations = (rule as CSSStyleRule).style.cssText;
-        if (declarations.includes("attr(")) for (const [, name] of declarations.matchAll(/attr\(\s*([\w-]+)/g)) names.add(name!.toLowerCase());
-      }
-      if ("cssRules" in rule) read(rule.cssRules as CSSRuleList);
-    }
-  };
+function attributesOf(sheet: CSSStyleSheet): ReadonlySet<string> {
+  let css = "";
   // A sheet from another origin cannot be read; the page's own are.
-  try { read(sheet.cssRules); } catch { /* unreadable */ }
-  return names;
+  try {
+    for (const rule of sheet.cssRules) css += `${rule.cssText}\n`;
+  } catch {
+    return EMPTY_ATTRIBUTES;
+  }
+  return css ? new Set(extractStyleAttributes(css)) : EMPTY_ATTRIBUTES;
 }
 
-// The app's linked styles are build assets whose styled attributes are precomputed at build time.
-// Inline sheets can be replaced or edited by the view, and dev / unknown sheets fall back to runtime scanning.
-const PREBUILT_LINKED_ATTRIBUTES: Record<string, readonly string[]> = { __MOTION_LINKED_STYLE_ATTRIBUTES__: [] };
-let prebuiltLinkedAttributes: Map<string, ReadonlySet<string>> | undefined;
+// Built pages embed precomputed attribute lists for emitted CSS assets in `<meta name="alpacawork-style-attributes">`,
+// avoiding runtime scanning of large linked bundles without mutating content-hashed JS chunks.
+let prebuiltMeta: HTMLMetaElement | null | undefined;
+let prebuiltLinkedAttributes: Map<string, ReadonlySet<string>> | null = null;
+function readPrebuiltLinkedAttributes(): Map<string, ReadonlySet<string>> | null {
+  const meta = document.querySelector<HTMLMetaElement>(`meta[name="${STYLE_ATTRIBUTES_META}"]`);
+  if (meta === prebuiltMeta) return prebuiltLinkedAttributes;
+  prebuiltMeta = meta;
+  prebuiltLinkedAttributes = null;
+  if (!meta?.content) return null;
+  try {
+    const parsed = JSON.parse(meta.content) as Record<string, readonly string[]>;
+    prebuiltLinkedAttributes = new Map(Object.entries(parsed).map(([file, names]) => [file, new Set(names)]));
+  } catch {
+    prebuiltLinkedAttributes = null;
+  }
+  return prebuiltLinkedAttributes;
+}
+
 function prebuiltAttributesFor(sheet: CSSStyleSheet): ReadonlySet<string> | null {
   if (!sheet.href) return null;
-  if (!prebuiltLinkedAttributes) {
-    prebuiltLinkedAttributes = new Map(
-      Object.entries(PREBUILT_LINKED_ATTRIBUTES).map(([file, names]) => [file, new Set(names)]),
-    );
-  }
+  const map = readPrebuiltLinkedAttributes();
+  if (!map) return null;
   let pathname: string;
   try { pathname = new URL(sheet.href, document.baseURI).pathname; } catch { return null; }
-  for (const [file, names] of prebuiltLinkedAttributes) {
+  for (const [file, names] of map) {
     if (pathname.endsWith(`/${file}`) || pathname === file) return names;
   }
   return null;

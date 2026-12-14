@@ -262,8 +262,6 @@ export type IconName = keyof typeof paths;
 /** Handing to another app is drawn as this device's own system draws it: Apple's tray and arrow, or the three points. */
 export const shareIcon = (): IconName => /Mac|iPhone|iPad/.test(navigator.platform) ? "share" : "shareNodes";
 
-const ICON_BASE = "size-4 flex-none";
-
 export function Icon({
   name,
   className,
@@ -279,7 +277,7 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
       data-icon={name}
-      className={className ? cn(ICON_BASE, className) : ICON_BASE}
+      className={cn("size-4 flex-none", className)}
       {...props}
     >
       {paths[name]}
