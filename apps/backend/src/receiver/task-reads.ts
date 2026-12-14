@@ -493,9 +493,7 @@ function observeRecords(records: RecordsReader) {
 function readsUnchanged(records: RecordsReader, reads: readonly ObservedRead[]): boolean {
   return reads.every(read => {
     const method = records[read.method];
-    if (typeof method !== 'function') return false;
-    const next = Reflect.apply(method, records, read.args);
-    return read.method === 'summary' ? isDeepStrictEqual(read.value, next) : sameRead(read.value, next);
+    return typeof method === 'function' && sameRead(read.value, Reflect.apply(method, records, read.args));
   });
 }
 

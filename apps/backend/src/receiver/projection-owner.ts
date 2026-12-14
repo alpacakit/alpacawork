@@ -7,7 +7,7 @@ import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@a
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
-import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type WorkspaceObservations } from './workspace-records.js';
+import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
 import { affected, deriveTask, rescope, searchScopes } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
@@ -42,7 +42,7 @@ const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, 
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
+  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 /** Built outside `build` on purpose: a closure made there shares its scope, which holds the previous frame, so every
@@ -51,17 +51,21 @@ const derivedOf = (values: RecordsMap<TaskDerived>) => (id: string) => values.ge
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 
 /** The ledger and presentation reuse the last successful Task facts when its fresh derivation is unavailable. */
-function usableRecords(records: DatabaseWorkspaceRecords, bundles: () => RecordsMap<TaskBundle>, evaluate?: (task: string) => void): RecordsReader {
+function usableRecords(records: DatabaseWorkspaceRecords, successful: () => RecordsMap<HeldTaskRecords>, evaluate?: (task: string) => void): RecordsReader {
+  const taskRecords = (id: string) => { evaluate?.(id); return successful().get(id) ?? records.taskRecords(id); };
+  const bundle = (id: string) => taskRecords(id)?.bundle;
+  const summary = (id: string) => taskRecords(id)?.summary;
   const reader: RecordsReader = new Proxy(records, {
     get(target, property) {
-      if (property === 'bundle') return (id: string) => { evaluate?.(id); return bundles().get(id) ?? target.bundle(id); };
+      if (property === 'bundle') return bundle;
+      if (property === 'summary') return summary;
       if (property === 'run') return (id: Parameters<RecordsReader['run']>[0]) => {
         const owner = target.runOwner(id);
         if (!owner) return target.run(id);
         evaluate?.(owner);
-        const bundle = bundles().get(owner) ?? target.bundle(owner);
-        if (bundle === target.bundle(owner)) return target.run(id);
-        if (!bundle) return undefined;
+        const previous = successful().get(owner);
+        if (!previous || previous === target.taskRecords(owner)) return target.run(id);
+        const { bundle } = previous;
         let runs = retainedRuns.get(bundle.runs);
         if (!runs) { runs = new Map(bundle.runs.map(run => [run.id, run])); retainedRuns.set(bundle.runs, runs); }
         return runs.get(id);
@@ -236,7 +240,7 @@ export class ProjectionOwner {
     if (full || keys.some(key => key.kind === 'config')) this.locations = this.options.locations();
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
-    let good = before?.good ?? new RecordsMap<TaskBundle>();
+    let good = before?.good ?? new RecordsMap<HeldTaskRecords>();
     let structural = full ? new RecordsMap<AggregateContribution>() : before!.structural;
     // Changes to the failed Task itself retry immediately; unrelated batches keep its existing retry deadline.
     const changedOwners = new Set(full ? records.taskIds() : change!.owners);
@@ -251,7 +255,7 @@ export class ProjectionOwner {
       }
       try {
         value = records.summary(id) ? (this.options.derive ?? deriveTask)(records, id) : undefined;
-        good = value ? good.set(id, records.bundle(id)!) : good.delete(id);
+        good = value ? good.set(id, records.taskRecords(id)!) : good.delete(id);
         taskFailures.delete(id);
       } catch (cause) {
         const error = this.error(cause, id);

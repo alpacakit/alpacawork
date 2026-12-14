@@ -334,9 +334,6 @@ export function matchesTaskText(text: string, fields: readonly string[]): boolea
 }
 
 /** The first line of `values` with `text` in it (matched as matchesTaskText), cut to about 80 characters around it. */
-export function lineWithText(text: string, values: TaskValues): string {
-  return lineInText(text, valuesText(values));
-}
 
 export function lineInText(text: string, source: string): string {
   const needle = text.toLocaleLowerCase();

@@ -35,7 +35,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RunFileRecord, TaskBundle, TaskId, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RunFileRecord, TaskBundle, TaskId, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { historyReferrersOf } from './workspace-history-refs.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
@@ -53,6 +53,7 @@ export function resultHeadOf(run: ReadRunRecord | undefined): string | null {
   return run && 'resultHead' in run && typeof run.resultHead === 'string' ? run.resultHead : null;
 }
 type RunFact = { files: RunFileRecord; record: RuntimeRunRecord; state: RunResultState; head: string | null; view: WorkspaceRunRecord | undefined };
+export type HeldTaskRecords = { readonly bundle: TaskBundle; readonly summary: TaskSummary };
 type Identity = { primary: KeyOwner; instruction?: KeyOwner };
 type Environment = ReturnType<typeof readControlEnvironment>;
 type Settings = ReturnType<typeof seatSettings>;
@@ -72,8 +73,6 @@ type IndexName = 'children' | 'dependents' | 'runsByTask' | 'runsByPlacement' | 
   | 'inputsByAttempt' | 'inputsByInstruction' | 'requesterTasks' | 'runWritesTo' | 'returnsByCauseTask';
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
-// A scalar stamp for readers that react to replacement of the held metadata snapshot.
-const metadataVersions = new WeakMap<TaskBundle['task']['meta'], ProjectionVersion>();
 const empty: readonly string[] = Object.freeze([]);
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 /** A read that finds what is already held keeps the held value, so unchanged records stay shared between versions. */
@@ -170,7 +169,7 @@ const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
-  private bundles = new RecordsMap<TaskBundle>();
+  private tasks = new RecordsMap<HeldTaskRecords>();
   private runs = new RecordsMap<RunFact>();
   private coordinatorFileIndex = new RecordsMap<WatchedRun>();
   private runErrors = new RecordsMap<ControlTreeDTO['errors'][number]>();
@@ -191,7 +190,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private fork(pv: ProjectionVersion): DatabaseWorkspaceRecords {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.tallies = this.tallies;
-    next.bundles = this.bundles; next.runs = this.runs; next.runErrors = this.runErrors; next.identities = this.identities;
+    next.tasks = this.tasks; next.runs = this.runs; next.runErrors = this.runErrors; next.identities = this.identities;
     next.coordinatorFileIndex = this.coordinatorFileIndex;
     next.ownerIdentities = this.ownerIdentities; next.conversations = this.conversations;
     next.conversationIdentities = this.conversationIdentities; next.identityConversations = this.identityConversations;
@@ -233,7 +232,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   private setBundle(id: TaskId, value: TaskBundle | undefined) { finishRecords(this.setBundleSteps(id, value)); }
   private *setBundleSteps(id: TaskId, read: TaskBundle | undefined): RecordWork<void> {
-    const before = this.bundles.get(id);
+    const previous = this.tasks.get(id), before = previous?.bundle;
     const value = before && read ? keptParts(before, read) : read;
     if (value === before) return;
     const oldLog = before?.task.meta.log ?? [], newLog = value?.task.meta.log ?? [];
@@ -255,8 +254,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (value) yield* this.edgeSteps(`${id}:${part}`, bundleEdges(id, value, part), true);
       }
     }
-    if (value && value.task.meta !== before?.task.meta) metadataVersions.set(value.task.meta, this.pv);
-    this.bundles = value ? this.bundles.set(id, deepFreeze(value)) : this.bundles.delete(id);
+    this.tasks = value ? this.tasks.set(id, Object.freeze({
+      bundle: deepFreeze(value), summary: Object.freeze(held(previous?.summary, summarizeTask(value))),
+    })) : this.tasks.delete(id);
     if (before?.task.meta.kind === 'project') this.projects = this.projects.delete(id);
     if (value?.task.meta.kind === 'project') this.projects = this.projects.set(id, value.task);
   }
@@ -635,7 +635,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }
       for (const [id, wanted] of reads) {
         yield;
-        const before = this.bundles.get(id);
+        const before = this.bundle(id);
         const task = wanted.has('task') || !before ? readProjectionTask(db, id, reloadTasks.has(id) ? undefined : before?.task,
           { log: logs.has(id), values: values.has(id) }, this.root) : before.task;
         if (wanted.has('task') && (before?.task.meta.kind === 'project' || task?.meta.kind === 'project'))
@@ -670,18 +670,17 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     } finally { store.close(); }
   }
 
-  taskIds(): Iterable<TaskId> { return this.bundles.keys(); }
-  summary(id: TaskId) {
-    const bundle = this.bundle(id);
-    return bundle && summarizeTask(bundle, metadataVersions.get(bundle.task.meta));
-  }
+  taskIds(): Iterable<TaskId> { return this.tasks.keys(); }
+  /** Both read surfaces use the same snapshot, including when projection keeps the last successful one. */
+  taskRecords(id: TaskId): HeldTaskRecords | undefined { return this.tasks.get(id); }
+  summary(id: TaskId): TaskSummary | undefined { return this.taskRecords(id)?.summary; }
   taskFact<K extends keyof TaskSummaryFacts>(id: TaskId, fact: K): TaskSummaryFacts[K] | undefined {
     return taskFactOf(this.bundle(id), fact);
   }
   runErrorCause(task: TaskId, run: RunId) {
     return runErrorCauseOfTask(this.bundle(task), run);
   }
-  bundle(task: TaskId): TaskBundle | undefined { return this.bundles.get(task); }
+  bundle(task: TaskId): TaskBundle | undefined { return this.taskRecords(task)?.bundle; }
   run(id: RunId): WorkspaceRunRecord | undefined {
     return this.runs.get(id)?.view;
   }

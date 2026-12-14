@@ -132,12 +132,14 @@ function transition(task: Task): Task['log'][number] | null {
 }
 type PushRecords = Pick<RecordsReader, 'summary' | 'children'>;
 
-/** A replaced parent metadata snapshot can change the notices its children qualify for. */
+/** A change to the parent's notice inputs can change the notices its children qualify for. */
 export function pushReevaluationTasks(ids: Iterable<string>, records: PushRecords, previous?: PushRecords): Set<string> {
   const tasks = new Set<string>();
   for (const id of ids) {
     tasks.add(id);
-    if (previous && previous.summary(id)?.metadataPv !== records.summary(id)?.metadataPv)
+    if (!previous) continue;
+    const before = previous.summary(id), after = records.summary(id);
+    if (before?.kind !== after?.kind || before?.lifecycle !== after?.lifecycle)
       for (const child of [...previous.children(id), ...records.children(id)]) tasks.add(child);
   }
   return tasks;
@@ -156,7 +158,9 @@ export function holdingKeys(tasks: Tasks, balls: Balls, parentLookup?: (id: stri
     if (task.lifecycle !== 'active' || task.kind !== 'task') continue;
     const turn = userTurn(balls[task.id] ?? null);
     if (turn) keys.set(`${task.id}:${turn.key}`, { task, state: TURN_NOTICES[turn.reason], reason: turn.reason, at: turn.at });
-    else if (isFinished(task.state) && (!task.parentId || parent(task.parentId)?.kind !== 'task' || parent(task.parentId)?.lifecycle !== 'active')) {
+    else if (isFinished(task.state)) {
+      const parentTask = task.parentId ? parent(task.parentId) : undefined;
+      if (parentTask?.kind === 'task' && parentTask.lifecycle === 'active') continue;
       const ended = transition(task);
       if (ended) keys.set(`${task.id}:${ended.id}`, { task, state: task.state, reason: task.state, at: ended.at });
     }

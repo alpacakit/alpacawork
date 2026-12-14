@@ -81,7 +81,6 @@ export type TaskSummary = Readonly<Pick<ControlTask['meta'],
   'id' | 'parentId' | 'kind' | 'lifecycle' | 'state' | 'baseState' | 'hold' | 'title' | 'userRequested' | 'analysisSubject'>
   & Pick<ControlTask, 'path'> & Pick<TaskBundle, 'fileVersion'> & {
     color: NonNullable<ControlTask['settings']>['color'] | undefined;
-    metadataPv: ProjectionVersion | undefined;
   }>;
 
 export interface TaskSummaryFacts {
