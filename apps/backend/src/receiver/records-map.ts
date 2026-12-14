@@ -39,9 +39,10 @@ function remove<V>(root: Node<V> | undefined, key: string): Node<V> | undefined 
   while (next.left) next = next.left;
   return balance(node(next.key, next.value, root.left, remove(root.right, next.key)));
 }
-function* entries<V>(root: Node<V> | undefined): Generator<[string, V]> {
+function* entries<V>(root: Node<V> | undefined, start = ''): Generator<[string, V]> {
   if (!root) return;
-  yield* entries(root.left); yield [root.key, root.value]; yield* entries(root.right);
+  if (start <= root.key) { yield* entries(root.left, start); yield [root.key, root.value]; }
+  yield* entries(root.right, start);
 }
 export class RecordsMap<V> implements Iterable<[string, V]> {
   constructor(private readonly root?: Node<V>) {}
@@ -58,23 +59,33 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
   set(key: string, value: V): RecordsMap<V> { return new RecordsMap(put(this.root, key, value)); }
   delete(key: string): RecordsMap<V> { return this.has(key) ? new RecordsMap(remove(this.root, key)) : this; }
   [Symbol.iterator]() { return entries(this.root); }
+  /** The entries whose key is `start` or after it, in key order. */
+  from(start: string) { return entries(this.root, start); }
   *keys() { for (const [key] of this) yield key; }
   *values() { for (const [, value] of this) yield value; }
 }
 /**
- * A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. Each edge's
- * contributors are a small frozen list (almost always one), and a change that leaves them as they were returns this
- * index itself, so an unchanged relation stays the same object across publications.
+ * A relation's edges, each under one key made of its source key and its value, so an edge costs one map entry and a key's
+ * values are the consecutive entries after the key. An edge keeps its contributors distinct, so removing one reference
+ * cannot remove another's identical edge; they are a small frozen list (almost always one). A change that leaves them as
+ * they were returns this index itself, so an unchanged relation stays the same object across publications.
  */
 export class RecordsIndex {
-  constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
-  values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
+  constructor(private readonly edges = new RecordsMap<readonly string[]>()) {}
+  values(key: string): readonly string[] {
+    const prefix = edgePrefix(key), values: string[] = [];
+    for (const [edge] of this.edges.from(prefix)) {
+      if (!edge.startsWith(prefix)) break;
+      values.push(edge.slice(prefix.length));
+    }
+    return values;
+  }
   change(key: string, value: string, source: string, add: boolean): RecordsIndex {
-    const group = this.rows.get(key) ?? new RecordsMap<readonly string[]>();
-    const sources = group.get(value) ?? [];
+    const edge = edgePrefix(key) + value, sources = this.edges.get(edge) ?? [];
     if (sources.includes(source) === add) return this;
     const next = add ? Object.freeze([...sources, source]) : Object.freeze(sources.filter(item => item !== source));
-    const changed = next.length ? group.set(value, next) : group.delete(value);
-    return new RecordsIndex(changed.size ? this.rows.set(key, changed) : this.rows.delete(key));
+    return new RecordsIndex(next.length ? this.edges.set(edge, next) : this.edges.delete(edge));
   }
 }
+/** The key with its length first: one key's edges are consecutive, and no other key's edge starts the same way. */
+const edgePrefix = (key: string) => `${key.length}:${key}`;
