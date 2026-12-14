@@ -3,8 +3,10 @@ import { preserveClampedScroll } from "./reading-position";
 
 /** The rows reader.css skips off the screen and draws near it: a History record and a turn's own work row inside one. */
 const ROW = "li.history-row, .turn-row";
-/** How far above and below the reading column a row counts as near: a screen each way. */
-const NEAR = "100% 0px";
+/** How far above and below the reading column a row counts as near, in screens: the observer's margin and the
+ * first-paint band both come from it, so the two cannot disagree. */
+const NEAR_SCREENS = 1;
+const NEAR = `${NEAR_SCREENS * 100}% 0px`;
 /** motion.ts sets this on an item it draws anew in sight. */
 const PLACING = "data-placing-row";
 
@@ -47,14 +49,15 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     const collectWatch = (node: Element, added: HTMLElement[]) => {
       for (const row of rowsOf(node)) if (!watched.has(row)) { watched.add(row); sight.observe(row); added.push(row); }
     };
-    // Mark newly mounted rows that already fall within the observer's near band (one screen each way) before the
+    // Mark newly mounted rows that already fall within the observer's near band (NEAR_SCREENS each way) before the
     // first paint, reading every rect before writing `data-near` so the batch causes no read-write thrashing.
     const markVisibleNear = (rows: readonly HTMLElement[]) => {
       if (!root || !rows.length) return;
       const bounds = root.getBoundingClientRect();
       if (bounds.height <= 0) return;
-      const top = bounds.top - bounds.height;
-      const bottom = bounds.bottom + bounds.height;
+      const reach = bounds.height * NEAR_SCREENS;
+      const top = bounds.top - reach;
+      const bottom = bounds.bottom + reach;
       const near: HTMLElement[] = [];
       for (const row of rows) {
         if (!row.isConnected || row.hasAttribute("data-near")) continue;
