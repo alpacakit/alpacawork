@@ -93,6 +93,25 @@ and what each waking cost with all it drew below (`cost`); `--profile` adds the 
 node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile]
 ```
 
+## The three-column screen's everyday operations
+
+`ui-survey.ts` walks the three-column screen's everyday operations once per round on a fresh copy of the common synthetic dummy (perf): reloading the list (`load`),
+opening the other tasks, folding and opening a section, scrolling the list, opening and switching tasks from rows (desktop) and with next and previous,
+scrolling History and opening an entry and the work under it, the right column's tree and context (desktop) or the phone's tabs, the state and project menus, search,
+the chat, typing 18 characters, a record arriving on another task, resizing between 1440 and 1100 (desktop), and coming back to a page frozen for `--hidden-ms`
+while records arrived (`hidden-return`, then `after-return-next`, which checks that a press still works). Opening the phone's detail sheet from a row is not in it.
+Every window is measured with `motion-probe.ts` and records the CSS transitions/animations that started and the element count; a step that fails is recorded in `errors` and the rest go on.
+Before the first window it waits until serve has gone idle (`untilServeIdle` in `packaged-server.ts`): a fresh serve works at full CPU for tens of seconds and a reload waits on it.
+CDP counters reset on navigation, so read `load` from its frames and LoAF only. `--counts` adds per-component renders (names in a profiling build), MOTION_TRACE=1 keeps a trace per window,
+and `--only` keeps the windows whose names start with the given prefixes. For before/after, run the same script alternately, switching `--release`, and compare the medians of 3 rounds
+at 1440 CPU 1× and 390 CPU 4×; `ui-survey-summary.ts` prints them as one table per file.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/survey-pc-t1.json --widths 1440 --throttle 1 [--rounds 3] [--counts] [--hidden-ms 15000] [--only next-task,state-menu]
+node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/survey-phone-t4.json --widths 390 --throttle 4
+node e2e/perf/ui-survey-summary.ts /abs/survey-pc-t1.json /abs/survey-phone-t4.json
+```
+
 ## Making a copy in the current format
 
 The copy includes files from `tasks/` and the Run directory. It backs up the control database through a read-only connection, disables agent profiles, and replaces saved Run launches with inert commands. Reuse the same copy for before and after measurements.

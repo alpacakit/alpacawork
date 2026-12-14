@@ -1,5 +1,6 @@
 /** Start the packaged CLI boundary; published images contain no test-dist modules. */
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 export async function startPackagedServer(release: string, root: string, port = 0, inspect = false) {
@@ -32,4 +33,20 @@ export async function startPackagedServer(release: string, root: string, port = 
   }
   await close();
   throw new Error('Packaged server did not become ready: ' + errors);
+}
+
+/** A fresh serve works at full CPU for tens of seconds after it starts on the perf workspace (17-50s here), and pages and
+ * reloads wait on it meanwhile: that is the server's, and it would fall into whichever window came first. Waits until the
+ * serve process (`pid`, Linux) has used under 10% of a core for 3s in a row; answering requests alone is not enough. */
+export async function untilServeIdle(pid: number, limitMs = 180_000) {
+  const cpuMs = () => { const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]!.split(' '); return (Number(fields[11]) + Number(fields[12])) * 10; };
+  const began = Date.now();
+  let last = cpuMs(), quiet = 0;
+  while (quiet < 3 && Date.now() - began < limitMs) {
+    await delay(1000);
+    const now = cpuMs();
+    quiet = now - last < 100 ? quiet + 1 : 0;
+    last = now;
+  }
+  return Date.now() - began;
 }
