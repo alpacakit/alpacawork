@@ -58,7 +58,7 @@ test.describe('a phone sheet', () => {
     await press('touchStart', y);
     await press('touchMove', y + 20);
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(20);
-    // Once taken, each move writes the sheet's own height and nothing else in it: nothing is rendered again under the finger.
+    // Once taken, a move changes nothing in the sheet but its own style (the height the hand holds it at).
     const writes = await panel(page).evaluateHandle(sheet => {
       const seen: string[] = [];
       new MutationObserver(records => { for (const record of records) if (record.target !== sheet || record.attributeName !== 'style') seen.push(`${record.type} ${record.attributeName ?? ''} ${(record.target as Element).outerHTML?.slice(0, 80) ?? record.target.nodeName}`); })
@@ -111,7 +111,23 @@ test.describe('a phone sheet', () => {
     const area = await box(page, '[data-coordinator-size-area]');
     await page.touchscreen.tap(area.x + area.width / 2, area.y + area.height / 2);
     await expect(hint).toHaveText('Drag to resize\nSwipe up for full screen, down to close');
-    expect((await hint.boundingBox())!.y + (await hint.boundingBox())!.height).toBeLessThanOrEqual(area.y + area.height / 2);
+    // Just over where it was tapped, not over the sheet as it would be drawn while the hand still held it.
+    const over = area.y + area.height / 2 - (await hint.boundingBox())!.y - (await hint.boundingBox())!.height;
+    expect(over).toBeGreaterThanOrEqual(0);
+    expect(over).toBeLessThanOrEqual(40);
     expect((await panel(page).boundingBox())!.height).toBe(tall);
+  });
+  // Opened from its line, the conversation rises and the line becomes the input reshaped, as when only the input is opened.
+  test('opened from its line, the line reshapes into the input (phone)', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    await open(page, runtime, '?agent=1');
+    const reshaped = await page.evaluateHandle(() => {
+      const seen = { reshaped: false };
+      new MutationObserver(records => { for (const record of records) if ((record.target as Element).matches('[data-composer-frame][data-reshaping]')) seen.reshaped = true; })
+        .observe(document.body, { subtree: true, attributeFilter: ['data-reshaping'] });
+      return seen;
+    });
+    await openCoordinator(page);
+    await expect.poll(() => reshaped.evaluate(seen => seen.reshaped)).toBe(true);
   });
 });

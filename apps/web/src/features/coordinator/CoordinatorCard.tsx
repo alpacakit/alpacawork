@@ -308,7 +308,7 @@ function Card({ column }: CardProps) {
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.
   useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, drawn, focusRequested]);
-  const { shown, footSize, placeForRest } = useFramePlacement({ column, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
+  const { shown, footSize } = useFramePlacement({ column, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
   // Put down with the focus in it (sent, Esc), the input hands the focus to its line, so the keys keep their place.
   // The focus may have dropped to the page already (its send button disabled while sending): it was in the input last.
   useEffect(() => {
@@ -488,7 +488,7 @@ function Card({ column }: CardProps) {
       {shown && (!column ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
         style={{ height: `calc(${footSize.below}px + var(--radius-pane))` }} />
       <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
-        below={footSize.below} room={footSize.room} expanded={expanded} onRest={placeForRest} onLetGo={() => useConversation.getState().setExpanded(false)}
+        below={footSize.below} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
         className={cn("inset-x-3 z-(--layer-coordinator) origin-bottom rounded-pane border-hairline border-lit-line bg-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>

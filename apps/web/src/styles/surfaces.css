@@ -72,8 +72,10 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
 @property --coordinator-width { syntax: "<length>"; inherits: false; initial-value: 440px; }
 @property --coordinator-panel-room { syntax: "*"; inherits: false; }
 @property --coordinator-editor-room { syntax: "*"; inherits: false; }
-/* The height a phone sheet is held at by the hand (PhoneSheet), written at each move: only the sheet is restyled. */
-@property --sheet-hand { syntax: "<number>"; inherits: false; initial-value: 0; }
+/* A phone sheet held by the hand (PhoneSheet): the height it is held at, written at each move, and the height it fades
+ * under. Set only while held, and not inherited, so a move restyles the sheet alone. */
+@property --sheet-hand { syntax: "*"; inherits: false; }
+@property --sheet-fade { syntax: "*"; inherits: false; }
 /* A still copy of a surface (lib/motion.ts stillCopy) shows it as it was, held where it was seen: what pulses or fades
  * in by the sheet's rules inside it would start again from nothing. */
 [data-still-copy] * { animation: none !important; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { leastHeight } from "./foot";
@@ -202,9 +202,6 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
   }, [footState, own, ceiling, selectedTask, shown, column?.ready]);
-  // The phone sheet's resting height changed (it says so: PhoneSheet onRest), the dock keeps room for that instead. Its
-  // drawn size is not watched: the hand draws it at every move, and only where it comes to rest is the page's concern.
-  const placeForRest = useCallback(() => { cancelPlacement(); placeFoot(); }, []);
   // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
   // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
@@ -225,6 +222,11 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
       placeFoot();
     });
     observer.observe(element); observer.observe(viewportBox);
+    // The phone sheet's resting height, which the dock keeps room for: read where the sheet publishes it. Its drawn size is
+    // not watched, as the hand draws it at every move. Heard after the commit that changed it, so placing never runs ahead
+    // of that commit's own reshaping and rising above.
+    const rest = new MutationObserver(() => { cancelPlacement(); placeFoot(); });
+    if (!column && panel.current) rest.observe(panel.current, { attributeFilter: ["data-sheet-rest"] });
     if (column) {
       for (const target of [column.host.current, column.main.current, column.input.current, column.chat.current]) {
         if (target) observer.observe(target);
@@ -243,6 +245,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     return () => {
       cancelPlacement();
       observer.disconnect();
+      rest.disconnect();
       viewportBox.remove();
       watch.current = null;
       window.visualViewport?.removeEventListener("resize", viewportResized);
@@ -253,5 +256,5 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
     document.documentElement.style.removeProperty("--coordinator-dock");
   }, []);
-  return { shown, footSize, placeForRest };
+  return { shown, footSize };
 }
