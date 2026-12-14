@@ -7,23 +7,24 @@ import { deliverableId, versionRef } from './deliverables.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
+import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
+import {
+  ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
+  analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
+  analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday,
+  type AnalysisJudgment, type AnalysisPeriod, type AnalysisSet, type AnalysisValue, type AnalysisWaitAge, type AnalysisWaitKind,
+} from './analysis-place.js';
+export {
+  ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
+  analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
+  analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday, analysisTurnTextSchema,
+  type AnalysisJudgment, type AnalysisPeriod, type AnalysisSet, type AnalysisValue, type AnalysisWaitAge, type AnalysisWaitKind,
+};
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
 
 export const analysisDaySchema = z.iso.date();
-export const analysisPeriodSchema = z.enum(['today', '7d', '28d', 'all']);
-/** Inclusive civil calendar days in the named periods. All starts at the first recorded day. */
-export const analysisPeriodDays = { today: 1, '7d': 7, '28d': 28, all: null } as const satisfies Record<AnalysisPeriod, number | null>;
-
-const DAY_MS = 86_400_000;
-/** Analysis day keys are civil dates, independent of the caller's time zone. */
-export const addAnalysisDays = (day: string, count: number): string =>
-  new Date(Date.parse(day) + count * DAY_MS).toISOString().slice(0, 10);
-export const countAnalysisDays = (from: string, to: string): number =>
-  (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
-/** Monday is 0, Sunday is 6. */
-export const analysisWeekday = (day: string): number => (new Date(day).getUTCDay() + 6) % 7;
+export const analysisPeriodSchema = z.enum(ANALYSIS_PERIODS);
 
 export const analysisBucketSchema = z.enum(['day', 'week', 'month']);
 export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
@@ -36,21 +37,8 @@ export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is Analys
   analysisTallyBySchema.options.some(option => option === by);
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
-export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'waitingForUser', 'used']);
-export const analysisTaskValues = ['lead', 'submits', 'questions', 'deliverablePrs', 'you', 'ai', 'other'] as const;
-export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
-/** Values for the judged set. Stops include holds. */
-export const analysisJudgmentValues = ['answers', 'accepts', 'sendBacks', 'stops'] as const;
-export type AnalysisJudgment = typeof analysisJudgmentValues[number];
-export const analysisWaitKinds = ['review', 'answer'] as const;
-export type AnalysisWaitKind = typeof analysisWaitKinds[number];
-export const analysisWaitAges = ['under1Day', 'from1To3Days', 'from3To7Days', 'atLeast7Days'] as const;
-export type AnalysisWaitAge = typeof analysisWaitAges[number];
-export const analysisWaitingValues = [...analysisWaitKinds, ...analysisWaitAges] as const;
+export const analysisSetSchema = z.enum(ANALYSIS_SETS);
 export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues, ...analysisWaitingValues]);
-export const analysisValuesForSet = (set: z.infer<typeof analysisSetSchema>) =>
-  set === 'used' ? analysisUsageValues : set === 'judged' ? analysisJudgmentValues
-    : set === 'waitingForUser' ? analysisWaitingValues : analysisTaskValues;
 
 const scope = {
   project: projectIdSchema.optional(),
@@ -186,7 +174,6 @@ export const analysisTurnsListSchema = z.strictObject({
   })) }).nullable(),
   rows: z.array(analysisTurnRowSchema).nullable(), total: count, cursor: z.string().nullable(),
 });
-export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
 const turnRun = z.strictObject({ id: runIdSchema, task: taskIdSchema.nullable(), request: z.string(),
   role: analysisTurnRoleSchema, ...turnModel.shape, state: z.string(), startedAt: turnInstant.nullable(), endedAt: turnInstant.nullable(),
   usage: analysisTurnUsageSchema, attribution: turnAttribution, link: analysisTurnLinkSchema, includesEarlier: z.boolean(),
@@ -214,12 +201,6 @@ export type AnalysisTurnDetail = z.infer<typeof analysisTurnDetailSchema>;
 export type AnalysisTurnUsage = z.infer<typeof analysisTurnUsageSchema>;
 export type AnalysisTurnRow = z.infer<typeof analysisTurnRowSchema>;
 export type AnalysisTurnCounts = z.infer<typeof analysisTurnCountsSchema>;
-/**
- * The day the record is counted from. A project with nothing recorded yet is counted as if its record began today: the
- * span chosen keeps its days and every count is zero, while `firstDay` stays null so the reader can tell nothing is
- * recorded yet.
- */
-export const analysisRecordStart = (head: { firstDay: string | null; today: string }) => head.firstDay ?? head.today;
 /** The first day a chart draws: the record's first, or the chosen span's when the record is shorter, so a chart always
  * shows every day of the span. */
 export const analysisChartStart = (head: { firstDay: string | null; today: string; period: { from: string } }) => {
@@ -397,7 +378,6 @@ export const analysisUnitValuesSchema = z.strictObject({
 });
 
 export type AnalysisDay = z.infer<typeof analysisDaySchema>;
-export type AnalysisPeriod = z.infer<typeof analysisPeriodSchema>;
 export type AnalysisBucket = z.infer<typeof analysisBucketSchema>;
 export type AnalysisDays = z.infer<typeof days>;
 export type AnalysisHead = z.infer<typeof analysisHeadSchema>;

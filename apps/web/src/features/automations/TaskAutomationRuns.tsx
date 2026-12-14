@@ -5,10 +5,9 @@ import { TaskId } from "@/components/ui/task-id";
 import { formatLogTime } from "@/domain/time";
 import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
-import { useCachedAutomationList, useTaskAutomationRuns } from "./home-data";
+import { outcomeWord, useCachedAutomationList, useTaskAutomationRuns } from "./home-data";
 import { automationWindowSurface } from "./lazy";
 import { openAutomation } from "./open";
-import { outcomeWord } from "./words";
 
 /**
  * Compact strip at the top of a task's History when live automations ran in response to events on this task, where no

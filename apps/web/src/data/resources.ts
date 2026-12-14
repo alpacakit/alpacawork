@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
-import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
+import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
@@ -129,7 +129,7 @@ export const resources = {
     return queryOptions({
       queryKey: ['analysis-view', root, name, query.toString()] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, schema, signal)),
+        () => api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, analysisCodecsModule.load().then(() => schema), signal)),
       placeholderData: keepPreviousData,
     });
   },
@@ -140,7 +140,11 @@ export const resources = {
     return infiniteQueryOptions({
       queryKey: ['analysis-view', root, 'list', query.toString()] as const,
       queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, analysisUnitListSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+          analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
+          signal,
+        )),
       initialPageParam: null as string | null,
       getNextPageParam: page => page.cursor ?? undefined,
     });
@@ -152,7 +156,11 @@ export const resources = {
     return queryOptions({
       queryKey: ['analysis-view', root, 'changes', query.toString()] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/changes')}?${queryKey[3]}`, analysisChangesViewSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/changes')}?${queryKey[3]}`,
+          analysisCodecsModule.load().then(mod => mod.analysisChangesViewSchema),
+          signal,
+        )),
       placeholderData: keepPreviousData,
     });
   },

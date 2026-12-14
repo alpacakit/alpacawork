@@ -1,5 +1,6 @@
 import { PendingRegion } from "@/components/ui/loadable";
 import { defineLazySurface } from "@/lib/lazy-surface";
+export { automationRuntimeModule } from "./runtime-lazy";
 
 export const automationsFaceSurface = defineLazySurface(
   () => import("./AutomationsFace"),
