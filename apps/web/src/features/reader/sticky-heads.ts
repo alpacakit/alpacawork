@@ -3,21 +3,22 @@ import { duration, easing, reducedMotion } from "@/lib/motion";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head], [data-phone-reading="inline"] [data-phone-nav]';
+const HEAD_BAND_SLACK = 2;
+const LANE_BAND_SLACK = 48;
 
-type InsetState = {
+type AreaState = {
   inset: number;
   apply?: (inset: number) => void;
+  flips: Map<HTMLElement, Animation>;
 };
 
-const insetStates = new WeakMap<HTMLElement, InsetState>();
-const activeFlips = new WeakMap<HTMLElement, Animation>();
+const areaStates = new WeakMap<HTMLElement, AreaState>();
 
-function getInsetState(area: HTMLElement): InsetState {
-  let state = insetStates.get(area);
+function getAreaState(area: HTMLElement): AreaState {
+  let state = areaStates.get(area);
   if (!state) {
-    state = { inset: 0 };
-    insetStates.set(area, state);
+    state = { inset: 0, flips: new Map() };
+    areaStates.set(area, state);
   }
   return state;
 }
@@ -28,47 +29,104 @@ function getInsetState(area: HTMLElement): InsetState {
  */
 export function setStickyHeadInset(area: HTMLElement, inset: number): void {
   const next = Math.max(0, inset);
-  const state = getInsetState(area);
+  const state = getAreaState(area);
   if (Math.abs(state.inset - next) < 0.01) return;
   state.inset = next;
   state.apply?.(next);
 }
 
+function nextDayHead(area: HTMLElement, after: HTMLElement | null): HTMLElement | null {
+  if (!after) return area.querySelector<HTMLElement>("[data-day-head]");
+  let day = after.closest("[data-day]")?.nextElementSibling ?? null;
+  while (day) {
+    const head = day.querySelector<HTMLElement>(":scope > [data-day-head]");
+    if (head) return head;
+    day = day.nextElementSibling;
+  }
+  return null;
+}
+
 /**
  * Runs a header visibility mutation and applies a one-shot composited `transform` FLIP
- * to any sticky headings whose visual top moved across the toggle — avoiding `transition: top`
- * per-frame layouts while keeping stuck headings gliding with the phone reading header.
+ * only to sticky headings currently stuck (or sitting inside the header band), avoiding
+ * both `transition: top` per-frame layouts and measuring every non-stuck heading in `area`.
  */
-export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () => void): void {
-  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
-    .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
-  const titleHead = area.querySelector<HTMLElement>(":scope > [data-head-title]");
-  if (titleHead?.querySelector('[data-phone-reading="page"]')) candidates.push(titleHead);
-  if (candidates.length === 0 || (typeof matchMedia === "function" && reducedMotion())) {
+export function flipStickyHeads(area: HTMLElement, hidden: boolean, headerHeight: number, mutate: () => void): void {
+  if (typeof matchMedia === "function" && reducedMotion()) {
     mutate();
     return;
   }
-  const before = candidates.map(el => el.getBoundingClientRect().top);
-  for (const el of candidates) {
-    activeFlips.get(el)?.cancel();
-    activeFlips.delete(el);
+  const { flips } = getAreaState(area);
+  const band = Math.max(0, headerHeight);
+  const moving = new Map<HTMLElement, number>();
+  let areaTop: number | null = null;
+  const topOfArea = () => (areaTop ??= area.getBoundingClientRect().top);
+
+  const inspect = (el: HTMLElement, slack = HEAD_BAND_SLACK): number => {
+    const existing = moving.get(el);
+    if (existing !== undefined) return existing;
+    const top = el.getBoundingClientRect().top;
+    const origin = topOfArea();
+    if (flips.has(el) || (top >= origin - HEAD_BAND_SLACK && top <= origin + band + slack)) {
+      moving.set(el, top);
+    }
+    return top;
+  };
+
+  // Carry over any running FLIP animations so rapid toggles hand off cleanly.
+  for (const [el, anim] of flips) {
+    if (el.isConnected) inspect(el);
+    else {
+      anim.cancel();
+      flips.delete(el);
+    }
+  }
+
+  // Day headings: skip earlier scrolled-past days by starting at the active stuck heading
+  // (plus the preceding stuck one when hiding, if its day ends inside the header band), then
+  // advance forward only while headings sit at or above the header band — catching a fast
+  // scroll that reached the sticky edge before IntersectionObserver delivered `data-stuck`.
+  const stuckDays = area.querySelectorAll<HTMLElement>("[data-day-head][data-stuck]");
+  const lastStuck = stuckDays.length > 0 ? stuckDays[stuckDays.length - 1]! : null;
+  if (hidden && stuckDays.length >= 2) inspect(stuckDays[stuckDays.length - 2]!);
+  if (lastStuck) inspect(lastStuck);
+  let cursor = nextDayHead(area, lastStuck);
+  while (cursor) {
+    const top = inspect(cursor);
+    if (top > topOfArea() + band + HEAD_BAND_SLACK) break;
+    cursor = nextDayHead(area, cursor);
+  }
+
+  for (const lane of area.querySelectorAll<HTMLElement>("[data-lane-head]")) {
+    inspect(lane, LANE_BAND_SLACK);
+  }
+  const nav = area.querySelector<HTMLElement>('[data-phone-reading="inline"] [data-phone-nav]');
+  if (nav) inspect(nav);
+  const titleHead = area.querySelector<HTMLElement>(":scope > [data-head-title]");
+  if (titleHead?.querySelector('[data-phone-reading="page"]')) inspect(titleHead);
+
+  for (const el of moving.keys()) {
+    flips.get(el)?.cancel();
+    flips.delete(el);
   }
   mutate();
+  if (moving.size === 0) return;
   const ms = duration("base");
   if (ms <= 0) return;
-  const ease = easing(hidden ? "in-out" : "out");
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i]!;
+  const deltas: { el: HTMLElement; dy: number }[] = [];
+  for (const [el, before] of moving) {
     if (typeof el.animate !== "function") continue;
-    const after = el.getBoundingClientRect().top;
-    const dy = before[i]! - after;
+    deltas.push({ el, dy: before - el.getBoundingClientRect().top });
+  }
+  const ease = easing(hidden ? "in-out" : "out");
+  for (const { el, dy } of deltas) {
     if (Math.abs(dy) < 0.5) continue;
     const anim = el.animate(
       [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
       { duration: ms, easing: ease },
     );
-    activeFlips.set(el, anim);
-    const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
+    flips.set(el, anim);
+    const clear = () => { if (flips.get(el) === anim) flips.delete(el); };
     anim.addEventListener?.("finish", clear, { once: true });
     anim.addEventListener?.("cancel", clear, { once: true });
   }
@@ -112,7 +170,7 @@ export function useStickyHeads(content: RefObject<HTMLElement | null>, active = 
         threshold: 0,
       });
     };
-    const state = getInsetState(area);
+    const state = getAreaState(area);
     let observer = createObserver(state.inset);
     state.apply = (inset: number) => {
       observer.disconnect();

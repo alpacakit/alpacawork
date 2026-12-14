@@ -5,7 +5,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { DayHead } from '../src/features/reader/DayHead';
 import { useReaderHeaderAway } from '../src/features/reader/reader-header-away';
-import { useStickyHeads } from '../src/features/reader/sticky-heads';
+import { flipStickyHeads, useStickyHeads } from '../src/features/reader/sticky-heads';
 import { subscribeScroll } from '../src/lib/scroll-hub';
 
 beforeAll(() => startI18n());
@@ -174,4 +174,117 @@ test('phone History keeps the day heading stuck under a shown header while scrol
   sentinelAt(364);
   expect(dayHead.hasAttribute('data-stuck')).toBe(false);
   unsubscribe();
+});
+
+test('flipStickyHeads measures only stuck/band headings and skips post-mutation layout reads when none are stuck', () => {
+  const area = document.createElement('div');
+  const makeDay = (id: string, stuck: boolean) => {
+    const li = document.createElement('li');
+    li.dataset.day = id;
+    const head = document.createElement('h3');
+    head.dataset.dayHead = '';
+    if (stuck) head.dataset.stuck = '';
+    li.append(head);
+    area.append(li);
+    return head;
+  };
+  const oldPassed1 = makeDay('2026-09-20', true);
+  const oldPassed2 = makeDay('2026-09-21', true);
+  const activeStuck = makeDay('2026-09-22', true);
+  const nextInBand = makeDay('2026-09-23', false);
+  const farBelow1 = makeDay('2026-09-24', false);
+  const farBelow2 = makeDay('2026-09-25', false);
+  document.body.append(area);
+
+  let hidden = false;
+  const tops = new Map<Element, () => number>([
+    [area, () => 100],
+    [oldPassed1, () => -400],
+    [oldPassed2, () => -200],
+    [activeStuck, () => hidden ? 100 : 157],
+    [nextInBand, () => 400],
+    [farBelow1, () => 800],
+    [farBelow2, () => 1200],
+  ]);
+  const measured: Element[] = [];
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
+    measured.push(this);
+    return new DOMRect(0, tops.get(this)?.() ?? 0, 390, 24);
+  });
+  const animated = new Map<Element, Keyframe[]>();
+  const finishCallbacks: (() => void)[] = [];
+  const animateMock = vi.fn(function(this: Element, frames: Keyframe[]) {
+    animated.set(this, frames);
+    return {
+      cancel() {},
+      addEventListener(type: string, cb: () => void) { if (type === 'finish') finishCallbacks.push(cb); },
+    } as unknown as Animation;
+  });
+  const finishAnimations = () => { while (finishCallbacks.length) finishCallbacks.shift()!(); };
+  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animateMock });
+
+  try {
+    // 1. Hiding header: only activeStuck is in the sticky band; passed headings and far-below headings are skipped.
+    flipStickyHeads(area, true, 57, () => { hidden = true; });
+    expect(measured).not.toContain(oldPassed1);
+    expect(measured).not.toContain(farBelow1);
+    expect(measured).not.toContain(farBelow2);
+    expect(measured.filter(el => el === activeStuck)).toHaveLength(2);
+    expect(measured.filter(el => el === oldPassed2)).toHaveLength(1);
+    expect([...animated.keys()]).toEqual([activeStuck]);
+    expect(animated.get(activeStuck)?.[0]).toEqual({ transform: 'translateY(57px)' });
+    finishAnimations();
+
+    // 2. Showing header when the next day heading sits inside the 57px header band: it gets FLIPped too,
+    // and scanning stops at the first heading below the band (farBelow2 is never measured).
+    measured.length = 0;
+    animated.clear();
+    tops.set(nextInBand, () => hidden ? 120 : 157);
+    flipStickyHeads(area, false, 57, () => { hidden = false; });
+    expect(measured.filter(el => el === farBelow1)).toHaveLength(1);
+    expect(measured).not.toContain(farBelow2);
+    expect([...animated.keys()]).toEqual([activeStuck, nextInBand]);
+    expect(animated.get(nextInBand)?.[0]).toEqual({ transform: 'translateY(-37px)' });
+    finishAnimations();
+
+    // 3. Fast scroll before IntersectionObserver delivers data-stuck: hiding still FLIPs the newly clamped heading
+    // while skipping far-below headings.
+    for (const h of [oldPassed1, oldPassed2, activeStuck]) h.removeAttribute('data-stuck');
+    tops.set(oldPassed1, () => hidden ? 100 : 157);
+    tops.set(oldPassed2, () => 500);
+    measured.length = 0;
+    animated.clear();
+    flipStickyHeads(area, true, 57, () => { hidden = true; });
+    expect([...animated.keys()]).toEqual([oldPassed1]);
+    expect(measured).not.toContain(activeStuck);
+    expect(measured).not.toContain(farBelow1);
+    expect(measured).not.toContain(farBelow2);
+    finishAnimations();
+
+    // 4. When no heading is stuck or inside the header band, mutate runs with zero post-mutation layout reads.
+    tops.set(oldPassed1, () => 600);
+    measured.length = 0;
+    animated.clear();
+    let readsAfterMutate = 0;
+    let mutated = false;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
+      if (mutated) readsAfterMutate++;
+      measured.push(this);
+      return new DOMRect(0, tops.get(this)?.() ?? 0, 390, 24);
+    });
+    flipStickyHeads(area, true, 57, () => { mutated = true; hidden = true; });
+    expect(mutated).toBe(true);
+    expect(measured).not.toContain(oldPassed2);
+    expect(measured).not.toContain(farBelow1);
+    expect(readsAfterMutate).toBe(0);
+
+    mutated = false;
+    flipStickyHeads(area, false, 57, () => { mutated = true; hidden = false; });
+    expect(mutated).toBe(true);
+    expect(readsAfterMutate).toBe(0);
+    expect(animated.size).toBe(0);
+  } finally {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    area.remove();
+  }
 });
