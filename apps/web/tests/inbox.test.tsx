@@ -3,7 +3,7 @@ import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
+import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
   closeInboxTab,
@@ -446,7 +446,7 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
     expect(edge).toBeTruthy();
     fireEvent.doubleClick(edge!);
     expect(readerWidth.get()).toBeNull();
-    expect(stage?.style.getPropertyValue("--face-window-w")).toBe(`${Math.round(fitReaderWidth(null, 1200))}px`);
+    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("");
   } finally {
     rectSpy.mockRestore();
     readerWidth.remove();

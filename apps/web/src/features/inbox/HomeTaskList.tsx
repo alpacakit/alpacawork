@@ -24,11 +24,16 @@ import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
+import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
 import { IconTip } from "./ui/tooltip";
+
+type ListWidthTier = "stacked" | "compact" | "wide";
+const listWidthTier = (width: number): ListWidthTier =>
+  width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
@@ -54,21 +59,9 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
 
   // The list's own width decides the row layout and how much room the speed column gets.
   const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(520);
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const width = el.getBoundingClientRect().width;
-    if (width) setContainerWidth(width);
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w) setContainerWidth(w);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const stacked = containerWidth < 400;
-  const compactSpeed = containerWidth < 430;
+  const widthTier = useWidthBucket(containerRef, listWidthTier, { initialWidth: 520, ignoreZero: true });
+  const stacked = widthTier === "stacked";
+  const compactSpeed = widthTier !== "wide";
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =

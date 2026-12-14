@@ -21,7 +21,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
-  width: var(--inbox-right-track);
+  width: var(--inbox-peek-w);
   z-index: var(--layer-inbox-peek);
   background: var(--inbox-raised);
   border-inline-start: var(--inbox-hair) solid var(--inbox-line-strong);
@@ -37,6 +37,9 @@
     opacity var(--inbox-dur-panel-out) var(--inbox-ease-in),
     transform var(--inbox-dur-panel-out) var(--inbox-ease-in),
     visibility 0s linear var(--inbox-dur-panel-out);
+}
+[data-inbox] [data-inbox-right-panel] > * {
+  --inbox-peek-w: initial;
 }
 
 [data-inbox] [data-inbox-right-panel][data-state="peek"] {

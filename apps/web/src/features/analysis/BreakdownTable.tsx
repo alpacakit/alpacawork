@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import { cn } from "@/lib/utils";
@@ -6,7 +6,8 @@ import { useNarrow } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
-import { OPEN, OpenMark, ReadPart, Section, tip, useChoices, useClientWidth, useReadSet, type PartRead } from "./parts";
+import { useWidthBucket } from "@/lib/element-width";
+import { OPEN, OpenMark, ReadPart, Section, tip, useChoices, useReadSet, type PartRead } from "./parts";
 import { parts, unitOf, type Kind } from "./format";
 
 /** A cell: its number (its unit is the column's), its small window, its list; `split`: a share drawn as a small strip of its two parts. */
@@ -53,9 +54,14 @@ export function BreakdownTable({ id, head, columns, rows, limit = 10, tone = "mu
   const [shown, setShown] = useState<Record<string, number>>({});
   const on = Math.min(shown[id] ?? 0, columns.length - 1);
   const narrow = useNarrow();
-  const [box, width] = useClientWidth(rows.length > 0);
+  const box = useRef<HTMLDivElement>(null);
+  const singleCol = useWidthBucket(
+    box,
+    (width) => width > 0 && !holdsAll(width, columns.length),
+    { active: !narrow && rows.length > 0, source: "client" },
+  );
   if (!rows.length) return <p className="text-soft">{t("usage.none")}</p>;
-  const one = narrow || width > 0 && !holdsAll(width, columns.length);
+  const one = narrow || singleCol;
   const sorted = [...rows].sort((a, b) => b.bar - a.bar);
   const most = Math.max(1, ...sorted.map(row => row.bar));
   const visible = all ? sorted : sorted.slice(0, limit);

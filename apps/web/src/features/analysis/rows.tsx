@@ -7,7 +7,8 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, unitOf, spanLabel, ticks, weekday } from "./format";
 import { axisLabels } from "./charts";
-import { OpenMark, tipAround, useClientWidth } from "./parts";
+import { useWidthBucket } from "@/lib/element-width";
+import { OpenMark, tipAround } from "./parts";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
@@ -813,11 +814,21 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
   partial?: (at: number) => boolean; grow?: boolean; proportional?: boolean;
 }) {
   const group = useGroup();
-  const [box, width] = useClientWidth();
+  const box = useRef<HTMLDivElement>(null);
+  const density = useWidthBucket<"thin" | "mid" | "points">(
+    box,
+    (width) => {
+      const perBin = width / Math.max(1, group.bins.length);
+      if (perBin >= 12) return "points";
+      if (width > 0 && perBin < 4) return "thin";
+      return "mid";
+    },
+    { source: "client" },
+  );
   const overlays = linesOf(overlay);
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
-  const points = width / Math.max(1, group.bins.length) >= 12;
-  const thin = width > 0 && width / Math.max(1, group.bins.length) < 4;
+  const points = density === "points";
+  const thin = density === "thin";
   // A bin over the scale's top (one outside the chosen span: the top is the span's) stands to the top, its parts in
   // their shares of it, and is cut there with a small break across it.
   const bars = (at: number) => {
@@ -937,16 +948,34 @@ export function DayAxis({ strong }: { strong?: { at: number; day: string } | nul
   const group = useGroup();
   const { bins, bucket } = group;
   const wide = bucket !== "day";
-  const [box, width] = useClientWidth();
-  const room = width || bins.length * 68;
-  const named = new Set(axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room, strong?.at));
+  const box = useRef<HTMLDivElement>(null);
+  const layoutKey = useWidthBucket(
+    box,
+    (width) => {
+      const room = width || bins.length * 68;
+      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room, strong?.at);
+      // A day's name that would run past the axis's end is drawn ending at it.
+      return shown
+        .map(at => (!wide && at > 0 && (at + 1) * room / bins.length > room - 34 ? `${at}e` : String(at)))
+        .join(",");
+    },
+    { source: "client" },
+  );
+  const named = new Set<number>();
+  const atEnd = new Set<number>();
+  if (layoutKey) {
+    for (const token of layoutKey.split(",")) {
+      const ends = token.endsWith("e");
+      const at = Number(ends ? token.slice(0, -1) : token);
+      named.add(at);
+      if (ends) atEnd.add(at);
+    }
+  }
   const name = (bin: Bin, at: number) => at === strong?.at ? dayLabel(strong.day) : bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
-  // A day's name that would run past the axis's end is drawn ending at it.
-  const atEnd = (at: number) => !wide && at > 0 && (at + 1) * room / bins.length > room - 34;
   return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap",
       at === strong?.at ? "font-semibold text-ink" : "text-soft",
-      wide ? "w-full text-center" : atEnd(at) ? "flex w-full justify-end" : "w-0")}>
+      wide ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
       {named.has(at) ? name(bin, at) : ""}</span>)}
   </div>;
 }
