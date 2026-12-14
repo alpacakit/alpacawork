@@ -100,3 +100,73 @@ test("a disclosure whose body shrinks to where its move has got stops there", ()
   act(() => resized());
   expect(body.style.height).toBe("");
 });
+
+test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {
+  vi.useFakeTimers();
+  try {
+    let height = 240;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height } as DOMRect));
+    const idleQueue: (() => void)[] = [];
+    vi.stubGlobal("requestIdleCallback", (cb: () => void) => { idleQueue.push(cb); return idleQueue.length; });
+    vi.stubGlobal("cancelIdleCallback", (id: number) => { idleQueue[id - 1] = () => {}; });
+
+    let finishFold!: () => void;
+    let running = false;
+    const animation = {
+      get playState() { return running ? "running" : "finished"; },
+      transitionProperty: "height",
+      finished: new Promise<void>(resolve => { finishFold = resolve; }),
+    } as unknown as Animation;
+    Element.prototype.getAnimations = function (this: Element) {
+      return running && this.matches("[data-disclosure-body]") ? [animation] : [];
+    };
+
+    const shown = (open: boolean) => <DisclosureBody open={open} release><p data-content>rows</p></DisclosureBody>;
+    const view = render(shown(true));
+    expect(view.container.querySelector("[data-content]")).not.toBeNull();
+
+    // Case 1: fold animation starts -> kept until animation finishes AND idle fires.
+    running = true;
+    view.rerender(shown(false));
+    act(() => { vi.advanceTimersToNextFrame(); });
+    expect(view.container.querySelector("[data-content]")).not.toBeNull();
+
+    running = false;
+    await act(async () => { finishFold(); await Promise.resolve(); });
+    // Still mounted until idle runs so teardown stays off the animation's last frame.
+    expect(view.container.querySelector("[data-content]")).not.toBeNull();
+    expect(idleQueue).toHaveLength(1);
+    act(() => { idleQueue.shift()?.(); });
+    expect(view.container.querySelector("[data-content]")).toBeNull();
+
+    // Case 2: reopening before idle cancels the scheduled release.
+    let finishSecond!: () => void;
+    const secondAnimation = {
+      get playState() { return running ? "running" : "finished"; },
+      transitionProperty: "height",
+      finished: new Promise<void>(resolve => { finishSecond = resolve; }),
+    } as unknown as Animation;
+    Element.prototype.getAnimations = function (this: Element) {
+      return running && this.matches("[data-disclosure-body]") ? [secondAnimation] : [];
+    };
+    view.rerender(shown(true));
+    expect(view.container.querySelector("[data-content]")).not.toBeNull();
+    running = true;
+    view.rerender(shown(false));
+    act(() => { vi.advanceTimersToNextFrame(); });
+    running = false;
+    await act(async () => { finishSecond(); await Promise.resolve(); });
+    expect(idleQueue).toHaveLength(1);
+    view.rerender(shown(true));
+    act(() => { idleQueue.shift()?.(); });
+    expect(view.container.querySelector("[data-content]")).not.toBeNull();
+
+    // Case 3: fold again without any animation starting -> releases on the first checked frame without transitionend.
+    view.rerender(shown(false));
+    act(() => { vi.advanceTimersToNextFrame(); });
+    expect(view.container.querySelector("[data-content]")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

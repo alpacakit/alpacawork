@@ -194,3 +194,27 @@ test("filtered exchanges keep their sender's compaction, omit hidden work and ke
     expect((now.y - child.bars[0]!.to) * later).toBeGreaterThanOrEqual(8);
   }
 });
+
+test("an explicit staged slice lays out only its visible spans and does not invent edge waits when a row is unmeasured", () => {
+  const earlier = job("earlier", 1, "o", { runs: ["R1"], report: { at: at(2), run: "R1" as never, words: "done 1", more: false, failure: null } });
+  const laterJob = job("later", 5, "o", { runs: ["R2"], report: { at: at(6), run: "R2" as never, words: "done 2", more: false, failure: null } });
+  const source = work([earlier, laterJob], [seat("o", "owner"), seat("m", "member")]);
+  source.working = [
+    { seat: "m", run: "R1", from: at(1), to: at(2) },
+    { seat: "m", run: "R2", from: at(5), to: at(6) },
+    { seat: "m", run: "R3", from: at(7), to: null },
+  ];
+  const allRows = rowsFor(source);
+  const shownRows = allRows.slice(2); // only laterJob's request + report
+  const shownSpans = workingAmong(source.working, shownRows);
+  expect(shownSpans.map(span => span.run)).toEqual(["R2", "R3"]);
+
+  // Even if one row in shownRows has not been measured yet, layout stays bounded to measured rows without edge waits.
+  const measuredOnly = shownRows.slice(0, 1);
+  const positions = new Map<string, RowPosition>(measuredOnly.map(row => [row.key, { top: 40, y: 50, bottom: 60 }]));
+  const graph = layoutTurnFlow(shownRows, positions, ["o", "m"], shownSpans, new Map(), -1, flowSizes.wide, { at: Date.parse(at(8)), y: 15 }, 200);
+  const member = graph.get("m")!;
+  expect(member.live).toBe(true);
+  expect(member.bars).toHaveLength(2);
+  expect(member.waits).toEqual([]);
+});

@@ -30,7 +30,7 @@ import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict
 export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void; surface?: ReadingSurface };
 type RowProps = {
   row: WorkRow; sender?: TurnSeat; receiver?: TurnSeat; home: string;
-  named: boolean; reading: WorkReading; open?: boolean; onOpenChange?: (rowKey: string, open: boolean) => void;
+  named: boolean; reading: WorkReading; open: boolean; onOpenChange: (rowKey: string, open: boolean) => void;
   emphasized?: boolean; firstRequest: boolean; prior?: TurnSeat; judge?: TurnSeat;
   jump: (id: string, kind?: "report") => void; canJump: boolean;
 };
@@ -50,7 +50,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, sender, receiver
   emphasized, firstRequest, prior, judge, jump, canJump }: RowProps) {
   const { t, clock } = useTurnWords();
   const name = useSeatName();
-  const setRowOpen = useCallback((next: boolean) => { onOpenChange?.(row.key, next); }, [onOpenChange, row.key]);
+  const setRowOpen = useCallback((next: boolean) => { onOpenChange(row.key, next); }, [onOpenChange, row.key]);
   const readingAnchor = reading.turnKey ? `turn-row:${reading.turnKey}:${row.key}` : undefined;
   const common = { rowKey: row.key, at: row.at, sender, emphasized };
   if (row.kind === "note") {
@@ -59,10 +59,10 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, sender, receiver
       className="turn-row relative min-w-0 pl-(--turn-words)"><DetailNote at={row.at} note={row.note} seat={sender} /></li>;
   }
   if (row.kind === "record") return <RecordRow {...common} row={row.row} {...{ receiver, named, reading, readingAnchor, open }}
-    verdict={row.verdict} jump={canJump ? jump : undefined} used={row.used} onOpenChange={onOpenChange ? setRowOpen : undefined} />;
-  if (row.kind === "verdict") return <JudgmentRow {...common} verdict={row.verdict} home={reading.taskId} jump={canJump ? jump : undefined} />;
+    verdict={row.verdict} jump={canJump ? jump : undefined} used={row.used} onOpenChange={setRowOpen} />;
+  if (row.kind === "verdict") return <JudgmentRow {...common} verdict={row.verdict} home={reading.taskId} open={open} onOpenChange={setRowOpen} jump={canJump ? jump : undefined} />;
   return <JobRow {...common} {...{ row, receiver, home, reading, open, firstRequest, prior, judge, jump, canJump, readingAnchor }}
-    onOpenChange={onOpenChange ? setRowOpen : undefined} name={name} clock={clock} t={t} />;
+    onOpenChange={setRowOpen} name={name} clock={clock} t={t} />;
 }, (a, b) => {
   const { row: before, ...prev } = a, { row: after, ...next } = b;
   return before.key === after.key && before.at === after.at && before.seat === after.seat && before.to === after.to
@@ -82,7 +82,7 @@ function sameContent(a: WorkRow, b: WorkRow) {
 
 function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emphasized, firstRequest, prior, judge, jump, canJump,
   readingAnchor, name, clock, t }: Omit<RowProps, "row" | "named" | "onOpenChange"> & {
-  row: Extract<WorkRow, { kind: "request" | "report" }>; onOpenChange?: (open: boolean) => void;
+  row: Extract<WorkRow, { kind: "request" | "report" }>; onOpenChange: (open: boolean) => void;
   readingAnchor?: string; name: ReturnType<typeof useSeatName>; clock: ReturnType<typeof useTurnWords>["clock"]; t: ReturnType<typeof useTurnWords>["t"];
 }) {
   const sending = row.kind === "request", request = sending ? row.request : null, report = sending ? null : row.job.report;
@@ -137,23 +137,19 @@ type Address = { job?: string; piece?: string; run?: string; record?: string; op
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
 function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, receiverName, initialAgent, firstRequest, recipient, text, outcome, action, tone, leading, afterRecipient, summary, emphasized, more, named, addressed, verdict, readingAnchor, readingSurface,
-  open: controlledOpen, onOpenChange, expanded, renderText, replacesPreview }: {
+  open, onOpenChange, expanded, renderText, replacesPreview }: {
   rowKey: string; at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
   senderName?: NameEnd; receiverName?: NameEnd; receiver?: TurnSeat; recipient?: string; firstRequest?: boolean;
   initialAgent?: NonNullable<TurnJob["request"]>["initialAgent"];
   text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; leading?: ReactNode; afterRecipient?: string; summary?: string; emphasized?: boolean; more?: boolean; named?: boolean; addressed?: Address; verdict?: string; readingAnchor?: string; readingSurface?: ReadingSurface;
-  open?: boolean; onOpenChange?: (open: boolean) => void;
+  open: boolean; onOpenChange: (open: boolean) => void;
   expanded?: (close: () => void, settle: (state: string) => void, readingAnchor?: string) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
   const { clock } = useTurnWords();
   const seatName = useSeatName();
   const names = useContext(AgentNames);
-  const [localOpen, setLocalOpen] = useState(false), [cut, setCut] = useState(false), [arrival, setArrival] = useState("wait");
-  const open = controlledOpen ?? localOpen;
-  const setOpen = useCallback((next: boolean) => {
-    if (controlledOpen !== undefined && onOpenChange) onOpenChange(next);
-    else setLocalOpen(next);
-  }, [controlledOpen, onOpenChange]);
+  const [cut, setCut] = useState(false), [arrival, setArrival] = useState("wait");
+  const setOpen = onOpenChange;
   const button = useRef<HTMLButtonElement>(null);
   const canOpen = !!more || cut || (open && !!text);
   const shown = canOpen && open;
@@ -320,7 +316,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, children }
 
 function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingAnchor, verdict, jump, used, open, onOpenChange, emphasized }: {
   rowKey: string; row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; emphasized?: boolean; reading: WorkReading; readingAnchor?: string;
-  verdict: TurnVerdict | null; jump?: (id: string) => void; used: TurnJob | null; open?: boolean; onOpenChange?: (open: boolean) => void;
+  verdict: TurnVerdict | null; jump?: (id: string) => void; used: TurnJob | null; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
   const { t, clock } = useTurnWords();
   const name = useSeatName();
@@ -360,8 +356,8 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
       {detail.reason && <p>{t("turns.reason")} {detail.reason}</p>}{detail.after}{completion}</DetailBody> : undefined} renderText={renderText} />;
 }
 
-function JudgmentRow({ rowKey, verdict, at, sender, home, jump, emphasized }: {
-  rowKey: string; verdict: TurnVerdict; at: string; sender?: TurnSeat; home: string; jump?: (id: string) => void; emphasized?: boolean;
+function JudgmentRow({ rowKey, verdict, at, sender, home, open, onOpenChange, jump, emphasized }: {
+  rowKey: string; verdict: TurnVerdict; at: string; sender?: TurnSeat; home: string; open: boolean; onOpenChange: (open: boolean) => void; jump?: (id: string) => void; emphasized?: boolean;
 }) {
   const { t } = useTurnWords();
   // A judge no seat here stands for (one of several of its Task's) is said by its Task's responsible, in words.
@@ -371,7 +367,7 @@ function JudgmentRow({ rowKey, verdict, at, sender, home, jump, emphasized }: {
   const detail = useVerdictDetails(verdict, jump);
   const reason = detail.reason ? `${t("turns.reason")} ${detail.reason}` : "";
   return <DetailRow rowKey={rowKey} at={at} kind={t(`turns.took.${verdict.code}`)} sender={sender} from={from || undefined} emphasized={emphasized} text={reason} outcome={detail.after}
-    action={<VerdictCompletion verdict={verdict} />} tone={detail.ink} verdict={verdict.code} />;
+    open={open} onOpenChange={onOpenChange} action={<VerdictCompletion verdict={verdict} />} tone={detail.ink} verdict={verdict.code} />;
 }
 
 /** `seat`: whose the note is, said before its words where nothing else on its row says so. */

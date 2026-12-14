@@ -12,9 +12,11 @@ import { markdownMedia, markdownMediumId } from "@/domain/markdown";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { useHandOver } from "./hand-over";
+import { useRestoringReading } from "./reading-restoration";
+import { useStagedCount } from "./staged-count";
 import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -236,7 +238,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // the rest are below the screen, and drawing every remaining row in one commit stalled the frame. One opened at a row
   // (a link, a time mark, a picture) draws them all at once, as it goes to that row, and so does one coming back to
   // where it was read below its top. Until the rest are down, History is still being read.
-  const [shownPlaces, setShownPlaces] = useState(() => !!(picked ?? event ?? imageId) || (readerHistoryPosition(task.id)?.scroll ?? 0) > 0 ? Infinity : FIRST_SCREEN_PLACES), held = !!pages;
+  const [openingAll] = useState(() => !!(picked ?? event ?? imageId) || (readerHistoryPosition(task.id)?.scroll ?? 0) > 0), held = !!pages;
+  const restoring = useRestoringReading(task.id);
   // A failed page's row leaves with the rows that replace it, or a reader at the end is moved up as the column shrinks between them.
   const failure = useDeferredValue(history.isError ? history.error : null);
   // So does the shape of an older page: it stands until the rows read take its place.
@@ -377,21 +380,15 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const opening = useRef(first), waitOf = useCallback(() => opening.current ? waitFrom : undefined, [waitFrom]);
   useEffect(() => { opening.current = false; }, []);
   // Short feeds and older pages already fit without staging; longer first screens advance one chunk per committed frame.
-  // Toggling an already-drawn row writes `event` too; only an unmounted target (or jump/image) flushes the rest at once.
-  const needsAll = !!(picked ?? imageId) || (!!event && !layoutHasEvent(sliceLayout(layout, shownPlaces), event));
-  if (needsAll && shownPlaces !== Infinity) setShownPlaces(Infinity);
-  const placeLimit = needsAll || (pages?.length ?? 0) > 1 ? Infinity : shownPlaces;
-  const partial = held && placeLimit < totalPlaces;
-  useEffect(() => {
-    if (!partial) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
-      timer = setTimeout(() => {
-        startTransition(() => setShownPlaces(now => now + CHUNK_PLACES >= totalPlaces ? Infinity : now + CHUNK_PLACES));
-      }, 0);
-    });
-    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, [partial, shownPlaces, totalPlaces]);
+  // Toggling an already-drawn row writes `event` too; only an unmounted target (or jump/image/restoration) flushes the rest at once.
+  const { limit: placeLimit, partial } = useStagedCount({
+    total: totalPlaces,
+    initial: FIRST_SCREEN_PLACES,
+    chunk: CHUNK_PLACES,
+    active: held,
+    all: openingAll || restoring || !!(picked ?? imageId) || (pages?.length ?? 0) > 1,
+    needsAll: current => !!event && !layoutHasEvent(sliceLayout(layout, current), event),
+  });
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
   const shown = useMemo(() => rows.map(row => row.report), [rows]);

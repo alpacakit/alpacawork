@@ -1,5 +1,5 @@
 import { Icon } from "./icon";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +25,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
   if (open && !seen) setSeen(true);
   const peeks = least !== undefined, hidden = !open && !peeks;
   const body = useRef<HTMLDivElement>(null), held = useRef<HTMLDivElement>(null), shown = useRef(open);
+  const cancelRelease = useRef<(() => void) | null>(null);
+  useEffect(() => () => { cancelRelease.current?.(); cancelRelease.current = null; }, []);
   // The height of what it holds, however tall the body is drawn.
   const whole = () => held.current?.offsetHeight ?? 0;
   // The height drawn last, kept only while open where what it holds can take another's place.
@@ -71,6 +73,10 @@ export function DisclosureBody({ open, least, swap, release, className, children
     const folded = `${preview}px`;
     const moving = shown.current !== open;
     shown.current = open;
+    if (open || !release) {
+      cancelRelease.current?.();
+      cancelRelease.current = null;
+    }
     // Not turned: folded, it keeps to what it still shows, at once (first measured, or its words changed), as words in
     // a row change; a fold under way goes on to it. Open, it follows its body.
     if (!moving) {
@@ -86,15 +92,25 @@ export function DisclosureBody({ open, least, swap, release, className, children
     }
     // From where it is drawn, a move turned back on the way included.
     const from = box.getBoundingClientRect().height, to = open ? whole() : preview;
-    if (reducedMotion() || !glide(box, from, to)) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); }
+    if (reducedMotion() || !glide(box, from, to)) {
+      box.style.height = open ? "" : folded;
+      if (!open && release) setSeen(false);
+      return;
+    }
+    if (!open && release) {
+      cancelRelease.current?.();
+      cancelRelease.current = waitToRelease(box, () => {
+        cancelRelease.current = null;
+        if (!shown.current) setSeen(false);
+      });
+    }
   }, [open, least, release]);
   // Arrived open (or stopped on the way while open), it follows its body again.
   const arrived = (event: React.TransitionEvent<HTMLDivElement>) => {
     const box = event.currentTarget;
     // React leaves propertyName out of a transitioncancel's own event (only transitionend's has it): read the browser's.
     if (event.target !== box || event.nativeEvent.propertyName !== "height") return;
-    // Folded, or the fold was cut short (an ancestor hidden) with nothing taking it on.
-    if (!shown.current) { if (release && !moves(box)) setSeen(false); return; }
+    if (!shown.current) return;
     // A move stopped because it was turned back, or sent on to another height, is taken over by the move that did so.
     if (event.type === "transitioncancel" && moves(box)) return;
     box.style.height = "";
@@ -106,8 +122,48 @@ export function DisclosureBody({ open, least, swap, release, className, children
   </div>;
 }
 
+/** Height transitions currently running on `box`. */
+const heightMoves = (box: HTMLElement) => (box.getAnimations?.() ?? []).filter(move =>
+  move.playState === "running" && (!("transitionProperty" in move) || move.transitionProperty === "height"));
+
 /** Whether the disclosure's own height is moving now. */
-const moves = (box: HTMLElement) => box.getAnimations().some(move => move.playState === "running");
+const moves = (box: HTMLElement) => heightMoves(box).length > 0;
+
+/**
+ * Waits for a started fold transition to finish (via Animation.finished, not transitionend events), then releases
+ * during idle time so DOM teardown does not land on the closing animation's final frame. If no height transition
+ * actually started (e.g. hidden or off-screen), releases immediately on the first checked frame.
+ */
+function waitToRelease(box: HTMLElement, release: () => void): () => void {
+  let active = true;
+  let animated = false;
+  let cancelIdle: (() => void) | null = null;
+  const finish = () => {
+    if (!active) return;
+    const running = heightMoves(box);
+    if (running.length) {
+      void Promise.allSettled(running.map(move => move.finished)).then(finish);
+      return;
+    }
+    if (!animated) { release(); return; }
+    cancelIdle = scheduleIdle(() => { if (active) release(); });
+  };
+  const frame = requestAnimationFrame(() => {
+    if (!active) return;
+    animated = heightMoves(box).length > 0;
+    finish();
+  });
+  return () => { active = false; cancelAnimationFrame(frame); cancelIdle?.(); };
+}
+
+function scheduleIdle(run: () => void): () => void {
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(() => run(), { timeout: 500 });
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(run, 0);
+  return () => clearTimeout(id);
+}
 
 /**
  * Moves a disclosure's height from `from` (as drawn now) to `to`. It starts at once and settles (the unfold curve), so a

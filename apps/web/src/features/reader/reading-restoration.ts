@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
 import { tint } from "@/lib/motion";
@@ -11,6 +11,28 @@ import { cancelWorkAfterSend } from "./work-after-send";
 const shownFile = (view: ReturnType<typeof useViewStore.getState>) => view.reader.pane === "files" ? view.filePath?.path || null : null;
 
 type ReadRequest = { moved: boolean; key: string; event: string | null; position: NonNullable<ReturnType<typeof readerHistoryPosition>> };
+
+const restoringByOwner = new Map<object, string>();
+const restoringListeners = new Set<() => void>();
+function setRestoringTask(owner: object, taskId: string | null) {
+  const before = restoringByOwner.get(owner) ?? null;
+  if (before === taskId) return;
+  if (taskId === null) restoringByOwner.delete(owner);
+  else restoringByOwner.set(owner, taskId);
+  for (const listener of restoringListeners) listener();
+}
+function subscribeRestoring(listener: () => void) {
+  restoringListeners.add(listener);
+  return () => { restoringListeners.delete(listener); };
+}
+function isTaskRestoring(taskId: string) {
+  for (const active of restoringByOwner.values()) if (active === taskId) return true;
+  return false;
+}
+/** True while `useReaderRestoration` is placing a saved reading position for `taskId`. */
+export function useRestoringReading(taskId: string): boolean {
+  return useSyncExternalStore(subscribeRestoring, () => isTaskRestoring(taskId), () => false);
+}
 
 /** Owns the original reading request and the lifetime of each automatic restoration attempt.
  * Human movement cancels only the attempt. Explicit Retry can restart the same unfinished acquisition;
@@ -25,8 +47,10 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
   // The wait for the sizes of the records last put back: a newer one (a quick Back, Forward and Back) replaces it.
   const reported = useRef<{ sizes: ResizeObserver | null; frame: number } | null>(null);
-  const holdPlace = useCallback((key: string | null) => {
+  const restoringOwner = useRef<object>({});
+  const holdPlace = useCallback((key: string | null, taskId?: string) => {
     placing.current = key;
+    setRestoringTask(restoringOwner.current, key !== null ? taskId ?? null : null);
     const area = content.current;
     if (reported.current) { reported.current.sizes?.disconnect(); cancelAnimationFrame(reported.current.frame); reported.current = null; }
     if (key !== null) { area?.setAttribute("data-placing", ""); return; }
@@ -53,7 +77,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     noteReaderPlace();
     noteReaderPosition(original.position);
     original.moved = false;
-    holdPlace(original.key);
+    holdPlace(original.key, original.position.task);
     setAttempt(value => value + 1);
   }, [holdPlace]);
   const saveScroll = useCallback((scroll: number) => {
@@ -76,7 +100,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const position = open && task ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: `${task}/${pane}/${shownPath ?? ""}`,
       event: useViewStore.getState().event, position: { ...position } } : null;
-    holdPlace(request.current?.key ?? null);
+    holdPlace(request.current?.key ?? null, request.current?.position.task);
     const area = content.current;
     area?.scrollTo(0, 0);
     onStart(false);
