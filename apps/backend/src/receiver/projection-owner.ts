@@ -89,7 +89,7 @@ export class ProjectionOwner {
   private taskFailures = new Map<string, TaskFailure>();
   private readonly reader: ControlStore;
   private readonly release: () => void;
-  private readonly unsubscribe: () => void;
+  private unsubscribe?: () => void;
   private locations: Readonly<Record<string, string>> = {};
   private readonly repairs = new Map<string, Set<ProjectionRepairKind>>();
   private readonly repairKeys = new Map<string, ChangeKey>();
@@ -101,7 +101,6 @@ export class ProjectionOwner {
     this.history = options.history ?? new ProjectedHistory();
     this.reader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
     this.release = options.log.register('projection', 0 as ChangeSeq);
-    this.unsubscribe = options.log.subscribe(() => this.schedule());
   }
   get current(): PublishedFrame | undefined { return this.frame; }
   get rev(): number { return this.frame?.rev ?? 0; }
@@ -115,7 +114,11 @@ export class ProjectionOwner {
     }
     return readable;
   }
-  async start(): Promise<void> { await this.catchUp(true); }
+  async start(): Promise<void> {
+    // The server starts publication once its file observations are ready. The journal has retained earlier changes.
+    this.unsubscribe ??= this.options.log.subscribe(() => this.schedule());
+    await this.catchUp(true);
+  }
   private accepting(): boolean { return this.options.accepting?.() ?? true; }
   private calendarChanged(now: number) {
     return this.frame !== undefined && this.frame.marksDay !== this.marksCalendar(now);
@@ -433,7 +436,7 @@ export class ProjectionOwner {
     return JSON.stringify(value);
   }
   /** Stop reservations while already admitted writes and the current assembly finish. */
-  pause(): void { this.paused = true; this.auditAbort?.abort(); this.unsubscribe(); if (this.timer) { clearTimeout(this.timer); this.timer = undefined; } }
+  pause(): void { this.paused = true; this.auditAbort?.abort(); this.unsubscribe?.(); if (this.timer) { clearTimeout(this.timer); this.timer = undefined; } }
   /** Apply the last committed range once, outside admission, then stop all reservations. */
   drain(): Promise<void> {
     return this.draining ??= (async () => {

@@ -264,11 +264,11 @@ test('an unrelated malformed schema does not block a Run change; a failed advanc
 test('folder observations, Request ordering and personal count facts all read the published snapshot', t => {
   const h = fixture(t);
   const files = new Map<string, RunFileRecord>();
-  const fileLists = new Map<string, { name: string; size: number; revision: string; at: string }[]>();
+  const fileVersions = new Map<string, string>();
   const config = { environment: { root: h.root, profiles: [], attachmentBytes: 1024, writable: true, errors: [] },
     settings: { profiles: new Set(['synthetic']), automaticLimit: 3 } };
   const observations = { runFiles: (run: { id: string }) => files.get(run.id) ?? { activity: null, errorCause: undefined },
-    files: (task: string) => fileLists.get(task) ?? [], configuration: () => config };
+    fileVersion: (task: string) => fileVersions.get(task) ?? '', configuration: () => config };
   const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1));
   const activity = { at, kind: 'output' as const, toolName: null, doing: null, note: { at, text: 'Synthetic output' }, context: null, steps: [] };
   files.set('R4', { activity, errorCause: 'weekly_limit' });
@@ -287,12 +287,12 @@ test('folder observations, Request ordering and personal count facts all read th
   const requested = withRequests.bundle('T5')!.requests.filter(request => ['z-earlier', 'a-later'].includes(request.id));
   assert.deepEqual(requested.map(request => request.id), ['a-later', 'z-earlier']);
   assert.deepEqual(aggregateFactsOf(withRequests, 'T5'), { scopes: ['root', 'P1'], listed: true, menuRunning: false });
-  fileLists.set('T5', [{ name: 'synthetic.md', size: 12, revision: 'synthetic', at }]);
+  fileVersions.set('T5', 'first');
   const withFiles = withRequests.advance(h.db, [{ kind: 'files', id: 'T5' }], pv(4)).next;
-  assert.deepEqual(withRequests.bundle('T5')!.files, []);
-  assert.equal(withFiles.bundle('T5')!.files![0]!.name, 'synthetic.md');
-  fileLists.get('T5')![0]!.name = 'later.md';
-  assert.equal(withFiles.bundle('T5')!.files![0]!.name, 'synthetic.md');
+  assert.equal(withRequests.bundle('T5')!.fileVersion, '');
+  assert.equal(withFiles.bundle('T5')!.fileVersion, 'first');
+  fileVersions.set('T5', 'later');
+  assert.equal(withFiles.bundle('T5')!.fileVersion, 'first');
   config.environment.attachmentBytes = 2048; config.settings.profiles.add('later');
   const withConfig = withFiles.advance(h.db, [{ kind: 'config', id: 'config.yaml' }], pv(5)).next;
   assert.equal(withFiles.environment().attachmentBytes, 1024);

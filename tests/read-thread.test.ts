@@ -17,7 +17,6 @@ import { RunStore } from '@alpacawork/runs';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { TaskFileIndex } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { fileDigest } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -264,24 +263,4 @@ test('a serve returns a database in rollback mode to WAL', async t => {
   const after = new DatabaseSync(file, { readOnly: true });
   assert.equal(after.prepare('PRAGMA journal_mode').get()!.journal_mode, 'wal');
   after.close();
-});
-
-test('a Task\'s change walks that Task\'s folder alone', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'read-thread-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const task of ['T1', 'T2']) { mkdirSync(join(root, 'tasks', task), { recursive: true }); writeFileSync(join(root, 'tasks', task, 'a.md'), 'a'); }
-  const index = new TaskFileIndex(), writer = new FileWriter(root);
-  t.after(() => writer.close());
-  const names = (folder: string) => index.read(writer, ['tasks/T1', 'tasks/T2']).get(folder)!.map(file => file.name);
-  assert.deepEqual(names('tasks/T1'), ['a.md']);
-  for (const task of ['T1', 'T2']) writeFileSync(join(root, 'tasks', task, 'b.md'), 'b');
-  assert.deepEqual(names('tasks/T1'), ['a.md'], 'a list is kept until it is marked');
-  index.invalidate('tasks/T1');
-  assert.deepEqual(names('tasks/T1'), ['a.md', 'b.md']);
-  assert.deepEqual(names('tasks/T2'), ['a.md'], 'another Task\'s list is not walked');
-  index.invalidate();
-  let turns = 0;
-  await index.refresh(() => new FileWriter(root), async () => { turns++; });
-  assert.equal(turns, 2, 'a whole repair yields between folders');
-  assert.deepEqual(names('tasks/T2'), ['a.md', 'b.md']);
 });

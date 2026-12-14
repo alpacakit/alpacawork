@@ -58,7 +58,7 @@ type Settings = ReturnType<typeof seatSettings>;
 export interface WorkspaceObservations {
   /** Supplied by the file worker: this callback must return its already collected result, without traversing folders. */
   tallies?(): Iterable<RunId>;
-  files?(task: TaskId): TaskBundle['files'];
+  fileVersion?(task: TaskId): string | null;
   /** The Run watcher can supply already observed folder facts at the same observation boundary. */
   runFiles?(run: ReadRunRecord): RunFileRecord;
   /** A config observation is acquired once for load, and only on a config key afterwards. */
@@ -160,8 +160,8 @@ function taskRun(fact: RunFact): WorkspaceRunRecord | undefined {
 }
 const freshBundle = (task: TaskBundle['task']): TaskBundle => ({ task, placements: [], runs: [], resultStates: new Map(),
   headRunIds: new Map(), requests: [], unclosedSent: [], returns: [], returnCauseTasks: new Map(), runFiles: new Map(), waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [],
-  dialogues: [], answerTexts: {}, requestedByUser: null, deliverableCount: 0, files: [], checklist: [] });
-const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files', 'checklist', 'deliverableCount'];
+  dialogues: [], answerTexts: {}, requestedByUser: null, deliverableCount: 0, fileVersion: '', checklist: [] });
+const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'fileVersion', 'checklist', 'deliverableCount'];
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
@@ -401,7 +401,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         WHERE t.external_id=? AND ${visibleTaskDeliverable}`).get(id)!;
       put('deliverableCount', Number(row.count));
     }
-    if (read.has('files')) put('files', structuredClone(this.observations.files?.(id) ?? []));
+    if (read.has('fileVersion')) put('fileVersion', this.observations.fileVersion ? this.observations.fileVersion(id) : '');
     return value;
   }
   private inputEdges = new RecordsMap<readonly Edge[]>();
@@ -600,7 +600,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           case 'attempt': case 'input': need(id, 'inputs'); break;
           case 'return': case 'delivery': case 'resolution': need(id, 'returns', 'unclosedSent'); break;
           case 'dialogue': case 'refusal': need(id, 'dialogues'); break;
-          case 'files': need(id, 'files'); break;
+          case 'files': need(id, 'fileVersion'); break;
           case 'checklist': need(id, 'checklist'); break;
         }
       }

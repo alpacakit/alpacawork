@@ -6,8 +6,10 @@ import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { withReadSession } from '@alpacawork/db';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
+import { jsonHeaders } from './request-scope.js';
+import type { TaskFileListing } from './workspace-file-thread.js';
 import type { PublishedFrame } from './projection-contract.js';
-import { ProjectedHistory, projectedFiles, projectedView } from './task-reads.js';
+import { ProjectedHistory, projectedView } from './task-reads.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
 import { askText, requestText } from './history-request-words.js';
@@ -16,7 +18,10 @@ import { checklistView } from '../control/checklist-events.js';
 import { checklistTimeline as readChecklistTimeline } from './checklist-timeline.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
-export type ProjectedReadContext = { readFrame?: () => PublishedFrame | Promise<PublishedFrame> };
+export type ProjectedReadContext = {
+  readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
+  readTaskFiles?: (task: string) => Promise<{ frame: PublishedFrame; listing: TaskFileListing }>;
+};
 type Context = TaskContext & ProjectedReadContext;
 export async function requireReadFrame(context: ProjectedReadContext): Promise<PublishedFrame> {
   if (!context.readFrame) throw new Problem(PROBLEM_CODE.unavailable, 'Projection is not running', undefined,
@@ -67,10 +72,23 @@ const filesEntry = defineEntry({ name: 'files', parameters: [query('task', 'Task
 export const files = withAct(defineEntryEndpoint(filesEntry, {
   handler: async (input: ReturnType<typeof filesEntry.project>, context: Context) => {
     const task = parseInput(z.object({ task: taskIdSchema }).strict(), input).task;
-    return answerOnFrame(context, async frame => {
-      requireListedTask(frame, task);
-      return projectedFiles(frame, task);
+    if (!context.readTaskFiles) throw new Problem(PROBLEM_CODE.unavailable, 'Task file reads are not running');
+    const { frame, listing } = await context.readTaskFiles(task);
+    requireListedTask(frame, task);
+    const prefix = new TextEncoder().encode(`{"generation":${JSON.stringify(frame.generation)},"sourcePv":${frame.pv},"files":`);
+    const suffix = new Uint8Array([0x7d]); // Closing brace of the response object.
+    // The file worker transfers ownership of these bytes. Write them without making another copy.
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(prefix);
+        controller.enqueue(listing.json);
+        controller.enqueue(suffix);
+        controller.close();
+      },
     });
+    return new Response(body, { headers: { ...jsonHeaders,
+      'Content-Length': String(prefix.byteLength + listing.json.byteLength + suffix.byteLength),
+    } });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 

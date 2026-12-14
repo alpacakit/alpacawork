@@ -2,7 +2,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
-import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveTurnStartDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
+import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveTurnStartDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
@@ -51,7 +51,11 @@ export type HistoryEvent = TaskHistoryDTO['events'][number];
 
 /** Event sources captured for one Task and its referenced ends. */
 type HistoryPlacement = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
-type HistoryTree = Pick<ControlTreeDTO, 'tasks' | 'runs' | 'requests' | 'dialogues' | 'historyFacts'> & { placements: readonly HistoryPlacement[] };
+type HistoryTask = ReturnType<typeof controlTaskView>;
+type HistoryTree = Pick<ControlTreeDTO, 'runs' | 'requests' | 'dialogues' | 'historyFacts'> & {
+  tasks: readonly HistoryTask[];
+  placements: readonly HistoryPlacement[];
+};
 
 function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskViewDTO['userQuestions']>) {
   const placements = new Map(tree.placements.map(placement => [placement.id, placement]));
@@ -116,7 +120,7 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
  * A failure is one row: a Run in trouble is its own, and the Task's entry into error that no Run in trouble explains (no report, a person's stop) is that
  * entry's, with the reason. A child's are only those its parent sees.
  */
-function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: ControlTaskDTO, fromChild: boolean,
+function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: HistoryTask, fromChild: boolean,
   viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false, viewWords: ReadonlySet<string> = new Set()): RecordWork<HistoryEvent[]> {
   const { tree, placements, allRuns, actualRun, receivedBy, causesByRun } = context;
   const choices = (run: ControlRunDTO | undefined) => run ? { modelId: run.modelId, effort: run.effort } : {};
@@ -229,7 +233,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
 }
 
 /** These questions of a Task, oldest first, each with what it asks as its record fixed it. */
-function questionViews(task: ControlTaskDTO, selected: ReturnType<typeof questionsOf>, tasks: ReturnType<typeof questionSnapshot>): NonNullable<TaskViewDTO['questions']> {
+function questionViews(task: HistoryTask, selected: ReturnType<typeof questionsOf>, tasks: ReturnType<typeof questionSnapshot>): NonNullable<TaskViewDTO['questions']> {
   return selected.map(question => {
     const asked = question.asked;
     return { id: asked.id, taskId: task.id, destination: asked.askedTo === null ? { kind: 'user' } : { kind: 'task', taskId: asked.askedTo }, applicable: questionApplicable(task.id, asked, tasks),
@@ -359,17 +363,12 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
     conversations: conversationsOf(task.log, bundle.runs) };
 }
 
-/** An opened Task's folder's files, apart from its view: a working Task's folder changes far more often than its records. */
-export function projectedFiles(frame: PublishedFrame, id: string): TaskProjectedFilesDTO {
-  return { generation: frame.generation, sourcePv: frame.pv, files: [...requireBundle(frame.records, id).files ?? []] };
-}
-
 /**
  * Only the records named by an event source: its author/receiving ends and cause records, never every Task of a project.
  */
 function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<ReturnType<typeof prepareHistory>> {
   const own = requireBundle(records, id);
-  const task = { ...controlTaskView(own.task), files: [...own.files ?? []] };
+  const task = controlTaskView(own.task);
   const runs = new Map<string, ControlRunDTO>();
   const placements = new Map<string, HistoryPlacement>();
   const runRoles: HistoryTree['historyFacts']['runRoles'] = {};
@@ -440,7 +439,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   const tree: HistoryTree = {
     tasks: [task, ...[...causes].flatMap(([key, logs]) => {
       const bundle = records.bundle(key);
-      return bundle ? [{ ...controlTaskView(bundle.task), files: [], log: bundle.task.meta.log.filter(log => logs.has(log.id)) }] : [];
+      return bundle ? [{ ...controlTaskView(bundle.task), log: bundle.task.meta.log.filter(log => logs.has(log.id)) }] : [];
     })],
     placements: [...placements.values()], runs: [...runs.values()], requests: [...requests.values()],
     dialogues: [...own.dialogues],

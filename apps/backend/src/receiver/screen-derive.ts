@@ -281,7 +281,7 @@ const sameMap = <K, V>(a: ReadonlyMap<K, V> | undefined, b: ReadonlyMap<K, V> | 
  */
 function durableRecords(bundle: TaskBundle | undefined) {
   if (!bundle) return undefined;
-  const { runFiles: _runFiles, files: _files, ...records } = bundle;
+  const { runFiles: _runFiles, fileVersion: _fileVersion, ...records } = bundle;
   return records;
 }
 
@@ -316,7 +316,7 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     state: meta('state') || meta('baseState') || meta('hold'),
     settings: appeared || JSON.stringify(before?.task.settings ?? null) !== JSON.stringify(after?.task.settings ?? null),
     values: appeared || before?.task.values !== after?.task.values,
-    files: appeared || before?.files !== after?.files,
+    files: appeared || before?.fileVersion !== after?.fileVersion,
     checklist: appeared || before?.checklist !== after?.checklist,
     after: appeared || !same(before?.after, after?.after),
     dialogues: appeared || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
