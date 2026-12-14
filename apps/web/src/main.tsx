@@ -23,7 +23,7 @@ import "./styles.css";
 i18n.on("languageChanged", (locale) => {
   document.documentElement.lang = locale;
 });
-startI18n();
+const i18nReady = startI18n();
 watchUndoOffers();
 registerServiceWorker();
 guardPinchZoom(window);
@@ -32,7 +32,10 @@ watchDesktopApp();
 void takeInitialShared();
 
 // The setup is its own chunk, fetched only on its address, before the data provider that draws it mounts.
-const Setup = useEntrance.getState().setup ? (await import("@/features/setup/SetupScreen")).SetupScreen : null;
+const [Setup] = await Promise.all([
+  useEntrance.getState().setup ? import("@/features/setup/SetupScreen").then(module => module.SetupScreen) : null,
+  i18nReady,
+]);
 // What this browser stored is restored beside startup, never before it: the restore gives way to every read this
 // session makes (read-persistence).
 void restoreReadPersistence(queryClient, error => recordFailure(error, 'read storage'));

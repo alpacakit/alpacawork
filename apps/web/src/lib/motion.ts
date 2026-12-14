@@ -426,13 +426,31 @@ function attributesOf(sheet: CSSStyleSheet) {
   return names;
 }
 
-// The app's linked styles are build assets. Inline sheets can be replaced or edited by the view.
+// The app's linked styles are build assets whose styled attributes are precomputed at build time.
+// Inline sheets can be replaced or edited by the view, and dev / unknown sheets fall back to runtime scanning.
+const PREBUILT_LINKED_ATTRIBUTES: Record<string, readonly string[]> = { __MOTION_LINKED_STYLE_ATTRIBUTES__: [] };
+let prebuiltLinkedAttributes: Map<string, ReadonlySet<string>> | undefined;
+function prebuiltAttributesFor(sheet: CSSStyleSheet): ReadonlySet<string> | null {
+  if (!sheet.href) return null;
+  if (!prebuiltLinkedAttributes) {
+    prebuiltLinkedAttributes = new Map(
+      Object.entries(PREBUILT_LINKED_ATTRIBUTES).map(([file, names]) => [file, new Set(names)]),
+    );
+  }
+  let pathname: string;
+  try { pathname = new URL(sheet.href, document.baseURI).pathname; } catch { return null; }
+  for (const [file, names] of prebuiltLinkedAttributes) {
+    if (pathname.endsWith(`/${file}`) || pathname === file) return names;
+  }
+  return null;
+}
+
 const linkedAttributes = new WeakMap<CSSStyleSheet, ReadonlySet<string>>();
 function attributesIn(sheet: CSSStyleSheet) {
   if (!(sheet.ownerNode instanceof HTMLLinkElement)) return attributesOf(sheet);
   let names = linkedAttributes.get(sheet);
   if (!names) {
-    names = attributesOf(sheet);
+    names = prebuiltAttributesFor(sheet) ?? attributesOf(sheet);
     linkedAttributes.set(sheet, names);
   }
   return names;

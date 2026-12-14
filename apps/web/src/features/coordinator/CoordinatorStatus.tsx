@@ -29,6 +29,11 @@ import { useShownConversation } from "./shown";
  * the ring's fill and tone say it. With no AI that can run (`next` null), the same place says so in the warning colour;
  * the send waits meanwhile. Pressed, it opens the coordinator's surface (CoordinatorSurface).
  */
+const TRIGGER_BASE =
+  "flex h-8 min-w-8 max-w-full cursor-pointer flex-wrap items-center justify-end overflow-hidden rounded-full pr-2 pl-1 text-sm max-[23.24rem]:pr-1.5 max-[23.24rem]:pl-0 outline-none *:h-full hover:bg-hover active:bg-line aria-expanded:bg-hover focus-visible:ring-2 focus-visible:ring-ink/40 narrow:h-11 narrow:min-w-11 pointer-coarse:h-11 pointer-coarse:min-w-11";
+const TRIGGER_READY = `${TRIGGER_BASE} text-muted hover:text-ink aria-expanded:text-ink`;
+const TRIGGER_NONE = `${TRIGGER_BASE} text-warn`;
+
 export function CoordinatorStatus({ next }: { next: CoordinatorNextLaunch | null }) {
   const { t } = useTranslation("ui");
   const conversation = useConversation(state => state.conversation);
@@ -45,8 +50,7 @@ export function CoordinatorStatus({ next }: { next: CoordinatorNextLaunch | null
         out of the button's one line, and the mark stands alone. */}
     <button ref={trigger} type="button" data-coordinator-status={next ? "" : "none"} aria-haspopup="dialog" aria-expanded={open} aria-label={named} title={named}
       onClick={() => setOpen(value => !value)}
-      className={cn("flex h-8 min-w-8 max-w-full cursor-pointer flex-wrap items-center justify-end overflow-hidden rounded-full pr-2 pl-1 text-sm max-[23.24rem]:pr-1.5 max-[23.24rem]:pl-0 outline-none *:h-full hover:bg-hover active:bg-line aria-expanded:bg-hover focus-visible:ring-2 focus-visible:ring-ink/40 narrow:h-11 narrow:min-w-11 pointer-coarse:h-11 pointer-coarse:min-w-11",
-        label ? "text-muted hover:text-ink aria-expanded:text-ink" : "text-warn")}>
+      className={label ? TRIGGER_READY : TRIGGER_NONE}>
       <span className="grid w-6 flex-none place-items-center">
         {label ? <UsageRing percent={words.figure.percent ?? 0} tone={words.figure.tone} open={words.figure.open} round={<AgentMark name={next.agent} className="size-3.5" />} />
           : <Icon name="caution" className="size-4" />}

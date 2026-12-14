@@ -28,14 +28,18 @@ const LOOK: Record<Phase, "none" | "flow" | "still" | "fill" | "leave"> = {
   // A place's read again over: the flowing line fades where it stands.
   leaving: "leave",
 };
-const FLOW = cn("w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)]",
-  "motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track");
+const FLOW = "h-full w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)] motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track";
 const LOOK_CLASS = {
   flow: FLOW,
-  still: "w-full bg-current",
-  fill: "w-full origin-left animate-progress-fill bg-current",
+  still: "h-full w-full bg-current",
+  fill: "h-full w-full origin-left animate-progress-fill bg-current",
   leave: FLOW,
 };
+const TRACK_OFFLINE = "overflow-hidden h-1 text-muted";
+const TRACK_WORKING = "overflow-hidden h-0.75 text-working";
+const TRACK_WORKING_FLOW = `${TRACK_WORKING} bg-progress-track`;
+const TRACK_WORKING_LEAVE = `${TRACK_WORKING_FLOW} animate-progress-leave`;
+const LINE_BASE = "pointer-events-none";
 /** The toast slot of the moment the screen went out of reach. */
 export const OFFLINE_TOAST = "offline";
 /** How long "Updates resumed" stays for a screen reader to say, whatever the fill's length (reduced motion: none). */
@@ -116,10 +120,16 @@ export function ReadingLine({ reading, className }: { reading: boolean; classNam
 function Line({ phase, name, onEnded, className }: { phase: Phase; name: string; onEnded: () => void; className?: string }) {
   const look = LOOK[phase];
   if (look === "none") return null;
-  return <div aria-hidden="true" {...{ [`data-${name}`]: phase }} className={cn("pointer-events-none", className)}>
-    <div className={cn("overflow-hidden", phase === "offline" ? "h-1 text-muted" : "h-0.75 text-working", (look === "flow" || look === "leave") && "bg-progress-track",
-      look === "leave" && "animate-progress-leave")} onAnimationEnd={() => { if (look === "fill" || look === "leave") onEnded(); }}>
-      <div className={cn("h-full", LOOK_CLASS[look])} />
+  const trackClass = phase === "offline"
+    ? TRACK_OFFLINE
+    : look === "leave"
+      ? TRACK_WORKING_LEAVE
+      : look === "flow"
+        ? TRACK_WORKING_FLOW
+        : TRACK_WORKING;
+  return <div aria-hidden="true" {...{ [`data-${name}`]: phase }} className={className ? cn(LINE_BASE, className) : LINE_BASE}>
+    <div className={trackClass} onAnimationEnd={() => { if (look === "fill" || look === "leave") onEnded(); }}>
+      <div className={LOOK_CLASS[look]} />
     </div>
   </div>;
 }

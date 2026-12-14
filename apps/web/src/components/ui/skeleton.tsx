@@ -2,14 +2,20 @@ import { createContext, useContext, useState, type CSSProperties, type ReactNode
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
+const BAR_BASE = "block rounded-sm bg-placeholder";
+const PLACEHOLDER_TEXT_BASE = "rounded-sm bg-placeholder text-transparent select-none box-decoration-clone";
+const HELD_WORDS_STILL = "select-none whitespace-nowrap text-transparent";
+const HELD_WORDS_SHOWN = `${HELD_WORDS_STILL} animate-placeholder`;
+const PLACEHOLDER_REGION = "animate-placeholder";
+
 export function Bar({ className }: { className?: string }) {
   // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
-  return <span className={cn("block rounded-sm bg-placeholder", className)} />;
+  return <span className={className ? cn(BAR_BASE, className) : BAR_BASE} />;
 }
 
 /** A placeholder that fits the text's own width and follows its line breaks. */
 export function PlaceholderText({ children, className }: { children: ReactNode; className?: string }) {
-  return <span aria-hidden className={cn("rounded-sm bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
+  return <span aria-hidden className={className ? cn(PLACEHOLDER_TEXT_BASE, className) : PLACEHOLDER_TEXT_BASE}>{children}</span>;
 }
 
 /**
@@ -21,13 +27,22 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
   const inside = useWaitFrom();
   const [at] = useState(() => shown && inside !== undefined
     ? { "--placeholder-at": `${Math.round(inside + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties : undefined);
-  return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className={cn("select-none whitespace-nowrap text-transparent", shown && "animate-placeholder")}>
+  return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className={shown ? HELD_WORDS_SHOWN : HELD_WORDS_STILL}>
     {shown ? <PlaceholderText>{words}</PlaceholderText> : <span>{words}</span>}</span>;
 }
 
 /** Lengths the bars take row by row, fixed, so the blocks read as different lines without reading any data. */
 const LENGTHS = ["w-3/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
 const length = (row: number) => LENGTHS[row % LENGTHS.length];
+const LIST_ROW_MARK = `${BAR_BASE} size-3.5 flex-none narrow:size-4`;
+const LIST_ROW_ID = `${BAR_BASE} h-3 w-10`;
+const LIST_ROW_GAP = `${BAR_BASE} hidden h-3.5 flex-1 narrow:block`;
+const LIST_ROW_TIME = `${BAR_BASE} hidden h-3.5 w-12 narrow:block`;
+const LIST_ROW_TITLES = LENGTHS.map(width => `${BAR_BASE} h-3.5 narrow:h-4 ${width}`);
+const GROUP_HEAD_FIRST = "flex h-8 items-end border-b border-rule pb-2 pl-2 narrow:h-11 narrow:items-center narrow:pb-0";
+const GROUP_HEAD_FOLLOWING = `${GROUP_HEAD_FIRST} mt-3 narrow:mt-0`;
+const GROUP_HEAD_SQUARE = "block rounded-xs bg-placeholder size-2";
+const GROUP_HEAD_NAME = `${BAR_BASE} h-3.5 w-14`;
 
 /**
  * A row of the list as it stands: the state mark, then on a computer the ID and the title on one line, on a phone the
@@ -36,18 +51,18 @@ const length = (row: number) => LENGTHS[row % LENGTHS.length];
  */
 function ListRow({ row }: { row: number }) {
   return <div data-skeleton-row className="flex h-7.75 items-center gap-1.5 border-b border-rule pr-2 pl-5.5 narrow:h-12 narrow:items-start narrow:gap-2 narrow:pt-1 narrow:pr-3">
-    <Bar className="size-3.5 flex-none narrow:size-4" />
+    <span className={LIST_ROW_MARK} />
     <div className="flex min-w-0 flex-1 items-center gap-1.5 narrow:flex-col narrow:items-stretch">
-      <div className="flex flex-none items-center gap-2 narrow:h-4"><Bar className="h-3 w-10" /><Bar className="hidden h-3.5 flex-1 narrow:block" /><Bar className="hidden h-3.5 w-12 narrow:block" /></div>
-      <Bar className={cn("h-3.5 narrow:h-4", length(row))} />
+      <div className="flex flex-none items-center gap-2 narrow:h-4"><span className={LIST_ROW_ID} /><span className={LIST_ROW_GAP} /><span className={LIST_ROW_TIME} /></div>
+      <span className={LIST_ROW_TITLES[row % LIST_ROW_TITLES.length]} />
     </div>
   </div>;
 }
 
 /** A group's heading: its coloured square and its name (on a computer it sits low, over the rows, and groups stand apart). */
 function GroupHead({ first }: { first: boolean }) {
-  return <div className={cn("flex h-8 items-end border-b border-rule pb-2 pl-2 narrow:h-11 narrow:items-center narrow:pb-0", !first && "mt-3 narrow:mt-0")}>
-    <div className="flex items-center gap-1.5"><Bar className="size-2 rounded-xs" /><Bar className="h-3.5 w-14" /></div>
+  return <div className={first ? GROUP_HEAD_FIRST : GROUP_HEAD_FOLLOWING}>
+    <div className="flex items-center gap-1.5"><span className={GROUP_HEAD_SQUARE} /><span className={GROUP_HEAD_NAME} /></div>
   </div>;
 }
 
@@ -279,7 +294,7 @@ export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: Sk
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
-  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn("animate-placeholder", className)}>
+  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className ? cn(PLACEHOLDER_REGION, className) : PLACEHOLDER_REGION}>
     {(SHAPES[shape] as (rows?: number) => ReactNode)(rows)}
   </div>;
 }
