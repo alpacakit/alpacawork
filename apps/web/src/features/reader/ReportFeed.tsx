@@ -972,12 +972,16 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
         keeps the room outside a ground (GROUND_ROOM's) and the room every row has after it (ROW_ROOM) under that. */}
     <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
       className="group/row group/work relative mb-(--ground-room) rounded-md data-opens:cursor-pointer">
-      <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
+      <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
-        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
+        {/* Row identity (kind and owner/agent) stays on the first line and ellipsizes only the agent name when narrow,
+            matching RowName; live status wraps onto its own line below when both do not fit together. */}
+        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft">
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent.label, names).full].filter(Boolean).join(" ") })}</span>
-          <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
-          <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={agent ? { party: "self", agent: agent.label, by: agent.agent } : { party: "self" }} /></span>
+          <span className="flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
+            <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
+            <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip narrow:my-0 narrow:ml-0.5"><PartyTag end={agent ? { party: "self", agent: agent.label, by: agent.agent } : { party: "self" }} /></span>
+          </span>
           {turn.head.live && <WorkingSince from={turn.head.from} />}
         </span>
       </div>
@@ -1017,8 +1021,8 @@ const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: s
  */
 function WorkingSince({ from }: { from: string }) {
   const { t, length } = useTurnWords(), now = useNow();
-  return <span data-work-live className="ml-2.5 flex flex-none gap-x-2.5 tabular-nums"><span>{t("turns.head.working")}</span>
-    <span>{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</span></span>;
+  return <span data-work-live className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums"><span className="whitespace-nowrap">{t("turns.head.working")}</span>
+    <span className="whitespace-nowrap">{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</span></span>;
 }
 
 /** Each record handles hover in CSS and reads only its own disclosure from FeedChosenStore. */
