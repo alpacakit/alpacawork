@@ -88,9 +88,9 @@ const isTrustedCheckpoint = (control: Control) => {
   const stamp = checkpointStamp();
   return stamp !== undefined && control.stamp === stamp;
 };
-const freshControl = (): Control => {
+const freshControl = (revision = 0): Control => {
   const stamp = checkpointStamp();
-  return { format: FORMAT, ...(stamp ? { stamp } : {}), epoch: crypto.randomUUID(), revision: 0, scope: null, savedAt: null, cut: false, indexReceivedAt: null };
+  return { format: FORMAT, ...(stamp ? { stamp } : {}), epoch: crypto.randomUUID(), revision, scope: null, savedAt: null, cut: false, indexReceivedAt: null };
 };
 function session(client: QueryClient) {
   let state = sessions.get(client);
@@ -241,7 +241,11 @@ export function restoreReadPersistence(client: QueryClient, fault?: (error: unkn
       const checkpoint = await transact(db, (held, tx) => {
         const parsed = decode(held, client);
         if (parsed) return parsed;
-        const control = freshControl(); tx.objectStore('slots').clear(); tx.objectStore('control').put(control, 'current'); return { control, slots: [] };
+        // Only a genuinely empty store starts at revision 0; replacing an unreadable or older-format
+        // record is a reset commit (revision 1), preserving the invariant that revision 0 has no prior history.
+        const control = freshControl(held.control !== undefined || held.slots.length > 0 ? 1 : 0);
+        tx.objectStore('slots').clear(); tx.objectStore('control').put(control, 'current');
+        return { control, slots: [] };
       });
       if (!valid()) return;
       state.expectedEpoch = checkpoint.control.epoch;

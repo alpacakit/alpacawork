@@ -270,3 +270,58 @@ test('a matching build stamp skips redundant validation while a new build or mis
   await restoreReadPersistence(corruptFallback);
   expect(readIndex(corruptFallback)).toBeUndefined();
 });
+
+test('recreating an incompatible checkpoint keeps the pre-restore basis fence for this tab and concurrent tabs', async () => {
+  const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();
+  await firstVisit(storage);
+  // Older-format checkpoint (e.g. written or erased by an older tab version).
+  const previous = storage.read();
+  previous.control.format = 18;
+  storage.replace(previous);
+
+  // Tab A starts while restore is still in flight and fetches T1 before restore replaces the older record.
+  const releaseA = storage.holdNextRead(); cleanup.push(releaseA);
+  const tabA = client();
+  const restoringA = restoreReadPersistence(tabA);
+  cleanup.push(startReadPersistence(tabA, listener => onReadEvent(tabA, listener)));
+  receiveFullIndex(tabA, index);
+  await tabA.fetchQuery(resources.taskView(index.root, 'T1'));
+
+  releaseA();
+  await restoringA;
+
+  // Fetch required reads after restore so Tab A can commit a checkpoint; pre-restore T1 must stay unsaved.
+  await tabA.fetchQuery(resources.personalSettings(index.root));
+  await tabA.fetchQuery(resources.notices(index.root));
+  window.dispatchEvent(new Event('pagehide'));
+  await waitFor(() => expect(storage.read().slots.some((slot: any) => slot.key[0] === 'index')).toBe(true));
+  expect(storage.read().slots.some((slot: any) => slot.key[0] === 'task' && slot.key[2] === 'T1')).toBe(false);
+
+  // A post-restore GET of T1 is saved normally.
+  await tabA.fetchQuery({ ...resources.taskView(index.root, 'T1'), staleTime: 0 });
+  window.dispatchEvent(new Event('pagehide'));
+  await waitFor(() => expect(storage.read().slots.some((slot: any) => slot.key[0] === 'task' && slot.key[2] === 'T1')).toBe(true));
+
+  // Tab B opening against a freshly recreated (empty) store also fences pre-restore reads.
+  const recreated = storage.read();
+  recreated.control.format = 18;
+  storage.replace(recreated);
+  const resetTab = client();
+  await restoreReadPersistence(resetTab);
+  expect(storage.read().slots).toEqual([]);
+
+  const releaseB = storage.holdNextRead(); cleanup.push(releaseB);
+  const tabB = client();
+  const restoringB = restoreReadPersistence(tabB);
+  cleanup.push(startReadPersistence(tabB, listener => onReadEvent(tabB, listener)));
+  receiveFullIndex(tabB, index);
+  await tabB.fetchQuery(resources.taskView(index.root, 'T1'));
+
+  releaseB();
+  await restoringB;
+  await tabB.fetchQuery(resources.personalSettings(index.root));
+  await tabB.fetchQuery(resources.notices(index.root));
+  window.dispatchEvent(new Event('pagehide'));
+  await waitFor(() => expect(storage.read().slots.some((slot: any) => slot.key[0] === 'index')).toBe(true));
+  expect(storage.read().slots.some((slot: any) => slot.key[0] === 'task' && slot.key[2] === 'T1')).toBe(false);
+});
