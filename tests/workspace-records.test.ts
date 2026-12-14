@@ -217,19 +217,26 @@ test('key advances preserve old publications and agree with full reads across Ta
 test('joined coordinator messages and every key owner retain their Task links across later coordinator completion', t => {
   const h = fixture(t), conversation = randomUUID(), message = randomUUID(), joined = randomUUID();
   const uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='T3'").get()!.id);
+  const direct = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='T14'").get()!.id);
   let records = h.load();
   h.db.exec('BEGIN');
   h.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversation, at);
   for (const request of [message, joined]) h.db.prepare("INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state) VALUES (?,?,'new','Synthetic message','instruction','{\"kind\":\"human\"}',?,'queued')").run(request, conversation, at);
-  const actual = coordinatorRecord('R8', { requestId: message, conversationId: conversation });
+  const actual = coordinatorRecord('R8', { requestId: message, conversationId: conversation, state: 'running', started_at: at });
   const proxy = coordinatorRecord('R9', { requestId: joined, conversationId: conversation, state: 'joined', into: 'R8', ended_at: at });
   h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (8,?,\'Synthetic\')').run(JSON.stringify(actual));
   h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (9,?,\'Synthetic\')').run(JSON.stringify(proxy));
   h.db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)').run(uuid, joined);
+  h.db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)').run(direct, message);
   h.db.exec('COMMIT');
   records = records.advance(h.db, [{ kind: 'conversation', id: conversation }, { kind: 'run', id: 'R8' }, { kind: 'run', id: 'R9' },
-    { kind: 'dialogue', id: `${uuid}:${joined}` }], pv(2)).next;
+    { kind: 'dialogue', id: `${uuid}:${joined}` }, { kind: 'dialogue', id: `${direct}:${message}` }], pv(2)).next;
   assert.deepEqual(records.joinedMessages('R8'), [joined]); assert.deepEqual(records.dialogueTasks(joined), ['T3']);
+  for (const key of [{ kind: 'activity', id: 'R8' }, { kind: 'config', id: 'settings' }] as const) {
+    const refreshed = records.advance(h.db, [key], pv(3));
+    assert.ok(refreshed.owners.has('T14'), `${key.kind} must follow the running coordinator's own Request`);
+    assert.ok(refreshed.owners.has('T3'), `${key.kind} must also follow the joined Request`);
+  }
   const before = records;
   const answerFiles = [{ state: 'ready', href: './result.txt', name: 'result.txt', size: 12 }];
   h.db.prepare("UPDATE runs SET record=?,result='Synthetic answer',result_state='present' WHERE id=8")

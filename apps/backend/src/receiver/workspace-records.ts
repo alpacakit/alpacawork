@@ -433,13 +433,16 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (key.kind === 'delivery') return `return:${key.id.slice(0, key.id.indexOf(':'))}`;
     return `${key.kind}:${key.id}`;
   }
-  private readIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
+  private lookupIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
     if (key.kind === 'activity' && this.identities.has(this.identityKey(key))) return this.identities.get(this.identityKey(key));
     const kind = key.kind === 'activity' ? 'run' : key.kind;
     if (kind === 'files' || kind === 'config' || kind === 'person' || kind === 'tally') return undefined;
     const primary = ownerLookup[kind as DatabaseChangeKind](db, [key.id]).get(key.id);
+    return primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined;
+  }
+  private readIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
     const canonical = this.identityKey(key), before = this.identities.get(canonical);
-    const identity = held(before, primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined);
+    const identity = held(before, this.lookupIdentity(db, key));
     if (identity !== before) {
       for (const [value, add] of [[before, false], [identity, true]] as const)
         for (const owner of [value?.primary.task, value?.instruction?.task]) if (owner)
@@ -521,6 +524,22 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return [key, kind === 'request' ? this.coordinatorRequests.get(identity) : this.runs.get(identity)];
     }) };
   }
+  /** Resolve readers at a SQLite read point, retaining links from this frame when a row was removed. */
+  private bundleReadTargets(db: DatabaseSync, key: ChangeKey, after = this.lookupIdentity(db, key), joined: readonly string[] = []) {
+    const before = this.identities.get(this.identityKey(key));
+    const identities = [before?.primary, before?.instruction, after?.primary, after?.instruction];
+    const owners = unique(identities.flatMap(owner => owner?.task ?? []));
+    const messages = unique([...identities.flatMap(owner => owner?.coordinator ?? []), ...joined]);
+    const caller = key.kind === 'run' ? this.runs.get(asRunId(key.id))?.record.caller?.run : undefined;
+    return { owners, reads: bundleReadsForKey(db, key, owners, {
+      previousSender: caller && this.runOwner(caller), messages,
+      messageTasks: id => this.messageTasks(id),
+      joinedToRequest: id => {
+        const carrier = this.runByRequest(id);
+        return carrier ? this.joinedMessages(carrier) : [];
+      },
+    }) };
+  }
   advance(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
     return readPoint(db, () => finishRecords(this.advanceSteps(db, written, pv, reload)));
   }
@@ -538,23 +557,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     };
     const reloadTasks = new Set(reload);
     for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
-    const identityOwners = (identity: Identity | undefined) => [identity?.primary, identity?.instruction];
-    const followMessages = (message: string) => this.messageTasks(message);
-    const joinedToRequest = (request: string) => {
-      const carrier = this.runByRequest(request);
-      return carrier ? this.joinedMessages(carrier) : [];
-    };
     for (const key of keys) {
       yield;
       if (key.kind === 'tally') {
         next.tallies = next.tallies.set(key.id, true);
         continue;
       }
-      const before = this.identities.get(this.identityKey(key));
       const after = next.readIdentity(db, key);
-      const identities = [...identityOwners(before), ...identityOwners(after)];
-      const ids = unique(identities.flatMap(owner => owner?.task ?? []));
-      const messages = unique(identities.flatMap(owner => owner?.coordinator ?? []));
       if (key.kind === 'field_def') {
         for (const project of this.fieldUsers(key.id)) owners.add(project);
         const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(key.id);
@@ -578,10 +587,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         for (const row of db.prepare('SELECT input_id FROM run_inputs WHERE attempt_id=? OR attempt_id=(SELECT attempt_id FROM run_attempts WHERE run_no=?)').all(key.id, number)) inputIds.add(String(row.input_id));
       }
       if (key.kind === 'run' || key.kind === 'activity') changedRuns.add(asRunId(key.id));
-      const caller = key.kind === 'run' ? this.runs.get(asRunId(key.id))?.record.caller?.run : undefined;
-      for (const [id, parts] of bundleReadsForKey(db, key, ids, {
-        previousSender: caller && this.runOwner(caller), messages, joinedToRequest, messageTasks: followMessages,
-      })) need(id, ...parts);
+      const { owners: ids, reads: targets } = this.bundleReadTargets(db, key, after);
+      for (const [id, parts] of targets) need(id, ...parts);
       if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
       if (key.kind === 'task_value') ids.forEach(id => values.add(id));
       if (key.kind === 'deliverable') ids.forEach(id => deliverableOwners.add(id));
@@ -597,8 +604,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
         if (before?.task === null || after?.record.task === null) {
-          const messages = unique([...this.joinedMessages(id), ...next.joinedMessages(id)]);
-          for (const [task, parts] of bundleReadsForKey(db, { kind: 'run', id }, [], { messages, messageTasks: followMessages }))
+          const joined = unique([...this.joinedMessages(id), ...next.joinedMessages(id)]);
+          for (const [task, parts] of this.bundleReadTargets(db, { kind: 'run', id }, undefined, joined).reads)
             need(task, ...parts);
         }
       }
