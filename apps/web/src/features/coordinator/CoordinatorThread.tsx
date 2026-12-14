@@ -20,7 +20,7 @@ import { answerBodyFiles, MessageFiles, type OpenMessageImages } from "./Message
 import { SentMessage, useMessageCopy, useMessageParts } from "./SentMessage";
 import { Attempts, coordinatorErrorReason, Thinking, TurnWork } from "./parts";
 import { AutomationResults } from "./AutomationResults";
-import { partitionTurns, useShownConversation, type LocalTurn, type SentTurn } from "./shown";
+import { isConversationEmpty, partitionTurns, useShownConversation, type LocalTurn, type SentTurn } from "./shown";
 import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
 import { replyInDraft } from './editor/draft';
@@ -433,7 +433,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   // pixels; a turn's mark stands on it from its head, a gutter further in. A word with no place to fold (a path, an
   // address, a file's name) folds at any letter where it would outrun the conversation, as in the reader.
   // Empty is no message at all: the first one sent stands in the greeting's place as any message does.
-  const empty = !!served.id && !work.length && !shown.tail.length && !served.earlier;
+  const empty = isConversationEmpty(served.id, served.earlier, work.length, shown.tail.length);
   return <>
     <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("relative m-0 list-none px-3 pt-1 pb-2 [overflow-wrap:anywhere] [--gutter:--spacing(6)] [--rail:7px] before:absolute before:top-5 before:bottom-5 before:left-[calc(--spacing(3)+var(--rail))] before:w-px before:bg-rule", empty && "before:hidden")}>
       {empty && <ConversationStart />}
