@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { onArrival, onFoldSettled } from "@/components/ui/disclosure";
+import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
 import type { Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, subscribeScroll } from "@/lib/scroll-hub";
@@ -493,10 +493,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const letGo = () => { clearPressArrival(); settle(); pressed = null; remember(area.scrollTop); };
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
+      const cancelledShift = syncFoldsToPinnedRow(area, row);
       pressed = row;
       rememberedTop = area.scrollTop;
-      anchors = [anchorAt(row, topIn(row) - rememberedTop)];
+      anchors = [anchorAt(row, topIn(row) - rememberedTop + cancelledShift)];
       keepScrollRange(rememberedTop);
+      if (Math.abs(cancelledShift) >= 1) settle();
       clearPressArrival();
       // Wait one frame for any disclosure toggled by this press to start, then release once all folds in `area` arrive.
       // Where nothing moves (reduced motion), `onArrival` sees no running fold on the second frame and releases then.
@@ -529,10 +531,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (const node of watched) if (!next.has(node)) { sizes.unobserve(node); watched.delete(node); }
       for (const node of next) if (!watched.has(node)) { sizes.observe(node); watched.add(node); }
     };
-    // Re-settle whenever a disclosure owned by this column commits its final height, even if paired folds kept total
-    // feed height unchanged and skipped ResizeObserver.
-    const stopFolds = onFoldSettled(area, body => {
-      if (body.closest(READING_SCOPE) === area) settle();
+    // Sole owner of which row stays pinned in this column and synchronous scroll settlement whenever a disclosure
+    // commits a layout height change (opening immediately or closing upon completion).
+    const stopFolds = registerFoldAnchor(area, {
+      pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
+      onHeightCommit: settle,
     });
     const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();

@@ -1,4 +1,12 @@
-import { duration, easing, glideFlowAround, reducedMotion, syncStartTimes } from "@/lib/motion";
+import {
+  duration,
+  easing,
+  glideFlowAround,
+  reducedMotion,
+  syncStartTimes,
+  trackOwnHeight,
+  type FlowSiblingGlide,
+} from "@/lib/motion";
 
 const FOLD_CLIP_ID = "fold-clip";
 const FOLD_HELD_ID = "fold-held";
@@ -8,12 +16,20 @@ const FOLD_SURFACE_ID = "fold-surface";
 const SHORT = 160;
 const LONG = 640;
 
+export type FoldAnchorHost = {
+  /** The row currently held stationary in this scrollport, if any. */
+  pinnedRow: () => HTMLElement | null;
+  /** Synchronously settles scrollTop right after a fold commits a layout height change. */
+  onHeightCommit: () => void;
+};
+
 type FoldRecord = { from: number; to: number; at: number; time: number; curve: string };
 type FoldSession = {
   body: HTMLElement;
   clip: HTMLElement;
   held: HTMLElement;
   animations: Animation[];
+  siblingGlides: FlowSiblingGlide[];
   clipAnimation: Animation;
   from: number;
   to: number;
@@ -26,9 +42,49 @@ type FoldSession = {
 };
 
 const activeFolds = new WeakMap<HTMLElement, FoldSession>();
+const runningFolds = new Set<FoldSession>();
 const lastRecord = new WeakMap<HTMLElement, FoldRecord>();
+const foldAnchors = new WeakMap<HTMLElement, FoldAnchorHost>();
 type FoldSettledListener = (body: HTMLElement) => void;
 const settledListeners = new Set<FoldSettledListener>();
+
+/** Registers the scrollport's single reading-position owner so folds query the pinned row and commit height symmetrically. */
+export function registerFoldAnchor(scope: HTMLElement, host: FoldAnchorHost): () => void {
+  foldAnchors.set(scope, host);
+  return () => {
+    if (foldAnchors.get(scope) === host) foldAnchors.delete(scope);
+  };
+}
+
+/**
+ * Cancels in-flight sibling glides on folds above `pinned` inside `scope` when `pinned` becomes the newly held row.
+ * Returns the vertical transform offset (in px) just removed from `pinned` (or an ancestor inside `scope`) so the
+ * reading-position owner can anchor `pinned` at the exact visual position where the user pressed it.
+ */
+export function syncFoldsToPinnedRow(scope: HTMLElement, pinned: HTMLElement): number {
+  let removedShiftY = 0;
+  for (const session of runningFolds) {
+    if (session.finished || !scope.contains(session.body) || !isBelow(session.body, pinned)) continue;
+    if (!session.siblingGlides.length) continue;
+    for (const glide of session.siblingGlides) {
+      if (glide.element === pinned || (scope.contains(glide.element) && glide.element.contains(pinned))) {
+        removedShiftY += currentGlideY(glide);
+      }
+      try { glide.animation.cancel(); } catch { /* ignore already-finished animations */ }
+      const index = session.animations.indexOf(glide.animation);
+      if (index !== -1) session.animations.splice(index, 1);
+    }
+    session.siblingGlides = [];
+  }
+  return removedShiftY;
+}
+
+function currentGlideY(glide: FlowSiblingGlide): number {
+  if (glide.animation.playState !== "running") return 0;
+  const progress = glide.animation.effect?.getComputedTiming().progress;
+  const t = typeof progress === "number" && Number.isFinite(progress) ? progress : 0;
+  return glide.fromY + (glide.toY - glide.fromY) * t;
+}
 
 /** How long a disclosure takes to move `distance` px: up to SHORT px, `base`; LONG px or more, `slow`; between, in proportion. */
 export function unfoldTime(distance: number, base: number, slow: number) {
@@ -123,9 +179,11 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
 /**
  * Runs a single compositor-only fold/unfold transition on `body` (`[data-disclosure-body]`) using:
  * - Two-layer pure `translate3d` clipping (`clip` + counter-translated `held`) so text stays stationary and never distorts.
- * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout.
- * - Synchronized `clip-path: inset(...)` on an ancestor card surface with an opaque background (if any) so its bottom
- *   edge and rounded corners follow the fold without bleeding behind moving siblings.
+ * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout,
+ *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
+ *   and the owner compensates `scrollTop` symmetrically when height commits).
+ * - Synchronized `clip-path: inset(...)` on ancestor surfaces explicitly marked with `data-fold-surface` so card
+ *   bottom edges and rounded corners follow the fold without bleeding behind moving siblings.
  *
  * Returns the started `FoldSession`, or `null` if no animation ran (sub-pixel distance, reduced motion, or unsupported
  * environment such as unmocked jsdom).
@@ -165,9 +223,11 @@ export function startFold({
 
   prevSession?.cancel();
 
+  const anchor = findFoldAnchor(body);
   const distance = Math.abs(to - from);
   if (distance < 1 || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
     body.style.height = finalHeight;
+    anchor?.host.onHeightCommit();
     return null;
   }
 
@@ -180,9 +240,14 @@ export function startFold({
     ? `cubic-bezier(${x1}, ${Math.min(1, x1 * startSlope).toFixed(3)}, ${x2}, ${y2})`
     : unfold;
 
-  // Layout once: opening lays out at the final height immediately; closing holds `from` until finish so content stays
-  // painted while folding and collapses in one layout pass when the animation ends.
+  const pinned = anchor?.host.pinnedRow() ?? null;
+  const pinnedBelow = !!pinned && isBelow(body, pinned);
+
+  // Layout once: opening lays out at the final height immediately and settles any pinned row in the same turn;
+  // closing holds `from` until finish so content stays painted while folding and collapses in one layout pass at the end.
   body.style.height = opening ? finalHeight : `${from}px`;
+  trackOwnHeight(body, from);
+  if (opening) anchor?.host.onHeightCommit();
 
   const delta = distance;
   const clipFrames: Keyframe[] = opening
@@ -197,19 +262,19 @@ export function startFold({
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
-  const animations: Animation[] = [
-    clipAnimation,
-    heldAnimation,
-    ...glideFlowAround(body, delta, {
-      opening,
-      duration: time,
-      easing: curve,
-      fill,
-      stopAtMotion: opening,
-      siblingId: FOLD_SIBLING_ID,
-      surfaceId: FOLD_SURFACE_ID,
-    }),
-  ];
+  const flow = glideFlowAround(body, delta, {
+    opening,
+    duration: time,
+    easing: curve,
+    fill,
+    pinned,
+    pinnedBelow,
+    scope: anchor?.scope,
+    siblingId: FOLD_SIBLING_ID,
+    surfaceId: FOLD_SURFACE_ID,
+  });
+  const animations: Animation[] = [clipAnimation, heldAnimation, ...flow.animations];
+  const siblingGlides = flow.siblingGlides;
   syncStartTimes(animations, clipAnimation.startTime);
 
   lastRecord.set(body, { from, to, at: performance.now(), time, curve });
@@ -219,6 +284,7 @@ export function startFold({
     clip,
     held,
     animations,
+    siblingGlides,
     clipAnimation,
     from,
     to,
@@ -230,30 +296,41 @@ export function startFold({
     cancel() {
       if (session.finished) return;
       session.finished = true;
+      runningFolds.delete(session);
       if (activeFolds.get(body) === session) activeFolds.delete(body);
-      for (const anim of animations) {
+      trackOwnHeight(body, null);
+      for (const anim of session.animations) {
         try { anim.cancel(); } catch { /* ignore already-finished animations */ }
       }
+      session.siblingGlides = [];
     },
   };
   activeFolds.set(body, session);
+  runningFolds.add(session);
 
   const settle = () => {
     if (session.finished) return;
     session.finished = true;
+    runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);
+    trackOwnHeight(body, null);
     // Cancel forwards-filled closing animations in the same turn as setting the collapsed height so siblings never jump.
-    for (const anim of animations) {
+    for (const anim of session.animations) {
       try { anim.cancel(); } catch { /* ignore */ }
     }
+    session.siblingGlides = [];
     body.style.height = finalHeight;
+    findFoldAnchor(body)?.host.onHeightCommit();
     onFinish?.();
     for (const listener of [...settledListeners]) listener(body);
   };
 
   void clipAnimation.finished.then(settle, () => {
+    runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);
+    trackOwnHeight(body, null);
     session.finished = true;
+    session.siblingGlides = [];
   });
 
   return session;
@@ -280,6 +357,20 @@ export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, 
   startFold({ body, clip, held, from: nextFrom, to, contentShift: previewHeight, finalHeight, preserveVelocity: false, onFinish });
 }
 
+function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {
+  let node = element.parentElement;
+  while (node) {
+    const host = foldAnchors.get(node);
+    if (host) return { scope: node, host };
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function isBelow(body: HTMLElement, target: HTMLElement): boolean {
+  if (target === body || target.contains(body) || body.contains(target)) return false;
+  return !!(body.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
 /** The four numbers of a cubic-bezier() curve, if it is one. */
 const bezier = (curve: string) => /^cubic-bezier\(([^)]+)\)$/.exec(curve.trim())?.[1]!.split(",").map(Number);
 

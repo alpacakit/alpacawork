@@ -140,11 +140,7 @@ export function syncStartTimes(animations: readonly Animation[], baseStart?: CSS
   if (start === null || start === undefined) return;
   for (const animation of animations) {
     if (animation.startTime === start) continue;
-    try {
-      animation.startTime = start;
-    } catch {
-      // Ignore timeline sync errors in mocked environments.
-    }
+    animation.startTime = start;
   }
 }
 
@@ -220,21 +216,22 @@ export function clipBottom(
 
 const FLOW_VIEW_MARGIN = 200;
 
-function findScrollContainer(element: HTMLElement): HTMLElement | null {
+export type FlowSiblingGlide = {
+  element: HTMLElement;
+  animation: Animation;
+  fromY: number;
+  toY: number;
+};
+
+function findScrollContainer(element: HTMLElement, stopAtScope?: HTMLElement | null): HTMLElement | null {
   let node = element.parentElement;
   while (node && node !== element.ownerDocument.body) {
+    if (stopAtScope && node === stopAtScope) return node;
     const overflowY = getComputedStyle(node).overflowY;
     if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return node;
     node = node.parentElement;
   }
   return element.ownerDocument.body;
-}
-
-function hasPinnedAnchorBelow(element: HTMLElement, scope: HTMLElement | null): boolean {
-  if (!scope) return false;
-  const pinned = scope.querySelector<HTMLElement>("[data-history-keep]");
-  if (!pinned || pinned.contains(element)) return false;
-  return !!(element.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
 function isFlowSibling(element: HTMLElement): boolean {
@@ -249,11 +246,10 @@ function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
 
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout:
- * - Visible following siblings glide via additive `flipTranslateY`.
- * - Ancestor opaque card surfaces clip their bottom edge via `clipBottom` so fills do not bleed past moving siblings.
- *
- * When `stopAtMotion` is true (opening disclosures inside a `useListMotion` list), ancestor walking stops at
- * `[data-motion-key]` / `[data-motion-content]` because `useListMotion` owns outer list FLIP at those boundaries.
+ * - Visible following siblings glide via additive `flipTranslateY`, omitted symmetrically on both open and close when
+ *   `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
+ * - Ancestor surfaces explicitly marked with `data-fold-surface` clip their bottom edge via `clipBottom` so fills and
+ *   rounded corners follow the height change without bleeding past moving siblings.
  */
 export function glideFlowAround(
   element: HTMLElement,
@@ -263,19 +259,20 @@ export function glideFlowAround(
     duration: number;
     easing: string;
     fill?: FillMode;
-    stopAtMotion?: boolean;
+    pinned?: HTMLElement | null;
+    pinnedBelow?: boolean;
+    scope?: HTMLElement | null;
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
   },
-): Animation[] {
-  if (delta < 0.5) return [];
-  const { opening, stopAtMotion = false } = options;
+): { animations: Animation[]; siblingGlides: FlowSiblingGlide[] } {
+  if (delta < 0.5) return { animations: [], siblingGlides: [] };
+  const { opening, pinned = null, pinnedBelow = false, scope = null } = options;
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
-  const scrollRoot = findScrollContainer(element);
-  const pinnedBelow = !opening && hasPinnedAnchorBelow(element, scrollRoot);
+  const scrollRoot = findScrollContainer(element, scope);
 
   const siblings: HTMLElement[] = [];
   const surfaces: { element: HTMLElement; radius: string }[] = [];
@@ -285,13 +282,12 @@ export function glideFlowAround(
     const parent: HTMLElement | null = current.parentElement;
     if (!parent) break;
 
-    const isMotionItem = current.hasAttribute("data-motion-key");
-    const isMotionContent = current.hasAttribute("data-motion-content");
-    if (stopAtMotion && (isMotionItem || isMotionContent)) break;
-
-    const style = getComputedStyle(current);
-    if (current !== element && hasVisibleSurface(style) && !isMotionItem) {
-      surfaces.push({ element: current, radius: clipRadiusOf(style) });
+    if (
+      current !== element
+      && current.hasAttribute("data-fold-surface")
+      && (!pinnedBelow || (!pinned?.contains(current) && !current.contains(pinned)))
+    ) {
+      surfaces.push({ element: current, radius: clipRadiusOf(getComputedStyle(current)) });
     }
 
     if (!pinnedBelow) {
@@ -314,6 +310,7 @@ export function glideFlowAround(
 
   const baseTiming: KeyframeAnimationOptions = { duration: options.duration, easing: options.easing, fill: options.fill };
   const animations: Animation[] = [];
+  const siblingGlides: FlowSiblingGlide[] = [];
   const fromY = opening ? -delta : 0;
   const toY = opening ? 0 : -delta;
   const siblingTiming: KeyframeAnimationOptions = {
@@ -323,7 +320,9 @@ export function glideFlowAround(
   };
   for (const sibling of siblings) {
     if (typeof sibling.animate !== "function") continue;
-    animations.push(flipTranslateY(sibling, fromY, siblingTiming, { to: toY }));
+    const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY });
+    animations.push(animation);
+    siblingGlides.push({ element: sibling, animation, fromY, toY });
   }
 
   const surfaceTiming: KeyframeAnimationOptions = {
@@ -338,7 +337,7 @@ export function glideFlowAround(
   }
 
   if (options.startTime !== undefined && options.startTime !== null) syncStartTimes(animations, options.startTime);
-  return animations;
+  return { animations, siblingGlides };
 }
 
 /** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */
@@ -808,10 +807,9 @@ export function glideFramedBox(
     duration: dur,
     easing: ease,
     fill,
-    stopAtMotion: false,
     siblingId: "framed-sibling",
     surfaceId: "framed-surface",
-  }));
+  }).animations);
   syncStartTimes(animations);
 
   let stopped = false;
@@ -1501,6 +1499,15 @@ function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
   return foot;
 }
 const CONTENT_SIZE = "list-content-size";
+const FOLD_CLIP = "fold-clip";
+const contentStarts = new WeakMap<Element, number>();
+
+/** Registers or clears a box's pre-motion height so `useListMotion` treats its compositor fold as self-owned height change. */
+export function trackOwnHeight(box: Element, from: number | null): void {
+  if (from === null) contentStarts.delete(box);
+  else contentStarts.set(box, from);
+}
+
 type ActiveContentGroup = {
   parent: HTMLElement;
   heldRoom: HTMLElement | null;
@@ -1510,12 +1517,16 @@ type ActiveContentGroup = {
 const activeContentGroups = new WeakMap<HTMLElement, ActiveContentGroup>();
 const activeContentGroupSet = new Set<ActiveContentGroup>();
 
-/** The boxes whose height moves by itself inside `at` now (CSS/WAAPI height moves, `glideFramedBox`, or held content shrinks). */
+/** The boxes whose height moves by itself inside `at` now (CSS/WAAPI height moves, compositor folds, `glideFramedBox`, or held content shrinks). */
 const heightMoving = (at: Element) => {
   const moving = new Set<Element>();
   for (const each of at.getAnimations?.({ subtree: true }) ?? []) {
     const box = (each.effect as KeyframeEffect | null)?.target;
     if (!box) continue;
+    if (each.id === FOLD_CLIP && each.playState === "running") {
+      if (box.parentElement && at.contains(box.parentElement)) moving.add(box.parentElement);
+      continue;
+    }
     if (each.playState === "running" && animatesHeight(each)) moving.add(box);
   }
   for (const entry of activeFramedBoxSet) {
@@ -1529,6 +1540,7 @@ const heightMoving = (at: Element) => {
 
 /** The height a box's move of its height started from, in px, if it is moving so. */
 const movedFrom = (box: Element) => {
+  if (contentStarts.has(box)) return contentStarts.get(box);
   if (box instanceof HTMLElement) {
     const framed = activeFramedBoxes.get(box);
     if (framed && framed.animation.playState === "running") return framed.from;
@@ -1610,19 +1622,17 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[])
   }
 
   if (shrink > 0 && heldRoom) {
-    const parentStyle = getComputedStyle(parent);
-    if (hasVisibleSurface(parentStyle) && canAnimate(parent)) {
-      animations.push(clipBottom(parent, 0, shrink, timing, { radius: clipRadiusOf(parentStyle) }));
+    if (parent.hasAttribute("data-fold-surface") && canAnimate(parent)) {
+      animations.push(clipBottom(parent, 0, shrink, timing, { radius: clipRadiusOf(getComputedStyle(parent)) }));
     }
     animations.push(...glideFlowAround(parent, shrink, {
       opening: false,
       duration: dur,
       easing: ease,
       fill,
-      stopAtMotion: false,
       siblingId: CONTENT_SIZE,
       surfaceId: CONTENT_SIZE,
-    }));
+    }).animations);
   }
 
   if (!animations.length) {
@@ -1882,7 +1892,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!root.isConnected || !spots.current) { cancelSettle(); return; }
     if (dirty.height) {
       const running: Animation[] = (root.getAnimations?.({ subtree: true }) ?? []).filter(
-        each => each.playState === "running" && (each.id === CONTENT_SIZE || animatesHeight(each)),
+        each => each.playState === "running" && (each.id === CONTENT_SIZE || each.id === FOLD_CLIP || animatesHeight(each)),
       );
       for (const entry of activeFramedBoxSet) {
         if (entry.animation.playState === "running" && root.contains(entry.shell)) running.push(entry.animation);
