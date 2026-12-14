@@ -9,7 +9,7 @@ import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO,
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
-import { affected, deriveTask, rescope, searchScopes } from './screen-derive.js';
+import { affected, deriveTask, rescope, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
 import { createScreenAggregate, updateScreenAggregate, repairScreenAggregate, type AggregateSnapshot, type AggregateFacts, type AggregateRepair } from './screen-aggregate.js';
 import { aggregateResources, composeRow, IndexPatcher, liveRow, patchCandidates, raiseRequiredPv, type PatchSource } from './index-rows.js';
@@ -23,7 +23,7 @@ import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
 import { projectedSummaryOf } from './task-summary.js';
 import { rowPresentation } from './row-facts.js';
-import { atFrozenReadPoint, FrozenRecordsMoved, withFrozenReads } from './frozen-records.js';
+import { atFrozenReadPoint, FrozenRecordsMoved } from './frozen-records.js';
 import { holdingKeys, type HeldNotice } from './push.js';
 import { controlTaskView } from '../control/task-dto.js';
 
@@ -55,8 +55,7 @@ const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failur
 const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRecords) => (id: string) => {
   const value = values.get(id);
   if (!value || !records.isFrozen(id)) return value;
-  const { placements, runs, live } = deriveTask(records, id);
-  return { ...value, placements, runs, live };
+  return { ...value, ...taskRunPresentation(records, records.bundle(id)!) };
 };
 function keptProjection(value: TaskDerived): TaskDerived {
   return { ...value, placements: value.placements.filter(item => value.live.placements.has(item.id)),
@@ -77,7 +76,12 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: () => Reco
     get(target, property) {
       if (property === 'bundle') return bundle;
       if (property === 'summary') return summary;
-      if (property === 'logOwner' && successor && records.frozenCount()) return (id: string) => successor.logOwner(id);
+      if (successor && records.frozenCount()) {
+        if (property === 'values') return (index: Parameters<DatabaseWorkspaceRecords['reverseValues']>[0], key: string) =>
+          target.reverseValues(index, key, successor);
+        if (property === 'reverseOwner') return (index: Parameters<DatabaseWorkspaceRecords['reverseOwner']>[0],
+          kind: Parameters<DatabaseWorkspaceRecords['reverseOwner']>[1], id: string) => target.reverseOwner(index, kind, id, successor);
+      }
       if (property === 'run') return (id: Parameters<RecordsReader['run']>[0]) => {
         const owner = target.runOwner(id);
         if (!owner) return target.run(id);
@@ -256,9 +260,6 @@ export class ProjectionOwner {
     const change = full ? undefined : reloadTasks.length || reloadKeys.size
       ? before!.records.reloadBundles(this.reader.connection, reloadTasks, pv, changeKeys)
       : before!.records.advance(this.reader.connection, changeKeys, pv);
-    const records = full ? emptyWorkspaceRecords(this.options.root, this.options.observations).load(this.reader.connection, pv, this.options.freezeFinished) : change!.next;
-    records.seal(this.options.log, through, this.reader.connection);
-    if (full || keys.some(key => key.kind === 'config')) this.locations = this.options.locations();
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
     const freshNotices = new Map<string, Map<string, HeldNotice>>();
@@ -266,14 +267,14 @@ export class ProjectionOwner {
     let notices = before?.notices ?? new RecordsMap<Map<string, HeldNotice>>();
     let structural = full ? new RecordsMap<AggregateContribution>() : before!.structural;
     // Changes to the failed Task itself retry immediately; unrelated batches keep its existing retry deadline.
-    const changedOwners = new Set(full ? records.taskIds() : change!.owners);
+    const changedOwners = new Set(change?.owners);
     // The dependency comparison and assembly use one evaluation and one failure policy per Task. A failure discovered
     // while computing affected resources must not turn independent healthy Tasks into a global acquisition failure.
-    const derive = (id: string): TaskDerived | undefined => {
+    const deriveAt = (records: DatabaseWorkspaceRecords, id: string): TaskDerived | undefined => {
       if (derived.has(id)) return derived.get(id);
       let value: TaskDerived | undefined;
       const waiting = taskFailures.get(id);
-      if (waiting && waiting.at > Date.now() && !changedOwners.has(id) && !repairing.has(id)) {
+      if (!full && waiting && waiting.at > Date.now() && !changedOwners.has(id) && !repairing.has(id)) {
         failed.add(id); value = before?.values.get(id); derived.set(id, value); return value;
       }
       try {
@@ -287,7 +288,7 @@ export class ProjectionOwner {
           }
           return value;
         };
-        value = full && records.isFrozen(id) ? withFrozenReads(evaluate) : evaluate();
+        value = evaluate();
         if (value && records.isFrozen(id)) value = keptProjection(value);
         const resident = value && records.residentTaskRecords(id);
         good = resident ? good.set(id, resident) : good.delete(id);
@@ -304,6 +305,11 @@ export class ProjectionOwner {
       derived.set(id, value);
       return value;
     };
+    const records = full ? emptyWorkspaceRecords(this.options.root, this.options.observations).load(this.reader.connection, pv,
+      this.options.freezeFinished, this.options.freezeFinished ? deriveAt : undefined) : change!.next;
+    records.seal(this.options.log, through, this.reader.connection);
+    if (full || keys.some(key => key.kind === 'config')) this.locations = this.options.locations();
+    const derive = (id: string) => deriveAt(records, id);
     const evaluateTasks = new Set([...(full ? records.taskIds() : change!.owners), ...repairing.keys(), ...retrying]);
     // Related bundles outside the changed owners retain their existing successful facts. Merely looking up a parent
     // or a history reference must not recursively derive the reference graph; only affected Tasks join this set.

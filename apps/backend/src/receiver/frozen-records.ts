@@ -53,15 +53,19 @@ export async function atFrozenReadPoint<T>(work: (floor?: ChangeSeq) => Promise<
 
 // A read may revisit the same Task through several reverse relations. Its decoded bundle
 // belongs to the operation, never to a published frame.
-const operations = new AsyncLocalStorage<WeakMap<object, Map<TaskId, TaskBundle>>>();
+const operations = new AsyncLocalStorage<WeakMap<object, Map<string, unknown>>>();
 export function withFrozenReads<T>(read: () => T): T {
   return operations.run(new WeakMap(), read);
 }
-export function readFrozenOnce(owner: object, id: TaskId, read: () => TaskBundle): TaskBundle {
+export function frozenReadMemo<T>(owner: object, key: string, read: () => T): T {
   const operation = operations.getStore();
   let records = operation?.get(owner);
   if (operation && !records) { records = new Map(); operation.set(owner, records); }
-  const value = records?.get(id) ?? read();
-  records?.set(id, value);
+  if (records?.has(key)) return records.get(key) as T;
+  const value = read();
+  records?.set(key, value);
   return value;
+}
+export function readFrozenOnce(owner: object, id: TaskId, read: () => TaskBundle): TaskBundle {
+  return frozenReadMemo(owner, `bundle:${id}`, read);
 }

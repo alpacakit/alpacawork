@@ -188,15 +188,9 @@ function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: 
   return order.after.length ? order : null;
 }
 
-/**
- * Everything one Task's records decide, without what its descendants add: its row, ball, placements and Runs, the live
- * index's choice of them, its part of the aggregates and its push keys.
- */
-export const deriveTask: DeriveTask = (records, id) => {
-  const bundle = records.bundle(id);
-  if (!bundle) throw new Error(`Task ${id} is not in the records`);
+export function taskRunPresentation(records: RecordsReader, bundle: TaskBundle, view = controlTaskView(bundle.task)) {
+  const id = bundle.task.id;
   const runsAvailable = runRecordsAvailable(records);
-  const view = controlTaskView(bundle.task);
   const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
   const runs = ordered.map(run => runView(run, bundle.runFiles?.get(run.id)));
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
@@ -208,6 +202,18 @@ export const deriveTask: DeriveTask = (records, id) => {
     return { ...placement, responsible: placement.active && placement.responsible, runtime: runtimes.get(placement.id)!, headRunId,
       ...(!runsAvailable || headRunId && !head ? {} : { previousValues: head && hasContinuableSession(head) ? { ...head.launch.values } : null }) };
   });
+  return { placements, runs };
+}
+
+/**
+ * Everything one Task's records decide, without what its descendants add: its row, ball, placements and Runs, the live
+ * index's choice of them, its part of the aggregates and its push keys.
+ */
+export const deriveTask: DeriveTask = (records, id) => {
+  const bundle = records.bundle(id);
+  if (!bundle) throw new Error(`Task ${id} is not in the records`);
+  const view = controlTaskView(bundle.task);
+  const { placements, runs } = taskRunPresentation(records, bundle, view);
   const ball = ballOfTask(records, id);
   const base = taskRowFields(view);
   const usage = sumUsage(runs, null);

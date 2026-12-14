@@ -44,9 +44,29 @@ test('a finished Task opens from frozen records and a write publishes its new vi
     assert.equal((before.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
     assert.equal(projectedView(before, 'T14').task.title, 'Frozen fixture');
     assert.equal(history.read(before, 'T14').sourcePv, before.pv);
+    const field = { ...before.records.catalog().get('notes')!, id: 'frozen_field', title: 'Frozen field', required: false };
+    h.db.prepare('INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?)').run(field.id, JSON.stringify(field), at);
+    for (const [position, name] of [...DEFAULT_SCHEMA, field.id].entries())
+      h.db.prepare("INSERT INTO project_fields(project_task_id,position,field_id) VALUES ((SELECT id FROM tasks WHERE external_id='P1'),?,?)")
+        .run(position, name);
+    const schemaFloor = journal.append([{ kind: 'field_def', id: field.id }, { kind: 'project_field', id: 'P1' }]);
+    assert.throws(() => projectedView(before, 'T14'), /newer publication/);
+    const schema = await owner.read(schemaFloor);
+    assert.equal((schema.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
+    assert.ok(schema.requiredPv.view.T14 > before.requiredPv.view.T14);
+    assert.ok(projectedView(schema, 'T14').values.fields.includes(field.id));
+
+    h.db.prepare('UPDATE field_defs SET definition=? WHERE id=?').run(JSON.stringify({ ...field, title: 'Updated field' }), field.id);
+    const fieldFloor = journal.append([{ kind: 'field_def', id: field.id }]);
+    assert.throws(() => projectedView(schema, 'T14'), /newer publication/);
+    const definition = await owner.read(fieldFloor);
+    assert.equal((definition.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
+    assert.ok(definition.requiredPv.view.T14 > schema.requiredPv.view.T14);
+    assert.equal(definition.records.catalog().get(field.id)?.title, 'Updated field');
+
     change('doing', 'Reopened fixture');
     const floor = journal.append([{ kind: 'task', id: 'T14' }]);
-    assert.throws(() => projectedView(before, 'T14'), /newer publication/);
+    assert.throws(() => projectedView(definition, 'T14'), /newer publication/);
     const after = await owner.read(floor);
     assert.equal(projectedView(after, 'T14').task.title, 'Reopened fixture');
     assert.equal((after.records as DatabaseWorkspaceRecords).isFrozen('T14'), false);

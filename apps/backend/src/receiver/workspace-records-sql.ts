@@ -38,8 +38,9 @@ export const ownerLookup: OwnerLookup = {
     const row = db.prepare('SELECT task_id FROM deliverables WHERE id=?').get(id);
     return row ? taskUuid(String(row.task_id), db) : undefined;
   }),
-  log: single((db, id) => { const row = db.prepare('SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=?').get(id);
-    return row ? { task: String(row.external_id), coordinator: null } : undefined; }),
+  log: (db, ids) => new Map(ids.length ? db.prepare(`SELECT l.id,t.external_id FROM task_log l
+    JOIN tasks t ON t.id=l.task_id WHERE l.id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(ids)).map(row => [String(row.id), { task: String(row.external_id), coordinator: null }]) : []),
   decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
   input: single((db, id) => {
     const row = db.prepare(`SELECT r.task_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)

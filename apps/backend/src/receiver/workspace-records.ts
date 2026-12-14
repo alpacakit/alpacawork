@@ -22,7 +22,7 @@ import { carrierOf, runFolder, runNumber, runResultStateSchema, type RuntimeRunR
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
-import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
 import { readControlDatabase } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
@@ -45,7 +45,7 @@ import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys } from './workspace-records-reload.js';
 import { bundleReadsForKey, currentJoinedMessages, databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
-import { freezeObstacle, frozenFacts, FrozenRecordsMoved, readFrozenOnce } from './frozen-records.js';
+import { freezeObstacle, frozenFacts, FrozenRecordsMoved, frozenReadMemo, readFrozenOnce } from './frozen-records.js';
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
 
@@ -78,6 +78,17 @@ type IndexName = 'children' | 'dependents' | 'runsByTask' | 'runsByPlacement' | 
   | 'deliveriesByWakeRequest' | 'questionsByDestination' | 'dialogueTasks' | 'joinedMessages' | 'messageTasks'
   | 'placementWritesTo' | 'historyReferrers' | 'requestOwner' | 'requestsByCaller' | 'schemaUsers' | 'fieldUsers'
   | 'inputsByAttempt' | 'inputsByInstruction' | 'requesterTasks' | 'runWritesTo' | 'returnsByCauseTask';
+const edgeRecord: Partial<Record<IndexName, DatabaseChangeKind>> = {
+  runsByTask: 'task', runsByPlacement: 'placement',
+  runByRequest: 'request', runReferrers: 'run', requestsByReceiver: 'task', logOwner: 'log',
+  placementOwner: 'placement', returnOwner: 'return', closedRequests: 'request', returnsByCauseLog: 'log',
+  deliveriesByWakeRequest: 'request', questionsByDestination: 'task', placementWritesTo: 'placement',
+  historyReferrers: 'task', requestOwner: 'request', requestsByCaller: 'run',
+  inputsByAttempt: 'attempt', inputsByInstruction: 'run', requesterTasks: 'task',
+  runWritesTo: 'run', returnsByCauseTask: 'task',
+};
+const retainedOwnerKinds: ReadonlySet<string> = new Set(['dialogue', 'field_def', 'automation',
+  'automation_run', 'automation_signal', 'conversation']);
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
 const empty: readonly string[] = Object.freeze([]);
@@ -143,6 +154,24 @@ function* bundleEdges(id: TaskId, bundle: TaskBundle, part: keyof TaskBundle): G
   if (part === 'dialogues') for (const dialogue of bundle.dialogues) {
     yield ['dialogueTasks', dialogue.messageId, id]; yield ['messageTasks', dialogue.messageId, id];
   }
+}
+function* bundleContributions(bundle: TaskBundle): Generator<EdgeContribution> {
+  const id = bundle.task.id;
+  for (const edge of logEdges(id, bundle.task.meta.log)) yield [`${id}:log`, edge];
+  for (const part of parts) {
+    if (part === 'requests' || part === 'returns') {
+      for (const row of bundle[part]) for (const edge of bundleEdges(id, { ...bundle, [part]: [row] }, part))
+        yield [`${id}:${part}:${row.id}`, edge];
+    } else for (const edge of bundleEdges(id, bundle, part)) yield [`${id}:${part}`, edge];
+  }
+}
+function inputContributions(row: Record<string, unknown>): Edge[] {
+  const id = String(row.input_id);
+  return [['inputsByAttempt', String(row.attempt_id), id], ['inputsByInstruction', asRunId(String(row.instruction_run_no)), id]];
+}
+function taskInputs(db: DatabaseSync, task: string) {
+  return db.prepare(`SELECT i.*,a.run_no,r.placement_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
+    JOIN runs r ON r.id=a.run_no WHERE r.task_id=? ORDER BY i.input_id`).all(task);
 }
 function runEdges(run: RuntimeRunRecord): Edge[] {
   const edges: Edge[] = [['runByRequest', run.requestId, run.id]];
@@ -210,7 +239,46 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     next.projects = this.projects; next.fields = this.fields; next.projectShelf = this.projectShelf; next.config = this.config;
     return next;
   }
-  private values(index: IndexName, key: string): readonly string[] { return this.relations[index]?.values(key) ?? empty; }
+  private residentValues(index: IndexName, key: string): readonly string[] {
+    return this.relations[index]?.values(key) ?? empty;
+  }
+  private values(index: IndexName, key: string): readonly string[] {
+    return this.reverseValues(index, key);
+  }
+  /** A comparison can inspect the still-frozen owners at the candidate's read point. */
+  reverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): readonly string[] {
+    const resident = this.residentValues(index, key), kind = edgeRecord[index];
+    if (!this.frozen.size || !kind) return resident;
+    const held = this.identities.get(`${kind}:${key}`)?.primary;
+    const known = kind === 'task' ? key : kind === 'run' ? this.runOwner(key as RunId) : held?.task;
+    if (known !== undefined && (!known || !this.isFrozen(known))) return resident;
+    return successor.readAtFrame(db => {
+      const id = known ?? ownerLookup[kind](db, [key]).get(key)?.task;
+      if (!id || !this.isFrozen(id) || !successor.isFrozen(id)) return resident;
+      const rows = frozenReadMemo(successor, `relation:${id}:${index}`, () => {
+        const bundle = successor.bundle(id)!;
+        const edges = index === 'inputsByAttempt' || index === 'inputsByInstruction'
+          ? taskInputs(db, id).flatMap(inputContributions)
+          : [...bundleContributions(bundle), ...successor.runContributions(bundle)].map(([, edge]) => edge);
+        const byKey = new Map<string, string[]>();
+        for (const [name, key, value] of edges) if (name === index) {
+          const values = byKey.get(key) ?? [];
+          values.push(value);
+          byKey.set(key, values);
+        }
+        return byKey;
+      });
+      return unique([...resident, ...rows.get(key) ?? []]);
+    });
+  }
+  reverseOwner(index: IndexName, kind: 'log' | 'request' | 'placement' | 'return', id: string, successor: DatabaseWorkspaceRecords = this): string | undefined {
+    const resident = this.residentValues(index, id)[0];
+    if (resident || !this.startup && (!this.frozen.size || this.identities.has(`${kind}:${id}`))) return resident;
+    return successor.readAtFrame(db => {
+      const owner = ownerLookup[kind](db, [id]).get(id)?.task;
+      return owner && (this.startup || this.isFrozen(owner)) ? owner : undefined;
+    });
+  }
   private edges(source: string, values: Iterable<Edge>, add: boolean) {
     finishRecords(this.edgeSteps(source, values, add));
   }
@@ -220,25 +288,33 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       yield;
     }
   }
+  private senderEdges(run: RuntimeRunRecord | undefined): Edge[] {
+    const sender = run?.caller ? this.runs.get(run.caller.run)?.record.task : undefined;
+    return sender && run?.task ? [['requesterTasks', sender, run.task]] : [];
+  }
+  private *runContributions(bundle: TaskBundle): Generator<EdgeContribution> {
+    for (const { id } of bundle.runs) {
+      const run = this.runs.get(id)?.record;
+      if (!run) continue;
+      for (const edge of runEdges(run)) yield [`run:${id}`, edge];
+      for (const edge of this.senderEdges(run)) yield [`sender:${id}`, edge];
+    }
+  }
   private setRun(id: RunId, value: RunFact | undefined) { finishRecords(this.setRunSteps(id, value)); }
   private *setRunSteps(id: RunId, read: RunFact | undefined): RecordWork<void> {
     const value = held(this.runs.get(id), read);
     if (value === this.runs.get(id)) return;
     const previous = this.runs.get(id)?.record, record = value?.record;
     const senderChanged = previous?.task !== record?.task || previous?.requestId !== record?.requestId || previous?.caller?.run !== record?.caller?.run;
-    const callers = senderChanged ? unique([id, ...this.values('runReferrers', id)]) : [];
-    const senderEdges = (run: RuntimeRunRecord | undefined): Edge[] => {
-      const sender = run?.caller ? this.runs.get(run.caller.run)?.record.task : undefined;
-      return sender && run ? [['requesterTasks', sender, run.task!]] : [];
-    };
-    for (const ref of callers) yield* this.edgeSteps(`sender:${ref}`, senderEdges(this.runs.get(ref)?.record), false);
+    const callers = senderChanged ? unique([id, ...this.residentValues('runReferrers', id)]) : [];
+    for (const ref of callers) yield* this.edgeSteps(`sender:${ref}`, this.senderEdges(this.runs.get(ref)?.record), false);
     const before = this.runs.get(id);
     if (before) yield* this.edgeSteps(`run:${id}`, runEdges(before.record), false);
     this.runs = value ? this.runs.set(id, value) : this.runs.delete(id);
     const observed = coordinatorFileRun(value?.record);
     this.coordinatorFileIndex = observed ? this.coordinatorFileIndex.set(id, deepFreeze(observed)) : this.coordinatorFileIndex.delete(id);
     if (value) yield* this.edgeSteps(`run:${id}`, runEdges(value.record), true);
-    for (const ref of callers) yield* this.edgeSteps(`sender:${ref}`, senderEdges(this.runs.get(ref)?.record), true);
+    for (const ref of callers) yield* this.edgeSteps(`sender:${ref}`, this.senderEdges(this.runs.get(ref)?.record), true);
   }
   private setBundle(id: TaskId, value: TaskBundle | undefined) { finishRecords(this.setBundleSteps(id, value)); }
   private *setBundleSteps(id: TaskId, read: TaskBundle | undefined): RecordWork<void> {
@@ -251,6 +327,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const previous = this.tasks.get(id), before = previous?.bundle;
     const value = before && read ? keptParts(before, read) : read;
     if (value === before) return;
+    if (frozen && value) for (const [source, edge] of this.runContributions(value))
+      yield* this.edgeSteps(source, [edge], true);
     const oldLog = before?.task.meta.log ?? [], newLog = value?.task.meta.log ?? [];
     if (oldLog !== newLog) {
       const extended = newLog.length >= oldLog.length && (!oldLog.length || newLog[oldLog.length - 1] === oldLog.at(-1));
@@ -299,61 +377,101 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const settings = readAgentsSettings(this.root);
     return deepFreeze({ environment: readControlEnvironment(this.root, settings), settings: seatSettings(settings) });
   }
-  load(db: DatabaseSync, pv: ProjectionVersion, freeze = false): DatabaseWorkspaceRecords {
+  /** The bootstrap owns a single SQLite point. Earlier reads of a related Task can supply its later projection. */
+  private startup?: {
+    db: DatabaseSync;
+    bundle(id: TaskId): TaskBundle | undefined;
+    pending: ReadonlyMap<TaskId, TaskBundle>;
+    head(id: TaskId): TaskBundle['task'] | undefined;
+  };
+  load(db: DatabaseSync, pv: ProjectionVersion, freeze = false, onTask?: (records: DatabaseWorkspaceRecords, id: TaskId) => void): DatabaseWorkspaceRecords {
     return readPoint(db, () => {
       const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
       next.config = next.configuration();
       for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
       const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
+      const pending = new Map<TaskId, TaskBundle>();
+      const heads = new Map<TaskId, TaskBundle['task'] | undefined>();
+      const load = (id: TaskId) => {
+        if (pending.has(id)) return pending.get(id);
+        const task = readProjectionTask(db, id, undefined, undefined, this.root);
+        if (!task) return undefined;
+        const bundle = next.readBundle(db, store, freshBundle(task), new Set(parts));
+        if (freeze) pending.set(id, bundle);
+        return bundle;
+      };
       try {
         for (const row of db.prepare('SELECT id FROM runs ORDER BY id').all()) {
           const id = asRunId(String(row.id)); next.setRun(id, next.readRunFact(db, store, id));
         }
+        if (freeze) {
+          next.startup = { db, pending, bundle: load, head: id => {
+            if (!heads.has(id)) heads.set(id, readProjectionTaskHead(db, id));
+            return heads.get(id);
+          } };
+          for (const row of db.prepare("SELECT external_id FROM tasks WHERE kind='project' ORDER BY number").all()) {
+            const id = String(row.external_id);
+            next.projects = next.projects.set(id, next.startup.head(id)!);
+          }
+          next.projectShelf = new ProjectShelf([...next.projects.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))));
+        }
         for (const row of db.prepare('SELECT external_id FROM tasks ORDER BY number').all()) {
-          const id = String(row.external_id), task = readProjectionTask(db, id, undefined, undefined, this.root)!;
-          const bundle = next.readBundle(db, store, freshBundle(task), new Set(parts));
-          if (freeze && !freezeObstacle(bundle, target => next.summary(target) ?? readProjectionTaskHead(db, target)?.meta)) {
-            next.holdFrozen(bundle);
-          } else next.setBundle(id, bundle);
+          const id = String(row.external_id), bundle = load(id)!;
+          if (freeze && !freezeObstacle(bundle, target => next.summary(target))) next.holdFrozen(bundle, db);
+          else next.setBundle(id, bundle);
+          onTask?.(next, id);
+          pending.delete(id);
         }
         for (const row of db.prepare('SELECT id,definition FROM field_defs ORDER BY id').all())
           next.definitions = next.definitions.set(String(row.id), fieldDefSchema.parse(JSON.parse(String(row.definition))));
         next.fields = fieldCatalog([...next.definitions.values()]);
         for (const id of next.projects.keys()) next.readSchema(db, id);
         next.refreshProjectFacts();
-        for (const key of databaseKeys(db)) {
-          if (key.kind === 'log') {
-            const identity = next.lookupIdentity(db, key);
-            if (identity?.primary.task && next.isFrozen(identity.primary.task)) continue;
-          }
-          next.readIdentity(db, key);
-        }
+        for (const key of databaseKeys(db)) next.readIdentity(db, key);
         next.readInputs(db);
         return next;
-      } finally { store.close(); }
+      } finally {
+        next.startup = undefined;
+        store.close();
+      }
     });
   }
-  private holdFrozen(bundle: TaskBundle) {
+  private holdFrozen(bundle: TaskBundle, db: DatabaseSync) {
     const id = bundle.task.id;
     const retainedEdges: EdgeContribution[] = [];
-    const retain = (source: string, edges: Iterable<Edge>) => {
-      for (const edge of edges) {
-        if (edge[0] === 'logOwner') continue;
-        retainedEdges.push([source, edge]);
-        this.edges(source, [edge], true);
-      }
+    const inputs = taskInputs(db, id);
+    const ownKeys: Partial<Record<DatabaseChangeKind, ReadonlySet<string>>> = {
+      task: new Set([id]), log: new Set(bundle.task.meta.log.map(row => row.id)),
+      request: new Set(bundle.requests.map(row => row.id)), run: new Set(bundle.runs.map(row => row.id)),
+      placement: new Set(bundle.placements.map(row => row.id)), return: new Set(bundle.returns.map(row => row.id)),
+      attempt: new Set(inputs.map(row => String(row.attempt_id))),
     };
-    retain(`${id}:log`, logEdges(id, bundle.task.meta.log));
-    for (const part of parts) {
-      if (part === 'requests' || part === 'returns') {
-        for (const row of bundle[part])
-          retain(`${id}:${part}:${row.id}`, bundleEdges(id, { ...bundle, [part]: [row] }, part));
-      } else retain(`${id}:${part}`, bundleEdges(id, bundle, part));
+    const own = ([index, key]: Edge) => {
+      const kind = edgeRecord[index];
+      return kind !== undefined && ownKeys[kind]?.has(key);
+    };
+    for (const [source, edge] of bundleContributions(bundle)) {
+      if (own(edge)) continue;
+      retainedEdges.push([source, edge]);
+      this.edges(source, [edge], true);
+    }
+    for (const [source, edge] of this.runContributions(bundle)) if (own(edge)) this.edges(source, [edge], false);
+    for (const row of inputs) {
+      const key = String(row.input_id);
+      const edges = this.inputEdges.get(key);
+      if (!edges) continue;
+      for (const edge of edges) if (own(edge)) this.edges(`input:${key}`, [edge], false);
+      const retained = edges.filter(edge => !own(edge));
+      this.inputEdges = retained.length ? this.inputEdges.set(key, retained) : this.inputEdges.delete(key);
     }
     this.frozen = this.frozen.set(id, {
       summary: Object.freeze(summarizeTask(bundle)), facts: frozenFacts(bundle), logLength: bundle.task.meta.log.length,
       responsible: responsibleOf(bundle)?.id ?? null, reset: resetPosition(bundle), retainedEdges,
     });
+    for (const canonical of this.ownerIdentities.values(id)) {
+      const identity = this.identities.get(canonical);
+      if (identity && !this.keepsIdentity(canonical, identity)) this.putIdentity(canonical, undefined);
+    }
     if (bundle.task.meta.kind === 'project') this.projects = this.projects.set(id, {
       ...bundle.task, meta: { ...bundle.task.meta, log: [] }, values: {},
     });
@@ -365,12 +483,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   freezeTask(id: TaskId): boolean {
     const bundle = this.tasks.get(id)?.bundle;
     if (!bundle || freezeObstacle(bundle, target => this.summary(target))) return false;
-    this.setBundle(id, undefined);
-    this.holdFrozen(bundle);
-    for (const key of this.ownerIdentities.values(id)) if (key.startsWith('log:')) {
-      this.ownerIdentities = this.ownerIdentities.change(id, key, key, false);
-      this.identities = this.identities.delete(key);
-    }
+    this.readAtFrame(db => {
+      this.setBundle(id, undefined);
+      this.holdFrozen(bundle, db);
+    });
     return true;
   }
   private checkFrozenRead(db: DatabaseSync): void {
@@ -389,6 +505,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       this.checkFrozenRead(db);
       return read(db);
     });
+    if (this.startup) return read(this.startup.db);
     return this.fence ? checked(this.fence.db) : readControlDatabase(this.root, checked);
   }
   private readFrozenBundle(id: TaskId, held: FrozenTaskRecords): TaskBundle {
@@ -412,18 +529,23 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const put = <K extends keyof TaskBundle>(key: K, data: TaskBundle[K]) => { value = { ...value, [key]: data }; };
     if (read.has('placements')) put('placements', db.prepare('SELECT * FROM placements WHERE task_id=? ORDER BY started_at,id').all(id).map(parseStoredPlacement));
     if (read.has('requests')) {
-      const requests = delta ? new Map(previous.requests.map(row => [row.id, row])) : new Map<string, StoredRequestFacts>();
-      const ids = delta?.requests ?? db.prepare('SELECT id FROM requests WHERE task_id=? ORDER BY submitted_at,id').all(id).map(row => String(row.id));
-      for (const requestId of ids) {
-        const row = store.getRequest(requestId);
-        if (row?.taskId === id) requests.set(row.id, recorded(row)); else requests.delete(requestId);
-        yield;
-      }
-      put('requests', [...requests.values()].sort(rowOrder));
+      if (delta) {
+        const requests = new Map(previous.requests.map(row => [row.id, row]));
+        for (const requestId of delta.requests) {
+          const row = store.getRequest(requestId);
+          if (row?.taskId === id) requests.set(row.id, recorded(row)); else requests.delete(requestId);
+          yield;
+        }
+        put('requests', [...requests.values()].sort(rowOrder));
+      } else put('requests', store.readRequests(undefined, [id]).map(recorded).sort(rowOrder));
     }
     if (read.has('unclosedSent')) {
       const candidates = unclosedSent(db, this.root, [id]).get(id)!;
-      put('unclosedSent', candidates.flatMap(request => { const row = store.getRequest(request); return row ? [recorded(row)] : []; }));
+      const requests = store.getRequests(candidates);
+      put('unclosedSent', candidates.flatMap(request => {
+        const row = requests.get(request);
+        return row ? [recorded(row)] : [];
+      }));
     }
     yield;
     if (read.has('returns')) {
@@ -446,9 +568,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const causes = delta ? new Map(previous.returnCauseTasks) : new Map<string, string>();
       if (delta) for (const key of delta.returns) causes.delete(key);
       const changed = delta ? delta.returns.flatMap(key => returns.get(key) ?? []) : [...returns.values()];
+      const owners = ownerLookup.log(db, [...new Set(changed.flatMap(row => row.causeLogId ?? []))]);
       for (const row of changed) if (row.causeLogId) {
-        const owner = db.prepare('SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=?').get(row.causeLogId);
-        if (owner) causes.set(row.id, String(owner.external_id));
+        const owner = owners.get(row.causeLogId)?.task;
+        if (owner) causes.set(row.id, owner);
       }
       put('returnCauseTasks', causes);
     }
@@ -457,7 +580,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (read.has('after')) put('after', db.prepare('SELECT after_task_id FROM task_dependencies WHERE task_id=? ORDER BY after_task_id').all(id).map(row => String(row.after_task_id)));
     yield;
     if (read.has('runs')) {
-      const facts = this.values('runsByTask', id).map(run => this.runs.get(run)!).sort((a, b) => runNumber(a.record.id) - runNumber(b.record.id));
+      const ids = this.isFrozen(id) ? db.prepare('SELECT id FROM runs WHERE task_id=?').all(id).map(row => asRunId(String(row.id)))
+        : this.residentValues('runsByTask', id);
+      const facts = ids.flatMap(run => this.runs.get(run) ?? []).sort((a, b) => runNumber(a.record.id) - runNumber(b.record.id));
       put('runFiles', new Map(facts.map(fact => [fact.record.id, fact.files])));
       put('runs', facts.map(fact => taskRun(fact)!)); put('resultStates', new Map(facts.map(fact => [fact.record.id, fact.state])));
     }
@@ -470,8 +595,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     yield;
     if (read.has('inputs')) {
-      const inputs = db.prepare(`SELECT i.*,a.run_no,r.placement_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
-        JOIN runs r ON r.id=a.run_no WHERE r.task_id=? ORDER BY i.input_id`).all(id);
+      const inputs = taskInputs(db, id);
       const uncertain = new Map<string, Set<RunId>>(), closed = new Set<RunId>();
       for (const row of inputs) {
         yield;
@@ -506,7 +630,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private inputEdges = new RecordsMap<readonly Edge[]>();
   private readInputs(db: DatabaseSync, ids?: readonly string[]) { finishRecords(this.readInputSteps(db, ids)); }
   private *readInputSteps(db: DatabaseSync, ids?: readonly string[]): RecordWork<void> {
-    const rows = db.prepare(`SELECT i.input_id,i.attempt_id,i.instruction_run_no,a.run_no FROM run_inputs i JOIN run_attempts a USING(attempt_id)
+    const rows = db.prepare(`SELECT i.input_id,i.attempt_id,i.instruction_run_no,r.task_id FROM run_inputs i
+      JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no
       ${ids === undefined ? '' : 'WHERE i.input_id IN (SELECT value FROM json_each(?))'}`).all(...ids === undefined ? [] : [JSON.stringify(ids)]);
     for (const id of ids ?? []) {
       const before = this.inputEdges.get(id);
@@ -515,9 +640,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     for (const row of rows) {
       yield;
-      const id = String(row.input_id), edges: Edge[] = [['inputsByAttempt', String(row.attempt_id), id],
-        ['inputsByInstruction', asRunId(String(row.instruction_run_no)), id]];
-      yield* this.edgeSteps(`input:${id}`, edges, true); this.inputEdges = this.inputEdges.set(id, edges);
+      const id = String(row.input_id), owner = row.task_id == null ? undefined : String(row.task_id);
+      const edges = inputContributions(row).filter(([index, key]) => !owner || !this.isFrozen(owner) ||
+        index === 'inputsByInstruction' && this.runOwner(key as RunId) !== owner);
+      if (edges.length) {
+        yield* this.edgeSteps(`input:${id}`, edges, true);
+        this.inputEdges = this.inputEdges.set(id, edges);
+      }
     }
   }
   private identityKey(key: ChangeKey): string {
@@ -535,15 +664,22 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const primary = ownerLookup[kind as DatabaseChangeKind](db, [key.id]).get(key.id);
     return primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined;
   }
+  private keepsIdentity(canonical: string, identity: Identity) {
+    return retainedOwnerKinds.has(canonical.slice(0, canonical.indexOf(':'))) ||
+      !identity.primary.task || !this.isFrozen(identity.primary.task);
+  }
+  private putIdentity(canonical: string, identity: Identity | undefined) {
+    const before = this.identities.get(canonical);
+    if (identity === before) return;
+    for (const [value, add] of [[before, false], [identity, true]] as const)
+      for (const owner of [value?.primary.task, value?.instruction?.task]) if (owner)
+        this.ownerIdentities = this.ownerIdentities.change(owner, canonical, canonical, add);
+    this.identities = identity ? this.identities.set(canonical, identity) : this.identities.delete(canonical);
+  }
   private readIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
     const canonical = this.identityKey(key), before = this.identities.get(canonical);
     const identity = held(before, this.lookupIdentity(db, key));
-    if (identity !== before) {
-      for (const [value, add] of [[before, false], [identity, true]] as const)
-        for (const owner of [value?.primary.task, value?.instruction?.task]) if (owner)
-          this.ownerIdentities = this.ownerIdentities.change(owner, canonical, canonical, add);
-      this.identities = identity ? this.identities.set(canonical, identity) : this.identities.delete(canonical);
-    }
+    this.putIdentity(canonical, identity && this.keepsIdentity(canonical, identity) ? identity : undefined);
     if (key.kind === 'request' || key.kind === 'run') {
       const oldConversation = this.identityConversations.get(canonical);
       const row = key.kind === 'request' ? db.prepare('SELECT * FROM requests WHERE id=? AND task_id IS NULL').get(key.id)
@@ -651,7 +787,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       previousSender: caller && this.runOwner(caller), messages: [...messages],
       messageTasks: id => this.messageTasks(id),
       joinedToRequest: id => {
-        const carrier = this.runByRequest(id);
+        const carrier = this.coordinatorRunByRequest(id);
         return [...(carrier ? this.joinedMessages(carrier) : []), ...currentJoinedMessages(db, { request: id })];
       },
     });
@@ -722,7 +858,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (wanted.has('task') && (before?.task.meta.kind === 'project' || task?.meta.kind === 'project'))
           projectFacts ||= !isDeepStrictEqual(before?.task, task);
         if (!task) { yield* next.setBundleSteps(id, undefined); next.schemas = next.schemas.delete(id);
-          for (const run of this.values('runsByTask', id)) yield* next.setRunSteps(run, undefined);
+          for (const run of this.residentValues('runsByTask', id)) yield* next.setRunSteps(run, undefined);
           continue; }
         if (!before) {
           parts.forEach(part => wanted.add(part)); projectFacts ||= task.meta.kind === 'project';
@@ -756,14 +892,26 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /** Both read surfaces use the same snapshot, including when projection keeps the last successful one. */
   taskRecords(id: TaskId): HeldTaskRecords | undefined {
+    const resident = this.tasks.get(id);
+    if (resident) return resident;
     const frozen = this.frozen.get(id);
-    return frozen ? { bundle: this.readFrozenBundle(id, frozen), summary: frozen.summary } : this.tasks.get(id);
+    if (frozen) {
+      const pending = this.startup?.pending.get(id);
+      return { bundle: pending ?? this.readFrozenBundle(id, frozen), summary: frozen.summary };
+    }
+    const bundle = this.startup?.bundle(id);
+    return bundle && { bundle, summary: summarizeTask(bundle) };
   }
   residentTaskRecords(id: TaskId): HeldTaskRecords | undefined { return this.tasks.get(id); }
-  summary(id: TaskId): TaskSummary | undefined { return this.frozen.get(id)?.summary ?? this.tasks.get(id)?.summary; }
+  summary(id: TaskId): TaskSummary | undefined {
+    const retained = this.tasks.get(id)?.summary ?? this.frozen.get(id)?.summary;
+    if (retained) return retained;
+    const head = this.startup?.head(id);
+    return head && summarizeTask(freshBundle(head));
+  }
   taskFact<K extends keyof TaskSummaryFacts>(id: TaskId, fact: K): TaskSummaryFacts[K] | undefined {
     const frozen = this.frozen.get(id);
-    return frozen ? frozen.facts[fact] : taskFactOf(this.tasks.get(id)?.bundle, fact);
+    return frozen ? frozen.facts[fact] : taskFactOf(this.tasks.get(id)?.bundle ?? this.startup?.bundle(id), fact);
   }
   runErrorCause(task: TaskId, run: RunId) {
     return this.runOwner(run) === task ? this.runs.get(run)?.files.errorCause : undefined;
@@ -801,25 +949,26 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return !this.projectShelf.listed.has(project) ? ['root'] : ['root', ...[project, ...this.ancestors(project)].reverse()
       .filter(id => this.summary(id)?.kind === 'project' && this.projectShelf.listed.has(id))];
   }
-  logOwner(log: string): TaskId | undefined {
-    const resident = this.values('logOwner', log)[0];
-    if (resident || !this.frozen.size) return resident;
-    return this.readAtFrame(db => {
-      const owner = ownerLookup.log(db, [log]).get(log)?.task;
-      return owner && this.isFrozen(owner) ? owner : undefined;
-    });
-  }
+  logOwner(log: string): TaskId | undefined { return this.reverseOwner('logOwner', 'log', log); }
   runOwner(run: RunId): TaskId | null { return this.runs.get(run)?.record.task ?? null; }
-  requestOwner(request: string): TaskId | null { return this.values('requestOwner', request)[0] ?? null; }
-  placementOwner(placement: string): TaskId | undefined { return this.values('placementOwner', placement)[0]; }
-  returnOwner(id: string): TaskId | undefined { return this.values('returnOwner', id)[0]; }
+  requestOwner(request: string): TaskId | null { return this.reverseOwner('requestOwner', 'request', request) ?? null; }
+  placementOwner(placement: string): TaskId | undefined { return this.reverseOwner('placementOwner', 'placement', placement); }
+  returnOwner(id: string): TaskId | undefined { return this.reverseOwner('returnOwner', 'return', id); }
   dependents(task: TaskId): readonly TaskId[] { return this.values('dependents', task); }
   runByRequest(request: string): RunId | undefined {
-    return (this.values('runByRequest', request) as readonly RunId[]).reduce<RunId | undefined>((last, id) =>
+    return this.latestRun(this.values('runByRequest', request));
+  }
+  coordinatorRunByRequest(request: string): RunId | undefined {
+    return this.latestRun(this.residentValues('runByRequest', request).filter(id => this.runs.get(id)?.record.role === 'coordinator'));
+  }
+  private latestRun(ids: readonly string[]): RunId | undefined {
+    return (ids as readonly RunId[]).reduce<RunId | undefined>((last, id) =>
       last === undefined || runNumber(id) > runNumber(last) ? id : last, undefined);
   }
   runReferrers(run: RunId): readonly RunId[] { return this.values('runReferrers', run) as readonly RunId[]; }
-  closedRequest(request: string): boolean { return this.values('closedRequests', request).length > 0; }
+  closedRequest(request: string): boolean {
+    return this.startup ? closedRequestIds(this.startup.db, [request]).has(request) : this.values('closedRequests', request).length > 0;
+  }
   /** The stored identities let a bounded audit remove a missing closing return without scanning other bundles. */
   closingReturnIds(request: string): readonly string[] { return this.values('closedRequests', request); }
   private request(id: string) {
@@ -858,7 +1007,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   joinedMessages(run: RunId): readonly string[] {
     const trial = this.runs.get(run)?.record;
     if (trial?.role !== 'coordinator' || trial.attempt === undefined) return this.values('joinedMessages', run);
-    return unique(this.values('runByRequest', trial.requestId).filter(id => runNumber(id as RunId) <= runNumber(run))
+    return unique(this.residentValues('runByRequest', trial.requestId).filter(id => runNumber(id as RunId) <= runNumber(run))
       .flatMap(id => this.values('joinedMessages', id)));
   }
   messageTasks(message: string): readonly TaskId[] { return this.values('messageTasks', message); }
@@ -891,13 +1040,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return { at: String(row.submitted_at), text: String(row.body) };
   }
   coordinatorTrials(message: string) {
-    return this.values('runByRequest', message).flatMap(id => {
+    return this.residentValues('runByRequest', message).flatMap(id => {
       const run = this.runs.get(id as RunId)?.record;
       return run?.role === 'coordinator' ? [run] : [];
     });
   }
   coordinatorRun(message: string): CoordinatorRunFact | undefined {
-    const id = this.runByRequest(message), run = id ? this.runs.get(id)?.record : undefined;
+    const id = this.coordinatorRunByRequest(message), run = id ? this.runs.get(id)?.record : undefined;
     if (run?.role !== 'coordinator') return undefined;
     const actual = carrierOf(run, key => this.runs.get(key)?.record);
     if (actual?.role !== 'coordinator') return undefined;

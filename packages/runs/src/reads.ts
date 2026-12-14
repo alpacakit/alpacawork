@@ -416,8 +416,10 @@ class SentLedger {
   }
 }
 /** A single read of the shared links supplies both outgoing candidates and requester ownership. */
+const keptAdmissionFacts = (db: DatabaseSync, root: string, seats: readonly string[]) =>
+  keptOf(root || controlRoot(db) || '', 'sent_ledger', () => new SentLedger())?.at(db, seats);
 export function admissionFacts(db: DatabaseSync, root: string, seats: readonly string[]): AdmissionFacts {
-  const kept = keptOf(root || controlRoot(db) || '', 'sent_ledger', () => new SentLedger())?.at(db, seats);
+  const kept = keptAdmissionFacts(db, root, seats);
   if (kept) return kept;
   const callers = new Map(seats.map(seat => [seat, new Set<string>()]));
   for (const row of db.prepare(`SELECT DISTINCT r.task_id,caller.task_id AS caller FROM runs r
@@ -463,7 +465,7 @@ function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<strin
 }
 /** Candidates only: continuation, delivery and closure policy remain the return rules' responsibility. */
 export function unclosedSent(db: DatabaseSync, root: string, seats: readonly string[]): Map<string, string[]> {
-  return admissionFacts(db, root, seats).sent;
+  return keptAdmissionFacts(db, root, seats)?.sent ?? sentFromDatabase(db, seats);
 }
 
 /** Disposal is queried at the business boundary, including a historical Run end when requested. */

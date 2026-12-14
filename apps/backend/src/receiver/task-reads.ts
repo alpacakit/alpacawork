@@ -315,9 +315,8 @@ function conversationsOf(log: readonly { id: string; title?: string | null }[], 
 }
 
 /** The small question tree this Task reads: itself, its ancestors, and fixed destinations. */
-function questionNodes(records: RecordsReader, id: string) {
-  const own = requireBundle(records, id);
-  const ids = new Set([id, ...records.ancestors(id), ...questionsOf(own.task.meta.log).flatMap(({ asked }) => asked.askedTo ? [asked.askedTo] : [])]);
+function questionNodes(records: RecordsReader, id: string, selected: ReturnType<typeof questionsOf>) {
+  const ids = new Set([id, ...records.ancestors(id), ...selected.flatMap(({ asked }) => asked.askedTo ? [asked.askedTo] : [])]);
   return questionSnapshot([...ids].flatMap(key => {
     const bundle = records.bundle(key);
     return bundle ? [bundle.task] : [];
@@ -330,8 +329,8 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
   const row = frame.projectedSummary(id)?.row;
   if (!derived || !row) throw new Error(`Published Task has no derived row: ${id}`);
   const task = controlTaskView(bundle.task);
-  const questions = questionNodes(records, id);
-  const ownQuestions = questionViews(task, questionsOf(task.log), questions);
+  const selected = questionsOf(task.log);
+  const ownQuestions = selected.length ? questionViews(task, selected, questionNodes(records, id, selected)) : [];
   const decisionsAvailable = records.environment().errors.length === 0;
   const mark = task.kind === 'task' && task.lifecycle === 'active'
     ? currentReview(task, bundle.runs.some(run => !isRunEnded(run.state))) : null;
@@ -446,8 +445,9 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
     dialogues: [...own.dialogues],
     historyFacts: { answerTexts: { ...own.answerTexts }, placementRoles, runRoles, deliveries, coordinatorRuns },
   };
-  const nodes = questionNodes(records, id);
-  const applicable = records.environment().errors.length ? [] : questionViews(task, questionsOf(own.task.meta.log), nodes)
+  const selected = questionsOf(own.task.meta.log);
+  const applicable = !selected.length || records.environment().errors.length ? []
+    : questionViews(task, selected, questionNodes(records, id, selected))
     .filter(question => question.state === 'open' && question.destination.kind === 'user' && question.applicable)
     .map(question => ({ ...question, destination: { kind: 'user' as const }, taskTitle: own.task.meta.title }));
   return prepareHistory(tree, new Map([[id, applicable]]));
