@@ -44,7 +44,7 @@ import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys } from './workspace-records-sql.js';
+import { bundleReadsForKey, currentJoinedMessages, databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, FrozenRecordsMoved, readFrozenOnce } from './frozen-records.js';
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
@@ -379,14 +379,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const range = fence.log.readSince(fence.applied);
     if (range.kind === 'overflow') throw new FrozenRecordsMoved(range.through);
     for (const key of recordKeys(db, range.batches.flatMap(batch => batch.keys))) {
-      if (key.kind === 'config') throw new FrozenRecordsMoved(range.through);
-      if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' ||
-        key.kind === 'person' || key.kind === 'field_def') continue;
-      const resolved = key.kind === 'tally' ? { kind: 'run' as const, id: key.id } : key;
-      const { owners, reads, known } = this.bundleReadTargets(db, resolved);
-      if (!known) throw new FrozenRecordsMoved(range.through);
-      if (owners.some(id => this.isFrozen(id)) || [...reads].some(([id]) => this.isFrozen(id)))
-        throw new FrozenRecordsMoved(range.through);
+      const targets = this.bundleReadTargets(db, key);
+      if (targets.fence === 'all' || targets.owners.some(id => this.isFrozen(id)) ||
+        [...targets.reads].some(([id]) => this.isFrozen(id))) throw new FrozenRecordsMoved(range.through);
     }
   }
   private readAtFrame<T>(read: (db: DatabaseSync) => T): T {
@@ -535,8 +530,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   private lookupIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
     if (key.kind === 'activity' && this.identities.has(this.identityKey(key))) return this.identities.get(this.identityKey(key));
-    const kind = key.kind === 'activity' ? 'run' : key.kind;
-    if (kind === 'files' || kind === 'config' || kind === 'person' || kind === 'tally') return undefined;
+    const kind = key.kind === 'activity' || key.kind === 'tally' ? 'run' : key.kind === 'files' ? 'task' : key.kind;
+    if (kind === 'config' || kind === 'person') return undefined;
     const primary = ownerLookup[kind as DatabaseChangeKind](db, [key.id]).get(key.id);
     return primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined;
   }
@@ -625,20 +620,43 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }) };
   }
   /** Resolve readers at a SQLite read point, retaining links from this frame when a row was removed. */
-  private bundleReadTargets(db: DatabaseSync, key: ChangeKey, after = this.lookupIdentity(db, key), joined: readonly string[] = []) {
-    const before = this.identities.get(this.identityKey(key));
+  private bundleReadTargets(db: DatabaseSync, key: ChangeKey): {
+    owners: readonly TaskId[]; reads: readonly BundleRead[]; runs: readonly RunId[]; fence: 'all' | 'targets';
+  } {
+    if (key.kind === 'config') {
+      // The configured context window feeds the ring of every working Run.
+      const runs = [...this.runs.values()].filter(fact => fact.record.state === 'running').map(fact => fact.record.id);
+      const reads = runs.flatMap(id => [...this.bundleReadTargets(db, { kind: 'activity', id }).reads]);
+      return { owners: empty, reads, runs, fence: 'all' as const };
+    }
+    if (key.kind === 'field_def' || key.kind === 'project_field') {
+      // Their projected readers are invalidated through schemaUsers/fieldUsers in affected().
+      return { owners: empty, reads: [], runs: [], fence: 'all' as const };
+    }
+    if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person')
+      return { owners: empty, reads: [], runs: [], fence: 'targets' as const };
+
+    const lookup = key.kind === 'tally' ? { kind: 'run' as const, id: key.id } : key;
+    const before = this.identities.get(this.identityKey(lookup)), after = this.lookupIdentity(db, lookup);
     const identities = [before?.primary, before?.instruction, after?.primary, after?.instruction];
     const owners = unique(identities.flatMap(owner => owner?.task ?? []));
-    const messages = unique([...identities.flatMap(owner => owner?.coordinator ?? []), ...joined]);
-    const caller = key.kind === 'run' ? this.runs.get(asRunId(key.id))?.record.caller?.run : undefined;
-    return { owners, known: !!before || !!after, reads: bundleReadsForKey(db, key, owners, {
-      previousSender: caller && this.runOwner(caller), messages,
+    const messages = new Set(identities.flatMap(owner => owner?.coordinator ?? []));
+    const run = lookup.kind === 'run' || lookup.kind === 'activity' ? asRunId(lookup.id) : undefined;
+    const caller = lookup.kind === 'run' && run ? this.runs.get(run)?.record.caller?.run : undefined;
+    if (run && messages.size) {
+      for (const message of this.joinedMessages(run)) messages.add(message);
+      for (const message of currentJoinedMessages(db, run)) messages.add(message);
+    }
+    const reads = bundleReadsForKey(db, lookup, owners, {
+      previousSender: caller && this.runOwner(caller), messages: [...messages],
       messageTasks: id => this.messageTasks(id),
       joinedToRequest: id => {
         const carrier = this.runByRequest(id);
-        return carrier ? this.joinedMessages(carrier) : [];
+        return [...(carrier ? this.joinedMessages(carrier) : []), ...currentJoinedMessages(db, { request: id })];
       },
-    }) };
+    });
+    return { owners, reads: [...reads], runs: run && key.kind !== 'tally' ? [run] : [],
+      fence: before || after ? 'targets' as const : 'all' as const };
   }
   advance(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
     return readPoint(db, () => finishRecords(this.advanceSteps(db, written, pv, reload)));
@@ -663,7 +681,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         next.tallies = next.tallies.set(key.id, true);
         continue;
       }
-      const after = next.readIdentity(db, key);
+      next.readIdentity(db, key);
       if (key.kind === 'field_def') {
         for (const project of this.fieldUsers(key.id)) owners.add(project);
         const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(key.id);
@@ -672,22 +690,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         next.definitions = definition ? next.definitions.set(key.id, definition) : next.definitions.delete(key.id);
       }
       if (key.kind === 'project_field') projectFacts = next.readSchema(db, key.id) || projectFacts;
-      if (key.kind === 'config') {
-        next.config = next.configuration();
-        // A model's context window written in config.yaml changes every working Run's ring at once.
-        for (const [id, fact] of this.runs) if (fact.record.state === 'running') {
-          changedRuns.add(asRunId(id));
-          if (fact.record.task) need(fact.record.task, 'runs');
-        }
-      }
-      if (key.kind === 'person' || key.kind === 'config') continue;
+      if (key.kind === 'config') next.config = next.configuration();
       if (key.kind === 'input') inputIds.add(key.id);
       if (key.kind === 'attempt') {
         const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;
         for (const row of db.prepare('SELECT input_id FROM run_inputs WHERE attempt_id=? OR attempt_id=(SELECT attempt_id FROM run_attempts WHERE run_no=?)').all(key.id, number)) inputIds.add(String(row.input_id));
       }
-      if (key.kind === 'run' || key.kind === 'activity') changedRuns.add(asRunId(key.id));
-      const { owners: ids, reads: targets } = this.bundleReadTargets(db, key, after);
+      const { owners: ids, reads: targets, runs } = this.bundleReadTargets(db, key);
+      for (const run of runs) changedRuns.add(run);
       for (const [id, parts] of targets) need(id, ...parts);
       if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
       if (key.kind === 'task_value') ids.forEach(id => values.add(id));
@@ -697,17 +707,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     try {
       for (const id of changedRuns) {
         yield;
-        const before = this.runs.get(id)?.record;
         const held = this.runs.get(id);
         const after = held && !keys.some(key => key.kind === 'run' && key.id === id)
           ? { ...held, files: deepFreeze(next.readRunFiles(held.record)) }
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
-        if (before?.task === null || after?.record.task === null) {
-          const joined = unique([...this.joinedMessages(id), ...next.joinedMessages(id)]);
-          for (const [task, parts] of this.bundleReadTargets(db, { kind: 'run', id }, undefined, joined).reads)
-            need(task, ...parts);
-        }
+
       }
       for (const [id, wanted] of reads) {
         yield;

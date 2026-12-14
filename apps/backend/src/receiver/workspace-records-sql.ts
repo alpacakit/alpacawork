@@ -59,7 +59,7 @@ export const ownerLookup: OwnerLookup = {
 };
 
 type BundlePart = keyof TaskBundle;
-type BundleRead = readonly [task: TaskId, parts: readonly BundlePart[]];
+export type BundleRead = readonly [task: TaskId, parts: readonly BundlePart[]];
 const ownerParts: Partial<Record<ChangeKey['kind'], readonly BundlePart[]>> = {
   task: ['task'], decision: ['task'], task_value: ['task'],
   log: ['task', 'answerTexts', 'requestedByUser', 'dialogues'],
@@ -71,6 +71,20 @@ const ownerParts: Partial<Record<ChangeKey['kind'], readonly BundlePart[]>> = {
   dialogue: ['dialogues'], refusal: ['dialogues'],
   files: ['fileVersion'], checklist: ['checklist'], deliverable: ['deliverableCount'],
 };
+
+/** Current joined requests for a coordinator trial or its request's latest trial. */
+export function currentJoinedMessages(db: DatabaseSync, carrier: string | { request: string }): string[] {
+  const trial = typeof carrier === 'string';
+  return db.prepare(`WITH host AS (
+    SELECT id,request_id,conversation_id FROM runs WHERE task_id IS NULL AND
+      ${trial ? 'id=?' : 'request_id=? ORDER BY attempt DESC LIMIT 1'}
+  )
+  SELECT DISTINCT child.request_id FROM host
+  JOIN runs preceding ON preceding.request_id=host.request_id AND preceding.id<=host.id
+  JOIN runs child ON child.conversation_id=host.conversation_id
+    AND child.state='joined' AND child.into_id='R'||preceding.id`)
+    .all(trial ? runNumber(carrier) : carrier.request).map(row => String(row.request_id));
+}
 
 /** A changed row can supply facts to its owner's bundle and to other bundles that refer to it. */
 export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: readonly TaskId[], related: {
