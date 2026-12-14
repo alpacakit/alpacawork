@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
@@ -28,6 +28,7 @@ import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
+import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
@@ -1102,6 +1103,16 @@ function ListWidgetCard({ card, label, arrived }: { card: Widget; label: string;
     </section>
   );
 }
+/** One line of folder tabs: where they do not fit it scrolls sideways, and its edge fades on the side that goes on. */
+function FolderTabs({ label, children }: { label: string; children: ReactNode }) {
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setStrip} role="toolbar" aria-label={label} data-widget-tabs data-more={useScrollMore(strip)} className="flex items-center scroll-more-x">
+      {children}
+    </div>
+  );
+}
+
 /**
  * Calm, scannable file index for the right column.
  * Uses the exact same quiet FreshMark as Checklist and Runs; clicking opens the file in a wide center tab.
@@ -1126,6 +1137,8 @@ function ArtifactsScanList({
   const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
   const relative = (name: string) => (name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name);
 
+  // A tab cut by the strip's edge is drawn whole once the keyboard reaches it or it is the one chosen.
+  const whole = (event: SyntheticEvent<HTMLElement>) => event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
   const tab = (path: string, label: string, count: number) => {
     const current = chip === path;
     return (
@@ -1135,8 +1148,12 @@ function ArtifactsScanList({
         data-inbox-tab="folder"
         data-active={current || undefined}
         aria-pressed={current}
-        onClick={() => setFolder(path)}
-        className="inline-flex min-w-0 flex-none cursor-pointer items-center gap-(--inbox-sp-1)"
+        onFocus={whole}
+        onClick={(event) => {
+          whole(event);
+          setFolder(path);
+        }}
+        className="inline-flex flex-none cursor-pointer items-center gap-(--inbox-sp-1)"
       >
         <span className="min-w-0 truncate">{label}</span>
         <span data-widget-meta className="flex-none tabular-nums">{count}</span>
@@ -1147,11 +1164,11 @@ function ArtifactsScanList({
   return (
     <div className="flex flex-col gap-(--inbox-sp-1)">
       {(top.length > 0 || shelves.work.length > 0) && (
-        <div role="toolbar" aria-label={t("files.path")} data-widget-tabs className="flex flex-wrap items-center">
+        <FolderTabs label={t("files.path")}>
           {shelves.folder.length > 0 && tab("", t("files.all"), shelves.folder.length)}
           {top.map((item) => tab(item.path, baseName(item.path), item.count))}
           {shelves.work.length > 0 && tab(WORK_FOLDER, t("files.work"), shelves.work.length)}
-        </div>
+        </FolderTabs>
       )}
 
       {!inView.length && (
