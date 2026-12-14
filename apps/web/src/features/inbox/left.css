@@ -471,6 +471,9 @@
 }
 [data-inbox-task-list] [data-inbox-stacked-row] [data-row-lines] {
   padding-block: var(--inbox-sp-1);
+}
+/* The rows' lines and the line of figures their heading sets over them (HeadingRunLine) end on one line. */
+[data-inbox-task-list] :is([data-inbox-stacked-row] [data-row-lines], [data-heading-run-line]) {
   padding-inline-end: var(--inbox-row-inset);
 }
 [data-inbox-task-list] [data-inbox-stacked-row] [data-row-title-line] {
