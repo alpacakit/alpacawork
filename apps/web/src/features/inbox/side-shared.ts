@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import type { z } from "zod";
 import type { deliverableSummary } from "@alpacawork/contract";
-import { useEveryTaskIndex, useReaderTask, useTaskDetail } from "@/data/queries";
+import { useReaderIndex, useReaderTask, useTaskDetail } from "@/data/queries";
 import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
-import { indexTasks } from "@/domain/tasks";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { useTaskDeliverables } from "@/features/reader/deliverable-data";
 import { relatedListsOf } from "@/features/reader/related-lists";
@@ -16,22 +15,25 @@ export type SideDeliverable = {
   label: string;
 };
 
-/** Collects everything the right column displays for the currently opened task. */
-export function useSideTaskData() {
+/** Collects the currently opened task and its detail/deliverables without subscribing to related-task indexes. */
+export function useOpenTaskCore() {
   const selected = useViewStore(shownInReader);
   const task = useReaderTask(selected);
   const { detail } = useTaskDetail(task, false);
-  const baseIndex = useEveryTaskIndex();
-  const index = useMemo(
-    () => !task || baseIndex.byId.has(task.id) ? baseIndex : indexTasks([...baseIndex.byId.values(), task], baseIndex.childCounts),
-    [baseIndex, task],
-  );
-  const lists = useMemo(() => (task ? relatedListsOf(task, index) : null), [task, index]);
   const shelves = useFileShelves(detail);
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
   const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
-  return { task, detail, index, lists, shelves, deliverables, deliverableEntities };
+  return { task, detail, shelves, deliverables, deliverableEntities };
+}
+
+/** Collects everything the right column displays for the currently opened task. */
+export function useSideTaskData() {
+  const core = useOpenTaskCore();
+  const { task } = core;
+  const index = useReaderIndex(task);
+  const lists = useMemo(() => (task ? relatedListsOf(task, index) : null), [task, index]);
+  return { ...core, index, lists };
 }
 
 const EMPTY_ENTITIES: readonly DeliverableSummary[] = [];

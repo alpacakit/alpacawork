@@ -5,11 +5,13 @@ import { useDraftStore } from '@/features/forms/draft-store';
 import { i18n } from "@alpacawork/i18n";
 import { useWriteIntentStore } from "@/data/write-intent";
 import { flyAway, type Flight } from "./departure";
-import { createContext, useContext, useEffect, useLayoutEffect } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
-import { useEveryTaskIndex, useHomeList, useWorkspaceInfo, useServerTasks } from "@/data/queries";
-import type { Task } from "@/data/types";
+import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
+import type { Task, WorkspaceInfo } from "@/data/types";
+import { withinProjectFilter } from "@/domain/tasks";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -43,17 +45,32 @@ export type ReaderAdmission = "rejected" | "retained" | "retired";
 export type Shelf = Extract<(typeof HOME_SECTIONS)[number], "review" | "held">;
 /** The Tasks in view on one shelf, in the order the server lists them. */
 function useShelfTasks(sitting: Shelf, active: Shelf) {
+  const project = useViewStore((state) => state.project);
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
-  const index = useEveryTaskIndex();
-  const { rows } = useHomeList();
-  const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
-  for (const row of rows) {
-    const shelf = row.section;
-    if (shelf !== sitting && shelf !== active) continue;
-    const task = index.byId.get(row.taskId);
-    if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
-  }
-  return { sitting: shelves[sitting], active: shelves[active] };
+  const select = useMemo(() => {
+    let prior: { sitting: Task[]; active: Task[] } | undefined;
+    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
+      const byId = taskIndex(data.tasks).byId;
+      const includes = project === null ? undefined
+        : withinProjectFilter(project, { byId, projects: data.info.projects });
+      const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+      for (const row of data.info.home) {
+        const shelf = row.section;
+        if (shelf !== sitting && shelf !== active) continue;
+        if (includes && !includes(row.taskId)) continue;
+        const task = byId.get(row.taskId);
+        if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+      }
+      const next = { sitting: shelves[sitting], active: shelves[active] };
+      if (prior
+        && prior.sitting.length === next.sitting.length && prior.sitting.every((task, i) => task === next.sitting[i])
+        && prior.active.length === next.active.length && prior.active.every((task, i) => task === next.active[i])) {
+        return prior;
+      }
+      return (prior = next);
+    };
+  }, [sitting, active, project]);
+  return useWorkspaceSelector(select);
 }
 
 export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
@@ -159,7 +176,7 @@ export const setAutoSwipe = (on: boolean) => { if (on) cancelWorkAfterSend(); au
  */
 export function useReaderTurnUnadmitted(taskId: string | null | undefined) {
   const root = useWorkspaceInfo(info => info.root);
-  const current = useServerTasks()?.find(each => each.id === taskId);
+  const current = useServerTask(taskId);
   const message = useDraftStore(state => !!current && holdsReaderTurn(state.entries, root, readerTurn(current)));
   const direct = useWriteIntentStore(state => !!current && directSubmittedTurn(state.entries, root, readerTurn(current)));
   return message || direct;
@@ -168,7 +185,7 @@ export function useReaderTurnUnadmitted(taskId: string | null | undefined) {
 /** Card controls that write the Task (Done, a swipe, a press's intent) wait for a submission's result (awaitsReaderResult); the automatic deck separately reads the submitted fact. */
 export function useReaderTurnHeld(task: Pick<Task, 'id' | 'ball' | 'state' | 'stateLog'>) {
   const root = useWorkspaceInfo(info => info.root);
-  const current = useServerTasks()?.find(each => each.id === task.id);
+  const current = useServerTask(task.id);
   const conversation = useDraftStore(state => !!current && awaitsReaderResult(state.entries, root, readerTurn(current)));
   const direct = useWriteIntentStore(state => !!current && directSubmittedTurn(state.entries, root, readerTurn(current)));
   return conversation || direct;

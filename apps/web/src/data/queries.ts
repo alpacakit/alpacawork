@@ -9,7 +9,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
 import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
-import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
+import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
+import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
@@ -136,11 +137,24 @@ export function readerTask(client: QueryClient, root: string, id: string): Task 
  */
 export const readerHasTask = (client: QueryClient, data: { info: { root: string }; tasks: readonly Task[] }, id: string) =>
   data.tasks.some((task) => task.id === id) || readerTask(client, data.info.root, id) !== undefined;
+/** One Task row by ID: unchanged rows keep their reference (map.ts), so updates to other tasks draw nothing. */
+export function useTask(id: string | null | undefined): Task | undefined {
+  return useWorkspaceSelector((data) => (id ? taskIndex(data.tasks).byId.get(id) : undefined));
+}
+/** Whether `id` is present in the workspace index (`inView`: narrowed to the project currently in view). */
+export function useTaskExists(id: string | null | undefined, inView = false): boolean {
+  const project = useViewStore((state) => (inView ? state.project : null));
+  return useWorkspaceSelector((data) => {
+    if (!id) return false;
+    const tasks = inView ? tasksInView(data.tasks, project, data.info.projects) : data.tasks;
+    return taskIndex(tasks).byId.has(id);
+  });
+}
 /** Explicit Reader admission, independent of list membership; all other indexes remain current-only. */
 export function useReaderTask(id: string | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const current = useEveryTaskIndex().byId.get(id ?? '');
+  const current = useTask(id);
   const snapshot = useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]),
     () => id ? readerTask(client, root, id) : undefined);
   // The opened Query owns the displayed document; a list projection can still be awaiting publication.
@@ -150,7 +164,7 @@ export function useReaderTask(id: string | null) {
 export function useReferenceRow(id: string) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const current = useEveryTaskIndex().byId.get(id);
+  const current = useTask(id);
   const { row, view, failure } = useCacheSnapshot(() => ({
     row: readerTask(client, root, id) ?? current,
     view: taskReadState(client, root, id, false).view,
@@ -174,17 +188,107 @@ export function useReferenceTask(id: string, enabled = true) {
   const retry = error instanceof ApiError && error.code === 'not_found' ? undefined : () => void query.refetch();
   return { ...read, retry };
 }
-/** Every project's tasks: where a task named from elsewhere (a link, a notice) is found, whatever is in view. */
+/** Every project's tasks: reserved for readers that genuinely traverse the workspace-wide index. */
 export function useEveryTaskIndex(): TaskIndex {
   return useWorkspaceSelector((data) => taskIndex(data.tasks, data.info.counts.children));
 }
+const EMPTY_TASK_INDEX: TaskIndex = indexTasks([]);
+type ChildCount = ProjectedIndexDTO["counts"]["children"][string];
+const sameChildCount = (a: ChildCount | undefined, b: ChildCount | undefined) =>
+  a === b || (!!a && !!b && a.live === b.live && a.finished === b.finished && a.below === b.below
+    && a.runningBelow === b.runningBelow && a.states.todo === b.states.todo && a.states.doing === b.states.doing
+    && a.states.error === b.states.error && a.states.waiting === b.states.waiting && a.states.held === b.states.held
+    && a.states.done === b.states.done && a.states.stopped === b.states.stopped);
 /**
- * Every task as the reader relates `task` to the others (its tree, its start order): with `task` in it, as the reader
- * admits it (readerHasTask) while the index lets it go a moment (a finished task as it is read again).
+ * Every task as the reader relates `task` to the others (its family tree, its start order, its waiters): with `task`
+ * included while the live index lets it go a moment. Stays the same object while `task`'s own family, prerequisites,
+ * waiters and their child counts stay unchanged.
  */
-export function useReaderIndex(task: Task): TaskIndex {
-  const index = useEveryTaskIndex();
-  return useMemo(() => index.byId.has(task.id) ? index : indexTasks([...index.byId.values(), task], index.childCounts), [index, task]);
+export function useReaderIndex(task: Task | undefined): TaskIndex {
+  const select = useMemo(() => {
+    let prior: {
+      base: TaskIndex;
+      index: TaskIndex;
+      family: Task[];
+      prereqs: (Task | undefined)[];
+      waiters: Task[];
+    } | undefined;
+    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
+      if (!task) return EMPTY_TASK_INDEX;
+      const base = taskIndex(data.tasks, data.info.counts.children);
+      const withTask = base.byId.has(task.id)
+        ? base
+        : prior?.base === base ? prior.index : indexTasks([...base.byId.values(), task], base.childCounts);
+      const root = pathTo(task.id, withTask)[0];
+      const family = root ? [root, ...descendants(root.id, withTask)] : [withTask.byId.get(task.id) ?? task];
+      const own = withTask.byId.get(task.id);
+      const order = own ? own.startOrder : task.startOrder;
+      const prereqs = order ? order.after.map((each) => withTask.byId.get(each.task)) : [];
+      const waiters = waitersOf(task.id, withTask);
+      if (prior
+        && sameItems(prior.family, family)
+        && sameItems(prior.prereqs, prereqs)
+        && sameItems(prior.waiters, waiters)
+        && family.every((member) => sameChildCount(prior!.index.childCounts?.[member.id], withTask.childCounts?.[member.id]))) {
+        return prior.index;
+      }
+      prior = { base, index: withTask, family, prereqs, waiters };
+      return withTask;
+    };
+  }, [task]);
+  return useWorkspaceSelector(select);
+}
+const NO_TASKS: readonly Task[] = [];
+/** A task's start-order prerequisites: redraws only when the task's own start order or any prerequisite row changes. */
+export function useStartOrder(task: Pick<Task, "id" | "startOrder">): StartOrder | null {
+  const select = useMemo(() => {
+    let prior: { order: Task["startOrder"]; prereqs: (Task | undefined)[]; result: StartOrder | null } | undefined;
+    return (data: { tasks: Task[] }) => {
+      const index = taskIndex(data.tasks);
+      const own = index.byId.get(task.id);
+      const order = own ? own.startOrder : task.startOrder;
+      if (!order || !order.after.length) {
+        prior = undefined;
+        return null;
+      }
+      const prereqs = order.after.map((each) => index.byId.get(each.task));
+      if (prior && prior.order === order && sameItems(prior.prereqs, prereqs)) return prior.result;
+      const result = startOrderOf(task, index);
+      prior = { order, prereqs, result };
+      return result;
+    };
+  }, [task.id, task.startOrder]);
+  return useWorkspaceSelector(select);
+}
+/** Tasks waiting for `id` to finish: redraws only when those waiter rows change. */
+export function useWaiters(id: string): readonly Task[] {
+  const select = useMemo(() => {
+    let prior: readonly Task[] = NO_TASKS;
+    return (data: { tasks: Task[] }) => {
+      const waiters = waitersOf(id, taskIndex(data.tasks));
+      if (!waiters.length) return (prior = NO_TASKS);
+      if (sameItems(prior, waiters)) return prior;
+      return (prior = waiters);
+    };
+  }, [id]);
+  return useWorkspaceSelector(select);
+}
+/** Child progress for a list row that carries no server home summary: redraws only when `id`'s own child progress changes. */
+export function useTaskChildProgress(id: string, enabled: boolean): { done: number; total: number } | null {
+  const project = useViewStore((state) => (enabled ? state.project : null));
+  const select = useMemo(() => {
+    let prior: { done: number; total: number } | null = null;
+    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
+      if (!enabled) return null;
+      const index = taskIndex(tasksInView(data.tasks, project, data.info.projects), data.info.counts.children);
+      const count = index.childCounts?.[id];
+      const hasChildren = childrenOf(id, index).length > 0 || ((count?.live ?? 0) + (count?.finished ?? 0) > 0);
+      const next = hasChildren ? childProgress(id, index) : null;
+      if (prior === next || (prior && next && prior.done === next.done && prior.total === next.total)) return prior;
+      return (prior = next);
+    };
+  }, [id, enabled, project]);
+  return useWorkspaceSelector(select);
 }
 const serverTasks = new WeakMap<ProjectedIndexDTO, Task[]>();
 /** A row the index still holds as it was stays the same Task, and a list of the same Tasks the same list. */
@@ -204,6 +308,14 @@ export function serverTasksFor(client: QueryClient): Task[] | undefined {
 export function useServerTasks() {
   const client = useQueryClient();
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), () => serverTasksFor(client));
+}
+/** One row from the server's own projection: redraws only when that row changes (rowTasks WeakMap keeps unchanged rows). */
+export function useServerTask(id: string | null | undefined): Task | undefined {
+  const client = useQueryClient();
+  return useSyncExternalStore(
+    useCallback((changed: () => void) => subscribeReads(client, changed), [client]),
+    () => (id ? serverTasksFor(client)?.find((each) => each.id === id) : undefined),
+  );
 }
 /**
  * The active project Tasks as the index lists them, each with its parent, its depth and its tree's numbers (the
@@ -287,13 +399,16 @@ function subtree(id: string, tasks: Task[], counts?: TaskIndex["childCounts"]) {
   return { index, members: own ? [own, ...descendants(id, index)] : [] };
 }
 
-/** A tree row needs a new index only when its own subtree changes. */
+/** A tree row needs a new index only when its own subtree or its members' child counts change. */
 export function useTaskIndexFor(id: string): TaskIndex {
   const select = useMemo(() => {
     let prior: { members: Task[]; index: TaskIndex } | undefined;
     return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
       const next = subtree(id, data.tasks, data.info.counts.children);
-      if (prior && sameItems(prior.members, next.members) && prior.index.childCounts === next.index.childCounts) return prior.index;
+      if (prior && sameItems(prior.members, next.members)
+        && next.members.every((member) => sameChildCount(prior!.index.childCounts?.[member.id], next.index.childCounts?.[member.id]))) {
+        return prior.index;
+      }
       prior = next;
       return next.index;
     };

@@ -2,7 +2,6 @@ import { Fragment, StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Reader, type ReaderMode } from '../src/features/reader/Reader';
-import { useEveryTaskIndex } from '../src/data/queries';
 import { navigate } from '../src/lib/history';
 import { openScreenLink, useUrlBootstrap } from '../src/state/bootstrap';
 import { closeInput, openInput } from '../src/state/open-input';
@@ -13,7 +12,7 @@ import { fakeNavigation, sessionHistory } from './navigation-fake';
 
 setupForms();
 afterEach(() => vi.unstubAllGlobals());
-function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
+function Bootstrap() { useUrlBootstrap(); return null; }
 function mount(mode: ReaderMode, search = '?agent=1', Wrapper: typeof StrictMode | typeof Fragment = Fragment, data = screenData(tree())) {
   localStorage.removeItem('alpacawork.navigation.v2');
   history.replaceState(null, '', `/${search}`); sessionHistory(); fakeNavigation();

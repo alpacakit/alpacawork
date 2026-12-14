@@ -8,13 +8,12 @@ import { indexTasks, resolveReference } from "../src/domain/tasks";
 import { useGlobalShortcuts } from "../src/features/chrome/use-shortcuts";
 import { useViewStore } from "../src/state/view-store";
 import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
-import { useEveryTaskIndex } from "../src/data/queries";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewStore.setState(useViewStore.getInitialState()); });
 /** The screen's URL owner, for a text whose links move the screen. */
-function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
+function Bootstrap() { useUrlBootstrap(); return null; }
 function show(text: string, { urlOwner = false } = {}) {
   const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child" }), dto({ id: "T3", title: "Other" })] }));
   const follow = vi.fn(urlOwner ? openTaskLink : undefined);

@@ -11,6 +11,16 @@ export { formatTask, taskTokens } from '@alpacawork/contract/coordinator';
 export const TASK_TRIGGERS = ['#', '＃'] as const;
 export const SKILL_TRIGGERS = ['/', '／'] as const;
 const taskToken = new RegExp(`^${TASK_ID_PATTERN}$`);
+const candidateTaskPattern = /[TtＴｔPpＰｐ][0-9０-９]+/g;
+/** Normalized candidate Task/project IDs appearing in `text`, so callers subscribe only to those rows' titles. */
+export function candidateTaskIds(text: string): string[] {
+  const seen = new Set<string>();
+  for (const match of text.matchAll(candidateTaskPattern)) {
+    const id = match[0].normalize('NFKC').toUpperCase();
+    if (resolveReference(id)) seen.add(id);
+  }
+  return [...seen];
+}
 export type MessagePart = { kind: 'text' | 'task' | 'skill' | 'answer' | 'automation'; text: string; id?: string; title?: string };
 /** Explicit sent labels use ID format; annotations stay opaque and their words never invent a title. */
 export function splitMessage(text: string, skills: ReadonlySet<string> = new Set(), tasks: ReadonlyMap<string, string> = new Map(),

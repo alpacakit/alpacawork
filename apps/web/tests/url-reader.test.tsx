@@ -10,7 +10,6 @@ import { startI18n } from "@alpacawork/i18n";
 import { useUrlBootstrap, openScreenLink } from "../src/state/bootstrap";
 import { closeReaderStep } from "../src/state/history-step";
 import { useCloseOnBack } from "../src/lib/close-on-back";
-import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, at, dto, screenData, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -20,7 +19,7 @@ const data = () => screenData(tree({ tasks: [dto({ id: "T1", files: [file("shot.
 let setTransient: (open: boolean) => void;
 let transientOpen = false;
 function Bootstrap() {
-  useUrlBootstrap(useEveryTaskIndex());
+  useUrlBootstrap();
   const [open, setOpen] = useState(false); setTransient = setOpen; transientOpen = open;
   useCloseOnBack(open, () => setOpen(false));
   return null;

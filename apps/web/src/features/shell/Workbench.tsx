@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { later } from "@/lib/later";
 import { warmMotionStyles } from "@/lib/motion";
 import { loadAnalysisLayers } from "@/features/analysis/AnalysisLayers";
-import { useEveryTaskIndex, useWorkspaceWritable } from "@/data/queries";
+import { useWorkspaceWritable } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFrameSelector } from "@/data/workspace-store";
@@ -108,9 +108,8 @@ const MemoWorkspaceEffects = memo(function WorkspaceEffects() {
   useProjectShortcuts();
   // A URL or a notice may name a task of any project by its ID; opening one outside the project in view widens the list
   // to every project (state/bootstrap.ts).
-  const every = useEveryTaskIndex();
-  useUrlBootstrap(every);
+  useUrlBootstrap();
   useDocumentTitle();
-  useOpenFromNotification(every);
+  useOpenFromNotification();
   return null;
 });

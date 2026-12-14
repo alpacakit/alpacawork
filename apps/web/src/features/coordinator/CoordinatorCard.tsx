@@ -2,7 +2,7 @@ import { countUse } from '@/features/telemetry/count';
 import { useReadState } from '@/data/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { readerPresentation, subscribeReads } from '@/data/read-model';
-import { useServerTasks } from '@/data/queries';
+import { useServerTask, useTask } from '@/data/queries';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { readerTurn } from '@/features/reader/submission';
 import { useSitting } from '@/features/reader/next-question';
@@ -27,7 +27,6 @@ import { useAutomation } from '@/features/automations/data';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';
-import { useEveryTaskIndex } from '@/data/queries';
 import { useBar } from '@/state/bar';
 import { PhoneSheet } from './PhoneSheet';
 import { useCoordinatorSkills } from './editor/skills';
@@ -86,9 +85,10 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const automationsFace = useViewStore(state => state.automations !== null);
   const shownAutomation = useAutomation(automationId).data;
   const project = useViewStore(state => state.project);
-  const index = useEveryTaskIndex();
+  const behind = useTask(project);
+  const front = useTask(panel);
   const client = useQueryClient(), root = JSON.parse(draft.key)[0] as string;
-  const serverTasks = useServerTasks();
+  const selectedServerTask = useServerTask(selectedTask);
   const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
   const presentation = useSyncExternalStore(subscribePresentation,
     () => panel ? readerPresentation(client, root, panel).kind : 'absent');
@@ -112,21 +112,19 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
     // Observe after the editor's mount lifecycle; its initial transaction must precede canonical draft seeding.
     // Browsing only observes a composing draft. Recovery may fill a prepared input; the notice's explicit Open
     // recovers through the same outbox owner even while another draft is being written.
-    const task = serverTasks?.find(task => task.id === selectedTask);
+    const task = selectedServerTask;
     if (!composing(draft.entry.values) && conversation && task && restoreReaderDraft(root, conversation.id, task.id, readerTurn(task)) === true) return;
     // A project the index does not hold yet is not known: the panel is observed alone meanwhile.
-    const behind = project ? index.byId.get(project) : null;
     if (automationId) {
       if (!ready || shownAutomation?.id !== automationId) return;
       draft.observe({ panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
         project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
       return;
     }
-    const front = panel ? index.byId.get(panel) : null;
     if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
     draft.observe({ panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, index, serverTasks, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
     draft.entry.values.seenProject, emptied(draft.entry.values), revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;

@@ -10,10 +10,9 @@ import { requestRead,readRecoveryPending } from '../src/data/read-demand';
 import { representedReadIds } from '../src/data/read-retention';
 import { restoreReadScope } from '../src/data/read-model';
 import { restoreCatalogProject } from '../src/features/archive/archive-operations';
-import { indexTasks } from '../src/domain/tasks';
+import { useTaskDetail } from '../src/data/queries';
 import { mapWorkspace } from '../src/data/map';
 import { useUrlBootstrap } from '../src/state/bootstrap';
-import { useTaskDetail } from '../src/data/queries';
 import { useViewStore } from '../src/state/view-store';
 import { AwaitedLookup } from '../src/features/reader/AwaitedLookup';
 import { headOf,dto,tree,indexOf,PROJECT_TASK,screenData,TestWorkspace,baselines } from './fixtures';
@@ -47,8 +46,7 @@ for (const concurrent of [false, true]) test(`R4: direct detail/hover/URL share 
   const hoverTask = mapWorkspace(indexOf(source()), baselines([])).tasks.find(row => row.id === 'T9');
   function Probe() {
     useTaskDetail(concurrent ? hoverTask : undefined);
-    const facts = useSyncExternalStore(changed => subscribeReads(client, changed), () => serverReadFacts(client));
-    useUrlBootstrap(indexTasks(mapWorkspace(facts!, baselines([])).tasks)); return null;
+    useUrlBootstrap(); return null;
   }
   history.replaceState(null, '', '/?task=T9');
   let flight: Promise<unknown> | undefined;
@@ -190,8 +188,7 @@ for (const parameter of ['project'] as const) test(`hidden ${parameter} URLs ret
   if (parameter === 'project') { payload.error.detail.task.kind = 'project'; payload.error.detail.task.projectId = id; }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(payload), { status: 404 }));
   function Probe() {
-    const facts = useSyncExternalStore(changed => subscribeReads(client, changed), () => serverReadFacts(client));
-    useUrlBootstrap(indexTasks(mapWorkspace(facts!, baselines([])).tasks)); return null;
+    useUrlBootstrap(); return null;
   }
   history.replaceState(null, '', '/?' + parameter + '=' + id);
   render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
@@ -226,8 +223,7 @@ test('R3: closed old view, newer GET, absent live row and URL do not roll body b
   answer = serverView(source(), 'T9');
   await client.fetchQuery({ ...resources.taskView(data.info.root, 'T9'), staleTime: 0 });
   function Probe() {
-    const facts = useSyncExternalStore(changed => subscribeReads(client, changed), () => serverReadFacts(client));
-    useUrlBootstrap(indexTasks(mapWorkspace(facts!, baselines([])).tasks)); return null;
+    useUrlBootstrap(); return null;
   }
   history.replaceState(null, '', '/?task=T9'); render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
   await waitFor(() => expect(useViewStore.getState().selected).toBe('T9'));

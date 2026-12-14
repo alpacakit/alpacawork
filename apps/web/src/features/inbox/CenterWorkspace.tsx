@@ -11,7 +11,7 @@ import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { ReaderBack } from "@/features/reader/ReaderHeader";
-import { useSideTaskData } from "./side-shared";
+import { useOpenTaskCore } from "./side-shared";
 import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
 import { InboxReader } from "./InboxReader";
 import {
@@ -29,7 +29,7 @@ export function InboxCenterWorkspace() {
   const readerOpen = useViewStore((state) => state.reader.open);
   const pane = useViewStore((state) => state.reader.pane);
   const view = useViewStore((state) => state.view);
-  const { task, detail, deliverables, deliverableEntities } = useSideTaskData();
+  const { task, detail, deliverables, deliverableEntities } = useOpenTaskCore();
   const openTask = readerOpen && task ? task : null;
   const tabs = useTaskTabs(openTask?.id);
   const catalogOpen = useCheckCatalog(state => !!openTask && state.place?.task === openTask.id);
@@ -78,7 +78,7 @@ export function InboxCenterWorkspace() {
   );
 }
 
-type OpenTaskData = ReturnType<typeof useSideTaskData>;
+type OpenTaskData = ReturnType<typeof useOpenTaskCore>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;
 
 function OpenTaskChrome({

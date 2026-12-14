@@ -6,7 +6,6 @@ import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { Reader } from "../src/features/reader/Reader";
 import { openScreenLink,useUrlBootstrap } from "../src/state/bootstrap";
 import { noteReaderScroll } from "../src/state/reader-position";
-import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
 import { useHistoryEvent } from "../src/state/history-event";
 import * as motion from "../src/lib/motion";
@@ -132,7 +131,7 @@ test("a phone reference shows the task's card, and its Open follows it (the task
 });
 
 /** The screen's URL owner, so a press is a history step and Back the browser's Back, as on the page. */
-function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
+function Bootstrap() { useUrlBootstrap(); return null; }
 const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); });
 const param = (key: string) => new URL(location.href).searchParams.get(key);
 const backButton = () => screen.queryByRole("button", { name: "Back" });

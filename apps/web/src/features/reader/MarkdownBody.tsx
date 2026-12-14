@@ -15,8 +15,8 @@ import { Icon } from "@/components/ui/icon";
 import { TASK_ID_PATTERN, fenceKind, fileKind, reportEmbed } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
 
-import { resolveReference, taskAtAddress } from "@/domain/tasks";
-import { useEveryTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { resolveReference } from "@/domain/tasks";
+import { useTaskExists, useWorkspaceInfo } from "@/data/queries";
 import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "./FileLinkAnchor";
 import { mediaKind } from "@/domain/task-files";
@@ -420,8 +420,6 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
   content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
 }) {
   const { t } = useTranslation("reader");
-  // A text may name a task outside the project in view; opening it widens the list to every project.
-  const index = useEveryTaskIndex();
   const { task, root, files, origin } = scope;
   const view = useSurfaceDocument().defaultView ?? window;
   // The places the task's words may name code files in (its projects' code locations and their worktrees): a path in
@@ -429,7 +427,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
   const absolute = /(?:^|[\s(\[`"'])(?:\/|file:\/\/)[^\s/]/.test(content.text);
   const codeRoots = useQuery({ ...resources.codeRoots(root, task?.id ?? ""), enabled: !!task && absolute }).data?.roots ?? [];
   const reference = (id: string, label: ReactNode = id) => {
-    const target = resolveReference(id, index);
+    const target = resolveReference(id);
     return target ? <TaskReference id={target.id} label={label} onFollow={onFollow} /> : label;
   };
   // An address of another origin opens in a new tab, shown as written (folding as the body folds). One of this origin
@@ -439,9 +437,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     if (target.kind === "away") return <a href={href} target="_blank" rel="noreferrer noopener">{label ?? href}</a>;
     const managed = addressTarget(href, scope);
     if (managed) return place(managed, label);
-    const found = target.task && taskAtAddress(target.task.address, index);
-    if (found) return <TaskReference id={found.id} label={label ?? found.id}
-      onFollow={target.screen ? id => onFollow(id, href) : onFollow} />;
+    if (target.task) return <WebTaskLink address={target.task.address} href={href} label={label} screen={target.screen} onFollow={onFollow} />;
     return <a href={href} onClick={target.screen ? (event) => {
       if (!plainPress(event)) return;
       event.preventDefault();
@@ -596,6 +592,19 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
 }
 
 const safeDecode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
+
+/** Subscribes only to the presence of one task address referenced by a same-origin URL. */
+function WebTaskLink({ address, href, label, screen, onFollow }: {
+  address: string; href: string; label: ReactNode; screen: boolean; onFollow: (id: string, href?: string) => void;
+}) {
+  const exists = useTaskExists(address);
+  if (exists) return <TaskReference id={address} label={label ?? address} onFollow={screen ? id => onFollow(id, href) : onFollow} />;
+  return <a href={href} onClick={screen ? (event) => {
+    if (!plainPress(event)) return;
+    event.preventDefault();
+    openScreenLink(href);
+  } : undefined}>{label ?? href}</a>;
+}
 
 /** Parts of a table where the line breaks between its tags are no words. */
 const TABLE_PARTS = new Set(["table", "thead", "tbody", "tfoot", "tr", "colgroup"]);

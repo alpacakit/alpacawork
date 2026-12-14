@@ -6,7 +6,6 @@ import { queryClient } from '../src/data/query-client';
 import { useConnection } from '../src/data/connection';
 import { receiveFullIndex } from '../src/data/resources';
 import * as resources from '../src/data/resources';
-import { useEveryTaskIndex } from '../src/data/queries';
 import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useViewStore } from '../src/state/view-store';
 import { createWorkspaceStore, WorkspaceContext } from '../src/data/workspace-store';
@@ -19,7 +18,7 @@ const storage = 'alpacawork.navigation.v2';
 const hint = { root: '/fixture', search: 'task=T111&tab=files' };
 const source = () => tree({ tasks: [dto({id:'T111'}), dto({id:'T113'})] });
 const saved = () => JSON.parse(localStorage.getItem(storage)!);
-function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
+function Bootstrap() { useUrlBootstrap(); return null; }
 beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear(); localStorage.clear(); history.replaceState(null, '', '/');
