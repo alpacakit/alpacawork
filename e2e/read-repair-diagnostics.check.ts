@@ -4,17 +4,18 @@ import { readSnapshot } from './read-evidence.ts';
 
 test.setTimeout(120_000);
 test('diagnostics keep their original rows while acquired Family facts survive a full reload', async ({ page, runtime }) => {
-  await open(page, runtime, '?agent=1&task=T11'); await controlledPwa(page);
+  // Start on the inbox screen without an open task so the right column's standing task tree has not read finished rows yet.
+  await open(page, runtime, '?agent=1'); await controlledPwa(page);
   const initial: any = await readSnapshot(page);
   const ids = (values: { id: string }[]) => values.map(value => value.id).sort();
   const index = (state: any) => state.queries.find((query: any) => query.key[0] === 'index').state.data;
   expect(initial.workspace.tasks).toHaveLength(9);
   expect(ids(initial.workspace.tasks)).toEqual(ids(index(initial).tasks));
-  const reader = page.locator('aside[data-reader-mode]');
-  await reader.locator('[data-family-entry]').click();
-  const family = page.locator('[data-family-panel]');
+  await page.locator('[data-inbox-open-other]').click();
+  await page.getByRole('button', { name: /^T11 / }).first().click();
+  const family = page.locator('[data-inbox-widget="family"] [data-family-panel]');
   await expect(family.locator('[data-family-row="T115"]')).toBeVisible();
-  if (!await family.locator('[data-family-row="T1111"]').count()) await family.locator('[data-family-row="T111"] [data-family-fold]').click();
+  await family.locator('[data-family-row="T111"] [data-family-fold]').click();
   await expect(family.locator('[data-family-row="T1111"]')).toBeVisible();
   const extra = ['T1111', 'T115', 'T116', 'T118'];
   const finished = (state: any) => state.queries.filter((query: any) => query.key[0] === 'task-finished').flatMap((query: any) => query.state.data?.pages?.flatMap((page: any) => page.rows.map((row: any) => row.id)) ?? []);
@@ -25,7 +26,8 @@ test('diagnostics keep their original rows while acquired Family facts survive a
   }).toEqual(extra);
   const acquired: any = await readSnapshot(page); expect(acquired.workspace.tasks).toHaveLength(13);
   const gets: string[] = []; page.on('request', request => { if (new URL(request.url()).pathname === '/api/task/finished') gets.push(request.url()); });
-  await page.goto(runtime.origin + '/?agent=1&task=T11'); await controlledPwa(page);
+  // Reload without reopening T11 so the restored task-finished slots stay inactive and prove they come from IDB without refetching.
+  await page.goto(runtime.origin + '/?agent=1'); await controlledPwa(page);
   await openDiagnostics(page);
   const dialog = page.getByRole('dialog', { name: 'Loading and connection status', exact: true });
   await expect(dialog).toContainText('13 shown');

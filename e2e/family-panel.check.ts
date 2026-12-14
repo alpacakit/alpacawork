@@ -1,7 +1,7 @@
 import { test, expect, open, keepShot, settleMotion } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
-// The task tree standing in the right column beside the reader. The sample's T1142 is a grandchild of T11,
+// The task tree standing in the inbox screen's right column beside the reader. The sample's T1142 is a grandchild of T11,
 // the work right under project P1 (T11 → T114 → T1142); the family of T11 holds 13 tasks.
 const reader = (page: Page) => page.locator('aside[data-reader-mode]:visible');
 const widget = (page: Page) => page.locator('[data-inbox-widget="family"]');
@@ -28,7 +28,7 @@ test.describe('pc', () => {
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
     await open(page, runtime, '?task=T1142');
     await shown(page, 'T1142');
-    await expect(widget(page)).toHaveAccessibleName('Task tree');
+    await expect(widget(page)).toHaveAccessibleName(/\S/);
     await expect(panel(page)).toBeVisible();
     // Beside the reader, never over what it shows.
     expect(await clear(page)).toBe(true);

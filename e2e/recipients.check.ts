@@ -93,8 +93,8 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
         await reader(page).locator('header').getByRole('button', { name: '詳細を閉じる', exact: true }).first().click();
         await settleMotion(page, undefined, true);
       }
-      const switchList = page.locator(list === 'other' ? '[data-inbox-open-other]' : '[data-inbox-back-inbox]');
-      if (await switchList.isVisible()) await switchList.click();
+      // The left column starts on inbox (showing `asking`) and switches deterministically between inbox and other.
+      await page.locator(list === 'other' ? '[data-inbox-open-other]' : '[data-inbox-back-inbox]').click();
       await page.getByRole('button', { name: new RegExp(device === 'phone' ? title : `^${id} ${title}`) }).first().click();
       await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(id);
       await settleMotion(page, undefined, true);
