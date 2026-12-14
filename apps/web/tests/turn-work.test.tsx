@@ -22,6 +22,7 @@ import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type WorkOpen } from "@/features/reader/turns/TurnWork";
 import { LiveFlow, LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
 import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
+import { FeedChosenContext, FeedChosenStore, useTurnLiveDisclosure } from "@/features/reader/feed-chosen";
 import { applyConnection } from "@/data/connection";
 
 vi.stubGlobal("IntersectionObserver", undefined);
@@ -39,7 +40,11 @@ const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: n
 const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () => undefined;
 const t = ((key: string) => key) as never;
 const client = () => new QueryClient();
-const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+function ChosenScope({ children }: { children: ReactNode }) {
+  const [store] = useState(() => new FeedChosenStore("T1"));
+  return <FeedChosenContext.Provider value={store}>{children}</FeedChosenContext.Provider>;
+}
+const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}><ChosenScope>{of}</ChosenScope></Today.Provider></FeedWords.Provider></QueryClientProvider>;
 
 test("adopting says only that, however more work was asked after it; asking to go on never says adopted", () => {
   if (!i18n.isInitialized) startI18n();
@@ -380,7 +385,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none };
   const below: never[] = [];
   function Card() {
-    const live = useLiveTurn(turn, null, runs, below);
+    const live = useLiveTurn(turn, null, runs, below, useTurnLiveDisclosure(turn.turnKey));
     return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   const { container } = render(page(client(), <Card />));
@@ -406,7 +411,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
   const none_: never[] = [];
   function Card({ done }: { done: boolean }) {
     const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
-    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, null, runs as never, none_);
+    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, null, runs as never, none_, useTurnLiveDisclosure("t"));
     return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   read.work.mockImplementation(async () => value(false));
@@ -431,7 +436,7 @@ test("in the card, a person done opens to their whole report only when it is cut
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
   const followed: string[] = [];
   function Card() {
-    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, null, runs, below);
+    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, null, runs, below, useTurnLiveDisclosure("t"));
     return <LiveRest live={live} />;
   }
   // The member's report is drawn two lines high where one is shown.
@@ -466,7 +471,7 @@ test("in the card, liveWork updates a member's report while detail reads are hel
   read.work.mockImplementation(() => new Promise(() => {}));
   const none_: never[] = [];
   function Card({ turnKey, liveWork, runs }: { turnKey: string; liveWork: Work; runs: readonly { id: string; placementId: string }[] }) {
-    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, none_);
+    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, none_, useTurnLiveDisclosure(turnKey));
     return <>{runs.map(each => <Person key={each.id} run={each} live={live} />)}<LiveRest live={live} /></>;
   }
   const queries = client();
@@ -530,21 +535,21 @@ test("disclosure ownership preserves open member reports and flow details across
         return copy;
       });
       const disclosure: LiveDisclosure = {
-        people: () => openPeople,
-        togglePerson: (tKey, key) => setChosen(now => {
+        people: openPeople,
+        togglePerson: key => setChosen(now => {
           const copy = new Map(now);
-          const full = personKeyOf(tKey, key);
+          const full = personKeyOf(turnKey, key);
           if (copy.get(full)) copy.delete(full); else copy.set(full, true);
           return copy;
         }),
-        rowStates: () => rowStates,
-        toggleReport: (tKey, rKey, person, currentlyOpen) => setChosen(now => {
+        rowStates,
+        toggleReport: (rKey, person, currentlyOpen) => setChosen(now => {
           const copy = new Map(now);
-          if (currentlyOpen) { copy.set(rowKey(tKey, rKey), false); copy.delete(personKeyOf(tKey, person)); }
-          else { copy.set(rowKey(tKey, rKey), true); copy.set(personKeyOf(tKey, person), true); if (copy.get(workKey(tKey)) === false) copy.delete(workKey(tKey)); }
+          if (currentlyOpen) { copy.set(rowKey(turnKey, rKey), false); copy.delete(personKeyOf(turnKey, person)); }
+          else { copy.set(rowKey(turnKey, rKey), true); copy.set(personKeyOf(turnKey, person), true); if (copy.get(workKey(turnKey)) === false) copy.delete(workKey(turnKey)); }
           return copy;
         }),
-        moreDone: () => false,
+        moreDone: false,
         toggleMoreDone: () => {},
       };
       const live = useLiveTurn(
@@ -621,11 +626,11 @@ test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off in
       const openPeople = useMemo(() => new Set(["@person:PL1"]), []);
       const rowStates = useMemo(() => new Map([["report:j-rep", true]]), []);
       const disclosure: LiveDisclosure = useMemo(() => ({
-        people: () => openPeople,
+        people: openPeople,
         togglePerson: () => {},
-        rowStates: () => rowStates,
+        rowStates,
         toggleReport: () => {},
-        moreDone: () => false,
+        moreDone: false,
         toggleMoreDone: () => {},
       }), [openPeople, rowStates]);
       const live = useLiveTurn(
@@ -665,4 +670,12 @@ test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off in
   } finally {
     sTopGet.mockRestore(); sTopSet.mockRestore(); cHeight.mockRestore(); sHeight.mockRestore();
   }
+});
+
+// Compile-time guard: useLiveTurn requires a caller-owned single-turn LiveDisclosure.
+void (() => {
+  const _check = () =>
+    // @ts-expect-error disclosure is required (no internal fallback disclosure state)
+    useLiveTurn(null, null, [], []);
+  return _check;
 });
