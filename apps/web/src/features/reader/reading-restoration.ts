@@ -4,7 +4,7 @@ import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
-import { atHeldScrollLimit, restoreHeldScrollLimit, takeResumedPlace } from "./reading-position";
+import { atHeldScrollLimit, cancelResetReadingScroll, resetReadingScroll, restoreHeldScrollLimit, takeResumedPlace, writeReadingScroll } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
@@ -101,24 +101,26 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const area = content.current;
     // Showing the same mounted place again (e.g. returning from another tab via `<Activity>`) keeps the live
     // anchored position owned by `useReaderReportPosition` instead of re-running initial history restoration.
-    const resumed = takeResumedPlace(area, placeKey);
+    const resumedTop = takeResumedPlace(area, placeKey);
+    const resumed = resumedTop !== null;
     const position = open && task && !resumed ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: placeKey!,
       event: useViewStore.getState().event, position: { ...position } } : null;
     holdPlace(request.current?.key ?? null, request.current?.position.task);
+    let cancelReset: (() => void) | null = null;
     if (resumed) {
-      const top = area?.scrollTop ?? 0;
-      onStart(top > 0);
+      onStart(resumedTop > 0);
       resetHeader();
-      if (top > 0) saveScroll(top);
+      if (resumedTop > 0) saveScroll(resumedTop);
     } else {
-      area?.scrollTo(0, 0);
+      cancelReset = area ? resetReadingScroll(area) : null;
       onStart(false);
       resetHeader();
     }
     if (!area) return;
     const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };
     const offMove = onReadingMove(area, () => {
+      cancelResetReadingScroll(area);
       cancelWorkAfterSend();
       restoredScroll.current = null;
       if (!request.current) return;
@@ -148,9 +150,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         saveScroll(area.scrollTop);
       event = view.event;
     });
-    return () => {
-      offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null);
-    };
+    return () => { cancelReset?.(); offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null); };
   }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry, saveScroll]);
   // Back on a place the reader left (Back, the browser's Back): it stands where it was read. What it shows may still be
   // coming (a file's text read after the task, older reports, pictures): it is placed again whenever that grows, until it
@@ -198,7 +198,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         if (pane !== "task" && area.scrollHeight - area.clientHeight < place.scroll) return;
         request.current = null; stop(); return;
       }
-      area.scrollTop = place.scroll;
+      writeReadingScroll(area, place.scroll);
       const reference = place.referenceId === undefined ? undefined
         : target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId)}"]`)[place.occurrence ?? 0];
       if (!marked && reference) { tint(reference, "turn", true); marked = true; }

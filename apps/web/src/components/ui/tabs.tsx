@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { duration, easing, reducedMotion } from "@/lib/motion";
+import { scheduleFrame } from "@/lib/scroll-hub";
 import { sizeObserver } from "@/lib/surface";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
@@ -48,35 +49,56 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
     const self = marker.current, row = self?.parentElement;
     if (!self || !row) return;
     let shown: HTMLElement | null = null, at = { x: 0, y: 0, width: 0, height: 0 }, sliding: Animation | null = null;
+    let pendingSlide = false;
+    let cancelRead: (() => void) | null = null;
+    let cancelWrite: (() => void) | null = null;
+    const readKey = {};
+    const writeKey = {};
     const drawn = () => {
       if (sliding?.playState !== "running") return at;
       const matrix = new DOMMatrix(getComputedStyle(self).transform);
       return { x: matrix.e, width: matrix.a * at.width };
     };
-    const place = (slide: boolean) => {
+    const measure = (slide: boolean) => {
+      cancelRead?.();
+      cancelRead = null;
+      const shouldSlide = pendingSlide || slide;
+      pendingSlide = false;
       const next = row.querySelector<HTMLElement>(current);
       if (!next) {
-        if (!self.hidden) self.hidden = true;
-        shown = null;
+        cancelWrite = scheduleFrame(writeKey, "write", () => {
+          cancelWrite = null;
+          if (!self.hidden) self.hidden = true;
+          shown = null;
+        });
         return;
       }
       // The whole box: a tab that only grows taller (a row of larger tabs on a phone) or moves down a line is placed again.
-      const to = { x: next.offsetLeft, y: next.offsetTop, width: next.offsetWidth, height: next.offsetHeight }, y = to.y;
+      const to = { x: next.offsetLeft, y: next.offsetTop, width: next.offsetWidth, height: next.offsetHeight };
       if (shown === next && to.x === at.x && to.y === at.y && to.width === at.width && to.height === at.height) return;
-      const from = slide && shown && shown !== next && !reducedMotion() ? drawn() : null;
-      sliding?.cancel();
-      sliding = null;
-      shown = next; at = to;
-      self.style.width = `${to.width}px`;
-      self.style.height = `${to.height}px`;
-      self.style.transform = `translate(${to.x}px, ${y}px)`;
-      if (self.hidden) self.hidden = false;
-      if (from && to.width) sliding = self.animate([
-        { transform: `translate(${from.x}px, ${y}px) scaleX(${from.width / to.width})` },
-        { transform: `translate(${to.x}px, ${y}px)` },
-      ], { duration: duration("base"), easing: easing("out") });
+      const from = shouldSlide && shown && shown !== next && !reducedMotion() ? drawn() : null;
+      cancelWrite = scheduleFrame(writeKey, "write", () => {
+        cancelWrite = null;
+        sliding?.cancel();
+        sliding = null;
+        shown = next; at = to;
+        self.style.width = `${to.width}px`;
+        self.style.height = `${to.height}px`;
+        self.style.transform = `translate(${to.x}px, ${to.y}px)`;
+        if (self.hidden) self.hidden = false;
+        if (from && to.width) sliding = self.animate([
+          { transform: `translate(${from.x}px, ${to.y}px) scaleX(${from.width / to.width})` },
+          { transform: `translate(${to.x}px, ${to.y}px)` },
+        ], { duration: duration("base"), easing: easing("out") });
+      });
     };
-    const sized = sizeObserver(row, () => place(false));
+    const schedulePlace = (slide: boolean) => {
+      pendingSlide = pendingSlide || slide;
+      cancelRead = scheduleFrame(readKey, "read", () => measure(false));
+    };
+    // ResizeObserver runs right after layout (zero forced layout on reads); writes still defer to the shared write phase
+    // so sibling ResizeObservers never observe dirty styles.
+    const sized = sizeObserver(row, () => measure(false));
     const watch = () => {
       sized.disconnect();
       sized.observe(row);
@@ -84,12 +106,18 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
     };
     const changed = new MutationObserver((records) => {
       if (records.some(record => record.type === "childList")) watch();
-      place(true);
+      schedulePlace(true);
     });
     changed.observe(row, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current", "aria-selected"] });
-    // The first resize observation already has a laid-out row, before it is painted.
+    // The first resize observation already has a laid-out row, so initial measurement avoids a pre-layout rAF read.
     watch();
-    return () => { changed.disconnect(); sized.disconnect(); sliding?.cancel(); };
+    return () => {
+      cancelRead?.();
+      cancelWrite?.();
+      changed.disconnect();
+      sized.disconnect();
+      sliding?.cancel();
+    };
   }, [current]);
   return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-md bg-tab-shown" />;
 });

@@ -15,7 +15,7 @@ vi.mock('../src/state/reader-position', () => ({
   readerHistoryPosition: vi.fn(() => ({ task: 'T1', pane: 'task', path: null, scroll: 500 })),
 }));
 beforeAll(() => startI18n());
-const original = { task: 'T1', pane: 'task', path: null, scroll: 500 };
+const original = { task: 'T1', pane: 'task' as const, path: null, scroll: 500 };
 const reset = vi.fn(), start = vi.fn();
 function Reading({ acquired, header = false, hidden = false, report = false }: {
   acquired: boolean; header?: boolean; hidden?: boolean; report?: boolean;
@@ -38,6 +38,7 @@ function Reading({ acquired, header = false, hidden = false, report = false }: {
 const flush = async () => act(async () => { await vi.advanceTimersByTimeAsync(20); });
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks();
+  vi.mocked(readerHistoryPosition).mockReturnValue(original);
   useViewStore.setState({ ...useViewStore.getInitialState(), selected: 'T1', event: 'request:original',
     reader: { ...useViewStore.getInitialState().reader, open: true, pane: 'task' } });
 });
@@ -181,24 +182,38 @@ test('Back restores an acquired report and its inner reading position at a held 
   expect(noteReaderScroll).not.toHaveBeenCalled();
 });
 
-test('switching panes resets scroll to top and notifies onStart(false) without reading scrollTop synchronously', () => {
+test('switching panes returns a scrolled column to the top, while a human move before the frame keeps the person’s scroll', async () => {
+  vi.mocked(readerHistoryPosition).mockReturnValue(null);
   function Switchable({ pane }: { pane: 'task' | 'files' }) {
     const area = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
     useReaderRestoration(area, true, 'T1', pane, null, 'T1', true, reset, start, placing);
+    useReaderReportPosition(area, `T1/${pane}/`, placing, reset);
     return <div data-reader-content ref={area} />;
   }
   const view = render(<Switchable pane="task" />);
   const area = view.container.firstElementChild as HTMLElement;
-  const reads = vi.fn(() => 0);
-  const scrollTo = vi.fn();
-  area.scrollTo = scrollTo;
-  Object.defineProperty(area, 'scrollTop', { configurable: true, get: reads, set: () => {} });
-  start.mockClear();
+  area.scrollTo = ((_x: number, y: number) => { area.scrollTop = y; }) as typeof area.scrollTo;
+  await flush();
 
+  // Scrolled down in History, switching to Files returns the column to the top.
+  area.scrollTop = 320;
+  fireEvent.scroll(area);
+  await flush();
+  start.mockClear();
   view.rerender(<Switchable pane="files" />);
-  expect(scrollTo).toHaveBeenCalledWith(0, 0);
   expect(start).toHaveBeenLastCalledWith(false);
-  expect(reads).not.toHaveBeenCalled();
+  await flush();
+  expect(area.scrollTop).toBe(0);
+
+  // If the person scrolls immediately on the new pane before the frame runs, their move wins over the reset.
+  area.scrollTop = 180;
+  fireEvent.scroll(area);
+  await flush();
+  view.rerender(<Switchable pane="task" />);
+  fireEvent.wheel(area, { deltaY: 60 });
+  area.scrollTop = 240;
+  await flush();
+  expect(area.scrollTop).toBe(240);
 });
 
 test('returning to the same hidden PreservedSurface keeps live scroll once settled, but restarts an unfinished restoration', async () => {

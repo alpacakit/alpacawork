@@ -1,25 +1,107 @@
 /**
- * Single scroll observer per scroll source (`HTMLElement` or capturing `Document`).
- * Coalesces scroll events to one `scrollTop` read per target per animation frame,
- * notifying read-phase subscribers before write-phase subscribers so DOM writes
- * (such as hiding a phone header or bar) never force a synchronous layout in
- * sibling scroll listeners.
+ * Shared scroll observer and animation-frame read/write coordinator.
+ * Coalesces scroll events to one `scrollTop` read per target per animation frame
+ * and runs every scheduled read-phase task before any write-phase task in the same
+ * frame, so DOM writes never force a synchronous layout in sibling readers.
  */
 export type ScrollPhase = "read" | "write";
 export type ScrollSource = Document | HTMLElement;
 export type ScrollListener = (target: HTMLElement, top: number) => void;
 
 type Hub = {
+  source: ScrollSource;
   read: Set<ScrollListener>;
   write: Set<ScrollListener>;
   pending: Set<HTMLElement>;
-  frame: number | null;
   capture: boolean;
+  retiring: boolean;
+  sample: () => ReadonlyArray<readonly [HTMLElement, number]>;
+  runRead: (samples: ReadonlyArray<readonly [HTMLElement, number]>) => void;
+  runWrite: (samples: ReadonlyArray<readonly [HTMLElement, number]>) => void;
   flush: () => void;
   onScroll: (event: Event) => void;
 };
 
 const hubs = new WeakMap<ScrollSource, Hub>();
+const pendingScrollHubs = new Set<Hub>();
+const frameTasks: Record<ScrollPhase, Map<object, () => void>> = {
+  read: new Map(),
+  write: new Map(),
+};
+let frameId: number | null = null;
+let phaseNow: ScrollPhase | null = null;
+
+function hasQueuedWork(): boolean {
+  return pendingScrollHubs.size > 0 || frameTasks.read.size > 0 || frameTasks.write.size > 0;
+}
+
+function ensureFrame(): void {
+  if (frameId !== null) return;
+  const id = requestAnimationFrame(() => {
+    frameId = null;
+    flushFrame();
+  });
+  if (hasQueuedWork()) frameId = id;
+}
+
+function cancelFrameIfIdle(): void {
+  if (frameId === null || hasQueuedWork()) return;
+  cancelAnimationFrame(frameId);
+  frameId = null;
+}
+
+/** Runs all queued scroll listeners and shared-frame tasks: every read before every write. */
+export function flushFrame(): void {
+  if (frameId !== null) {
+    cancelAnimationFrame(frameId);
+    frameId = null;
+  }
+  if (!hasQueuedWork()) return;
+
+  phaseNow = "read";
+  const sampled: Array<{ hub: Hub; samples: ReadonlyArray<readonly [HTMLElement, number]> }> = [];
+  if (pendingScrollHubs.size > 0) {
+    const activeHubs = [...pendingScrollHubs];
+    pendingScrollHubs.clear();
+    for (const hub of activeHubs) {
+      const samples = hub.sample();
+      if (samples.length > 0) sampled.push({ hub, samples });
+    }
+    for (const { hub, samples } of sampled) hub.runRead(samples);
+  }
+  if (frameTasks.read.size > 0) {
+    const tasks = [...frameTasks.read.values()];
+    frameTasks.read.clear();
+    for (const task of tasks) task();
+  }
+
+  phaseNow = "write";
+  for (const { hub, samples } of sampled) hub.runWrite(samples);
+  if (frameTasks.write.size > 0) {
+    const tasks = [...frameTasks.write.values()];
+    frameTasks.write.clear();
+    for (const task of tasks) task();
+  }
+
+  phaseNow = null;
+  if (hasQueuedWork()) ensureFrame();
+}
+
+/**
+ * Schedules a single deduplicated callback (`key`) in the shared animation frame's
+ * `read` or `write` phase. A `write` task scheduled during the `read` phase executes
+ * in the same frame's `write` phase without waiting for a second frame.
+ */
+export function scheduleFrame(key: object, phase: ScrollPhase, task: () => void): () => void {
+  frameTasks[phase].set(key, task);
+  if (!(phaseNow === "read" && phase === "write")) ensureFrame();
+  return () => {
+    if (frameTasks[phase].get(key) === task) {
+      frameTasks[phase].delete(key);
+      cancelFrameIfIdle();
+    }
+  };
+}
 
 export function subscribeScroll(
   source: ScrollSource,
@@ -30,51 +112,71 @@ export function subscribeScroll(
   if (!hub) {
     const capture = source instanceof Document;
     const created: Hub = {
+      source,
       read: new Set(),
       write: new Set(),
       pending: new Set(),
-      frame: null,
       capture,
-      flush: () => {
-        if (created.pending.size === 0) return;
-        if (created.frame !== null) cancelAnimationFrame(created.frame);
-        created.frame = null;
+      retiring: false,
+      sample: () => {
+        if (created.pending.size === 0) return [];
         const targets = [...created.pending];
         created.pending.clear();
-        const samples = targets.map(target => [target, target.scrollTop] as const);
+        return targets.map(target => [target, target.scrollTop] as const);
+      },
+      runRead: (samples) => {
         for (const fn of [...created.read]) {
           for (const [target, top] of samples) fn(target, top);
         }
+      },
+      runWrite: (samples) => {
         for (const fn of [...created.write]) {
           for (const [target, top] of samples) fn(target, top);
         }
       },
+      flush: () => {
+        pendingScrollHubs.delete(created);
+        cancelFrameIfIdle();
+        const samples = created.sample();
+        if (samples.length === 0) return;
+        created.runRead(samples);
+        created.runWrite(samples);
+      },
       onScroll: (event: Event) => {
         const target = capture ? event.target : source;
         if (!(target instanceof HTMLElement)) return;
-        const first = created.pending.size === 0;
         created.pending.add(target);
-        if (!first) return;
-        const id = requestAnimationFrame(() => created.flush());
-        if (created.pending.size > 0) created.frame = id;
+        pendingScrollHubs.add(created);
+        ensureFrame();
       },
     };
     source.addEventListener("scroll", created.onScroll, capture ? { capture: true, passive: true } : { passive: true });
     hubs.set(source, created);
     hub = created;
   }
+  hub.retiring = false;
   const bucket = hub[phase];
   bucket.add(listener);
   return () => {
     bucket.delete(listener);
-    if (hub.read.size === 0 && hub.write.size === 0) {
-      if (hub.frame !== null) cancelAnimationFrame(hub.frame);
-      hub.pending.clear();
-      hub.frame = null;
-      source.removeEventListener("scroll", hub.onScroll, hub.capture ? { capture: true } : undefined);
-      hubs.delete(source);
+    if (hub.read.size === 0 && hub.write.size === 0 && !hub.retiring) {
+      hub.retiring = true;
+      queueMicrotask(() => {
+        if (!hub.retiring || hub.read.size > 0 || hub.write.size > 0) return;
+        hub.retiring = false;
+        pendingScrollHubs.delete(hub);
+        hub.pending.clear();
+        cancelFrameIfIdle();
+        source.removeEventListener("scroll", hub.onScroll, hub.capture ? { capture: true } : undefined);
+        if (hubs.get(source) === hub) hubs.delete(source);
+      });
     }
   };
+}
+
+/** True when `source` has an un-flushed scroll event queued for `target`. */
+export function hasPendingScroll(source: ScrollSource, target: HTMLElement): boolean {
+  return hubs.get(source)?.pending.has(target) ?? false;
 }
 
 /** Synchronously flushes any scroll events queued for the current animation frame on `source`. */
