@@ -31,7 +31,7 @@ let answer: Answer, requests: { path: string; method: string; answer: Answer }[]
 function Consumer() {
   // Keep getSnapshot stable when no conversation was admitted; an allocated [] selector loops in React.
   const value = useConversation(state => state.conversation);
-  return <CoordinatorThread turns={value?.turns ?? []} retry={() => { throw new Error('No retry action belongs to this read-only group'); }} />;
+  return <CoordinatorThread turns={value?.turns ?? []} retry={() => { throw new Error('No retry action belongs to this read-only group'); }} empty={false} />;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
 beforeEach(() => {

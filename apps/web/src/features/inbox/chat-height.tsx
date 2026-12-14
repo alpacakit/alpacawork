@@ -1,6 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
+import { usePageFlag } from "./inbox-page";
 import { pixels } from "./preferences";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 
@@ -104,6 +105,8 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, stageRef
 }) {
   const { t } = useTranslation("ui");
   const start = useRef<number | null>(null);
+  const [held, setHeld] = useState(false);
+  usePageFlag("data-page-inbox-chat-held", held);
   const current = () => measure({ column: columnRef.current, stage: stageRef.current, panel });
 
   /**
@@ -123,9 +126,11 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, stageRef
       orientation="horizontal"
       label={t("inbox.chatHeightEdge")}
       data-inbox-chat-edge
-      onHold={(held) => {
-        if (held) start.current = current()?.drawn ?? null;
-        else {
+      onHold={(nextHeld) => {
+        setHeld(nextHeld);
+        if (nextHeld) {
+          start.current = current()?.drawn ?? null;
+        } else {
           if (start.current !== null) settle(start.current);
           start.current = null;
         }

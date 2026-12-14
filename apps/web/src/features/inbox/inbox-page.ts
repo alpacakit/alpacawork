@@ -1,5 +1,7 @@
 import { useInsertionEffect } from "react";
 
+const flagCounts = new Map<string, number>();
+
 /**
  * Names the screen's form on <html> (`data-inbox-page`) while it is shown, before any part of it measures itself, for
  * the rules of what lies outside it: the tokens on the document root and the parts portaled to <body> (system.css). An
@@ -12,4 +14,30 @@ export function useInboxPage(form: "sheet" | "columns") {
     root.dataset.inboxPage = form;
     return () => { if (root.dataset.inboxPage === form) delete root.dataset.inboxPage; };
   }, [form]);
+}
+
+/**
+ * Reference-counted boolean flag on <html> under the `data-page-*` root namespace, synchronized before layout effects
+ * so CSS reads `html[data-page-...]` instead of scanning descendants with `html:has(...)` without ever colliding with
+ * element selectors inside the document. Reference counting keeps the flag active across mount/unmount handoffs.
+ * Not for use inside `PreservedSurface`: React's `<Activity>` does not clean up insertion effects while hidden, so a
+ * part there passes whether it is shown as `active` instead.
+ */
+export function usePageFlag(attribute: `data-page-${string}`, active = true) {
+  useInsertionEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    const next = (flagCounts.get(attribute) ?? 0) + 1;
+    flagCounts.set(attribute, next);
+    if (!root.hasAttribute(attribute)) root.setAttribute(attribute, "");
+    return () => {
+      const remaining = (flagCounts.get(attribute) ?? 1) - 1;
+      if (remaining <= 0) {
+        flagCounts.delete(attribute);
+        root.removeAttribute(attribute);
+      } else {
+        flagCounts.set(attribute, remaining);
+      }
+    };
+  }, [attribute, active]);
 }

@@ -88,12 +88,12 @@ test("an answer's slips stand midway between its words and its signature; with n
   const answered = (result: CoordinatorTurn["result"]) => message('work', 'succeeded', { answer: 'Checked', answeredAt: '2026-10-15T12:00:03Z', result });
   const rooms = () => ['[data-coordinator-handoff]', '[data-coordinator-answer-meta]']
     .map(part => [...document.querySelector(part)?.classList ?? []].filter(name => name.startsWith('mt-')));
-  const view = render(<TestWorkspace><CoordinatorThread turns={[answered({ writes: [], refused: [], automations: [] })]} retry={() => {}} /></TestWorkspace>);
+  const view = render(<TestWorkspace><CoordinatorThread turns={[answered({ writes: [], refused: [], automations: [] })]} retry={() => {}} empty={false} /></TestWorkspace>);
   expect(document.querySelector('[data-handoff="none"]')).not.toBeNull();
   expect(rooms()).toEqual([['mt-type-block'], ['mt-type-block']]);
   view.unmount();
   // No receipt, so no slip: the signature stands under the answer's words.
-  render(<TestWorkspace><CoordinatorThread turns={[answered(null)]} retry={() => {}} /></TestWorkspace>);
+  render(<TestWorkspace><CoordinatorThread turns={[answered(null)]} retry={() => {}} empty={false} /></TestWorkspace>);
   expect(rooms()).toEqual([[], ['mt-type-close']]);
 });
 
@@ -101,7 +101,7 @@ test("the thread groups joined instructions, shows image overflow in the existin
   const answered = message('work', 'succeeded', { answer: 'Checked', answeredAt: '2026-10-15T12:00:03Z',
     attachments: ['1.png', '2.png', '3.png', '4.png', '5.png'] });
   const joined = message('joined', 'joined', { into: answered.id });
-  render(<TestWorkspace><CoordinatorThread turns={[answered, joined, message('waiting', 'queued')]} retry={() => {}} /></TestWorkspace>);
+  render(<TestWorkspace><CoordinatorThread turns={[answered, joined, message('waiting', 'queued')]} retry={() => {}} empty={false} /></TestWorkspace>);
   expect(screen.queryByText('message waiting')).not.toBeNull();
   expect(document.querySelectorAll('[data-coordinator-turn]')).toHaveLength(2);
   expect(screen.getByText('Sent during work', { exact: false })).toBeTruthy();
@@ -121,7 +121,7 @@ test("the thread groups joined instructions, shows image overflow in the existin
 test("a message's video is a thumbnail beside its images, and plays in the same slider", async () => {
   const sent = message('sent', 'succeeded', { answer: 'Seen', answeredAt: '2026-10-15T12:00:03Z',
     attachments: ['shot.png', 'clip.mp4', 'notes.txt'] });
-  render(<TestWorkspace><CoordinatorThread turns={[sent]} retry={() => {}} /></TestWorkspace>);
+  render(<TestWorkspace><CoordinatorThread turns={[sent]} retry={() => {}} empty={false} /></TestWorkspace>);
   const files = document.querySelector('[data-coordinator-files]')!;
   expect(within(files as HTMLElement).queryByRole('link', { name: 'clip.mp4' })).toBeNull();
   expect(within(files as HTMLElement).getByRole('link', { name: 'notes.txt' })).toBeTruthy();
@@ -146,7 +146,7 @@ test("a waiting message led by a video shows its first frame", () => {
 test("English queue controls and reply metadata are translated", async () => {
   await act(() => i18n.changeLanguage('en'));
   setConversationState({ conversation: state([message('work', 'running'), message('next', 'queued')]) });
-  render(<TestWorkspace><QueueRows /><CoordinatorThread turns={[message('done', 'succeeded', { answer: 'Done', answeredAt: '2026-10-15T12:00:02Z' })]} retry={() => {}} /></TestWorkspace>);
+  render(<TestWorkspace><QueueRows /><CoordinatorThread turns={[message('done', 'succeeded', { answer: 'Done', answeredAt: '2026-10-15T12:00:02Z' })]} retry={() => {}} empty={false} /></TestWorkspace>);
   expect(screen.getByRole('button', { name: 'Send now' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Copy reply' })).toBeTruthy();
@@ -167,7 +167,7 @@ test("task, answer and skill labels remain readable and clickable in the timelin
   const openTask = vi.spyOn(useViewStore.getState(), 'openTask');
   render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T3", title: "Screen preview" })] }))}><CoordinatorThread turns={[message('labelled', 'succeeded', {
     ask: 'T3（Screen preview） 1-Option1 /alpacawork Send these words unchanged too.', answer: 'Done', answeredAt: '2026-10-15T12:00:03Z',
-  })]} skills={[{ name: 'alpacawork' }]} retry={() => {}} /></TestWorkspace>);
+  })]} skills={[{ name: 'alpacawork' }]} retry={() => {}} empty={false} /></TestWorkspace>);
   const task = screen.getByRole('button', { name: /T3\s*Screen preview/ });
   expect(document.querySelector('[data-label=answer]')?.textContent).toBe('1 Option1');
   expect(screen.getByText('alpacawork')).toBeTruthy();

@@ -183,20 +183,21 @@
   outline: none;
 }
 [data-inbox] [data-inbox-chat-edge-bar] {
-  width: var(--inbox-chat-edge-bar-w);
+  width: var(--inbox-chat-edge-bar-w-near);
   height: 3px;
   border-radius: var(--inbox-r-full);
   background: var(--inbox-line-strong);
+  transform: scaleX(var(--inbox-chat-edge-bar-rest-scale));
   transition:
-    width var(--inbox-dur) var(--inbox-ease-out),
+    transform var(--inbox-dur) var(--inbox-ease-out),
     background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-inbox] [data-inbox-chat-edge]:is(:hover, :focus-visible, [data-held]) [data-inbox-chat-edge-bar] {
-  width: var(--inbox-chat-edge-bar-w-near);
+  transform: scaleX(1);
   background: var(--inbox-ink-2);
 }
 /* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
-[data-inbox]:has([data-inbox-chat-edge][data-held]) {
+html[data-page-inbox-chat-held] [data-inbox] {
   cursor: ns-resize;
   user-select: none;
 }

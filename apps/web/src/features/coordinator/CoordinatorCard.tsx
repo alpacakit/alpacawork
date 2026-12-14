@@ -47,6 +47,7 @@ import { documentPip, openPipWindow } from "./pip-window";
 import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
+import { usePageFlag } from "@/features/inbox/inbox-page";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
 import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-placement";
@@ -178,7 +179,7 @@ const END_ROW = "min-w-0 flex-1";
  * scrolled to) read it from there. On a phone the area under the head keeps at least the head's height, so the grip
  * never stands over the foot's controls.
  */
-const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain [&:has([data-coordinator-start])]:[container-type:size]";
+const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain";
 const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
 /**
  * A note in a computer's head row: words of the controls' height, with no ground until pointed at, as the marks are.
@@ -308,10 +309,11 @@ function Card({ column, coverNote }: CardProps) {
   const { t, i18n } = useTranslation("ui");
   const clock = `${i18n.language}|${new Date().toDateString()}|${new Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   // The conversation's identity only: its usage and turns are read where they are drawn, so a new figure redraws the ring.
-  const { conversationId, open, expanded, focusRequested } = useConversation(useShallow(state => ({
-    conversationId: state.conversation?.id ?? null, open: state.open, expanded: state.expanded, focusRequested: state.focusRequested,
+  const { conversationId, hasEarlier, open, expanded, focusRequested } = useConversation(useShallow(state => ({
+    conversationId: state.conversation?.id ?? null, hasEarlier: !!state.conversation?.earlier, open: state.open, expanded: state.expanded, focusRequested: state.focusRequested,
   })));
   const shownConversation = useShownConversation();
+  const emptyConversation = !!conversationId && !hasEarlier && shownConversation.thread.length === 0 && shownConversation.tail.length === 0;
   const soon = useSoon();
   const turns = shownConversation.turns;
   const last = turns.at(-1);
@@ -324,6 +326,7 @@ function Card({ column, coverNote }: CardProps) {
   const catalog = useCoordinatorSkills(launch.next?.agent ?? '');
   const card = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), entrance = useRef<HTMLDivElement>(null), ground = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState<Window | null>(null);
+  usePageFlag("data-page-coordinator-docked", !own);
   const opening = useRef(false);
   const handBack = useRef(false), tappedAway = useRef(false);
   const [drawn] = useState(() => {
@@ -477,7 +480,7 @@ function Card({ column, coverNote }: CardProps) {
   // What is read stands in the reader's one column (reading-column.ts): as wide as the conversation up to the column, and
   // in the middle of a wider one.
   const content = <div data-reading-column inert={shownConversation.closing} aria-busy={shownConversation.closing || undefined} className={cn(COLUMN.body, shownConversation.closing && 'opacity-60')}>
-    <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} />
+    <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} empty={emptyConversation} />
   </div>;
   return <>
     {/* Folded, the way into the conversation over the input's left end. Kept measurable while hidden, it reserves
@@ -502,7 +505,7 @@ function Card({ column, coverNote }: CardProps) {
       className="flex h-dvh flex-col bg-raised text-base text-ink">
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
-          <div data-card-scroll className={cn(PANE_SCROLL, NO_HEAD)}><div ref={drawn.holdBody} /></div>
+          <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div ref={drawn.holdBody} /></div>
         </div>
         <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </div>
@@ -535,7 +538,7 @@ function Card({ column, coverNote }: CardProps) {
         below={footSize.below} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
         className={cn("inset-x-3 z-(--layer-coordinator) origin-bottom rounded-pane border-hairline border-lit-line bg-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
-          <div data-card-scroll className={PANE_SCROLL}><PanelHead /><div ref={drawn.holdBody} /></div>
+          <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
         <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls note={coverNote && (fold => coverNote({ surface: panel, open: expanded, fold, className: conversationTool }))} /><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
@@ -545,7 +548,7 @@ function Card({ column, coverNote }: CardProps) {
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
         <div data-coordinator-surface className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined}
+            <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined}
               note={coverNote && (fold => coverNote({ surface: panel, open: expanded, fold, className: HEAD_NOTE }))} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
           <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
