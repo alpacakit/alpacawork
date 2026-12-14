@@ -151,7 +151,7 @@ function parseReadData(key: QueryKey, data: unknown): NormalizedRead | undefined
   return parsed?.success ? { data: parsed.data } : undefined;
 }
 /** Structure only. Current authority, demand and freshness never enter this memo. */
-function proveReadStructure(key: QueryKey, value: unknown, normalize = false): ReadStructure | undefined {
+function proveReadStructure(key: QueryKey, value: unknown, normalize = false, trusted = false): ReadStructure | undefined {
   // Compare primitive key parts, not their hash: structure depends on the full
   // semantic key, while both Query reads and checkpoint slots share JSON data.
   if (!key.every(part => part === null || ['string', 'number', 'boolean'].includes(typeof part))) return;
@@ -162,7 +162,14 @@ function proveReadStructure(key: QueryKey, value: unknown, normalize = false): R
   if (!freezeReadJson(value)) return;
   const codec = readCodec(key), paged = codec && pageCodecs.get(codec);
   let normalized: NormalizedRead | undefined;
-  if (paged && !normalize) {
+  if (trusted) {
+    if (!codec || !data || Array.isArray(data)) return;
+    if (paged) {
+      const list = (value as { pages?: unknown }).pages;
+      if (!Array.isArray(list)) return;
+      for (const page of list) rememberPage(paged.page, page);
+    }
+  } else if (paged && !normalize) {
     if (!paged.envelope.safeParse(value).success) return;
     for (const page of (value as { pages: unknown[] }).pages) {
       const known = !!page && typeof page === 'object' && pageProofs.get(paged.page)?.has(page);
@@ -199,11 +206,15 @@ export function readNormalized(key: QueryKey, data: unknown): NormalizedRead | u
 }
 /** Checkpoint selection reads normalized fields without publishing a mutable copy. The same structure owner
  * retains its frozen snapshot, sharing unchanged JSON with the input; mutable normalization still parses afresh. */
-export function readCheckpointIndex(data: unknown): ProjectedIndexDTO | undefined {
-  const proof = proveReadStructure(indexReadKey, data, true);
+export function readCheckpointIndex(data: unknown, trusted = false): ProjectedIndexDTO | undefined {
+  const proof = proveReadStructure(indexReadKey, data, !trusted, trusted);
   if (!proof) return;
   const parse = projectedIndexSchema.safeParse;
   if (proof.checkpoint?.parse === parse) return proof.checkpoint.data;
+  if (trusted) {
+    proof.checkpoint = { parse, data: data as ProjectedIndexDTO };
+    return proof.checkpoint.data;
+  }
   const normalized = proof.pendingParser === parse ? proof.pending ?? parseReadData(indexReadKey, data) : parseReadData(indexReadKey, data);
   delete proof.pending; delete proof.pendingParser;
   if (!normalized) return;
@@ -242,7 +253,7 @@ function readShape(read: ReadEntry): boolean {
   const data = read.data !== null && typeof read.data === 'object' ? read.data : undefined;
   // A Query's frozen key is an identity index into this same structure proof.
   if (actual && data && shapes.get(data)?.queries.get(query) === read.key) return true;
-  if (!proveReadStructure(read.key, read.data)) return false;
+  if (!proveReadStructure(read.key, read.data, false, read.trusted)) return false;
   if (actual && data) { Object.freeze(read.key); shapes.get(data)?.queries.set(query, read.key); }
   return true;
 }
@@ -502,12 +513,6 @@ export function hasCurrentReadGet(query: Query): boolean {
   const ticket = readGetTicket(query);
   return !!ticket?.started && admitsGet(ticket);
 }
-/** A basis floor covers both completed acquisitions and transports still in the reducer window. */
-export function readGetCoveredByBasis(query: Query, through: number): boolean {
-  const acquired = readAcquisition(query), pending = readGetTicket(query);
-  return !readRefused(query) && (acquired?.source === 'get' && acquired.issued <= through
-    || !!pending?.started && pending.issued <= through && admitsGet(pending));
-}
 /** Failure reducers, like success reducers, may be overtaken after queryFn settles. */
 export function failedGetAccepted(query: Query, error: unknown): boolean {
   const ticket = object(error) ? failedResults.get(error) : undefined;
@@ -617,7 +622,7 @@ function settleTicket(query: Query, ticket: GetTicket) {
 function acceptedGetTarget(ticket: GetTicket) {
   return !!ticket.accepted && ticket.accepted.deref() === ticket.query.state.data && sameGetContext(ticket);
 }
-export type ReadEntry = { key: QueryKey; data: unknown; proof?: ReadProof; active?: boolean; pending?: boolean; refused?: boolean; query?: Query };
+export type ReadEntry = { key: QueryKey; data: unknown; proof?: ReadProof; active?: boolean; pending?: boolean; refused?: boolean; query?: Query; trusted?: boolean };
 export type ReadAssessment = { state: 'current' | 'unverified' | 'obsolete' | 'invalid' | 'refused' | 'missing';
   display: boolean; project: boolean; persist: boolean; acquiredAt: number | null; needsRead: boolean };
 export const isDatedRead = (read: ReadAssessment) => read.display && read.state !== 'current';

@@ -5,7 +5,7 @@ import { selectionRequiredReasonSchema } from './selection.js';
 export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_file', 'not_executable']);
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
-export const businessReasonOptions = [
+const buildBusinessReasonOptions = () => [
   z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
   z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
   z.object({ kind: z.literal('http_destination_blocked') }).strict(),
@@ -489,4 +489,11 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('migration_verifying') }).strict(),
 ] as const;
 
-export const businessReasonSchema = z.discriminatedUnion('kind', businessReasonOptions);
+let builtBusinessReasonOptions: ReturnType<typeof buildBusinessReasonOptions> | undefined;
+export const getBusinessReasonOptions = () => (builtBusinessReasonOptions ??= buildBusinessReasonOptions());
+
+export type BusinessReason = z.infer<ReturnType<typeof buildBusinessReasonOptions>[number]>;
+let builtBusinessReasonSchema: z.ZodType<BusinessReason> | undefined;
+export const businessReasonSchema: z.ZodType<BusinessReason> = z.lazy(
+  () => (builtBusinessReasonSchema ??= z.discriminatedUnion('kind', getBusinessReasonOptions())),
+);

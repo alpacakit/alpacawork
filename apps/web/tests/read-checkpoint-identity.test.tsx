@@ -72,6 +72,7 @@ test.each([false, true])('a live index revision uses the prior committed payload
   const h = await fixture(), previous = readIndex(h.value)!;
   expect(isReadDataImmutable(previous)).toBe(true);
   if (missing) {
+    const raw = h.storage.read(); delete raw.control.stamp; h.storage.replace(raw);
     const deref = WeakRef.prototype.deref;
     vi.spyOn(WeakRef.prototype, 'deref').mockImplementation(function (this: WeakRef<object>) {
       const data = deref.call(this); return data === previous ? undefined : data;
@@ -88,16 +89,27 @@ test.each([false, true])('a live index revision uses the prior committed payload
   expect(useReadPersistence.getState().status).not.toBe('unavailable');
 });
 
-test('a fresh restore shares its first index parse with slot qualification', async () => {
+test('a fresh restore skips index re-parsing when its stamp matches and shares one parse on fallback', async () => {
   const h = await fixture(); h.stop();
-  const parse = vi.spyOn(projectedIndexSchema._zod, 'run'), next = client();
-  await restoreReadPersistence(next);
-  expect(readIndex(next)?.rev).toBe(h.index.rev);
+  const parse = vi.spyOn(projectedIndexSchema._zod, 'run'), matched = client();
+  await restoreReadPersistence(matched);
+  expect(readIndex(matched)?.rev).toBe(h.index.rev);
+  expect(parse).not.toHaveBeenCalled();
+
+  const raw = h.storage.read();
+  raw.control.stamp = 'previous-build';
+  h.storage.replace(raw);
+  const fallback = client();
+  await restoreReadPersistence(fallback);
+  expect(readIndex(fallback)?.rev).toBe(h.index.rev);
   expect(parse).toHaveBeenCalledTimes(1);
 });
 
 test('restore uses actual normalized index scope while keeping the raw stored payload unchanged', async () => {
   const h = await fixture(); h.stop();
+  const raw = h.storage.read();
+  raw.control.stamp = 'previous-build';
+  h.storage.replace(raw);
   const codec = projectedIndexSchema.clone().transform(value => ({ ...value, root: 'normalized-other-root' }));
   vi.spyOn(projectedIndexSchema, 'safeParse').mockImplementation(value => codec.safeParse(value));
   const next = client(); await restoreReadPersistence(next);
@@ -190,7 +202,7 @@ test.each(['invalid-json', 'non-string', 'nonfinite', 'invalid-shape', 'extra-st
   if (kind === 'invalid-json') slot.payload = '{broken';
   if (kind === 'non-string') slot.payload = payload;
   if (kind === 'nonfinite') slot.payload = slot.payload.replace('"version":1', '"version":1e400');
-  if (kind === 'invalid-shape') { payload.task.values = 'malformed'; slot.payload = JSON.stringify(payload); }
+  if (kind === 'invalid-shape') { delete raw.control.stamp; payload.task.values = 'malformed'; slot.payload = JSON.stringify(payload); }
   if (kind === 'extra-state') slot.query.state.data = payload;
   if (kind === 'foreign-proof') slot.qualification.proof.generation = 'foreign';
   h.storage.replaceRaw(raw);

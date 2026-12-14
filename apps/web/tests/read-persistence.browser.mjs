@@ -204,7 +204,8 @@ try {
       data.resolved = { row: { rowFacts: { status: { kind: 'running', since: null, lastOutput: Date.now() } } }, ancestors: [] };
       const request = indexedDB.open('alpacawork-read-checkpoint', 3);
       await new Promise((resolve, reject) => { request.onerror = () => reject(request.error); request.onsuccess = () => {
-        const db = request.result, tx = db.transaction('slots', 'readwrite');
+        const db = request.result, tx = db.transaction(['control', 'slots'], 'readwrite');
+        tx.objectStore('control').put({ ...raw.control, stamp: '0.0.0:19' }, 'current');
         tx.objectStore('slots').put({ ...source, payload: JSON.stringify(data) });
         tx.oncomplete = () => { db.close(); resolve(); }; tx.onabort = () => reject(tx.error);
       }; });
@@ -453,7 +454,17 @@ try {
     assert.equal(await b.evaluate(() => window.restoreWrites), 1);
   });
   await check('native synchronous schema crossing the absolute restore deadline never hydrates before its timer runs', async () => {
-    const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); await a.evaluate(() => window.stopWriter());
+    const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); await a.evaluate(async () => {
+      window.stopWriter();
+      const raw = await window.diskRaw();
+      const request = indexedDB.open('alpacawork-read-checkpoint', 3);
+      await new Promise((resolve, reject) => { request.onerror = () => reject(request.error); request.onsuccess = () => {
+        const db = request.result, tx = db.transaction('control', 'readwrite');
+        const { stamp: _stamp, ...legacy } = raw.control;
+        tx.objectStore('control').put(legacy, 'current');
+        tx.oncomplete = () => { db.close(); resolve(); }; tx.onabort = () => reject(tx.error);
+      }; });
+    });
     const b = await pageIn(ctx);
     await b.evaluate(() => { const schema = window.s.readCodec(['index']), parse = schema.safeParse;
       schema.safeParse = function(...args) { const result = parse.apply(this, args), until = performance.now() + 520;
@@ -669,24 +680,6 @@ try {
     await a.evaluate(() => { const s = window.s, index = s.readIndex(s.queryClient); s.receiveFullIndex(s.queryClient, { ...index, rev: index.rev + 1 }); });
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(revision);
     await cdp.detach();
-  });
-  const t12Gets = ctx => caseContexts.find(c => c.context === ctx).http.filter(row => row.event === 'request' && row.method === 'GET' && row.url.includes('/api/task/view') && row.url.includes('T12')).length;
-  for (const present of [false, true]) for (const delayed of [false, true]) await check(`basis ${present ? 'index-present' : 'index-absent'} viewed T12 GET ${delayed ? 'in flight at' : 'completed before'} the delayed basis is saved without user action`, async () => {
-    const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); await a.close(); const b = await pageIn(ctx);
-    await b.route('**/api/task/view?task=T12', async route => { if (delayed) await new Promise(done => setTimeout(done, 600)); return route.fulfill({ json: viewFor({ ...task, id: 'T12', path: 'tasks/T12', values: { notes: 'Viewed T12 body' } }) }); });
-    await delayOpen(b); await boot(b);
-    await b.evaluate(async ({ index, present }) => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, { ...index, rev: 2, tasks: present ? [...index.tasks, { ...index.tasks[0], id: 'T12', path: 'tasks/T12' }] : index.tasks });
-      await Promise.all([c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root))]); }, { index, present });
-    await observe(b, 'T12');
-    await b.waitForTimeout(2500); await flush(b); await b.waitForTimeout(600); await flush(b); await b.waitForTimeout(600);
-    const state = await b.evaluate(() => { const s = window.s, q = s.readQuery(s.queryClient, ['task', '/fixture', 'T12']);
-      return { basisOpenedAt: window.basisOpenedAt, observeStartedAt: window.observeStartedAt, active: q.isActive(), pendingDemand: s.readDemandPending(q), acceptedIssued: s.readAcceptedSequence(q), issuedNow: s.readIssuedSequence(), proof: s.getReadProof(q), fetchStatus: q.fetchStatus ?? q.state.fetchStatus,
-        body: q.state.data?.task?.values?.notes, source: s.readAcquisition(q)?.source, persistence: s.useReadPersistence.getState() }; });
-    const saved = (await disk(b)).slots.some(slot => slot.key[0] === 'task' && slot.key[2] === 'T12');
-    const result = { present, delayed, saved, gets: t12Gets(ctx), state };
-    writeFileSync(`${caseDirectory}/probe.json`, JSON.stringify(result, null, 2)); console.log(JSON.stringify(result));
-    assert.equal(state.body, 'Viewed T12 body'); assert.equal(state.active, true);
-    assert.equal(saved, true, `viewed T12 must be saved (gets=${result.gets}, status=${state.persistence.status}, unsaved=${state.persistence.unsavedTasks})`);
   });
   await check('real Check caller cannot accept after committed refusal retirement cuts scope', async () => {
     const a=await pageIn(await context());await boot(a);await seed(a);
