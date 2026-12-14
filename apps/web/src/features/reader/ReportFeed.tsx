@@ -593,6 +593,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
   // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
+  // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
+  // the first paint and before list motion measures them.
+  useNearRows(feedList);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     (item, { stayed }) => feedNews(item, stayed),
@@ -605,8 +608,6 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
         if (area) restoreClampedScroll(area, restored);
       },
     });
-  // The rows in sight or a screen of it are drawn (reader.css), so what shows in them can be pressed and laid out at once.
-  useNearRows(feedList);
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
   // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of

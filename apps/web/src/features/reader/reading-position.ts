@@ -127,8 +127,8 @@ type Anchor = {
 const HELD_ROWS = 3;
 /** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
 const heldIn = new WeakMap<HTMLElement, () => Held | null>();
-/** Each reading column's way to restore a scrollTop clamped during a transient shrink whose height was just braced back. */
-const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
+/** Each reading column's way to restore a scrollTop clamped during a transient shrink whose height was just restored. */
+const restoredIn = new WeakMap<HTMLElement, { apply: (restored: number) => void; active: () => boolean }>();
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
 /** The scrollport range used by both a held report and restoration of a previously held position. */
@@ -245,7 +245,22 @@ export function heldReport(area: HTMLElement): Held | null {
  * explicit scroll move owns the column.
  */
 export function restoreClampedScroll(area: HTMLElement, restored: number): void {
-  restoredIn.get(area)?.(restored);
+  restoredIn.get(area)?.apply(restored);
+}
+
+/**
+ * Runs a DOM write on a reading column whose layout is already current; if the column was scrolled away from the top
+ * and the write increases its scrollHeight (e.g. expanding newly marked `data-near` rows from stand-in height),
+ * passes the restored height to `restoreClampedScroll` so a browser bottom-clamp during the prior read is not mistaken
+ * for user scrolling. At the top (`col.top <= 0` and no dropped scroll), runs `write` with no extra layout read.
+ */
+export function preserveClampedScroll(area: HTMLElement, write: () => void): void {
+  const entry = restoredIn.get(area);
+  if (!entry?.active()) { write(); return; }
+  const before = area.scrollHeight;
+  write();
+  const restored = area.scrollHeight - before;
+  if (restored > 0) entry.apply(restored);
 }
 
 /**
@@ -668,19 +683,28 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const want = Math.max(0, area.scrollTop + shift);
       return { row: anchor.row, shift, key: anchor.keys[0], scrollDelta: want - col.top };
     });
-    restoredIn.set(area, restored => {
-      if (placing.current || explicitMoves > 0 || restored <= 0) return;
-      const top = area.scrollTop;
-      const prior = dropped && dropped.to === top ? dropped : null;
-      const was = prior ? prior.top : col.top;
-      const max = area.scrollHeight - area.clientHeight;
-      if (top < was && top + restored >= max - 1) {
-        area.scrollTop = Math.min(was, max);
-        col.top = area.scrollTop;
-        if (prior) { anchors = prior.anchors; dropped = null; }
-        keepScrollRange(anchors.length ? col.top : 0);
-        rebaseRef.current();
-      }
+    restoredIn.set(area, {
+      active: () => !placing.current && explicitMoves === 0 && (col.top > 0 || dropped !== null),
+      apply: restored => {
+        if (placing.current || explicitMoves > 0 || restored <= 0) return;
+        const top = area.scrollTop;
+        const prior = dropped && dropped.to === top ? dropped : null;
+        const was = prior ? prior.top : col.top;
+        const max = area.scrollHeight - area.clientHeight;
+        if (top < was && top + restored >= max - 1) {
+          const next = Math.min(was, max);
+          area.scrollTop = next;
+          if (prior) { anchors = prior.anchors; dropped = null; }
+          if (next >= was - 0.5) {
+            col.top = area.scrollTop;
+            keepScrollRange(anchors.length ? col.top : 0);
+          } else {
+            col.top = was;
+            keepScrollRange(anchors.length ? next : 0);
+          }
+          rebaseRef.current();
+        }
+      },
     });
     explicitIn.set(area, {
       begin() {
