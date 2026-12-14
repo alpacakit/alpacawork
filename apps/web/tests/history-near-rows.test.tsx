@@ -24,7 +24,7 @@ class Sight {
   deliverEntries(entries: IntersectionObserverEntry[]) { this.report(entries, this as unknown as IntersectionObserver); }
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; observed = []; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; observed = []; });
 
 function Feed({ rows }: { rows: string[] }) {
   const list = useRef<HTMLOListElement>(null);
@@ -213,4 +213,39 @@ test("a History row added and placed in one batch is watched afresh once", async
   expect(observed).toEqual([row("c"), row("c-work")]);
   expect(row("c").hasAttribute("data-near")).toBe(true);
   expect(row("c-work").hasAttribute("data-near")).toBe(true);
+});
+
+const rect = (top: number, height: number): DOMRect =>
+  ({ top, bottom: top + height, left: 0, right: 400, width: 400, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+
+test("rows mounted or added within a screen of the reading column are marked near before paint while far rows wait", () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const proto = HTMLElement.prototype.getBoundingClientRect;
+  const rects = new Map<string, DOMRect>([
+    ["near-1", rect(100, 68)],
+    ["near-2", rect(950, 68)],
+    ["far-1", rect(2200, 68)],
+    ["late-near", rect(180, 68)],
+    ["late-far", rect(2600, 68)],
+  ]);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-reader-content")) return rect(0, 900);
+    const name = this.getAttribute("data-row");
+    return (name !== null ? rects.get(name) : undefined) ?? proto.call(this);
+  });
+
+  const view = render(<Feed rows={["near-1", "near-2", "far-1"]} />);
+  // Without waiting for IntersectionObserver, rows in or within one screen of the scroller are already near.
+  expect(row("near-1").hasAttribute("data-near")).toBe(true);
+  expect(row("near-2").hasAttribute("data-near")).toBe(true);
+  expect(row("far-1").hasAttribute("data-near")).toBe(false);
+
+  // Newly added rows (e.g. when History arrives or a turn remounts) follow the same rule synchronously on commit.
+  view.rerender(<Feed rows={["near-1", "near-2", "far-1", "late-near", "late-far"]} />);
+  expect(row("late-near").hasAttribute("data-near")).toBe(true);
+  expect(row("late-far").hasAttribute("data-near")).toBe(false);
+
+  // The observer still owns later reconciliation once layout pushes a row out of the near band.
+  see(["near-2"], false);
+  expect(row("near-2").hasAttribute("data-near")).toBe(false);
 });

@@ -54,19 +54,30 @@
     background: var(--inbox-ground);
     border-inline-end: var(--inbox-hair) solid var(--inbox-line);
     translate: -100% 0;
-    transition:
-      translate var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out),
-      box-shadow var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+    transition: translate var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+  }
+  /* Shadow lives on a pseudo-element whose opacity animates on the compositor instead of repainting box-shadow per frame. */
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    @apply shadow-float;
+    opacity: 0;
+    transition: opacity var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body] {
     translate: 0 0;
-    @apply shadow-float;
-    transition:
-      translate var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in),
-      box-shadow var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
+    transition: translate var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body]::after {
+    opacity: 1;
+    transition: opacity var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
   }
   /* The keyboard and the open menu do not wait. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body] {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body],
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body]::after {
     transition-delay: 0ms;
   }
 }
@@ -183,20 +194,21 @@
   outline: none;
 }
 [data-inbox] [data-inbox-chat-edge-bar] {
-  width: var(--inbox-chat-edge-bar-w);
+  width: var(--inbox-chat-edge-bar-w-near);
   height: 3px;
   border-radius: var(--inbox-r-full);
   background: var(--inbox-line-strong);
+  transform: scaleX(var(--inbox-chat-edge-bar-rest-scale));
   transition:
-    width var(--inbox-dur) var(--inbox-ease-out),
+    transform var(--inbox-dur) var(--inbox-ease-out),
     background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-inbox] [data-inbox-chat-edge]:is(:hover, :focus-visible, [data-held]) [data-inbox-chat-edge-bar] {
-  width: var(--inbox-chat-edge-bar-w-near);
+  transform: scaleX(1);
   background: var(--inbox-ink-2);
 }
 /* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
-[data-inbox]:has([data-inbox-chat-edge][data-held]) {
+html[data-page-inbox-chat-held] [data-inbox] {
   cursor: ns-resize;
   user-select: none;
 }

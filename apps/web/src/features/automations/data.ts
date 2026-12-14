@@ -1,7 +1,6 @@
-import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
-import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationHookResultSchema } from "@alpacawork/contract/automation";
+import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
@@ -16,22 +15,32 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task, TaskState } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
-import { inProject, triggerCategory } from "@/domain/automations";
-import { listRowFromAutomation, toAutomation, toList, toPreview, toRunDetail, toRunSummary } from "./adapt";
-import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
+import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
+import type { Automation, AutomationList, Run } from "./shape";
+import {
+  madeTasksKey,
+  useAutomation,
+  useAutomationList,
+  useAutomationsAttention,
+  useAutomationsInView,
+  useCachedAutomationList,
+  useMadeTasks,
+  useRunInput,
+  useTaskAutomationRuns,
+} from "./home-data";
+
+export {
+  madeTasksKey,
+  useAutomation,
+  useAutomationList,
+  useAutomationsAttention,
+  useAutomationsInView,
+  useCachedAutomationList,
+  useRunInput,
+  useTaskAutomationRuns,
+};
 
 const RUNS_SHOWN = 50;
-
-/**
- * The tasks automations made (of one automation, or of all), as the workspace's index has them now: each with its state,
- * in one string. It moves when one of them changes state, appears, or leaves the index as it finishes, so a read keyed
- * by it is read again then, as the list of tasks itself is.
- */
-export const madeTasksKey = (tasks: readonly Pick<Task, "id" | "state" | "madeBy">[], automation: string | null): string =>
-  tasks.flatMap(task => task.madeBy && (automation === null || task.madeBy.automationId === automation) ? [`${task.id}:${task.state}`] : []).join(" ");
-function useMadeTasks(automation: string | null): string {
-  return useWorkspaceSelector(data => madeTasksKey(data.tasks, automation));
-}
 
 /** The state of a task a run made, as the workspace's index has it now, or the run's record when the index no longer lists it. */
 export function useMadeTaskState(task: Run["tasks"][number]): TaskState | null {
@@ -43,84 +52,6 @@ export function useMadeTaskState(task: Run["tasks"][number]): TaskState | null {
 export function useMadeTasksByAutomation(automationId: string): Task[] {
   const tasks = useWorkspaceSelector(data => data.tasks);
   return useMemo(() => tasks.filter(task => task.madeBy?.automationId === automationId), [tasks, automationId]);
-}
-
-/** Subscribes to the already-loaded automation list without triggering a fetch from isolated components like Reader. */
-export function useCachedAutomationList() {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  return useQuery<AutomationList>({
-    queryKey: ["automations", root, version],
-    enabled: false,
-    staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(commandRoute("automation/list"), automationProgramListResultSchema, signal).then(answer => toList(answer)),
-  });
-}
-
-/** Live automation runs that were triggered by events on `taskId`, newest first (skipped unless task-event automations exist). */
-export function useTaskAutomationRuns(taskId: string | null) {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const automations = useCachedAutomationList().data?.automations;
-  const hasTaskAutomations = !!automations?.some(item => triggerCategory((item.live ?? item.latest).when.event) === "task");
-  return useQuery<Run[]>({
-    queryKey: ["automation-task-runs", root, taskId, version],
-    enabled: !!root && !!taskId && hasTaskAutomations,
-    staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId!)}&limit=10`,
-      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
-  });
-}
-
-/**
- * One directory serves the table, the home's waiting rows and the face's dot.
- */
-export function useAutomationList() {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const client = useQueryClient();
-  return useQuery<AutomationList>({ queryKey: ["automations", root, version], enabled: !!root, staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[1] === root ? previous : undefined,
-    queryFn: async ({ signal }) => {
-      const snapshotKey = ["automations-snapshot", root];
-      const snapshot = client.getQueryData<{ version: string; list: AutomationList }>(snapshotKey);
-      const cursor = snapshot?.version !== version ? snapshot?.list.cursor : undefined;
-      const params = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-      const answer = await api.request(commandRoute("automation/list") + params, automationProgramListResultSchema, signal);
-      const list = toList(answer, cursor ? snapshot?.list : undefined);
-      if (!signal.aborted) client.setQueryData(snapshotKey, { version, list });
-      return list;
-    } });
-}
-
-/** The automations of the project in view (every project's when none is chosen). */
-export function useAutomationsInView(): { automations: ListedAutomation[] | undefined; list: AutomationList | undefined; failed: unknown; retry: () => unknown } {
-  const list = useAutomationList();
-  const project = useViewStore(state => state.project);
-  const projects = useWorkspaceInfo(info => info.projects);
-  const automations = useMemo(() => list.data?.automations.filter(automation => inProject(automation.project, project, projects)), [list.data, project, projects]);
-  return { automations, list: list.data,
-    failed: list.error, retry: list.refetch };
-}
-
-/**
- * The automations in view that ask for a look (a run failed, it went off by itself, a new version waits to be turned
- * on), each with what asks and since when: the newest of its reasons.
- */
-export function useAutomationsAttention() {
-  const { automations } = useAutomationsInView();
-  return (automations ?? []).flatMap(automation => {
-    const attention = automationAttention(automation);
-    return attention ? [{ automation, attention }] : [];
-  });
-}
-
-/** One automation by its ID, deleted ones too (a task made by one names it after it is gone). */
-export function useAutomation(id: string | null) {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const made = useMadeTasks(id);
-  return useQuery<Automation>({ queryKey: ["automation", root, id, version, made], enabled: !!root && id !== null, staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined, retry: false,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/get")}?automation=${encodeURIComponent(id!)}`, automationProgramViewResultSchema, signal)
-      .then(answer => toAutomation(answer.automation)) });
 }
 
 /** The automation shown in its window, read whole (the list holds only what the table draws). */
@@ -367,15 +298,4 @@ export function useHookUrl(automation: Pick<Automation, "id" | "hash" | "hook">)
   return useQuery({ queryKey: ["automation-hook", root, automation.id, automation.hash], enabled: !!root && automation.hook.exists,
     staleTime: 0, gcTime: 0, retry: false, meta: { errorToast: false },
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/hook/get")}?automation=${encodeURIComponent(automation.id)}`, automationHookResultSchema, signal).then(answer => answer.url) });
-}
-
-/**
- * What a signal handed to a task a run made: read only when the person opens it. It is the
- * sender's material, never part of the instruction (the task's AI reads it by a command the same way).
- */
-export function useRunInput(task: string | null) {
-  const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ queryKey: ["automation-input", root, task], enabled: !!root && !!task, staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/input")}?task=${encodeURIComponent(task!)}`, automationInputResultSchema, signal)
-      .then(answer => answer.data) });
 }

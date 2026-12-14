@@ -2,7 +2,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
-import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
+import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveTurnStartDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
@@ -23,7 +23,7 @@ import { runStatsVersions } from './history-run-stats.js';
 import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
-import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
+import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnHead, type TurnWork } from '@alpacawork/contract';
 import { checklistVersion } from '../control/checklist-events.js';
 
 /** Keep each head and its live executions. */
@@ -540,6 +540,8 @@ type TurnOrder = {
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
   /** Of this version of the records. */
   figures?: FiguresVersions;
+  /** The active turn's key and head as of this History version; null when none. */
+  activeLive?: { key: string; head: TurnHead } | null;
   /** The active turn for the live working card as of this History version; null when none. */
   live?: LiveWorkingTurnDTO | null;
 };
@@ -625,7 +627,7 @@ export class ProjectedHistory {
       for (const [key, input] of prior.summaries) if (changed.turns.has(key) ||
         [...input.dependencies].some(job => changed.jobs.has(job)) ||
         [...input.readiness].some(([run, ready]) => ready !== (frame.records.tallyReady?.(run) ?? false))) prior.summaries.delete(key);
-      const value: TurnOrder = { ...prior, events, pv, boundaries, figures: undefined, live: undefined };
+      const value: TurnOrder = { ...prior, events, pv, boundaries, figures: undefined, activeLive: undefined, live: undefined };
       order.turns = value;
       return value;
     }
@@ -641,11 +643,11 @@ export class ProjectedHistory {
   }
 
   /**
-   * The active turn of a working Task for the live working card, cached per History version so stdout-only activity
-   * updates return without recomputing History or turn work.
+   * The active turn's identity and head for a working Task, derived from `historyTurnBoundaries` and shared by both
+   * `liveTurnStart` (SSE index) and `liveTurn` (History's `pages[0].live`).
    */
-  private liveTurn(order: TurnOrder, id: string): LiveWorkingTurnDTO | null {
-    if (order.live !== undefined) return order.live;
+  private activeLiveTurn(order: TurnOrder, id: string): { key: string; head: TurnHead } | null {
+    if (order.activeLive !== undefined) return order.activeLive;
     const pick = (match: (run: NonNullable<TurnOrder['records']['turns'] extends Map<string, infer T> ? T : never>['jobs'][number]['run']) => boolean) => {
       for (let i = order.boundaries.boundaries.length - 1; i >= 0; i--) {
         const key = order.boundaries.boundaries[i]!.key;
@@ -653,13 +655,43 @@ export class ProjectedHistory {
         if (!turn || !turn.jobs.some(job => job.run && match(job.run))) continue;
         const summary = this.turn(order, id, key);
         if (!summary?.head.live) continue;
-        const work = liveTurnWork(order.records, id, key, summary.head.version);
-        if (work) return { key, head: summary.head, work };
+        return { key, head: summary.head };
       }
       return null;
     };
     const found = pick(run => !!run && isWorkingTurnJobRun(order.records, run))
       ?? pick(run => !!run && isLiveTurnJobRun(order.records, run));
+    order.activeLive = found;
+    return found;
+  }
+
+  /**
+   * The active turn's key and start time for a working Task, cached per History version so stdout-only activity
+   * updates return without recomputing History or turn work.
+   */
+  liveTurnStart(frame: PublishedFrame, id: string): LiveTurnStartDTO | undefined {
+    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
+    if (isProject(frame, id)) return undefined;
+    const pv = frame.requiredPv.history[id] ?? 0;
+    const held = this.orders.get(id)?.turns;
+    if (held && held.pv === pv && held.activeLive !== undefined)
+      return held.activeLive ? { key: held.activeLive.key, from: held.activeLive.head.from } : undefined;
+    const all = this.events(frame, id);
+    if (!all.length) return undefined;
+    const active = this.activeLiveTurn(this.turnOrder(frame, id), id);
+    return active ? { key: active.key, from: active.head.from } : undefined;
+  }
+
+  /**
+   * The active turn of a working Task for the live working card, cached per History version so stdout-only activity
+   * updates return without recomputing History or turn work.
+   */
+  private liveTurn(order: TurnOrder, id: string): LiveWorkingTurnDTO | null {
+    if (order.live !== undefined) return order.live;
+    const active = this.activeLiveTurn(order, id);
+    if (!active) { order.live = null; return null; }
+    const work = liveTurnWork(order.records, id, active.key, active.head.version);
+    const found = work ? { key: active.key, head: active.head, work } : null;
     order.live = found;
     return found;
   }

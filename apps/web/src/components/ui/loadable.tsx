@@ -4,6 +4,8 @@ import { useOfflineShown } from "@/data/reach";
 import { Message, type MessageSize } from "./message";
 import { describeProblem, issueText, problemText } from "@/features/forms/problem-text";
 import { ApiError } from "@/data/client";
+import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
+import { LazyFailureView } from "@/lib/lazy-surface";
 import { PLACEHOLDER_WAIT_MS, RegionSkeleton, type SkeletonShape } from "./skeleton";
 
 /** One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. */
@@ -46,6 +48,17 @@ export function ReadFailure({ error, what, note, retry, disabled, className, siz
 }) {
   const { t } = useTranslation();
   const reselect = useContext(ReadRetryContext);
+  const lazy = lazyModuleFailure(error);
+  if (lazy) {
+    return <LazyFailureView
+      failure={lazy}
+      retry={retry ? () => { reselect?.(); return retry(); } : undefined}
+      reload={reloadPage}
+      disabled={disabled}
+      size={size}
+      className={className}
+    />;
+  }
   // Under a retry the failure's own "try again" is the button: only serve's reason (what is wrong) is said, and the place's note.
   // Without the place's own words the failure's words are the heading.
   const reason = error === undefined ? undefined : what && retry ? readFailureReason(error) : problemText(error);

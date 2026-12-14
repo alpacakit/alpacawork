@@ -34,6 +34,7 @@ function toWorkspaceData(index: ProjectedIndexDTO): WorkspaceData {
   return {
     ...mapped,
     people: indexPeople(index),
+    liveTurnStarts: index.liveTurnStarts,
     drawing: { root: index.root, restoredAt: null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
     info: {

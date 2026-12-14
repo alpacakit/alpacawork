@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from '@alpacawork/contract/control';
 import { offeredVoice } from '../voice.js';
-import { savedTheme } from './person-state.js';
+import { savedLanguage, savedTheme } from './person-state.js';
 import {
   MERMAID_FRAME,
   WEB_ASSET_ENCODINGS,
@@ -137,9 +137,12 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       // window's bar take their colour from the document's first parse, and a browser can miss a later change of the bar.
       const saved = savedTheme(root);
       if (pathname === "/") {
+        const savedLang = savedLanguage(root);
         const buildMeta = version ? `<meta name="${WEB_BUILD_META}" content="${version}">` : '';
         const voiceMeta = voice ? '<meta name="alpacawork-voice" content="enabled">' : '';
         const bytes = Buffer.from(index.replace('</head>', `${buildMeta}${voiceMeta}</head>`)
+          .replace('<html lang="en"', `<html lang="${savedLang ?? 'en'}"`)
+          .replace("__PWA_LANGUAGE__", savedLang ?? "auto")
           .replace("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
           .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark));
         asset = { kind: 'memory', bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };

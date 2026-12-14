@@ -6,6 +6,7 @@ import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
+import { isRunMoving } from '@alpacawork/contract/run';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
@@ -203,7 +204,7 @@ export class ProjectionOwner {
     let next: HeldFrame = { ...before, rev: before.rev + 1,
       meta: { ...before.meta, staleIds: [...new Set([...before.meta.staleIds, ...before.values.keys()])],
         errors: [...before.meta.errors.filter(error => error !== previousError), error] } };
-    const patch = this.patcher.patch(this.source(next, [], emptyPatch(), false));
+    const patch = this.patcher.patch(this.source(next, [], emptyPatch(), false, this.forRead(next)));
     next = { ...next, patch, rev: patch ? next.rev : before.rev };
     this.frame = next;
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
@@ -361,7 +362,8 @@ export class ProjectionOwner {
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,
       derived: derivedOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
-    const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full);
+    const readFrame = taskFailures.size ? { ...next, records: readable } : next;
+    const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full, readFrame);
     if (full) this.patcher = new IndexPatcher();
     const patch = this.patcher.patch(source);
     next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
@@ -395,26 +397,41 @@ export class ProjectionOwner {
     if (this.repairs.size || this.repairKeys.size) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
-  private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean): PatchSource {
+  private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean, readFrame: PublishedFrame): PatchSource {
     const visible = (id: string) => frame.aggregate.live(id) && frame.good.has(id)
       && frame.records.shelf().listed.has(frame.derived(id)!.row.projectId);
+    const readableTask = (id: string) => {
+      const value = frame.derived(id);
+      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && frame.good.has(id)
+        && frame.records.shelf().listed.has(value.row.projectId);
+    };
+    const working = (id: string) => {
+      if (!readableTask(id)) return false;
+      const value = frame.derived(id)!;
+      return value.runs.some(run => !run.endedAt && isRunMoving(run.state))
+        || (frame.aggregate.children(id)?.runningBelow ?? 0) > 0
+        || frame.aggregate.runsBelow(id).length > 0;
+    };
     const row = (id: string) => { const value = frame.derived(id); return value && visible(id) ? liveRow(composeRow(value, frame.aggregate)) : undefined; };
     return { rev: frame.rev, generation: frame.generation, pv: frame.pv, candidates, requiredPv, meta: frame.meta,
       row, placements: id => { const value = frame.derived(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf) : []; },
       runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },
       home: id => { const value = frame.aggregate.home(id), after = frame.aggregate.homeAfter(id); return value && value.section !== 'done' && after !== undefined && visible(id) ? { row: value, after } : undefined; },
       children: id => frame.aggregate.children(id),
+      liveTurnStart: id => working(id) ? this.history.liveTurnStart(readFrame, id) : undefined,
       counts: counts ? frame.aggregate.counts() : null };
   }
   index(): string {
     const frame = this.frame;
     if (!frame) throw new Error('Projection has not started');
-    const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true);
+    const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true, this.forRead(frame));
     const ids = [...frame.records.taskIds()];
+    const liveTurnStarts = Object.fromEntries(ids.flatMap(id => { const turn = source.liveTurnStart(id); return turn ? [[id, turn]] : []; }));
     const value: ProjectedIndexDTO = { restoreId: restoreId(this.options.root), generation: frame.generation, sourcePv: frame.pv, rev: frame.rev,
       ...frame.meta, requiredPv: frame.requiredPv, tasks: ids.flatMap(id => source.row(id) ?? []),
       placements: ids.flatMap(id => [...source.placements(id)]), runs: ids.flatMap(id => [...source.runs(id)]),
       home: [...frame.aggregate.homeIds()].flatMap(id => source.home(id)?.row ?? []),
+      liveTurnStarts,
       counts: { ...frame.aggregate.counts(), children: Object.fromEntries(ids.flatMap(id => { const count = frame.aggregate.children(id); return count ? [[id, count]] : []; })) } };
     return JSON.stringify(value);
   }

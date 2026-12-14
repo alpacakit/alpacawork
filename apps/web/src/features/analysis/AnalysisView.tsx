@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Icon, shareIcon } from "@/components/ui/icon";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { useViewStore } from "@/state/view-store";
+import { later as scheduleLater } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from "./data";
 import { daysBetween, spanLabel } from "./format";
 import { Seg } from "@/components/ui/tabs";
 import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
 import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
-import { AnalysisLayers } from "./AnalysisLayers";
+import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { TasksLook } from "./TasksLook";
 import { FaceSkeleton } from "./FaceSkeleton";
@@ -36,6 +37,8 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
 }) {
   const { t } = useTranslation("analysis");
   useAnalysisFreshness();
+  // Warm the detail layers once the analysis face itself opens, instead of during app startup.
+  useEffect(() => { scheduleLater(() => void loadAnalysisLayers().catch(() => {}), { priority: "background" }); }, []);
   const project = useViewStore(state => state.project);
   const { bucket } = useChoices();
   // What is seen first is read first: the look shown (the AI's use draws the tasks' finished too); its breakdown reads

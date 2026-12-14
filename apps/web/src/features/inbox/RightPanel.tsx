@@ -16,9 +16,9 @@ import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFi
 import { childProgress, type TaskIndex } from "@/domain/tasks";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
-import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/data";
+import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
 import { openAutomation } from "@/features/automations/open";
-import { outcomeWord } from "@/features/automations/words";
+import { outcomeWord } from "@/features/automations/home-data";
 import { useActivityText, useDuration } from "@/features/people/labels";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { liveRuns } from "@/domain/working";
@@ -1033,6 +1033,13 @@ function ArtifactsWidgetCard({
       )}
       {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
         <>
+          {/* Another kind of thing than the rows above, not more of them: its name stays over what it opens. */}
+          <MoreLine
+            label={`${t("reader:files.otherFiles")} (${otherFilesCount})`}
+            open={otherFilesOpen}
+            fresh={false}
+            onClick={() => setOtherFilesOpen((prev) => !prev)}
+          />
           <DisclosureBody open={otherFilesOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
             <ArtifactsScanList
               {...artifactFiles}
@@ -1042,16 +1049,6 @@ function ArtifactsWidgetCard({
               onOpenFile={onOpenFile}
             />
           </DisclosureBody>
-          <MoreLine
-            label={
-              otherFilesOpen
-                ? t("inbox.widgets.collapse")
-                : `${t("reader:files.otherFiles")} (${otherFilesCount})`
-            }
-            open={otherFilesOpen}
-            fresh={false}
-            onClick={() => setOtherFilesOpen((prev) => !prev)}
-          />
         </>
       )}
     </section>
@@ -1129,36 +1126,31 @@ function ArtifactsScanList({
   const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
   const relative = (name: string) => (name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name);
 
-  const chipBtn = (path: string, label: string, count: number, quiet = false) => {
+  const tab = (path: string, label: string, count: number) => {
     const current = chip === path;
     return (
       <button
         key={path || "all"}
         type="button"
+        data-inbox-tab="folder"
+        data-active={current || undefined}
         aria-pressed={current}
         onClick={() => setFolder(path)}
-        className={cn(
-          "inline-flex h-(--inbox-ctrl-sm-h) cursor-pointer items-center gap-(--inbox-sp-1) rounded-(--inbox-r-full) border px-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]",
-          current
-            ? "border-transparent bg-[var(--inbox-tint)] font-(--inbox-fw-medium) text-ink"
-            : quiet
-              ? "border-dashed border-[var(--inbox-line)] bg-transparent text-muted hover:bg-[var(--inbox-hover)]"
-              : "border-[var(--inbox-line)] bg-transparent text-muted hover:bg-[var(--inbox-hover)]",
-        )}
+        className="inline-flex flex-none cursor-pointer items-center gap-(--inbox-sp-1)"
       >
-        <span>{label}</span>
-        <span className={cn("tabular-nums", current ? "text-[var(--inbox-ink-2)]" : "text-soft")}>{count}</span>
+        <span className="min-w-0 truncate">{label}</span>
+        <span data-widget-meta className="flex-none tabular-nums">{count}</span>
       </button>
     );
   };
 
   return (
-    <div className="flex flex-col gap-(--inbox-sp-2) pt-(--inbox-sp-0)">
+    <div className="flex flex-col gap-(--inbox-sp-1)">
       {(top.length > 0 || shelves.work.length > 0) && (
-        <div role="toolbar" aria-label={t("files.path")} className="flex flex-wrap items-center gap-(--inbox-sp-1)">
-          {shelves.folder.length > 0 && chipBtn("", t("files.all"), shelves.folder.length)}
-          {top.map((item) => chipBtn(item.path, baseName(item.path), item.count))}
-          {shelves.work.length > 0 && chipBtn(WORK_FOLDER, t("files.work"), shelves.work.length, true)}
+        <div role="toolbar" aria-label={t("files.path")} data-widget-tabs className="flex flex-wrap items-center">
+          {shelves.folder.length > 0 && tab("", t("files.all"), shelves.folder.length)}
+          {top.map((item) => tab(item.path, baseName(item.path), item.count))}
+          {shelves.work.length > 0 && tab(WORK_FOLDER, t("files.work"), shelves.work.length)}
         </div>
       )}
 

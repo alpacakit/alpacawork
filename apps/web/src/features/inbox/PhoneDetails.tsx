@@ -18,6 +18,8 @@ import "./phone-details.css";
 
 const neverArrived = () => false;
 
+const readingNonHistory = (open: boolean, activeTab: InboxTab | null, pane: ReaderPane) => open || !!activeTab || pane !== "task";
+
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
 export function usePhoneReaderInline(): ReaderInline {
   const selected = useViewStore(state => state.selected);
@@ -32,6 +34,7 @@ export function usePhoneReaderInline(): ReaderInline {
   const detailsOpen = open && !!detailsFor && detailsFor === selected && !activeTab && pane === "task";
   const handlesUrlView = showsInlineItemBody(activeTab);
   const place = detailsOpen ? "details" : handlesUrlView ? target : null;
+  const reading = readingNonHistory(detailsOpen, activeTab, pane);
   const onChange = useCallback((taskId: string, show: boolean) => {
     setDetailsFor(show ? taskId : null);
     const { reader, view } = useViewStore.getState();
@@ -42,6 +45,7 @@ export function usePhoneReaderInline(): ReaderInline {
   return useMemo(() => ({
     place,
     handlesUrlView,
+    reading,
     render: (task, currentPane) => (
       <PhoneDetails
         task={task}
@@ -51,7 +55,7 @@ export function usePhoneReaderInline(): ReaderInline {
         onChange={show => onChange(task.id, show)}
       />
     ),
-  }), [place, handlesUrlView, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
+  }), [place, handlesUrlView, reading, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
 }
 
 export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
@@ -80,7 +84,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
     if (stageId) expandMobileSheetIfNarrow();
   }, [stageId]);
 
-  const history = !open && !activeTab && pane === "task";
+  const history = !readingNonHistory(open, activeTab, pane);
   const openItemCount = countOpenTabs(tabs, activeTab);
   const hasItemTabs = openItemCount > 0;
   const activeTabKey = open ? "details" : activeTab?.id ?? null;

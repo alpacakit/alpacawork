@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAgentsText, adapterCatalog } from '../packages/contract/dist/server-settings.js';
+import { adapterCatalog } from '../packages/contract/dist/server-settings.js';
+import { checkAgentsText } from '../packages/contract/dist/config-yaml.js';
 import { compileAgentSetting, defaultAgentSetting } from '../packages/contract/dist/agent-settings.js';
 import { prepareAgentLaunch, prepareCoordinatorLaunch } from '../packages/contract/dist/agent-launch.js';
 import { invocationSchema, PROTOCOL } from '../packages/contract/dist/run-protocol.js';

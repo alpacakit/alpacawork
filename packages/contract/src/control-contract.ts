@@ -653,6 +653,13 @@ export const liveWorkingTurnSchema = z.object({
 }).strict();
 export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
 
+/** The active turn's identity and start time for a working Task, published in the SSE index without turn work. */
+export const liveTurnStartSchema = z.object({
+  key: turnKeySchema,
+  from: isoSchema,
+}).strict();
+export type LiveTurnStartDTO = z.infer<typeof liveTurnStartSchema>;
+
 /**
  * One bounded page of a Task's chronology, newest first: one event per record, its children's among them only where a
  * parent sees them (PARENT_VISIBLE_EVENTS).
@@ -998,6 +1005,7 @@ export const indexPatchSchema = z.object({
     children: keyedPatch(taskIdSchema, controlIndexSchema.shape.counts.shape.children.valueType),
     all: menuCountsSchema.optional(),
   }).strict(),
+  liveTurnStarts: keyedPatch(taskIdSchema, liveTurnStartSchema),
   requiredPv: z.object({
     view: keyedPatch(taskIdSchema, projectionVersionSchema), files: keyedPatch(taskIdSchema, projectionVersionSchema),
     history: keyedPatch(taskIdSchema, projectionVersionSchema),
@@ -1028,6 +1036,7 @@ export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).ex
   ...projectedIndexFields,
   sourcePv: projectionVersionSchema,
   counts: controlIndexSchema.shape.counts,
+  liveTurnStarts: z.record(taskIdSchema, liveTurnStartSchema),
   requiredPv: requiredPvSchema,
 }).strict();
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;

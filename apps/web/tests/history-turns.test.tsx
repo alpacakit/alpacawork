@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -200,6 +200,18 @@ test("a turn's rail: the work going on stands at the top, but below a question o
     const [live] = feedTurns(rows, new Map([["t", head("f")]]));
     expect(turnRail(ended!, self, true).map(place => place.row?.key ?? place.part)).toEqual(turnRail(live!, self, true, true).map(place => place.row?.key ?? place.part));
   }
+});
+
+test("before History arrives, unplaced live work uses the active turn start to stay under its waiting question", () => {
+  const question = row("q", 3, "question", undefined, { question: "q", userQuestion: true });
+  const childQuestion = row("cq", 4, "question", undefined, { question: "cq", sourceTaskId: "T2" });
+  const turns = feedTurns([childQuestion, question], new Map());
+  // Waiting question asked after the turn started holds the unplaced card; a child's question to this Task does not.
+  expect(waitingTurnForWork(turns, [childQuestion, question], at(1))).toBe("q");
+  // An older waiting question from before a newer turn stays below the card.
+  expect(waitingTurnForWork(turns, [childQuestion, question], at(4))).toBeNull();
+  expect(waitingTurnForWork(turns, [childQuestion], at(1))).toBeNull();
+  expect(waitingTurnForWork(turns, [childQuestion, question], null)).toBeNull();
 });
 
 test("a turn's rail: what was passed on of your words stands right above them, newest first, and the verdicts stand under what waits on you", () => {

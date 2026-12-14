@@ -34,8 +34,13 @@ export const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { networkMode: "always", retry: (count, error) => count < READ_RETRIES && readDeadlinePassed(error), retryDelay: readRetryDelay,
-      refetchOnReconnect: false, refetchOnWindowFocus: false },
+    queries: {
+      networkMode: "always",
+      retry: (count, error) => count < READ_RETRIES && readDeadlinePassed(error),
+      retryDelay: readRetryDelay,
+      refetchOnReconnect: false,
+      refetchOnWindowFocus: false,
+    },
     mutations: { networkMode: "always", retry: false },
   },
 });

@@ -7,35 +7,18 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHea
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
+import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { showHowReach, useShowHow } from "@/lib/show-how";
 import { notify } from "@/lib/notify";
-import { useDeviceValue } from "@/lib/device-storage";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
 import { PARTS, SCREENS, shownAgainAt, stepsLeft, type GuideAlign, type GuideEntry, type GuideFacts, type GuideScreen, type GuideSide } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { useGoingGuide, useGuide, useGuideScreen, useGuideStart } from "./use-guide";
-
-/**
- * Says that the computer's guide is over when it is read to its end: it never just stops showing (no other guide is
- * ever over by being read: SCREENS). Said once, where the person read its last step: on a computer's screen (`shown`),
- * saw it going and then read to its end (whichever tab stored that), and is the window they are working in. Closed by
- * hand, the close mark says so itself, there alone.
- */
-function useOverNotice(shown: boolean) {
-  const { t } = useTranslation("tree");
-  const stage = useDeviceValue(guideStages.computer);
-  const was = useRef(stage);
-  useEffect(() => {
-    const before = was.current;
-    was.current = stage;
-    if (stage?.stage === "done" && stage.read && going(before) && shown && document.hasFocus())
-      notify.info(t("guide.over", shownAgainAt(t as TFunction)), { id: "guide-closed" });
-  }, [stage]);
-}
+import { useGuideOverNotice } from "./GuideHost";
 
 function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
@@ -308,12 +291,12 @@ export function GuideBalloon() {
   // Each screen draws its own guide alone (useGuideScreen); one begun on another screen keeps its stage for it.
   const screen = useGuideScreen();
   const stage = useGoingGuide(screen ?? "computer");
-  useOverNotice(screen === "computer");
+  useGuideOverNotice(screen === "computer");
   // With no step left to say, nothing is read for it (stepsLeft).
   return stage && screen && stepsLeft(screen, stage.seen).length > 0 && <GoingBalloon key={screen} screen={screen} stage={stage} />;
 }
 
-function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
+export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
   const [placement, setPlaced] = useState<(Placed & { step: string; restoreFocus: boolean }) | null>(null);
   const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, placement?.step ?? null);
@@ -321,6 +304,8 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
   const dialog = useDialogStore((state) => state.dialog);
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
+  const prevTargetRef = useRef<BoxRect | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const returnToGuide = useRef(false);
   const covered = useRef(false);
@@ -390,9 +375,23 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
       keepRoom(roomed, null);
     };
   }, [part, entry?.id, entry?.side, entry?.align]);
+  const ringTarget = entry && part && placed ? placed.target : null;
+  useLayoutEffect(() => {
+    const prev = prevTargetRef.current;
+    prevTargetRef.current = ringTarget;
+    if (prev && ringTarget && ringRef.current) {
+      const radius = getComputedStyle(ringRef.current).borderRadius;
+      clipFramedBox(ringRef.current, prev, ringTarget, {
+        fromRadius: radius,
+        toRadius: radius,
+        duration: duration("fast"),
+        easing: easing("in-out"),
+      });
+    }
+  }, [ringTarget?.left, ringTarget?.top, ringTarget?.width, ringTarget?.height]);
   return createPortal(<>
     {entry && part && <>
-      {placed && <div aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg transition-[left,top,width,height] duration-(--motion-fast) motion-reduce:transition-none"
+      {placed && <div ref={ringRef} aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg"
         style={{ left: placed.target.left, top: placed.target.top, width: placed.target.width, height: placed.target.height }} />}
       <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
         className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}

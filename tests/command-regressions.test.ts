@@ -18,7 +18,7 @@ import {RunStore} from '@alpacawork/runs';
 import {ControlStore} from '@alpacawork/db';
 import {startServer} from '@alpacawork/backend/test-dist/receiver/server.js';
 import {readServerSettings,saveServerSettings} from '@alpacawork/backend/test-dist/server-settings.js';
-import {configSetInput} from '@alpacawork/contract/inputs';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
 import {parseInput} from '@alpacawork/core';
 import {stringify} from 'yaml';
 async function setup(t:any) {

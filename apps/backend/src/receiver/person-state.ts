@@ -176,6 +176,14 @@ export function savedTheme(root: string): 'light' | 'dark' | null {
     throw error;
   }
 }
+/**
+ * The UI language saved for the screen, or null when settings cannot be read (the page still opens and falls back
+ * to the browser hint). On a first visit, navigation runs `initializeLanguage` before serving `index.html`.
+ */
+export function savedLanguage(root: string): UiLocale | null {
+  const settings = savedPersonSettings(root);
+  return settings ? uiLocaleOrDefault(settings.language) : null;
+}
 function savedPersonSettings(root: string): SettingValues | null {
   try {
     return createPersonSettings(root).values();

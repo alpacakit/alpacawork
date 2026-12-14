@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { checkAgentsText } from '@alpacawork/contract';
+import { checkAgentsText } from '@alpacawork/contract/config-yaml';
 import { launchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { cleanupGroups } from './helpers/process-groups.ts';
 import { alive, setup } from './runs-runtime.fixture.ts';

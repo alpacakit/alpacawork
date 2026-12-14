@@ -265,6 +265,26 @@
   color: var(--inbox-ink-3);
 }
 
+/* The folders of a section's files: tabs (system.css) that narrow the rows under them, every one in sight, so they
+   wrap where the column is narrow and a long name is cut inside it. A folder is not a place, so the one chosen stands
+   on the neutral ground of a tab shown and the tint stays with the row that is open; a pointer over another only inks
+   it, as that ground is too near a hover's to tell them apart. They hang out as the rows do, so their words start on
+   the rows' line. */
+[data-inbox] [data-widget-right] [data-widget-tabs] {
+  column-gap: var(--inbox-gap-seg);
+  row-gap: var(--inbox-tabs-row-gap, var(--inbox-gap-seg));
+  margin-inline: calc(var(--inbox-row-inset) * -1);
+}
+[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab] {
+  max-inline-size: min(var(--inbox-file-tab-max), 100%);
+}
+[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab]:not([data-active]):hover {
+  background: transparent;
+}
+[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab][data-active] {
+  background: var(--color-tab-shown);
+}
+
 [data-inbox] [data-widget-running-mark] {
   width: var(--inbox-mark);
   height: var(--inbox-mark);

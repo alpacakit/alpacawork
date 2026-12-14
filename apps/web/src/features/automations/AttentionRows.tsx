@@ -2,10 +2,14 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
+import { lazyModuleFailure } from "@/lib/lazy-module";
+import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
+import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { useAutomationsAttention } from "./data";
+import { useAutomationsAttention, useAutomationsInView } from "./home-data";
+import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { openAutomation, openAutomationsList } from "./open";
 
 /**
@@ -16,8 +20,21 @@ export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 
 
 export function AutomationAttentionRows() {
   const { t } = useTranslation("automations");
-  const items = useAutomationsAttention();
+  const { automations, failed: readError, retry } = useAutomationsInView();
   const open = useViewStore(state => state.automation?.id ?? null);
+  if (!automations) {
+    const lazyFailure = lazyModuleFailure(readError);
+    if (!lazyFailure) return null;
+    return <ul data-home-automations className="m-0 list-none p-0">
+      <li data-home-automations-error className="border-b border-rule px-3 py-2">
+        <LazyFailureView size="line" failure={lazyFailure} retry={retry} />
+      </li>
+    </ul>;
+  }
+  const items = automations.flatMap(automation => {
+    const attention = automationAttention(automation);
+    return attention ? [{ automation, attention }] : [];
+  });
   if (!items.length) return null;
 
   // When exactly one automation asks for attention, open it directly over the home list.
@@ -33,7 +50,7 @@ export function AutomationAttentionRows() {
       <li data-home-automation={automation.id} className="border-b border-rule">
         <div className={cn("relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text",
           current ? "bg-row-picked" : "bg-bg hover:bg-row-hover")}>
-          <button type="button" aria-current={current ? "true" : undefined} onClick={() => openAutomation(automation.id)}
+          <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>
@@ -56,7 +73,7 @@ export function AutomationAttentionRows() {
   return <ul data-home-automations className="m-0 list-none p-0">
     <li data-home-automation-summary className="border-b border-rule">
       <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-2 bg-bg pr-2 pl-list-text hover:bg-row-hover">
-        <button type="button" data-home-automations-open onClick={openAutomationsList}
+        <button type="button" data-home-automations-open {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
           className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
           <span className="truncate text-base">{t("list.title")}</span>
         </button>

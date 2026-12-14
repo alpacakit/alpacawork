@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { configSetInput } from '@alpacawork/contract/inputs';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { initializeControlFixture } from '../../../tests/helpers/control-fixture.ts';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';

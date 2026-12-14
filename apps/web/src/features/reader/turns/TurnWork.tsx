@@ -33,7 +33,7 @@ export const LastLiveTurn = createContext<LiveWorkingTurnDTO | null>(null);
 export const held = (event: MouseEvent<HTMLElement>) => {
   const at = event.target as HTMLElement;
   if (at.closest("[data-lane-head]")) return;
-  const row = at.closest<HTMLElement>("[data-turn-whole]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
+  const row = at.closest<HTMLElement>("[data-turn-whole], [data-turn-detail]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
   if (row) keepPressedRow(row);
 };
 /** What was opened under a press comes into view once it has opened: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half the column. */
@@ -48,7 +48,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   }
 });
 
-export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
@@ -111,10 +111,17 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const read = useQuery({ ...turnResources.work(root, taskId, turnKey), enabled: wanted });
   const fetched = read.data?.work;
   const lastLive = useContext(LastLiveTurn);
-  const fallback = lastLive?.key === turnKey ? lastLive.work : undefined;
-  // A fresh response can say the turn is gone. Otherwise keep its detail until the new version arrives.
+  const [caughtUpLive, setCaughtUpLive] = useState<LiveWorkingTurnDTO | null>(null);
+  const matchedLastLive = lastLive?.key === turnKey ? lastLive : null;
+  const fetchedCurrent = !!head && fetched?.version === head.version;
+  if (matchedLastLive && fetchedCurrent && caughtUpLive !== matchedLastLive) {
+    setCaughtUpLive(matchedLastLive);
+  }
+  const fallback = matchedLastLive && caughtUpLive !== matchedLastLive ? matchedLastLive.work : undefined;
+  // A fresh response can say the turn is gone. Otherwise keep the last live detail until the finished version lands,
+  // then keep the fetched detail across any later refreshes.
   const work = worked && !(fetched === null && !liveWork)
-    ? (fetched?.version === head?.version ? fetched : liveWork ?? fetched ?? fallback) ?? undefined
+    ? (fetchedCurrent ? fetched : liveWork ?? fallback ?? fetched) ?? undefined
     : undefined;
   const gone = !work && fetched === null;
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
@@ -174,7 +181,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const { hang, turnKey, open, explicitClosed, setOpen } = props;
   const { t, length } = useTurnWords();
   const box = useRef<HTMLDivElement>(null);
-  const { read, head: effectiveHead, work, gone, worked, near, flow, hasOpenDetail } = useTurnWork(props, box), offline = useOfflineShown(), waitFrom = useWaitFrom();
+  const { read, head: effectiveHead, work, gone, worked, near, flow, hasOpenDetail } = useTurnWork(props, box, false, props.liveWork), offline = useOfflineShown(), waitFrom = useWaitFrom();
   // Wherever it stands, it stays folded until opened explicitly or carried open by an expanded detail row in this turn.
   const shown = open !== null || (!explicitClosed && hasOpenDetail);
   const head = effectiveHead ?? props.head;
@@ -224,7 +231,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       <span className="ml-auto flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span></span>;
   // Opened, each agent's time and tokens stand in a list at its top, and everyone's work under it, open as it is.
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
-    <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
+    <div ref={box} data-turn-work={turnKey} data-fold-surface="" data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) group-data-opens/work:group-hover/work:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
     <DisclosureBody release open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
 });

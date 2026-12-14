@@ -265,7 +265,7 @@ test.each(['plain','copies','skills'])('pagehide flushes only an eligible plain 
 
 
 function showQueuedConversation() {
-  const view = render(<TestWorkspace><ShownConversationProvider><CoordinatorThread turns={[]} retry={() => {}} /><Toaster /></ShownConversationProvider></TestWorkspace>);
+  const view = render(<TestWorkspace><ShownConversationProvider><CoordinatorThread turns={[]} retry={() => {}} empty={false} /><Toaster /></ShownConversationProvider></TestWorkspace>);
   // No server in this fixture; opening the recovered input may refresh its conversation.
   act(() => setConversationState({ root, open: true, expanded: true, refresh: async () => {}, conversation: {
     id: 'C1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [],

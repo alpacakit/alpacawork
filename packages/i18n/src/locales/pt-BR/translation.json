@@ -3,6 +3,11 @@
     "back": "Voltar",
     "close": "Fechar"
   },
+  "lazy": {
+    "reloadAction": "Recarregar página",
+    "reloadMessage": "Não foi possível carregar esta visualização. Recarregue a página para tentar novamente.",
+    "retryMessage": "Não foi possível carregar esta visualização. Tente novamente."
+  },
   "offline": {
     "acquired": "obtido em {{time}}",
     "mark": "Offline",

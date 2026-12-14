@@ -288,7 +288,7 @@ test("a refused Run close offers a fresh read, then closes with a reason when th
   });
   render(<TestWorkspace data={screenData(tree({ ...canonical, runs: canonical.runs.map(run => run.id === "R1" ? { ...run, state: "needs_review" as const } : run) }))}><DialogHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openRun({ runId: "R1" }));
-  fireEvent.click(screen.getByRole("button", { name: "Close run" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Close run" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Close run" }) as HTMLButtonElement).disabled).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -309,7 +309,7 @@ test("a refused Run close can be sent again only after the latest Run is read", 
   });
   render(<TestWorkspace data={screenData(tree({ ...canonical, runs: canonical.runs.map(run => run.id === "R1" ? { ...run, state: "needs_review" as const } : run) }))}><DialogHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openRun({ runId: "R1" }));
-  fireEvent.click(screen.getByRole("button", { name: "Close run" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Close run" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Close run" }) as HTMLButtonElement).disabled).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Close run" }) as HTMLButtonElement).disabled).toBe(false));

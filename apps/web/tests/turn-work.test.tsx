@@ -7,6 +7,7 @@ import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import { historyRows } from "@/domain/history-rows";
+import * as turnFlowLayout from "@/domain/turn-flow-layout";
 import type { ReportEvent } from "@/domain/report-events";
 
 const read = vi.hoisted(() => ({ work: vi.fn(), narrow: false }));
@@ -591,6 +592,8 @@ test("disclosure ownership preserves open member reports and flow details across
     expect(workHead.getAttribute("aria-expanded")).toBe("true");
     expect(reportToggle.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector("[data-turn-whole]")?.textContent).toContain("Detailed member finding");
+    expect(container.querySelector("[data-turn-whole] .flow-detail-fields")).toBeNull();
+    expect(container.querySelector("[data-turn-detail] .flow-detail-fields")).not.toBeNull();
     expect(container.querySelector("[data-turn-whole] [data-reading-anchor]")?.getAttribute("data-reading-anchor")).toBe("turn-row:t1:report:j-rep");
 
     // Closing the report row inside TurnWork keeps TurnWork itself open.
@@ -754,6 +757,124 @@ test("work details stage rows across frames until all mount, release DOM when fo
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("staged flow measurement skips pre-measure graph layout and sub-pixel transform jitter while tracking real height changes", async () => {
+  vi.useFakeTimers();
+  const OriginalResizeObserver = globalThis.ResizeObserver;
+  const callbacks: ResizeObserverCallback[] = [];
+  class FakeResizeObserver {
+    private cb: ResizeObserverCallback;
+    constructor(cb: ResizeObserverCallback) { this.cb = cb; callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      const i = callbacks.indexOf(this.cb);
+      if (i !== -1) callbacks.splice(i, 1);
+    }
+  }
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+  let rowHeight = 60;
+  let jitter = 0;
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.tagName === "OL") {
+      const count = this.querySelectorAll(":scope > [data-flow-row]").length;
+      return { top: 100, bottom: 100 + count * rowHeight, left: 0, right: 400, width: 400, height: count * rowHeight, x: 0, y: 100, toJSON() {} };
+    }
+    if (this.hasAttribute("data-flow-row")) {
+      const rows = [...(this.parentElement?.querySelectorAll(":scope > [data-flow-row]") ?? [])];
+      const index = Math.max(0, rows.indexOf(this));
+      const top = 100 + index * rowHeight;
+      const bottom = top + rowHeight + (index === 0 ? jitter : 0);
+      return { top, bottom, left: 0, right: 400, width: 400, height: bottom - top, x: 0, y: top, toJSON() {} };
+    }
+    if (this.hasAttribute("data-turn-flow")) {
+      return { top: 0, bottom: 800, left: 0, right: 600, width: 600, height: 800, x: 0, y: 0, toJSON() {} };
+    }
+    return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} };
+  });
+  const layoutSpy = vi.spyOn(turnFlowLayout, "layoutTurnFlow");
+  try {
+    const jobs = Array.from({ length: 18 }, (_, i) => job(`j${i + 1}`, i + 1));
+    const queries = client();
+    const { container } = render(page(queries, <Flow work={work(jobs, "v-stage")} records={records} named={null}
+      task={task} taskId="T1" turnKey="t-stage" onFollow={none} />));
+
+    // Opening chunk (10 rows): initial empty pass + first measured layout pass.
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(10);
+    expect(container.querySelector("[data-flow-graph]")?.getAttribute("height")).toBe(String(10 * 60));
+    const afterInitial = layoutSpy.mock.calls.length;
+
+    // Next chunk (10 -> 18 rows): layout runs once after DOM measurement, never on the stale pre-measure render.
+    await act(() => vi.advanceTimersByTimeAsync(25));
+    expect(container.querySelectorAll("[data-flow-row]").length).toBe(18);
+    expect(container.querySelector("[data-flow-graph]")?.getAttribute("height")).toBe(String(18 * 60));
+    expect(layoutSpy.mock.calls.length).toBe(afterInitial + 1);
+
+    // Sub-pixel float32 transform rounding noise during compositor folds must not trigger a redraw.
+    jitter = 0.0001220703125;
+    await act(async () => { for (const cb of [...callbacks]) cb([], {} as ResizeObserver); });
+    expect(layoutSpy.mock.calls.length).toBe(afterInitial + 1);
+
+    // Real row height change (e.g. content-visibility settling from 60px to 58px) still updates the graph.
+    jitter = 0;
+    rowHeight = 58;
+    await act(async () => { for (const cb of [...callbacks]) cb([], {} as ResizeObserver); });
+    expect(container.querySelector("[data-flow-graph]")?.getAttribute("height")).toBe(String(18 * 58));
+    expect(layoutSpy.mock.calls.length).toBe(afterInitial + 2);
+  } finally {
+    layoutSpy.mockRestore();
+    rectSpy.mockRestore();
+    vi.stubGlobal("ResizeObserver", OriginalResizeObserver);
+    vi.useRealTimers();
+  }
+});
+
+test("handoff prefers the last live snapshot over a stale cached turn, then keeps the fetched turn on later refreshes", async () => {
+  const earlyCached: Work = { ...work([], "v1"), seats: [seat("o", "owner")] };
+  const member = seat("m", "member");
+  const liveReport: TurnJob = {
+    ...job("j-live", 1),
+    seat: "m",
+    report: { at: at(2), receivedAt: at(2), run: "R-live" as never, words: "Live member report", more: false, failure: null },
+  };
+  const finishedReport: TurnJob = {
+    ...liveReport,
+    report: { at: at(2), receivedAt: at(2), run: "R-live" as never, words: "Finished member report", more: false, failure: null },
+  };
+  const lastLiveWork: Work = { ...work([liveReport], "v3"), seats: [seat("o", "owner"), member] };
+  const finishedWork: Work = { ...work([finishedReport], "v4"), seats: [seat("o", "owner"), member] };
+  const lastLive = { key: "t1", head: { ...head("v3", 2), live: true }, work: lastLiveWork };
+
+  let resolveFetch: ((value: Work) => void) | null = null;
+  read.work.mockImplementation(() => new Promise<Work>(resolve => { resolveFetch = resolve; }));
+
+  const queries = client();
+  queries.setQueryData(["turn", "root", "T1", "t1"], { work: earlyCached });
+  const rowStates = new Map<string, boolean>([["report:j-live", true]]);
+
+  const view = render(page(queries, <LastLiveTurn.Provider value={lastLive}>
+    <TurnWork turnKey="t1" head={{ ...head("v4", 2), live: false }} records={records}
+      open={EVERYONE} rowStates={rowStates} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />
+  </LastLiveTurn.Provider>));
+
+  // Before the finished detail arrives, LastLiveTurn beats the stale early-turn cache.
+  expect(view.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("true");
+  expect(view.container.textContent).toContain("Live member report");
+
+  // Once the finished detail lands, TurnWork switches to it and retires LastLiveTurn.
+  await act(async () => { resolveFetch?.(finishedWork); });
+  await waitFor(() => expect(view.container.textContent).toContain("Finished member report"));
+
+  // A subsequent refresh (e.g. a verdict advancing head.version) keeps the fetched finished detail rather than reverting to LastLiveTurn.
+  read.work.mockImplementation(() => new Promise(() => {}));
+  view.rerender(page(queries, <LastLiveTurn.Provider value={lastLive}>
+    <TurnWork turnKey="t1" head={{ ...head("v5", 2), live: false }} records={records}
+      open={EVERYONE} rowStates={rowStates} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />
+  </LastLiveTurn.Provider>));
+  expect(view.container.textContent).toContain("Finished member report");
+  expect(view.container.textContent).not.toContain("Live member report");
 });
 
 // Compile-time guard: TurnWorkProps requires both rowStates and onRowOpenChange together (single caller-owned row state).

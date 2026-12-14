@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createPersonSettings, createNoticeState, createSnippets } from '@alpacawork/backend/test-dist/receiver/person-state.js';
+import { createPersonSettings, createNoticeState, createSnippets, savedLanguage } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { morningUntil, personalSettings, snippetSetInput, type SettingDefinition } from '@alpacawork/contract';
 
@@ -18,6 +18,7 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   await settings.initializeLanguage('ja-JP,ja;q=0.9,en;q=0.8');
   const first = settings.get();
   assert.equal(first.values.language, 'ja');
+  assert.equal(savedLanguage(root), 'ja');
   assert.equal(first.values['depth.desktop'], undefined);
   assert.equal(first.values['depth.mobile'], undefined);
   assert.equal(await settings.initializeLanguage('en-US'), null);
@@ -40,6 +41,7 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   assert.equal(statSync(path).mode & 0o777, 0o600);
   writeFileSync(path, '{bad');
   assert.throws(() => settings.get(), { status: 503 });
+  assert.equal(savedLanguage(root), null);
 }));
 
 /** How a new snippet came: from the person, or from an AI (new to the person until a list shows it). */

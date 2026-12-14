@@ -35,7 +35,7 @@ export function serverPatch(index: ProjectedIndexDTO, rows: TaskRowDTO[], requir
   const raised = (ids: string[] = []) => ({ upsert: Object.fromEntries(ids.map(id => [id, sourcePv])), remove: [] });
   return { rev: index.rev + 1, generation: index.generation, sourcePv,
     tasks: { upsert: rows, remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] },
-    home: { upsert: [], remove: [] },
+    home: { upsert: [], remove: [] }, liveTurnStarts: keyed(),
     counts: { closed: keyed(), home: keyed(), tasks: keyed(), children: keyed() },
     requiredPv: { view: raised([...rows.map(row => row.id), ...requires.view ?? []]), files: raised(requires.files), history: raised(requires.history),
       page: raised(requires.page), search: raised(requires.search) },

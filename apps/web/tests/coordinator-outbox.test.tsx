@@ -27,6 +27,7 @@ import { setAutoSwipe, useSitting } from "../src/features/reader/next-question";
 import { useViewStore } from "../src/state/view-store";
 import { at, logEntry, decideItem, questionFixture, screenData, taskFixture, TestWorkspace, tree, userBall, viewsOf } from "./fixtures";
 import { WaitingReportActions } from "../src/features/reader/WaitingReportActions";
+import { activateEditor } from "./editor-helper";
 
 // The outbox and its projection keep a request in the conversation it
 // was sent to, take a turn for it only as it was sent, and settle it only where a drawn snapshot holds it.
@@ -378,8 +379,8 @@ for (const replacement of ['all','operation','context-operation','append'] as co
   const entry=useDraftStore.getState().entries[key]!;
   updateDraft(key,{values:{...entry.values,doc:JSON.stringify(labelled(markReaderOperation(textDocument(`${task.id} Approve`)),task))}});
  });
+ const { editor } = await activateEditor();
  await act(async()=>{
-  const editor=(document.querySelector('[data-one-input]') as HTMLElement & {editor:import('@tiptap/react').Editor}).editor;
   if(replacement==='all') editor.commands.setContent(doc);
   else if(replacement==='append') editor.commands.insertContentAt(editor.state.doc.content.size-1,' 追記');
   else {

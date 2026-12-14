@@ -1,7 +1,23 @@
-import { analysisPeriodDays, analysisRecordStart, analysisValuesForSet } from "@alpacawork/contract/analysis";
-import { addDays, daysBetween } from "./format";
+import {
+  ANALYSIS_PERIODS,
+  addAnalysisDays as addDays,
+  analysisPeriodDays,
+  analysisRecordStart,
+  analysisValuesForSet,
+  countAnalysisDays as daysBetween,
+  type AnalysisPeriod,
+  type AnalysisValue,
+} from "@alpacawork/contract/analysis-place";
 import type { LaunchFilter } from "./series";
-import { LIST_SETS, PERIODS, TASK_GROUPS, USAGE_GROUPS, type Group, type ListSet, type ListValue, type Period } from "./contract";
+
+export const PERIODS = ANALYSIS_PERIODS;
+export type Period = AnalysisPeriod;
+export const TASK_GROUPS = ["model", "agent", "project"] as const;
+export const USAGE_GROUPS = ["model", "agent", "skill", "tool", "mcp", "effort"] as const;
+export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
+export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
+export type ListSet = typeof LIST_SETS[number];
+export type ListValue = AnalysisValue;
 
 /**
  * Where the analysis stands, as the URL says it (`face=analysis`): which look (tasks, or the AI's use), which span of

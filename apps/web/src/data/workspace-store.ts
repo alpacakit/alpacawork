@@ -1,12 +1,13 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import { useStoreWithEqualityFn } from "zustand/traditional";
+import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import type { PeopleIndex } from "@/domain/people";
 import type { mapWorkspace } from "./map";
 import type { WorkspaceInfo } from "./types";
 import { sameDrawingSource, type DrawingSource } from "@/lib/drawing";
 
-export type WorkspaceData = ReturnType<typeof mapWorkspace> & { info: WorkspaceInfo; people: PeopleIndex; drawing: DrawingSource; finishedMarksVersion: string };
+export type WorkspaceData = ReturnType<typeof mapWorkspace> & { info: WorkspaceInfo; people: PeopleIndex; liveTurnStarts: ProjectedIndexDTO["liveTurnStarts"]; drawing: DrawingSource; finishedMarksVersion: string };
 export type WorkspaceStore = StoreApi<WorkspaceData>;
 
 // The context carries a stable store, not its changing contents. The mapped workspace is

@@ -1,8 +1,15 @@
 import { useDialogStore } from "@/state/dialog-store";
-import { RunFormDialog } from "@/features/forms/RunFormDialog";
-import { SettingsDialog } from "@/features/panels/SettingsDialog";
-import { DiagnosticsDialog } from "@/features/panels/DiagnosticsDialog";
-import { ProjectDialog } from "@/features/panels/ProjectDialog";
+import {
+  diagnosticsDialogSurface,
+  projectDialogSurface,
+  runFormDialogSurface,
+  settingsDialogSurface,
+} from "@/features/panels/lazy";
+
+const RunFormDialog = runFormDialogSurface.Surface;
+const SettingsDialog = settingsDialogSurface.Surface;
+const DiagnosticsDialog = diagnosticsDialogSurface.Surface;
+const ProjectDialog = projectDialogSurface.Surface;
 
 /**
  * The one open dialog. Each dialog renders its

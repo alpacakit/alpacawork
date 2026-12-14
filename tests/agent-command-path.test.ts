@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkAgentsConfigText } from '@alpacawork/contract';
+import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
 import { Problem } from '@alpacawork/core';
 import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { posixPaths } from '../packages/core/dist/platform/posix-boundary.js';

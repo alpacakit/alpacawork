@@ -34,11 +34,11 @@ test("stop settles with the server's answer; the stopped record arrives with the
   expect(queryClient.getQueryData<ProjectedIndexDTO>(indexKey)!.runs).toEqual([liveRunOf(before)]);
 });
 
-test("a run review's close confirmation is the one modal dialog and closes with the store", () => {
+test("a run review's close confirmation is the one modal dialog and closes with the store", async () => {
   const value = screenData(tree({ runs: [run("R1", { state: "needs_review", endedAt: null })] }));
   useDialogStore.getState().openRun({ runId: "R1" });
   render(<TestWorkspace data={value}><DialogHost /></TestWorkspace>);
-  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  expect(await screen.findAllByRole("dialog")).toHaveLength(1);
   expect(screen.getByText("Close R1.")).toBeTruthy();
   fireEvent.click(button("Cancel"));
   expect(useDialogStore.getState().dialog).toBeNull();

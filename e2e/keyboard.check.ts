@@ -32,15 +32,17 @@ test('on a phone the keyboard shrinks the page, and the input it is for sits rig
   await page.goto(`${runtime.origin}/`);
   expect(await page.locator('meta[name=viewport]').getAttribute('content')).toContain('interactive-widget=resizes-content');
   const keyboard = async (input: Locator, shot: string) => {
+    const area = page.locator('[data-one-input-area]');
     await page.setViewportSize(PHONE);
-    const bottom = () => input.evaluate(el => el.closest('[data-one-input-area]')!.getBoundingClientRect().bottom);
+    const bottom = () => area.evaluate(el => el.getBoundingClientRect().bottom);
     await expect.poll(bottom).toBeLessThanOrEqual(PHONE.height);
     await input.focus();
+    await expect(input).toBeFocused();
     // Before: the page at the screen's full height, as the browser kept it under the keyboard (it then slid the
     // screen up to bring the input to the middle of the room left; the picture is cut from this one at that slide).
     if (shots) {
       await settleMotion(page);
-      const box = (await input.boundingBox())!;
+      const box = (await area.boundingBox())!;
       writeFileSync(join(shots, `${shot}-before.json`), JSON.stringify({ center: box.y + box.height / 2 }));
       await page.screenshot({ path: join(shots, `${shot}-before.png`) });
     }

@@ -15,6 +15,7 @@ import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
 import type { Bucket } from "./contract";
 import { NO_FILTER, type LaunchFilter, type SeriesBy } from "./series";
+import { Shown } from "./today";
 
 /**
  * How the analysis is drawn, kept while the page stands (not in the URL: Back does not undo them): the step of time
@@ -324,7 +325,4 @@ export function ReadPart({ set, skeleton, children }: { set: ReadSet; skeleton: 
  * Where an answer is drawn: one not read for what is chosen now (`Answer.current`) is dimmed and out of reach until the
  * current one comes, so a press never opens something other than what is shown.
  */
-export function Shown({ current, className, children }: { current: boolean; className?: string; children: ReactNode }) {
-  return <div inert={!current} data-answer={current ? "current" : "other"}
-    className={cn("transition-opacity duration-(--motion-base)", !current && "opacity-60", className)}>{children}</div>;
-}
+export { Shown } from "./today";
