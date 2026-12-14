@@ -62,9 +62,8 @@ export function HelpTip({ label, children, trigger, className, ...content }: {
   /** The mark's own attributes (its data- marks). */
   trigger?: Record<`data-${string}`, string | boolean>;
 } & TipContent) {
-  const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
-  return <Tip body={children} className={cn("w-64 p-3 text-xs font-normal", className)} onClick={stop} {...content}>
-    <button type="button" aria-label={label} {...trigger} onClick={stop}
+  return <Tip body={children} className={cn("w-64 p-3 text-xs font-normal", className)} {...content}>
+    <button type="button" aria-label={label} {...trigger} onClick={(event) => event.stopPropagation()}
       className="relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3.5 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
       <Icon name="help" className="size-3.5" /></button>
   </Tip>;

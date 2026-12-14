@@ -11,7 +11,7 @@ import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
-import { SurfaceScrim, useModalSurface } from "./surface-scrim";
+import { keepFocusInSurface, ModalSurface, SurfaceScrim } from "./surface-scrim";
 
 /**
  * shadcn's Dialog (Radix): a flat
@@ -36,22 +36,16 @@ function Dialog({ ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.R
   return <DialogPrimitive.Root data-slot="dialog" {...props} modal />;
 }
 
-const DrawerDismiss = React.createContext<() => void>(() => {});
-
 /**
  * Side drawer for navigation and selection menus (for example the phone bar menu).
- * Modal for assistive technology and focus (`useModalSurface`) with `SurfaceScrim` catching outside presses,
+ * Modal for assistive technology and focus (`ModalSurface`) with `SurfaceScrim` catching outside presses,
  * without locking `document.body` or toggling `body.style.pointerEvents`.
  */
 function Drawer({ children, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal">) {
   const dismiss = () => props.onOpenChange?.(false);
   useEscapeLayer(!!props.open, ESCAPE_LAYER.popup, dismiss);
   useCloseOnPhoneBack(!!props.open, dismiss);
-  return (
-    <DrawerDismiss.Provider value={dismiss}>
-      <DialogPrimitive.Root data-slot="drawer" {...props} modal={false}>{children}</DialogPrimitive.Root>
-    </DrawerDismiss.Provider>
-  );
+  return <DialogPrimitive.Root data-slot="drawer" {...props} modal={false}>{children}</DialogPrimitive.Root>;
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -100,12 +94,15 @@ function DialogCloseButton() {
  * scrolling, unless something opened since has taken it. Radix gives it to a `DialogTrigger`, and the
  * screen's dialogs have none: they are opened through `useDialogStore`.
  */
+const preventAutoFocus = (event: Event) => { event.preventDefault(); };
+
 function DialogSurface({
   surfaceSlot,
   overlay,
   scrimModal = false,
   className,
   children,
+  onClick,
   onOpenAutoFocus,
   onCloseAutoFocus,
   onInteractOutside,
@@ -121,11 +118,9 @@ function DialogSurface({
   const at = useSurfaceDocument();
   // Read on the first render, before Radix moves the focus into the surface.
   const [opener] = React.useState(() => openerChain(at.activeElement));
-  const modal = useModalSurface(scrimModal);
   const attachRef = React.useCallback((content: HTMLDivElement | null) => {
     rememberOpener(content, opener);
-    modal?.ref(content);
-  }, [opener, modal?.ref]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [opener]);
   // Only which staying toasts are shown is affected by a covering surface, never its position.
   React.useLayoutEffect(() => notify.cover(at), [at]);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
@@ -135,54 +130,62 @@ function DialogSurface({
     at.addEventListener("pointerup", release, true); at.addEventListener("pointercancel", release, true);
     return () => { at.removeEventListener("pointerup", release, true); at.removeEventListener("pointercancel", release, true); };
   }, [at]);
+  const handleOpenAutoFocus = (event: Event) => {
+    onOpenAutoFocus?.(event);
+    if (event.defaultPrevented || !(event.currentTarget instanceof HTMLElement)) return;
+    const title = event.currentTarget.querySelector<HTMLElement>('[data-slot="dialog-title"]');
+    if (!title) return;
+    event.preventDefault();
+    title.focus();
+  };
+  const handleCloseAutoFocus = (event: Event) => {
+    onCloseAutoFocus?.(event);
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    // Radix calls this a task after the surface is gone. Whatever was opened since (a click is handled ahead
+    // of that task) keeps the focus, as a closed surface leaves it (lib/focus-return.ts).
+    giveFocusBack(opener);
+  };
+  const focusTitleOnShell = (event: React.FocusEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget || pressing.current) return;
+    event.currentTarget.querySelector<HTMLElement>('[data-slot="dialog-title"]')?.focus({ preventScroll: true });
+  };
   return (
     <DialogPortal>
       {overlay}
-      <DialogPrimitive.Content
-        ref={attachRef}
-        data-slot={surfaceSlot}
-        aria-modal={modal?.["aria-modal"]}
-        className={className}
-        // When what had the focus went away and Radix catches the focus on the surface's own box, its title takes it, as
-        // when the surface opened, so the focus is still seen and read. A press on the box (selecting words) keeps it.
-        onPointerDownCapture={(event) => { onPointerDownCapture?.(event); pressing.current = true; }}
-        onFocus={(event) => {
-          onFocus?.(event);
-          if (event.target !== event.currentTarget || pressing.current) return;
-          event.currentTarget.querySelector<HTMLElement>('[data-slot="dialog-title"]')?.focus({ preventScroll: true });
-        }}
-        onOpenAutoFocus={(event) => {
-          onOpenAutoFocus?.(event);
-          if (event.defaultPrevented || !(event.currentTarget instanceof HTMLElement)) return;
-          const title = event.currentTarget.querySelector<HTMLElement>('[data-slot="dialog-title"]');
-          if (!title) return;
-          event.preventDefault();
-          title.focus();
-        }}
-        // A toast stands over the surface (lib/notify.ts); pressing it or moving the focus to it (its Undo, its ×) is
-        // not leaving the surface. Radix judges a press when its click has ended, and a toast's × has taken the toast
-        // away by then: a press on what is no longer there was on a toast.
-        onFocusOutside={(event) => {
-          onFocusOutside?.(event);
-          modal?.onFocusOutside(event);
-        }}
-        onInteractOutside={(event) => {
-          onInteractOutside?.(event);
-          const target = event.target;
-          if (target instanceof Element && (!target.isConnected || target.closest("[data-toaster]"))) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event);
-          if (event.defaultPrevented) return;
-          event.preventDefault();
-          // Radix calls this a task after the surface is gone. Whatever was opened since (a click is handled ahead
-          // of that task) keeps the focus, as a closed surface leaves it (lib/focus-return.ts).
-          giveFocusBack(opener);
-        }}
-        {...props}
-      >
-        {children}
-      </DialogPrimitive.Content>
+      <ModalSurface enabled={scrimModal} onOpenAutoFocus={handleOpenAutoFocus} onCloseAutoFocus={handleCloseAutoFocus} onFocus={focusTitleOnShell}>
+        <DialogPrimitive.Content
+          ref={attachRef}
+          data-slot={surfaceSlot}
+          aria-modal={scrimModal || undefined}
+          className={className}
+          onClick={(event) => { event.stopPropagation(); onClick?.(event); }}
+          // When what had the focus went away and Radix catches the focus on the surface's own box, its title takes it, as
+          // when the surface opened, so the focus is still seen and read. A press on the box (selecting words) keeps it.
+          onPointerDownCapture={(event) => { onPointerDownCapture?.(event); pressing.current = true; }}
+          onFocus={(event) => {
+            onFocus?.(event);
+            focusTitleOnShell(event);
+          }}
+          onOpenAutoFocus={scrimModal ? preventAutoFocus : handleOpenAutoFocus}
+          // A toast stands over the surface (lib/notify.ts); pressing it or moving the focus to it (its Undo, its ×) is
+          // not leaving the surface. Radix judges a press when its click has ended, and a toast's × has taken the toast
+          // away by then: a press on what is no longer there was on a toast.
+          onFocusOutside={(event) => {
+            onFocusOutside?.(event);
+            if (scrimModal) keepFocusInSurface(event);
+          }}
+          onInteractOutside={(event) => {
+            onInteractOutside?.(event);
+            const target = event.target;
+            if (target instanceof Element && (!target.isConnected || target.closest("[data-toaster]"))) event.preventDefault();
+          }}
+          onCloseAutoFocus={scrimModal ? preventAutoFocus : handleCloseAutoFocus}
+          {...props}
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </ModalSurface>
     </DialogPortal>
   );
 }
@@ -218,11 +221,10 @@ function DrawerContent({
   className,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
-  const dismiss = React.useContext(DrawerDismiss);
   return (
     <DialogSurface
       surfaceSlot="drawer-content"
-      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" onDismiss={dismiss} />}
+      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" />}
       scrimModal
       aria-describedby={undefined}
       className={cn(

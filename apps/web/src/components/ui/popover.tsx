@@ -9,7 +9,6 @@ import { SurfaceScrim } from "./surface-scrim";
 
 /** Where the open popover's trigger or anchor tells what it stands against (`steadyAnchor`). */
 const AnchorSource = React.createContext<React.RefObject<(() => Measurable | null) | null> | null>(null);
-const PopoverDismiss = React.createContext<() => void>(() => {});
 
 /**
  * shadcn's Popover (Radix), styled like a dialog: a box on the
@@ -40,9 +39,7 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
   React.useLayoutEffect(() => { if (!shown) anchor.current.reset(); }, [shown, anchor]);
   return <PopoverPrimitive.Root data-slot="popover" {...props} modal={false} open={shown} onOpenChange={change}>
     <PopoverPrimitive.Anchor virtualRef={anchor} />
-    <PopoverDismiss.Provider value={dismiss}>
-      <AnchorSource.Provider value={source}>{children}</AnchorSource.Provider>
-    </PopoverDismiss.Provider>
+    <AnchorSource.Provider value={source}>{children}</AnchorSource.Provider>
   </PopoverPrimitive.Root>;
 }
 
@@ -79,6 +76,7 @@ function PopoverContent({
   align = "start",
   sideOffset = 4,
   scrim = false,
+  onClick,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   /** Renders a transparent backdrop catcher so an outside press only dismisses the popover without activating elements behind it. */
@@ -86,12 +84,11 @@ function PopoverContent({
 }) {
   // Opened in the coordinator's own window, it opens there.
   const page = useSurfaceDocument().body;
-  const dismiss = React.useContext(PopoverDismiss);
   return (
     <>
       {scrim && (
         <PopoverPrimitive.Portal container={page}>
-          <SurfaceScrim slot="popover-scrim" blockScroll={false} onDismiss={dismiss} className="z-(--layer-popover)" />
+          <SurfaceScrim slot="popover-scrim" blockScroll={false} className="z-(--layer-popover)" />
         </PopoverPrimitive.Portal>
       )}
       <PopoverPrimitive.Portal container={page}>
@@ -100,6 +97,9 @@ function PopoverContent({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={8}
+          // Stop React synthetic click propagation across the portal boundary so clicking inside a tip or menu never
+          // activates a clickable ancestor (such as a task row) in the opener's React tree.
+          onClick={(event) => { event.stopPropagation(); onClick?.(event); }}
           className={cn(
             "z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise rounded-lg border border-lit-line bg-raised p-3 text-ink shadow-float outline-none",
             className,

@@ -8,7 +8,7 @@ import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
-import { SurfaceScrim, useModalSurface } from "./surface-scrim";
+import { keepFocusInSurface, ModalSurface, SurfaceScrim } from "./surface-scrim";
 
 /** A popup's or a sheet's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
 export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
@@ -16,7 +16,7 @@ export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhe
 /**
  * A modal surface that comes up from the bottom of the screen for phone popups and menus: the shared frame's grip,
  * height and motion (bottom-sheet), a lightweight scrim over the page that catches outside clicks and backdrop
- * scrolling, modal assistive-technology hiding and focus containment (`useModalSurface`) without locking
+ * scrolling, modal assistive-technology hiding and focus containment (`ModalSurface`) without locking
  * `document.body` or toggling `body.style.pointerEvents`, Esc and Back closing it, a press outside closing it, and
  * focus returning to what opened it when it goes.
  *
@@ -40,12 +40,14 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
       {open && <DialogPrimitive.Portal>
-        <SurfaceScrim slot="sheet-overlay" className="bg-dim" onDismiss={close} />
+        <SurfaceScrim slot="sheet-overlay" className="bg-dim" />
         <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}>{children}</SheetContent>
       </DialogPrimitive.Portal>}
     </DialogPrimitive.Root>
   );
 }
+
+const preventAutoFocus = (event: Event) => { event.preventDefault(); };
 
 /** The sheet's surface behavior and the shared frame's height and motion. The caller's parts stand inside its frame. */
 function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, children }: {
@@ -59,35 +61,40 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, child
   const { t } = useTranslation();
   const [share, setShare] = React.useState<number | null>(null);
   const [whole, setWhole] = React.useState(false);
-  const modal = useModalSurface();
   const control = useBottomSheet({ share, whole, onRest: setShare, onWhole: setWhole, onAway: () => onOpenChange(false), rising: true });
   return (
-    <DialogPrimitive.Content ref={modal?.ref} asChild aria-modal={modal?.["aria-modal"]} aria-describedby={undefined}
-      onFocusOutside={modal?.onFocusOutside}
-      onOpenAutoFocus={event => { takeFocus?.(event); }}
+    <ModalSurface
+      onOpenAutoFocus={(event) => { takeFocus?.(event); }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         giveFocusBackLater(returnTo.current);
-      }}>
-      <BottomSheetFrame ref={control.frame} whole={whole} data-slot="sheet"
-        data-sheet-fit={control.height === null || undefined}
-        className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
-          [&[data-sheet-fit]:not([data-sheet-held])]:max-h-[80dvh] data-whole:border-transparent data-whole:pt-(--screen-top)">
-        <SheetGrip title={t("reader:sheet.grip")} />
-        <div {...control.grip} data-sheet-handle className="flex min-h-11 flex-none items-center gap-2 px-4">
-          <DialogPrimitive.Title
-            className={heading ? cn(SHEET_HEADING, "mb-0 min-w-0 flex-1 outline-none") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
-          <DialogPrimitive.Close asChild>
-            <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
-              className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
-          </DialogPrimitive.Close>
-        </div>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">
-            {children}<SheetScrollRoom />
+      }}
+    >
+      <DialogPrimitive.Content asChild aria-describedby={undefined} aria-modal="true"
+        onFocusOutside={keepFocusInSurface}
+        onOpenAutoFocus={preventAutoFocus}
+        onCloseAutoFocus={preventAutoFocus}>
+        <BottomSheetFrame ref={control.frame} whole={whole} data-slot="sheet"
+          data-sheet-fit={control.height === null || undefined}
+          onClick={(event) => { event.stopPropagation(); }}
+          className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
+            [&[data-sheet-fit]:not([data-sheet-held])]:max-h-[80dvh] data-whole:border-transparent data-whole:pt-(--screen-top)">
+          <SheetGrip title={t("reader:sheet.grip")} />
+          <div {...control.grip} data-sheet-handle className="flex min-h-11 flex-none items-center gap-2 px-4">
+            <DialogPrimitive.Title
+              className={heading ? cn(SHEET_HEADING, "mb-0 min-w-0 flex-1 outline-none") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
+                className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
+            </DialogPrimitive.Close>
           </div>
-        </div>
-      </BottomSheetFrame>
-    </DialogPrimitive.Content>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">
+              {children}<SheetScrollRoom />
+            </div>
+          </div>
+        </BottomSheetFrame>
+      </DialogPrimitive.Content>
+    </ModalSurface>
   );
 }

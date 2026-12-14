@@ -56,6 +56,10 @@ function Harness({ onBehindClick, onRowClick }: { onBehindClick: () => void; onR
           <DrawerContent>
             <DialogTitle>Navigation</DialogTitle>
             <button type="button">drawer item</button>
+            <Popover>
+              <PopoverTrigger asChild><button type="button">open inner popover</button></PopoverTrigger>
+              <PopoverContent><button type="button">inner popover item</button></PopoverContent>
+            </Popover>
           </DrawerContent>
         </Drawer>
       )}
@@ -91,17 +95,24 @@ test("transient menus stay non-modal, press tips catch outside presses, and scri
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   await waitFor(() => expect(screen.queryByText("popover item")).toBeNull());
 
-  // 2. Tip opened by press: transparent SurfaceScrim catches outside press without locking body or hitting elements behind it.
+  // 2. Tip opened by press: clicking inside the portaled tip content or on its transparent SurfaceScrim never
+  // activates the row or elements behind it, and outside press dismisses through Radix DismissableLayer alone.
   const tipBtn = screen.getByText("open tip");
   tipBtn.focus();
   fireEvent.click(tipBtn);
-  await screen.findByText("tip words");
+  const tipWords = await screen.findByText("tip words");
   expectBodyUntouched();
   expect(container.getAttribute("aria-hidden")).toBeNull();
+  // Clicking inside the tip content must not bubble across the portal into the clickable row.
+  fireEvent.click(tipWords);
+  expect(onRowClick).not.toHaveBeenCalled();
+  expect(screen.getByText("tip words")).toBeTruthy();
   const tipScrim = document.querySelector<HTMLElement>('[data-slot="popover-scrim"]')!;
   expect(tipScrim).toBeTruthy();
   expect(tipScrim.className).toContain("pointer-events-auto");
   expect(tipScrim.className).not.toContain("overscroll-contain");
+  // Wait a tick for Radix DismissableLayer's deferred pointerdown listener registration.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   fireEvent.pointerDown(tipScrim, { button: 0 });
   fireEvent.click(tipScrim);
   await waitFor(() => expect(screen.queryByText("tip words")).toBeNull());
@@ -126,6 +137,7 @@ test("transient menus stay non-modal, press tips catch outside presses, and scri
   expect(container.getAttribute("aria-hidden")).toBe("true");
   const sheetDialog = document.querySelector<HTMLElement>('[data-slot="sheet"]')!;
   expect(sheetDialog.getAttribute("aria-modal")).toBe("true");
+  expect(sheetDialog.contains(document.activeElement)).toBe(true);
   // Focus stays trapped inside the sheet when background receives focus.
   sheetItem.focus();
   behindBtn.focus();
@@ -134,6 +146,7 @@ test("transient menus stay non-modal, press tips catch outside presses, and scri
   expect(sheetScrim).toBeTruthy();
   expect(sheetScrim.className).toContain("pointer-events-auto");
   expect(sheetScrim.className).not.toContain("overscroll-contain");
+  await new Promise((resolve) => setTimeout(resolve, 0));
   fireEvent.pointerDown(sheetScrim, { button: 0 });
   fireEvent.click(sheetScrim);
   await waitFor(() => expect(screen.queryByText("sheet item")).toBeNull());
@@ -149,13 +162,23 @@ test("transient menus stay non-modal, press tips catch outside presses, and scri
   expect(container.getAttribute("aria-hidden")).toBe("true");
   const drawerDialog = document.querySelector<HTMLElement>('[data-slot="drawer-content"]')!;
   expect(drawerDialog.getAttribute("aria-modal")).toBe("true");
+  // Opening a drawer moves initial focus to its title (no FocusScope event collision with DialogPrimitive.Content).
+  expect(document.activeElement).toBe(screen.getByText("Navigation"));
   drawerItem.focus();
   behindBtn.focus();
   expect(drawerDialog.contains(document.activeElement)).toBe(true);
+  // Opening a popover from inside the drawer pauses the drawer's FocusScope via Radix's stack (no DOM-order heuristic).
+  fireEvent.click(screen.getByText("open inner popover"));
+  const innerItem = await screen.findByText("inner popover item");
+  innerItem.focus();
+  expect(document.activeElement).toBe(innerItem);
+  fireEvent.keyDown(innerItem, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByText("inner popover item")).toBeNull());
   const drawerScrim = document.querySelector<HTMLElement>('[data-slot="drawer-overlay"]')!;
   expect(drawerScrim).toBeTruthy();
   expect(drawerScrim.className).toContain("pointer-events-auto");
   expect(drawerScrim.className).not.toContain("overscroll-contain");
+  await new Promise((resolve) => setTimeout(resolve, 0));
   fireEvent.pointerDown(drawerScrim, { button: 0 });
   fireEvent.click(drawerScrim);
   await waitFor(() => expect(screen.queryByText("drawer item")).toBeNull());

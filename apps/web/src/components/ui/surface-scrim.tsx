@@ -1,105 +1,39 @@
 import * as React from "react";
+import { hideOthers } from "aria-hidden";
+import { DismissableLayer, FocusScope, useComposedRefs } from "radix-ui/internal";
 import { cn } from "@/lib/utils";
 
-const hideCounts = new WeakMap<Element, number>();
-const keptHidden = new WeakSet<Element>();
-const modalStack: HTMLElement[] = [];
-
-/**
- * Hides everything behind `surface` from assistive technologies using `aria-hidden="true"` without touching
- * `document.body.style.pointerEvents` or scroll locking. Preserves `surface`, live regions (`[aria-live]`,
- * including `[data-toaster]`), scripts, and styles, and restores only nodes that were not already hidden.
- */
-function hideBehind(surface: Element): () => void {
-  const body = surface.ownerDocument?.body;
-  if (!body || !body.contains(surface)) return () => {};
-  const keep = new Set<Element>();
-  const markAncestors = (el: Element) => {
-    for (let at: Element | null = el; at && at !== body; at = at.parentElement) {
-      if (keep.has(at)) break;
-      keep.add(at);
-    }
-  };
-  markAncestors(surface);
-  for (const live of body.querySelectorAll("[aria-live], script, style")) {
-    markAncestors(live);
-  }
-  const hidden: Element[] = [];
-  const walk = (parent: Element) => {
-    for (const child of parent.children) {
-      if (keep.has(child)) {
-        if (child !== surface) walk(child);
-        continue;
-      }
-      const count = (hideCounts.get(child) ?? 0) + 1;
-      hideCounts.set(child, count);
-      if (count === 1) {
-        const current = child.getAttribute("aria-hidden");
-        if (current !== null && current !== "false") {
-          keptHidden.add(child);
-        } else {
-          child.setAttribute("aria-hidden", "true");
-        }
-      }
-      hidden.push(child);
-    }
-  };
-  walk(body);
-  return () => {
-    for (const child of hidden) {
-      const next = (hideCounts.get(child) ?? 1) - 1;
-      if (next <= 0) {
-        hideCounts.delete(child);
-        if (!keptHidden.has(child)) child.removeAttribute("aria-hidden");
-        keptHidden.delete(child);
-      } else {
-        hideCounts.set(child, next);
-      }
-    }
-  };
-}
-
-function attachModalSurface(surface: HTMLElement): () => void {
-  const doc = surface.ownerDocument;
-  const unhide = hideBehind(surface);
-  modalStack.push(surface);
-  let lastFocused: HTMLElement | null =
-    doc.activeElement instanceof HTMLElement && surface.contains(doc.activeElement) ? doc.activeElement : null;
-
-  const isAboveSurface = (target: Element) => {
-    if (target.closest("[data-toaster]")) return true;
-    const layer = target.closest('[role="dialog"], [data-slot="popover-content"]');
-    return !!layer && layer !== surface && !!(surface.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING);
-  };
-
-  const onFocusIn = (event: FocusEvent) => {
-    if (modalStack[modalStack.length - 1] !== surface) return;
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    if (surface.contains(target)) {
-      lastFocused = target;
-      return;
-    }
-    if (isAboveSurface(target)) return;
-    const restore = lastFocused && surface.contains(lastFocused) ? lastFocused : surface;
-    restore.focus({ preventScroll: true });
-  };
-
-  doc.addEventListener("focusin", onFocusIn, true);
-  return () => {
-    doc.removeEventListener("focusin", onFocusIn, true);
-    const idx = modalStack.lastIndexOf(surface);
-    if (idx !== -1) modalStack.splice(idx, 1);
-    unhide();
-  };
+/** Stops Radix `DismissableLayer` from closing a modal surface when focus moves onto a toast or outside the surface. */
+export function keepFocusInSurface(event: Event) {
+  const target = event.target;
+  if (target instanceof Element && target.closest("[data-toaster]")) return;
+  event.preventDefault();
 }
 
 /**
- * Gives scrim-backed surfaces (`ModalSheet`, `Drawer`) modal semantics for assistive technology and focus
- * (hiding background subtrees with `aria-hidden`, setting `aria-modal="true"`, and keeping focus inside the surface)
- * without locking `document.body`, toggling `body.style.pointerEvents`, or triggering an extra render on mount.
+ * Gives scrim-backed surfaces (`ModalSheet`, `Drawer`) modal semantics for assistive technology (`hideOthers` from
+ * `aria-hidden`) and focus containment (Radix `FocusScope` with looping and stack-based pausing when another surface
+ * opens above it) without locking `document.body` or toggling `body.style.pointerEvents`.
+ *
+ * Renders its own wrapper element (rather than `asChild`) so this outer `FocusScope`'s `autoFocusOnMount` /
+ * `autoFocusOnUnmount` events never collide with the inner non-modal `FocusScope` inside `DialogPrimitive.Content`.
+ * Callers set `aria-modal="true"` on the `role="dialog"` element and pass `preventAutoFocus` to the inner
+ * `DialogPrimitive.Content` so this outer `FocusScope` owns mount/unmount autofocus and records the initially focused
+ * element as its trap restore target.
  */
-export function useModalSurface(enabled = true) {
+export function ModalSurface({
+  enabled = true,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onFocus,
+  children,
+}: {
+  enabled?: boolean;
+  onOpenAutoFocus?: (event: Event) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+  onFocus?: React.FocusEventHandler<HTMLDivElement>;
+  children: React.ReactElement;
+}) {
   const active = React.useRef<{ node: HTMLElement; release: () => void } | null>(null);
   const detach = React.useCallback(() => {
     active.current?.release();
@@ -113,7 +47,7 @@ export function useModalSurface(enabled = true) {
     }
     if (active.current?.node === node) return;
     detach();
-    if (node) active.current = { node, release: attachModalSurface(node) };
+    if (node) active.current = { node, release: hideOthers(node) };
   }, [enabled, detach]);
 
   React.useLayoutEffect(() => {
@@ -121,37 +55,43 @@ export function useModalSurface(enabled = true) {
     return detach;
   }, [enabled, detach]);
 
-  const onFocusOutside = React.useCallback((event: Event) => {
-    if (!enabled) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("[data-toaster]")) return;
-    event.preventDefault();
-  }, [enabled]);
-
-  return enabled ? { ref, "aria-modal": true as const, onFocusOutside } : null;
+  if (!enabled) return children;
+  return (
+    <FocusScope.FocusScope
+      ref={ref}
+      trapped
+      loop
+      className="outline-none"
+      onFocus={onFocus}
+      onMountAutoFocus={onOpenAutoFocus}
+      onUnmountAutoFocus={onCloseAutoFocus}
+    >
+      {children}
+    </FocusScope.FocusScope>
+  );
 }
 
 /**
- * Shared backdrop layer that catches outside presses without toggling `document.body.style.pointerEvents`.
- * Clicking the scrim stops React synthetic propagation (so portaled surfaces mounted inside clickable rows never
- * trigger their ancestor's `onClick`) and closes the owning surface directly via `onDismiss`.
+ * Shared backdrop layer that catches outside pointer events without toggling `document.body.style.pointerEvents`.
+ * Dismissal itself is owned solely by Radix `DismissableLayer` on the surface content; this scrim keeps clicks from
+ * reaching elements underneath and stops React synthetic propagation into portaled ancestors (such as clickable rows).
  * - With `blockScroll` (default, used by `ModalSheet` and `Drawer`), also fades in and blocks wheel/touch scrolling
  *   over the backdrop.
- * - With `blockScroll={false}` (used by press-opened `Tip`), acts as a transparent outside-press catcher so a press
- *   outside only dismisses the tip without activating elements underneath, while wheel/swipe dismissal keeps working.
+ * - With `blockScroll={false}` (used by press-opened `Tip`), acts as a transparent outside-press catcher while letting
+ *   wheel/swipe dismissal continue to work.
  */
 export function SurfaceScrim({
   slot,
-  onDismiss,
   blockScroll = true,
   className,
 }: {
   slot: string;
-  onDismiss: () => void;
   blockScroll?: boolean;
   className?: string;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
+  const dismissableSurface = DismissableLayer.useDismissableLayerSurface();
+  const composedRef = useComposedRefs(ref, dismissableSurface);
   React.useEffect(() => {
     if (!blockScroll) return;
     const node = ref.current;
@@ -163,10 +103,10 @@ export function SurfaceScrim({
   }, [blockScroll]);
   return (
     <div
-      ref={ref}
+      ref={composedRef}
       data-slot={slot}
       aria-hidden="true"
-      onClick={(event) => { event.stopPropagation(); onDismiss(); }}
+      onClick={(event) => { event.stopPropagation(); }}
       className={cn(
         "fixed inset-0 z-(--layer-dialog) pointer-events-auto",
         blockScroll && "animate-fade touch-none",
