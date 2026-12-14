@@ -25,7 +25,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view, type ProjectedReadContext } from './task-read-entries.js';
+import { answerOnFrame, checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view, type ProjectedReadContext } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -378,16 +378,15 @@ const implementations = {
   ...checklistCommands,
   ...deliverableCommands,
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
-    : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
+    : context.analysis!.tasks(input, requireCaller(context), (allows, slices) => answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices))) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
     : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {
-    run: async (root, input, context) => {
-      const frame = await requireReadFrame(context);
+    run: (root, input, context) => {
       const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
-      return context.analysis!.turns(frame, input, readScope);
+      return answerOnFrame(context, frame => context.analysis!.turns(frame, input, readScope));
     },
   },
   'analysis/trace': {

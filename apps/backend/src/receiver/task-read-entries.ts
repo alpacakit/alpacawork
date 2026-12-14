@@ -5,6 +5,7 @@ import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsI
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { withReadSession } from '@alpacawork/db';
+import type { ChangeSeq } from '@alpacawork/db';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import { jsonHeaders } from './request-scope.js';
 import type { TaskFileListing } from './workspace-file-thread.js';
@@ -16,22 +17,30 @@ import { askText, requestText } from './history-request-words.js';
 import { historyWindowInput } from './task-read-inputs.js';
 import { checklistView } from '../control/checklist-events.js';
 import { checklistTimeline as readChecklistTimeline } from './checklist-timeline.js';
+import { atFrozenReadPoint, FrozenRecordsMoved } from './frozen-records.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = {
-  readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
+  readFrame?: (floor?: ChangeSeq) => PublishedFrame | Promise<PublishedFrame>;
   readTaskFiles?: (task: string) => Promise<{ frame: PublishedFrame; listing: TaskFileListing }>;
 };
 type Context = TaskContext & ProjectedReadContext;
-export async function requireReadFrame(context: ProjectedReadContext): Promise<PublishedFrame> {
+export async function requireReadFrame(context: ProjectedReadContext, floor?: ChangeSeq): Promise<PublishedFrame> {
   if (!context.readFrame) throw new Problem(PROBLEM_CODE.unavailable, 'Projection is not running', undefined,
     { reason: { kind: 'index_not_running' } });
-  return context.readFrame();
+  return context.readFrame(floor);
 }
 /** A Task read: the published frame, then its answer in one read session, so its body reads share one connection. */
-async function answerOnFrame<T>(context: Context, answer: (frame: PublishedFrame) => T | Promise<T>): Promise<T> {
-  const frame = await requireReadFrame(context);
-  return withReadSession(() => answer(frame));
+export async function answerOnFrame<T>(context: ProjectedReadContext, answer: (frame: PublishedFrame) => T | Promise<T>): Promise<T> {
+  try {
+    return await atFrozenReadPoint(async floor => {
+      const frame = await requireReadFrame(context, floor);
+      return withReadSession(() => answer(frame));
+    });
+  } catch (cause) {
+    if (!(cause instanceof FrozenRecordsMoved)) throw cause;
+    throw new Problem(PROBLEM_CODE.unavailable, 'Task records are being published', undefined, { cause });
+  }
 }
 export const historyReads = new ProjectedHistory();
 

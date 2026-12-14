@@ -81,7 +81,6 @@ import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
 import { ProjectionOwner } from './projection-owner.js';
 import { RoutingOwner } from './routing-owner.js';
-import { controlTaskView } from '../control/task-dto.js';
 import type { PublishedFrame } from './projection-contract.js';
 import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
 import { ServeLifecycle } from './lifecycle.js';
@@ -92,7 +91,7 @@ import { createPerformanceReceiver } from '../edition.js';
 import { createWebAssets } from './web-assets.js';
 import { installVoiceRoutes, readVoiceSettings } from '../voice.js';
 import { unreadEnvironmentFile } from '../environment-file.js';
-import { hostPushKey, holdingKeys, pushReevaluationTasks, PushStore, type PushSender, type HeldNotice } from './push.js';
+import { hostPushKey, pushReevaluationTasks, PushStore, type PushSender, type HeldNotice } from './push.js';
 import { HostMonitor } from '../host/monitor.js';
 import { AgentLimitsMonitor } from '../agents/limits.js';
 import type { HostSource } from '../host/measure.js';
@@ -512,12 +511,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const frame = projection.current;
       if (!frame || frame.records.environment().errors.length) return;
       const pending = [...pushPending], ids = pending.map(([id]) => id), changed = new Map<string, Map<string, HeldNotice>>();
-      for (const id of ids) {
-        const bundle = frame.records.bundle(id), ball = frame.projectedSummary(id)?.row.ball;
-        const listed = bundle && frame.records.shelf().listed.has(frame.records.projectOf(id));
-        changed.set(id, listed && ball !== undefined ? holdingKeys([controlTaskView(bundle.task)], ball ? { [id]: ball } : {},
-          parent => frame.records.summary(parent)) : new Map());
-      }
+      for (const id of ids) changed.set(id, projection.notices(id));
       await push.observeChanged(changed, latestSettings, Date.now());
       for (const [id, version] of pending) if (pushPending.get(id) === version) pushPending.delete(id);
       pushObservationError = false;
@@ -565,7 +559,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = () => projection.read(arrival.getStore()?.floor ?? changes.log.latest, readAbort.signal);
+  context.readFrame = floor => projection.read(Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal);
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;

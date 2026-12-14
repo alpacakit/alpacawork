@@ -556,6 +556,11 @@ export class ControlTaskStore {
 }
 
 /** Projection reads keep field definitions and schemas separate and share the canonical history reader. */
+export function readProjectionTaskHead(db: DatabaseSync, id: string): ControlTask | undefined {
+  const row = readTaskMetadataRows(db, [id]).get(id);
+  return row && { ...decodeTaskMetadata(row, []), values: {} };
+}
+
 export function readProjectionTask(db: DatabaseSync, id: string, previous?: ControlTask,
   parts: { log?: boolean; values?: boolean } = { log: true, values: true }, root?: string): ControlTask | undefined {
   const row = readTaskMetadataRows(db, [id]).get(id);

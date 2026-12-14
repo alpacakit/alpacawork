@@ -17,6 +17,7 @@ import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspa
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import type { PublishedFrame, RunFileRecord } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 const pv = (n: number) => n as ProjectionVersion;
@@ -29,6 +30,30 @@ function fixture(t: TestContext) {
   t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   return { root, db, load: () => emptyWorkspaceRecords(root).load(db, pv(1)) };
 }
+test('a finished Task opens from frozen records and a write publishes its new view and History', async t => {
+  const h = fixture(t), journal = new ChangeLog(), history = new ProjectedHistory();
+  const change = (state: string, title: string) => h.db.prepare(
+    "UPDATE tasks SET base_state=?,title=?,hold=0,revision=revision+1 WHERE external_id='T14'").run(state, title);
+  change('done', 'Frozen fixture');
+  const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal, freezeFinished: true,
+    locations: () => ({}), published: () => {}, personal: async () => ({
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+  try {
+    await owner.start();
+    const before = owner.current!;
+    assert.equal((before.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
+    assert.equal(projectedView(before, 'T14').task.title, 'Frozen fixture');
+    assert.equal(history.read(before, 'T14').sourcePv, before.pv);
+    change('doing', 'Reopened fixture');
+    const floor = journal.append([{ kind: 'task', id: 'T14' }]);
+    assert.throws(() => projectedView(before, 'T14'), /newer publication/);
+    const after = await owner.read(floor);
+    assert.equal(projectedView(after, 'T14').task.title, 'Reopened fixture');
+    assert.equal((after.records as DatabaseWorkspaceRecords).isFrozen('T14'), false);
+    assert.ok(after.requiredPv.view.T14 > before.requiredPv.view.T14);
+    assert.ok(after.requiredPv.history.T14 > before.requiredPv.history.T14);
+  } finally { await owner.close(); }
+});
 function normalize(value: unknown): unknown {
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Map) return [...value].sort(([a], [b]) => String(a).localeCompare(String(b))).map(([key, value]) => [key, normalize(value)]);

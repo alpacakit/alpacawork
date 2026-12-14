@@ -23,6 +23,9 @@ import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
 import { projectedSummaryOf } from './task-summary.js';
 import { rowPresentation } from './row-facts.js';
+import { atFrozenReadPoint, FrozenRecordsMoved, withFrozenReads } from './frozen-records.js';
+import { holdingKeys, type HeldNotice } from './push.js';
+import { controlTaskView } from '../control/task-dto.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
@@ -37,34 +40,50 @@ export interface ProjectionOptions {
   derive?: typeof deriveTask;
   history?: ProjectedHistory;
   accepting?(): boolean;
+  freezeFinished?: boolean;
 }
 const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, search: {} });
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
+  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
+  readonly notices: RecordsMap<Map<string, HeldNotice>>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 /** Built outside `build` on purpose: a closure made there shares its scope, which holds the previous frame, so every
  * published frame would keep all earlier frames reachable and the heap would grow with each publication. */
-const derivedOf = (values: RecordsMap<TaskDerived>) => (id: string) => values.get(id);
+const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRecords) => (id: string) => {
+  const value = values.get(id);
+  if (!value || !records.isFrozen(id)) return value;
+  const { placements, runs, live } = deriveTask(records, id);
+  return { ...value, placements, runs, live };
+};
+function keptProjection(value: TaskDerived): TaskDerived {
+  return { ...value, placements: value.placements.filter(item => value.live.placements.has(item.id)),
+    runs: value.runs.filter(item => value.live.runs.has(item.id)) };
+}
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 
 /** The ledger and presentation reuse the last successful Task facts when its fresh derivation is unavailable. */
-function usableRecords(records: DatabaseWorkspaceRecords, successful: () => RecordsMap<HeldTaskRecords>, evaluate?: (task: string) => void): RecordsReader {
-  const taskRecords = (id: string) => { evaluate?.(id); return successful().get(id) ?? records.taskRecords(id); };
-  const bundle = (id: string) => taskRecords(id)?.bundle;
-  const summary = (id: string) => taskRecords(id)?.summary;
+function usableRecords(records: DatabaseWorkspaceRecords, successful: () => RecordsMap<HeldTaskRecords>, evaluate?: (task: string) => void,
+  successor?: DatabaseWorkspaceRecords): RecordsReader {
+  const bundle = (id: string) => {
+    evaluate?.(id);
+    if (successor && records.isFrozen(id)) return successor.isFrozen(id) ? successor.bundle(id) : undefined;
+    return successful().get(id)?.bundle ?? records.bundle(id);
+  };
+  const summary = (id: string) => { evaluate?.(id); return successful().get(id)?.summary ?? records.summary(id); };
   const reader: RecordsReader = new Proxy(records, {
     get(target, property) {
       if (property === 'bundle') return bundle;
       if (property === 'summary') return summary;
+      if (property === 'logOwner' && successor && records.frozenCount()) return (id: string) => successor.logOwner(id);
       if (property === 'run') return (id: Parameters<RecordsReader['run']>[0]) => {
         const owner = target.runOwner(id);
         if (!owner) return target.run(id);
         evaluate?.(owner);
         const previous = successful().get(owner);
-        if (!previous || previous === target.taskRecords(owner)) return target.run(id);
+        if (!previous || previous === target.residentTaskRecords(owner)) return target.run(id);
         const { bundle } = previous;
         let runs = retainedRuns.get(bundle.runs);
         if (!runs) { runs = new Map(bundle.runs.map(run => [run.id, run])); retainedRuns.set(bundle.runs, runs); }
@@ -110,6 +129,7 @@ export class ProjectionOwner {
   get current(): PublishedFrame | undefined { return this.frame; }
   get rev(): number { return this.frame?.rev ?? 0; }
   get generation(): string { return this.options.generation; }
+  notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }
   private forRead(frame: HeldFrame): PublishedFrame {
     if (!this.taskFailures.size) return frame;
     let readable = this.readFrames.get(frame);
@@ -174,7 +194,7 @@ export class ProjectionOwner {
     if (this.paused || !this.accepting()) return Promise.resolve();
     const promise = Promise.resolve().then(() => {
       if (this.paused || !this.accepting()) return;
-      return this.options.run ? this.options.run(() => this.build(full)) : this.build(full);
+      return this.options.run ? this.options.run(() => atFrozenReadPoint(() => this.build(full))) : atFrozenReadPoint(() => this.build(full));
     })
       .then(() => {
         this.failures = 0; this.retryAt = 0;
@@ -236,11 +256,14 @@ export class ProjectionOwner {
     const change = full ? undefined : reloadTasks.length || reloadKeys.size
       ? before!.records.reloadBundles(this.reader.connection, reloadTasks, pv, changeKeys)
       : before!.records.advance(this.reader.connection, changeKeys, pv);
-    const records = full ? emptyWorkspaceRecords(this.options.root, this.options.observations).load(this.reader.connection, pv) : change!.next;
+    const records = full ? emptyWorkspaceRecords(this.options.root, this.options.observations).load(this.reader.connection, pv, this.options.freezeFinished) : change!.next;
+    records.seal(this.options.log, through, this.reader.connection);
     if (full || keys.some(key => key.kind === 'config')) this.locations = this.options.locations();
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
+    const freshNotices = new Map<string, Map<string, HeldNotice>>();
     let good = before?.good ?? new RecordsMap<HeldTaskRecords>();
+    let notices = before?.notices ?? new RecordsMap<Map<string, HeldNotice>>();
     let structural = full ? new RecordsMap<AggregateContribution>() : before!.structural;
     // Changes to the failed Task itself retry immediately; unrelated batches keep its existing retry deadline.
     const changedOwners = new Set(full ? records.taskIds() : change!.owners);
@@ -251,19 +274,32 @@ export class ProjectionOwner {
       let value: TaskDerived | undefined;
       const waiting = taskFailures.get(id);
       if (waiting && waiting.at > Date.now() && !changedOwners.has(id) && !repairing.has(id)) {
-        failed.add(id); value = before?.derived(id); derived.set(id, value); return value;
+        failed.add(id); value = before?.values.get(id); derived.set(id, value); return value;
       }
       try {
-        value = records.summary(id) ? (this.options.derive ?? deriveTask)(records, id) : undefined;
-        good = value ? good.set(id, records.taskRecords(id)!) : good.delete(id);
+        const evaluate = () => {
+          if (!records.summary(id)) return undefined;
+          const value = (this.options.derive ?? deriveTask)(records, id);
+          if (records.shelf().listed.has(value.row.projectId)) {
+            const bundle = records.bundle(id)!;
+            freshNotices.set(id, holdingKeys([controlTaskView(bundle.task)], value.ball ? { [id]: value.ball } : {},
+              parent => records.summary(parent)));
+          }
+          return value;
+        };
+        value = full && records.isFrozen(id) ? withFrozenReads(evaluate) : evaluate();
+        if (value && records.isFrozen(id)) value = keptProjection(value);
+        const resident = value && records.residentTaskRecords(id);
+        good = resident ? good.set(id, resident) : good.delete(id);
         taskFailures.delete(id);
       } catch (cause) {
+        if (cause instanceof FrozenRecordsMoved) throw cause;
         const error = this.error(cause, id);
         if (JSON.stringify(error) !== JSON.stringify(taskFailures.get(id)?.error)) this.options.fault?.(cause);
         const failures = (taskFailures.get(id)?.failures ?? 0) + 1;
         taskFailures.set(id, { error, failures, at: Date.now() + retryDelay(failures) });
         failed.add(id);
-        value = before?.derived(id);
+        value = before?.values.get(id);
       }
       derived.set(id, value);
       return value;
@@ -272,12 +308,13 @@ export class ProjectionOwner {
     // Related bundles outside the changed owners retain their existing successful facts. Merely looking up a parent
     // or a history reference must not recursively derive the reference graph; only affected Tasks join this set.
     const readable = usableRecords(records, () => good, id => { if (evaluateTasks.has(id)) derive(id); });
-    const previous = before && usableRecords(before.records, () => before.good);
-    const rows = { before: (id: string) => before?.derived(id), after: derive };
+    const previous = before && usableRecords(before.records, () => before.good, undefined, records);
+    const rows = { before: (id: string) => before?.values.get(id), after: derive };
     let effects: AffectedSet = full ? { tasks: new Map([...records.taskIds()].map(id => [id, new Set<Facet>(FACETS)])),
       scopes: { page: new Set(), search: new Set(['root', ...records.shelf().listed]) }, meta: true }
       // A repaired or retried Task is a changed owner: what reads it follows the same relations as for a write.
-      : affected({ ...change!, owners: new Set([...change!.owners, ...repairing.keys(), ...retrying]), before: previous!, after: readable }, rows);
+      : affected({ ...change!, owners: new Set([...change!.owners, ...repairing.keys(), ...retrying]), before: previous!, after: readable },
+        rows, id => before!.records.frozenBefore(id));
     // The Tasks this publication gives facets of its own (the one way to): their scopes follow from the same rule (rescope).
     const forced = new Set<string>();
     const mark = (id: string, facets: readonly Facet[] = FACETS) => {
@@ -294,7 +331,7 @@ export class ProjectionOwner {
     const facts = new Map<string, AggregateFacts>();
     let slice = performance.now();
     for (const id of effects.tasks.keys()) {
-      const old = before?.derived(id);
+      const old = before?.values.get(id);
       let value = derive(id);
       if (failed.has(id)) {
         mark(id);
@@ -320,7 +357,15 @@ export class ProjectionOwner {
         value = { ...value, ball: old.ball, row, rowPresentation: rowPresentation(row, value.placements, value.runs),
           contribution: { ...value.contribution, ball: old.ball, homeWorking: old.contribution.homeWorking }, pushKeys: old.pushKeys };
       }
+      if (runRecordsAvailable(records)) {
+        const holding = freshNotices.get(id);
+        notices = holding?.size ? notices.set(id, holding) : notices.delete(id);
+      }
       structural = structural.delete(id);
+      if (value && this.options.freezeFinished && !records.isFrozen(id) && records.freezeTask(id)) {
+        good = good.delete(id);
+        value = keptProjection(value);
+      }
       values = value ? values.set(id, value) : values.delete(id);
       changes.set(id, { before: before?.projectedSummary(id)?.contribution ?? before?.structural.get(id), after: value?.contribution });
       if (value) facts.set(id, aggregateFactsOf(readable, id));
@@ -366,8 +411,9 @@ export class ProjectionOwner {
       finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
-    let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,
-      derived: derivedOf(values), projectedSummary: projectedSummaryOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
+    for (const id of notices.keys()) if (!records.summary(id)) notices = notices.delete(id);
+    let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, notices, aggregate,
+      derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
     const readFrame = taskFailures.size ? { ...next, records: readable } : next;
     const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full, readFrame);
@@ -406,11 +452,12 @@ export class ProjectionOwner {
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
   private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean, readFrame: PublishedFrame): PatchSource {
     const { aggregate, good, records, projectedSummary } = frame;
-    const visible = (id: string) => aggregate.live(id) && good.has(id)
+    const available = (id: string) => good.has(id) || records.isFrozen(id);
+    const visible = (id: string) => aggregate.live(id) && available(id)
       && records.shelf().listed.has(projectedSummary(id)!.row.projectId);
     const readableTask = (id: string) => {
       const value = projectedSummary(id);
-      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && good.has(id)
+      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && available(id)
         && records.shelf().listed.has(value.row.projectId);
     };
     const working = (id: string) => {
@@ -422,8 +469,8 @@ export class ProjectionOwner {
     };
     const row = (id: string) => { const value = projectedSummary(id); return value && visible(id) ? liveRow(composeRow(value, aggregate)) : undefined; };
     return { rev: frame.rev, generation: frame.generation, pv: frame.pv, candidates, requiredPv, meta: frame.meta,
-      row, placements: id => { const value = frame.derived(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf) : []; },
-      runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },
+      row, placements: id => { const value = frame.values.get(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf) : []; },
+      runs: id => { const value = frame.values.get(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },
       home: id => { const value = frame.aggregate.home(id), after = frame.aggregate.homeAfter(id); return value && value.section !== 'done' && after !== undefined && visible(id) ? { row: value, after } : undefined; },
       children: id => frame.aggregate.children(id),
       liveTurnStart: id => working(id) ? this.history.liveTurnStart(readFrame, id) : undefined,

@@ -30,7 +30,7 @@ import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
 import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, ProjectedTaskSummary, RecordsChange, RecordsReader, TaskBundle,
-  TaskDerived, TaskId } from './projection-contract.js';
+  TaskDerived, TaskId, TaskSummary } from './projection-contract.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Recording reads (the dependency test's hook)
@@ -82,7 +82,7 @@ function refuse(what: string): never {
   throw new Error(`A one-Task source cannot read ${what} of every record`);
 }
 
-const responsibleOf = (bundle: TaskBundle | undefined) =>
+export const responsibleOf = (bundle: TaskBundle | undefined) =>
   bundle?.placements.find(placement => placement.active && placement.responsible) ?? null;
 const questionNode = (task: ControlTask): QuestionNode =>
   ({ id: task.id, parentId: task.meta.parentId, kind: task.meta.kind, lifecycle: task.meta.lifecycle, log: task.meta.log });
@@ -285,48 +285,50 @@ function durableRecords(bundle: TaskBundle | undefined) {
 }
 
 /** What changed in one Task's records between two points, as the ledger's conditions ask. */
-function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined) {
+export function resetPosition(bundle: TaskBundle | undefined) {
+  const resets = (bundle?.requests ?? []).filter(request => request.deliveryState !== DELIVERY_STATE.aborted &&
+    request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed && speaksForUser(request.author)).sort(byPosition);
+  const last = resets.at(-1);
+  return last ? `${last.submittedAt}|${last.id}` : '';
+}
+
+export type FrozenBefore = { summary: TaskSummary; logLength: number; responsible: string | null; reset: string };
+function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined, frozen?: FrozenBefore) {
   const a = before?.task.meta, b = after?.task.meta;
-  const appeared = !before !== !after;
-  const meta = (key: keyof ControlTask['meta']) => appeared || a?.[key] !== b?.[key];
+  const appeared = !(before || frozen) !== !after;
+  const meta = (key: keyof TaskSummary & keyof ControlTask['meta']) => appeared || (frozen ? frozen.summary[key] : a?.[key]) !== b?.[key];
   const openUserQuestions = (bundle: TaskBundle | undefined) =>
     bundle ? openQuestions(bundle.task.meta.log).filter(q => q.askedTo === null).map(q => q.id).join() : '';
   const openAll = (bundle: TaskBundle | undefined) => bundle ? openQuestions(bundle.task.meta.log).map(q => q.id).join() : '';
   const unfinished = (bundle: TaskBundle | undefined) => !!bundle?.runs.some(run => !isRunEnded(run.state));
   const working = (bundle: TaskBundle | undefined) => !!bundle?.runs.some(run => run.state === 'queued' || run.state === 'running');
   const responsible = (bundle: TaskBundle | undefined) => responsibleOf(bundle)?.id ?? null;
-  const resetPosition = (bundle: TaskBundle | undefined) => {
-    const resets = (bundle?.requests ?? []).filter(request => request.deliveryState !== DELIVERY_STATE.aborted &&
-      request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed && speaksForUser(request.author)).sort(byPosition);
-    const last = resets.at(-1);
-    return last ? `${last.submittedAt}|${last.id}` : '';
-  };
-  const added = (before?.task.meta.log.length ?? 0) < (after?.task.meta.log.length ?? 0)
-    ? after!.task.meta.log.slice(before?.task.meta.log.length ?? 0) : [];
-  const log = appeared || a?.log !== b?.log;
-  const runs = appeared || !same(before?.runs, after?.runs);
-  const placements = appeared || !same(before?.placements, after?.placements);
-  const requests = appeared || !same(before?.requests, after?.requests);
-  const returns = appeared || !same(before?.returns, after?.returns);
+  const added = after?.task.meta.log.slice(frozen?.logLength ?? before?.task.meta.log.length ?? 0) ?? [];
+  const unknown = appeared || !!frozen;
+  const log = unknown || a?.log !== b?.log;
+  const runs = unknown || !same(before?.runs, after?.runs);
+  const placements = unknown || !same(before?.placements, after?.placements);
+  const requests = unknown || !same(before?.requests, after?.requests);
+  const returns = unknown || !same(before?.returns, after?.returns);
   return {
-    any: !isDeepStrictEqual(durableRecords(before), durableRecords(after)),
+    any: !!frozen || !isDeepStrictEqual(durableRecords(before), durableRecords(after)),
     appeared, log, runs, placements, requests, returns,
     title: meta('title'), parent: meta('parentId'), kind: meta('kind'), lifecycle: meta('lifecycle'),
     state: meta('state') || meta('baseState') || meta('hold'),
-    settings: appeared || JSON.stringify(before?.task.settings ?? null) !== JSON.stringify(after?.task.settings ?? null),
-    values: appeared || before?.task.values !== after?.task.values,
-    files: appeared || before?.fileVersion !== after?.fileVersion,
-    checklist: appeared || before?.checklist !== after?.checklist,
-    after: appeared || !same(before?.after, after?.after),
-    dialogues: appeared || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
-    inputs: appeared || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,
-    heads: appeared || !sameMap(before?.headRunIds, after?.headRunIds) || !sameMap(before?.resultStates, after?.resultStates),
+    settings: unknown || JSON.stringify(before?.task.settings ?? null) !== JSON.stringify(after?.task.settings ?? null),
+    values: unknown || before?.task.values !== after?.task.values,
+    files: unknown || before?.fileVersion !== after?.fileVersion,
+    checklist: unknown || before?.checklist !== after?.checklist,
+    after: unknown || !same(before?.after, after?.after),
+    dialogues: unknown || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
+    inputs: unknown || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,
+    heads: unknown || !sameMap(before?.headRunIds, after?.headRunIds) || !sameMap(before?.resultStates, after?.resultStates),
     unfinished: appeared || unfinished(before) !== unfinished(after),
     openUserQuestions: appeared || openUserQuestions(before) !== openUserQuestions(after),
     openQuestions: appeared || openAll(before) !== openAll(after),
     working: appeared || working(before) !== working(after),
-    responsible: appeared || responsible(before) !== responsible(after),
-    reset: appeared || resetPosition(before) !== resetPosition(after),
+    responsible: appeared || (frozen ? frozen.responsible : responsible(before)) !== responsible(after),
+    reset: appeared || (frozen ? frozen.reset : resetPosition(before)) !== resetPosition(after),
     parentVisible: added.some(entry => {
       const kind = eventOf(entry);
       return kind !== null && PARENT_VISIBLE_EVENTS.has(kind);
@@ -389,7 +391,7 @@ export interface DerivedRows {
   before(task: TaskId): TaskDerived | undefined;
   after(task: TaskId): TaskDerived | undefined;
 }
-export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet => {
+export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined): AffectedSet => {
   const { before, after } = change;
   const gather = new Gather([before, after]);
   if (change.deliverableOwners) gather.addAll(change.deliverableOwners, ['view']);
@@ -402,8 +404,9 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
   // History (H5: the coordinator end of a record, the dialogue's answer), whether or not its own records moved.
   const coordinator = coordinatorRequests.size > 0 || coordinatorRuns.size > 0 || change.keys.some(key => key.kind === 'conversation');
   for (const y of owners) {
-    const was = before.bundle(y), is = after.bundle(y);
-    const c = changesOf(was, is);
+    const frozen = frozenBefore?.(y);
+    const was = frozen ? undefined : before.bundle(y), is = after.bundle(y);
+    const c = changesOf(was, is, frozen);
     if (coordinator) gather.add(y, ['history']);
     // The folder's list is its own read: a file written under a working Task moves nothing else.
     if (c.files) gather.add(y, ['files']);
@@ -449,7 +452,7 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
     // H8: the crew a History names reads Y's placements and Runs.
     if (c.placements || c.runs) gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
     // H2: History authors and recipients read the placements Y wrote with.
-    if (c.placements) for (const placement of gather.each(reader => reader.bundle(y)?.placements ?? []))
+    if (c.placements) for (const placement of gather.each(reader => reader === before && frozen ? [] : reader.bundle(y)?.placements ?? []))
       gather.addAll(gather.each(reader => reader.placementWritesTo(placement.id)), ['history']);
     // R11, B2, S2, H2: Runs elsewhere name Y's Runs (caller, resumes, into), and deliveries name the Requests they carried.
     if (c.runs) for (const run of changedItems(was?.runs, is?.runs)) runRelations(run.id, run.requestId, gather);
@@ -457,7 +460,7 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
     if (c.returns) for (const row of changedItems(was?.returns, is?.returns))
       if (row.causeLogId !== null) for (const reader of gather.readers) gather.add(reader.logOwner(row.causeLogId), ['history']);
     // A9: the projects the screen lists.
-    if (is?.task.meta.kind === 'project' || was?.task.meta.kind === 'project')
+    if (is?.task.meta.kind === 'project' || (was?.task.meta.kind ?? frozen?.summary.kind) === 'project')
       if (c.title || c.settings || c.lifecycle || c.parent || c.appeared) gather.meta = true;
   }
 
