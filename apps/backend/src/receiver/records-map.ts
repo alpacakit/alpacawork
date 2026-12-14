@@ -26,8 +26,12 @@ function balance<V>(root: Node<V>): Node<V> {
 function put<V>(root: Node<V> | undefined, key: string, value: V): Node<V> {
   if (!root) return node(key, value);
   if (key === root.key) return value === root.value ? root : node(key, value, root.left, root.right);
-  return balance(key < root.key ? node(root.key, root.value, put(root.left, key, value), root.right)
-    : node(root.key, root.value, root.left, put(root.right, key, value)));
+  if (key < root.key) {
+    const left = put(root.left, key, value);
+    return left === root.left ? root : balance(node(root.key, root.value, left, root.right));
+  }
+  const right = put(root.right, key, value);
+  return right === root.right ? root : balance(node(root.key, root.value, root.left, right));
 }
 function remove<V>(root: Node<V> | undefined, key: string): Node<V> | undefined {
   if (!root) return undefined;
@@ -56,7 +60,11 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
     return undefined;
   }
   has(key: string) { return this.get(key) !== undefined; }
-  set(key: string, value: V): RecordsMap<V> { return new RecordsMap(put(this.root, key, value)); }
+  /** Setting the value a key already holds returns this map, so an unchanged read shares the whole tree. */
+  set(key: string, value: V): RecordsMap<V> {
+    const root = put(this.root, key, value);
+    return root === this.root ? this : new RecordsMap(root);
+  }
   delete(key: string): RecordsMap<V> { return this.has(key) ? new RecordsMap(remove(this.root, key)) : this; }
   [Symbol.iterator]() { return entries(this.root); }
   /** The entries whose key is `start` or after it, in key order. */
