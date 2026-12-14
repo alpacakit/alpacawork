@@ -21,7 +21,7 @@ import { SurfaceDocument, useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
-import { applyCoordinatorFocus, automationLeftDraft, focusCoordinator, useInputDraft } from './editor/draft';
+import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import type { AutomationBadge } from './editor/document';
 import { useAutomation } from '@/features/automations/data';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
@@ -64,8 +64,16 @@ function useCoordinatorLaunch() {
 }
 const CoordinatorFooter = memo(function CoordinatorFooter() {
   const launch = useCoordinatorLaunch();
-  // The input owns its draft. Typing must not commit the card's geometry or its thread.
-  const draft = useInputDraft();
+  // The input owns its draft. Typing must not commit the card's geometry, footer, or thread.
+  const draftKey = useInputDraftKey();
+  const draftLocked = useInputDraftLocked(draftKey);
+  const draftState = useInputDraftSelector(draftKey, values => ({
+    phase: values.phase,
+    seen: values.seen,
+    seenProject: values.seenProject,
+    emptied: emptied(values),
+    composing: composing(values),
+  }));
   const revision = useReaderSend(state => state.revision);
   const live = useOutbox(state => state.live);
   const conversation = useConversation(state => state.conversation);
@@ -87,7 +95,7 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const project = useViewStore(state => state.project);
   const behind = useTask(project);
   const front = useTask(panel);
-  const client = useQueryClient(), root = JSON.parse(draft.key)[0] as string;
+  const client = useQueryClient(), root = JSON.parse(draftKey)[0] as string;
   const selectedServerTask = useServerTask(selectedTask);
   const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
   const presentation = useSyncExternalStore(subscribePresentation,
@@ -98,12 +106,12 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   // The draft decides what leaving does (lifecycle.ts). Before the observing below, which then sees the draft leaving left.
   useEffect(() => useViewStore.subscribe((state, before) => {
     const was = readerShows(before);
-    if (was && !readerShows(state)) draft.close(was);
+    if (was && !readerShows(state)) closeInputDraft(draftKey, was);
     const wasAutomation = before.automation?.id ?? null;
-    if (wasAutomation && !state.automation) draft.close(wasAutomation);
-    if (before.project && before.project !== state.project) draft.close(before.project);
-  }), [draft.key]);
-  useEffect(() => { if (retired) draft.close(retired.taskId); }, [retired, draft.key]);
+    if (wasAutomation && !state.automation) closeInputDraft(draftKey, wasAutomation);
+    if (before.project && before.project !== state.project) closeInputDraft(draftKey, before.project);
+  }), [draftKey]);
+  useEffect(() => { if (retired) closeInputDraft(draftKey, retired.taskId); }, [retired, draftKey]);
   // Away from the automations face and with no automation open, a left-over "new automation" badge comes off an untouched draft.
   useEffect(() => {
     if (!automationsFace && !automationId && conversation?.id) automationLeftDraft(null);
@@ -113,19 +121,19 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
     // Browsing only observes a composing draft. Recovery may fill a prepared input; the notice's explicit Open
     // recovers through the same outbox owner even while another draft is being written.
     const task = selectedServerTask;
-    if (!composing(draft.entry.values) && conversation && task && restoreReaderDraft(root, conversation.id, task.id, readerTurn(task)) === true) return;
+    if (!draftState.composing && conversation && task && restoreReaderDraft(root, conversation.id, task.id, readerTurn(task)) === true) return;
     // A project the index does not hold yet is not known: the panel is observed alone meanwhile.
     if (automationId) {
       if (!ready || shownAutomation?.id !== automationId) return;
-      draft.observe({ panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
+      observeInputDraft(draftKey, { panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
         project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
       return;
     }
     if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
-    draft.observe({ panel: front ? { id: front.id, title: front.title } : null,
+    observeInputDraft(draftKey, { panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
-    draft.entry.values.seenProject, emptied(draft.entry.values), revision, live, conversation?.id]);
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, presentation, root, draftKey, draftLocked, draftState.phase, draftState.seen,
+    draftState.seenProject, draftState.emptied, draftState.composing, revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;
 });
