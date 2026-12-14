@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHea
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
-import { duration, easing, flipBox, type BoxRect } from "@/lib/motion";
+import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { giveFocusBack } from "@/lib/focus-return";
@@ -398,7 +398,13 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
     const prev = prevTargetRef.current;
     prevTargetRef.current = ringTarget;
     if (prev && ringTarget && ringRef.current) {
-      flipBox(ringRef.current, prev, ringTarget, { duration: duration("fast"), easing: easing("in-out") });
+      const radius = getComputedStyle(ringRef.current).borderRadius;
+      clipFramedBox(ringRef.current, prev, ringTarget, {
+        fromRadius: radius,
+        toRadius: radius,
+        duration: duration("fast"),
+        easing: easing("in-out"),
+      });
     }
   }, [ringTarget?.left, ringTarget?.top, ringTarget?.width, ringTarget?.height]);
   return createPortal(<>

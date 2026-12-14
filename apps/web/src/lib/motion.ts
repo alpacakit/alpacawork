@@ -125,20 +125,13 @@ const insetRect = (rect: BoxRect, by: number): BoxRect => ({
   height: Math.max(0, rect.height - by * 2),
 });
 
-/**
- * Computes the transform that maps an element laid out at `layout` onto `visual`, anchored at `transform-origin: 0 0`.
- * Uses pure translation when size is unchanged, and returns `null` when either box has no area or the delta is sub-pixel.
- */
-export function flipTransform(visual: BoxRect, layout: BoxRect): string | null {
-  if (layout.width <= 0 || layout.height <= 0 || visual.width <= 0 || visual.height <= 0) return null;
-  const dx = visual.left - layout.left;
-  const dy = visual.top - layout.top;
-  const sx = visual.width / layout.width;
-  const sy = visual.height / layout.height;
-  const scaled = Math.abs(sx - 1) >= 0.002 || Math.abs(sy - 1) >= 0.002;
-  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && !scaled) return null;
-  if (!scaled) return Math.abs(dx) < 0.5 ? `translateY(${dy}px)` : `translate3d(${dx}px, ${dy}px, 0)`;
-  return `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+/** Maps a box laid out at `base` onto `target` via compositor `transform` anchored at `transform-origin: 0 0`. */
+function rectToRectTransform(target: BoxRect, base: BoxRect): string {
+  const dx = target.left - base.left;
+  const dy = target.top - base.top;
+  const sx = base.width > 0 ? target.width / base.width : 1;
+  const sy = base.height > 0 ? target.height / base.height : 1;
+  return `translate3d(${dx}px, ${dy}px, 0px) scale(${sx}, ${sy})`;
 }
 
 /** Synchronizes `startTime` across a batch of concurrent animations so compositor layers advance on one clock. */
@@ -170,65 +163,6 @@ export function flipTranslateY(
   const toFrame = toY === 0 ? (timing.composite === "add" ? "translateY(0px)" : "none") : `translateY(${toY}px)`;
   const animation = element.animate([{ transform: fromFrame }, { transform: toFrame }], timing);
   if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
-  return animation;
-}
-
-const activeFlips = new WeakMap<HTMLElement, { animation: Animation; from: BoxRect; to: BoxRect; origin: string }>();
-
-/**
- * Animates an element between `from` and `to` using only compositor `transform` (FLIP), so position and uniform-box
- * moves measure layout once and never trigger per-frame layout. When retargeted mid-flight, continues from the current
- * painted rect derived from the running animation's eased progress instead of snapping back to a stale target.
- * - `layout: "to"` (default): element is already laid out at `to`, inverts back to `from`, and plays to identity.
- * - `layout: "from"`: element is laid out at `from` and plays from identity to `to`.
- */
-export function flipBox(
-  element: HTMLElement | null,
-  from: BoxRect,
-  to: BoxRect,
-  options: { layout?: "to" | "from"; duration: number; easing: string; fill?: FillMode; delay?: number },
-): Animation | null {
-  if (!canAnimate(element) || reducedMotion()) return null;
-  const layoutMode = options.layout ?? "to";
-  let effectiveFrom = from;
-  const prev = activeFlips.get(element);
-  if (prev) {
-    activeFlips.delete(element);
-    const progress = Number(prev.animation.effect?.getComputedTiming().progress ?? 1);
-    if (prev.animation.playState === "running" && Number.isFinite(progress) && progress >= 0 && progress < 1) {
-      effectiveFrom = lerpRect(prev.from, prev.to, progress);
-    }
-    prev.animation.cancel();
-    element.style.transformOrigin = prev.origin;
-  }
-  const inverted = layoutMode === "to" ? flipTransform(effectiveFrom, to) : flipTransform(to, effectiveFrom);
-  if (!inverted) return null;
-  const needsScale = inverted.includes("scale(");
-  const origin = element.style.transformOrigin;
-  if (needsScale) element.style.transformOrigin = "0 0";
-  const identity = needsScale ? "translate3d(0px, 0px, 0px) scale(1, 1)" : "none";
-  const frames = layoutMode === "to"
-    ? [{ transform: inverted }, { transform: identity }]
-    : [{ transform: identity }, { transform: inverted }];
-  const animation = element.animate(frames, {
-    duration: options.duration,
-    easing: options.easing,
-    fill: options.fill,
-    delay: options.delay,
-  });
-  const entry = { animation, from: effectiveFrom, to, origin };
-  activeFlips.set(element, entry);
-  const restore = () => {
-    if (activeFlips.get(element) === entry) {
-      activeFlips.delete(element);
-      element.style.transformOrigin = origin;
-    }
-  };
-  const keepFill = options.fill === "both" || options.fill === "forwards";
-  void animation.finished.then(
-    () => { if (!keepFill) restore(); },
-    restore,
-  );
   return animation;
 }
 
@@ -411,19 +345,135 @@ export function glideFlowAround(
 const cutOut = (rect: BoxRect, box: BoxRect, radius: string) =>
   `inset(${rect.top - box.top}px ${box.left + box.width - (rect.left + rect.width)}px ${box.top + box.height - (rect.top + rect.height)}px ${rect.left - box.left}px round ${radius})`;
 
-/** Converts a computed non-inset CSS `box-shadow` into a matching `drop-shadow(...)` filter that follows `clip-path`. */
-function boxShadowToDropShadow(shadow: string): string {
-  if (!shadow || shadow === "none") return "";
-  // Computed box-shadow in Chromium serializes color first: "rgba(...) 0px 2px 6px 2px".
-  const colorFirst = /^((?:rgba?|oklch|lab|lch|color|hsla?)\([^)]*\)|#[0-9a-f]+|[a-z]+)\s+(-?[\d.]+px)\s+(-?[\d.]+px)(?:\s+(-?[\d.]+px))?(?:\s+(-?[\d.]+px))?/i.exec(shadow.trim());
-  if (colorFirst && !/\binset\b/i.test(shadow)) {
-    const [, color, x, y, blur = "0px", spread = "0px"] = colorFirst;
-    const spreadPx = Math.max(0, Number.parseFloat(spread) || 0);
-    const main = `drop-shadow(${x} ${y} ${blur} ${color})`;
-    // drop-shadow has no spread argument; a tight second pass preserves the edge density of box-shadow spread.
-    return spreadPx > 0 ? `${main} drop-shadow(0px 0px ${spreadPx}px ${color})` : main;
+const BEZIER_K = 0.55228475;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function adjustRadii(radii: FourRadii, outset: number): FourRadii {
+  return [
+    outset >= 0 ? (radii[0] > 0 ? radii[0] + outset : 0) : Math.max(0, radii[0] + outset),
+    outset >= 0 ? (radii[1] > 0 ? radii[1] + outset : 0) : Math.max(0, radii[1] + outset),
+    outset >= 0 ? (radii[2] > 0 ? radii[2] + outset : 0) : Math.max(0, radii[2] + outset),
+    outset >= 0 ? (radii[3] > 0 ? radii[3] + outset : 0) : Math.max(0, radii[3] + outset),
+  ];
+}
+
+/**
+ * Fixed-command-count rounded-rect subpath (`M` + four `L`/`C` corners + `Z`) so Chromium WAAPI interpolates
+ * `clip-path: path(evenodd, ...)` cleanly between any two boxes and corner radii without stroke scaling.
+ */
+function roundedRectSubpath(x: number, y: number, w: number, h: number, radii: FourRadii): string {
+  const width = Math.max(0, w);
+  const height = Math.max(0, h);
+  let [tl, tr, br, bl] = radii.map(r => Math.max(0, r)) as FourRadii;
+  const scale = Math.min(
+    1,
+    tl + tr > 0 ? width / (tl + tr) : 1,
+    bl + br > 0 ? width / (bl + br) : 1,
+    tl + bl > 0 ? height / (tl + bl) : 1,
+    tr + br > 0 ? height / (tr + br) : 1,
+  );
+  tl *= scale;
+  tr *= scale;
+  br *= scale;
+  bl *= scale;
+  const x2 = x + width;
+  const y2 = y + height;
+  const k = BEZIER_K;
+  return [
+    `M ${round2(x + tl)} ${round2(y)}`,
+    `L ${round2(x2 - tr)} ${round2(y)}`,
+    `C ${round2(x2 - tr * (1 - k))} ${round2(y)} ${round2(x2)} ${round2(y + tr * (1 - k))} ${round2(x2)} ${round2(y + tr)}`,
+    `L ${round2(x2)} ${round2(y2 - br)}`,
+    `C ${round2(x2)} ${round2(y2 - br * (1 - k))} ${round2(x2 - br * (1 - k))} ${round2(y2)} ${round2(x2 - br)} ${round2(y2)}`,
+    `L ${round2(x + bl)} ${round2(y2)}`,
+    `C ${round2(x + bl * (1 - k))} ${round2(y2)} ${round2(x)} ${round2(y2 - bl * (1 - k))} ${round2(x)} ${round2(y2 - bl)}`,
+    `L ${round2(x)} ${round2(y + tl)}`,
+    `C ${round2(x)} ${round2(y + tl * (1 - k))} ${round2(x + tl * (1 - k))} ${round2(y)} ${round2(x + tl)} ${round2(y)}`,
+    "Z",
+  ].join(" ");
+}
+
+/** Hollow ring band between `innerOutset` and `outerOutset` around `rect`, in `box`-local coordinates. */
+function evenoddRingPath(rect: BoxRect, box: BoxRect, radii: FourRadii, innerOutset: number, outerOutset: number): string {
+  const outer = insetRect(rect, -outerOutset);
+  const inner = insetRect(rect, -innerOutset);
+  const outerSub = roundedRectSubpath(outer.left - box.left, outer.top - box.top, outer.width, outer.height, adjustRadii(radii, outerOutset));
+  const innerSub = roundedRectSubpath(inner.left - box.left, inner.top - box.top, inner.width, inner.height, adjustRadii(radii, innerOutset));
+  return `path(evenodd, "${outerSub} ${innerSub}")`;
+}
+
+function splitTopLevel(value: string, delimiter: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === delimiter && depth === 0) {
+      parts.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
   }
-  return "";
+  const tail = value.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+function splitShadowTokens(layer: string): string[] {
+  const tokens: string[] = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < layer.length; i++) {
+    const ch = layer[i]!;
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    if (depth === 0 && /\s/.test(ch)) {
+      if (start !== -1) {
+        tokens.push(layer.slice(start, i));
+        start = -1;
+      }
+    } else if (start === -1) {
+      start = i;
+    }
+  }
+  if (start !== -1) tokens.push(layer.slice(start));
+  return tokens;
+}
+
+function isTransparentColor(color: string): boolean {
+  const c = color.trim().toLowerCase();
+  return c === "transparent"
+    || /^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(c)
+    || /\/\s*0(?:\.0+)?\s*\)$/.test(c)
+    || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/.test(c);
+}
+
+/** Splits computed `box-shadow` into non-inset spread-only rings (sorted by spread) and blurred/offset drop shadows. */
+function parseBoxShadows(shadow: string): { rings: { color: string; spread: number }[]; shadows: string[] } {
+  const rings: { color: string; spread: number }[] = [];
+  const shadows: string[] = [];
+  if (!shadow || shadow === "none") return { rings, shadows };
+  for (const raw of splitTopLevel(shadow, ",")) {
+    const tokens = splitShadowTokens(raw);
+    if (!tokens.length || tokens.some(t => t.toLowerCase() === "inset")) continue;
+    const lengths: number[] = [];
+    let color = "";
+    for (const tok of tokens) {
+      if (/^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em)?$/i.test(tok)) lengths.push(Number.parseFloat(tok));
+      else color = tok;
+    }
+    if (lengths.length < 2 || (color && isTransparentColor(color))) continue;
+    const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+    if (Math.abs(x) < 0.01 && Math.abs(y) < 0.01 && blur <= 0.01 && spread <= 0.01) continue;
+    if (Math.abs(x) < 0.01 && Math.abs(y) < 0.01 && blur <= 0.01 && spread > 0) {
+      rings.push({ color: color || "currentcolor", spread });
+    } else {
+      shadows.push(raw);
+    }
+  }
+  rings.sort((a, b) => a.spread - b.spread);
+  return { rings, shadows };
 }
 
 type ActiveClipBox = {
@@ -455,9 +505,14 @@ function stopClipBox(element: Element) {
 }
 
 /**
- * Animates a bordered/rounded surface's visible bounds between `from` and `to` without per-frame layout or non-uniform
- * `scale()` distortion. The host stays laid out once; a two-layer `clip-path: inset(...) round ...` frame draws crisp
- * 1px borders, fill, rounded corners, and drop-shadow along the exact animated contour.
+ * Single compositor-only Owner for animating a bordered, rounded, ringed, or shadowed box between `from` and `to`
+ * without per-frame layout or stroke/corner `scale()` distortion:
+ * - Opaque surfaces animate crisp border and fill contours via `clip-path: inset(...) round ...`.
+ * - Hollow rings (`box-shadow` spread rings such as focus/guide rings, or transparent bordered outlines) animate exact
+ *   uniform-width contours via `clip-path: path(evenodd, ...)`.
+ * - Soft drop shadows rasterize once as a static `box-shadow` layer behind the clipped contour and glide via GPU
+ *   `transform`, avoiding per-frame `filter: drop-shadow(...)` blur repaints.
+ * - Retargeting mid-flight automatically continues from the current interpolated visual rect and corner radii.
  */
 export function clipFramedBox(
   element: HTMLElement | null,
@@ -466,17 +521,32 @@ export function clipFramedBox(
   options: { fromRadius: string; toRadius: string; duration: number; easing: string; fill?: FillMode },
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
+  const live = visualClipShape(element);
+  const effectiveFrom: BoxRect = live?.rect ?? from;
+  const fromRadii = live ? parseRadii(live.radius) : parseRadii(options.fromRadius);
+  const toRadii = parseRadii(options.toRadius);
   stopClipBox(element);
-  if (from.width <= 0 || from.height <= 0 || to.width <= 0 || to.height <= 0) return null;
+
+  if (effectiveFrom.width <= 0 || effectiveFrom.height <= 0 || to.width <= 0 || to.height <= 0) return null;
+  const sameRect = Math.abs(effectiveFrom.left - to.left) < 0.5
+    && Math.abs(effectiveFrom.top - to.top) < 0.5
+    && Math.abs(effectiveFrom.width - to.width) < 0.5
+    && Math.abs(effectiveFrom.height - to.height) < 0.5;
+  const sameRadii = fromRadii.every((r, i) => Math.abs(r - toRadii[i]!) < 0.5);
+  if (sameRect && sameRadii) return null;
+
   const computed = getComputedStyle(element);
   const bw = Number.parseFloat(computed.borderTopWidth) || 0;
   const borderColor = computed.borderTopColor;
   const bgColor = computed.backgroundColor;
-  const shadowFilter = boxShadowToDropShadow(computed.boxShadow);
+  const hasFill = hasVisibleSurface(computed);
+  const { rings, shadows } = parseBoxShadows(computed.boxShadow);
+  if (!hasFill && bw <= 0 && rings.length === 0 && shadows.length === 0) return null;
+
+  const maxSpread = rings.length ? rings[rings.length - 1]!.spread : 0;
   const hostRect = element.getBoundingClientRect();
-  const union = unionRect(from, to);
-  const fromRadii = parseRadii(options.fromRadius);
-  const toRadii = parseRadii(options.toRadius);
+  const baseUnion = unionRect(effectiveFrom, to);
+  const union = maxSpread > 0 ? insetRect(baseUnion, -maxSpread) : baseUnion;
   const fromRadiusStr = formatRadii(fromRadii);
   const toRadiusStr = formatRadii(toRadii);
 
@@ -500,7 +570,6 @@ export function clipFramedBox(
     zIndex: "0",
     pointerEvents: "none",
     contain: "layout style",
-    ...(shadowFilter ? { filter: shadowFilter } : {}),
   });
 
   const timing: KeyframeAnimationOptions = {
@@ -509,27 +578,89 @@ export function clipFramedBox(
     fill: options.fill,
   };
   const animations: Animation[] = [];
+
+  if (shadows.length > 0) {
+    const fromLarger = effectiveFrom.width * effectiveFrom.height >= to.width * to.height;
+    const base = fromLarger ? effectiveFrom : to;
+    const baseRadius = fromLarger ? fromRadiusStr : toRadiusStr;
+    const shadowLayer = doc.createElement("div");
+    shadowLayer.dataset.clipShadow = "";
+    Object.assign(shadowLayer.style, {
+      position: "absolute",
+      left: `${base.left - union.left}px`,
+      top: `${base.top - union.top}px`,
+      width: `${base.width}px`,
+      height: `${base.height}px`,
+      borderRadius: baseRadius,
+      background: "transparent",
+      boxShadow: shadows.join(", "),
+      transformOrigin: "0 0",
+      pointerEvents: "none",
+    });
+    frame.appendChild(shadowLayer);
+    animations.push(shadowLayer.animate(
+      [
+        { transform: rectToRectTransform(effectiveFrom, base) },
+        { transform: rectToRectTransform(to, base) },
+      ],
+      timing,
+    ));
+  }
+
+  let prevSpread = 0;
+  for (const ring of rings) {
+    if (ring.spread <= prevSpread) continue;
+    const band = doc.createElement("div");
+    band.dataset.clipRing = "";
+    Object.assign(band.style, { position: "absolute", inset: "0", background: ring.color });
+    frame.appendChild(band);
+    animations.push(band.animate(
+      [
+        { clipPath: evenoddRingPath(effectiveFrom, union, fromRadii, prevSpread, ring.spread) },
+        { clipPath: evenoddRingPath(to, union, toRadii, prevSpread, ring.spread) },
+      ],
+      timing,
+    ));
+    prevSpread = ring.spread;
+  }
+
   if (bw > 0) {
     const outer = doc.createElement("div");
     Object.assign(outer.style, { position: "absolute", inset: "0", background: borderColor });
     frame.appendChild(outer);
     animations.push(outer.animate(
-      [{ clipPath: cutOut(from, union, fromRadiusStr) }, { clipPath: cutOut(to, union, toRadiusStr) }],
+      hasFill
+        ? [{ clipPath: cutOut(effectiveFrom, union, fromRadiusStr) }, { clipPath: cutOut(to, union, toRadiusStr) }]
+        : [
+            { clipPath: evenoddRingPath(effectiveFrom, union, fromRadii, -bw, 0) },
+            { clipPath: evenoddRingPath(to, union, toRadii, -bw, 0) },
+          ],
       timing,
     ));
   }
-  const inner = doc.createElement("div");
-  Object.assign(inner.style, { position: "absolute", inset: "0", background: bgColor });
-  frame.appendChild(inner);
-  const innerFrom = bw > 0 ? insetRect(from, bw) : from;
-  const innerTo = bw > 0 ? insetRect(to, bw) : to;
-  const innerFromR = formatRadii(bw > 0 ? shrinkRadii(fromRadii, bw) : fromRadii);
-  const innerToR = formatRadii(bw > 0 ? shrinkRadii(toRadii, bw) : toRadii);
-  const primary = inner.animate(
-    [{ clipPath: cutOut(innerFrom, union, innerFromR) }, { clipPath: cutOut(innerTo, union, innerToR) }],
-    timing,
-  );
-  animations.push(primary);
+
+  if (hasFill) {
+    const inner = doc.createElement("div");
+    Object.assign(inner.style, { position: "absolute", inset: "0", background: bgColor });
+    frame.appendChild(inner);
+    const innerFrom = bw > 0 ? insetRect(effectiveFrom, bw) : effectiveFrom;
+    const innerTo = bw > 0 ? insetRect(to, bw) : to;
+    const innerFromR = formatRadii(bw > 0 ? shrinkRadii(fromRadii, bw) : fromRadii);
+    const innerToR = formatRadii(bw > 0 ? shrinkRadii(toRadii, bw) : toRadii);
+    animations.push(inner.animate(
+      [{ clipPath: cutOut(innerFrom, union, innerFromR) }, { clipPath: cutOut(innerTo, union, innerToR) }],
+      timing,
+    ));
+  }
+
+  const primary = animations[animations.length - 1];
+  if (!primary) {
+    element.style.backgroundColor = savedBg;
+    element.style.borderColor = savedBorder;
+    element.style.boxShadow = savedShadow;
+    return null;
+  }
+
   syncStartTimes(animations);
   element.prepend(frame);
 
@@ -544,7 +675,7 @@ export function clipFramedBox(
     element.style.borderColor = savedBorder;
     element.style.boxShadow = savedShadow;
   };
-  activeClipBoxes.set(element, { animation: primary, from, to, fromRadii, toRadii, stop });
+  activeClipBoxes.set(element, { animation: primary, from: effectiveFrom, to, fromRadii, toRadii, stop });
   const keepFill = options.fill === "both" || options.fill === "forwards";
   void primary.finished.then(() => { if (!keepFill) stop(); }, stop);
   return primary;
@@ -580,15 +711,15 @@ export function cancelFramedBox(shell: HTMLElement | null): void {
  * (`clipFramedBox`), inner scrollable content (`clipBottom`), enclosing card surfaces, and following siblings
  * (`glideFlowAround`) on one clock with zero per-frame layout.
  *
- * On close (`to < from`), holds `shell`'s layout height at `from` until finish and restores `options.scrollTop` before
- * first paint so inner scroll lines never jump upward mid-close; on finish, cancels forwards-filled animations and
- * clears the height hold in the same turn.
+ * On close (`to < from`), holds `shell`'s layout height at `from` until finish, moves `content.scrollTop` to the final
+ * clamped position immediately, and glides the inner list from `-scrollShift` to `0` on the same clock so content
+ * descends smoothly with zero end-of-animation scroll jump.
  */
 export function glideFramedBox(
   shell: HTMLElement | null,
   content: HTMLElement | null,
   from: number,
-  options: { duration?: number; easing?: string; scrollTop?: number } = {},
+  options: { duration?: number; easing?: string; scrollTop?: number; closingContentHeight?: number; onFinish?: () => void } = {},
 ): { height: number; animation: Animation | null } {
   if (!shell) return { height: from, animation: null };
   let start = from;
@@ -597,7 +728,15 @@ export function glideFramedBox(
     if (prev.animation.playState === "running") start = prev.currentHeight();
     prev.stop();
   }
-  const to = shell.offsetHeight;
+  const computed = getComputedStyle(shell);
+  const bwTop = Number.parseFloat(computed.borderTopWidth) || 0;
+  const bwBottom = Number.parseFloat(computed.borderBottomWidth) || 0;
+  const borderY = bwTop + bwBottom;
+  const naturalTo = shell.offsetHeight;
+  const closingDelta = options.closingContentHeight ?? 0;
+  const finalScrollHeight = content ? Math.max(0, content.scrollHeight - closingDelta) : 0;
+  const to = content && closingDelta > 0 ? Math.min(naturalTo, finalScrollHeight + borderY) : naturalTo;
+
   if (!canAnimate(shell) || reducedMotion() || Math.abs(to - start) < 1) {
     return { height: to, animation: null };
   }
@@ -611,21 +750,26 @@ export function glideFramedBox(
   const savedHeight = shell.style.height;
   const savedMaxHeight = shell.style.maxHeight;
   const savedPosition = shell.style.position;
-  const computed = getComputedStyle(shell);
   if (computed.position === "static") shell.style.position = "relative";
+
+  let scrollShift = 0;
   if (!opening) {
     shell.style.height = `${start}px`;
     shell.style.maxHeight = `${start}px`;
-    if (content && options.scrollTop !== undefined) content.scrollTop = options.scrollTop;
+    if (content && options.scrollTop !== undefined) {
+      const finalClientHeight = Math.max(0, to - borderY);
+      const endScrollTop = Math.min(options.scrollTop, Math.max(0, finalScrollHeight - finalClientHeight));
+      scrollShift = Math.max(0, options.scrollTop - endScrollTop);
+      content.scrollTop = endScrollTop;
+    }
   }
 
   const hostRect = shell.getBoundingClientRect();
   const fromRect: BoxRect = { left: hostRect.left, top: hostRect.top, width: hostRect.width, height: start };
   const toRect: BoxRect = { left: hostRect.left, top: hostRect.top, width: hostRect.width, height: to };
-  const bw = Number.parseFloat(computed.borderTopWidth) || 0;
   const radii = parseRadii(computed.borderRadius);
   const outerRadius = formatRadii(radii);
-  const innerRadii = bw > 0 ? shrinkRadii(radii, bw) : radii;
+  const innerRadii = bwTop > 0 ? shrinkRadii(radii, bwTop) : radii;
   const innerRadius = innerRadii.some(r => r > 0) ? formatRadii(innerRadii) : "";
 
   const frameAnim = clipFramedBox(shell, fromRect, toRect, {
@@ -651,6 +795,13 @@ export function glideFramedBox(
       { duration: dur, easing: ease, fill, id: "framed-content" },
       { radius: innerRadius },
     ));
+    if (!opening && scrollShift >= 0.5 && content.firstElementChild instanceof HTMLElement && canAnimate(content.firstElementChild)) {
+      animations.push(flipTranslateY(
+        content.firstElementChild,
+        -scrollShift,
+        { duration: dur, easing: ease, fill: "none", id: "framed-scroll" },
+      ));
+    }
   }
   animations.push(...glideFlowAround(shell, delta, {
     opening,
@@ -664,6 +815,20 @@ export function glideFramedBox(
   syncStartTimes(animations);
 
   let stopped = false;
+  const finish = (completed: boolean) => {
+    if (stopped) return;
+    stopped = true;
+    if (activeFramedBoxes.get(shell) === entry) activeFramedBoxes.delete(shell);
+    activeFramedBoxSet.delete(entry);
+    stopClipBox(shell);
+    for (const anim of animations) {
+      try { anim.cancel(); } catch { /* ignore already-finished animations */ }
+    }
+    shell.style.height = savedHeight;
+    shell.style.maxHeight = savedMaxHeight;
+    shell.style.position = savedPosition;
+    if (completed) options.onFinish?.();
+  };
   const entry: ActiveFramedBox = {
     shell,
     animation: frameAnim,
@@ -674,23 +839,11 @@ export function glideFramedBox(
       const progress = Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : 1;
       return lerp(start, to, progress);
     },
-    stop() {
-      if (stopped) return;
-      stopped = true;
-      if (activeFramedBoxes.get(shell) === entry) activeFramedBoxes.delete(shell);
-      activeFramedBoxSet.delete(entry);
-      stopClipBox(shell);
-      for (const anim of animations) {
-        try { anim.cancel(); } catch { /* ignore already-finished animations */ }
-      }
-      shell.style.height = savedHeight;
-      shell.style.maxHeight = savedMaxHeight;
-      shell.style.position = savedPosition;
-    },
+    stop: () => finish(false),
   };
   activeFramedBoxes.set(shell, entry);
   activeFramedBoxSet.add(entry);
-  void frameAnim.finished.then(entry.stop, entry.stop);
+  void frameAnim.finished.then(() => finish(true), () => finish(false));
   return { height: to, animation: frameAnim };
 }
 

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { flipBox, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -74,22 +74,58 @@ function setBox(element: HTMLElement, rect: { left: number; top: number; width: 
   vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(rect.left, rect.top, rect.width, rect.height));
 }
 
+function expectNoLayoutAnimations(calls: readonly Recorded[]) {
+  for (const call of calls) {
+    for (const frame of call.frames) {
+      for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
+    }
+  }
+}
+
+/** Extracts the outer and inner bounding boxes from a `path(evenodd, "M ... Z M ... Z")` ring clip-path. */
+function parseRingBounds(clipPath: string) {
+  const match = /^path\(evenodd,\s*"([^"]+)"\)$/.exec(clipPath.trim());
+  if (!match) return null;
+  const subpaths = match[1]!.split("Z").map(s => s.trim()).filter(Boolean);
+  if (subpaths.length !== 2) return null;
+  const boundsOf = (sub: string) => {
+    const nums = sub.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const x = nums[i]!, y = nums[i + 1]!;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return { left: minX, top: minY, right: maxX, bottom: maxY, width: maxX - minX, height: maxY - minY };
+  };
+  return { outer: boundsOf(subpaths[0]!), inner: boundsOf(subpaths[1]!) };
+}
+
+function parseTranslateY(transform: unknown): number | null {
+  if (typeof transform !== "string") return null;
+  const match = /translateY\((-?\d+(?:\.\d+)?)px\)/.exec(transform);
+  return match ? Number(match[1]) : null;
+}
+
 describe("motion rules", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     vi.restoreAllMocks();
   });
 
-  test("growOut and growBack avoid layout and scale distortion, keep content clipped on the same clock, and preserve mid-flight shape", () => {
+  test("growOut and growBack keep borders and content unscaled, avoid filter drop-shadow repaints, and continue cleanly when reversed mid-flight", () => {
     const spy = installAnimateSpy(false);
     try {
+      const sheet = document.createElement("style");
+      sheet.textContent = ".test-surface { border: 1px solid rgb(200, 200, 200); border-radius: 24px; background-color: rgb(255, 255, 255); box-shadow: rgba(0, 0, 0, 0.14) 0px 2px 6px 2px; }";
+      document.head.append(sheet);
       const parent = document.createElement("div");
       const surface = document.createElement("div");
       const content = document.createElement("div");
       const button = document.createElement("button");
-      surface.style.border = "1px solid rgb(200, 200, 200)";
-      surface.style.borderRadius = "24px";
-      surface.style.backgroundColor = "rgb(255, 255, 255)";
+      surface.className = "test-surface";
       button.textContent = "3 queued";
       parent.append(surface, content);
       document.body.append(parent, button);
@@ -100,70 +136,119 @@ describe("motion rules", () => {
       setBox(button, { left: 24, top: 230, width: 80, height: 28 });
 
       growOut(surface, content, button);
+      expectNoLayoutAnimations(spy.calls);
+
+      // Border, fill, and content layers never scale; shadow uses a static box-shadow layer rather than filter: drop-shadow.
+      const frame = surface.querySelector<HTMLElement>("[data-clip-frame]");
+      expect(frame).not.toBeNull();
+      expect(frame!.style.filter).toBe("");
+      expect(frame!.querySelector("[data-clip-shadow]")).not.toBeNull();
       for (const call of spy.calls) {
-        for (const frame of call.frames) {
-          for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
-          if (typeof frame.transform === "string") expect(frame.transform).not.toContain("scale(");
+        if (call.target.hasAttribute("data-clip-shadow")) continue;
+        for (const keyframe of call.frames) {
+          if (typeof keyframe.transform === "string") expect(keyframe.transform).not.toContain("scale(");
         }
       }
-      const clipCalls = spy.calls.filter(call => call.frames.some(frame => typeof frame.clipPath === "string"));
+
+      // Content is clipped on the same duration as the clipped surface so controls never spill outside the edge.
+      const clipCalls = spy.calls.filter(call => call.frames.some(keyframe => typeof keyframe.clipPath === "string"));
       const contentCall = spy.calls.find(call => call.target === content);
-      expect(clipCalls.length).toBeGreaterThanOrEqual(2);
-      expect(contentCall?.frames.some(frame => typeof frame.clipPath === "string")).toBe(true);
-      // Surface and content share the same duration so content stays clipped inside the surface edge.
+      expect(contentCall?.frames.some(keyframe => typeof keyframe.clipPath === "string")).toBe(true);
       const durations = new Set(clipCalls.map(call => typeof call.options === "object" ? call.options?.duration : call.options));
       expect(durations.size).toBe(1);
 
-      // Mid-flight shapeOf reflects the interpolated visible rect and radius rather than the resting box.
+      // Mid-flight reversal starts from the interpolated visible box and radius, not from the resting endpoints.
       for (const call of clipCalls) call.progress = 0.5;
       const mid = shapeOf(button, surface);
       expect(mid.rect.width).toBeCloseTo((80 + 360) / 2, 1);
       expect(mid.rect.height).toBeCloseTo((28 + 220) / 2, 1);
       expect(Number.parseFloat(mid.radius)).toBeCloseTo((14 + 24) / 2, 1);
 
-      // Folding back avoids layout and scale distortion, and interrupting cleans up the fold ghost.
       spy.calls.length = 0;
       growBack(mid, surface, button);
       expect(document.querySelector("[data-grow-back]")).not.toBeNull();
+      expectNoLayoutAnimations(spy.calls);
       for (const call of spy.calls) {
-        for (const frame of call.frames) {
-          for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
-          if (typeof frame.transform === "string") expect(frame.transform).not.toContain("scale(");
+        if (call.target.hasAttribute("data-clip-shadow")) continue;
+        for (const keyframe of call.frames) {
+          if (typeof keyframe.transform === "string") expect(keyframe.transform).not.toContain("scale(");
         }
       }
+
+      // Re-opening while folding back removes the fold ghost cleanly.
       growOut(surface, content, button);
       expect(document.querySelector("[data-grow-back]")).toBeNull();
+      sheet.remove();
     } finally {
       spy.restore();
     }
   });
 
-  test("flipBox continues from the current painted rect when retargeted mid-flight", () => {
+  test("clipFramedBox animates hollow rings with uniform stroke thickness, continues smoothly when retargeted, and restores static styles on finish", async () => {
     const spy = installAnimateSpy(false);
     try {
       const ring = document.createElement("div");
+      const staticShadow = "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(0, 120, 255) 0px 0px 0px 4px";
+      ring.style.borderRadius = "6px";
+      ring.style.backgroundColor = "transparent";
+      ring.style.boxShadow = staticShadow;
       document.body.append(ring);
-      const rectA = { left: 600, top: 280, width: 400, height: 160 };
-      const rectB = { left: 400, top: 320, width: 300, height: 160 };
-      const rectC = { left: 400, top: 320, width: 320, height: 160 };
 
-      flipBox(ring, rectA, rectB, { duration: 120, easing: "ease-in-out" });
-      expect(spy.calls.length).toBe(1);
-      // Simulate being halfway through the move from A to B (visually at left=500, top=300, width=350).
-      spy.calls[0]!.progress = 0.5;
+      // Extreme aspect-ratio change (e.g. narrow list row -> tall detail pane) must keep 2px uniform stroke on all sides.
+      const rowRect = { left: 16, top: 200, width: 320, height: 32 };
+      const detailRect = { left: 360, top: 60, width: 700, height: 780 };
+      setBox(ring, detailRect);
 
-      // Retarget to C while passing stale destination B as `from`.
-      flipBox(ring, rectB, rectC, { duration: 120, easing: "ease-in-out" });
-      expect(spy.calls.length).toBe(2);
-      const startTransform = String(spy.calls[1]!.frames[0]!.transform);
-      // Visual delta from painted left=500 to layout left=400 is +100px (not 0px from stale B).
-      expect(startTransform).toContain("translate3d(100px, -20px, 0)");
+      const first = clipFramedBox(ring, rowRect, detailRect, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-in-out" });
+      expect(first).not.toBeNull();
+      expectNoLayoutAnimations(spy.calls);
+      for (const call of spy.calls) {
+        for (const keyframe of call.frames) {
+          if (typeof keyframe.transform === "string") expect(keyframe.transform).not.toContain("scale(");
+        }
+      }
+
+      const ringCalls = spy.calls.filter(call => call.target.hasAttribute("data-clip-ring"));
+      expect(ringCalls.length).toBe(2);
+      for (const call of ringCalls) {
+        for (const keyframe of call.frames) {
+          const parsed = parseRingBounds(String(keyframe.clipPath));
+          expect(parsed).not.toBeNull();
+          // Every side of each ring band maintains its exact 2px thickness regardless of aspect ratio.
+          expect(parsed!.inner.left - parsed!.outer.left).toBeCloseTo(2, 1);
+          expect(parsed!.outer.right - parsed!.inner.right).toBeCloseTo(2, 1);
+          expect(parsed!.inner.top - parsed!.outer.top).toBeCloseTo(2, 1);
+          expect(parsed!.outer.bottom - parsed!.inner.bottom).toBeCloseTo(2, 1);
+        }
+      }
+
+      // Retarget mid-flight while passing stale destination `detailRect`: must start from the halfway painted rect, not snap to `detailRect`.
+      for (const call of ringCalls) call.progress = 0.5;
+      spy.calls.length = 0;
+      const resizedRect = { left: 360, top: 60, width: 520, height: 780 };
+      setBox(ring, resizedRect);
+      const second = clipFramedBox(ring, detailRect, resizedRect, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-in-out" });
+      expect(second).not.toBeNull();
+
+      const outerBand = spy.calls.filter(call => call.target.hasAttribute("data-clip-ring")).at(-1)!;
+      const startBounds = parseRingBounds(String(outerBand.frames[0]!.clipPath))!;
+      const endBounds = parseRingBounds(String(outerBand.frames[1]!.clipPath))!;
+      const expectedMidWidth = (rowRect.width + detailRect.width) / 2;
+      // Outer band spans +4px on each side of the box, so outer width = box width + 8.
+      expect(startBounds.outer.width - 8).toBeCloseTo(expectedMidWidth, 1);
+      expect(endBounds.outer.width - 8).toBeCloseTo(resizedRect.width, 1);
+
+      // Finishing restores the host's static box-shadow and removes the clip overlay.
+      for (const call of spy.calls) call.finish();
+      await second!.finished;
+      expect(ring.querySelector("[data-clip-frame]")).toBeNull();
+      expect(ring.style.boxShadow).toBe(staticShadow);
     } finally {
       spy.restore();
     }
   });
 
-  test("glideFramedBox animates border, inner content, and following siblings with compositor properties only, preserves scrollTop on close, and cleans up on finish", async () => {
+  test("glideFramedBox smoothly glides open and closed without layout properties, eliminates end-of-close scroll jumps, and cleans up on finish", async () => {
     const spy = installAnimateSpy(false);
     try {
       const card = document.createElement("div");
@@ -174,48 +259,73 @@ describe("motion rules", () => {
       shell.style.borderRadius = "6px";
       shell.style.backgroundColor = "rgb(250, 250, 250)";
       const scroller = document.createElement("div");
+      const list = document.createElement("ol");
       const below = document.createElement("div");
+      scroller.append(list);
       shell.append(scroller);
       card.append(shell, below);
       document.body.append(card);
 
-      let naturalHeight = 304;
+      let naturalHeight = 300;
+      let contentScrollHeight = 298;
       vi.spyOn(shell, "offsetHeight", "get").mockImplementation(() => naturalHeight);
-      setBox(shell, { left: 20, top: 40, width: 320, height: 304 });
+      vi.spyOn(scroller, "scrollHeight", "get").mockImplementation(() => contentScrollHeight);
+      setBox(shell, { left: 20, top: 40, width: 320, height: 300 });
       setBox(below, { left: 20, top: 360, width: 320, height: 40 });
 
-      // Unchanged height runs zero animations.
-      expect(glideFramedBox(shell, scroller, 304).animation).toBeNull();
+      // Unchanged height runs no animations.
+      expect(glideFramedBox(shell, scroller, 300).animation).toBeNull();
       expect(spy.calls).toEqual([]);
 
-      // Closing holds layout height at `from`, restores `scrollTop`, and uses only compositor properties (no height/maxHeight).
-      naturalHeight = 304;
+      // Opening glides border, fill, clipped scroller, and following sibling on one clock with zero layout properties.
+      naturalHeight = 512;
+      contentScrollHeight = 552;
       setBox(shell, { left: 20, top: 40, width: 320, height: 512 });
-      scroller.scrollTop = 0; // simulate browser clamping scrollTop when max-height shrank
-      const closed = glideFramedBox(shell, scroller, 512, { duration: 200, easing: "ease-in-out", scrollTop: 96 });
-      expect(closed.height).toBe(304);
-      expect(closed.animation).not.toBeNull();
-      expect(shell.style.height).toBe("512px");
-      expect(shell.style.maxHeight).toBe("512px");
-      expect(scroller.scrollTop).toBe(96);
-      // Clip frame is prepended behind inner scroller so border/fill never cover log lines.
-      expect(shell.firstElementChild?.hasAttribute("data-clip-frame")).toBe(true);
-      expect(spy.calls.length).toBeGreaterThanOrEqual(4); // outer border + inner fill + scroller clip + sibling/surface
-      for (const call of spy.calls) {
-        for (const frame of call.frames) {
-          for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
-        }
-      }
+      const opened = glideFramedBox(shell, scroller, 300, { duration: 200, easing: "ease-in-out" });
+      expect(opened.height).toBe(512);
+      expect(opened.animation).not.toBeNull();
+      expectNoLayoutAnimations(spy.calls);
       expect(spy.calls.some(call => call.target === scroller && call.frames.some(frame => typeof frame.clipPath === "string"))).toBe(true);
-      expect(spy.calls.some(call => call.target === below && call.frames.some(frame => frame.transform === "translateY(-208px)"))).toBe(true);
+      expect(spy.calls.some(call => call.target === below && (parseTranslateY(call.frames[0]?.transform) ?? 0) < 0)).toBe(true);
 
-      // Finishing cancels forwards animations and clears inline height holds in the same turn.
-      const frameCall = spy.calls.find(call => call.target.parentElement?.hasAttribute("data-clip-frame") && call.frames.some(f => typeof f.clipPath === "string"))!;
+      // Reversing mid-close: closing settles scrollTop immediately to final clamped max (0) and glides the list from -40px to 0
+      // so there is zero end-of-animation scrollTop jump.
+      for (const call of spy.calls) call.finish();
+      await opened.animation!.finished;
+      spy.calls.length = 0;
+
+      naturalHeight = 304;
+      // 254px belongs to the closing step inside the scroller; after close, finalScrollHeight = 298 <= finalClientHeight = 298.
+      contentScrollHeight = 552;
+      setBox(shell, { left: 20, top: 40, width: 320, height: 512 });
+      scroller.scrollTop = 40;
+      let finishedCalled = false;
+      const closed = glideFramedBox(shell, scroller, 512, {
+        duration: 210,
+        easing: "ease-in-out",
+        scrollTop: 40,
+        closingContentHeight: 254,
+        onFinish: () => { finishedCalled = true; },
+      });
+      expect(closed.height).toBe(300);
+      expect(closed.animation).not.toBeNull();
+      expectNoLayoutAnimations(spy.calls);
+      // scrollTop is already at its final clamped position (0), while the inner list glides down from -40px to 0px.
+      expect(scroller.scrollTop).toBe(0);
+      const listCall = spy.calls.find(call => call.target === list);
+      expect(listCall).toBeDefined();
+      expect(parseTranslateY(listCall!.frames[0]?.transform)).toBeCloseTo(-40, 1);
+      expect(listCall!.frames[1]?.transform).toBe("none");
+      // Following sibling glides upward to close the gap.
+      const belowCall = spy.calls.find(call => call.target === below);
+      expect(belowCall).toBeDefined();
+      expect(parseTranslateY(belowCall!.frames[1]?.transform)).toBeLessThan(0);
+
       for (const call of spy.calls) {
         if (call.target.parentElement?.hasAttribute("data-clip-frame")) call.finish();
       }
-      expect(frameCall).toBeDefined();
       await closed.animation!.finished;
+      expect(finishedCalled).toBe(true);
       expect(shell.style.height).toBe("");
       expect(shell.style.maxHeight).toBe("");
       expect(shell.querySelector("[data-clip-frame]")).toBeNull();
@@ -223,23 +333,30 @@ describe("motion rules", () => {
       spy.restore();
     }
 
+    // Reduced motion suppresses both ring and framed-box animations.
     const reducedSpy = installAnimateSpy(true);
     try {
       const shell = document.createElement("div");
       const scroller = document.createElement("div");
+      shell.style.boxShadow = "rgb(0, 120, 255) 0px 0px 0px 4px";
       shell.append(scroller);
       document.body.append(shell);
       vi.spyOn(shell, "offsetHeight", "get").mockReturnValue(512);
       setBox(shell, { left: 0, top: 0, width: 320, height: 512 });
-      expect(flipBox(shell, { left: 0, top: 0, width: 40, height: 20 }, { left: 100, top: 50, width: 80, height: 40 }, { duration: 120, easing: "ease" })).toBeNull();
-      expect(glideFramedBox(shell, scroller, 304).animation).toBeNull();
+      expect(clipFramedBox(
+        shell,
+        { left: 0, top: 0, width: 40, height: 20 },
+        { left: 100, top: 50, width: 80, height: 40 },
+        { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease" },
+      )).toBeNull();
+      expect(glideFramedBox(shell, scroller, 300).animation).toBeNull();
       expect(reducedSpy.calls).toEqual([]);
     } finally {
       reducedSpy.restore();
     }
   });
 
-  test("useListMotion animates data-motion-content changes with compositor sibling FLIP instead of marginBottom", () => {
+  test("useListMotion moves following siblings with compositor transform instead of marginBottom when content grows", () => {
     const spy = installAnimateSpy(false);
     try {
       let bodyHeight = 60;
@@ -266,16 +383,15 @@ describe("motion rules", () => {
       const view = render(<Card version={1} />);
       spy.calls.length = 0;
 
-      // Growing content moves following sibling via transform and clips room bottom — never marginBottom.
       bodyHeight = 110;
       view.rerender(<Card version={2} />);
       const below = view.container.querySelector("[data-below]")!;
-      expect(spy.calls.some(call => call.target === below && call.frames[0]?.transform === "translateY(-50px)")).toBe(true);
-      for (const call of spy.calls) {
-        for (const frame of call.frames) {
-          for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
-        }
-      }
+      const belowCall = spy.calls.find(call => call.target === below);
+      expect(belowCall).toBeDefined();
+      expect(parseTranslateY(belowCall!.frames[0]?.transform)).toBeCloseTo(-50, 1);
+      const endTransform = belowCall!.frames[1]?.transform;
+      expect(endTransform === "none" || parseTranslateY(endTransform) === 0).toBe(true);
+      expectNoLayoutAnimations(spy.calls);
     } finally {
       spy.restore();
     }

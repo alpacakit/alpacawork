@@ -17,6 +17,7 @@ type FoldSession = {
   clipAnimation: Animation;
   from: number;
   to: number;
+  time: number;
   finalHeight: string;
   onFinish?: () => void;
   closing: boolean;
@@ -100,6 +101,23 @@ export function currentFoldHeight(body: HTMLElement, clip: HTMLElement | null): 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
 export function cancelFold(body: HTMLElement): void {
   activeFolds.get(body)?.cancel();
+}
+
+/**
+ * Total height (px) currently being folded away by closing descendant disclosures inside `scope`, together with the
+ * longest duration (ms) among them. Reads in-memory fold sessions with zero forced layout.
+ */
+export function closingFoldSummary(scope: HTMLElement | null | undefined): { height: number; duration: number } {
+  if (!scope) return { height: 0, duration: 0 };
+  let height = 0;
+  let maxDuration = 0;
+  for (const body of scope.querySelectorAll<HTMLElement>("[data-disclosure-body]")) {
+    const session = activeFolds.get(body);
+    if (!session || session.finished || !session.closing) continue;
+    height += Math.max(0, session.from - session.to);
+    maxDuration = Math.max(maxDuration, session.time);
+  }
+  return { height, duration: maxDuration };
 }
 
 /**
@@ -204,6 +222,7 @@ export function startFold({
     clipAnimation,
     from,
     to,
+    time,
     finalHeight,
     onFinish,
     closing: !opening,

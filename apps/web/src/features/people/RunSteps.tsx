@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { type RunStepDetail, type RunStepPreview, type RunStepEntry, type RunStepsPage, type RunStepText } from "@alpacawork/contract/run";
 import { readRunStep, readRunSteps } from "@/data/run-steps";
@@ -6,6 +6,7 @@ import { ApiError } from "@/data/client";
 import { Message } from "@/components/ui/message";
 import { cn } from "@/lib/utils";
 import { DisclosureBody, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
+import { closingFoldSummary } from "@/components/ui/fold-motion";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWaited } from "@/components/ui/loadable";
 import { cancelFramedBox, duration, easing, glideFramedBox, isFramedBoxMoving, reducedMotion } from "@/lib/motion";
@@ -220,23 +221,26 @@ function StepText({ text, tone, prompt, ...data }: { text: RunStepText; tone: st
  * list is read anew (`again`), and this step is read again once the list holds it. Not found (the output it was read
  * from is no longer there), the list is read anew too.
  */
-function useStepDetail(run: string, step: RunStepEntry, generation: number, open: boolean, again: () => void) {
+function useStepDetail(run: string, step: RunStepEntry, generation: number, open: boolean, again: () => void, onReady: (key: string) => void) {
   const [detail, setDetail] = useState<{ value: RunStepDetail | null; failed: boolean } | null>(null);
-  const { n, changed } = step;
+  const { n, id, changed } = step;
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
+    const key = `${run}:${n}:${id}`;
     readRunStep(run, n, abort.signal).then(value => {
       if (abort.signal.aborted || value.generation < generation) return;
       if (value.generation > generation) { again(); return; }
       setDetail({ value, failed: false });
+      onReady(key);
     }, error => {
       if (abort.signal.aborted) return;
       if (error instanceof ApiError && error.code === "not_found") { again(); return; }
       setDetail(held => held?.value ? held : { value: null, failed: true });
+      onReady(key);
     });
     return () => abort.abort();
-  }, [run, n, changed, open, generation, again]);
+  }, [run, n, id, changed, open, generation, again, onReady]);
   return detail;
 }
 /** The fade over a scrolled box's top (LogBox's mask): a line brought into sight stays under it. */
@@ -247,20 +251,18 @@ const fadeHeight = (element: HTMLElement) => 2 * Number.parseFloat(getComputedSt
  * shape in its place; once unfolded, the box glides just so far that its first lines come into sight, the pressed line
  * staying in sight under the box's fade.
  */
-const StepRow = memo(function StepRow({ run, step, generation, open, toggle, again, onUnfoldChange }: { run: string; step: RunStepEntry; generation: number;
-  open: boolean; toggle: (step: RunStepEntry, row: HTMLElement) => void; again: () => void; onUnfoldChange: () => void }) {
+const StepRow = memo(function StepRow({ run, step, generation, open, toggle, again, onReady }: { run: string; step: RunStepEntry; generation: number;
+  open: boolean; toggle: (step: RunStepEntry, row: HTMLElement) => void; again: () => void; onReady: (key: string) => void }) {
   const { t } = useTranslation("people");
-  const detail = useStepDetail(run, step, generation, open, again);
+  const detail = useStepDetail(run, step, generation, open, again, onReady);
   const item = useRef<HTMLLIElement>(null);
   const waited = useWaited(open && !detail);
+  const stepKey = `${run}:${step.n}:${step.id}`;
+  useEffect(() => {
+    if (open && (detail || waited)) onReady(stepKey);
+  }, [open, detail, waited, onReady, stepKey]);
   const unfolded = open && (!!detail || waited);
   const shown = unfolded && !!detail?.value;
-  const prevUnfolded = useRef(unfolded);
-  useLayoutEffect(() => {
-    if (prevUnfolded.current === unfolded) return;
-    prevUnfolded.current = unfolded;
-    onUnfoldChange();
-  }, [unfolded, onUnfoldChange]);
   useEffect(() => {
     const row = item.current, box = row?.closest<HTMLElement>("[data-run-log]"), body = row?.querySelector<HTMLElement>("[data-disclosure-body]");
     if (!shown || !row || !box || !body) return;
@@ -317,30 +319,49 @@ export const StepList = memo(function StepList({ steps, open, className }: { ste
       return next;
     });
   }, []);
-  // The steps opened, by their place in the Run (`n`) and the step there (its ID). A list read anew keeps open those
-  // whose place still holds the same step; the rest are closed.
+  // The steps opened, by their place in the Run (`n`) and the step there (its ID), and which ones have content ready to
+  // unfold (`ready`). StepList owns both so LogBox expands in the same commit without child-to-parent layout callbacks.
   const [opened, setOpened] = useState<ReadonlyMap<number, string>>(new Map());
+  const [ready, setReady] = useState<ReadonlySet<string>>(new Set());
+  const markReady = useCallback((key: string) => {
+    setReady(previous => previous.has(key) ? previous : new Set([...previous, key]));
+  }, []);
   useEffect(() => {
     if (!listed) return;
     const at = new Map(listed.steps.map(step => [step.n, step.id]));
     setOpened(previous => [...previous].every(([n, id]) => at.get(n) === id) ? previous
       : new Map([...previous].filter(([n, id]) => at.get(n) === id)));
-  }, [listed?.generation]); // eslint-disable-line react-hooks/exhaustive-deps -- pruned only when a list is read anew
+    setReady(previous => {
+      if (!previous.size || !run) return previous;
+      const prefix = `${run}:`;
+      const keep = [...previous].filter(key => {
+        if (!key.startsWith(prefix)) return false;
+        const rest = key.slice(prefix.length);
+        const colon = rest.indexOf(":");
+        if (colon === -1) return false;
+        return at.get(Number(rest.slice(0, colon))) === rest.slice(colon + 1);
+      });
+      return keep.length === previous.size ? previous : new Set(keep);
+    });
+  }, [listed?.generation, run]); // eslint-disable-line react-hooks/exhaustive-deps -- pruned only when a list is read anew or switches runs
   // Folded, the steps opened in it close with it: opened again, it stands at its foot as it first did.
-  useEffect(() => { if (!open) setOpened(previous => previous.size ? new Map() : previous); }, [open]);
-  const syncLogHeight = useRef<(() => void) | null>(null);
-  const notifyLogHeight = useCallback(() => { syncLogHeight.current?.(); }, []);
+  useEffect(() => {
+    if (open) return;
+    setOpened(previous => previous.size ? new Map() : previous);
+    setReady(previous => previous.size ? new Set() : previous);
+  }, [open]);
+  const hasExpanded = !!run && [...opened].some(([n, id]) => ready.has(`${run}:${n}:${id}`));
   const waited = useWaited(open && !listed && !steps.failed);
   const unfolded = open && (!!listed || steps.failed || waited);
   return <DisclosureBody open={unfolded} swap={listed ? "read" : steps.failed ? "failed" : "wait"} className="mr-0 pr-0">
     {listed && run ? (listed.steps.length
-      ? <LogBox listed={listed} open={open} syncHeightRef={syncLogHeight} className={className}><ol data-run-steps={open ? "open" : "folded"} className="m-0 flex list-none flex-col p-0 text-xs">
+      ? <LogBox listed={listed} open={open} expanded={hasExpanded} className={className}><ol data-run-steps={open ? "open" : "folded"} className="m-0 flex list-none flex-col p-0 text-xs">
         {listed.from > 0 && <li><button type="button" data-run-steps-more onClick={steps.earlier}
           className={cn("cursor-pointer rounded-sm underline-offset-2 outline-none hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-ring", NOTE)}>
           {t("now.step.older", { count: Math.min(EARLIER, listed.from), rest: listed.from })}</button></li>}
         {steps.failed && <li><Message tone="error" size="line" title={t("now.step.unreadable")} className={cn("text-xs", NOTE)} /></li>}
         {listed.steps.map(step => <StepRow key={`${step.n}:${step.id}`} run={run} step={step} generation={listed.generation}
-          open={opened.get(step.n) === step.id} toggle={toggle} again={steps.again} onUnfoldChange={notifyLogHeight} />)}</ol></LogBox>
+          open={opened.get(step.n) === step.id} toggle={toggle} again={steps.again} onReady={markReady} />)}</ol></LogBox>
       : <Message tone="empty" size="line" quiet title={t("now.step.none")} className={cn("text-xs", NOTE, className)} />)
       : steps.failed ? <Message tone="error" size="line" title={t("now.step.unreadable")} className={cn("text-xs", NOTE, className)} />
       : <RegionSkeleton shape="runSteps" className={className} />}
@@ -352,43 +373,24 @@ export const StepList = memo(function StepList({ steps, open, className }: { ste
  * in sight however long the Run worked. It opens at its foot (the latest step, as a terminal does), stays at its foot
  * while new steps come if it was there, and keeps the reader's place when earlier steps are added at its top.
  */
-function LogBox({ listed, open, syncHeightRef, className, children }: { listed: ListedSteps; open: boolean; syncHeightRef: MutableRefObject<(() => void) | null>; className?: string; children: ReactNode }) {
+function LogBox({ listed, open, expanded, className, children }: { listed: ListedSteps; open: boolean; expanded: boolean; className?: string; children: ReactNode }) {
   const shell = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // Where the reader was when the steps last changed or they last scrolled: at the foot, or how high the list was.
   const at = useRef<{ from: number; height: number; foot: boolean } | null>(null);
   const lastHeight = useRef<number | null>(null);
   const lastScrollTop = useRef(0);
-  const wasExpanded = useRef(false);
+  const wasExpanded = useRef(expanded);
   const from = useRef(listed.from);
   from.current = listed.from;
   const remember = useCallback(() => {
     const element = box.current;
-    if (!element) return;
+    if (!element || isFramedBoxMoving(shell.current)) return;
     lastScrollTop.current = element.scrollTop;
     at.current = { from: from.current, height: element.scrollHeight, foot: element.scrollHeight - element.scrollTop - element.clientHeight < 8 };
     // Lines above what is shown fade in at the top, so a box opened at its foot says there is more before (no redraw).
     shell.current?.toggleAttribute("data-above", element.scrollTop > 4);
   }, []);
-  syncHeightRef.current = () => {
-    const frame = shell.current;
-    const scroller = box.current;
-    if (!frame || !scroller) return;
-    const expanded = !!scroller.querySelector("[data-run-step-open]");
-    if (expanded === wasExpanded.current) return;
-    wasExpanded.current = expanded;
-    const fromHeight = lastHeight.current;
-    if (fromHeight === null) {
-      lastHeight.current = frame.offsetHeight;
-      return;
-    }
-    const { height } = glideFramedBox(frame, scroller, fromHeight, {
-      duration: duration("base"),
-      easing: easing("in-out"),
-      scrollTop: lastScrollTop.current,
-    });
-    lastHeight.current = height;
-  };
   useEffect(() => {
     const frame = shell.current;
     if (!frame) return;
@@ -401,18 +403,18 @@ function LogBox({ listed, open, syncHeightRef, className, children }: { listed: 
     return () => {
       observer?.disconnect();
       cancelFramedBox(frame);
-      syncHeightRef.current = null;
     };
-  }, [syncHeightRef]);
+  }, []);
   // Opened again, it opens at its foot as it first did, with what was read before, before it is read anew.
   useLayoutEffect(() => {
     const frame = shell.current;
     const element = box.current;
     if (!open || !frame || !element) return;
     element.scrollTop = element.scrollHeight;
-    wasExpanded.current = !!element.querySelector("[data-run-step-open]");
+    wasExpanded.current = expanded;
     lastHeight.current = frame.offsetHeight;
     remember();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only resets scroll/baseline when the LogBox itself opens
   }, [open, remember]);
   useLayoutEffect(() => {
     const frame = shell.current;
@@ -422,13 +424,43 @@ function LogBox({ listed, open, syncHeightRef, className, children }: { listed: 
     if (before && listed.from < before.from) element.scrollTop += element.scrollHeight - before.height;
     // Read anew from the latest (opened again), it opens at its foot as it first did.
     else if (!before || before.foot || listed.from > before.from) element.scrollTop = element.scrollHeight;
-    wasExpanded.current = !!element.querySelector("[data-run-step-open]");
     lastHeight.current = frame.offsetHeight;
     remember();
   }, [listed, remember]);
-  // Height changes when a step unfolds glide through the shared compositor owner (`glideFramedBox`) instead of animating height.
+  // Expand/collapse height changes glide through the shared compositor owner (`glideFramedBox`) on one clock.
+  useLayoutEffect(() => {
+    const frame = shell.current;
+    const scroller = box.current;
+    if (!frame || !scroller) return;
+    if (!open) {
+      cancelFramedBox(frame);
+      wasExpanded.current = expanded;
+      lastHeight.current = frame.offsetHeight;
+      return;
+    }
+    if (expanded === wasExpanded.current) return;
+    wasExpanded.current = expanded;
+    const fromHeight = lastHeight.current;
+    if (fromHeight === null) {
+      lastHeight.current = frame.offsetHeight;
+      return;
+    }
+    const closing = expanded ? { height: 0, duration: 0 } : closingFoldSummary(scroller);
+    const { height } = glideFramedBox(frame, scroller, fromHeight, {
+      duration: Math.max(duration("base"), closing.duration),
+      easing: easing("in-out"),
+      scrollTop: lastScrollTop.current,
+      closingContentHeight: closing.height,
+      onFinish: remember,
+    });
+    lastHeight.current = height;
+  }, [expanded, open, remember]);
   return <div ref={shell}
-    className={cn("relative flex max-h-[min(19rem,45vh)] flex-col rounded-md border border-line bg-well narrow:max-h-[min(22rem,50vh)] has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] narrow:has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]", className)}>
+    className={cn(
+      "relative flex max-h-[min(19rem,45vh)] flex-col rounded-md border border-line bg-well narrow:max-h-[min(22rem,50vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]",
+      expanded && "max-h-[min(32rem,70vh)] narrow:max-h-[min(32rem,70vh)]",
+      className,
+    )}>
     <div ref={box} data-run-log onScroll={remember} className="relative z-1 min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5 [scrollbar-width:thin]">
       {children}
     </div>
