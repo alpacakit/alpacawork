@@ -6,30 +6,28 @@ import type { AnalysisTurnCounts, AnalysisTurnDetail, AnalysisTurnInput, Analysi
   AnalysisTurnRow, AnalysisTurnsInput, AnalysisTurnsList, AnalysisTurnsView, AnalysisTurnUsage } from '@alpacawork/contract/analysis';
 import type { Decision } from '../control/recorded-verdicts.js';
 import type { Tally } from '../agents/adapters/tally.js';
-import { tokenTotal, turnLaunch } from '../receiver/history-turn-work.js';
+import { tokenTotal } from '../receiver/history-turn-work.js';
 import { excerpt, reportWords } from '../receiver/history-turn-words.js';
-import type { PublishedFrame, RecordsReader, TaskBundle } from '../receiver/projection-contract.js';
+import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
+import { withFrozenReads } from '../receiver/frozen-records.js';
+import { DatabaseWorkspaceRecords } from '../receiver/workspace-records.js';
 import { calendar, inDays, makeHead } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
-import { modelRun, median } from './rules.js';
+import { median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { Slices } from './slices.js';
-import { attribution, turnIndex, type LinkedRun, type Turn, type TurnIndex } from './turns.js';
+import { attribution, turnIndex, turnMaterial, type LinkedRun, type Turn, type TurnIndex, type TurnMaterial } from './turns.js';
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
 
 const takenCounts = (): AnalysisTurnCounts['taken'] =>
   ({ adopted: 0, fix: 0, redo: 0, dropped: 0, continue: 0, later: 0, none: 0, unknown: 0 });
 const roleOf = (run: LinkedRun['run']): AnalysisTurnRole => run.role === 'worker' ? 'member' : run.role;
 const modelOf = (run: LinkedRun['run'], models: ReadonlyMap<string, string>) => {
-  const { name, effort } = usageIdentity(modelRun(run), models);
+  const { name, effort } = usageIdentity(run, models);
   return { agent: run.agent, model: name, effort };
 };
 
-function contribution({ run }: LinkedRun): RunContribution | null {
-  const usage = turnLaunch(run);
-  // The provider's cumulative delta may include work that preceded this Run.
-  return usage && run.usage?.includesEarlier ? { ...usage, tokens: null } : usage;
-}
+const contribution = ({ run }: LinkedRun) => run.usage;
 function usageOf(runs: Iterable<RunContribution | null>, now: number): AnalysisTurnUsage {
   const { runs: launches, ...usage } = sumRunUsage(runs, now);
   return { launches, ...usage };
@@ -54,14 +52,14 @@ function repliesOf(turn: Turn, includes: (task: string) => boolean) {
   return { replies, resultAt, wall: resultAt === null ? null : Math.max(0, Date.parse(resultAt) - Date.parse(turn.origin.at)) };
 }
 
-function reasonKeys(turn: Turn, decisions: Iterable<Decision>, includes: (task: string) => boolean) {
+function reasonKeys(turn: Turn, decisions: Iterable<Pick<Decision, 'taken'>>, includes: (task: string) => boolean) {
   const reasons = new Set<string>();
-  for (const request of turn.requests) if (includes(request.taskId) && request.reason?.placed)
-    reasons.add(`placed:${request.reason.placed.code}`);
-  for (const { task, log } of turn.notes) {
+  for (const request of turn.requests) if (includes(request.taskId) && request.placed)
+    reasons.add(`placed:${request.placed.code}`);
+  for (const { task, trigger, placed } of turn.notes) {
     if (!includes(task)) continue;
-    if (log.reason?.trigger) reasons.add(`trigger:${log.reason.trigger.code}`);
-    if (log.reason?.placed) reasons.add(`placed:${log.reason.placed.code}`);
+    if (trigger) reasons.add(`trigger:${trigger}`);
+    if (placed) reasons.add(`placed:${placed}`);
   }
   for (const { taken } of decisions) if (taken.cause) reasons.add(`decision:${taken.cause}`);
   return [...reasons].sort();
@@ -89,7 +87,7 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     work.push({ at: run.created_at, id: run.id, entry: { type: 'run', run: {
       id: run.id, task: run.task, request: run.requestId, role: roleOf(run), ...modelOf(run, models), state: run.state,
       startedAt: run.started_at, endedAt: run.ended_at, usage: usageOf([contribution(item)], now), attribution: attribution(link),
-      link: link.basis, includesEarlier: run.usage?.includesEarlier ?? false,
+      link: link.basis, includesEarlier: run.includesEarlier,
       returns: (index.returns.get(run.requestId) ?? []).map(row => row.id),
     } } });
   }
@@ -97,7 +95,7 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     const heading = requestHeading(bodies.get(request.id)!);
     work.push({ at: request.submittedAt, id: request.id, entry: { type: 'request', request: {
       id: request.id, task: request.taskId, at: request.submittedAt, ...excerpt(heading.words, 200, heading.more),
-      ...(request.reason?.placed && { placed: request.reason.placed }),
+      ...(request.placed && { placed: request.placed }),
     } } });
   }
   for (const { text, ...reply } of replies) {
@@ -200,7 +198,7 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
   const runMatches = (item: LinkedRun) => {
     const { run } = item, role = roleOf(run);
     return (!input.role || role === input.role) && (!roleKey || role === roleKey) &&
-      matchesUsage(usageIdentity(modelRun(run), models), input) &&
+      matchesUsage(usageIdentity(run, models), input) &&
       (!input.skill || toolGroups([item], 'skill', tallies).has(input.skill)) &&
       (!input.mcp || toolGroups([item], 'mcp', tallies).has(input.mcp));
   };
@@ -289,6 +287,18 @@ const signature = (keys: readonly string[]) => createHash('sha256').update(JSON.
 
 /** Reuse the causal index across reads of one published snapshot and authorization scope. */
 export class AnalysisTurnReader {
+  private readonly frozenMaterials = new WeakMap<object, TurnMaterial>();
+  private material(records: RecordsReader, id: string): TurnMaterial {
+    const version = records instanceof DatabaseWorkspaceRecords ? records.frozenBefore(id) : undefined;
+    if (version) {
+      const held = this.frozenMaterials.get(version);
+      if (held) return held;
+    }
+    const facts = withFrozenReads(() => turnMaterial(records.bundle(id)!));
+    if (version) this.frozenMaterials.set(version, facts);
+    return facts;
+  }
+
   private readonly snapshots = new WeakMap<RecordsReader, Map<string, Promise<TurnIndex>>>();
 
   async read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
@@ -314,14 +324,14 @@ export class AnalysisTurnReader {
     let reading = cache.get(key);
     if (!reading) {
       reading = (async () => {
-        const bundles: TaskBundle[] = [];
+        const materials: TurnMaterial[] = [];
         for (const id of records.taskIds()) {
-          if (isTask(id) && allows(records.projectOf(id))) bundles.push(records.bundle(id)!);
+          if (isTask(id) && allows(records.projectOf(id))) materials.push(this.material(records, id));
           if (slices.due) await slices.pause();
         }
         const visibleMessage = (id: string) =>
           records.messageTasks(id).every(task => allows(records.projectOf(task)));
-        return slices.finish(turnIndex(records, bundles, visibleMessage));
+        return slices.finish(turnIndex(records, materials, visibleMessage));
       })();
       cache.set(key, reading);
     }
