@@ -172,8 +172,11 @@ const END_ROW = "min-w-0 flex-1";
  */
 const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain [&:has([data-coordinator-start])]:[container-type:size]";
 const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
-/** A note among a computer's head controls: words of their height, with no ground until pointed at, as the marks are. */
-const HEAD_NOTE = "inline-flex h-8 rounded-full px-2.5 text-sm text-muted hover:bg-hover hover:text-ink";
+/**
+ * A note in a computer's head row: words of the controls' height, with no ground until pointed at, as the marks are.
+ * It has the room the controls leave (PaneHeadControls) and no more, so what it says gives way inside it.
+ */
+const HEAD_NOTE = "pointer-events-auto inline-flex h-8 max-w-full min-w-0 rounded-full px-2.5 text-sm text-muted hover:bg-hover hover:text-ink";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
 /** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
 const NO_HEAD = "[--pane-head:0px]";
@@ -187,12 +190,19 @@ function PanelHead({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * Where the pane's own controls stand: the head's right end, each circle 8px inside the pane's top and side as the
- * input's round action is, so the last one shares its corner's centre (tokens.css --radius-pane). They are the
- * reader's frame buttons' face and room (HEAD_MARK, HEAD_MARK_GAP): a mark alone, no ground until pointed at.
+ * The head's one row, 8px inside the pane's top and sides: the page's note from its left end, the pane's own controls
+ * at its right. The controls keep their width and the note has what is left, so the two never stand over each other
+ * at any width of the pane. Only what can be pressed takes the pointer.
+ */
+const HEAD_ROW = "pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-2";
+
+/**
+ * The pane's own controls, at the head row's right end: each circle 8px inside the pane's top and side as the input's
+ * round action is, so the last one shares its corner's centre (tokens.css --radius-pane). They are the reader's frame
+ * buttons' face and room (HEAD_MARK, HEAD_MARK_GAP): a mark alone, no ground until pointed at.
  */
 function HeadControls({ children }: { children: React.ReactNode }) {
-  return <div data-coordinator-pane-controls className={cn("absolute top-2 right-2 flex items-center", HEAD_MARK_GAP)}>{children}</div>;
+  return <div data-coordinator-pane-controls className={cn("pointer-events-auto flex flex-none items-center", HEAD_MARK_GAP)}>{children}</div>;
 }
 
 function HeadButton({ icon, label, title = label, pressed, expanded, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean;
@@ -221,16 +231,15 @@ function PaneHeadControls({ popOut, maximize, note }: { popOut?: () => void; max
   const { t } = useTranslation("ui");
   const fold = useFold();
   const { maximized } = maximize;
-  return <>
-  {/* The page's note stands at the head's other end, as far inside the pane as the controls are. */}
-  {note && <div className="absolute top-2 left-2 flex items-center">{note(fold.press)}</div>}
+  return <div className={HEAD_ROW}>
+  {note && <div className="flex min-w-0 flex-1 items-center">{note(fold.press)}</div>}
   <HeadControls>
     {popOut && <HeadButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={popOut} />}
     <HeadButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
       pressed={maximized} onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
     <HeadButton data-coordinator-fold icon="down" label={fold.label} title={fold.title} expanded onPress={fold.press} />
   </HeadControls>
-  </>;
+  </div>;
 }
 
 /**

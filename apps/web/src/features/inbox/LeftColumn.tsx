@@ -10,7 +10,8 @@ import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
 import { ColumnEdge } from "./column-width";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
-import { pickInboxTarget, useInboxStore, type InboxNavTarget } from "./state";
+import { useCountPlace } from "./list-counts";
+import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { IconTip } from "./ui/tooltip";
 
 /**
@@ -54,17 +55,16 @@ function ListViewButtons() {
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
   const attention = useAutomationsAttention().length;
-  // The waiting count has one place at a time: its heading while the list of waiting tasks is the one shown, among the
-  // open conversation's controls while that stands over it (CoveredCounts), and here otherwise.
-  const elsewhere = useInboxStore(state => state.listMode) !== "inbox" || face !== "use";
-  const talking = useConversation((state) => state.expanded);
+  // The waiting count has one place at a time (list-counts.ts): here only while it is read neither at its heading in
+  // the list nor among the controls of the conversation open over it.
+  const unread = useCountPlace("waiting") === "elsewhere";
   const items: {
     id: InboxNavTarget;
     icon: IconName;
     badge?: number;
     pressed: boolean;
   }[] = [
-    { id: "inbox", icon: "empty", badge: elsewhere && !talking ? waiting : 0, pressed: face === "use" },
+    { id: "inbox", icon: "empty", badge: unread ? waiting : 0, pressed: face === "use" },
     { id: "analysis", icon: "activity", pressed: face === "analysis" },
     { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
   ];

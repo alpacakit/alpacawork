@@ -45,3 +45,17 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   expect(detail.questions.some((item: { id: string }) => item.id === question)).toBe(true);
   await keepShot(page, `your-turn-question-${width}`);
 });
+
+// The waiting count has one place at a time: its heading while that can be read in the list, the header's list button otherwise.
+test('on the analysis face, the header shows the waiting count only while its heading cannot be read in the list', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?agent=1');
+  const count = page.locator('[data-face="inbox"] [data-inbox-view-count]');
+  await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+  await page.locator('[data-face="analysis"]').click();
+  await expect(page.locator('[data-face="analysis"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(count).toHaveCount(0);
+  // The list of the other tasks draws no waiting heading.
+  await page.locator('[data-inbox-open-other]').click();
+  await expect(count).toBeVisible();
+});

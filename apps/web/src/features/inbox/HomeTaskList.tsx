@@ -25,7 +25,7 @@ import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, Spee
 import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
 import { SPEED_LANE } from "@/state/screen-settings";
-import { COUNT_HEADING } from "./list-counts";
+import { COUNT_HEADING, useCountHeadingsWatch } from "./list-counts";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
@@ -52,6 +52,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useInboxStore((state) => state.setListMode);
+  useCountHeadingsWatch();
 
   // The list's own width decides the row layout and how much room the speed column gets.
   const containerRef = useRef<HTMLDivElement>(null);

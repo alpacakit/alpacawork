@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import { create } from "zustand";
 import { useSheetCover } from "@/state/sheets";
 
@@ -6,11 +6,26 @@ import { useSheetCover } from "@/state/sheets";
 export type ListCount = "working" | "waiting";
 const COUNTS: readonly ListCount[] = ["working", "waiting"];
 
-/** The headings as they stand in the page: the list hands them in, what stands over it asks whether they are read there. */
-const useHeadings = create<Record<ListCount, HTMLElement | null>>(() => ({ working: null, waiting: null }));
+/**
+ * Where a count is read. Each has one place at a time: its heading while that can be read in the list, the controls of
+ * what stands over the list (the open conversation) while that is there, and otherwise the list's entry in the header.
+ */
+export type CountPlace = "heading" | "cover" | "elsewhere";
+
+type Sight = {
+  /** The headings as they stand in the page: the list hands them in. */
+  headings: Record<ListCount, HTMLElement | null>;
+  /** What stands over the list and shows the counts it hides, while it does. */
+  cover: HTMLElement | null;
+  /** Whether each heading's line can be read in the list. A heading just drawn is taken as read until it is looked at,
+   *  so its count never shows twice; one that is not drawn is never read. */
+  read: Record<ListCount, boolean>;
+};
+const useSight = create<Sight>(() => ({ headings: { working: null, waiting: null }, cover: null, read: { working: false, waiting: false } }));
 const heading = (count: ListCount) => (element: HTMLElement | null) => {
-  useHeadings.setState({ [count]: element });
-  return () => useHeadings.setState(state => state[count] === element ? { [count]: null } : state);
+  useSight.setState(state => ({ headings: { ...state.headings, [count]: element }, read: { ...state.read, [count]: !!element } }));
+  return () => useSight.setState(state => state.headings[count] === element
+    ? { headings: { ...state.headings, [count]: null }, read: { ...state.read, [count]: false } } : state);
 };
 /** The list's refs for the heading that says each count. */
 export const COUNT_HEADING: Record<ListCount, (element: HTMLElement | null) => () => void> = { working: heading("working"), waiting: heading("waiting") };
@@ -19,48 +34,55 @@ export const COUNT_HEADING: Record<ListCount, (element: HTMLElement | null) => (
 const READ = 0.5;
 
 /**
- * The counts that cannot be read in the list while `cover` stands over it: a heading scrolled out of the list's box,
- * lying under the cover (or under a phone's task sheet), or not drawn at all (another list or face is shown). Each count
- * has one place at a time: its heading while that is in sight, and otherwise what `cover` shows in its stead.
+ * The list's watch over its own count headings, kept by the list that draws them: a heading is read while its line
+ * shows in the list's box, not scrolled out of it and not under what stands over the list's foot (the cover, a phone's
+ * task sheet). Watched without a scroll listener.
  */
-export function useCountsOutOfSight(cover: RefObject<HTMLElement | null>, covering: boolean): Record<ListCount, boolean> {
-  const headings = useHeadings();
+export function useCountHeadingsWatch() {
+  const headings = useSight(state => state.headings);
+  const cover = useSight(state => state.cover);
   const sheet = useSheetCover(state => state.height);
-  // Whether each heading is in sight. Before the first look under a new cover, a drawn heading is taken as in sight, so
-  // its count never shows twice; one that is not drawn is never in sight.
-  const [read, setRead] = useState<Record<ListCount, boolean>>({ working: true, waiting: true });
   useEffect(() => {
-    const over = cover.current;
     const drawn = COUNTS.filter(count => headings[count]);
     const list = headings[drawn[0]!]?.closest<HTMLElement>("[data-inbox-list-scroll]");
-    const looking = covering && !!over && !!list && typeof IntersectionObserver !== "undefined";
-    setRead(was => {
-      const next = { working: !!headings.working && (was.working || !looking), waiting: !!headings.waiting && (was.waiting || !looking) };
-      return next.working === was.working && next.waiting === was.waiting ? was : next;
-    });
-    if (!looking) return;
+    if (!list || typeof IntersectionObserver === "undefined") return;
     let watcher: IntersectionObserver | null = null, placed = "";
     // The list's box in sight: from under its bar down to the top edge of what stands over its foot. Read as the
-    // cover's size settles (laid out, not as an entrance draws it), and watched from there without a scroll listener.
+    // cover's size settles (laid out, not as an entrance draws it).
     const watch = () => {
       const box = list.getBoundingClientRect();
       const top = Math.round(box.top + (Number.parseFloat(getComputedStyle(list).scrollPaddingTop) || 0));
-      const bottom = Math.round(Math.min(box.bottom, over.offsetTop, innerHeight - sheet));
+      const bottom = Math.round(Math.min(box.bottom, cover ? cover.offsetTop : Infinity, innerHeight - sheet));
       const now = `${top}|${bottom}|${innerHeight}`;
       if (now === placed) return;
       placed = now;
       watcher?.disconnect();
-      watcher = new IntersectionObserver(entries => setRead(was => {
-        const next = { ...was };
-        for (const entry of entries) for (const count of COUNTS) if (headings[count] === entry.target) next[count] = entry.intersectionRatio >= READ;
-        return next.working === was.working && next.waiting === was.waiting ? was : next;
+      watcher = new IntersectionObserver(entries => useSight.setState(state => {
+        const read = { ...state.read };
+        for (const entry of entries) for (const count of COUNTS) if (state.headings[count] === entry.target) read[count] = entry.intersectionRatio >= READ;
+        return read.working === state.read.working && read.waiting === state.read.waiting ? state : { read };
       }), { rootMargin: `${-top}px 0px ${-Math.max(0, innerHeight - bottom)}px 0px`, threshold: READ });
       for (const count of drawn) watcher.observe(headings[count]!);
     };
     const sized = new ResizeObserver(watch);
-    sized.observe(over); sized.observe(list);
+    sized.observe(list);
+    if (cover) sized.observe(cover);
     watch();
     return () => { sized.disconnect(); watcher?.disconnect(); };
-  }, [cover, covering, headings, sheet]);
-  return { working: covering && !read.working, waiting: covering && !read.waiting };
+  }, [headings, cover, sheet]);
+}
+
+/** What stands over the list says so while it does: the counts whose headings it hides are read among its controls. */
+export function useCountsCover(cover: RefObject<HTMLElement | null>, covering: boolean) {
+  useEffect(() => {
+    const element = covering ? cover.current : null;
+    if (!element) return;
+    useSight.setState({ cover: element });
+    return () => useSight.setState(state => state.cover === element ? { cover: null } : state);
+  }, [cover, covering]);
+}
+
+/** Where `count` is read now. */
+export function useCountPlace(count: ListCount): CountPlace {
+  return useSight(state => state.read[count] ? "heading" : state.cover ? "cover" : "elsewhere");
 }

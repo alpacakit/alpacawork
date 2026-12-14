@@ -125,9 +125,11 @@
   @apply shadow-none;
 }
 
-/* The list's pane. Rows, conversation and input share one inset from its edges. */
+/* The list's pane. Rows, conversation and input share one inset from its edges. The list stands --inbox-list-bar-gap
+   under the pane's bar; the list counts it into the room over its first heading (Level 1). */
 [data-inbox] [data-inbox-left] {
-  gap: var(--inbox-sp-1);
+  --inbox-list-bar-gap: var(--inbox-sp-1);
+  gap: var(--inbox-list-bar-gap);
   padding: 0 var(--inbox-col-pad) var(--inbox-col-pad);
 }
 /* Measuring box for the coordinator panel floating over the list, standing on the input. The list under it is laid
@@ -260,10 +262,13 @@
    4 row end  — why it waits and for how long (meta); the time stands in one column to the row's end
    Everything that is words starts on the text line (--spacing-list-text) and ends on the row's end inset; only the
    marks that say "new" or name a section's colour hang before that line. */
-/* Level 1. Over the first section, between two sections, and before the list's last line: one step of space, and
-   nothing drawn in it. Each heading so has the same room over it, and its own rows right under it. */
+/* Level 1. Between two sections, and before the list's last line: one step of space, and nothing drawn in it. Over
+   the first section the list keeps as much as puts its heading's words as far under the bar as one heading's words
+   stand under the last one's when nothing is listed between them: the step, and the half of a heading's bar that is
+   not its letters (a heading has that over its words, and the one over it has it under its own), less what already
+   parts the list from the bar. One rule for a computer and a phone, whose step and bar differ. */
 [data-inbox-task-list] [data-inbox-list-scroll] {
-  padding-block-start: var(--inbox-list-gap-section);
+  padding-block-start: round(calc(var(--inbox-list-gap-section) + (var(--inbox-row-h) - var(--inbox-fs-ui)) / 2 - var(--inbox-list-bar-gap, 0px)), 1px);
 }
 [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
   margin-block-start: var(--inbox-list-gap-section);
@@ -659,6 +664,11 @@
 [data-inbox] [data-list-counts] [data-list-count-value] {
   font-weight: var(--inbox-fw-medium);
   color: var(--inbox-ink);
+}
+/* What the line leaves out where it does not fit its room (CoveredCounts SAYS): the names, then the working count. */
+[data-inbox] [data-list-counts]:not([data-says="names"]) [data-list-count-name],
+[data-inbox] [data-list-counts][data-says="waiting"] [data-list-count="working"] {
+  display: none;
 }
 [data-inbox] [data-list-counts][data-arrived] {
   background: color-mix(in oklab, var(--turn) 14%, var(--inbox-raised));
