@@ -1,7 +1,6 @@
-import { duration, easing, reducedMotion, trackOwnHeight } from "@/lib/motion";
+import { duration, easing, FOLD_CLIP_ID, reducedMotion, trackOwnHeight } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 
-const FOLD_CLIP_ID = "fold-clip";
 const FOLD_HELD_ID = "fold-held";
 const FOLD_SIBLING_ID = "fold-sibling";
 const FOLD_SURFACE_ID = "fold-surface";
@@ -70,7 +69,7 @@ export function syncFoldsToPinnedRow(scope: HTMLElement, pinned: HTMLElement): n
       if (glide.element === pinned || (scope.contains(glide.element) && glide.element.contains(pinned))) {
         removedShiftY += currentGlideY(glide);
       }
-      try { glide.animation.cancel(); } catch { /* ignore already-finished animations */ }
+      glide.animation.cancel();
       const index = session.animations.indexOf(glide.animation);
       if (index !== -1) session.animations.splice(index, 1);
     }
@@ -302,7 +301,7 @@ export function startFold({
       if (activeFolds.get(body) === session) activeFolds.delete(body);
       trackOwnHeight(body, null);
       for (const anim of session.animations) {
-        try { anim.cancel(); } catch { /* ignore already-finished animations */ }
+        anim.cancel();
       }
       session.siblingGlides = [];
     },
@@ -318,7 +317,7 @@ export function startFold({
     trackOwnHeight(body, null);
     // Cancel forwards-filled closing animations in the same turn as setting the collapsed height so siblings never jump.
     for (const anim of session.animations) {
-      try { anim.cancel(); } catch { /* ignore */ }
+      anim.cancel();
     }
     session.siblingGlides = [];
     body.style.height = finalHeight;

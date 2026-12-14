@@ -756,7 +756,7 @@ function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
   return foot;
 }
 const CONTENT_SIZE = "list-content-size";
-const FOLD_CLIP = "fold-clip";
+export const FOLD_CLIP_ID = "fold-clip";
 const contentStarts = new WeakMap<Element, number>();
 
 /** Registers or clears a box's pre-motion height so `useListMotion` treats its compositor fold as self-owned height change. */
@@ -769,7 +769,7 @@ export function trackOwnHeight(box: Element, from: number | null): void {
 const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).flatMap(each => {
   const box = (each.effect as KeyframeEffect | null)?.target;
   if (!box) return [];
-  if (each.id === CONTENT_SIZE || (each.id === FOLD_CLIP && each.playState === "running")) {
+  if (each.id === CONTENT_SIZE || (each.id === FOLD_CLIP_ID && each.playState === "running")) {
     return box.parentElement && at.contains(box.parentElement) ? [box.parentElement] : [];
   }
   return each.playState === "running" && animatesHeight(each) ? [box] : [];
@@ -1066,7 +1066,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!root.isConnected || !spots.current) { cancelSettle(); return; }
     if (dirty.height) {
       const running = (root.getAnimations?.({ subtree: true }) ?? []).filter(
-        each => each.playState === "running" && (each.id === CONTENT_SIZE || each.id === FOLD_CLIP || animatesHeight(each)),
+        each => each.playState === "running" && (each.id === CONTENT_SIZE || each.id === FOLD_CLIP_ID || animatesHeight(each)),
       );
       if (running.length) {
         if (!dirty.waiting) {
