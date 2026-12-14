@@ -16,6 +16,8 @@ import { useSideTaskData } from "./side-shared";
 import { expandMobileSheetIfNarrow, showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
 import "./phone-details.css";
 
+const neverArrived = () => false;
+
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
 export function usePhoneReaderInline(): ReaderInline {
   const selected = useViewStore(state => state.selected);
@@ -232,7 +234,17 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
         ) : !hasRightContent(widgets, data.detail) ? (
           <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
         ) : (
-          <Widgets {...data} widgets={widgets} checklist={checklist} arrived={() => false} phone />
+          <Widgets
+            task={data.task}
+            detail={data.detail}
+            shelves={data.shelves}
+            index={data.index}
+            lists={data.lists}
+            widgets={widgets}
+            checklist={checklist}
+            arrived={neverArrived}
+            phone
+          />
         )}
       </div>
     </TurnWordsScope>}

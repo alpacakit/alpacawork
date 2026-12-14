@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -7,6 +8,7 @@ import { queryClient } from "../src/data/query-client";
 import { mapWorkspace } from "../src/data/map";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import { indexPeople } from "../src/domain/people";
+import { PhoneDetails } from "../src/features/inbox/PhoneDetails";
 import { InboxRightPanel } from "../src/features/inbox/RightPanel";
 import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
@@ -114,12 +116,15 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   }));
 
   const store = createWorkspaceStore(toWorkspaceData(initialIndex));
+  let nestedUpdates = 0;
 
   const { container } = render(
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <InboxRightPanel placement="pinned" />
+          <Profiler id="right-panel" onRender={(_id, phase) => { if (phase === "nested-update") nestedUpdates += 1; }}>
+            <InboxRightPanel placement="pinned" />
+          </Profiler>
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>,
@@ -168,7 +173,8 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(contextButton()?.hasAttribute("data-active")).toBe(false);
   expect(familyTreeRenders).toBe(1);
 
-  // A Run lifecycle change (adding a second live Run) draws the right column once, not twice via held state.
+  // A Run lifecycle change (adding a second live Run) commits without a layout-effect nested update from held state.
+  const nestedBeforeLifecycle = nestedUpdates;
   const lifecycleChange: ProjectedIndexDTO = {
     ...tick2,
     rev: tick2.rev + 1,
@@ -178,5 +184,47 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     publishWorkspace(store, toWorkspaceData(lifecycleChange));
   });
   expect(screen.getByText(/Second agent step/)).toBeTruthy();
+  expect(nestedUpdates - nestedBeforeLifecycle).toBe(0);
   expect(familyTreeRenders).toBe(2);
+});
+
+test("phone details keeps Widgets memoized across Details and History tab switches", () => {
+  const initialTree = tree({
+    tasks: [
+      dto({ id: "T1", title: "Parent task", state: "doing", body: "Important context" }),
+      dto({ id: "T2", title: "Child task", parentId: "T1", state: "todo" }),
+    ],
+  });
+  const initialIndex = indexOf(initialTree);
+  seedViews(initialTree);
+  seedHistory(initialTree);
+  useViewStore.setState((state) => ({
+    selected: "T1",
+    view: "",
+    reader: { ...state.reader, open: true, pane: "task" },
+  }));
+
+  const store = createWorkspaceStore(toWorkspaceData(initialIndex));
+  const task = store.getState().tasks.find((item) => item.id === "T1")!;
+
+  const ui = (open: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider>
+          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} />
+        </TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>
+  );
+
+  const { rerender } = render(ui(true));
+  expect(familyTreeRenders).toBe(1);
+
+  // Switching back to History hides the details region without redrawing Widgets or FamilyTree.
+  rerender(ui(false));
+  expect(familyTreeRenders).toBe(1);
+
+  // Returning to Details still reuses the memoized Widgets tree.
+  rerender(ui(true));
+  expect(familyTreeRenders).toBe(1);
 });

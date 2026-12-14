@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
@@ -269,8 +269,6 @@ export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail |
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
-const NO_AGENT_RUNS: readonly AgentRun[] = [];
-const NO_AUTOMATION_NAMES: ReadonlyMap<string, string> = new Map();
 
 /** Everything the cards are made from, read for the opened task. */
 export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities }: OpenTaskData) {
@@ -285,17 +283,13 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const automationRuns = automationQuery.data;
   const cachedAutomations = useCachedAutomationList().data?.automations;
   const automationNames = useMemo(
-    () => (cachedAutomations?.length ? new Map(cachedAutomations.map((item) => [item.id, item.name])) : NO_AUTOMATION_NAMES),
+    () => new Map(cachedAutomations?.map((item) => [item.id, item.name]) ?? []),
     [cachedAutomations],
   );
   // Subscribe only to Run lifetimes for this task; each AgentRow reads its own live activity ticks.
   const people = usePeopleStatusFor(id, false);
   const taskRuns = people.runsByTask.get(id);
-  const agentRuns = useMemo(() => {
-    if (!taskRuns?.length) return NO_AGENT_RUNS;
-    const live = liveRuns(taskRuns);
-    return live.length ? live : NO_AGENT_RUNS;
-  }, [taskRuns]);
+  const agentRuns = useMemo(() => (taskRuns?.length ? liveRuns(taskRuns) : []), [taskRuns]);
   const { self } = useTaskMarks(id);
   const hasStats = self !== undefined;
   const checklist = checkQuery.data?.checklist;
@@ -404,17 +398,16 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
   const { task, detail, shelves, index, lists } = data;
   const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
-  // Keep the last complete set inert until the shared loading delay elapses, stored in a ref so ready updates do not trigger a second render.
+  // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
   const waited = useWaited(loading);
   const ready = useMemo(
     () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist }),
     [loading, task, detail, shelves, index, lists, widgets, checklist],
   );
-  const heldRef = useRef<ReadySnapshot | null>(null);
-  useLayoutEffect(() => {
-    if (ready || waited) heldRef.current = ready;
-  }, [ready, waited]);
-  const shown = waited ? null : ready ?? heldRef.current;
+  const [held, setHeld] = useState<ReadySnapshot | null>(ready);
+  if (ready !== null && held !== ready) setHeld(ready);
+  else if (waited && held !== null) setHeld(null);
+  const shown = waited ? null : ready ?? held;
   const holding = loading && shown !== null;
 
   return (
@@ -640,7 +633,6 @@ function RightStrip({
   );
 }
 
-const NO_DELIVERABLE_NAMES: ReadonlyMap<string, string> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 function useActivePage(taskId: string, page: InboxPage): boolean {
@@ -698,16 +690,14 @@ export const Widgets = memo(function Widgets({
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const deliverableNames = useMemo(() => {
-    let names: Map<string, string> | null = null;
+    const names = new Map<string, string>();
     for (const card of widgets) {
       if (card.key !== "artifacts") continue;
       for (const item of [...card.rows, ...card.rest]) {
-        if (item.kind !== "deliverable") continue;
-        if (!names) names = new Map();
-        names.set(item.item.id, item.item.name);
+        if (item.kind === "deliverable") names.set(item.item.id, item.item.name);
       }
     }
-    return names ?? NO_DELIVERABLE_NAMES;
+    return names;
   }, [widgets]);
 
   return (
