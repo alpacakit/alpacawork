@@ -1,9 +1,7 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
-import { useDeviceValue } from "@/lib/device-storage";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { leastHeight } from "./foot";
-import { conversationExtent } from "./PhoneSheet";
 
 export const BETWEEN = 8;
 
@@ -49,7 +47,7 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
   const selectedTask = useViewStore((state) => column ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
   // A phone's open conversation stands `below` px over the screen's foot, clear of the input, with `room` above that.
-  const [footSize, setFootSize] = useState({ below: BETWEEN, room: innerHeight });
+  const [footSize, setFootSize] = useState(() => ({ below: BETWEEN, room: innerHeight }));
   // Folded, the conversation sinks away (`sink`) before it is taken away; opened again meanwhile, it stays and rises.
   const [shown, setShown] = useState(expanded);
   if (expanded && !shown) setShown(true);
@@ -192,8 +190,6 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
   // rises in where it now stands as the conversation has mostly come or gone: never shown over what is leaving, nor
   // jumping in sight. One rule for opening and folding, the input up and down, its own window and reduced motion.
   const footState = `${open}|${expanded}|${own !== null}`, wasFootState = useRef(footState);
-  // The phone sheet's kept height: let go where it then rests, its size does not change, and only this says so.
-  const sheetKept = useDeviceValue(conversationExtent);
   useLayoutEffect(() => {
     const root = document.documentElement.style;
     const before = root.getPropertyValue("--coordinator-dock");
@@ -205,7 +201,10 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     const moved = after !== before && !(Math.abs(Number.parseFloat(after) - Number.parseFloat(before)) <= 2);
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
-  }, [footState, sheetKept, own, ceiling, selectedTask, shown, column?.ready]);
+  }, [footState, own, ceiling, selectedTask, shown, column?.ready]);
+  // The phone sheet's resting height changed (it says so: PhoneSheet onRest), the dock keeps room for that instead. Its
+  // drawn size is not watched: the hand draws it at every move, and only where it comes to rest is the page's concern.
+  const placeForRest = useCallback(() => { cancelPlacement(); placeFoot(); }, []);
   // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
   // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
@@ -218,13 +217,14 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     viewportBox.style.cssText = "position:fixed;inset:0;visibility:hidden;pointer-events:none;contain:strict";
     document.body.append(viewportBox);
     let windowSize = `${innerWidth}x${innerHeight}`;
-    // Keep the input and its neighbors clear in the same frame when their dimensions change.
+    // Keep the input and its neighbors clear in the same frame when their dimensions change. The conversation's surface is
+    // not among them: placed here (desktop) or sized by the hand (phone), its size is never what placement starts from.
     const observer = watch.current = new ResizeObserver(() => {
       windowSize = `${innerWidth}x${innerHeight}`;
       cancelPlacement();
       placeFoot();
     });
-    observer.observe(element); if (panel.current) observer.observe(panel.current); observer.observe(viewportBox);
+    observer.observe(element); observer.observe(viewportBox);
     if (column) {
       for (const target of [column.host.current, column.main.current, column.input.current, column.chat.current]) {
         if (target) observer.observe(target);
@@ -253,5 +253,5 @@ export function useFramePlacement({ column, surfaces, open, expanded, own, ceili
     cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
     document.documentElement.style.removeProperty("--coordinator-dock");
   }, []);
-  return { shown, footSize };
+  return { shown, footSize, placeForRest };
 }

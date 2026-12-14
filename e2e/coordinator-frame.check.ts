@@ -57,10 +57,19 @@ test.describe('a phone sheet', () => {
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: to }] });
     await press('touchStart', y);
     await press('touchMove', y + 20);
+    await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(20);
+    // Once taken, each move writes the sheet's own height and nothing else in it: nothing is rendered again under the finger.
+    const writes = await panel(page).evaluateHandle(sheet => {
+      const seen: string[] = [];
+      new MutationObserver(records => { for (const record of records) if (record.target !== sheet || record.attributeName !== 'style') seen.push(`${record.type} ${record.attributeName ?? ''} ${(record.target as Element).outerHTML?.slice(0, 80) ?? record.target.nodeName}`); })
+        .observe(sheet, { subtree: true, attributes: true, childList: true, characterData: true });
+      return seen;
+    });
     for (let by = 40; by <= 100; by += 20) await press('touchMove', y + by);
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
+    expect(await writes.evaluate(seen => seen)).toEqual([]);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
     await press('touchEnd', y + 100);
