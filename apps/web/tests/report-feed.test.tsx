@@ -439,7 +439,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
 });
 
-test("report disclosures share one height and arrow transition on the base motion step", () => {
+test("report disclosures use the shared composited fold wrapper and arrow transition on the base motion step", () => {
   // The Coordinator's answer to a question, quoting the user: the newest words written, so it stands open.
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "Lmotion", kind: "answer", by: "main",
     title: "Motion report", summary: "An expanding body" }]) } }));
@@ -448,7 +448,8 @@ test("report disclosures share one height and arrow transition on the base motio
   const body = row.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const button = row.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
   const arrow = button.querySelector("[data-icon='down']")!;
-  expect(body.className).toContain("transition-[height]");
+  expect(body.className).not.toContain("transition-[height]");
+  expect(body.querySelector("[data-disclosure-clip]")).not.toBeNull();
   expect(arrow.getAttribute("class")).toContain("duration-(--motion-base)");
   // The newest thing you wrote stands open while no report has come; fold it to see it open again.
   fireEvent.click(button);

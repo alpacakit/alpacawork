@@ -5,7 +5,7 @@ import { readRunStep, readRunSteps } from "@/data/run-steps";
 import { ApiError } from "@/data/client";
 import { Message } from "@/components/ui/message";
 import { cn } from "@/lib/utils";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWaited } from "@/components/ui/loadable";
 import { reducedMotion } from "@/lib/motion";
@@ -263,11 +263,8 @@ const StepRow = memo(function StepRow({ run, step, generation, open, toggle, aga
       const by = Math.min(place.bottom - area.bottom, place.top - area.top - fadeHeight(box));
       if (by > 0) box.scrollBy({ top: by, behavior: reducedMotion() ? "instant" : "smooth" });
     };
-    const moving = () => body.getAnimations().some(move => move.playState === "running");
-    if (!moving()) { reveal(); return; }
-    const arrived = (event: TransitionEvent) => { if (event.target === body && !moving()) { body.removeEventListener("transitionend", arrived); reveal(); } };
-    body.addEventListener("transitionend", arrived);
-    return () => body.removeEventListener("transitionend", arrived);
+    if (!isDisclosureMoving(body)) { reveal(); return; }
+    return onArrival(body, reveal);
   }, [shown]);
   return <li ref={item} data-run-step={step.state} className="min-w-0">
     <button type="button" aria-expanded={open} onClick={event => toggle(step, event.currentTarget)}
