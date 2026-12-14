@@ -8,6 +8,17 @@ import {
 
 const ZERO_WIDTH = /\u200B/g;
 
+/**
+ * Single owner binding each shell `<img data-label-slot>` element to its canonical label atom.
+ * Keeping this on the DOM element via WeakMap means browser Undo (`Ctrl+Z`) that restores a previously
+ * deleted slot element automatically restores its label identity and face without leaking detached nodes.
+ */
+const slotAtoms = new WeakMap<HTMLImageElement, { id: number; node: Inline }>();
+
+export function bindSlotAtom(slot: HTMLImageElement, id: number, node: Inline): void {
+  slotAtoms.set(slot, { id, node });
+}
+
 function cleanText(raw: string): string {
   return raw.replace(ZERO_WIDTH, '');
 }
@@ -112,7 +123,7 @@ export function renderShellDom(
         const atom = atoms[atomIndex++];
         const slot = createLabelSlot(ownerDoc, node.type, labelAccessibleText(node));
         if (atom) {
-          slot.dataset.shellAtomId = String(atom.id);
+          bindSlotAtom(slot, atom.id, atom.node);
           slotMap.set(atom.id, slot);
         }
         if (hint.kind === 'afterLabel' && hint.pos === pos) {
@@ -139,19 +150,19 @@ export function renderShellDom(
 }
 
 type BlockToken =
-  | { kind: 'inline'; node: Inline; atomId?: number }
+  | { kind: 'inline'; node: Inline; atomId?: number; slot?: HTMLImageElement }
   | { kind: 'browserBreak' };
 
 /**
  * Projects the lightweight pre-activation contentEditable DOM and its browser Selection into the canonical
- * coordinator Document, surviving atoms with live document positions, and the corresponding ProseMirror caret offset.
- * Returns `doc: null` when the DOM fails `documentSchema` validation so callers preserve the previous canonical draft.
+ * coordinator Document, surviving atoms with live document positions, live slot elements, and the corresponding
+ * ProseMirror caret offset. Returns `doc: null` when the DOM fails `documentSchema` validation so callers preserve
+ * the previous canonical draft.
  */
 export function readShellDocument(
   root: HTMLElement,
-  atomsById: ReadonlyMap<number, Inline>,
   selection: Selection | null,
-): { doc: Document | null; caret: number | null; survivingAtoms: ShellAtom[] } {
+): { doc: Document | null; caret: number | null; survivingAtoms: ShellAtom[]; slots: Map<number, HTMLImageElement> } {
   const anchorNode = selection?.anchorNode && root.contains(selection.anchorNode) ? selection.anchorNode : null;
   const anchorOffset = selection?.anchorOffset ?? 0;
 
@@ -225,7 +236,6 @@ export function readShellDocument(
       }
       if (child.nodeType !== 1) continue;
       const el = child as HTMLElement;
-      if (el.hasAttribute('data-shell-hint')) continue;
 
       if (el.tagName === 'P' || el.tagName === 'DIV') {
         current = null;
@@ -235,19 +245,19 @@ export function readShellDocument(
         continue;
       }
 
-      if (el.hasAttribute('data-shell-atom-id')) {
+      if (el.tagName === 'IMG' && el.hasAttribute('data-label-slot')) {
         const block = ensureBlock();
-        const id = Number(el.getAttribute('data-shell-atom-id'));
-        const atom = atomsById.get(id);
-        if (atom) {
+        const slotEl = el as HTMLImageElement;
+        const bound = slotAtoms.get(slotEl);
+        if (bound) {
           if (anchorNode && (el === anchorNode || el.contains(anchorNode)) && caretRef.current === null) {
             // Caret on or inside the atom maps right after it.
-            block.tokens.push({ kind: 'inline', node: atom, atomId: id });
+            block.tokens.push({ kind: 'inline', node: bound.node, atomId: bound.id, slot: slotEl });
             block.endedWithSentinel = false;
             recordCaret(block, 0);
             continue;
           }
-          block.tokens.push({ kind: 'inline', node: atom, atomId: id });
+          block.tokens.push({ kind: 'inline', node: bound.node, atomId: bound.id, slot: slotEl });
           block.endedWithSentinel = false;
         }
         continue;
@@ -279,13 +289,14 @@ export function readShellDocument(
   const caretTokenRef = caretRef.current;
 
   if (!blocks.length) {
-    return { doc: emptyDocument(), caret: caretTokenRef ? 1 : null, survivingAtoms: [] };
+    return { doc: emptyDocument(), caret: caretTokenRef ? 1 : null, survivingAtoms: [], slots: new Map() };
   }
 
   // Build final paragraphs, stripping at most one browser-inserted trailing caret-holder break per block
   // when our own `<br data-shell-trailing>` was not already serving as the block's trailing sentinel.
   const paragraphs: Inline[][] = [];
   const survivingAtoms: ShellAtom[] = [];
+  const slots = new Map<number, HTMLImageElement>();
   let pos = 1;
   let caret: number | null = null;
 
@@ -307,6 +318,7 @@ export function readShellDocument(
       const node: Inline = token.kind === 'browserBreak' ? { type: 'hardBreak' } : token.node;
       if (token.kind === 'inline' && token.atomId !== undefined) {
         survivingAtoms.push({ id: token.atomId, pos, node });
+        if (token.slot) slots.set(token.atomId, token.slot);
       }
       const prev = items.at(-1);
       if (node.type === 'text' && prev?.type === 'text' && !prev.marks && !node.marks) {
@@ -329,7 +341,7 @@ export function readShellDocument(
   };
   const parsed = documentSchema.safeParse(candidate);
   if (!parsed.success) {
-    return { doc: null, caret, survivingAtoms };
+    return { doc: null, caret, survivingAtoms, slots };
   }
-  return { doc: parsed.data, caret, survivingAtoms };
+  return { doc: parsed.data, caret, survivingAtoms, slots };
 }

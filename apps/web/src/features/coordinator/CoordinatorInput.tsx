@@ -30,7 +30,7 @@ import { useShared, acknowledgeShared } from './shared';
 import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
-import { DeferredLabelEditor, preloadLabelEditor } from './editor/DeferredLabelEditor';
+import { DeferredLabelEditor } from './editor/DeferredLabelEditor';
 import type { TriggerChar } from './editor/LabelEditor';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
@@ -364,8 +364,6 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read
           in (reading-column.ts), so a line written and a line read are one measure. */}
       <div data-composer-frame data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
-        onPointerEnter={() => { if (writing && !recording) void preloadLabelEditor(); }}
-        onPointerDown={() => { if (writing && !recording) void preloadLabelEditor(); }}
         onPaste={files.onPaste}>
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}

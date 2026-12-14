@@ -41,16 +41,20 @@ export const enterBreaksLine = (at: globalThis.Document): boolean => (at.default
 export const inputHintTitleKey = (at: globalThis.Document): 'ui:input.touchEnterHint' | 'ui:input.enterHint' =>
   enterBreaksLine(at) ? 'ui:input.touchEnterHint' : 'ui:input.enterHint';
 
-/** Shared Enter/send decision for both the lightweight shell and LabelEditor (after menu handling). */
-export function shouldSendOnEnter(
+export type EnterAction = 'none' | 'choose' | 'send';
+
+/** Single owner of deciding what an Enter keydown does across both the lightweight shell and LabelEditor. */
+export function resolveEnterAction(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'metaKey' | 'ctrlKey'>,
   composingNow: boolean,
   at: globalThis.Document,
-): boolean {
-  if (event.key !== 'Enter' || composingNow || event.shiftKey) return false;
+  choosingFromMenu = false,
+): EnterAction {
+  if (event.key !== 'Enter' || composingNow || event.shiftKey) return 'none';
   const shortcut = event.metaKey || event.ctrlKey;
-  if (!shortcut && enterBreaksLine(at)) return false;
-  return true;
+  if (!shortcut && choosingFromMenu) return 'choose';
+  if (!shortcut && enterBreaksLine(at)) return 'none';
+  return 'send';
 }
 
 /** Files, and a text long enough to be kept whole, belong to CoordinatorInput's attachment paste handler alone. */

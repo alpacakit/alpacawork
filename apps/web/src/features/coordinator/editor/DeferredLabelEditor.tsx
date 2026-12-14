@@ -21,7 +21,7 @@ import {
   isAttachmentPaste,
   isEditorLong,
   layoutAtomLayer,
-  shouldSendOnEnter,
+  resolveEnterAction,
   type AtomLayerEntry,
   type DraftHintPlacement,
 } from './editor-surface';
@@ -39,16 +39,20 @@ import type { LabelEditorHandoff, LabelEditorProps, TriggerChar } from './LabelE
 type LabelEditorModule = typeof import('./LabelEditor');
 type LazyModuleHandle<T> = {
   load: (again?: string) => Promise<T>;
+  preload: () => Promise<T | undefined>;
   peek: () => T | undefined;
+  subscribe: (listener: (mod: T) => void) => () => void;
 };
 
 /**
  * Cached dynamic loader matching the shared lazy-surface contract:
- * one in-flight request, cleared on failure so later attempts retry cleanly.
+ * one in-flight request, cleared on failure so later attempts retry cleanly,
+ * with a `preload()` handle ready to move into `lib/lazy-module.ts` once merged.
  */
 function defineLazyModule<T>(importer: () => Promise<T>): LazyModuleHandle<T> {
   let resolved: T | undefined;
   let pending: Promise<T> | null = null;
+  const listeners = new Set<(mod: T) => void>();
 
   const load = (again?: string): Promise<T> => {
     if (resolved !== undefined) return Promise.resolve(resolved);
@@ -57,6 +61,7 @@ function defineLazyModule<T>(importer: () => Promise<T>): LazyModuleHandle<T> {
       mod => {
         resolved = mod;
         pending = null;
+        for (const listener of listeners) listener(mod);
         return mod;
       },
       error => {
@@ -68,14 +73,71 @@ function defineLazyModule<T>(importer: () => Promise<T>): LazyModuleHandle<T> {
     return request;
   };
 
-  return { load, peek: () => resolved };
+  return {
+    load,
+    preload: () => load().catch(() => undefined),
+    peek: () => resolved,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
 }
 
 const labelEditorModule = defineLazyModule<LabelEditorModule>(() => import('./LabelEditor'));
 
 /** Starts loading the rich editor chunk ahead of activation; safe to call repeatedly. */
 export function preloadLabelEditor(): Promise<LabelEditorModule | undefined> {
-  return labelEditorModule.load().catch(() => undefined);
+  return labelEditorModule.preload();
+}
+
+/**
+ * Single owner of scheduling idle preload for the rich editor chunk once the page settles.
+ * Mounted once at the coordinator card entry (present on both PC and phone regardless of open state)
+ * and gated on write capability so read-only / unloaded states never preload.
+ */
+export function usePreloadLabelEditor(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled || labelEditorModule.peek()) return;
+    let cancelled = false;
+    let rafId: number | null = null;
+    let idleId: number | null = null;
+    let fallbackTimer: number | null = null;
+
+    const scheduleIdle = () => {
+      if (cancelled || labelEditorModule.peek()) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (cancelled || labelEditorModule.peek()) return;
+        if (typeof window.requestIdleCallback === 'function') {
+          idleId = window.requestIdleCallback(() => {
+            idleId = null;
+            if (!cancelled) void labelEditorModule.preload();
+          });
+        } else {
+          fallbackTimer = window.setTimeout(() => {
+            fallbackTimer = null;
+            if (!cancelled) void labelEditorModule.preload();
+          }, 0);
+        }
+      });
+    };
+
+    const onLoad = () => scheduleIdle();
+    if (document.readyState === 'complete') {
+      scheduleIdle();
+    } else {
+      window.addEventListener('load', onLoad, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('load', onLoad);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    };
+  }, [enabled]);
 }
 
 function matchesFocusAt(node: Inline, at: FocusAt): boolean {
@@ -226,7 +288,6 @@ function LightweightEditorShell({
 
   const [view, setView] = useState<ShellView>(() => buildView(draftKey, docRaw, placeholder, 0));
 
-  const atomsByIdRef = useRef(new Map<number, Inline>(view.atoms.map(atom => [atom.id, atom.node])));
   const viewRef = useRef(view);
   viewRef.current = view;
   const draftKeyRef = useRef(draftKey);
@@ -272,7 +333,6 @@ function LightweightEditorShell({
     syncedKeyRef.current = key;
     const nextDomRev = viewRef.current.domRev + 1;
     const next = buildView(key, raw, nextPlaceholder, nextDomRev);
-    atomsByIdRef.current = new Map(next.atoms.map(atom => [atom.id, atom.node]));
     viewRef.current = next;
     const root = shellRef.current;
     if (root) {
@@ -402,7 +462,7 @@ function LightweightEditorShell({
   const syncShellToDraft = useCallback(() => {
     const root = shellRef.current;
     if (!root) return null;
-    const snapshot = readShellDocument(root, atomsByIdRef.current, at.getSelection());
+    const snapshot = readShellDocument(root, at.getSelection());
     // A1: Never overwrite the canonical draft when the DOM cannot parse cleanly (e.g. duplicate reply labels).
     if (!snapshot.doc) {
       const preserved = currentInputDraftValues(draftKeyRef.current).doc ?? '';
@@ -419,11 +479,7 @@ function LightweightEditorShell({
     }
     lastSyncedDocRef.current = writtenDoc;
     const nextHint = describeDraftHint(snapshot.doc);
-    atomsByIdRef.current = new Map(snapshot.survivingAtoms.map(atom => [atom.id, atom.node]));
-    // Prune detached slots so layoutAtomLayer only aligns live slots.
-    for (const [id, slot] of slotMapRef.current) {
-      if (!slot.isConnected) slotMapRef.current.delete(id);
-    }
+    slotMapRef.current = snapshot.slots;
     applyHintMarkersInDom(root, nextHint, snapshot.survivingAtoms, placeholderRef.current);
     const prev = viewRef.current;
     if (!sameAtoms(prev.atoms, snapshot.survivingAtoms) || !sameHint(prev.hint, nextHint)) {
@@ -452,7 +508,7 @@ function LightweightEditorShell({
     if (root) {
       const snapshot = editingRef.current
         ? syncShellToDraft()
-        : readShellDocument(root, atomsByIdRef.current, at.getSelection());
+        : readShellDocument(root, at.getSelection());
       if (wasFocused && snapshot && snapshot.caret !== null) {
         selection = snapshot.caret;
       }
@@ -546,7 +602,7 @@ function LightweightEditorShell({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const isComposing = composingRef.current || isComposingKey(event.nativeEvent);
-    if (!shouldSendOnEnter(event, isComposing, at)) return;
+    if (resolveEnterAction(event, isComposing, at) !== 'send') return;
     event.preventDefault();
     if (!disabled) {
       if (editingRef.current) syncShellToDraft();
@@ -601,7 +657,6 @@ function LightweightEditorShell({
           data-one-input=""
           data-editor-shell=""
           className={`${EDITOR_INPUT_CLASS} whitespace-break-spaces break-words`}
-          onPointerDown={() => { if (!disabled) void preloadLabelEditor(); }}
           onClick={() => { if (!disabled) onActivate(); }}
           onFocus={() => { if (!disabled) onActivate(); }}
           onBlur={() => { pendingFocusAtRef.current = null; }}
@@ -650,12 +705,42 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
   const [handoff, setHandoff] = useState<LabelEditorHandoff | null>(null);
   const pendingTriggerRef = useRef<TriggerChar | null>(null);
   const loadingRef = useRef(false);
+  const deferredHandoffRef = useRef<{ raf: number | null; timer: number | null }>({ raf: null, timer: null });
 
-  const activate = useCallback(() => {
+  const cancelDeferredHandoff = useCallback(() => {
+    const pending = deferredHandoffRef.current;
+    if (pending.raf !== null) {
+      window.cancelAnimationFrame(pending.raf);
+      pending.raf = null;
+    }
+    if (pending.timer !== null) {
+      window.clearTimeout(pending.timer);
+      pending.timer = null;
+    }
+  }, []);
+
+  useEffect(() => cancelDeferredHandoff, [cancelDeferredHandoff]);
+
+  const activate = useCallback((immediate = false) => {
     setActivated(true);
     const cached = labelEditorModule.peek();
     if (cached) {
-      setReadyModule(cached);
+      if (immediate) {
+        cancelDeferredHandoff();
+        setReadyModule(cached);
+        return;
+      }
+      // Yield past the opening tap/focus paint so the lightweight shell delivers immediate focus,
+      // then hand off to the preloaded Tiptap editor in the next task instead of blocking the tap frame.
+      if (deferredHandoffRef.current.raf === null && deferredHandoffRef.current.timer === null) {
+        deferredHandoffRef.current.raf = window.requestAnimationFrame(() => {
+          deferredHandoffRef.current.raf = null;
+          deferredHandoffRef.current.timer = window.setTimeout(() => {
+            deferredHandoffRef.current.timer = null;
+            setReadyModule(cached);
+          }, 0);
+        });
+      }
       return;
     }
     if (loadingRef.current) return;
@@ -682,55 +767,48 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
         );
       },
     );
-  }, []);
+  }, [cancelDeferredHandoff]);
 
   useEffect(() => {
-    if (activateWhen || (open && !props.disabled && focusRequested)) activate();
+    if (activateWhen) activate(true);
+    else if (open && !props.disabled && focusRequested) activate(false);
   }, [activateWhen, open, props.disabled, focusRequested, activate]);
 
-  // Preload the editor chunk on the first real idle slice after initial load settles (only while open and writable),
-  // so subsequent interaction activates synchronously without using an arbitrary fixed delay.
+  // Once the lazy editor chunk finishes preloading, promote the shell on a subsequent idle slice so
+  // opening the input later (e.g. tapping the phone capsule) does not pay Tiptap setup cost on tap.
   useEffect(() => {
-    if (!open || props.disabled || mountedModule || activated || labelEditorModule.peek()) return;
+    if (props.disabled || mountedModule || activated) return;
     let cancelled = false;
-    let rafId: number | null = null;
     let idleId: number | null = null;
     let fallbackTimer: number | null = null;
 
-    const scheduleIdle = () => {
-      if (cancelled || labelEditorModule.peek()) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        if (cancelled || labelEditorModule.peek()) return;
-        if (typeof window.requestIdleCallback === 'function') {
-          idleId = window.requestIdleCallback(() => {
-            idleId = null;
-            if (!cancelled) void preloadLabelEditor();
-          });
-        } else {
-          fallbackTimer = window.setTimeout(() => {
-            fallbackTimer = null;
-            if (!cancelled) void preloadLabelEditor();
-          }, 0);
-        }
-      });
+    const schedulePromotion = (mod: LabelEditorModule) => {
+      if (cancelled || idleId !== null || fallbackTimer !== null) return;
+      const promote = () => {
+        idleId = null;
+        fallbackTimer = null;
+        if (cancelled) return;
+        setActivated(true);
+        setReadyModule(mod);
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(promote);
+      } else {
+        fallbackTimer = window.setTimeout(promote, 0);
+      }
     };
 
-    const onLoad = () => scheduleIdle();
-    if (document.readyState === 'complete') {
-      scheduleIdle();
-    } else {
-      window.addEventListener('load', onLoad, { once: true });
-    }
+    const cached = labelEditorModule.peek();
+    const unsubscribe = cached ? undefined : labelEditorModule.subscribe(schedulePromotion);
+    if (cached) schedulePromotion(cached);
 
     return () => {
       cancelled = true;
-      window.removeEventListener('load', onLoad);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      unsubscribe?.();
       if (idleId !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
       if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
     };
-  }, [open, props.disabled, mountedModule, activated]);
+  }, [props.disabled, mountedModule, activated]);
 
   useLayoutEffect(() => {
     if (!triggerRef) return;
@@ -742,7 +820,7 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
         return;
       }
       pendingTriggerRef.current = char;
-      activate();
+      activate(true);
     };
     return () => { triggerRef.current = null; };
   }, [triggerRef, props.editorRef, mountedModule, activate]);
