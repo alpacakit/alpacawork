@@ -46,26 +46,20 @@ export function usePhoneReaderInline(): ReaderInline {
     place,
     handlesUrlView,
     reading,
-    render: (task, currentPane) => {
-      const openForTask = detailsOpen && detailsFor === task.id;
-      const tabForTask = task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target);
-      const readingForTask = task.id === selected && currentPane === pane ? reading : readingNonHistory(openForTask, tabForTask, currentPane);
-      return (
-        <PhoneDetails
-          task={task}
-          pane={currentPane}
-          open={openForTask}
-          activeTab={tabForTask}
-          reading={readingForTask}
-          onChange={show => onChange(task.id, show)}
-        />
-      );
-    },
+    render: (task, currentPane) => (
+      <PhoneDetails
+        task={task}
+        pane={currentPane}
+        open={detailsOpen && detailsFor === task.id}
+        activeTab={task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target)}
+        onChange={show => onChange(task.id, show)}
+      />
+    ),
   }), [place, handlesUrlView, reading, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
 }
 
-export function PhoneDetails({ task, pane, open, activeTab, reading, onChange }: {
-  task: Task; pane: ReaderPane; open: boolean; activeTab: InboxTab | null; reading: boolean; onChange: (open: boolean) => void;
+export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
+  task: Task; pane: ReaderPane; open: boolean; activeTab: InboxTab | null; onChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
@@ -90,7 +84,7 @@ export function PhoneDetails({ task, pane, open, activeTab, reading, onChange }:
     if (stageId) expandMobileSheetIfNarrow();
   }, [stageId]);
 
-  const history = !reading;
+  const history = !readingNonHistory(open, activeTab, pane);
   const openItemCount = countOpenTabs(tabs, activeTab);
   const hasItemTabs = openItemCount > 0;
   const activeTabKey = open ? "details" : activeTab?.id ?? null;

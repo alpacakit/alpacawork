@@ -30,7 +30,7 @@ const NO_TURNS: never[] = [];
 function Surface() {
   const turns = useConversation(state => state.conversation?.turns ?? NO_TURNS);
   return <TestWorkspace><ShownConversationProvider>
-    <CoordinatorThread turns={turns} retry={() => {}} />
+    <CoordinatorThread turns={turns} retry={() => {}} empty={false} />
     <Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });

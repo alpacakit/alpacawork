@@ -38,7 +38,7 @@ function openClear() {
 }
 /** While clearing, the conversation's column takes no presses. */
 const clearing = () => document.querySelector('[data-reading-column][aria-busy=true]');
-function mountInput() { return render(<TestWorkspace><ShownConversationProvider><Rows /><CoordinatorThread turns={[]} retry={() => {}} /><CoordinatorInput launch={{ next: { agent: 'fake', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>); }
+function mountInput() { return render(<TestWorkspace><ShownConversationProvider><Rows /><CoordinatorThread turns={[]} retry={() => {}} empty={false} /><CoordinatorInput launch={{ next: { agent: 'fake', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>); }
 function local() {
   const key = draftKey(root, 'coordinator', cid), id = crypto.randomUUID();
   const values = { requestId: id, doc: JSON.stringify(textDocument('Local words')), phase: 'composing' };

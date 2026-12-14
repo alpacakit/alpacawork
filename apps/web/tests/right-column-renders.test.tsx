@@ -211,7 +211,7 @@ test("phone details keeps Widgets memoized across Details and History tab switch
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} pane="task" open={open} activeTab={null} reading={open} onChange={() => {}} />
+          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>

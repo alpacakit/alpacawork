@@ -304,10 +304,10 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
 const EARLIER = "earlier";
 
 /** Latest exchange and new arrivals stay shown; older history has one independent fold. */
-export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent, retry, skills = NO_SKILLS, clock, empty = false }: {
+export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent, retry, skills = NO_SKILLS, clock, empty }: {
   // The Card's render remains an opportunity to notice a local day/zone change,
   // even when this memo's conversation inputs are otherwise unchanged.
-  turns: CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; skills?: readonly { name: string }[]; clock?: string; empty?: boolean;
+  turns: CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; skills?: readonly { name: string }[]; clock?: string; empty: boolean;
 }) {
   const { t, i18n } = useTranslation("ui");
   const viewer = useImageViewer();

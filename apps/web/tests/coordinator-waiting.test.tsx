@@ -26,7 +26,7 @@ function Surface() {
   const area = useRef<HTMLDivElement>(null);
   return <TestWorkspace><ShownConversationProvider>
     <LastWordsPill style={{}} />
-    <div data-card-scroll><CoordinatorThread turns={turns} retry={() => {}} /></div>
+    <div data-card-scroll><CoordinatorThread turns={turns} retry={() => {}} empty={false} /></div>
     <div ref={area}>{!expanded && <ThreadQueue area={area} />}</div>
   </ShownConversationProvider></TestWorkspace>;
 }
