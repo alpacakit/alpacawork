@@ -1,7 +1,7 @@
 /** Key identity reads at the caller's SQLite read point; old identities are retained by WorkspaceRecords. */
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChangeKey } from '@alpacawork/db';
-import type { DatabaseChangeKind, KeyOwner, OwnerLookup } from './projection-contract.js';
+import type { DatabaseChangeKind, KeyOwner, OwnerLookup, TaskBundle, TaskId } from './projection-contract.js';
 const text = (value: unknown) => value == null ? null : String(value);
 const runNumber = (id: string) => /^R?\d+$/.test(id) ? Number(id.replace(/^R/, '')) : null;
 const single = (read: (db: DatabaseSync, id: string) => KeyOwner | undefined) => (db: DatabaseSync, ids: readonly string[]) =>
@@ -57,6 +57,39 @@ export const ownerLookup: OwnerLookup = {
   field_def: () => new Map(),
   automation: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
 };
+
+type BundlePart = keyof TaskBundle;
+type BundleRead = readonly [task: TaskId, parts: readonly BundlePart[]];
+const ownerParts: Partial<Record<ChangeKey['kind'], readonly BundlePart[]>> = {
+  task: ['task'], decision: ['task'], task_value: ['task'],
+  log: ['task', 'answerTexts', 'requestedByUser', 'dialogues'],
+  placement: ['placements'], request: ['requests', 'task', 'dialogues', 'requestedByUser', 'unclosedSent'],
+  wait_cycle: ['waitCycles'], dependency: ['after'],
+  run: ['runs', 'requests', 'inputs', 'unclosedSent'], activity: ['runs'],
+  attempt: ['inputs'], input: ['inputs'],
+  return: ['returns', 'unclosedSent'], delivery: ['returns', 'unclosedSent'], resolution: ['returns', 'unclosedSent'],
+  dialogue: ['dialogues'], refusal: ['dialogues'],
+  files: ['fileVersion'], checklist: ['checklist'], deliverable: ['deliverableCount'],
+};
+
+/** A changed row can supply facts to its owner's bundle and to other bundles that refer to it. */
+export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: readonly TaskId[], previousSender?: TaskId | null): Iterable<BundleRead> {
+  for (const id of owners) yield [id, ownerParts[key.kind] ?? []];
+  if (key.kind === 'deliverable') {
+    const readers = db.prepare(`SELECT DISTINCT t.external_id FROM deliverable_versions v
+      JOIN verdict_versions vv ON vv.version_id=v.id JOIN checklist_events e ON e.seq=vv.event_seq
+      JOIN tasks t ON t.id=e.task_id WHERE v.deliverable_id=?`).all(key.id);
+    for (const row of readers) yield [String(row.external_id), ['checklist']];
+  }
+  if (key.kind === 'request' || key.kind === 'run') {
+    // Sent requests keep the receiver's mutable delivery and current attempt, even in their sender's bundle.
+    const row = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
+      WHERE ${key.kind === 'request' ? 'r.request_id=? AND r.attempt=0' : 'r.id=?'}`)
+      .get(key.kind === 'request' ? key.id : runNumber(key.id));
+    if (row?.task_id != null) yield [String(row.task_id), ['unclosedSent']];
+    if (previousSender && previousSender !== row?.task_id) yield [previousSender, ['unclosedSent']];
+  }
+}
 /**
  * A committed write's keys in the form these records read them. A writer names a row of a compound key as the JSON
  * array of its parts (packages/db touch sites: a Task value by its Task's UUID and field, a dependency by its Task and

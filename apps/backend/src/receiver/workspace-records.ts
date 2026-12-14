@@ -44,7 +44,7 @@ import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys } from './workspace-records-reload.js';
-import { databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys } from './workspace-records-sql.js';
+import { bundleReadsForKey, databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys } from './workspace-records-sql.js';
 export { ownerLookup } from './workspace-records-sql.js';
 
 /** Result heads are projection facts, never an addition to the durable Run record. */
@@ -579,35 +579,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         for (const row of db.prepare('SELECT input_id FROM run_inputs WHERE attempt_id=? OR attempt_id=(SELECT attempt_id FROM run_attempts WHERE run_no=?)').all(key.id, number)) inputIds.add(String(row.input_id));
       }
       if (key.kind === 'run' || key.kind === 'activity') changedRuns.add(asRunId(key.id));
-      if (key.kind === 'request') {
-        const row = db.prepare('SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER) WHERE r.request_id=?').get(key.id);
-        if (row?.task_id != null) need(String(row.task_id), 'unclosedSent');
-      }
-      for (const id of ids) {
-        if (key.kind === 'deliverable') {
-          need(id, 'deliverableCount');
-          deliverableOwners.add(id);
-          continue;
-        }
-        need(id);
-        switch (key.kind) {
-          case 'task': need(id, 'task'); break;
-          case 'decision': need(id, 'task'); logs.add(id); break;
-          case 'task_value': need(id, 'task'); values.add(id); break;
-          case 'log': need(id, 'task', 'answerTexts', 'requestedByUser', 'dialogues'); logs.add(id); break;
-          case 'placement': need(id, 'placements'); break;
-          case 'request': need(id, 'requests', 'task', 'dialogues', 'requestedByUser', 'unclosedSent'); logs.add(id); break;
-          case 'wait_cycle': need(id, 'waitCycles'); break;
-          case 'dependency': need(id, 'after'); break;
-          case 'run': need(id, 'runs', 'requests', 'inputs', 'unclosedSent'); break;
-          case 'activity': need(id, 'runs'); break;
-          case 'attempt': case 'input': need(id, 'inputs'); break;
-          case 'return': case 'delivery': case 'resolution': need(id, 'returns', 'unclosedSent'); break;
-          case 'dialogue': case 'refusal': need(id, 'dialogues'); break;
-          case 'files': need(id, 'fileVersion'); break;
-          case 'checklist': need(id, 'checklist'); break;
-        }
-      }
+      const caller = key.kind === 'run' ? this.runs.get(asRunId(key.id))?.record.caller?.run : undefined;
+      for (const [id, parts] of bundleReadsForKey(db, key, ids, caller && this.runOwner(caller))) need(id, ...parts);
+      if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
+      if (key.kind === 'task_value') ids.forEach(id => values.add(id));
+      if (key.kind === 'deliverable') ids.forEach(id => deliverableOwners.add(id));
     }
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
     try {
@@ -619,9 +595,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           ? { ...held, files: deepFreeze(next.readRunFiles(held.record)) }
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
-        for (const run of [before, after?.record]) if (run?.caller) {
-          const sender = next.runOwner(run.caller.run); if (sender) need(sender, 'unclosedSent');
-        }
         if (before?.task === null) messages.add(before.requestId);
         if (after?.record.task === null) messages.add(after.record.requestId);
         for (const message of unique([...this.joinedMessages(id), ...next.joinedMessages(id)])) messages.add(message);

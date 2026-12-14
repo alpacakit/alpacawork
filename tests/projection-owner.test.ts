@@ -8,6 +8,9 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
 import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
+import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-events.js';
+import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { historyCursor } from '@alpacawork/contract';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -17,6 +20,7 @@ import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
+import { taskFlow } from './task-flow.fixture.ts';
 
 test('reads bypass batching, preserve old frames and recover every resource after journal overflow', async t => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-owner-')));
@@ -145,6 +149,72 @@ test('deliverable writes refresh only the owning view even in a mixed batch', as
   await write({ kind: 'drop', id, reason: 'Archived' });
   await write({ kind: 'update', id, restore: true });
   await write({ kind: 'add', target: { id }, parts: [{ kind: 'url', role: 'whole', label: 'Report', ref: 'https://example.org/' }] });
+});
+
+test('a renamed deliverable changes every checklist that inspected its version in the same publication', async t => {
+  const flow = await taskFlow(t), human = { kind: 'human' } as const;
+  const reviewer = await flow.work(await flow.task('Verify the result'));
+  const producer = await flow.plan('Provide the result');
+  const store = new ControlStore(flow.root), journal = keepControlChanges(flow.root);
+  const reader = new ControlStore(flow.root, { busyTimeoutMs: 0 }, true);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'checklist-deliverables', log: journal.log,
+    locations: () => ({}), published: () => {}, personal: async () => ({
+      person: { settings: null, notices: null, snippets: null, coordinator: null },
+      presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
+    }) });
+  const write = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(store, human, randomUUID(), input);
+  try {
+    const versions = [];
+    for (const task of [reviewer.id, producer]) {
+      const { body } = await write({ kind: 'add', target: { task, name: 'Draft' },
+        parts: [{ kind: 'url', role: 'whole', label: 'Report', ref: 'https://example.test/report' }] });
+      versions.push(body.id);
+    }
+    const actor = { kind: 'placement', placementId: reviewer.placementId } as const;
+    const caller = { kind: 'run', runId: reviewer.runId, taskId: reviewer.id, placementId: reviewer.placementId,
+      role: 'owner', responsible: true } as const;
+    await writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { text: 'Check the reports', pass: 'Both match', how: 'self' } },
+      actor, caller, randomUUID());
+    await writeChecklist(flow.root, reviewer.id, { kind: 'ok', input: { item: 'C1', saw: versions.map(id => `D${id}@1`) } },
+      actor, caller, randomUUID());
+    await flow.report(reviewer, 'done');
+    flow.end(reviewer);
+    await owner.start();
+
+    const checklist = (records: PublishedFrame['records']) => {
+      const bundle = records.bundle(reviewer.id)!;
+      return checklistView(bundle.checklist!, bundle.runs, bundle.checklistVerdictVersions);
+    };
+    const names = (view: ReturnType<typeof checklist>) => Object.values(view.verdictVersions ?? {}).flat()
+      .map(({ version, name }) => [version, name]);
+    let frame = owner.current!;
+    const expected = versions.map(id => [`D${id}@1`, 'Draft']);
+    assert.deepEqual(names(checklist(frame.records)), expected);
+    for (const [index, id] of versions.entries()) {
+      const old = frame;
+      const oldNames = checklist(old.records);
+      await write({ kind: 'update', id, name: 'Reviewed report' });
+      frame = await owner.read(journal.log.latest);
+      expected[index]![1] = 'Reviewed report';
+      assert.deepEqual(names(checklist(frame.records)), expected);
+      assert.notDeepEqual(checklist(frame.records), oldNames);
+      assert.deepEqual(checklist(old.records), oldNames);
+      assert.equal(frame.requiredPv.view[reviewer.id], frame.pv);
+      assert.ok(frame.requiredPv.view[reviewer.id]! > old.requiredPv.view[reviewer.id]!);
+      const full = emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv);
+      assert.deepEqual(checklist(frame.records), checklist(full));
+    }
+
+    await write({ kind: 'drop', id: versions[1]!, reason: 'Withdrawn' });
+    frame = await owner.read(journal.log.latest);
+    assert.deepEqual(names(checklist(frame.records)), expected, 'a dropped deliverable keeps its reviewed version and name');
+    assert.deepEqual(checklist(frame.records), checklist(emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv)));
+  } finally {
+    await owner.close();
+    reader.close();
+    store.close();
+    journal.close();
+  }
 });
 
 test('failed acquisition serves explicitly stale old facts and retries with backoff instead of spinning on reads', async t => {
