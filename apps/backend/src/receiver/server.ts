@@ -37,7 +37,6 @@ import { priorRecoveryOperation,assertRestoredMutation } from '../release/recove
 import { assertServeAdmission, assertMutationIdentity, restoreId, restoreIdentity, releaseAdmission, RESTORE_HEADER, RECOVERY_PROTOCOL, workspaceJournal } from '../release/journal.js';
 import { awaitRecoveryCommit } from '../release/recovery-readiness.js';
 import { readGroup } from '../release/recovery-data.js';
-import { TASK_ID_PATTERN } from '@alpacawork/raw/task-id';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { publishedProjectLocations } from '../control/project-settings.js';
@@ -83,8 +82,8 @@ import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js
 import { ProjectionOwner } from './projection-owner.js';
 import { RoutingOwner } from './routing-owner.js';
 import { controlTaskView } from '../control/task-dto.js';
-import type { PublishedFrame, TaskBundle } from './projection-contract.js';
-import type { ChangeSeq } from '@alpacawork/db';
+import type { PublishedFrame } from './projection-contract.js';
+import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
 import { ServeLifecycle } from './lifecycle.js';
 import { thisRelease } from '../release/location.js';
 import { managerScript, retryBusy, settle } from '../runs/scheduler.js';
@@ -410,8 +409,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
   /** The screens subscribed to the index. */
   const streams = new Set<Subscriber>();
   const arrival = new AsyncLocalStorage<{ floor: ChangeSeq }>();
-  const fileObserved = new Map<string, ChangeSeq>();
-  const fileLists = new Map<string, TaskBundle['files']>();
+  const fileVersions = new Map<string, { version: string | null; observed: ChangeSeq }>();
+  let fileWorkerAvailable = false, fileAvailabilityObserved = changes.log.latest;
+  const fileVersion = (task: string) => {
+    if (!fileWorkerAvailable) return null;
+    const observation = fileVersions.get(task);
+    return observation ? observation.version : '';
+  };
   const fileFaults = new Map<string, ControlTreeDTO['errors'][number]>();
   const watchedRuns = new Map<string, Map<string, { id: import('@alpacawork/contract').RunId; task: string; state: string }>>();
   let projection: ProjectionOwner;
@@ -421,11 +425,23 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const watcher = WorkspaceFileThread.start(root, observation => {
     const previousFaults = fileFaults.size;
     if (observation.healthy) fileFaults.delete('');
-    for (const result of observation.fileLists) { fileLists.set(result.task, result.files); fileFaults.delete(result.task); }
+    const availabilityChanged = observation.available !== undefined && observation.available !== fileWorkerAvailable;
+    if (observation.available !== undefined) fileWorkerAvailable = observation.available;
+    if (observation.available === false) {
+      fileVersions.clear();
+      fileFaults.clear();
+    }
+    for (const result of observation.fileVersions) if (result.version !== null) fileFaults.delete(result.task);
     for (const fault of observation.faults) fileFaults.set(fault.task ?? '', { code: PROBLEM_CODE.readFailed,
       path: fault.path ?? (fault.task ? taskFolder(fault.task) : 'tasks'), message: fault.message, reason: faultReason(new Error(fault.message)) });
-    const observed = changes.log.append([...observation.keys, ...(observation.faults.length || fileFaults.size !== previousFaults ? [{ kind: 'person' as const, id: 'file-health' }] : [])]);
-    for (const result of observation.fileLists) fileObserved.set(result.task, observed);
+    const keys: ChangeKey[] = [...observation.keys];
+    if (availabilityChanged && projection?.current) {
+      for (const task of projection.current.records.taskIds()) keys.push({ kind: 'files', id: task });
+    }
+    if (observation.faults.length || fileFaults.size !== previousFaults) keys.push({ kind: 'person', id: 'file-health' });
+    const observed = changes.log.append(keys);
+    if (availabilityChanged) fileAvailabilityObserved = observed;
+    for (const { task, version } of observation.fileVersions) fileVersions.set(task, { version, observed });
     if (observation.paths.some(path => path.includes('/protocol/') || path.includes('/local-stops/'))) executionPrompt = true;
   });
   const releaseExecutionDemand = changes.log.subscribe(() => {
@@ -448,13 +464,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
     lastDemand = range.through;
   });
   startupCleanup.push(() => watcher.close(), () => releaseExecutionDemand());
-  async function openedTask(reference: string | undefined) {
-    const task = reference?.split(/[\\/]/).at(-1);
-    if (!task || !new RegExp(`^${TASK_ID_PATTERN}$`).test(task)) return;
-    await watcher.openedTask(task);
-    const scope = arrival.getStore(), observed = fileObserved.get(task);
-    if (scope && observed !== undefined && observed > scope.floor) scope.floor = observed;
-  }
   function readPersonalSettings() {
     try {
       latestSettings = personSettings.values();
@@ -507,7 +516,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
-    observations: { files: task => fileLists.get(task) ?? [], tallies: () => newTallies },
+    observations: { fileVersion, tallies: () => newTallies },
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
@@ -548,6 +557,20 @@ export async function startServer(root: string, port: number, options: ServerOpt
     });
   startupCleanup.push(() => routing.close());
   context.readFrame = () => projection.read(arrival.getStore()?.floor ?? changes.log.latest, readAbort.signal);
+  context.readTaskFiles = async task => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const listing = await watcher.readFiles(task);
+      const floor = Math.max(arrival.getStore()?.floor ?? changes.log.latest, fileAvailabilityObserved,
+        fileVersions.get(task)?.observed ?? 0) as ChangeSeq;
+      const frame = await projection.read(floor, readAbort.signal);
+      const bundle = frame.records.bundle(task);
+      // A newer observation can land while the projection catches up. A response may only name the frame
+      // containing the version actually read, and that version must still be the latest one observed.
+      if (!bundle || bundle.fileVersion === listing.version && fileVersion(task) === listing.version)
+        return { frame, listing };
+    }
+    throw new Problem(PROBLEM_CODE.busy, 'Task files changed during the read');
+  };
   /** The one test of whether the screen still shows the person's presence; reports, manual away and the poll ask it. */
   function publishPresence(current: PresenceStatus) {
     if (current.state !== publishedPresence.state || current.until !== publishedPresence.until) republish();
@@ -702,7 +725,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   });
   /** Observe the committed file bytes in the worker before publishing their file-list mark. */
   function attachmentChanged(task?: string) {
-    return (task === undefined ? watcher.repair() : openedTask(task))
+    return (task === undefined ? watcher.repair() : watcher.observeTask(task))
       .catch(error => console.error('Written Task files could not be observed', error));
   }
   function authorizeFileWrite(db: DatabaseSync, caller: Caller, task: string, path?: string) {
@@ -1002,7 +1025,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
               return c.json(links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
-          if (!spec && route.path === '/task/files' && route.method === 'GET') await openedTask(c.req.query('task'));
           const result = await route.handler(values as never, requestContext as never);
           return result instanceof Response ? result : c.json(links(result), 200, jsonHeaders);
         } catch (error) {

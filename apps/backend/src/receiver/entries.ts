@@ -18,7 +18,6 @@ import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCall
 import { type HostMonitor } from '../host/monitor.js';
 import type { AgentLimitsMonitor } from '../agents/limits.js';
 import { maintenance } from '../maintenance.js';
-import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedPages } from './index-pages.js';
 const pageReads = new ProjectedPages();
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets } from './person-state.js';
@@ -26,7 +25,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view } from './task-read-entries.js';
+import { checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view, type ProjectedReadContext } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -34,7 +33,7 @@ import type { AnalysisReader } from '../analysis/reads.js';
 import { activeAnalysisWork } from '../analysis/active-work.js';
 import { readAt, readFindings, readTrace } from '../analysis/timeline-reads.js';
 
-export interface Context extends TaskContext {
+export interface Context extends TaskContext, ProjectedReadContext {
   analysis?: AnalysisReader;
   push?: PushStore;
   presence?: Presence;
@@ -42,8 +41,6 @@ export interface Context extends TaskContext {
   limits?: AgentLimitsMonitor;
   presenceChanged?: () => void;
   presenceSettings?: () => ReturnType<ReturnType<typeof createPersonSettings>['values']>;
-  /** The screen's index: every active project's Tasks. */
-  readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
   personSettings?: ReturnType<typeof createPersonSettings>;
   noticeState?: ReturnType<typeof createNoticeState>;
   snippets?: ReturnType<typeof createSnippets>;

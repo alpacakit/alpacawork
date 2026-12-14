@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
-import { readTaskFile, openTaskFile, saveTaskAttachment, TaskFileIndex } from '@alpacawork/backend/test-dist/control/task-files.js';
+import { readTaskFile, openTaskFile, saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { attachmentBytes, DEFAULT_LIMITS } from '@alpacawork/contract';
 import { RunStore } from '@alpacawork/runs';
 import { attachmentResultSchema } from '@alpacawork/contract/control';
@@ -726,25 +726,6 @@ test('one unreadable regular file is listed without hiding its readable neighbor
   assert.equal(files[1]!.readable, false);
   assert.equal((await readTaskFile(root, task.id, 'good.txt')).toString(), 'good');
   await assert.rejects(readTaskFile(root, task.id, 'unreadable.txt'));
-});
-
-test('file index reuses its scan until invalidated for a nested addition', async t => {
-  const { root, task, folder } = await fixture(t);
-  const writer = new FileWriter(root);
-  const index = new TaskFileIndex();
-  t.after(() => writer.close());
-  mkdirSync(join(folder, 'nested'));
-  writeFileSync(join(folder, 'nested', 'a.txt'), 'A');
-  const taskFolder = new FileJournal(root).taskLocation(task.id).folder;
-  const listed = () => index.read(writer, [taskFolder]).get(taskFolder)!;
-  const first = listed();
-  assert.strictEqual(listed(), first);
-  writeFileSync(join(folder, 'nested', 'b.txt'), 'B');
-  assert.strictEqual(listed(), first);
-  index.invalidate();
-  const second = listed();
-  assert.notStrictEqual(second, first);
-  assert.deepEqual(second.map(file => file.name), ['nested/a.txt', 'nested/b.txt']);
 });
 
 const fetch = commandFetchWith(fetchBuffered);
