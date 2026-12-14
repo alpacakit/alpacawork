@@ -196,17 +196,29 @@ const parseCoordinatorRow = (row: Record<string, unknown>): CoordinatorRunRecord
 /**
  * A Run's record for a decision or projection that only reads it. Both consumers bind the shared value to the exact
  * text at their SQLite read point, including older snapshots and a writer's rows that may roll back. The text is
- * remembered by its digest, so the kept records do not hold a second copy of every stored text.
+ * remembered by its digest, so the kept records do not hold a second copy of every stored text. Runs started under the
+ * same settings carry equal launch commands, environment names and PATH, so the kept records hold one copy of each.
  */
-const keptRecords = () => new Map<unknown, { digest: string; record: RuntimeRunRecord }>();
+type KeptRecords = { records: Map<unknown, { digest: string; record: RuntimeRunRecord }>; launches: Map<string, unknown> };
+const keptRecords = (): KeptRecords => ({ records: new Map(), launches: new Map() });
+function sharedLaunch(launches: KeptRecords['launches'], record: RuntimeRunRecord): RuntimeRunRecord {
+  const one = <T>(value: T): T => {
+    const key = JSON.stringify(value), known = launches.get(key);
+    if (known !== undefined) return known as T;
+    launches.set(key, deepFreeze(value));
+    return value;
+  };
+  const { argv, env, path } = record.launch;
+  return { ...record, launch: { ...record.launch, argv: one(argv), env: one(env), path: one(path) } };
+}
 function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => RuntimeRunRecord {
   const kept = keptOf(root, 'run_records', keptRecords);
   if (!kept) return parseRuntimeRow;
   return row => {
-    const known = kept.get(row.id), digest = storedTextDigest(String(row.record));
+    const known = kept.records.get(row.id), digest = storedTextDigest(String(row.record));
     if (known?.digest === digest) return known.record;
-    const record = deepFreeze(parseRuntimeRow(row));
-    kept.set(row.id, { digest, record });
+    const record = deepFreeze(sharedLaunch(kept.launches, parseRuntimeRow(row)));
+    kept.records.set(row.id, { digest, record });
     return record;
   };
 }
