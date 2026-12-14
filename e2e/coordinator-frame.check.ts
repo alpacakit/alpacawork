@@ -76,6 +76,8 @@ test.describe('a phone sheet', () => {
     await settleMotion(page, undefined, true);
     await expect.poll(async () => Math.abs(await dock(page) - await covered(page))).toBeLessThanOrEqual(1);
     expect(Math.round(rested - await dock(page))).toBe(100);
+    // The room changes under the page alone: the conversation does not carry it, so it is not restyled each time.
+    expect(await panel(page).locator('[data-card-scroll]').evaluate(el => getComputedStyle(el).getPropertyValue('--coordinator-dock'))).toBe('0px');
   });
   // On a phone the foot stays under the finger, so held there the sheet grows twice the finger's way (the grip at
   // the top carries its edge, once); held, the sizing area takes the pressed step, and gives it back when let go.
