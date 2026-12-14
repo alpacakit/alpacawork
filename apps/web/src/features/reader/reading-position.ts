@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { onArrival, onFoldSettled } from "@/components/ui/disclosure";
+import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
 import type { Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
@@ -654,27 +654,26 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       else remember(top);
     });
     const pressArrivalKey = {};
-    const pressReleaseKey = {};
     const letGo = () => { clearPressArrival(col); settle(); pressed = null; remember(area.scrollTop); };
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
       cancelDeferredReads();
+      const cancelledShift = syncFoldsToPinnedRow(area, row);
       pressed = row;
       col.top = area.scrollTop;
-      anchors = [anchorAt(row, topIn(row) - col.top)];
+      anchors = [anchorAt(row, topIn(row) - col.top + cancelledShift)];
       keepScrollRange(col.top);
+      if (Math.abs(cancelledShift) >= 1) settle();
       clearPressArrival(col);
       // Wait one frame for any disclosure toggled by this press to start, then release once all folds in `area` arrive.
-      // Runs through the shared scroll-hub frame (`read` then `write`) so arrival checks share one frame with scroll reads.
+      // Uses the shared scroll-hub frame so arrival checks share one read pass with scroll listeners.
       let cancelled = false;
       let cancelStart: (() => void) | null = null;
       let stopArrival: (() => void) | null = null;
-      let cancelRelease: (() => void) | null = null;
       const cancel = () => {
         cancelled = true;
         cancelStart?.(); cancelStart = null;
         stopArrival?.(); stopArrival = null;
-        cancelRelease?.(); cancelRelease = null;
         if (col.cancelPressArrival === cancel) col.cancelPressArrival = null;
       };
       col.cancelPressArrival = cancel;
@@ -683,11 +682,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (cancelled) return;
         stopArrival = onArrival(area, () => {
           stopArrival = null;
-          if (cancelled || pressed !== row) return;
-          cancelRelease = scheduleFrame(pressReleaseKey, "write", () => {
-            cancelRelease = null;
-            if (!cancelled && pressed === row) letGo();
-          });
+          if (!cancelled && pressed === row) letGo();
         });
       });
     });
@@ -702,11 +697,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (const node of watched) if (!next.has(node)) { sizes.unobserve(node); watched.delete(node); }
       for (const node of next) if (!watched.has(node)) { sizes.observe(node); watched.add(node); }
     };
-    // Re-settle whenever a disclosure owned by this column commits its final height, even if paired folds kept total
-    // feed height unchanged and skipped ResizeObserver.
+    // Sole owner of which row stays pinned in this column and synchronous scroll settlement whenever a disclosure
+    // commits a layout height change (opening immediately or closing upon completion).
     col.stopFoldAnchor?.();
-    col.stopFoldAnchor = onFoldSettled(area, body => {
-      if (body.closest(READING_SCOPE) === area) settle();
+    col.stopFoldAnchor = registerFoldAnchor(area, {
+      pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
+      onHeightCommit: settle,
     });
     const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();

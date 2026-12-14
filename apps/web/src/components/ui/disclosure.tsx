@@ -7,13 +7,15 @@ import {
   isDisclosureMoving,
   onArrival,
   onFoldSettled,
+  registerFoldAnchor,
   startFold,
+  syncFoldsToPinnedRow,
   unfoldTime,
 } from "./fold-motion";
 import { reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-export { isDisclosureMoving, onArrival, onFoldSettled, unfoldTime };
+export { isDisclosureMoving, onArrival, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow, unfoldTime };
 
 /**
  * One compositor-only motion rule for every disclosure (History's reports and instructions, right-column widgets, a
@@ -123,13 +125,6 @@ export function DisclosureBody({ open, least, swap, release, className, children
     const to = open ? whole() : preview;
     const finalHeight = open ? "" : folded;
     target.current = to;
-    if (reducedMotion()) {
-      cancelFold(box);
-      box.style.height = finalHeight;
-      target.current = null;
-      if (!open && release) setSeen(false);
-      return;
-    }
     const scheduleRelease = !open && release;
     const session = startFold({
       body: box,
