@@ -35,9 +35,9 @@
            then hint and examples after fast; with reduced motion all three fade together
    Distance --motion-shift 6px (a surface rising into place) · --motion-shift-far 16px (coming in from further off)
    Grow    a surface grown out of its button (the conversation's queue, ThreadQueue): from the shape on screen (the button, or a
-           fold still under way) it spreads from the corner it shares with the button over slow out, what it holds
-           uncovered by it in step; it folds back from the shape it showed over base in-out, the button's face coming
-           back over its last part (lib/motion.ts growOut, growBack)
+           fold still under way) the background spreads via compositor FLIP (`flipBox`) over slow out while its content fades
+           and shifts in without scaling; it folds back via compositor FLIP over base in-out, the button's face fading back
+           outside the transformed ghost over its last part (lib/motion.ts growOut, growBack)
    Placeholder a region's pale blocks fade in as one over --motion-slow with ease-in (opacity only, no endless pulse
            during fetches): a read that ends while they come in is hardly seen, and what it read is drawn at once
            (Loadable holds nothing). What a panel reads for the first time is one wait with one placeholder; once data
@@ -117,10 +117,6 @@
      it short is hardly seen, then stays still without pulsing during fetches. What arrives replaces it at once (Loadable). */
   --animate-placeholder: motion-fade var(--motion-slow) var(--ease-in) both;
 
-  /* A value that changed without a press on it (the effort that came with another kind of agent): ringed, then let go
-     to the thin line a chosen value has. The ring is a line (an outline), not a shadow: the site has one shadow. It is
-     drawn by a layer over the value (its ::after), so the value's own outline stays the focus's. */
-  --animate-noted: motion-noted 1.6s var(--ease-out) both;
   /* A chart's bar: grows up from its foot when the chart is drawn for another span, look or step of time. */
   /* Backwards only: once grown, a bar is no longer animated, and the browser stops keeping each as a layer of its own. */
   --animate-bar: motion-bar var(--motion-slow) var(--ease-out) backwards;
@@ -132,7 +128,6 @@
   /* A new mark beside Done: drops into its place. */
   --animate-land: motion-land var(--motion-slow) var(--ease-pop) both;
   @keyframes motion-land { from { opacity: 0; translate: 0 calc(-1 * var(--motion-shift-far)); } }
-  @keyframes motion-noted { from, 60% { outline: 2px solid var(--color-ink); } to { outline: 1px solid var(--color-line); } }
   @keyframes motion-fade { from { opacity: 0; } }
   @keyframes motion-rise { from { opacity: 0; translate: 0 var(--motion-shift); } }
   @keyframes motion-drop { from { opacity: 0; translate: 0 calc(-1 * var(--motion-shift)); } }
