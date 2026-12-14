@@ -333,6 +333,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   const latest = useRef({ saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, t, disabled, attaching, partial });
   latest.current = { saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, t, disabled, attaching, partial };
   const selfWriting = useRef(false);
+  const synced = useRef<{ editor: Editor; key: string } | null>(null);
   const lastSyncedDoc = useRef<string | undefined>(undefined);
   // What the ; list saw is written as it closes, so its dots stay while it is open.
   const marks = useSnippetMarks();
@@ -474,6 +475,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       },
     },
     onUpdate: ({ editor, transaction }) => {
+      // Non-document updates (such as editability changes) and emissions before syncing the current draftKey
+      // must never overwrite the canonical draft.
+      if (!transaction.docChanged || synced.current?.editor !== editor || synced.current.key !== latest.current.draftKey) return;
       const parsed = parseDocument(editor.getJSON());
       const doc = afterReaderOperationEdit(parsed, transaction.before, transaction.mapping);
       let writtenDoc: string | undefined;
@@ -494,12 +498,14 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   });
   useLayoutEffect(() => { observeComposition(at); if (editor && !editor.isDestroyed) editor.view.updateRoot(); }, [at, editor]);
   useEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled); }, [editor, disabled]);
+  // Toggling editability is not a document edit; suppress Tiptap's default update emission.
+  useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false); }, [editor, disabled]);
   const commitDraft = useCallback(() => {
     if (!editor || editor.isDestroyed) return;
     const { entries } = useDraftStore.getState(), current = entries[draftKey];
     if (!current) return;
     const values = projectInput(entries, draftKey, current.values)!;
+    synced.current = { editor, key: draftKey };
     lastSyncedDoc.current = values.doc ?? '';
     const doc = editor.state.schema.nodeFromJSON(draftDocument(values));
     const update = documentUpdate(editor.state, doc);
@@ -515,11 +521,14 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   // The editor alone owns syncing external canonical draft updates, without redrawing React on its own keystrokes.
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    if (editor.view.dom.isConnected) commitDraft();
+    const syncedToKey = () => synced.current?.editor === editor && synced.current.key === draftKey;
+    if (editor.view.dom.isConnected || !syncedToKey()) commitDraft();
     return useDraftStore.subscribe(state => {
-      if (selfWriting.current || editor.isDestroyed || !editor.view.dom.isConnected) return;
+      if (selfWriting.current || editor.isDestroyed) return;
+      const needsKeySync = !syncedToKey();
+      if (!editor.view.dom.isConnected && !needsKeySync) return;
       const next = readInputDraftValues(state.entries, draftKey).doc ?? '';
-      if (next !== lastSyncedDoc.current) commitDraft();
+      if (needsKeySync || next !== lastSyncedDoc.current) commitDraft();
     });
   }, [editor, commitDraft, draftKey, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);

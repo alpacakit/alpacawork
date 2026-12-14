@@ -727,3 +727,33 @@ test('typing subsequent characters into the open input does not redraw outer coo
   const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
   expect(serialize(currentInputDraftDocument(key))).toBe('abcdef');
 });
+
+test('retains an unsent draft when conversation loads and becomes editable while a task is open', () => {
+  const savedDoc = { type: 'doc', content: [{ type: 'paragraph', content: [taskLabel({ id: 'T1', title: 'Task one' }), { type: 'text', text: ' Keep this unsent message.' }] }] };
+  const convKey = JSON.stringify(['/fixture', 'coordinator', 'editor-tests']);
+  useDraftStore.setState({
+    entries: { [convKey]: { status: 'editing', values: { doc: JSON.stringify(savedDoc), requestId: 'retained-req' } } },
+    unavailable: false,
+  });
+  setConversationState({ conversation: null, open: false });
+  function LoadingHarness() {
+    const conversation = useConversation(state => state.conversation);
+    const key = useInputDraftKey();
+    const editorRef = useRef<Editor | null>(null);
+    return <LabelEditor draftKey={key} catalog={catalog} onSend={onSend} disabled={!conversation} attaching tall={false} placeholder="" onLong={() => {}} editorRef={editorRef} />;
+  }
+  const detached = document.createElement('div');
+  const view = render(<TestWorkspace><LoadingHarness /></TestWorkspace>, { container: detached });
+  act(() => {
+    setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } });
+  });
+  act(() => {
+    observeInputDraft(convKey, { panel: { id: 'T2', title: 'Opened task' }, project: null });
+  });
+  expect(serialize(currentInputDraftDocument(convKey))).toContain('Keep this unsent message.');
+  document.body.appendChild(detached);
+  view.rerender(<TestWorkspace><LoadingHarness /></TestWorkspace>);
+  expect(detached.querySelector('[data-one-input]')?.textContent).toContain('Keep this unsent message.');
+  view.unmount();
+  detached.remove();
+});
