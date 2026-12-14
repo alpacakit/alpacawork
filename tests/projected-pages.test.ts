@@ -36,7 +36,7 @@ test('search reads ID, title and values within scope and expires only with its r
   const records = new FakeRecords([project, nested, titleMatch, valueMatch, unrelated, nonmatching]);
   const point = frame(records, { aggregate: { ...emptyAggregate, movedAt: id => id === 'T1' ? 20 : 10 },
     requiredPv: { view: {}, files: {}, history: {}, page: {}, search: { P2: pv(1) } } });
-  const first = { ...point, derived: (id: string) => { assert.notEqual(id, 'T4', 'nonmatching rows are not assembled'); return point.derived(id); } };
+  const first = { ...point, projectedSummary: (id: string) => { assert.notEqual(id, 'T4', 'nonmatching rows are not assembled'); return point.projectedSummary(id); } };
   const reads = new ProjectedPages();
   const page = taskProjectedSearchSchema.parse(reads.search(first, 'needle', 'P2', undefined, 1));
   assert.deepEqual(page.rows.map(row => row.id), ['T1']);

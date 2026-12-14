@@ -35,9 +35,9 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RunFileRecord, TaskBundle, TaskId, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RunFileRecord, TaskBundle, TaskId, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { historyReferrersOf } from './workspace-history-refs.js';
-import { summarizeTask } from './task-summary.js';
+import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { WatchedRun } from './workspace-file-thread.js';
@@ -72,6 +72,8 @@ type IndexName = 'children' | 'dependents' | 'runsByTask' | 'runsByPlacement' | 
   | 'inputsByAttempt' | 'inputsByInstruction' | 'requesterTasks' | 'runWritesTo' | 'returnsByCauseTask';
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
+// A scalar stamp for readers that react to replacement of the held metadata snapshot.
+const metadataVersions = new WeakMap<TaskBundle['task']['meta'], ProjectionVersion>();
 const empty: readonly string[] = Object.freeze([]);
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 /** A read that finds what is already held keeps the held value, so unchanged records stay shared between versions. */
@@ -253,6 +255,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (value) yield* this.edgeSteps(`${id}:${part}`, bundleEdges(id, value, part), true);
       }
     }
+    if (value && value.task.meta !== before?.task.meta) metadataVersions.set(value.task.meta, this.pv);
     this.bundles = value ? this.bundles.set(id, deepFreeze(value)) : this.bundles.delete(id);
     if (before?.task.meta.kind === 'project') this.projects = this.projects.delete(id);
     if (value?.task.meta.kind === 'project') this.projects = this.projects.set(id, value.task);
@@ -669,8 +672,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
 
   taskIds(): Iterable<TaskId> { return this.bundles.keys(); }
   summary(id: TaskId) {
-    const task = this.bundle(id)?.task;
-    return task && summarizeTask(task);
+    const bundle = this.bundle(id);
+    return bundle && summarizeTask(bundle, metadataVersions.get(bundle.task.meta));
+  }
+  taskFact<K extends keyof TaskSummaryFacts>(id: TaskId, fact: K): TaskSummaryFacts[K] | undefined {
+    return taskFactOf(this.bundle(id), fact);
+  }
+  runErrorCause(task: TaskId, run: RunId) {
+    return runErrorCauseOfTask(this.bundle(task), run);
   }
   bundle(task: TaskId): TaskBundle | undefined { return this.bundles.get(task); }
   run(id: RunId): WorkspaceRunRecord | undefined {
@@ -680,30 +689,30 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   runtimeRun(id: RunId): RuntimeRunRecord | undefined { return this.runs.get(id)?.record; }
   /** Only coordinator Runs whose activity or failed stdout needs observation; no Task Runs are traversed. */
   coordinatorFileRuns(): Iterable<WatchedRun> { return this.coordinatorFileIndex.values(); }
-  parent(task: TaskId): TaskId | null { return this.bundle(task)?.task.meta.parentId ?? null; }
+  parent(task: TaskId): TaskId | null { return this.summary(task)?.parentId ?? null; }
   children(task: TaskId): readonly TaskId[] { return this.values('children', task); }
   ancestors(task: TaskId): readonly TaskId[] {
     const found: TaskId[] = [], seen = new Set([task]);
     let parent = this.parent(task);
     while (parent !== null) {
-      if (seen.has(parent) || found.length >= 31 || !this.bundle(parent)) throw new Error(`Invalid Task ancestry: ${task}`);
+      if (seen.has(parent) || found.length >= 31 || !this.summary(parent)) throw new Error(`Invalid Task ancestry: ${task}`);
       seen.add(parent); found.push(parent); parent = this.parent(parent);
     }
     return found;
   }
   *subtree(task: TaskId): Iterable<TaskId> {
-    if (!this.bundle(task)) return;
+    if (!this.summary(task)) return;
     const pending = [task], seen = new Set<string>();
     while (pending.length) { const id = pending.pop()!; if (seen.has(id)) continue; seen.add(id); yield id; pending.push(...this.children(id)); }
   }
   projectOf(task: TaskId): TaskId {
-    for (const id of [task, ...this.ancestors(task)]) if (this.bundle(id)?.task.meta.kind === 'project') return id;
+    for (const id of [task, ...this.ancestors(task)]) if (this.summary(id)?.kind === 'project') return id;
     throw new Error(`Task has no project: ${task}`);
   }
   scopes(task: TaskId): readonly string[] {
     const project = this.projectOf(task);
     return !this.projectShelf.listed.has(project) ? ['root'] : ['root', ...[project, ...this.ancestors(project)].reverse()
-      .filter(id => this.bundle(id)?.task.meta.kind === 'project' && this.projectShelf.listed.has(id))];
+      .filter(id => this.summary(id)?.kind === 'project' && this.projectShelf.listed.has(id))];
   }
   logOwner(log: string): TaskId | undefined { return this.values('logOwner', log)[0]; }
   runOwner(run: RunId): TaskId | null { return this.runs.get(run)?.record.task ?? null; }
@@ -775,7 +784,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   inputsByInstruction(run: RunId): readonly string[] { return this.values('inputsByInstruction', run); }
   fileOwner(folder: string): TaskId | undefined {
     const id = folder.startsWith('tasks/') ? folder.slice(6) : folder;
-    return this.bundle(id) ? id : undefined;
+    return this.summary(id) ? id : undefined;
   }
   tallyReady(id: RunId): boolean { return this.tallies.get(id) === true; }
   coordinatorRequestOfRun(id: RunId): string | undefined {

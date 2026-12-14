@@ -1,3 +1,4 @@
+import type { RecordsReader } from './projection-contract.js';
 import { deliveryRetryDelay } from './delivery-retry.js';
 /**
  * Web Push from serve: the VAPID keys, the subscribed devices, and the events
@@ -129,6 +130,19 @@ function transition(task: Task): Task['log'][number] | null {
   }
   return began;
 }
+type PushRecords = Pick<RecordsReader, 'summary' | 'children'>;
+
+/** A replaced parent metadata snapshot can change the notices its children qualify for. */
+export function pushReevaluationTasks(ids: Iterable<string>, records: PushRecords, previous?: PushRecords): Set<string> {
+  const tasks = new Set<string>();
+  for (const id of ids) {
+    tasks.add(id);
+    if (previous && previous.summary(id)?.metadataPv !== records.summary(id)?.metadataPv)
+      for (const child of [...previous.children(id), ...records.children(id)]) tasks.add(child);
+  }
+  return tasks;
+}
+
 /**
  * The notices each Task holds now, by key: the user's turn, under its ball's key (a hold keeps the ball's key and time,
  * so holding and returning never notify again), and the end (done or stopped) of a Task the home list shows, under the

@@ -13,7 +13,7 @@ import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive
 import { createScreenAggregate } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
-import { projectedSummary } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
+import { projectedSummaryOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 
 test('many closure references to one destination retain detection of both new and missing Returns', t => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-batch-')));
@@ -26,7 +26,7 @@ test('many closure references to one destination retain detection of both new an
   const records = emptyWorkspaceRecords(root).load(db, pv), held = records.bundle('T2');
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
-  const frame: PublishedFrame = { generation: 'synthetic-audit-batch', pv, applied: seq, records, derived: id => values.get(id), projectedSummary,
+  const frame: PublishedFrame = { generation: 'synthetic-audit-batch', pv, applied: seq, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values),
     aggregate: createScreenAggregate([...values.values()].map(value => value.contribution), facts),
     requiredPv: { view: {}, history: {}, page: {}, search: {} }, patch: null };
 

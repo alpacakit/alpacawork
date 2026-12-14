@@ -13,6 +13,7 @@ import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, Pla
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
 import type { RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
+import type { RowPresentation } from './row-facts.js';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
@@ -78,11 +79,24 @@ export interface TaskBundle {
 /** Task attributes available for every Task in a frame, including Tasks whose records can be released. */
 export type TaskSummary = Readonly<Pick<ControlTask['meta'],
   'id' | 'parentId' | 'kind' | 'lifecycle' | 'state' | 'baseState' | 'hold' | 'title' | 'userRequested' | 'analysisSubject'>
-  & Pick<ControlTask, 'path'>>;
+  & Pick<ControlTask, 'path'> & Pick<TaskBundle, 'fileVersion'> & {
+    color: NonNullable<ControlTask['settings']>['color'] | undefined;
+    metadataPv: ProjectionVersion | undefined;
+  }>;
+
+export interface TaskSummaryFacts {
+  unfinished: boolean;
+  menuRunning: boolean;
+  watchedRuns: readonly { id: RunId; state: 'running' | 'failed' }[];
+  searchText: string;
+  finishedAt: string | null;
+}
 
 export interface TaskSummaryReader {
   taskIds(): Iterable<TaskId>;
   summary(task: TaskId): TaskSummary | undefined;
+  taskFact<K extends keyof TaskSummaryFacts>(task: TaskId, fact: K): TaskSummaryFacts[K] | undefined;
+  runErrorCause(task: TaskId, run: RunId): ControlRunDTO['errorCause'];
 }
 
 /** The ball and seat rules read their inputs directly from the records at one projection point. */
@@ -277,24 +291,27 @@ export type AggregateUpdate = (previous: ScreenAggregate,
   => { readonly next: ScreenAggregate; readonly changed: AggregateChanges };
 
 /** Everything one Task's own records decide (no aggregate), made again only when `affected` names one of its facets. */
-export interface TaskDerived {
+export interface TaskDerived extends ProjectedTaskSummary {
   readonly id: TaskId;
-  /** Its row without what descendants decide: the view's row, and the list row before the aggregates are added. */
-  readonly row: TaskViewRowDTO;
   readonly ball: Ball | null;
   /** Every placement and Run of the Task as the screen shows them. */
   readonly placements: readonly PlacementDTO[];
   readonly runs: readonly ControlRunDTO[];
   /** The placements and Runs the live index carries of it while it is live (computed whether or not it is). */
   readonly live: { readonly placements: ReadonlySet<string>; readonly runs: ReadonlySet<RunId> };
-  readonly contribution: AggregateContribution;
   /** Push's holding keys of the Task. */
   readonly pushKeys: readonly string[];
 }
 export type DeriveTask = (records: RecordsReader, task: TaskId) => TaskDerived;
 
 /** The per-Task row and aggregate input, independent of the seat and Run lists used to build them. */
-export type ProjectedTaskSummary = Readonly<Pick<TaskDerived, 'row' | 'contribution'>>;
+export interface ProjectedTaskSummary {
+  readonly row: TaskViewRowDTO;
+  readonly rowPresentation: RowPresentation;
+  readonly contribution: AggregateContribution;
+  /** Whether the live turn marker needs this Task's own Runs. */
+  readonly movingRun: boolean;
+}
 
 export interface ProjectedSummaryReader {
   projectedSummary(task: TaskId): ProjectedTaskSummary | undefined;

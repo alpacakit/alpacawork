@@ -146,12 +146,12 @@ export class ProjectionAudit {
     yield;
     const fresh = auditCandidate(db, original, tasks, ownerKeys);
     const observed = yield* fresh.readSteps(function* (id) {
-      const value = fresh.reader.bundle(id) ? deriveTask(fresh.reader, id) : undefined;
+      const value = fresh.reader.summary(id) ? deriveTask(fresh.reader, id) : undefined;
       yield;
       const links = yield* relationSteps(fresh.reader, id);
       const facts = value ? aggregateFactsOf(fresh.reader, id) : undefined;
-      const scopes = new Map([id, ...(original.bundle(id) ? original.ancestors(id) : [])].map(target =>
-        [target, fresh.reader.bundle(target) ? fresh.reader.scopes(target) : []]));
+      const scopes = new Map([id, ...(original.summary(id) ? original.ancestors(id) : [])].map(target =>
+        [target, fresh.reader.summary(target) ? fresh.reader.scopes(target) : []]));
       return { value, links, facts, scopes };
     });
     const repairs = new Map<string, Set<ProjectionRepairKind>>();
@@ -178,18 +178,18 @@ export class ProjectionAudit {
       if (!same(original.bundle(id), fresh.records().bundle(id))) add(id, 'records');
       yield;
     }
-    const changes = new Map([...derived].map(([id, value]) => [id, { before: frame.derived(id)?.contribution, after: value?.contribution }]));
+    const changes = new Map([...derived].map(([id, value]) => [id, { before: frame.projectedSummary(id)?.contribution, after: value?.contribution }]));
     const facts = new Map([...observed].map(([id, value]) => [id, value.facts]));
     yield;
     const rebuilt = repairScreenAggregate(aggregate, tasks.map(task => ({ task, kind: 'aggregate' })), changes, facts).next;
-    for (const id of tasks) for (const target of [id, ...(original.bundle(id) ? original.ancestors(id) : [])]) {
+    for (const id of tasks) for (const target of [id, ...(original.summary(id) ? original.ancestors(id) : [])]) {
       yield;
       if (!same(totals(aggregate, target), totals(rebuilt, target))) add(id, 'aggregate');
       const beforePages = aggregate.pageScopes(target), afterPages = rebuilt.pageScopes(target);
       if (!same([aggregate.live(target), aggregate.home(target), beforePages], [rebuilt.live(target), rebuilt.home(target), afterPages])) add(id, 'membership');
       if (aggregate.homeAfter(target) !== rebuilt.homeAfter(target)
         || [...new Set([...beforePages, ...afterPages])].some(scope => aggregate.pageAfter(scope, target) !== rebuilt.pageAfter(scope, target))) add(id, 'order');
-      const scopes = new Set([...(original.bundle(target) ? original.scopes(target) : []), ...(observed.get(id)!.scopes.get(target) ?? [])]);
+      const scopes = new Set([...(original.summary(target) ? original.scopes(target) : []), ...(observed.get(id)!.scopes.get(target) ?? [])]);
       for (const scope of scopes) if (!same(aggregate.scopeCounts(scope), rebuilt.scopeCounts(scope))) add(id, 'aggregate');
     }
     return { skipped: false, tasks, repairs: [...repairs].map(([task, kinds]) => ({ task, kinds })),

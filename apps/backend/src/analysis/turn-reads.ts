@@ -123,7 +123,7 @@ type Taken = keyof AnalysisTurnCounts['taken'];
 const alone = (key: string, label = key): Group[] => [{ key, label }];
 
 function groupKeys(input: AnalysisTurnListInput, row: AnalysisTurnRow, roles: Set<AnalysisTurnRole>,
-  codes: Set<Taken>, tallies: ReadonlyMap<string, Tally>, runs: readonly LinkedRun[], records: RecordsReader): Group[] {
+  codes: Set<Taken>, tallies: ReadonlyMap<string, Tally>, runs: readonly LinkedRun[], records: Pick<RecordsReader, 'summary'>): Group[] {
   const { owner } = row;
   switch (input.by) {
     case 'model': {
@@ -137,7 +137,7 @@ function groupKeys(input: AnalysisTurnListInput, row: AnalysisTurnRow, roles: Se
       return [{ key, label }];
     }
     case 'role': return [...roles].map(role => ({ key: role, label: role }));
-    case 'project': return alone(row.project, records.bundle(row.project)?.task.meta.title ?? row.project);
+    case 'project': return alone(row.project, records.summary(row.project)?.title ?? row.project);
     case 'decision': return [...codes].map(code => ({ key: code, label: code }));
     case 'skill': case 'mcp': return [...toolGroups(runs, input.by, tallies).values()];
     default: return [];
@@ -231,7 +231,7 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
     const reasons = reasonKeys(turn, known, includes);
     if (input.reason && !reasons.includes(input.reason)) continue;
     const reply = repliesOf(turn, includes), heading = requestHeading(turn.origin.text ?? '');
-    const row = { task, project: records.projectOf(task), title: records.bundle(task)!.task.meta.title, turn: turn.origin.id,
+    const row = { task, project: records.projectOf(task), title: records.summary(task)!.title, turn: turn.origin.id,
       from: turn.origin.at, resultAt: reply.resultAt, origin: turn.origin.kind, ...excerpt(heading.words, 120, heading.more),
       owner, launches: usage.launches, runMs: usage.runMs, wall: reply.wall, tokens: sum, tokenParts: usage.tokens, tokensUnknown: usage.tokensUnknown,
       live: usage.live, verdicts, reasons };
@@ -296,11 +296,11 @@ export class AnalysisTurnReader {
     const { records } = frame, slices = new Slices(20);
     const project = analysisProject(input.project, ownProject);
     const allows = matchingProject(id => {
-      const meta = records.bundle(id)?.task.meta;
+      const meta = records.summary(id);
       return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
     }, project, ownProject);
     const isTask = (id: string) => {
-      const meta = records.bundle(id)?.task.meta;
+      const meta = records.summary(id);
       return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
     };
     if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');

@@ -11,7 +11,7 @@ import { raiseRequiredPv, aggregateResources, type AggregateResources } from '@a
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type WorkspaceObservations } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { createScreenAggregate, repairScreenAggregate, updateScreenAggregate, type AggregateSnapshot, type AggregateFacts } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import type { AffectedSet, TaskDerived, RecordsReader, Facet, PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
-import { projectedSummary } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
+import { projectedSummaryOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { createOriginal, copyWorkspace, removeWorkspace, profiles } from '../../../scripts/dev-fixtures/fixture.ts';
 import { trace, oldOwnerRecords, oldOwnerFrame, assertEquivalent, type HarnessDriver, type Observation, type DependencyProbe } from './harness.ts';
 import { mutate, mutationState, nestProject } from './mutations.ts';
@@ -48,7 +48,7 @@ export async function coreDriver() {
     const reads = new ReadResources(), executed = new Set<string>();
     const frame = (source: RecordsReader, values: ReadonlyMap<string, TaskDerived>, tree: AggregateSnapshot): PublishedFrame => ({
       generation: 'replay', pv: pv as ProjectionVersion, applied: pv as ChangeSeq, records: source,
-      derived: id => values.get(id), projectedSummary, aggregate: tree, requiredPv: required, patch: null,
+      derived: id => values.get(id), projectedSummary: projectedSummaryOf(values), aggregate: tree, requiredPv: required, patch: null,
     });
     const rowOf = (value: TaskDerived, tree: AggregateSnapshot, id: string) => ({ ...value.row, movedAt: tree.movedAt(id),
       usageBelow: tree.usageBelow(id), runsBelow: tree.runsBelow(id), childCounts: tree.childCounts(id), children: tree.children(id),

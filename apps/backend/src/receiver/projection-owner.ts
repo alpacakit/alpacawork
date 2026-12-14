@@ -6,7 +6,6 @@ import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
-import { isRunMoving } from '@alpacawork/contract/run';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
@@ -22,7 +21,8 @@ import { ProjectedHistory } from './task-reads.js';
 import type { WatchedRunUpdate } from './workspace-file-thread.js';
 import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
-import { projectedSummary } from './task-summary.js';
+import { projectedSummaryOf } from './task-summary.js';
+import { rowPresentation } from './row-facts.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
@@ -250,7 +250,7 @@ export class ProjectionOwner {
         failed.add(id); value = before?.derived(id); derived.set(id, value); return value;
       }
       try {
-        value = records.bundle(id) ? (this.options.derive ?? deriveTask)(records, id) : undefined;
+        value = records.summary(id) ? (this.options.derive ?? deriveTask)(records, id) : undefined;
         good = value ? good.set(id, records.bundle(id)!) : good.delete(id);
         taskFailures.delete(id);
       } catch (cause) {
@@ -311,12 +311,14 @@ export class ProjectionOwner {
         }
         continue;
       }
-      if (value && old && !runRecordsAvailable(records)) value = { ...value, ball: old.ball,
-        row: { ...value.row, ball: old.ball, notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } },
-        contribution: { ...value.contribution, ball: old.ball, homeWorking: old.contribution.homeWorking }, pushKeys: old.pushKeys };
+      if (value && old && !runRecordsAvailable(records)) {
+        const row = { ...value.row, ball: old.ball, notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } };
+        value = { ...value, ball: old.ball, row, rowPresentation: rowPresentation(row, value.placements, value.runs),
+          contribution: { ...value.contribution, ball: old.ball, homeWorking: old.contribution.homeWorking }, pushKeys: old.pushKeys };
+      }
       structural = structural.delete(id);
       values = value ? values.set(id, value) : values.delete(id);
-      changes.set(id, { before: old?.contribution ?? before?.structural.get(id), after: value?.contribution });
+      changes.set(id, { before: before?.projectedSummary(id)?.contribution ?? before?.structural.get(id), after: value?.contribution });
       if (value) facts.set(id, aggregateFactsOf(readable, id));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
@@ -334,7 +336,7 @@ export class ProjectionOwner {
       const result = repair.length ? repairScreenAggregate(before!.aggregate, repair, changes, facts) : updateScreenAggregate(before!.aggregate, changes, facts);
       aggregate = result.next; changed = result.changed;
     }
-    const resources = aggregateResources(changed, id => [...new Set([...(previous?.bundle(id) ? searchScopes(previous, id) : []), ...(readable.bundle(id) ? searchScopes(readable, id) : [])])]);
+    const resources = aggregateResources(changed, id => [...new Set([...(previous?.summary(id) ? searchScopes(previous, id) : []), ...(readable.summary(id) ? searchScopes(readable, id) : [])])]);
     if (!full && forced.size) effects = rescope(effects, forced, previous!, readable, rows);
     const required = raiseRequiredPv(full ? emptyRequired() : before!.requiredPv, effects, pv, resources);
     if (full && before) for (const kind of Object.keys(required.next) as (keyof RequiredPvDTO)[])
@@ -346,9 +348,9 @@ export class ProjectionOwner {
         for (let i = 0; i < Math.min(left.length, right.length); i++) if (left[i] !== right[i]) return Number(left[i]!.slice(1)) - Number(right[i]!.slice(1));
         return left.length - right.length;
       }).flatMap(project => {
-        const usable = readable.bundle(project.id)?.task;
-        return usable ? [{ id: project.id, title: usable.meta.title, parentId: usable.meta.parentId,
-          depth: readable.ancestors(project.id).length, color: usable.settings!.color, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
+        const usable = readable.summary(project.id);
+        return usable ? [{ id: project.id, title: usable.title, parentId: usable.parentId,
+          depth: readable.ancestors(project.id).length, color: usable.color!, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
       });
     const taskEdits = [...changeKeys.filter(key => key.kind === 'task').map(key => key.id), ...reloadTasks];
     const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
@@ -361,7 +363,7 @@ export class ProjectionOwner {
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,
-      derived: derivedOf(values), projectedSummary, requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
+      derived: derivedOf(values), projectedSummary: projectedSummaryOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
     const readFrame = taskFailures.size ? { ...next, records: readable } : next;
     const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full, readFrame);
@@ -399,21 +401,22 @@ export class ProjectionOwner {
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
   private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean, readFrame: PublishedFrame): PatchSource {
-    const visible = (id: string) => frame.aggregate.live(id) && frame.good.has(id)
-      && frame.records.shelf().listed.has(frame.derived(id)!.row.projectId);
+    const { aggregate, good, records, projectedSummary } = frame;
+    const visible = (id: string) => aggregate.live(id) && good.has(id)
+      && records.shelf().listed.has(projectedSummary(id)!.row.projectId);
     const readableTask = (id: string) => {
-      const value = frame.derived(id);
-      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && frame.good.has(id)
-        && frame.records.shelf().listed.has(value.row.projectId);
+      const value = projectedSummary(id);
+      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && good.has(id)
+        && records.shelf().listed.has(value.row.projectId);
     };
     const working = (id: string) => {
       if (!readableTask(id)) return false;
-      const value = frame.derived(id)!;
-      return value.runs.some(run => !run.endedAt && isRunMoving(run.state))
-        || (frame.aggregate.children(id)?.runningBelow ?? 0) > 0
-        || frame.aggregate.runsBelow(id).length > 0;
+      const value = projectedSummary(id)!;
+      return value.movingRun
+        || (aggregate.children(id)?.runningBelow ?? 0) > 0
+        || aggregate.runsBelow(id).length > 0;
     };
-    const row = (id: string) => { const value = frame.derived(id); return value && visible(id) ? liveRow(composeRow(value, frame.aggregate)) : undefined; };
+    const row = (id: string) => { const value = projectedSummary(id); return value && visible(id) ? liveRow(composeRow(value, aggregate)) : undefined; };
     return { rev: frame.rev, generation: frame.generation, pv: frame.pv, candidates, requiredPv, meta: frame.meta,
       row, placements: id => { const value = frame.derived(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf) : []; },
       runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },

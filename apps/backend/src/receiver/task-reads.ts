@@ -327,7 +327,8 @@ function questionNodes(records: RecordsReader, id: string) {
 /** The opened row reads no descendant aggregate. Its ancestor names do not require their list rows. */
 export function projectedView(frame: PublishedFrame, id: string): TaskProjectedViewDTO {
   const records = frame.records, bundle = requireBundle(records, id), derived = frame.derived(id);
-  if (!derived) throw new Error(`Published Task has no derived row: ${id}`);
+  const row = frame.projectedSummary(id)?.row;
+  if (!derived || !row) throw new Error(`Published Task has no derived row: ${id}`);
   const task = controlTaskView(bundle.task);
   const questions = questionNodes(records, id);
   const ownQuestions = questionViews(task, questionsOf(task.log), questions);
@@ -342,11 +343,11 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
   return { generation: frame.generation, sourcePv: frame.pv,
     deliverableCount: bundle.deliverableCount,
     task: { ...task, log: reports },
-    row: viewedRow(derived.row, reports),
+    row: viewedRow(row, reports),
     ancestors: [...records.ancestors(id)].reverse().flatMap(key => {
-      const ancestor = records.bundle(key)?.task;
-      return ancestor ? [{ id: ancestor.id, title: ancestor.meta.title, parentId: ancestor.meta.parentId,
-        kind: ancestor.meta.kind, lifecycle: ancestor.meta.lifecycle }] : [];
+      const ancestor = records.summary(key);
+      return ancestor ? [{ id: ancestor.id, title: ancestor.title, parentId: ancestor.parentId,
+        kind: ancestor.kind, lifecycle: ancestor.lifecycle }] : [];
     }),
     placements, runs: derived.runs.filter(run => ids.has(run.id)).map(taskViewRun),
     requestHeads: recordedRequests(records, id).map(({ body, ...request }) => ({ ...request,
@@ -387,7 +388,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
     const raw = records.run(key);
     if (!raw) return;
     // The folder facts its owner's records captured say a failure's cause; History never rereads the folder.
-    const owner = records.runOwner(key), errorCause = runErrorCause(raw.availability, owner ? records.bundle(owner)?.runFiles?.get(key)?.errorCause : undefined);
+    const owner = records.runOwner(key), errorCause = runErrorCause(raw.availability, owner ? records.runErrorCause(owner, key) : undefined);
     runs.set(key, { ...recordedRun(raw), ...errorCause ? { errorCause } : {} });
     runRoles[key] = raw.role === 'owner' ? 'owner' : 'member';
     addPlacement(raw.placementId);
@@ -492,7 +493,9 @@ function observeRecords(records: RecordsReader) {
 function readsUnchanged(records: RecordsReader, reads: readonly ObservedRead[]): boolean {
   return reads.every(read => {
     const method = records[read.method];
-    return typeof method === 'function' && sameRead(read.value, Reflect.apply(method, records, read.args));
+    if (typeof method !== 'function') return false;
+    const next = Reflect.apply(method, records, read.args);
+    return read.method === 'summary' ? isDeepStrictEqual(read.value, next) : sameRead(read.value, next);
   });
 }
 
@@ -547,7 +550,7 @@ type TurnOrder = {
 };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string };
 
-const isProject = (frame: PublishedFrame, id: string) => frame.records.bundle(id)?.task.meta.kind === 'project';
+const isProject = (frame: { records: Pick<RecordsReader, 'summary'> }, id: string) => frame.records.summary(id)?.kind === 'project';
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
@@ -748,14 +751,16 @@ export class ProjectedHistory {
     const named = new Set(events.filter(event => event.turn?.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
       ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
-    const bundles = [...named].flatMap(key => {
-      const bundle = frame.records.bundle(key);
-      return bundle ? [bundle] : [];
-    });
     const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
+    const tasks = Object.fromEntries([...named].flatMap(key => {
+      const task = frame.records.summary(key);
+      if (!task) return [];
+      const bundle = oldest && newest ? frame.records.bundle(key) : undefined;
+      return [[key, { title: task.title, parentId: task.parentId,
+        ...(bundle?.placements.length && oldest && newest ? { crew: historyCrew(bundle, oldest, newest) } : {}) }]] as const;
+    }));
     if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
     return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, live, ...order ? { figures: order.figures } : {}, ...checklist,
-      tasks: Object.fromEntries(bundles.map(bundle => [bundle.task.id, { title: bundle.task.meta.title, parentId: bundle.task.meta.parentId,
-        ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest) } : {}) }])) };
+      tasks };
   }
 }
