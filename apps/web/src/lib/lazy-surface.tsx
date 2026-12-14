@@ -71,8 +71,8 @@ export function LazyFailureView({
 export type LazySurfaceHandle<C extends ComponentType<any>> = {
   /** Renders synchronously once loaded, shows fallback while loading, or shows inline recovery UI on failure. */
   Surface: ComponentType<ComponentProps<C>>;
-  /** Starts loading the chunk in advance; safe to call repeatedly. */
-  preload: () => Promise<C>;
+  /** Starts loading the chunk in advance without counting failures against user-visible recovery; safe to call repeatedly. */
+  preload: () => Promise<C | undefined>;
   /** True once the surface module is already in memory. */
   loaded: () => boolean;
 };
@@ -118,7 +118,7 @@ export function defineLazySurface<M, C extends ComponentType<any>>(
 
   return {
     Surface,
-    preload: () => handle.load().then(pick),
+    preload: () => handle.preload().then((mod) => (mod ? pick(mod) : undefined)),
     loaded: () => handle.peek() !== undefined,
   };
 }
