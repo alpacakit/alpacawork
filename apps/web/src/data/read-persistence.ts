@@ -2,13 +2,12 @@ import { parseReadJson, readPayload, sameReadPayload } from './read-json';
 import { create } from 'zustand';
 import { z } from 'zod';
 import { dehydrate, hashKey, hydrate, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
+import { WEB_BUILD_META, type ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { minimumTaskVersion, readGetTicket, readAcquisition, recordCheckpointAcquisition, readRefusalSequence, readIssuedSequence, readRefused, readRefusalCovers,
   readIndex, readScope, restoreReadScope, cutReadScope, readEntry, losesReadProtection, configureReadRetention, evaluateRead, reuseReadPayload, readCheckpointIndex,
   getReadProof, READ_BUNDLE_AGE, READ_DAY, READ_MAX_BYTES, readCodec, readOrigin, readProofSchema, readUsedAt,
   recordReadProof, requiredReadKeys, readLifetime, type Acquisition } from './read-model';
 import { protectReadRefusals, readDataSize, readSize, selectGroups } from './read-retention';
-import { APP_VERSION } from '@/lib/app-version';
 import { later } from '@/lib/later';
 
 export const useReadPersistence = create<{
@@ -16,8 +15,12 @@ export const useReadPersistence = create<{
   restoredAt: number | null; savedAt: number | null; status: 'idle' | 'saved' | 'partial' | 'over-budget' | 'unavailable' | 'superseded'; unsavedTasks: number; error?: string;
 }>(() => ({ restore: 'pending', restoredAt: null, savedAt: null, unsavedTasks: 0, status: 'idle' }));
 const DATABASE = 'alpacawork-read-checkpoint', FORMAT = 19, VERSION = 3;
-/** Stamp of the build and checkpoint format that wrote these slots; matching checkpoints skip redundant codec parses. */
-export const CHECKPOINT_STAMP = `${APP_VERSION}:${FORMAT}`;
+/** Packaged web build identity (owned by web-assets.ts). Absent in dev, which always validates checkpoints in full. */
+export function checkpointStamp(): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const build = document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content.trim();
+  return build || undefined;
+}
 const READ_STARTUP_BUDGET_MS = 500;
 const SAVE_IDLE_LIMIT_MS = 1000;
 const READ_OPEN_LIMIT_MS = 1000;
@@ -81,8 +84,14 @@ type Session = { db?: IDBDatabase; expectedEpoch?: string; basisFloor: number; r
   stopped: boolean; terminal: boolean; pinsActive: boolean; generation: number; localEpoch: number; intent: number; writing: boolean;
   erase: boolean; revoke: boolean; globalRemoval: boolean; written?: Written; fault?: (error: unknown) => void; wake?: () => void; cancel?: () => void };
 const sessions = new WeakMap<QueryClient, Session>();
-const isTrustedCheckpoint = (control: Control) => control.stamp === CHECKPOINT_STAMP;
-const freshControl = (): Control => ({ format: FORMAT, stamp: CHECKPOINT_STAMP, epoch: crypto.randomUUID(), revision: 0, scope: null, savedAt: null, cut: false, indexReceivedAt: null });
+const isTrustedCheckpoint = (control: Control) => {
+  const stamp = checkpointStamp();
+  return stamp !== undefined && control.stamp === stamp;
+};
+const freshControl = (): Control => {
+  const stamp = checkpointStamp();
+  return { format: FORMAT, ...(stamp ? { stamp } : {}), epoch: crypto.randomUUID(), revision: 0, scope: null, savedAt: null, cut: false, indexReceivedAt: null };
+};
 function session(client: QueryClient) {
   let state = sessions.get(client);
   if (!state) { configureReadRetention(client); state = { basisFloor: 0, stopped: false, terminal: false, pinsActive: false,
@@ -235,12 +244,15 @@ export function restoreReadPersistence(client: QueryClient, fault?: (error: unkn
         const control = freshControl(); tx.objectStore('slots').clear(); tx.objectStore('control').put(control, 'current'); return { control, slots: [] };
       });
       if (!valid()) return;
-      state.expectedEpoch = checkpoint.control.epoch; state.basisFloor = readIssuedSequence();
+      state.expectedEpoch = checkpoint.control.epoch;
+      // Only a store with prior commits (revision > 0) can hold another tab's erase or refusal before this epoch;
+      // on a fresh store (revision 0), pre-restore reads follow the same save rule as post-restore reads.
+      state.basisFloor = checkpoint.control.revision > 0 ? readIssuedSequence() : 0;
       const hashes = new Set(checkpoint.slots.map(slot => slot.hash));
-      // Queries absent from storage when restore finishes stay unpersisted until a later GET past basisFloor
-      // (enforced in composeCheckpoint) so a pre-restore read cannot resurrect another tab's erase or refusal.
-      for (const query of client.getQueryCache().getAll()) {
-        storageBinding(query).initialPresent = hashes.has(query.queryHash);
+      if (state.basisFloor > 0) {
+        for (const query of client.getQueryCache().getAll()) {
+          storageBinding(query).initialPresent = hashes.has(query.queryHash);
+        }
       }
       const index = checkpointIndex(checkpoint), now = Date.now(), trusted = isTrustedCheckpoint(checkpoint.control);
       if (!expired && !state.stopped && localEpoch === state.localEpoch && !readIndex(client) && index
@@ -333,7 +345,7 @@ function composeCheckpoint(client: QueryClient, state: Session, held: Checkpoint
     const { slot, acquisition, binding } = candidate;
     if (!accepts(slot)) continue;
     const floor = Math.max(0, ...revocations.filter(source => readRefusalCovers(source.queryKey, slot.key)).map(readRefusalSequence));
-    if (acquisition.issued <= floor && floor > 0 || acquisition.source !== 'index-publication' && binding.initialPresent === false && acquisition.issued <= state.basisFloor) continue;
+    if (acquisition.issued <= floor && floor > 0 || state.basisFloor > 0 && acquisition.source !== 'index-publication' && binding.initialPresent === false && acquisition.issued <= state.basisFloor) continue;
     const old = rows.get(slot.hash), inherited = binding.slotId !== undefined && binding.acquisitionId === slot.acquisitionId;
     if (!inherited && !acquisition.canStartCheckpointSlot) continue;
     if (!old) {
@@ -365,7 +377,9 @@ function composeCheckpoint(client: QueryClient, state: Session, held: Checkpoint
   // Only actual index reception can renew this checkpoint's 14-day envelope.
   const indexReceivedAt = indexSlot.acquiredAt;
   if (now - indexReceivedAt >= READ_BUNDLE_AGE) return;
-  const control: Control = { ...held.control, stamp: CHECKPOINT_STAMP, scope, indexReceivedAt, savedAt: now, revision: held.control.revision + 1,
+  const stamp = checkpointStamp();
+  const { stamp: _previousStamp, ...baseControl } = held.control;
+  const control: Control = { ...baseControl, ...(stamp ? { stamp } : {}), scope, indexReceivedAt, savedAt: now, revision: held.control.revision + 1,
     cut: !readScope(client)?.anchored, epoch: sameScope || !held.control.scope ? held.control.epoch : crypto.randomUUID() };
   const active = new Set(current.filter(candidate => candidate.query.isActive() && evaluateRead(index, readEntry(candidate.query)).display).map(candidate => candidate.slot.hash));
   const selected = selection(control, eligible, index, now, active);

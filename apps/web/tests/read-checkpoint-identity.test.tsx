@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
-import { projectedIndexSchema, taskViewSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, taskViewSchema, WEB_BUILD_META } from '@alpacawork/contract/control';
 import { evaluateRead, isReadDataImmutable, readEntry, readIndex, readQuery, reuseReadPayload, READ_DAY } from '../src/data/read-model';
 import { assessRead, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
@@ -72,7 +72,6 @@ test.each([false, true])('a live index revision uses the prior committed payload
   const h = await fixture(), previous = readIndex(h.value)!;
   expect(isReadDataImmutable(previous)).toBe(true);
   if (missing) {
-    const raw = h.storage.read(); delete raw.control.stamp; h.storage.replace(raw);
     const deref = WeakRef.prototype.deref;
     vi.spyOn(WeakRef.prototype, 'deref').mockImplementation(function (this: WeakRef<object>) {
       const data = deref.call(this); return data === previous ? undefined : data;
@@ -89,16 +88,20 @@ test.each([false, true])('a live index revision uses the prior committed payload
   expect(useReadPersistence.getState().status).not.toBe('unavailable');
 });
 
-test('a fresh restore skips index re-parsing when its stamp matches and shares one parse on fallback', async () => {
+test('a fresh restore skips index re-parsing when its build stamp matches and shares one parse on fallback', async () => {
+  const meta = document.createElement('meta');
+  meta.name = WEB_BUILD_META;
+  meta.content = 'build-one';
+  document.head.appendChild(meta);
+  stops.push(() => meta.remove());
+
   const h = await fixture(); h.stop();
   const parse = vi.spyOn(projectedIndexSchema._zod, 'run'), matched = client();
   await restoreReadPersistence(matched);
   expect(readIndex(matched)?.rev).toBe(h.index.rev);
   expect(parse).not.toHaveBeenCalled();
 
-  const raw = h.storage.read();
-  raw.control.stamp = 'previous-build';
-  h.storage.replace(raw);
+  meta.content = 'build-two';
   const fallback = client();
   await restoreReadPersistence(fallback);
   expect(readIndex(fallback)?.rev).toBe(h.index.rev);
@@ -107,9 +110,6 @@ test('a fresh restore skips index re-parsing when its stamp matches and shares o
 
 test('restore uses actual normalized index scope while keeping the raw stored payload unchanged', async () => {
   const h = await fixture(); h.stop();
-  const raw = h.storage.read();
-  raw.control.stamp = 'previous-build';
-  h.storage.replace(raw);
   const codec = projectedIndexSchema.clone().transform(value => ({ ...value, root: 'normalized-other-root' }));
   vi.spyOn(projectedIndexSchema, 'safeParse').mockImplementation(value => codec.safeParse(value));
   const next = client(); await restoreReadPersistence(next);
@@ -202,7 +202,7 @@ test.each(['invalid-json', 'non-string', 'nonfinite', 'invalid-shape', 'extra-st
   if (kind === 'invalid-json') slot.payload = '{broken';
   if (kind === 'non-string') slot.payload = payload;
   if (kind === 'nonfinite') slot.payload = slot.payload.replace('"version":1', '"version":1e400');
-  if (kind === 'invalid-shape') { delete raw.control.stamp; payload.task.values = 'malformed'; slot.payload = JSON.stringify(payload); }
+  if (kind === 'invalid-shape') { payload.task.values = 'malformed'; slot.payload = JSON.stringify(payload); }
   if (kind === 'extra-state') slot.query.state.data = payload;
   if (kind === 'foreign-proof') slot.qualification.proof.generation = 'foreign';
   h.storage.replaceRaw(raw);

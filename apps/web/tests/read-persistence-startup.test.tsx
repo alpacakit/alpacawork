@@ -1,10 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { projectedIndexSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, WEB_BUILD_META } from '@alpacawork/contract/control';
 import { acceptPersonalRead, captureResourceRead, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { NOTICE_VERSION, taskBaseline } from '../src/data/notice-model';
-import { CHECKPOINT_STAMP, restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
+import { checkpointStamp, restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
 import { readCodec, readIndex, readQuery, readRefused, refuseRead } from '../src/data/read-model';
 import { checkpointFixture } from './checkpoint-fixture';
 import { dto, indexOf, tree, viewsOf } from './fixtures';
@@ -169,12 +169,64 @@ test('a delayed restore does not refetch an initially absent read and still wait
   await waitFor(() => expect(storage.read().slots.some((slot: any) => slot.key[0] === 'task' && slot.key[2] === 'T2')).toBe(true));
 });
 
-test('a matching checkpoint stamp skips redundant validation while an older or corrupted stamp falls back to full validation', async () => {
-  const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();
-  await firstVisit(storage);
-  expect(storage.read().control.stamp).toBe(CHECKPOINT_STAMP);
+function setBuildMeta(build: string | null) {
+  document.querySelector(`meta[name="${WEB_BUILD_META}"]`)?.remove();
+  if (!build) return;
+  const meta = document.createElement('meta');
+  meta.name = WEB_BUILD_META;
+  meta.content = build;
+  document.head.appendChild(meta);
+  cleanup.push(() => meta.remove());
+}
 
-  // 1. Matching stamp: restores index and task view without running zod codec parses.
+test('a first visit whose restore finishes late still saves required reads without refetching them', async () => {
+  const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory);
+  let settingsFetches = 0, noticesFetches = 0;
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = new URL(String(url), 'http://fixture').pathname;
+    if (path === '/api/commands/settings/get') { settingsFetches++; return Response.json({ values: {}, revision: index.person.settings }); }
+    if (path === '/api/person/notices') { noticesFetches++; return Response.json({ state: null, revision: index.person.notices }); }
+    if (path === '/api/task/view') return Response.json(view);
+    throw new Error('Unexpected HTTP ' + url);
+  });
+
+  const release = storage.holdNextRead(); cleanup.push(release);
+  const visit = client();
+  const restoring = restoreReadPersistence(visit);
+  cleanup.push(startReadPersistence(visit, listener => onReadEvent(visit, listener)));
+
+  // Index and required reads finish while the first-visit IndexedDB open/restore is still in flight.
+  receiveFullIndex(visit, index);
+  await visit.fetchQuery(resources.personalSettings(index.root));
+  await visit.fetchQuery(resources.notices(index.root));
+  await visit.fetchQuery(resources.taskView(index.root, 'T1'));
+  expect(settingsFetches).toBe(1);
+  expect(noticesFetches).toBe(1);
+
+  release();
+  await restoring;
+  await waitFor(() => {
+    const stored = storage.read();
+    expect(stored.control.revision).toBeGreaterThan(0);
+    const kinds = new Set(stored.slots.map((slot: any) => slot.key[0]));
+    expect(kinds.has('index')).toBe(true);
+    expect(kinds.has('person-settings')).toBe(true);
+    expect(kinds.has('person-notices')).toBe(true);
+    expect(kinds.has('task')).toBe(true);
+  });
+  expect(useReadPersistence.getState().status).toBe('saved');
+  expect(settingsFetches).toBe(1);
+  expect(noticesFetches).toBe(1);
+});
+
+test('a matching build stamp skips redundant validation while a new build or missing stamp falls back to full validation', async () => {
+  const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory); serve();
+  setBuildMeta('build-alpha');
+  await firstVisit(storage);
+  expect(storage.read().control.stamp).toBe('build-alpha');
+  expect(checkpointStamp()).toBe('build-alpha');
+
+  // 1. Matching build stamp: restores index and task view without running zod codec parses.
   const indexParse = vi.spyOn(projectedIndexSchema, 'safeParse');
   const taskCodec = readCodec(resources.taskView(index.root, 'T1').queryKey)!;
   const taskParse = vi.spyOn(taskCodec, 'safeParse');
@@ -185,10 +237,8 @@ test('a matching checkpoint stamp skips redundant validation while an older or c
   expect(indexParse).not.toHaveBeenCalled();
   expect(taskParse).not.toHaveBeenCalled();
 
-  // 2. Older valid stamp: falls back to full zod validation and still restores valid records.
-  const older = storage.read();
-  older.control.stamp = '0.0.0:19';
-  storage.replace(older);
+  // 2. Updated build (same app version, new build hash): falls back to full zod validation and still restores valid records.
+  setBuildMeta('build-beta');
   const validFallback = client();
   await restoreReadPersistence(validFallback);
   expect(readIndex(validFallback)?.tasks.find(row => row.id === 'T1')?.title).toBe('STORED');
@@ -196,16 +246,27 @@ test('a matching checkpoint stamp skips redundant validation while an older or c
   expect(indexParse).toHaveBeenCalled();
   expect(taskParse).toHaveBeenCalled();
 
-  // 3. Missing or older stamp with a corrupted payload: full validation rejects the corrupted task slot.
-  const corrupt = storage.readRaw();
-  delete corrupt.control.stamp;
-  const t1Slot = corrupt.slots.find((slot: any) => slot.key[0] === 'task');
+  // 3. Updated build with a checkpoint from an older schema missing a required field: full validation rejects the stale slot.
+  const stale = storage.readRaw();
+  const t1Slot = stale.slots.find((slot: any) => slot.key[0] === 'task');
   const t1Payload = JSON.parse(t1Slot.payload);
-  t1Payload.task.values = 'corrupt';
+  delete t1Payload.deliverableCount;
   t1Slot.payload = JSON.stringify(t1Payload);
+  storage.replaceRaw(stale);
+  const staleFallback = client();
+  await restoreReadPersistence(staleFallback);
+  expect(readIndex(staleFallback)?.tasks.find(row => row.id === 'T1')?.title).toBe('STORED');
+  expect(staleFallback.getQueryData(resources.taskView(index.root, 'T1').queryKey)).toBeUndefined();
+
+  // 4. Unstamped page (dev mode): always validates in full and rejects corrupted payloads.
+  setBuildMeta(null);
+  const corrupt = storage.readRaw();
+  const idxSlot = corrupt.slots.find((slot: any) => slot.key[0] === 'index');
+  const idxPayload = JSON.parse(idxSlot.payload);
+  delete idxPayload.migrationVerify;
+  idxSlot.payload = JSON.stringify(idxPayload);
   storage.replaceRaw(corrupt);
   const corruptFallback = client();
   await restoreReadPersistence(corruptFallback);
-  expect(readIndex(corruptFallback)?.tasks.find(row => row.id === 'T1')?.title).toBe('STORED');
-  expect(corruptFallback.getQueryData(resources.taskView(index.root, 'T1').queryKey)).toBeUndefined();
+  expect(readIndex(corruptFallback)).toBeUndefined();
 });
