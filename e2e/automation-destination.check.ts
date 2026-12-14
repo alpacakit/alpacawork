@@ -31,6 +31,8 @@ test("a draft's destination can be saved or cancelled above the phone's composer
   await band.locator("[data-automation-destination-edit]").click();
   const form = band.locator("form");
   await expect(form.locator("[data-automation-destination-url]")).toBeFocused();
+  // On a phone the open form is the band's next step: turning on gives way to it.
+  await expect(enable).toBeHidden();
   // Checking the hit target without clicking avoids Playwright scrolling a covered control into view.
   await expect.poll(() => form.locator("button").evaluateAll(buttons => buttons.filter(button => {
     const { x, y, width, height } = button.getBoundingClientRect();

@@ -14,6 +14,7 @@ import { LeftColumn } from "./LeftColumn";
 import { InboxRightPanel } from "./RightPanel";
 import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./column-width";
 import { TenantRail } from "./TenantRail";
+import { useInboxPage } from "./inbox-page";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
@@ -24,6 +25,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const windowOpen = readerOpen || automationOpen || analysisLayerOpen;
   const face = useViewStore(faceOf);
   const railPinned = useDeviceValue(railPin);
+  useInboxPage("columns", railPinned ? "pinned" : "hover");
   const savedReaderWidth = useDeviceValue(readerWidth);
   const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -56,7 +58,6 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       ref={pageRef}
       data-page
       data-inbox="columns"
-      data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
       className="flex h-dvh overflow-hidden"
     >
       {progress}

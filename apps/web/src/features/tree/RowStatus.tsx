@@ -298,7 +298,12 @@ export function RowEnd({ task, progress, id, timeApart, stacked }: {
     <RunningRuns task={task} stacked={stacked} />
     {!timeApart && <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>}
   </>;
-  return stacked ? words : <span id={id} data-row-end className="flex min-w-0 shrink items-baseline gap-1.5 text-xs">{words}</span>;
+  // The kind word and the awaited badge give way last, by weights too small to add up to one. A strut of no width (its
+  // negative margin takes back the gap) brings the line's weights to one, as the stacked line's strut does, so once
+  // nothing else can give way they do, and the counts and the age stay inside the row.
+  return stacked ? words : <span id={id} data-row-end className="flex min-w-0 shrink items-baseline gap-1.5 text-xs">
+    <span aria-hidden="true" className="-me-1.5 w-0" />{words}
+  </span>;
 }
 
 /**

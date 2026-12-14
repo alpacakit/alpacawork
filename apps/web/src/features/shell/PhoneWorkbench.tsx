@@ -13,6 +13,7 @@ import { Bar, BarRoom } from "@/features/chrome/Bar";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
+import { useInboxPage } from "@/features/inbox/inbox-page";
 import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { ListPane } from "@/features/inbox/ListPane";
@@ -31,6 +32,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const covered = reader && !!whole;
   useBarAutoHide(search || covered);
   useEffect(() => () => useBar.getState().setHidden(false), []);
+  useInboxPage("sheet");
 
   return <div data-page data-inbox="sheet" style={barVars(height, hidden)}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
