@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ChangeLog, openControlDatabase, type ChangeKey } from '@alpacawork/db';
 import type { DatabaseSync } from 'node:sqlite';
+import { RunStore } from '@alpacawork/runs';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -300,6 +301,23 @@ test('folder observations, Request ordering and personal count facts all read th
   assert.equal(withConfig.environment().attachmentBytes, 2048);
   assert.equal(withConfig.seatSettings().profiles.has('later'), true);
   assert.equal(withConfig.bundle('T5'), withFiles.bundle('T5'));
+});
+
+test('mixed Task updates read each modified Request once for its owner', t => {
+  const h = fixture(t), before = h.load();
+  const { resultHead: _, ...run } = before.run('R7')!;
+  h.db.prepare(`UPDATE requests SET delivery_state='aborted' WHERE id='fixture-request-3'`).run();
+  h.db.prepare(`INSERT INTO runs(id,record,prompt) VALUES (8,?,'Synthetic retry')`).run(
+    JSON.stringify({ ...run, id: 'R8', firstRunId: run.id, attempt: 1 }));
+
+  const requests = t.mock.method(RunStore.prototype, 'getRequest');
+  const after = before.advance(h.db, [{ kind: 'request', id: 'fixture-request-3' }, { kind: 'run', id: 'R8' }], pv(2)).next;
+
+  assert.equal(after.bundle('T4')!.requests.find(request => request.id === 'fixture-request-3')?.deliveryState, 'aborted');
+  assert.equal(after.bundle('T8')!.requests.find(request => request.id === 'fixture-request-7')?.runId, 'R8');
+  const changed = requests.mock.calls.map(({ arguments: [id] }) => id)
+    .filter(id => id === 'fixture-request-3' || id === 'fixture-request-7').sort();
+  assert.deepEqual(changed, ['fixture-request-3', 'fixture-request-7']);
 });
 
 test('History reverse references cover exactly the Tasks named across all own and direct-child events', async t => {
