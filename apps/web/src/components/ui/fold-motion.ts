@@ -1,7 +1,4 @@
-import { duration, easing, reducedMotion } from "@/lib/motion";
-
-/** Viewport-aligned box geometry matching the shared FLIP contract (`lib/motion.ts` `BoxRect`). */
-export type FoldRect = { left: number; top: number; width: number; height: number };
+import { duration, easing, glideFlowAround, reducedMotion, syncStartTimes } from "@/lib/motion";
 
 const FOLD_CLIP_ID = "fold-clip";
 const FOLD_HELD_ID = "fold-held";
@@ -10,7 +7,6 @@ const FOLD_SURFACE_ID = "fold-surface";
 
 const SHORT = 160;
 const LONG = 640;
-const VIEW_MARGIN = 200;
 
 type FoldRecord = { from: number; to: number; at: number; time: number; curve: string };
 type FoldSession = {
@@ -166,8 +162,6 @@ export function startFold({
     ? `cubic-bezier(${x1}, ${Math.min(1, x1 * startSlope).toFixed(3)}, ${x2}, ${y2})`
     : unfold;
 
-  const { siblings, surfaces } = collectAffected(body, opening);
-
   // Layout once: opening lays out at the final height immediately; closing holds `from` until finish so content stays
   // painted while folding and collapses in one layout pass when the animation ends.
   body.style.height = opening ? finalHeight : `${from}px`;
@@ -185,36 +179,20 @@ export function startFold({
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
-  const animations: Animation[] = [clipAnimation, heldAnimation];
-
-  const siblingFrames: Keyframe[] = opening
-    ? [{ transform: `translate3d(0px, ${-delta}px, 0px)` }, { transform: "translate3d(0px, 0px, 0px)" }]
-    : [{ transform: "translate3d(0px, 0px, 0px)" }, { transform: `translate3d(0px, ${-delta}px, 0px)` }];
-
-  for (const sibling of siblings) {
-    if (typeof sibling.animate !== "function") continue;
-    animations.push(sibling.animate(siblingFrames, { ...options, id: FOLD_SIBLING_ID, composite: "add" }));
-  }
-
-  for (const { element, radius } of surfaces) {
-    if (typeof element.animate !== "function") continue;
-    const round = radius ? ` round ${radius}` : "";
-    const surfaceFrames: Keyframe[] = opening
-      ? [{ clipPath: `inset(0px 0px ${delta}px 0px${round})` }, { clipPath: `inset(0px 0px 0px 0px${round})` }]
-      : [{ clipPath: `inset(0px 0px 0px 0px${round})` }, { clipPath: `inset(0px 0px ${delta}px 0px${round})` }];
-    animations.push(element.animate(surfaceFrames, { ...options, id: FOLD_SURFACE_ID }));
-  }
-
-  const baseStart = clipAnimation.startTime;
-  if (baseStart !== null && baseStart !== undefined) {
-    for (let index = 1; index < animations.length; index++) {
-      try {
-        animations[index]!.startTime = baseStart;
-      } catch {
-        // Ignore timeline sync errors in mocked environments.
-      }
-    }
-  }
+  const animations: Animation[] = [
+    clipAnimation,
+    heldAnimation,
+    ...glideFlowAround(body, delta, {
+      opening,
+      duration: time,
+      easing: curve,
+      fill,
+      stopAtMotion: opening,
+      siblingId: FOLD_SIBLING_ID,
+      surfaceId: FOLD_SURFACE_ID,
+    }),
+  ];
+  syncStartTimes(animations, clipAnimation.startTime);
 
   lastRecord.set(body, { from, to, at: performance.now(), time, curve });
 
@@ -281,106 +259,6 @@ export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, 
   }
   const nextFrom = Math.max(to, from - previewHeight);
   startFold({ body, clip, held, from: nextFrom, to, contentShift: previewHeight, finalHeight, preserveVelocity: false, onFinish });
-}
-
-type SurfaceTarget = { element: HTMLElement; radius: string };
-
-/**
- * Walks ancestors from `body` up to the nearest scroll container (or viewport root) to collect:
- * 1. Visible following siblings that should glide via compositor FLIP (`translate3d`).
- * 2. Opaque-background ancestor cards whose bottom edge should clip in sync so background fills do not bleed past
- *    moving siblings.
- *
- * Ownership boundary with `useListMotion`:
- * - Opening (`opening === true`): stops sibling/surface collection at `[data-motion-key]` and `[data-motion-content]`
- *   because `useListMotion` owns outer layout-change FLIP (`list-reveal` / `moveContent`) at those boundaries.
- * - Closing (`opening === false`): layout height is held until completion so `useListMotion` stays idle; siblings at
- *   and above `[data-motion-key]` glide cleanly unless a pressed anchor (`[data-history-keep]`) sits below the closing
- *   disclosure (in which case the anchor must stay stationary).
- */
-function collectAffected(body: HTMLElement, opening: boolean): { siblings: HTMLElement[]; surfaces: SurfaceTarget[] } {
-  const siblings: HTMLElement[] = [];
-  const surfaces: SurfaceTarget[] = [];
-  const viewHeight = body.ownerDocument.defaultView?.innerHeight ?? 900;
-  const minTop = -VIEW_MARGIN;
-  const maxBottom = viewHeight + VIEW_MARGIN;
-
-  // If a pressed reading anchor sits below a closing disclosure in the same scrollport, the reading-position owner
-  // keeps that anchor stationary on screen rather than pulling it upward toward the closing row.
-  const scrollRoot = findScrollContainer(body);
-  const pinnedBelow = !opening && hasPinnedAnchorBelow(body, scrollRoot);
-
-  let current: HTMLElement | null = body;
-  while (current && current !== scrollRoot && current !== body.ownerDocument.body) {
-    const parent: HTMLElement | null = current.parentElement;
-    if (!parent) break;
-
-    const isMotionItem = current.hasAttribute("data-motion-key");
-    const isMotionContent = current.hasAttribute("data-motion-content");
-    if (opening && (isMotionItem || isMotionContent)) {
-      // `useListMotion` owns sibling FLIP and outer card reveal at `[data-motion-key]` / `[data-motion-content]` when opening.
-      break;
-    }
-
-    const style = getComputedStyle(current);
-    if (current !== body && hasVisibleSurface(style) && !isMotionItem) {
-      surfaces.push({ element: current, radius: nonZeroRadius(style) });
-    }
-
-    if (!pinnedBelow) {
-      let next = current.nextElementSibling;
-      while (next) {
-        if (next instanceof HTMLElement && isFlowSibling(next)) {
-          const rect = next.getBoundingClientRect();
-          // Include zero-height sibling disclosures because a paired disclosure (e.g. collapsed/expanded list swap)
-          // can open in the same commit right after this one closes.
-          if ((rect.height > 0 || next.hasAttribute("data-disclosure-body")) && rect.bottom >= minTop && rect.top <= maxBottom) {
-            siblings.push(next);
-          } else if (rect.top > maxBottom) {
-            break;
-          }
-        }
-        next = next.nextElementSibling;
-      }
-    }
-
-    current = parent;
-  }
-
-  return { siblings, surfaces };
-}
-
-function findScrollContainer(element: HTMLElement): HTMLElement | null {
-  let node = element.parentElement;
-  while (node && node !== element.ownerDocument.body) {
-    const overflowY = getComputedStyle(node).overflowY;
-    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return node;
-    node = node.parentElement;
-  }
-  return element.ownerDocument.body;
-}
-
-function hasPinnedAnchorBelow(body: HTMLElement, scope: HTMLElement | null): boolean {
-  if (!scope) return false;
-  const pinned = scope.querySelector<HTMLElement>("[data-history-keep]");
-  if (!pinned || pinned.contains(body)) return false;
-  return !!(body.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING);
-}
-
-function isFlowSibling(element: HTMLElement): boolean {
-  const style = getComputedStyle(element);
-  return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed" && style.position !== "sticky";
-}
-
-function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
-  const bg = style.backgroundColor;
-  return !!bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
-}
-
-function nonZeroRadius(style: CSSStyleDeclaration): string {
-  const radius = style.borderRadius?.trim();
-  if (!radius || radius === "0px") return "";
-  return radius;
 }
 
 /** The four numbers of a cubic-bezier() curve, if it is one. */

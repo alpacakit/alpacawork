@@ -1,5 +1,7 @@
+import { useRef } from "react";
+import { render } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { flipBox, glideHeight, growBack, growOut, shapeOf } from "@/lib/motion";
+import { flipBox, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -161,33 +163,121 @@ describe("motion rules", () => {
     }
   });
 
-  test("glideHeight skips unchanged heights and reduced motion, and cleans up maxHeight after gliding", async () => {
+  test("glideFramedBox animates border, inner content, and following siblings with compositor properties only, preserves scrollTop on close, and cleans up on finish", async () => {
     const spy = installAnimateSpy(false);
     try {
-      const box = document.createElement("div");
-      document.body.append(box);
-      expect(glideHeight(box, 304, 304)).toBeNull();
+      const card = document.createElement("div");
+      card.style.backgroundColor = "rgb(240, 240, 240)";
+      card.style.borderRadius = "8px";
+      const shell = document.createElement("div");
+      shell.style.border = "1px solid rgb(200, 200, 200)";
+      shell.style.borderRadius = "6px";
+      shell.style.backgroundColor = "rgb(250, 250, 250)";
+      const scroller = document.createElement("div");
+      const below = document.createElement("div");
+      shell.append(scroller);
+      card.append(shell, below);
+      document.body.append(card);
+
+      let naturalHeight = 304;
+      vi.spyOn(shell, "offsetHeight", "get").mockImplementation(() => naturalHeight);
+      setBox(shell, { left: 20, top: 40, width: 320, height: 304 });
+      setBox(below, { left: 20, top: 360, width: 320, height: 40 });
+
+      // Unchanged height runs zero animations.
+      expect(glideFramedBox(shell, scroller, 304).animation).toBeNull();
       expect(spy.calls).toEqual([]);
 
-      const anim = glideHeight(box, 512, 304, { duration: 200, easing: "ease-out" });
-      expect(anim).not.toBeNull();
-      expect(box.style.maxHeight).toBe("512px");
-      spy.calls[0]!.finish();
-      await anim!.finished;
-      expect(box.style.maxHeight).toBe("");
+      // Closing holds layout height at `from`, restores `scrollTop`, and uses only compositor properties (no height/maxHeight).
+      naturalHeight = 304;
+      setBox(shell, { left: 20, top: 40, width: 320, height: 512 });
+      scroller.scrollTop = 0; // simulate browser clamping scrollTop when max-height shrank
+      const closed = glideFramedBox(shell, scroller, 512, { duration: 200, easing: "ease-in-out", scrollTop: 96 });
+      expect(closed.height).toBe(304);
+      expect(closed.animation).not.toBeNull();
+      expect(shell.style.height).toBe("512px");
+      expect(shell.style.maxHeight).toBe("512px");
+      expect(scroller.scrollTop).toBe(96);
+      // Clip frame is prepended behind inner scroller so border/fill never cover log lines.
+      expect(shell.firstElementChild?.hasAttribute("data-clip-frame")).toBe(true);
+      expect(spy.calls.length).toBeGreaterThanOrEqual(4); // outer border + inner fill + scroller clip + sibling/surface
+      for (const call of spy.calls) {
+        for (const frame of call.frames) {
+          for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
+        }
+      }
+      expect(spy.calls.some(call => call.target === scroller && call.frames.some(frame => typeof frame.clipPath === "string"))).toBe(true);
+      expect(spy.calls.some(call => call.target === below && call.frames.some(frame => frame.transform === "translateY(-208px)"))).toBe(true);
+
+      // Finishing cancels forwards animations and clears inline height holds in the same turn.
+      const frameCall = spy.calls.find(call => call.target.parentElement?.hasAttribute("data-clip-frame") && call.frames.some(f => typeof f.clipPath === "string"))!;
+      for (const call of spy.calls) {
+        if (call.target.parentElement?.hasAttribute("data-clip-frame")) call.finish();
+      }
+      expect(frameCall).toBeDefined();
+      await closed.animation!.finished;
+      expect(shell.style.height).toBe("");
+      expect(shell.style.maxHeight).toBe("");
+      expect(shell.querySelector("[data-clip-frame]")).toBeNull();
     } finally {
       spy.restore();
     }
 
     const reducedSpy = installAnimateSpy(true);
     try {
-      const box = document.createElement("div");
-      document.body.append(box);
-      expect(flipBox(box, { left: 0, top: 0, width: 40, height: 20 }, { left: 100, top: 50, width: 80, height: 40 }, { duration: 120, easing: "ease" })).toBeNull();
-      expect(glideHeight(box, 304, 512)).toBeNull();
+      const shell = document.createElement("div");
+      const scroller = document.createElement("div");
+      shell.append(scroller);
+      document.body.append(shell);
+      vi.spyOn(shell, "offsetHeight", "get").mockReturnValue(512);
+      setBox(shell, { left: 0, top: 0, width: 320, height: 512 });
+      expect(flipBox(shell, { left: 0, top: 0, width: 40, height: 20 }, { left: 100, top: 50, width: 80, height: 40 }, { duration: 120, easing: "ease" })).toBeNull();
+      expect(glideFramedBox(shell, scroller, 304).animation).toBeNull();
       expect(reducedSpy.calls).toEqual([]);
     } finally {
       reducedSpy.restore();
+    }
+  });
+
+  test("useListMotion animates data-motion-content changes with compositor sibling FLIP instead of marginBottom", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      let bodyHeight = 60;
+      function Card({ version }: { version: number }) {
+        const list = useRef<HTMLDivElement>(null);
+        useListMotion(list, [version], undefined, undefined, { watchesDrawing: true });
+        return <div ref={list}>
+          <div data-motion-key="working">
+            <div data-motion-ground style={{ backgroundColor: "rgb(240, 240, 240)" }}>
+              <div data-motion-content><div data-body>{version}</div></div>
+              <div data-below>controls</div>
+            </div>
+          </div>
+        </div>;
+      }
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute("data-body") || this.hasAttribute("data-motion-content")) {
+          return new DOMRect(0, 0, 320, bodyHeight);
+        }
+        if (this.hasAttribute("data-below")) return new DOMRect(0, bodyHeight, 320, 32);
+        return new DOMRect(0, 0, 320, bodyHeight + 32);
+      });
+
+      const view = render(<Card version={1} />);
+      spy.calls.length = 0;
+
+      // Growing content moves following sibling via transform and clips room bottom — never marginBottom.
+      bodyHeight = 110;
+      view.rerender(<Card version={2} />);
+      const below = view.container.querySelector("[data-below]")!;
+      expect(spy.calls.some(call => call.target === below && call.frames[0]?.transform === "translateY(-50px)")).toBe(true);
+      for (const call of spy.calls) {
+        for (const frame of call.frames) {
+          for (const key of Object.keys(frame)) expect(LAYOUT_PROPS.has(key)).toBe(false);
+        }
+      }
+    } finally {
+      spy.restore();
     }
   });
 });

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { DisclosureBody, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWaited } from "@/components/ui/loadable";
-import { duration, easing, glideHeight, reducedMotion } from "@/lib/motion";
+import { cancelFramedBox, duration, easing, glideFramedBox, isFramedBoxMoving, reducedMotion } from "@/lib/motion";
 import { keepPressedRow } from "@/features/reader/reading-position";
 
 /* Hallmark · component: an agent's work line and its steps · genre: modern-minimal · theme: the app's own tokens (ink,
@@ -353,64 +353,84 @@ export const StepList = memo(function StepList({ steps, open, className }: { ste
  * while new steps come if it was there, and keeps the reader's place when earlier steps are added at its top.
  */
 function LogBox({ listed, open, syncHeightRef, className, children }: { listed: ListedSteps; open: boolean; syncHeightRef: MutableRefObject<(() => void) | null>; className?: string; children: ReactNode }) {
+  const shell = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // Where the reader was when the steps last changed or they last scrolled: at the foot, or how high the list was.
   const at = useRef<{ from: number; height: number; foot: boolean } | null>(null);
   const lastHeight = useRef<number | null>(null);
+  const lastScrollTop = useRef(0);
   const wasExpanded = useRef(false);
   const from = useRef(listed.from);
   from.current = listed.from;
   const remember = useCallback(() => {
     const element = box.current;
     if (!element) return;
+    lastScrollTop.current = element.scrollTop;
     at.current = { from: from.current, height: element.scrollHeight, foot: element.scrollHeight - element.scrollTop - element.clientHeight < 8 };
     // Lines above what is shown fade in at the top, so a box opened at its foot says there is more before (no redraw).
-    element.toggleAttribute("data-above", element.scrollTop > 4);
+    shell.current?.toggleAttribute("data-above", element.scrollTop > 4);
   }, []);
   syncHeightRef.current = () => {
-    const element = box.current;
-    if (!element) return;
-    const expanded = !!element.querySelector("[data-run-step-open]");
+    const frame = shell.current;
+    const scroller = box.current;
+    if (!frame || !scroller) return;
+    const expanded = !!scroller.querySelector("[data-run-step-open]");
     if (expanded === wasExpanded.current) return;
     wasExpanded.current = expanded;
     const fromHeight = lastHeight.current;
-    const toHeight = element.offsetHeight;
-    lastHeight.current = toHeight;
-    if (fromHeight !== null) glideHeight(element, fromHeight, toHeight, { duration: duration("base"), easing: easing("in-out") });
+    if (fromHeight === null) {
+      lastHeight.current = frame.offsetHeight;
+      return;
+    }
+    const { height } = glideFramedBox(frame, scroller, fromHeight, {
+      duration: duration("base"),
+      easing: easing("in-out"),
+      scrollTop: lastScrollTop.current,
+    });
+    lastHeight.current = height;
   };
   useEffect(() => {
-    const element = box.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (!element.getAnimations().some(move => move.playState === "running")) {
-        lastHeight.current = element.offsetHeight;
+    const frame = shell.current;
+    if (!frame) return;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (!isFramedBoxMoving(frame)) {
+        lastHeight.current = frame.offsetHeight;
       }
     });
-    observer.observe(element);
-    return () => { observer.disconnect(); syncHeightRef.current = null; };
+    observer?.observe(frame);
+    return () => {
+      observer?.disconnect();
+      cancelFramedBox(frame);
+      syncHeightRef.current = null;
+    };
   }, [syncHeightRef]);
   // Opened again, it opens at its foot as it first did, with what was read before, before it is read anew.
   useLayoutEffect(() => {
+    const frame = shell.current;
     const element = box.current;
-    if (!open || !element) return;
+    if (!open || !frame || !element) return;
     element.scrollTop = element.scrollHeight;
     wasExpanded.current = !!element.querySelector("[data-run-step-open]");
-    lastHeight.current = element.offsetHeight;
+    lastHeight.current = frame.offsetHeight;
     remember();
   }, [open, remember]);
   useLayoutEffect(() => {
+    const frame = shell.current;
     const element = box.current;
-    if (!element) return;
+    if (!frame || !element) return;
     const before = at.current;
     if (before && listed.from < before.from) element.scrollTop += element.scrollHeight - before.height;
     // Read anew from the latest (opened again), it opens at its foot as it first did.
     else if (!before || before.foot || listed.from > before.from) element.scrollTop = element.scrollHeight;
     wasExpanded.current = !!element.querySelector("[data-run-step-open]");
-    lastHeight.current = element.offsetHeight;
+    lastHeight.current = frame.offsetHeight;
     remember();
   }, [listed, remember]);
-  // Height changes when a step unfolds glide through the shared flow-height owner (`glideHeight`) instead of CSS max-height.
-  return <div ref={box} data-run-log onScroll={remember}
-    className={cn("max-h-[min(19rem,45vh)] overflow-y-auto rounded-md border border-line bg-well px-2.5 py-1.5 [scrollbar-width:thin] narrow:max-h-[min(22rem,50vh)] has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] narrow:has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]", className)}>
-    {children}</div>;
+  // Height changes when a step unfolds glide through the shared compositor owner (`glideFramedBox`) instead of animating height.
+  return <div ref={shell}
+    className={cn("relative flex max-h-[min(19rem,45vh)] flex-col rounded-md border border-line bg-well narrow:max-h-[min(22rem,50vh)] has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] narrow:has-[[data-run-step-open]]:max-h-[min(32rem,70vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]", className)}>
+    <div ref={box} data-run-log onScroll={remember} className="relative z-1 min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5 [scrollbar-width:thin]">
+      {children}
+    </div>
+  </div>;
 }

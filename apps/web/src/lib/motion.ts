@@ -141,15 +141,35 @@ export function flipTransform(visual: BoxRect, layout: BoxRect): string | null {
   return `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
 }
 
-/** Single compositor-FLIP primitive for 1D vertical glides (shared by `useListMotion` and `useRowsMove`). */
+/** Synchronizes `startTime` across a batch of concurrent animations so compositor layers advance on one clock. */
+export function syncStartTimes(animations: readonly Animation[], baseStart?: CSSNumberish | null): void {
+  const start = baseStart !== undefined ? baseStart : animations[0]?.startTime;
+  if (start === null || start === undefined) return;
+  for (const animation of animations) {
+    if (animation.startTime === start) continue;
+    try {
+      animation.startTime = start;
+    } catch {
+      // Ignore timeline sync errors in mocked environments.
+    }
+  }
+}
+
+/**
+ * Single compositor-FLIP primitive for 1D vertical glides (shared by list motion, folds, framed boxes, and content
+ * rooms). Defaults to animating from `translateY(fromY)` back to `"none"`, or to `translateY(to)` when provided.
+ */
 export function flipTranslateY(
   element: HTMLElement,
-  by: number,
+  fromY: number,
   timing: KeyframeAnimationOptions,
-  startTime?: CSSNumberish | null,
+  options: { to?: number; startTime?: CSSNumberish | null } = {},
 ): Animation {
-  const animation = element.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
-  if (startTime !== undefined && startTime !== null) animation.startTime = startTime;
+  const toY = options.to ?? 0;
+  const fromFrame = `translateY(${fromY}px)`;
+  const toFrame = toY === 0 ? (timing.composite === "add" ? "translateY(0px)" : "none") : `translateY(${toY}px)`;
+  const animation = element.animate([{ transform: fromFrame }, { transform: toFrame }], timing);
+  if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
   return animation;
 }
 
@@ -237,6 +257,155 @@ const shrinkRadii = (radii: FourRadii, by: number): FourRadii => [
   Math.max(0, radii[2] - by),
   Math.max(0, radii[3] - by),
 ];
+
+/** Normalized non-zero CSS border-radius string for `clip-path: inset(...) round`, or `""` when square. */
+function clipRadiusOf(style: CSSStyleDeclaration): string {
+  const radii = parseRadii(style.borderRadius);
+  return radii.some(r => r > 0) ? formatRadii(radii) : "";
+}
+
+/** Single primitive for bottom-edge `clip-path: inset(...)` glides (0 per-frame layout, optional rounded corners). */
+export function clipBottom(
+  element: HTMLElement,
+  fromInset: number,
+  toInset: number,
+  timing: KeyframeAnimationOptions,
+  options: { radius?: string; startTime?: CSSNumberish | null } = {},
+): Animation {
+  const round = options.radius ? ` round ${options.radius}` : "";
+  const animation = element.animate(
+    [
+      { clipPath: `inset(0px 0px ${fromInset}px 0px${round})` },
+      { clipPath: `inset(0px 0px ${toInset}px 0px${round})` },
+    ],
+    timing,
+  );
+  if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
+  return animation;
+}
+
+const FLOW_VIEW_MARGIN = 200;
+
+function findScrollContainer(element: HTMLElement): HTMLElement | null {
+  let node = element.parentElement;
+  while (node && node !== element.ownerDocument.body) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return node;
+    node = node.parentElement;
+  }
+  return element.ownerDocument.body;
+}
+
+function hasPinnedAnchorBelow(element: HTMLElement, scope: HTMLElement | null): boolean {
+  if (!scope) return false;
+  const pinned = scope.querySelector<HTMLElement>("[data-history-keep]");
+  if (!pinned || pinned.contains(element)) return false;
+  return !!(element.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+function isFlowSibling(element: HTMLElement): boolean {
+  const style = getComputedStyle(element);
+  return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed" && style.position !== "sticky";
+}
+
+function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
+  const bg = style.backgroundColor;
+  return !!bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
+}
+
+/**
+ * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout:
+ * - Visible following siblings glide via additive `flipTranslateY`.
+ * - Ancestor opaque card surfaces clip their bottom edge via `clipBottom` so fills do not bleed past moving siblings.
+ *
+ * When `stopAtMotion` is true (opening disclosures inside a `useListMotion` list), ancestor walking stops at
+ * `[data-motion-key]` / `[data-motion-content]` because `useListMotion` owns outer list FLIP at those boundaries.
+ */
+export function glideFlowAround(
+  element: HTMLElement,
+  delta: number,
+  options: {
+    opening: boolean;
+    duration: number;
+    easing: string;
+    fill?: FillMode;
+    stopAtMotion?: boolean;
+    siblingId?: string;
+    surfaceId?: string;
+    startTime?: CSSNumberish | null;
+  },
+): Animation[] {
+  if (delta < 0.5) return [];
+  const { opening, stopAtMotion = false } = options;
+  const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
+  const minTop = -FLOW_VIEW_MARGIN;
+  const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
+  const scrollRoot = findScrollContainer(element);
+  const pinnedBelow = !opening && hasPinnedAnchorBelow(element, scrollRoot);
+
+  const siblings: HTMLElement[] = [];
+  const surfaces: { element: HTMLElement; radius: string }[] = [];
+
+  let current: HTMLElement | null = element;
+  while (current && current !== scrollRoot && current !== element.ownerDocument.body) {
+    const parent: HTMLElement | null = current.parentElement;
+    if (!parent) break;
+
+    const isMotionItem = current.hasAttribute("data-motion-key");
+    const isMotionContent = current.hasAttribute("data-motion-content");
+    if (stopAtMotion && (isMotionItem || isMotionContent)) break;
+
+    const style = getComputedStyle(current);
+    if (current !== element && hasVisibleSurface(style) && !isMotionItem) {
+      surfaces.push({ element: current, radius: clipRadiusOf(style) });
+    }
+
+    if (!pinnedBelow) {
+      let next = current.nextElementSibling;
+      while (next) {
+        if (next instanceof HTMLElement && isFlowSibling(next)) {
+          const rect = next.getBoundingClientRect();
+          if ((rect.height > 0 || next.hasAttribute("data-disclosure-body")) && rect.bottom >= minTop && rect.top <= maxBottom) {
+            siblings.push(next);
+          } else if (rect.top > maxBottom) {
+            break;
+          }
+        }
+        next = next.nextElementSibling;
+      }
+    }
+
+    current = parent;
+  }
+
+  const baseTiming: KeyframeAnimationOptions = { duration: options.duration, easing: options.easing, fill: options.fill };
+  const animations: Animation[] = [];
+  const fromY = opening ? -delta : 0;
+  const toY = opening ? 0 : -delta;
+  const siblingTiming: KeyframeAnimationOptions = {
+    ...baseTiming,
+    ...(options.siblingId ? { id: options.siblingId } : {}),
+    composite: "add",
+  };
+  for (const sibling of siblings) {
+    if (typeof sibling.animate !== "function") continue;
+    animations.push(flipTranslateY(sibling, fromY, siblingTiming, { to: toY }));
+  }
+
+  const surfaceTiming: KeyframeAnimationOptions = {
+    ...baseTiming,
+    ...(options.surfaceId ? { id: options.surfaceId } : {}),
+  };
+  const fromInset = opening ? delta : 0;
+  const toInset = opening ? 0 : delta;
+  for (const { element: surface, radius } of surfaces) {
+    if (typeof surface.animate !== "function") continue;
+    animations.push(clipBottom(surface, fromInset, toInset, surfaceTiming, { radius }));
+  }
+
+  if (options.startTime !== undefined && options.startTime !== null) syncStartTimes(animations, options.startTime);
+  return animations;
+}
 
 /** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */
 const cutOut = (rect: BoxRect, box: BoxRect, radius: string) =>
@@ -328,6 +497,7 @@ export function clipFramedBox(
     top: `${union.top - (hostRect.top + bw)}px`,
     width: `${union.width}px`,
     height: `${union.height}px`,
+    zIndex: "0",
     pointerEvents: "none",
     contain: "layout style",
     ...(shadowFilter ? { filter: shadowFilter } : {}),
@@ -360,7 +530,8 @@ export function clipFramedBox(
     timing,
   );
   animations.push(primary);
-  element.appendChild(frame);
+  syncStartTimes(animations);
+  element.prepend(frame);
 
   let stopped = false;
   const stop = () => {
@@ -379,47 +550,148 @@ export function clipFramedBox(
   return primary;
 }
 
-const activeHeights = new WeakMap<HTMLElement, { animation: Animation; maxHeight: string }>();
+type ActiveFramedBox = {
+  shell: HTMLElement;
+  animation: Animation;
+  from: number;
+  to: number;
+  currentHeight: () => number;
+  stop: () => void;
+};
+const activeFramedBoxes = new WeakMap<HTMLElement, ActiveFramedBox>();
+const activeFramedBoxSet = new Set<ActiveFramedBox>();
+
+/** Whether `shell` currently has an active `glideFramedBox` transition. */
+export function isFramedBoxMoving(shell: HTMLElement | null): boolean {
+  if (!shell) return false;
+  const active = activeFramedBoxes.get(shell);
+  return !!active && active.animation.playState === "running";
+}
+
+/** Cancels any active `glideFramedBox` transition on `shell` and restores its static styles immediately. */
+export function cancelFramedBox(shell: HTMLElement | null): void {
+  if (!shell) return;
+  activeFramedBoxes.get(shell)?.stop();
+}
 
 /**
- * Single flow-height Owner for containers whose height change must push nested siblings, enclosing card backgrounds,
- * and anchored scrollports together (recognized by `useListMotion`'s `animatesHeight()`). Does nothing when height is
- * unchanged or under reduced motion, and continues from the current painted height when interrupted mid-flight.
+ * Single compositor-only height-transition Owner for bordered, scrollable framed boxes (such as `RunSteps` `LogBox`).
+ * Measures the natural target height once after clearing any active hold, then animates the box's 1px border and fill
+ * (`clipFramedBox`), inner scrollable content (`clipBottom`), enclosing card surfaces, and following siblings
+ * (`glideFlowAround`) on one clock with zero per-frame layout.
+ *
+ * On close (`to < from`), holds `shell`'s layout height at `from` until finish and restores `options.scrollTop` before
+ * first paint so inner scroll lines never jump upward mid-close; on finish, cancels forwards-filled animations and
+ * clears the height hold in the same turn.
  */
-export function glideHeight(
-  element: HTMLElement | null,
+export function glideFramedBox(
+  shell: HTMLElement | null,
+  content: HTMLElement | null,
   from: number,
-  to: number,
-  options: { duration?: number; easing?: string } = {},
-): Animation | null {
-  if (!canAnimate(element)) return null;
+  options: { duration?: number; easing?: string; scrollTop?: number } = {},
+): { height: number; animation: Animation | null } {
+  if (!shell) return { height: from, animation: null };
   let start = from;
-  const prev = activeHeights.get(element);
+  const prev = activeFramedBoxes.get(shell);
   if (prev) {
-    activeHeights.delete(element);
-    if (prev.animation.playState === "running") {
-      start = element.getBoundingClientRect().height;
-    }
-    prev.animation.cancel();
-    element.style.maxHeight = prev.maxHeight;
+    if (prev.animation.playState === "running") start = prev.currentHeight();
+    prev.stop();
   }
-  if (reducedMotion() || Math.abs(to - start) < 1) return null;
-  const maxHeight = element.style.maxHeight;
-  element.style.maxHeight = `${Math.max(start, to)}px`;
-  const animation = element.animate(
-    [{ height: `${start}px` }, { height: `${to}px` }],
-    { duration: options.duration ?? duration("base"), easing: options.easing ?? easing("unfold") },
-  );
-  const entry = { animation, maxHeight };
-  activeHeights.set(element, entry);
-  const restore = () => {
-    if (activeHeights.get(element) === entry) {
-      activeHeights.delete(element);
-      element.style.maxHeight = maxHeight;
-    }
+  const to = shell.offsetHeight;
+  if (!canAnimate(shell) || reducedMotion() || Math.abs(to - start) < 1) {
+    return { height: to, animation: null };
+  }
+
+  const opening = to > start;
+  const delta = Math.abs(to - start);
+  const dur = options.duration ?? duration("base");
+  const ease = options.easing ?? easing("in-out");
+  const fill: FillMode = opening ? "none" : "forwards";
+
+  const savedHeight = shell.style.height;
+  const savedMaxHeight = shell.style.maxHeight;
+  const savedPosition = shell.style.position;
+  const computed = getComputedStyle(shell);
+  if (computed.position === "static") shell.style.position = "relative";
+  if (!opening) {
+    shell.style.height = `${start}px`;
+    shell.style.maxHeight = `${start}px`;
+    if (content && options.scrollTop !== undefined) content.scrollTop = options.scrollTop;
+  }
+
+  const hostRect = shell.getBoundingClientRect();
+  const fromRect: BoxRect = { left: hostRect.left, top: hostRect.top, width: hostRect.width, height: start };
+  const toRect: BoxRect = { left: hostRect.left, top: hostRect.top, width: hostRect.width, height: to };
+  const bw = Number.parseFloat(computed.borderTopWidth) || 0;
+  const radii = parseRadii(computed.borderRadius);
+  const outerRadius = formatRadii(radii);
+  const innerRadii = bw > 0 ? shrinkRadii(radii, bw) : radii;
+  const innerRadius = innerRadii.some(r => r > 0) ? formatRadii(innerRadii) : "";
+
+  const frameAnim = clipFramedBox(shell, fromRect, toRect, {
+    fromRadius: outerRadius,
+    toRadius: outerRadius,
+    duration: dur,
+    easing: ease,
+    fill,
+  });
+  if (!frameAnim) {
+    shell.style.height = savedHeight;
+    shell.style.maxHeight = savedMaxHeight;
+    shell.style.position = savedPosition;
+    return { height: to, animation: null };
+  }
+
+  const animations: Animation[] = [frameAnim];
+  if (content && canAnimate(content)) {
+    animations.push(clipBottom(
+      content,
+      opening ? delta : 0,
+      opening ? 0 : delta,
+      { duration: dur, easing: ease, fill, id: "framed-content" },
+      { radius: innerRadius },
+    ));
+  }
+  animations.push(...glideFlowAround(shell, delta, {
+    opening,
+    duration: dur,
+    easing: ease,
+    fill,
+    stopAtMotion: false,
+    siblingId: "framed-sibling",
+    surfaceId: "framed-surface",
+  }));
+  syncStartTimes(animations);
+
+  let stopped = false;
+  const entry: ActiveFramedBox = {
+    shell,
+    animation: frameAnim,
+    from: start,
+    to,
+    currentHeight() {
+      const p = Number(frameAnim.effect?.getComputedTiming().progress ?? 1);
+      const progress = Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : 1;
+      return lerp(start, to, progress);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (activeFramedBoxes.get(shell) === entry) activeFramedBoxes.delete(shell);
+      activeFramedBoxSet.delete(entry);
+      stopClipBox(shell);
+      for (const anim of animations) {
+        try { anim.cancel(); } catch { /* ignore already-finished animations */ }
+      }
+      shell.style.height = savedHeight;
+      shell.style.maxHeight = savedMaxHeight;
+      shell.style.position = savedPosition;
+    },
   };
-  void animation.finished.then(restore, restore);
-  return animation;
+  activeFramedBoxes.set(shell, entry);
+  activeFramedBoxSet.add(entry);
+  void frameAnim.finished.then(entry.stop, entry.stop);
+  return { height: to, animation: frameAnim };
 }
 
 /** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
@@ -960,7 +1232,7 @@ const drawnOffs = (moves: Moves, stop: boolean) => {
 /** A move that waits (`delay`) is drawn as it starts until then: where the item stood, or not yet there. One that goes on keeps its clock, so a slow frame meanwhile does not hold it up. */
 const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: KeyframeAnimationOptions) => {
   const by = on ? on.by : from;
-  const animation = flipTranslateY(item, by, on ? on.timing : timing, on?.started);
+  const animation = flipTranslateY(item, by, on ? on.timing : timing, { startTime: on?.started });
   const under = { animation, by };
   for (const key of keysOf(item)) moves.set(key, under);
   void animation.finished.then(() => { for (const [key, each] of moves) if (each === under) moves.delete(key); }, () => {});
@@ -1076,19 +1348,38 @@ function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
   return foot;
 }
 const CONTENT_SIZE = "list-content-size";
-const contentStarts = new WeakMap<Element, number>();
+type ActiveContentGroup = {
+  parent: HTMLElement;
+  heldRoom: HTMLElement | null;
+  animation: Animation;
+  stop: () => void;
+};
+const activeContentGroups = new WeakMap<HTMLElement, ActiveContentGroup>();
+const activeContentGroupSet = new Set<ActiveContentGroup>();
 
-/** The boxes whose height moves by itself inside `at` now, including the room around content moving by its margin. */
-const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).flatMap(each => {
-  const box = (each.effect as KeyframeEffect | null)?.target;
-  if (!box) return [];
-  if (each.id === CONTENT_SIZE) return box.parentElement && at.contains(box.parentElement) ? [box.parentElement] : [];
-  return each.playState === "running" && animatesHeight(each) ? [box] : [];
-}));
+/** The boxes whose height moves by itself inside `at` now (CSS/WAAPI height moves, `glideFramedBox`, or held content shrinks). */
+const heightMoving = (at: Element) => {
+  const moving = new Set<Element>();
+  for (const each of at.getAnimations?.({ subtree: true }) ?? []) {
+    const box = (each.effect as KeyframeEffect | null)?.target;
+    if (!box) continue;
+    if (each.playState === "running" && animatesHeight(each)) moving.add(box);
+  }
+  for (const entry of activeFramedBoxSet) {
+    if (entry.animation.playState === "running" && at.contains(entry.shell)) moving.add(entry.shell);
+  }
+  for (const group of activeContentGroupSet) {
+    if (group.heldRoom && group.animation.playState === "running" && at.contains(group.heldRoom)) moving.add(group.heldRoom);
+  }
+  return moving;
+};
 
 /** The height a box's move of its height started from, in px, if it is moving so. */
 const movedFrom = (box: Element) => {
-  if (contentStarts.has(box)) return contentStarts.get(box);
+  if (box instanceof HTMLElement) {
+    const framed = activeFramedBoxes.get(box);
+    if (framed && framed.animation.playState === "running") return framed.from;
+  }
   for (const move of box.getAnimations()) {
     if (move.playState !== "running" || !animatesHeight(move)) continue;
     const from = (move.effect as KeyframeEffect | null)?.getKeyframes?.()[0]?.height;
@@ -1116,35 +1407,98 @@ const contentSpot = (body: Element): ContentSpot => {
   return { height, width, moving: movingHeights(body) };
 };
 
+type ContentDelta = { room: HTMLElement; body: HTMLElement; change: number; after: ContentSpot };
+
 /**
- * A list item can mark a room whose content grows above controls already drawn. Move that room in layout so its
- * controls and the rows below it follow together. The content's margin offsets only its abrupt change in size:
- * disclosures moving inside it still lay it out on every frame, and a later update keeps the current offset.
- * Traces show layout on those frames. The margin keeps the clipping edge, the controls and subsequent rows on the same
- * moving boundary. A transform alone would move the pixels while leaving the scroll range and that boundary behind.
+ * Animates abrupt height changes in `[data-motion-content]` rooms sharing a parent (e.g. `WorkingSection` inside a
+ * `WorkingCard`) using the same compositor-only sibling FLIP (`flipTranslateY`) and bottom-edge clip (`clipBottom`)
+ * primitives — zero `marginBottom` or per-frame layout.
+ *
+ * When a parent's rooms grow or balance out (`netChange >= 0`), layout commits once immediately and `useListMotion`
+ * handles outer list motion on the same `base`/`move` clock. When a parent shrinks overall (`netChange < 0`), the last
+ * shrinking room holds the shrunk delta until finish while siblings, the enclosing surface, and outer rows glide up on
+ * one clock (`glideFlowAround`), then release together in the same turn so `overflow-clip` cards never crop moving rows.
  */
-function moveContent(room: Element, body: HTMLElement, before: ContentSpot, after: ContentSpot): { restored: number; started: boolean } {
-  if (before.width !== after.width || reducedMotion()) return { restored: 0, started: false };
-  const own = ownHeightChange(body, before.moving, after.moving);
-  const change = after.height - before.height - own;
-  if (Math.abs(change) < 0.5) return { restored: 0, started: false };
-  const active = body.getAnimations().find(each => each.id === CONTENT_SIZE);
-  const margin = Number.parseFloat(getComputedStyle(body).marginBottom) || 0;
-  const from = margin - change;
-  if (!active) contentStarts.set(room, before.height + margin);
-  active?.cancel();
-  const move = body.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }],
-    { id: CONTENT_SIZE, duration: duration("base"), easing: easing("move"), fill: "backwards" });
-  // Keep the starting size until the first paint. A busy frame's rAF timestamp can predate the redraw, so use the
-  // current time on the default document timeline's clock when handing this offset to the animation.
-  move.pause();
-  const frame = requestAnimationFrame(() => { move.startTime = performance.now(); });
-  const forget = () => {
-    cancelAnimationFrame(frame);
-    if (!body.getAnimations().some(each => each.id === CONTENT_SIZE)) contentStarts.delete(room);
+function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[]): { started: boolean; restored: number } {
+  if (reducedMotion() || !entries.length) return { started: false, restored: 0 };
+  activeContentGroups.get(parent)?.stop();
+
+  const dur = duration("base");
+  const ease = easing("move");
+  const netChange = entries.reduce((sum, entry) => sum + entry.change, 0);
+  const shrink = netChange < -0.5 ? -netChange : 0;
+  const heldEntry = shrink > 0 ? [...entries].reverse().find(entry => entry.change < -0.5) ?? null : null;
+  const heldRoom = heldEntry?.room ?? null;
+  const fill: FillMode = shrink > 0 ? "forwards" : "none";
+  const timing: KeyframeAnimationOptions = { id: CONTENT_SIZE, duration: dur, easing: ease, fill };
+
+  const savedHeight = heldRoom ? heldRoom.style.height : "";
+  if (heldRoom && heldEntry) {
+    heldRoom.style.height = `${heldEntry.after.height + shrink}px`;
+  }
+
+  const animations: Animation[] = [];
+  for (const entry of entries) {
+    const effectiveChange = entry.room === heldRoom ? entry.change + shrink : entry.change;
+    const fromY = -effectiveChange;
+    const toY = entry.room === heldRoom ? -shrink : 0;
+    if (Math.abs(fromY) >= 0.5 || Math.abs(toY) >= 0.5) {
+      let next = entry.room.nextElementSibling;
+      while (next) {
+        if (next instanceof HTMLElement && isFlowSibling(next) && canAnimate(next)) {
+          animations.push(flipTranslateY(next, fromY, { ...timing, composite: "add" }, { to: toY }));
+        }
+        next = next.nextElementSibling;
+      }
+    }
+    if (entry.change > 0.5 && canAnimate(entry.room)) {
+      animations.push(clipBottom(entry.room, entry.change, 0, timing));
+    }
+  }
+
+  if (shrink > 0 && heldRoom) {
+    const parentStyle = getComputedStyle(parent);
+    if (hasVisibleSurface(parentStyle) && canAnimate(parent)) {
+      animations.push(clipBottom(parent, 0, shrink, timing, { radius: clipRadiusOf(parentStyle) }));
+    }
+    animations.push(...glideFlowAround(parent, shrink, {
+      opening: false,
+      duration: dur,
+      easing: ease,
+      fill,
+      stopAtMotion: false,
+      siblingId: CONTENT_SIZE,
+      surfaceId: CONTENT_SIZE,
+    }));
+  }
+
+  if (!animations.length) {
+    if (heldRoom) heldRoom.style.height = savedHeight;
+    return { started: false, restored: 0 };
+  }
+
+  syncStartTimes(animations);
+  const primary = animations[0]!;
+  let stopped = false;
+  const group: ActiveContentGroup = {
+    parent,
+    heldRoom,
+    animation: primary,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (activeContentGroups.get(parent) === group) activeContentGroups.delete(parent);
+      activeContentGroupSet.delete(group);
+      for (const anim of animations) {
+        try { anim.cancel(); } catch { /* ignore */ }
+      }
+      if (heldRoom) heldRoom.style.height = savedHeight;
+    },
   };
-  void move.finished.then(forget, forget);
-  return { restored: change < 0 ? -change : 0, started: true };
+  activeContentGroups.set(parent, group);
+  activeContentGroupSet.add(group);
+  void primary.finished.then(group.stop, group.stop);
+  return { started: true, restored: shrink };
 }
 
 /** Where a moving item is drawn off its place by now (`by`); a move that goes on runs as it was (`on`), from where it first started. */
@@ -1302,19 +1656,31 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     onEnd: (event: TransitionEvent) => void;
   } | null>(null);
   const readContents = (root: HTMLElement, move: boolean) => {
-    const rooms = root.querySelectorAll("[data-motion-content]");
+    const rooms = root.querySelectorAll<HTMLElement>("[data-motion-content]");
     if (!rooms.length) return;
-    let restored = 0;
+    const byParent = new Map<HTMLElement, ContentDelta[]>();
     for (const room of rooms) {
       const body = room.firstElementChild;
       if (!(body instanceof HTMLElement)) continue;
       const before = contents.get(body), after = contentSpot(body);
-      if (move && before) {
-        const moved = moveContent(room, body, before, after);
-        if (moved.started) after.moving = movingHeights(body);
-        restored += moved.restored;
+      if (move && before && before.width === after.width) {
+        const own = ownHeightChange(body, before.moving, after.moving);
+        const change = after.height - before.height - own;
+        if (Math.abs(change) >= 0.5 && room.parentElement) {
+          const list = byParent.get(room.parentElement) ?? [];
+          list.push({ room, body, change, after });
+          byParent.set(room.parentElement, list);
+        }
       }
       contents.set(body, after);
+    }
+    let restored = 0;
+    for (const [parent, entries] of byParent) {
+      const moved = moveContentGroup(parent, entries);
+      if (moved.started) {
+        for (const entry of entries) entry.after.moving = movingHeights(entry.body);
+      }
+      restored += moved.restored;
     }
     if (restored > 0) contentRestored.current?.(root, restored);
   };
@@ -1362,9 +1728,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     clearPendingSettle();
     if (!root.isConnected || !spots.current) { cancelSettle(); return; }
     if (dirty.height) {
-      const running = (root.getAnimations?.({ subtree: true }) ?? []).filter(
+      const running: Animation[] = (root.getAnimations?.({ subtree: true }) ?? []).filter(
         each => each.playState === "running" && (each.id === CONTENT_SIZE || animatesHeight(each)),
       );
+      for (const entry of activeFramedBoxSet) {
+        if (entry.animation.playState === "running" && root.contains(entry.shell)) running.push(entry.animation);
+      }
+      for (const group of activeContentGroupSet) {
+        if (group.animation.playState === "running" && root.contains(group.parent)) running.push(group.animation);
+      }
       if (running.length) {
         if (!dirty.waiting) {
           dirty.waiting = true;
