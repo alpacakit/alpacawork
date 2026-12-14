@@ -337,10 +337,9 @@
     display: none;
   }
 }
-[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:hover) {
+[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]) > [data-family-go]:hover::before {
   background: var(--inbox-hover);
 }
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here],
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:hover) {
+[data-inbox] [data-widget-tree] [data-family-row][data-family-here] {
   background: var(--inbox-tint);
 }

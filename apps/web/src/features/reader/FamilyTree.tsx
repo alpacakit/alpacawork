@@ -1,5 +1,5 @@
 import { countUse } from '@/features/telemetry/count';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isFinished } from "@alpacawork/contract/branch";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -13,11 +13,11 @@ import { useReadState, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";
-import { childrenOf, pathTo, type TaskIndex } from "@/domain/tasks";
+import { childrenOf, type TaskIndex } from "@/domain/tasks";
 import { cn } from "@/lib/utils";
 import { ScrollEdgeBox, syncScrolled } from "@/lib/scroll-edge";
 import { useNarrow } from "@/state/view-store";
-import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, type FamilyShape } from "./family";
+import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, wayTo, type FamilyShape } from "./family";
 import type { PanelForm } from "./ReaderPanel";
 import { useReaderPanel } from "./reader-panel";
 import { useOrderWord } from "./StartOrder";
@@ -135,13 +135,24 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     focusNext.current = null;
   });
 
-  const toggle = (id: string) => {
-    shape.folds.set(id, !branchOpen(shape, id, current, index));
+  const way = useMemo(() => wayTo(current, index), [current, index]);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+  const handlePick = useCallback((id: string) => {
+    countUse('tree.go');
+    pickRef.current(id);
+  }, []);
+  const treeRef = useRef({ current, index, way });
+  treeRef.current = { current, index, way };
+  const handleToggle = useCallback((id: string) => {
+    countUse('tree.fold');
+    const { current: cur, index: idx, way: onWay } = treeRef.current;
+    shape.folds.set(id, !branchOpen(shape, id, cur, idx, onWay));
     redraw((n) => n + 1);
-  };
+  }, [shape]);
   const showRest = (parent: string) => {
     const before = new Set<string>();
-    for (const task of shownChildren(shape, parent, current, index).shown) before.add(task.id);
+    for (const task of shownChildren(shape, parent, current, index, way).shown) before.add(task.id);
     shape.more.add(parent);
     focusNext.current = childrenOf(parent, index).find((task) => !before.has(task.id))?.id ?? null;
     redraw((n) => n + 1);
@@ -150,13 +161,13 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
   const step = narrow && !standing ? 14 : wideStep;
   let mark = 28;
   if (narrow) mark = standing ? 32 : 40;
-  const depthOf = (id: string) => pathTo(id, index).length - 1;
-  const branch = (task: Task): ReactNode => {
-    const depth = depthOf(task.id), indent = Math.min(depth, FAMILY_INDENT_CAP);
-    const kids = hasChildren(task.id, index), open = kids && branchOpen(shape, task.id, current, index);
-    const { shown, rest } = open ? shownChildren(shape, task.id, current, index) : { shown: [], rest: 0 };
+  const branch = (task: Task, depth: number): ReactNode => {
+    const indent = Math.min(depth, FAMILY_INDENT_CAP);
+    const kids = hasChildren(task.id, index), open = kids && branchOpen(shape, task.id, current, index, way);
+    const { shown, rest } = open ? shownChildren(shape, task.id, current, index, way) : { shown: [], rest: 0 };
+    const foldState: FoldState = !kids ? "none" : open ? "open" : "closed";
     const row = <FamilyRow task={task} depth={depth} here={task.id === current} indent={indent * step} mark={mark}
-      fold={kids ? { open, press: () => { countUse('tree.fold'); toggle(task.id); } } : null} onPick={id => { countUse('tree.go'); onPick(id); }} />;
+      foldState={foldState} onToggle={handleToggle} onPick={handlePick} />;
     const finished = open ? finishedChildren(task.id, index) : null;
     return <li key={task.id} className="relative">
       {Array.from({ length: indent }, (_, level) =>
@@ -164,7 +175,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
       {task.id !== root.id ? row
         : <PanelFirstRow data-family-head closeLabel={t("family.close")} onClose={onClose} className="pr-1.5">{row}</PanelFirstRow>}
       {open && <ul>
-        {shown.map(branch)}
+        {shown.map((child) => branch(child, depth + 1))}
         {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined}
           rows={finishedRows(finished.count, shown.length, rest, shape.more.has(task.id))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * step} />}
         {rest > 0 && <li>
@@ -187,40 +198,45 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
       onScrollTop={(top) => { if (!restoring.current) shape.position.scroll = top; }}
       className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
         form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
-      <ul aria-label={t("family.tree", { title: root.title })}>{branch(root)}</ul>
+      <ul aria-label={t("family.tree", { title: root.title })}>{branch(root, 0)}</ul>
     </ScrollEdgeBox>
   </div>;
 }
 
+type FoldState = "none" | "open" | "closed";
+
 /** One task's row: the fold mark, then the state icon, the task's ID and its title, which open the task. The ID is never cut: a long title gives way. */
-function FamilyRow({ task, depth, here, indent, mark, fold, onPick }: {
+const FamilyRow = memo(function FamilyRow({ task, depth, here, indent, mark, foldState, onToggle, onPick }: {
   task: Task; depth: number; here: boolean; indent: number; mark: number;
-  fold: { open: boolean; press: () => void } | null; onPick: (id: string) => void;
+  foldState: FoldState; onToggle: (id: string) => void; onPick: (id: string) => void;
 }) {
   const { t } = useTranslation("reader");
   const { word } = useTaskLook(task);
   const order = useOrderWord(task);
   const finished = isFinished(task.state);
   const deep = depth > FAMILY_INDENT_CAP;
+  const open = foldState === "open";
   const name = t("family.rowName", { id: task.id, title: task.title, state: word }) + (here ? t("family.rowHere") : "")
     + (deep ? t("family.rowDeep", { count: depth }) : "");
-  // The row's layers, bottom up: the pointer's tint (the row's own ground; nothing inside has one), then the branch
+  // The row's layers, bottom up: the pointer's tint (drawn by [data-family-go]::before at -z-1 inside the row's z-0
+  // stacking context, so it spans the whole row without :has() and stays below the z-1 branch lines), then the branch
   // lines (z-1, in the tree above).
   // A row is a band with round ends inside the list's 6px inset, so it follows the surface's round corners. The
   // shown task stands on a tint a step deeper than the pointer's, over the branch lines (z-2), in its heavier words and
   // with "here": no ring to draw the eye from the rest. 2px between rows keeps two tinted bands apart.
   return <div data-family-row={task.id} data-family-here={here || undefined} style={{ paddingLeft: indent }}
-    className={cn("relative my-0.5 flex items-center rounded-full hover:has-[[data-family-go]:hover]:bg-hover",
-      here && "z-2 bg-[color-mix(in_oklab,var(--ink)_10%,var(--raised))] hover:has-[[data-family-go]:hover]:bg-[color-mix(in_oklab,var(--ink)_10%,var(--raised))]")}>
-    {fold
-      ? <button type="button" data-family-fold aria-expanded={fold.open} onClick={fold.press} style={{ width: mark }}
-          aria-label={t(fold.open ? "family.fold" : "family.unfold", { title: task.title })}
+    className={cn("relative my-0.5 flex items-center rounded-full",
+      here ? "z-2 bg-[color-mix(in_oklab,var(--ink)_10%,var(--raised))]" : "z-0")}>
+    {foldState !== "none"
+      ? <button type="button" data-family-fold aria-expanded={open} onClick={() => onToggle(task.id)} style={{ width: mark }}
+          aria-label={t(open ? "family.fold" : "family.unfold", { title: task.title })}
           className="grid h-7.5 flex-none place-items-center rounded-full text-muted hover:text-ink narrow:h-10">
-          <Icon name="right" className={cn("size-3.5 transition-transform", fold.open && "rotate-90")} />
+          <Icon name="right" className={cn("size-3.5 transition-transform", open && "rotate-90")} />
         </button>
       : <span aria-hidden="true" className="flex-none" style={{ width: mark }} />}
     <button type="button" data-family-go onClick={() => onPick(task.id)} aria-current={here ? "page" : undefined} aria-label={name} title={task.title}
-      className="flex h-7.5 min-w-0 flex-1 items-center gap-2 rounded-full pr-3 pl-0.5 text-left text-sm narrow:h-10 narrow:text-base">
+      className={cn("flex h-7.5 min-w-0 flex-1 items-center gap-2 rounded-full pr-3 pl-0.5 text-left text-sm narrow:h-10 narrow:text-base",
+        !here && "before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:content-[''] hover:before:bg-hover")}>
       <TaskIcon task={task} className="size-4 flex-none" />
       <TaskId data-family-id id={task.id} className="flex-none text-xs tabular-nums text-muted" />
       <span className={cn("min-w-0 flex-1 truncate", finished && "text-muted", here && "font-semibold")}>{task.title}</span>
@@ -229,7 +245,7 @@ function FamilyRow({ task, depth, here, indent, mark, fold, onPick }: {
       {here && <span data-family-here-word aria-hidden="true" className="flex-none text-xs text-ink max-[359px]:hidden">{t("family.here")}</span>}
     </button>
   </div>;
-}
+});
 
 /**
  * The rows a branch's finished children add once read (shownChildren): all of them when its rest is shown, else theirs up
@@ -246,7 +262,7 @@ const finishedRows = (count: number, shown: number, rest: number, all: boolean) 
  * places in ID order. A branch is small, so all its pages are read at once. Until the rows the server counts under the
  * branch (`joined`) are in the list, the branch is marked as still coming, for the list's way back to where it was.
  */
-function FinishedOf({ parent, joined, rows, indent }: { parent: string; joined: boolean; /** As many as will come in at this level. */ rows: number; indent: number }) {
+const FinishedOf = memo(function FinishedOf({ parent, joined, rows, indent }: { parent: string; joined: boolean; /** As many as will come in at this level. */ rows: number; indent: number }) {
   const workspace = useWorkspaceInfo((info) => info.root);
   const options = resources.finished(workspace, parent);
   const page = useInfiniteQuery(options);
@@ -263,4 +279,4 @@ function FinishedOf({ parent, joined, rows, indent }: { parent: string; joined: 
   if (read.fetching) return rows ? <li data-family-loading style={{ paddingLeft: indent }}><RegionSkeleton shape="familyRows" rows={rows} /></li> : <li data-family-loading hidden />;
   // Read, but its rows not yet in the list (they join the index a moment after): still coming, without a mark to see.
   return joined ? null : <li data-family-loading hidden />;
-}
+});

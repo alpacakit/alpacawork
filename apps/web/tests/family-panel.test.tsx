@@ -585,3 +585,65 @@ test("PanelFirstRow refuses to render outside a ScrollEdgeBox so its scroll divi
     .toThrow(/ScrollEdgeBox/);
   spy.mockRestore();
 });
+
+test("switching current, folding a sibling branch, or re-rendering with a fresh onPick leaves unchanged family rows un-rendered", () => {
+  const tasks = [
+    dto({ id: "T1", title: "Root work" }),
+    dto({ id: "T2", title: "First child", parentId: "T1" }),
+    dto({ id: "T3", title: "Second child", parentId: "T1" }),
+    dto({ id: "T4", title: "Branch child", parentId: "T1" }),
+    dto({ id: "T5", title: "Unchanged sibling", parentId: "T1" }),
+    dto({ id: "T6", title: "Grandchild under branch", parentId: "T4" }),
+  ];
+  const data = screenData(tree({ tasks }));
+  const index = indexTasks(data.tasks);
+  const unchanged = index.byId.get("T5")!;
+  let siblingReads = 0;
+  Object.defineProperty(unchanged, "title", {
+    configurable: true,
+    enumerable: true,
+    get() { siblingReads += 1; return "Unchanged sibling"; },
+  });
+
+  const picked = vi.fn();
+  const view = render(
+    <TestWorkspace data={data}>
+      <FamilyTree form="beside" root={data.tasks[0]!} current="T2" index={index} onPick={(id) => picked(id)} onClose={() => {}} />
+    </TestWorkspace>,
+  );
+  expect(document.querySelector('[data-family-row="T2"][data-family-here]')).toBeTruthy();
+  expect(document.querySelector('[data-family-row="T5"]')).toBeTruthy();
+  expect(siblingReads).toBeGreaterThan(0);
+
+  // Switch current with a fresh inline onPick callback (as RightPanel and ReaderPanel pass).
+  siblingReads = 0;
+  view.rerender(
+    <TestWorkspace data={data}>
+      <FamilyTree form="beside" root={data.tasks[0]!} current="T3" index={index} onPick={(id) => picked(id)} onClose={() => {}} />
+    </TestWorkspace>,
+  );
+  expect(document.querySelector('[data-family-row="T3"][data-family-here]')).toBeTruthy();
+  expect(document.querySelector('[data-family-row="T2"][data-family-here]')).toBeNull();
+  expect(siblingReads).toBe(0);
+
+  // Clicking the row still invokes the latest onPick callback.
+  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-family-row="T5"] [data-family-go]')!);
+  expect(picked).toHaveBeenCalledWith("T5");
+
+  // Unfold and fold sibling branch T4: T6 appears and disappears without re-rendering T5.
+  siblingReads = 0;
+  const foldT4 = document.querySelector<HTMLButtonElement>('[data-family-row="T4"] [data-family-fold]')!;
+  fireEvent.click(foldT4);
+  expect(document.querySelector('[data-family-row="T6"]')).toBeTruthy();
+  fireEvent.click(foldT4);
+  expect(document.querySelector('[data-family-row="T6"]')).toBeNull();
+  expect(siblingReads).toBe(0);
+
+  // Unrelated parent re-render with a fresh onPick callback leaves T5 un-rendered.
+  view.rerender(
+    <TestWorkspace data={data}>
+      <FamilyTree form="beside" root={data.tasks[0]!} current="T3" index={index} onPick={(id) => picked(id)} onClose={() => {}} />
+    </TestWorkspace>,
+  );
+  expect(siblingReads).toBe(0);
+});
