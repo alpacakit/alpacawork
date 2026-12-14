@@ -197,19 +197,28 @@ const parseCoordinatorRow = (row: Record<string, unknown>): CoordinatorRunRecord
  * A Run's record for a decision or projection that only reads it. Both consumers bind the shared value to the exact
  * text at their SQLite read point, including older snapshots and a writer's rows that may roll back. The text is
  * remembered by its digest, so the kept records do not hold a second copy of every stored text. Runs started under the
- * same settings carry equal launch commands, environment names and PATH, so the kept records hold one copy of each.
+ * same settings carry equal launch commands, environment names and PATH, so the kept records hold one copy of each,
+ * counted by the records holding it: a value no kept record holds any more leaves the table.
  */
-type KeptRecords = { records: Map<unknown, { digest: string; record: RuntimeRunRecord }>; launches: Map<string, unknown> };
+type SharedLaunch = { value: unknown; holders: number };
+type KeptRecords = { records: Map<unknown, { digest: string; record: RuntimeRunRecord }>; launches: Map<string | undefined, SharedLaunch> };
 const keptRecords = (): KeptRecords => ({ records: new Map(), launches: new Map() });
-function sharedLaunch(launches: KeptRecords['launches'], record: RuntimeRunRecord): RuntimeRunRecord {
+const launchParts = ({ launch }: RuntimeRunRecord) => [launch.argv, launch.env, launch.path] as const;
+function holdLaunch(launches: KeptRecords['launches'], record: RuntimeRunRecord): RuntimeRunRecord {
   const one = <T>(value: T): T => {
     const key = JSON.stringify(value), known = launches.get(key);
-    if (known !== undefined) return known as T;
-    launches.set(key, deepFreeze(value));
+    if (known) { known.holders++; return known.value as T; }
+    launches.set(key, { value: deepFreeze(value), holders: 1 });
     return value;
   };
   const { argv, env, path } = record.launch;
   return { ...record, launch: { ...record.launch, argv: one(argv), env: one(env), path: one(path) } };
+}
+function releaseLaunch(launches: KeptRecords['launches'], record: RuntimeRunRecord): void {
+  for (const value of launchParts(record)) {
+    const key = JSON.stringify(value), known = launches.get(key)!;
+    if (--known.holders === 0) launches.delete(key);
+  }
 }
 function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => RuntimeRunRecord {
   const kept = keptOf(root, 'run_records', keptRecords);
@@ -217,7 +226,8 @@ function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => 
   return row => {
     const known = kept.records.get(row.id), digest = storedTextDigest(String(row.record));
     if (known?.digest === digest) return known.record;
-    const record = deepFreeze(sharedLaunch(kept.launches, parseRuntimeRow(row)));
+    const record = deepFreeze(holdLaunch(kept.launches, parseRuntimeRow(row)));
+    if (known) releaseLaunch(kept.launches, known.record);
     kept.records.set(row.id, { digest, record });
     return record;
   };
