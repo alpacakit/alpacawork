@@ -11,7 +11,8 @@ import type { TaskFile } from "@/domain/task-files";
 import { defineLazySurface } from "@/lib/lazy-surface";
 
 const delimitedTableSurface = defineLazySurface(
-  () => import("./DelimitedFileView").then((module) => ({ default: module.DelimitedTableView })),
+  () => import("./DelimitedFileView"),
+  (module) => module.DelimitedTableView,
   <RegionSkeleton shape="text" />,
 );
 

@@ -1,71 +1,12 @@
-import { createElement, lazy, Suspense, useEffect, useState, type ComponentProps, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
-import { failedAddress } from "./failed-address";
+import { createElement, useEffect, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { ReadFailure } from "@/components/ui/loadable";
+import { defineLazyModule, useLazyModule, type LazyModuleHandle } from "./lazy-module";
 
-export type LazyModuleHandle<T> = {
-  /** Loads the module once and caches it; clears the in-flight slot on failure so a later attempt retries. */
-  load: (again?: string) => Promise<T>;
-  /** Returns the loaded module synchronously when already in memory. */
-  peek: () => T | undefined;
-};
-
-/**
- * One owner for cached dynamic module loading and retry-after-failure across deferred surfaces.
- */
-export function defineLazyModule<T>(importer: () => Promise<T>): LazyModuleHandle<T> {
-  let resolved: T | undefined;
-  let pending: Promise<T> | null = null;
-
-  const load = (again?: string): Promise<T> => {
-    if (resolved !== undefined) return Promise.resolve(resolved);
-    if (!again && pending) return pending;
-    const request = (again ? (import(/* @vite-ignore */ again) as Promise<T>) : importer()).then(
-      (mod) => {
-        resolved = mod;
-        pending = null;
-        return mod;
-      },
-      (error) => {
-        if (pending === request) pending = null;
-        throw error;
-      },
-    );
-    pending = request;
-    return request;
-  };
-
-  return { load, peek: () => resolved };
-}
-
-/**
- * React hook for a deferred module that renders its own inline loading/failure UI (such as AnalysisLayers).
- */
-export function useLazyModule<T>(handle: LazyModuleHandle<T>) {
-  const [mod, setMod] = useState<T | undefined>(() => handle.peek());
-  const [attempt, setAttempt] = useState<{ again?: string; failure?: unknown }>({});
-
-  useEffect(() => {
-    if (mod !== undefined || "failure" in attempt) return;
-    let live = true;
-    handle.load(attempt.again).then(
-      (next) => { if (live) setMod(next); },
-      (failure) => { if (live) setAttempt({ ...attempt, failure }); },
-    );
-    return () => { live = false; };
-  }, [handle, mod, attempt]);
-
-  const retry = () => {
-    const address = failedAddress(attempt.failure);
-    // A dynamic import remembers a failure by URL. Ask at a fresh address or reload if the browser gave no address.
-    if (!address) { location.reload(); return; }
-    setAttempt({ again: `${address.split("?")[0]}?again=${Date.now()}` });
-  };
-
-  return { mod, failure: attempt.failure, retry };
-}
+export { defineLazyModule, useLazyModule, type LazyModuleHandle };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type LazySurfaceHandle<C extends ComponentType<any>> = {
-  /** Renders synchronously once loaded, or suspends with the surface's existing loading fallback. */
+  /** Renders synchronously once loaded, shows fallback while loading, or shows inline retry UI on failure. */
   Surface: ComponentType<ComponentProps<C>>;
   /** Starts loading the chunk in advance; safe to call repeatedly. */
   preload: () => Promise<C>;
@@ -73,43 +14,48 @@ export type LazySurfaceHandle<C extends ComponentType<any>> = {
   loaded: () => boolean;
 };
 
+export type LazySurfaceOptions = {
+  fallback?: ReactNode;
+  renderFailure?: (failure: unknown, retry: () => void) => ReactNode;
+};
+
+function isLazySurfaceOptions(value: ReactNode | LazySurfaceOptions | undefined): value is LazySurfaceOptions {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    && !("$$typeof" in value)
+    && ("fallback" in value || "renderFailure" in value);
+}
+
 /**
  * One entry pattern for deferred UI surfaces:
- * - Already preloaded: renders synchronously without suspending (zero blank frame).
- * - Not yet loaded: delegates to React.lazy under Suspense with the surface's existing loading UI (default null).
- * - Failed load: drops the rejected Lazy wrapper so the next open retries cleanly.
+ * - Already preloaded: renders synchronously without flashing fallback (zero blank frame).
+ * - Not yet loaded: renders the surface's fallback while loading, then mounts the component in place.
+ * - Failed load: renders an explicit retryable failure UI (default ReadFailure) inside the surface instead of
+ *   throwing an uncaught error, and retries through the same `?again=` mechanism as `useLazyModule`.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function defineLazySurface<C extends ComponentType<any>>(
-  importer: () => Promise<{ default: C }>,
-  fallback: ReactNode = null,
+export function defineLazySurface<M, C extends ComponentType<any>>(
+  importer: () => Promise<M>,
+  pick: (mod: M) => C,
+  options?: ReactNode | LazySurfaceOptions,
 ): LazySurfaceHandle<C> {
-  const handle = defineLazyModule(importer);
-  let Lazy: LazyExoticComponent<C> | null = null;
-
-  const getLazy = () => {
-    if (!Lazy) {
-      Lazy = lazy(() =>
-        handle.load().catch((error) => {
-          Lazy = null;
-          throw error;
-        }),
-      );
-    }
-    return Lazy;
-  };
+  const handle = defineLazyModule(importer, (mod) => typeof pick(mod) === "function");
+  const fallback = isLazySurfaceOptions(options) ? options.fallback ?? null : (options ?? null);
+  const renderFailure = isLazySurfaceOptions(options) ? options.renderFailure : undefined;
 
   const Surface: ComponentType<ComponentProps<C>> = (props) => {
-    // Keep one tree shape per mount so finishing the initial load never switches
-    // <Suspense><Lazy /></Suspense> to <Component /> on a later rerender and remounts state.
-    const [initial] = useState(() => ({ component: handle.peek()?.default }));
-    if (initial.component) return createElement(initial.component, props);
-    return createElement(Suspense, { fallback }, createElement(getLazy(), props));
+    const { mod, failure, retry } = useLazyModule(handle);
+    if (mod !== undefined) return createElement(pick(mod), props);
+    if (failure !== undefined) {
+      return renderFailure
+        ? renderFailure(failure, retry)
+        : createElement(ReadFailure, { size: "region", error: failure, retry });
+    }
+    return fallback;
   };
 
   return {
     Surface,
-    preload: () => handle.load().then((mod) => mod.default),
+    preload: () => handle.load().then(pick),
     loaded: () => handle.peek() !== undefined,
   };
 }

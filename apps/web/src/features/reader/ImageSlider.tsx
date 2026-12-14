@@ -9,8 +9,8 @@ import { closeImage } from "@/state/history-step";
 export type SliderImage = { id: string; path: string; alt: string; src: string; showable?: boolean; source?: string };
 
 const imageSliderSurface = defineLazySurface(
-  () => import("./ImageSliderDialog").then((module) => ({ default: module.ImageSliderDialog })),
-  null,
+  () => import("./ImageSliderDialog"),
+  (module) => module.ImageSliderDialog,
 );
 
 /** One image viewing surface for reports and Task files. Embla moves the slides; `active` follows its selection. */

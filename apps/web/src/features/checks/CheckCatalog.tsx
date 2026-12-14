@@ -2,8 +2,8 @@ import { defineLazySurface } from "@/lib/lazy-surface";
 import { useCheckCatalog } from "@/state/check-catalog";
 
 export const checkCatalogSurface = defineLazySurface(
-  () => import("./CheckCatalogPanel").then((module) => ({ default: module.CheckCatalog })),
-  null,
+  () => import("./CheckCatalogPanel"),
+  (module) => module.CheckCatalog,
 );
 const LazyCheckCatalog = checkCatalogSurface.Surface;
 

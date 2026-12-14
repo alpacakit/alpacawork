@@ -17,8 +17,8 @@ function SamplePanel({ label }: { label: string }) {
 
 describe("defineLazySurface", () => {
   it("loads on intent and then renders synchronously without flashing fallback", async () => {
-    const load = vi.fn(async () => ({ default: SamplePanel }));
-    const surface = defineLazySurface(load, <div data-fallback>Loading</div>);
+    const load = vi.fn(async () => ({ SamplePanel }));
+    const surface = defineLazySurface(load, (mod) => mod.SamplePanel, <div data-fallback>Loading</div>);
 
     const { rerender } = render(
       <button type="button" {...preloadOnIntent(surface)}>
@@ -46,9 +46,9 @@ describe("defineLazySurface", () => {
     const load = vi.fn(async () => {
       attempt += 1;
       if (attempt === 1) throw new Error("offline");
-      return { default: SamplePanel };
+      return { SamplePanel };
     });
-    const surface = defineLazySurface(load, <div data-fallback>Loading</div>);
+    const surface = defineLazySurface(load, (mod) => mod.SamplePanel, <div data-fallback>Loading</div>);
 
     await expect(surface.preload()).rejects.toThrow("offline");
     expect(surface.loaded()).toBe(false);
@@ -59,8 +59,67 @@ describe("defineLazySurface", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("isolates a cold open failure inside the surface and recovers on reopen without blanking the shell", async () => {
+    let attempt = 0;
+    const load = vi.fn(async () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error("network dropped");
+      return { SamplePanel };
+    });
+    const surface = defineLazySurface(load, (mod) => mod.SamplePanel, <div data-fallback>Loading</div>);
+    const Panel = surface.Surface;
+
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return (
+        <div>
+          <main data-shell>App shell</main>
+          <button type="button" onClick={() => setOpen((value) => !value)}>Toggle</button>
+          {open && <Panel label="Reopened" />}
+        </div>
+      );
+    }
+
+    render(<Host />);
+    // Failure stays inside the surface and the surrounding shell stays mounted.
+    const alert = await screen.findByRole("alert");
+    expect(alert.hasAttribute("data-read-failure")).toBe(true);
+    expect(screen.getByText("App shell")).toBeTruthy();
+
+    // Closing and reopening the failed surface recovers cleanly.
+    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    expect(await screen.findByText("Reopened")).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers in place when retrying from the inline failure UI", async () => {
+    let attempt = 0;
+    const load = vi.fn(async () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error("chunk fetch failed");
+      return { SamplePanel };
+    });
+    const surface = defineLazySurface(load, (mod) => mod.SamplePanel, {
+      fallback: <div data-fallback>Loading</div>,
+      renderFailure: (error, retry) => (
+        <div role="alert">
+          <span>{error instanceof Error ? error.message : String(error)}</span>
+          <button type="button" onClick={retry}>Retry now</button>
+        </div>
+      ),
+    });
+    const Panel = surface.Surface;
+
+    render(<Panel label="Retried" />);
+    expect(await screen.findByText("chunk fetch failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
+    expect(await screen.findByText("Retried")).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps loaded surface state intact across parent rerenders after a cold open", async () => {
-    const surface = defineLazySurface(async () => ({ default: SamplePanel }), <div data-fallback>Loading</div>);
+    const surface = defineLazySurface(async () => ({ SamplePanel }), (mod) => mod.SamplePanel, <div data-fallback>Loading</div>);
     const Panel = surface.Surface;
 
     const { rerender } = render(<Panel label="Initial" />);

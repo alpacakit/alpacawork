@@ -30,6 +30,7 @@ import { nextText, outcomeWord, runLine, runWeight, statsDurationText } from "./
 
 const automationCalendarSurface = defineLazySurface(
   () => import("./AutomationCalendar"),
+  (mod) => mod.default,
   <PendingRegion pending shape="automations" />,
 );
 const AutomationCalendar = automationCalendarSurface.Surface;

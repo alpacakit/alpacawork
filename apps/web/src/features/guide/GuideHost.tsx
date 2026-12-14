@@ -9,8 +9,8 @@ import { shownAgainAt, stepsLeft } from "./guide-definition";
 import { useGoingGuide, useGuideScreen, useGuideStart } from "./use-guide";
 
 const goingBalloonSurface = defineLazySurface(
-  () => import("./Guide").then((module) => ({ default: module.GoingBalloon })),
-  null,
+  () => import("./Guide"),
+  (module) => module.GoingBalloon,
 );
 const LazyGoingBalloon = goingBalloonSurface.Surface;
 

@@ -30,23 +30,37 @@ const pwaColors = {
 };
 
 /**
- * Core screens loaded on demand rather than at startup, yet still expected to open after an offline reload.
- * Appended to `index.html`'s `startup` list in `asset-manifest.json` so the service worker precaches them in the
- * background (web-assets.ts) without adding `<script>` or `<link rel="modulepreload">` tags to `index.html`.
+ * Optional heavy renderers reachable via dynamic import from `index.html` that stay on-demand in the Service Worker
+ * (cached on first use via `files`) rather than eagerly precached on every upgrade.
+ * Every other app surface reachable from `index.html` is discovered automatically from `asset-manifest.json`,
+ * so adding a new deferred screen or lazy module never requires editing a hand-maintained list.
  */
-const OFFLINE_SURFACES = [
-  "src/features/analysis/AnalysisView.tsx",
-  "src/features/analysis/Layers.tsx",
-  "src/features/automations/AutomationsFace.tsx",
-  "src/features/automations/AutomationWindow.tsx",
-  "src/features/panels/SettingsDialog.tsx",
-  "src/features/panels/DiagnosticsDialog.tsx",
-  "src/features/panels/ProjectDialog.tsx",
-  "src/features/forms/RunFormDialog.tsx",
-  "src/features/checks/CheckCatalogPanel.tsx",
-  "src/features/guide/Guide.tsx",
-  "src/features/reader/ImageSliderDialog.tsx",
-] as const;
+const ON_DEMAND_RENDERERS = new Set([
+  "src/features/reader/diff/diff-runtime.ts",
+]);
+
+type ManifestEntry = {
+  imports?: string[];
+  dynamicImports?: string[];
+  startup?: string[];
+};
+
+function collectOfflineSurfaces(manifest: Record<string, ManifestEntry>, rootKey: string): string[] {
+  const visited = new Set<string>();
+  const discovered: string[] = [];
+  const walk = (key: string, fromDynamic: boolean) => {
+    if (visited.has(key) || ON_DEMAND_RENDERERS.has(key)) return;
+    visited.add(key);
+    const entry = manifest[key];
+    if (!entry) return;
+    if (fromDynamic) discovered.push(key);
+    for (const next of entry.imports ?? []) walk(next, false);
+    for (const next of entry.dynamicImports ?? []) walk(next, true);
+    for (const next of entry.startup ?? []) walk(next, false);
+  };
+  walk(rootKey, false);
+  return discovered;
+}
 
 const offlineSurfaces = (() => {
   let outDir = fileURLToPath(new URL("../backend/public", import.meta.url));
@@ -58,43 +72,58 @@ const offlineSurfaces = (() => {
     },
     closeBundle() {
       const path = `${outDir}asset-manifest.json`;
-      const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, { startup?: string[] }>;
+      const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, ManifestEntry>;
       const entry = manifest["index.html"];
       if (!entry) throw new Error("Missing index.html entry in asset-manifest.json");
-      for (const key of OFFLINE_SURFACES) {
-        if (!manifest[key]) throw new Error(`Missing offline surface entry in asset-manifest.json: ${key}`);
-      }
-      entry.startup = [...new Set([...(entry.startup ?? []), ...OFFLINE_SURFACES])];
+      const discovered = collectOfflineSurfaces(manifest, "index.html");
+      entry.startup = [...new Set([...(entry.startup ?? []), ...discovered])];
       writeFileSync(path, JSON.stringify(manifest, null, 2));
     },
   };
 })();
 
-const appEntry = fileURLToPath(new URL("./index.html", import.meta.url));
+/**
+ * Shared priority table for rolldown `codeSplitting.groups` (higher number wins).
+ * Keep every custom group registered here so deferred locale chunks and startup chunks share one ordering.
+ */
+const CHUNK_PRIORITY = {
+  zod: 20,
+  i18nLocale: 15,
+  startup: 10,
+} as const;
+
 const appMain = fileURLToPath(new URL("./src/main.tsx", import.meta.url));
 
-/** True when `moduleId` is statically imported from the main app entry (never only behind a dynamic import). */
-function isAppStartupModule(moduleId: string, getModuleInfo: (id: string) => { isEntry?: boolean; importers: readonly string[] } | null): boolean {
+/**
+ * True when `moduleId` is statically required only by `src/main.tsx` (never solely behind a dynamic import,
+ * and never shared with a separate bootstrap or frame entry such as `mermaid-frame.html` or `diagnostic-bootstrap.ts`).
+ */
+function isExclusiveAppStartupModule(moduleId: string, getModuleInfo: (id: string) => { isEntry?: boolean; importers: readonly string[] } | null): boolean {
   const seen = new Set<string>();
   const stack = [moduleId];
+  let reachesMain = false;
   while (stack.length > 0) {
     const id = stack.pop()!;
     if (seen.has(id)) continue;
     seen.add(id);
-    if (id === appEntry || id === appMain) return true;
+    if (id === appMain) {
+      reachesMain = true;
+      continue;
+    }
     const info = getModuleInfo(id);
     if (!info) continue;
+    if (info.isEntry) return false;
     for (const importer of info.importers) stack.push(importer);
   }
-  return false;
+  return reachesMain;
 }
 
 /** Partition statically required startup modules into a few balanced chunks so lazy surfaces do not shatter initial loads while V8 still compiles chunks in parallel. */
 function startupChunkName(moduleId: string, getModuleInfo: (id: string) => { isEntry?: boolean; importers: readonly string[] } | null): string | null {
-  if (moduleId === appEntry || moduleId === appMain) return null;
+  if (moduleId === appMain) return null;
   const info = getModuleInfo(moduleId);
   if (!info || info.isEntry) return null;
-  if (!isAppStartupModule(moduleId, getModuleInfo)) return null;
+  if (!isExclusiveAppStartupModule(moduleId, getModuleInfo)) return null;
   if (/[\\/]node_modules[\\/]/.test(moduleId)) return "vendor";
   if (/[\\/]packages[\\/]/.test(moduleId)) return "packages";
   return "startup";
@@ -152,8 +181,8 @@ export function webConfig(optimized = true): UserConfig {
     // Modules statically required by index.html are partitioned into balanced startup chunks (vendor, packages, startup)
     // so lazy surfaces do not shatter initial loading into dozens of tiny modulepreload chunks while V8 still parses in parallel.
     codeSplitting: { groups: [
-      { name: 'zod', priority: 20, test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ },
-      { debugName: 'startup', name: (moduleId, ctx) => startupChunkName(moduleId, (id) => ctx.getModuleInfo(id)), priority: 10, includeDependenciesRecursively: false },
+      { name: 'zod', priority: CHUNK_PRIORITY.zod, test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ },
+      { debugName: 'startup', name: (moduleId, ctx) => startupChunkName(moduleId, (id) => ctx.getModuleInfo(id)), priority: CHUNK_PRIORITY.startup, includeDependenciesRecursively: false },
     ] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
   },
 }; }
