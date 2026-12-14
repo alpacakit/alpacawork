@@ -34,6 +34,15 @@ export const COUNT_HEADING: Record<ListCount, (element: HTMLElement | null) => (
 const READ = 0.5;
 
 /**
+ * Where a cover's top edge is laid out in the window, whatever move it is drawn with (its entrance): from what holds it
+ * (the conversation in its column), or from the window itself for one fixed there (a phone's sheet).
+ */
+function laidOutTop(cover: HTMLElement) {
+  const holder = cover.offsetParent;
+  return holder ? holder.getBoundingClientRect().top + holder.clientTop + cover.offsetTop : cover.offsetTop;
+}
+
+/**
  * The list's watch over its own count headings, kept by the list that draws them: a heading is read while its line
  * shows in the list's box, not scrolled out of it and not under what stands over the list's foot (the cover, a phone's
  * task sheet). Watched without a scroll listener.
@@ -52,7 +61,7 @@ export function useCountHeadingsWatch() {
     const watch = () => {
       const box = list.getBoundingClientRect();
       const top = Math.round(box.top + (Number.parseFloat(getComputedStyle(list).scrollPaddingTop) || 0));
-      const bottom = Math.round(Math.min(box.bottom, cover ? cover.offsetTop : Infinity, innerHeight - sheet));
+      const bottom = Math.round(Math.min(box.bottom, cover ? laidOutTop(cover) : Infinity, innerHeight - sheet));
       const now = `${top}|${bottom}|${innerHeight}`;
       if (now === placed) return;
       placed = now;
