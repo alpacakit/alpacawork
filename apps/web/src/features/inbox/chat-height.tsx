@@ -90,10 +90,10 @@ export function useChatMaximize(ready: boolean, column: RefObject<HTMLElement | 
 /** The height the person chose, as the style of the list's column; never chosen, it has no entry and takes the first. */
 export function useChatHeightStyle(): CSSProperties {
   const height = useDeviceValue(KEPT);
-  return {
+  return useMemo(() => ({
     "--inbox-chat-least-h": `${LEAST_HEIGHT}px`,
     ...(height === null ? {} : { [VARIABLE]: `${height}px` }),
-  } as CSSProperties;
+  }) as CSSProperties, [height]);
 }
 
 /** Drag or use arrow keys to resize. Double-click to reset. */

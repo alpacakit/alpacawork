@@ -8,7 +8,7 @@ import { CELL_FLOOR, TableFrame } from "./TableFrame";
 import type { DiffSource } from "./diff/DiffSummary";
 import { FENCE_PARTS, FILE_PARTS, fenceLabel } from "./embeds";
 import { useQuery } from "@tanstack/react-query";
-import { createContext, createElement, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, memo, useCallback, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -58,6 +58,10 @@ const MarkdownGallery = createContext<{
 } | null>(null);
 
 type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: MarkdownFile[] };
+
+const EMPTY_CODE_ROOTS: readonly string[] = [];
+const EMPTY_SLIDES: SliderImage[] = [];
+const ABSOLUTE_PATH = /(?:^|[\s(\[`"'|>])(?:\/|file:\/\/)[^\s/]/;
 
 /** A press that is the page's to take: a modified or other-button press stays the browser's. */
 const plainPress = (event: React.MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -183,7 +187,7 @@ const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 /** A cell's words as they read (the line's one tree, inlineNodes): its marks and tags left out, a link's and an image's label kept. */
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
 
-export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files }: {
+export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files }: {
   text: string; task: MarkdownTask | null; onFollow: (id: string, href?: string) => void;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
   underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; files?: MarkdownFile[];
@@ -193,11 +197,16 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
   const { open: openViewer, viewer } = useImageViewer();
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
+  const hasAbsolute = useMemo(() => !!task && ABSOLUTE_PATH.test(text), [task, text]);
+  // The places the task's words may name code files in (its projects' code locations and their worktrees): read once
+  // per body that names an absolute path and distributed down to every inline block.
+  const codeRootsQuery = useQuery({ ...resources.codeRoots(root, hasAbsolute ? task!.id : ""), enabled: hasAbsolute });
+  const codeRoots = hasAbsolute ? (codeRootsQuery.data?.roots ?? EMPTY_CODE_ROOTS) : EMPTY_CODE_ROOTS;
   const key = galleryReportKey ?? "body";
   const origin = location.origin;
   const scope = useMemo(() => ({ task, root, sourceFile, origin, report, files }), [task, root, sourceFile, origin, report, files]);
   const bodyImages = useMemo(() => {
-    if (gallery) return [];
+    if (gallery || !document.media.length) return EMPTY_SLIDES;
     const slides: SliderImage[] = [];
     for (const medium of document.media) {
       const id = markdownMediumId(key, medium);
@@ -210,9 +219,9 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
       const slide = source && fileMediaSlide(id, medium.alt, source);
       if (slide) slides.push(slide);
     }
-    return slides;
+    return slides.length ? slides : EMPTY_SLIDES;
   }, [gallery, document, key, scope, sourceFile, t]);
-  const open = (from: HTMLElement | null, medium: string | SliderImage) => {
+  const open = useCallback((from: HTMLElement | null, medium: string | SliderImage) => {
     const images = typeof medium === "string" ? gallery?.() ?? bodyImages : [medium];
     const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
     if (active < 0) return false;
@@ -220,8 +229,9 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     if (typeof medium === "string" && gallery && from?.closest("[data-report-feed]")) openUrl(from, medium);
     else openViewer(from, images, active);
     return true;
-  };
-  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
+  }, [gallery, bodyImages, openUrl, openViewer]);
+  const galleryValue = useMemo(() => ({ open }), [open]);
+  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
     const Tag = block.ordered ? "ol" : "ul";
@@ -258,7 +268,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     return block.type === "code" && block.closed && next ? FILE_PARTS[next.kind].standsFor?.(block.text) ?? null : null;
   });
   return (
-    <MarkdownGallery.Provider value={{ open }}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0")}>
+    <MarkdownGallery.Provider value={galleryValue}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0")}>
       {nest(shown.flatMap((block, i) => block.type === "html"
         // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
         ? htmlPieces(block.text).map((piece, j) => ({ closes: piece.closes, opens: piece.opens, draw: (inners: Inners = []) =>
@@ -330,7 +340,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
       } }]))}
     </div>{viewer}</MarkdownGallery.Provider>
   );
-}
+});
 
 /**
  * The blocks as drawn, those under an HTML piece that leaves folds or sections open (`opens`) drawn inside the
@@ -415,17 +425,13 @@ const TASK_ID = new RegExp(
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
-function InlineMarkdown({ content, html: block, scope, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey }: {
+const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
-  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
 }) {
   const { t } = useTranslation("reader");
-  const { task, root, files, origin } = scope;
+  const { task, files, origin } = scope;
   const view = useSurfaceDocument().defaultView ?? window;
-  // The places the task's words may name code files in (its projects' code locations and their worktrees): a path in
-  // one opens in the viewer; the server judges the file again where it really is.
-  const absolute = /(?:^|[\s(\[`"'])(?:\/|file:\/\/)[^\s/]/.test(content.text);
-  const codeRoots = useQuery({ ...resources.codeRoots(root, task?.id ?? ""), enabled: !!task && absolute }).data?.roots ?? [];
   const reference = (id: string, label: ReactNode = id) => {
     const target = resolveReference(id);
     return target ? <TaskReference id={target.id} label={label} onFollow={onFollow} /> : label;
@@ -585,7 +591,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
   };
   if (block) return <>{draw(htmlNodes(content.text), { plain: true, inners: block.inners })}</>;
   return <>{draw(inlineNodes(content.text, { markdown: true }), { plain: false })}</>;
-}
+});
 
 const safeDecode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 

@@ -1,5 +1,5 @@
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -13,7 +13,7 @@ import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
-export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
+export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
   ready: boolean;
   lead?: ReactNode;
   trailing?: ReactNode;
@@ -36,7 +36,7 @@ export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "task
       {ready && trailing}
     </header>
   );
-}
+});
 
 function SearchLine({ scope }: { scope: SearchScope }) {
   const { t } = useTranslation("ui");
