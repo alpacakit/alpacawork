@@ -249,12 +249,12 @@ function scrollHostOf(root: HTMLElement): HTMLElement | Window {
  * element tops (`O(log N + V)`), plus any straddling item or enclosing `[data-motion-key]` ancestor for nested lists,
  * caching every `getBoundingClientRect()` read so callers never measure the same element twice.
  */
-function pickVisibleCandidates(
+export function pickVisibleCandidates(
   root: HTMLElement,
   candidates: readonly HTMLElement[],
   minTop: number,
   maxBottom: number,
-  rectCache: Map<HTMLElement, DOMRect>,
+  rectCache: Map<HTMLElement, DOMRect> = new Map(),
 ): HTMLElement[] {
   if (!candidates.length) return [];
   const readRect = (item: HTMLElement) => {

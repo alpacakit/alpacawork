@@ -12,7 +12,7 @@ import { markdownMedia, markdownMediumId } from "@/domain/markdown";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { useHandOver } from "./hand-over";
 import { useRestoringReading } from "./reading-restoration";
@@ -60,7 +60,7 @@ import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
-import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
+import { duration, pickVisibleCandidates, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
@@ -228,6 +228,11 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // in its place until one comes.
   const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(() => new Map(Object.entries(readerHistoryPosition(task.id)?.rows ?? {})));
   useEffect(() => noteReaderRows(task.id, chosen), [task.id, chosen]);
+  const heldFolds = useRef<Set<readonly string[]>>(new Set());
+  const holdFoldKeys = useCallback((keys: readonly string[]) => {
+    heldFolds.current.add(keys);
+    return () => { heldFolds.current.delete(keys); };
+  }, []);
   const jumps = useRef(0);
   // The row a jump lands on lights as a row pointed at does, for the tint from when it is reached: each jump its
   // own, so a second press on the same link lights it again, and travel of any length leaves it lit as long.
@@ -417,15 +422,20 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     // Read ahead of its end, a History no longer than that keeps what it read: cut, its end would ask for it again.
     if (area && (area.scrollTop > 0 || area.scrollHeight <= area.clientHeight + AHEAD)) return { kind: 'all' };
     const kept = new Set([picked, event, activeImage?.reportKey].filter((key): key is string => !!key));
+    const feed = feedList.current;
     const viewport = area?.getBoundingClientRect();
-    const visible = (node: Element) => {
-      const box = node.getBoundingClientRect();
-      return !!viewport && box.bottom > viewport.top && box.top < viewport.bottom && box.height > 0;
-    };
-    for (const row of feedList.current?.querySelectorAll<HTMLElement>('li[data-report-key], li[data-reply-of]') ?? [])
-      if (visible(row)) kept.add(row.dataset.reportKey ?? row.dataset.replyOf!);
-    for (const node of feedList.current?.querySelectorAll<HTMLElement>('[data-history-keep]') ?? [])
-      for (const key of node.dataset.historyKeep!.split(' ')) kept.add(key);
+    if (feed && viewport && viewport.height > 0) {
+      const candidateRows = [...feed.querySelectorAll<HTMLElement>('li[data-report-key], li[data-reply-of]')];
+      const rectCache = new Map<HTMLElement, DOMRect>();
+      for (const row of pickVisibleCandidates(feed, candidateRows, viewport.top, viewport.bottom, rectCache)) {
+        const box = rectCache.get(row) ?? row.getBoundingClientRect();
+        if (box.bottom > viewport.top && box.top < viewport.bottom && box.height > 0) {
+          kept.add(row.dataset.reportKey ?? row.dataset.replyOf!);
+        }
+      }
+    }
+    collectChosenKept(layout, chosen, kept);
+    for (const keys of heldFolds.current) for (const key of keys) kept.add(key);
     // A row is held through the oldest record it stands for.
     for (const row of rows) if (kept.has(row.key)) for (const each of row.older) kept.add(each.key);
     // Losing the default story must not unfold a quiet row that is currently visible in its place.
@@ -745,7 +755,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
-      <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}>
+      <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><FeedHoldKeys.Provider value={holdFoldKeys}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
@@ -761,7 +771,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
         openWork={openWork} setFlowRowOpen={setFlowRowOpen} />}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
-</FeedTask.Provider></FeedAgentNames></TaskChecklist></Today.Provider></FeedWords.Provider>
+</FeedHoldKeys.Provider></FeedTask.Provider></FeedAgentNames></TaskChecklist></Today.Provider></FeedWords.Provider>
     <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder}
       shape={history.isPending && !everyTurn.length ? "reports" : "reportLines"}
       waitFrom={history.isPending ? waitFrom : undefined} />
@@ -775,8 +785,39 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
 });
 
 const NO_ROWS: readonly HistoryRow[] = [];
+/** Registers record keys held open by a nested RowFold so History window protection reads them without scanning the DOM. */
+const FeedHoldKeys = createContext<((keys: readonly string[]) => () => void) | null>(null);
 /** The records a row stands for: its own and the repeats folded under it. */
 const slipRecords = (row: HistoryRow) => [row.key, ...row.older.map(each => each.key)];
+/** Groups a reply's handed rows by target task id, matching how ReplySlips renders and toggles them. */
+function groupReplySlips(handed: readonly HistoryRow[]): Map<string, HistoryRow[]> {
+  const slips = new Map<string, HistoryRow[]>();
+  for (const each of handed) {
+    const group = slips.get(each.report.taskId);
+    if (group) group.push(each);
+    else slips.set(each.report.taskId, [each]);
+  }
+  return slips;
+}
+/** Collects record keys kept by explicitly opened rows and reply slips without scanning the DOM. */
+function collectChosenKept(plan: FeedLayout, chosen: ReadonlyMap<string, boolean>, kept: Set<string>): void {
+  if (!chosen.size) return;
+  for (const day of plan) {
+    for (const { places } of day.turns) {
+      for (const place of places) {
+        if (place.part === "work") continue;
+        if (chosen.get(place.row.key) === true) kept.add(place.row.report.key);
+        if (place.part === "reply" && place.handed.length) {
+          for (const slipRows of groupReplySlips(place.handed).values()) {
+            if (slipRows.some(each => slipRecords(each).some(key => chosen.get(key)))) {
+              for (const each of slipRows) for (const key of slipRecords(each)) kept.add(key);
+            }
+          }
+        }
+      }
+    }
+  }
+}
 /**
  * The rows a record named by the URL or a jump opens: its own, and a dialogue's reply too, which stands on its own row
  * over your words (dialogueRows) and is what the dialogue is read for. Already open (pressed open, which names it too),
@@ -1161,7 +1202,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
   // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
   // was passed on before the reply came), so a row taking them in moves where they stood rather than arriving over them.
-  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
+  return <li {...own} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
     <RecordRow row={row} flash={flash} unmet={!hands} {...props} />
@@ -1411,15 +1452,14 @@ function TakenRecordRowLead({ taskId, verdicts, ...rest }: Omit<RecordRowLeadPro
  */
 function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
   const shown = new Set(open.split(" "));
-  const slips = new Map<string, HistoryRow[]>();
-  for (const each of handed) slips.set(each.report.taskId, [...slips.get(each.report.taskId) ?? [], each]);
+  const slips = groupReplySlips(handed);
   return <div data-row-slips className="pb-3 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
     // reference of the row (those are counted to mark the one followed on Back), so it shifts none of them, and Back
     // from it marks none (followAway).
-    return <div key={to} data-folded-report={isOpen ? head : undefined} data-slip-records={records.map(each => each.key).join(" ")} data-history-keep={isOpen ? records.map(each => each.key).join(" ") : undefined} className="w-full">
+    return <div key={to} data-folded-report={isOpen ? head : undefined} data-slip-records={records.map(each => each.key).join(" ")} className="w-full">
       <ReplySlip task={to} answer={rows.some(carriesAnswer)} open={isOpen} onToggle={() => onToggle(records.map(each => each.key), isOpen)}
         {...to === task.id ? { own: true } as const : { own: false, onOpen: () => followAway(() => context.onFollow(to)) } as const}>
         {told.length > 0 && told.map((each, at) => <div key={each.key} data-folded-report={each.key === head ? undefined : each.key} className={at ? "mt-3 border-t border-rule pt-3" : undefined}>
@@ -1490,7 +1530,13 @@ function RowFold({ label, holds, children }: { label: string; holds?: string[]; 
   const named = !!event && !!holds?.includes(event);
   const [open, setOpen] = useState(named);
   useEffect(() => { if (named) setOpen(true); }, [named]);
-  return <div data-history-keep={open && holds ? holds.join(" ") : undefined} className="mt-4 border-l border-rule pl-3 text-sm">
+  const holdsKey = open && holds?.length ? holds.join(" ") : "";
+  const holdKeys = useContext(FeedHoldKeys);
+  useLayoutEffect(() => {
+    if (!holdsKey || !holdKeys) return;
+    return holdKeys(holdsKey.split(" "));
+  }, [holdsKey, holdKeys]);
+  return <div className="mt-4 border-l border-rule pl-3 text-sm">
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between py-2 text-left text-muted">
       {label}<DisclosureChevron open={open} /></button>
     <DisclosureBody open={open}>{children}</DisclosureBody>

@@ -22,7 +22,9 @@ import { at,decideItem,dto,historyFixture,indexOf,logEntry,questionFixture,run,s
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
 import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
-import { readIndex } from "../src/data/read-model";
+import { readIndex, readQuery } from "../src/data/read-model";
+import { historyProtection } from "../src/data/history-window";
+import { markdownMediumId } from "../src/domain/markdown";
 import { turnResources } from "../src/data/turns";
 import { historyCursor, type TurnWork } from "@alpacawork/contract";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
@@ -314,10 +316,13 @@ test("an address naming what the Coordinator passed on lands on its reply's slip
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered") => ({ key: "D9", part });
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+  const history = historyFixture([
     { id: "R9", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D9", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
-    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]) } }));
+    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]);
+  const value = tree({ tasks: [dto()], history: { T1: history } });
+  const data = screenData(value);
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const historyQuery = readQuery(queryClient, resources.history(value.root, "T1").queryKey)!;
   const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D9"] [data-slip-records$=":R9"]')!);
   expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   const address = slip.getAttribute("data-slip-records");
@@ -325,13 +330,18 @@ test("an address naming what the Coordinator passed on lands on its reply's slip
   expect(slip.getAttribute("data-folded-report")).toBeNull();
   act(() => useViewStore.getState().setEvent(address));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
-  expect([slip.getAttribute("data-history-keep"), slip.getAttribute("data-folded-report")]).toEqual([address, address]);
+  expect(slip.getAttribute("data-folded-report")).toBe(address);
+  // Even after the URL moves off the address, the opened slip still keeps its records in the History window.
+  act(() => useViewStore.getState().setEvent(null));
+  expect(historyProtection(historyQuery)).toEqual({ kind: "through", cursor: historyCursor(history[0]!) });
+  act(() => useViewStore.getState().setEvent(address));
   // What was told can be copied, as its row could be.
   expect(slip.querySelector("[data-disclosure-body] button[aria-label]")).not.toBeNull();
   // Closed by hand, the same address named again opens it again.
   fireEvent.click(slip.querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(useViewStore.getState().event).toBeNull();
+  expect(historyProtection(historyQuery)).toBeUndefined();
   act(() => useViewStore.getState().setEvent(address));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
 });
@@ -1717,4 +1727,88 @@ test("while the next AI works, the report feed explains its takeover with the pr
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
+});
+
+test("top-of-feed window protection keeps visible rows, opened rows, open repeats and active images without measuring far-offscreen rows", async () => {
+  await inEnglish();
+  queryClient.clear();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const events = historyFixture(Array.from({ length: 30 }, (_, index) => {
+    const n = 30 - index;
+    const id = `L${String(n).padStart(2, "0")}`;
+    const at = new Date(Date.UTC(2026, 8, 24, 15, 0, n)).toISOString();
+    // Put a repeated pair at index 18-19 (L12/L11) and an image at index 25 (L05).
+    if (index === 18 || index === 19) return { id, kind: "comment" as const, at, title: "Repeated note", summary: "Repeated body" };
+    if (index === 25) return { id, kind: "comment" as const, at, title: `Row ${id}`, summary: "See ![chart](chart.png)" };
+    return { id, kind: "comment" as const, at, title: `Row ${id}`, summary: `Body ${id}` };
+  }));
+  const value = tree({
+    tasks: [dto({ files: [{ name: "chart.png", size: 128, at, revision: "1" }] })],
+    history: { T1: events },
+  });
+  const data = screenData(value);
+  render(
+    <TestWorkspace data={data}>
+      <div data-reader-content="" style={{ height: 300 }}>
+        <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+      </div>
+    </TestWorkspace>,
+  );
+  // Wait for staged mounting to finish all 29 rendered rows (L12 folds L11 as older repeat).
+  const rendered = await waitFor(() => {
+    const list = [...document.querySelectorAll<HTMLElement>("li[data-report-key]")];
+    expect(list).toHaveLength(29);
+    return list;
+  });
+  const area = document.querySelector<HTMLElement>("[data-reader-content]")!;
+  Object.defineProperties(area, {
+    scrollTop: { value: 0, configurable: true },
+    clientHeight: { value: 300, configurable: true },
+    scrollHeight: { value: 4000, configurable: true },
+  });
+  area.getBoundingClientRect = () => new DOMRect(0, 0, 390, 300);
+
+  const measured = new Set<number>();
+  rendered.forEach((row, index) => {
+    row.getBoundingClientRect = () => {
+      measured.add(index);
+      return new DOMRect(0, index * 100, 390, 80);
+    };
+  });
+
+  const query = readQuery(queryClient, resources.history(value.root, "T1").queryKey)!;
+
+  // 1. At top: keeps the 3 visible rows (indices 0, 1, 2 -> L30, L29, L28) and never measures far-offscreen rows.
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[2]!) });
+  expect([...measured].filter(index => index >= 5)).toEqual([]);
+
+  // 2. Opening an offscreen row (index 15 -> L15) extends protection through that row without measuring far-offscreen rows.
+  const row15 = rendered[15]!;
+  fireEvent.click(row15.querySelector<HTMLElement>("button[aria-expanded]")!);
+  await waitFor(() => expect(row15.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
+  // Clear URL event so protection relies on the opened row (`chosen`) rather than `viewStore.event`.
+  act(() => useViewStore.getState().setEvent(null));
+  measured.clear();
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[15]!) });
+  expect([...measured].filter(index => index >= 5)).toEqual([]);
+
+  // 3. Opening a nested repeat RowFold on index 18 (L12 holding older L11) keeps through L11.
+  const row18 = rendered[18]!;
+  fireEvent.click(row18.querySelector<HTMLElement>("button[aria-expanded]")!);
+  const olderButton = await waitFor(() => {
+    const buttons = [...row18.querySelectorAll<HTMLElement>("button[aria-expanded]")];
+    expect(buttons.length).toBeGreaterThan(1);
+    return buttons[1]!;
+  });
+  fireEvent.click(olderButton);
+  await waitFor(() => expect(olderButton.getAttribute("aria-expanded")).toBe("true"));
+  // Close the row itself so only the open RowFold holds L11 if still mounted, or clear URL event and verify L11 is kept.
+  act(() => useViewStore.getState().setEvent(null));
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[19]!) });
+
+  // 4. Opening an image on index 25 (L05) extends protection through L05.
+  const imageEvent = events[25]!;
+  const imageId = markdownMediumId(`log:T1:${imageEvent.id}`, { kind: "file", occurrence: 0, path: "chart.png", alt: "chart" });
+  act(() => useViewStore.getState().setImage(imageId));
+  await waitFor(() => expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(imageEvent) }));
 });
