@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
-import { projectedIndexSchema, taskViewSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, taskViewSchema, WEB_BUILD_META } from '@alpacawork/contract/control';
 import { evaluateRead, isReadDataImmutable, readEntry, readIndex, readQuery, reuseReadPayload, READ_DAY } from '../src/data/read-model';
 import { assessRead, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
@@ -88,11 +88,23 @@ test.each([false, true])('a live index revision uses the prior committed payload
   expect(useReadPersistence.getState().status).not.toBe('unavailable');
 });
 
-test('a fresh restore shares its first index parse with slot qualification', async () => {
+test('a fresh restore skips index re-parsing when its build stamp matches and shares one parse on fallback', async () => {
+  const meta = document.createElement('meta');
+  meta.name = WEB_BUILD_META;
+  meta.content = 'build-one';
+  document.head.appendChild(meta);
+  stops.push(() => meta.remove());
+
   const h = await fixture(); h.stop();
-  const parse = vi.spyOn(projectedIndexSchema._zod, 'run'), next = client();
-  await restoreReadPersistence(next);
-  expect(readIndex(next)?.rev).toBe(h.index.rev);
+  const parse = vi.spyOn(projectedIndexSchema._zod, 'run'), matched = client();
+  await restoreReadPersistence(matched);
+  expect(readIndex(matched)?.rev).toBe(h.index.rev);
+  expect(parse).not.toHaveBeenCalled();
+
+  meta.content = 'build-two';
+  const fallback = client();
+  await restoreReadPersistence(fallback);
+  expect(readIndex(fallback)?.rev).toBe(h.index.rev);
   expect(parse).toHaveBeenCalledTimes(1);
 });
 

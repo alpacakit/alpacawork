@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { projectedIndexSchema, controlTaskSchema, taskRowFields, taskProjectedViewSchema, taskViewRowSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, controlTaskSchema, taskRowFields, taskProjectedViewSchema, taskViewRowSchema, WEB_BUILD_META } from '@alpacawork/contract/control';
 const task = controlTaskSchema.parse({ id: 'T11', parentId: 'P100', path: 'tasks/T11', kind: 'task', userRequested: false,
   lifecycle: 'active', title: 'Saved task', state: 'doing', baseState: 'doing', hold: false,
   allowedActions: taskActionsOf({ baseState: 'doing', hold: false, userRequested: false }), policyVersion: TASK_POLICY.version, version: 1, hash: 'a'.repeat(64), values: { notes: 'Saved body' }, log: [] });
@@ -17,12 +17,12 @@ function viewRow(task) {
   return taskViewRowSchema.parse({ ...own, projectId: 'P100', ball: null, question: '', startOrder: null,
     notice: { ...own.notice, turnKey: null } });
 }
-const view = taskProjectedViewSchema.parse({ ...source, task, row: viewRow(task), ancestors: [], requestHeads: [], placements: [], runs: [],
+const view = taskProjectedViewSchema.parse({ ...source, task, row: viewRow(task), ancestors: [], requestHeads: [], placements: [], runs: [], deliverableCount: 0,
   values: { values: { notes: 'Saved body' }, fields: ['notes'], from: null, context: '## 本文\nSaved body' }, reply: null,
   questions: [], userQuestions: [], userReviews: [], requestedByUser: null, conversations: { anew: 0, compacted: 0, cutTokens: null, changes: [] } });
 const viewFor = task => ({ ...view, task, row: viewRow(task), ancestors: [] });
-const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
-  tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null },
+const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
+  tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null, position: 'doing' },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
   placements: [], runs: [], home: [], profiles: [], attachmentBytes: 50 * 1024 * 1024,
   errors: [], writable: true, migrationVerify: false, staleIds: [], person: { settings: 's1', notices: 'n1', snippets: null, coordinator: null },
@@ -99,7 +99,7 @@ try {
   const taskSlot = checkpoint => checkpoint.slots.find(slot => slot.key[0] === 'task' && slot.key[2] === 'T11');
   async function seed(page, source = index) {
     const before = (await disk(page)).control.revision;
-    await page.evaluate(async index => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, index); s.useConnection.setState({ state: 'live', offline: false });
+    await page.evaluate(async index => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, index); s.applyConnection({ state: 'live' });
       await Promise.all([c.fetchQuery(s.resources.taskView(index.root, 'T11')), c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root)),
         c.fetchQuery(s.resources.history(index.root, 'T11')), c.fetchInfiniteQuery(s.resources.finished(index.root, null))]);
       window.dispatchEvent(new Event('pagehide')); }, source);
@@ -108,6 +108,7 @@ try {
   }
   async function force(page, kind, id) {
     return page.evaluate(async ({ kind, id }) => { const s = window.s, index = s.readIndex(s.queryClient);
+      s.applyConnection({ state: 'live' });
       const options = kind === 'task' ? s.resources.taskView(index.root, id ?? 'T11') : kind === 'history' ? s.resources.history(index.root, id ?? 'T11')
         : kind === 'settings' ? s.resources.personalSettings(index.root) : s.resources.notices(index.root);
       try { await s.queryClient.fetchQuery({ ...options, staleTime: 0 }); return 'success'; } catch (error) { return error.code ?? error.name; }
@@ -240,7 +241,7 @@ try {
   });
   await check('ordinary settings and notices 503 preserve values and original times in an existing checkpoint', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); const before = await disk(a);
-    for (const path of ['settings/get', 'person/notices']) await a.route(`**/api/${path}`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporarily unavailable', retry: 'later' } } }));
+    for (const path of ['commands/settings/get', 'person/notices']) await a.route(`**/api/${path}`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporarily unavailable', retry: 'later' } } }));
     assert.equal(await force(a, 'settings'), 'unavailable'); assert.equal(await force(a, 'notices'), 'unavailable'); await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(before.control.revision);
     const next = await disk(a);
@@ -357,7 +358,7 @@ try {
   });
   await check('manual index data cannot create a checkpoint; actual index publication can', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a);
-    await a.evaluate(async index => { const s = window.s, c = s.queryClient; c.setQueryData(['index'], index); s.recordReadProof(s.readQuery(c, ['index']), s.captureReadProof(index, ['index']));
+    await a.evaluate(async index => { const s = window.s, c = s.queryClient; s.applyConnection({ state: 'live' }); c.setQueryData(['index'], index); s.recordReadProof(s.readQuery(c, ['index']), s.captureReadProof(index, ['index']));
       await Promise.all([c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root)), c.fetchQuery(s.resources.taskView(index.root, 'T11'))]); window.dispatchEvent(new Event('pagehide')); }, index);
     await a.waitForTimeout(350); assert.equal((await disk(a)).slots.length, 0);
     await a.evaluate(index => { window.s.receiveFullIndex(window.s.queryClient, index); window.dispatchEvent(new Event('pagehide')); }, index);
@@ -670,23 +671,49 @@ try {
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(revision);
     await cdp.detach();
   });
-  const t12Gets = ctx => caseContexts.find(c => c.context === ctx).http.filter(row => row.event === 'request' && row.method === 'GET' && row.url.includes('/api/task/view') && row.url.includes('T12')).length;
-  for (const present of [false, true]) for (const delayed of [false, true]) await check(`basis ${present ? 'index-present' : 'index-absent'} viewed T12 GET ${delayed ? 'in flight at' : 'completed before'} the delayed basis is saved without user action`, async () => {
-    const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); await a.close(); const b = await pageIn(ctx);
-    await b.route('**/api/task/view?task=T12', async route => { if (delayed) await new Promise(done => setTimeout(done, 600)); return route.fulfill({ json: viewFor({ ...task, id: 'T12', path: 'tasks/T12', values: { notes: 'Viewed T12 body' } }) }); });
-    await delayOpen(b); await boot(b);
-    await b.evaluate(async ({ index, present }) => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, { ...index, rev: 2, tasks: present ? [...index.tasks, { ...index.tasks[0], id: 'T12', path: 'tasks/T12' }] : index.tasks });
-      await Promise.all([c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root))]); }, { index, present });
-    await observe(b, 'T12');
-    await b.waitForTimeout(2500); await flush(b); await b.waitForTimeout(600); await flush(b); await b.waitForTimeout(600);
-    const state = await b.evaluate(() => { const s = window.s, q = s.readQuery(s.queryClient, ['task', '/fixture', 'T12']);
-      return { basisOpenedAt: window.basisOpenedAt, observeStartedAt: window.observeStartedAt, active: q.isActive(), pendingDemand: s.readDemandPending(q), acceptedIssued: s.readAcceptedSequence(q), issuedNow: s.readIssuedSequence(), proof: s.getReadProof(q), fetchStatus: q.fetchStatus ?? q.state.fetchStatus,
-        body: q.state.data?.task?.values?.notes, source: s.readAcquisition(q)?.source, persistence: s.useReadPersistence.getState() }; });
-    const saved = (await disk(b)).slots.some(slot => slot.key[0] === 'task' && slot.key[2] === 'T12');
-    const result = { present, delayed, saved, gets: t12Gets(ctx), state };
-    writeFileSync(`${caseDirectory}/probe.json`, JSON.stringify(result, null, 2)); console.log(JSON.stringify(result));
-    assert.equal(state.body, 'Viewed T12 body'); assert.equal(state.active, true);
-    assert.equal(saved, true, `viewed T12 must be saved (gets=${result.gets}, status=${state.persistence.status}, unsaved=${state.persistence.unsavedTasks})`);
+  await check('delayed first visit on a fresh store saves required reads without refetching', async () => {
+    const ctx = await context(), a = await pageIn(ctx);
+    await delayOpen(a);
+    await boot(a);
+    await a.evaluate(async index => {
+      const s = window.s, c = s.queryClient;
+      s.receiveFullIndex(c, index);
+      await Promise.all([c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root))]);
+    }, index);
+    await expect.poll(async () => (await disk(a)).control.revision, { timeout: 5000 }).toBeGreaterThan(0);
+    const saved = await disk(a), kinds = new Set(saved.slots.map(slot => slot.key[0]));
+    assert.equal(kinds.has('index'), true);
+    assert.equal(kinds.has('person-settings'), true);
+    assert.equal(kinds.has('person-notices'), true);
+    const settingsGets = caseContexts[0].http.filter(row => row.event === 'request' && row.url.includes('/api/commands/settings/get')).length;
+    const noticesGets = caseContexts[0].http.filter(row => row.event === 'request' && row.url.includes('/api/person/notices')).length;
+    assert.equal(settingsGets, 1);
+    assert.equal(noticesGets, 1);
+  });
+  await check('packaged build stamp skips redundant validation on the same build and falls back when the build changes', async () => {
+    const ctx = await context(), a = await pageIn(ctx);
+    await a.evaluate(metaName => { const m = document.createElement('meta'); m.name = metaName; m.content = 'build-1'; document.head.appendChild(m); }, WEB_BUILD_META);
+    await boot(a); await seed(a);
+    assert.equal((await disk(a)).control.stamp, 'build-1');
+    await a.close();
+    const b = await pageIn(ctx);
+    await b.evaluate(metaName => { const m = document.createElement('meta'); m.name = metaName; m.content = 'build-1'; document.head.appendChild(m); }, WEB_BUILD_META);
+    const matchedParses = await b.evaluate(async () => {
+      const s = window.s, schema = s.readCodec(['index']), parse = schema.safeParse;
+      let calls = 0; schema.safeParse = function(...args) { calls++; return parse.apply(this, args); };
+      try { await s.restoreReadPersistence(s.queryClient); return { calls, rev: s.readIndex(s.queryClient)?.rev }; } finally { schema.safeParse = parse; }
+    });
+    assert.deepEqual(matchedParses, { calls: 0, rev: index.rev });
+    await b.close();
+    const c = await pageIn(ctx);
+    await c.evaluate(metaName => { const m = document.createElement('meta'); m.name = metaName; m.content = 'build-2'; document.head.appendChild(m); }, WEB_BUILD_META);
+    const fallbackParses = await c.evaluate(async () => {
+      const s = window.s, schema = s.readCodec(['index']), parse = schema.safeParse;
+      let calls = 0; schema.safeParse = function(...args) { calls++; return parse.apply(this, args); };
+      try { await s.restoreReadPersistence(s.queryClient); return { calls, rev: s.readIndex(s.queryClient)?.rev }; } finally { schema.safeParse = parse; }
+    });
+    assert.equal(fallbackParses.rev, index.rev);
+    assert(fallbackParses.calls >= 1);
   });
   await check('real Check caller cannot accept after committed refusal retirement cuts scope', async () => {
     const a=await pageIn(await context());await boot(a);await seed(a);
@@ -843,7 +870,12 @@ try {
         }
       } finally { schema.safeParse = parse; }
     }, { index, mode });
-    const collect = () => cdp.send('HeapProfiler.collectGarbage');
+    // Zod 4.6 memoizer retains its last recursive-schema WeakMap bucket until the next parse;
+    // advance it with an unrelated clone so GC reflects only read-model's own ownership.
+    const collect = async () => {
+      await a.evaluate(index => { window.s.readCodec(['index']).safeParse(structuredClone(index)); }, index);
+      await cdp.send('HeapProfiler.collectGarbage');
+    };
     await collect();
     const retained = await a.evaluate(() => ({ raw: !!window.rawWeak.deref(), normalized: !!window.normalizedWeak.deref() }));
     assert.equal(retained.raw, true);

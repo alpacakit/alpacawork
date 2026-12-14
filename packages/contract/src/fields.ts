@@ -44,8 +44,9 @@ export const estimateMinutesSchema = z.number().int().min(ESTIMATE_MINUTES.min).
 export const titleSchema = bounded(MAX_TITLE_LENGTH, characters, 'characters', true);
 export const REPORT_TITLE_GUIDE_WIDTH = 40;
 export const REPORT_TITLE_MAX_WIDTH = REPORT_TITLE_GUIDE_WIDTH * 2;
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+let graphemes: Intl.Segmenter | undefined;
 export function reportTitleWidth(value: string): number {
+  graphemes ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   let width = 0;
   for (const { segment } of graphemes.segment(value)) {
     width += [...segment].some(character => ['wide', 'fullwidth'].includes(
