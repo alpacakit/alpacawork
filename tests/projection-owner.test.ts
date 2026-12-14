@@ -467,22 +467,80 @@ test('a child starting and finishing invalidates the live turn in both History w
     SET record=json_set(record,'$.state','running','$.started_at',?,'$.ended_at',NULL,'$.exit',NULL),result=NULL,result_state='pending'
     WHERE id=?`).run('2026-11-16T00:00:00.000Z', runRow.id);
   const running = await owner.read(h.log.append([{ kind: 'task', id: child }, { kind: 'run', id: runId }]));
+  const runningIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((running.requiredPv.history[task] ?? 0) > (initial.requiredPv.history[task] ?? 0));
     const page = history.read(running, task);
     assert.ok(page.live?.head.live, `active turn in ${task}`);
+    assert.deepEqual(runningIndex.liveTurnStarts[task], { key: page.live.key, from: page.live.head.from },
+      `SSE liveTurnStarts matches History live turn in ${task}`);
     const older = history.read(running, task, { mode: 'older', before: historyCursor(page.events.at(-1)!), limit: 1 });
     assert.deepEqual(older.live, page.live);
   }
-  assert.ok(!('workingTurns' in JSON.parse(owner.index())));
+  assert.ok(!('workingTurns' in runningIndex));
 
   h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(child);
   h.db.prepare(`UPDATE runs
     SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Final output',result_state='present'
     WHERE id=?`).run('2026-11-16T00:01:00.000Z', runRow.id);
   const finished = await owner.read(h.log.append([{ kind: 'task', id: child }, { kind: 'run', id: runId }]));
+  const finishedIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((finished.requiredPv.history[task] ?? 0) > (running.requiredPv.history[task] ?? 0));
     assert.equal(history.read(finished, task).live, null);
+    assert.equal(finishedIndex.liveTurnStarts[task], undefined, `liveTurnStarts clears when ${task} finishes`);
   }
+});
+
+test('liveTurnStarts matches History live turn when a newer instruction arrives while a Run waits on an open question', async t => {
+  const h = workspace(t, 'projection-live-turn-disagreement');
+  const task = 'T2';
+  const runRow = h.db.prepare("SELECT id, json_extract(record, '$.requestId') AS requestId FROM runs WHERE json_extract(record, '$.task')=? LIMIT 1").get(task) as { id: number; requestId: string } | undefined;
+  assert.ok(runRow);
+  const runId = `R${runRow.id}`;
+  const reqRow = h.db.prepare("SELECT placement_id, placement_revision, task_hash, submitted_at FROM requests WHERE id=?").get(runRow.requestId) as { placement_id: string; placement_revision: number; task_hash: string; submitted_at: string } | undefined;
+  assert.ok(reqRow);
+  const t1 = reqRow.submitted_at;
+  const t2 = new Date(Date.parse(t1) + 60_000).toISOString();
+  const t3 = new Date(Date.parse(t1) + 120_000).toISOString();
+  const t4 = new Date(Date.parse(t1) + 180_000).toISOString();
+  // Anchor the active Run on request A at t1, asked an open user question Q at t2, then a newer user instruction B at t3 arrives without answering Q.
+  h.db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(task);
+  h.db.prepare(`UPDATE runs
+    SET record=json_set(record,'$.state','running','$.started_at',?,'$.ended_at',NULL,'$.exit',NULL),result=NULL,result_state='pending'
+    WHERE id=?`).run(t1, runRow.id);
+  h.db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry)
+    SELECT 'L-open-q',task_id,coalesce(max(ordinal),-1)+1,? FROM task_log
+    WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) GROUP BY task_id`).run(JSON.stringify({
+    id: 'L-open-q', kind: 'asked', at: t2, actor: { kind: 'placement', placementId: reqRow.placement_id }, runId,
+    fromState: null, toState: null, title: 'Approve step A?', description: 'Waiting on your answer.',
+    askedTo: null, decide: [{ decide_kind: 'choose', decide_question: 'Approve step A?' }],
+  }), task);
+  h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+    VALUES (?,?,?,?,?,'continue','New instruction B while Q stays open','instruction','{"kind":"human"}',?,'queued')`)
+    .run('req-instruction-b', task, reqRow.placement_id, reqRow.placement_revision, reqRow.task_hash, t3);
+
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'gen-disagreement', locations: () => ({}), published: () => {} }));
+  await owner.start();
+  const history = new ProjectedHistory();
+  const frame = owner.current!;
+  const page = history.read(frame, task);
+  const view = projectedView(frame, task);
+  const index = JSON.parse(owner.index());
+  assert.ok(t1 < t2 && t2 < t3);
+  assert.ok(view.requestHeads.some(req => req.id === 'req-instruction-b' && req.submittedAt === t3),
+    'the newer instruction B at t3 is present in requestHeads while Q stays open');
+  assert.ok(page.live, 'History projects a live turn for the working Run');
+  assert.equal(page.live.head.from, t1, 'History live turn stays on request A (t1), not the later instruction B (t3)');
+  assert.deepEqual(index.liveTurnStarts[task], { key: page.live.key, from: page.live.head.from },
+    'SSE liveTurnStarts agrees with History live.head.from under the disagreement scenario');
+
+  // Finishing the Run clears liveTurnStarts via incremental patch.
+  h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(task);
+  h.db.prepare(`UPDATE runs
+    SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Done',result_state='present'
+    WHERE id=?`).run(t4, runRow.id);
+  const finished = await owner.read(h.log.append([{ kind: 'task', id: task }, { kind: 'run', id: runId }]));
+  assert.ok(finished.patch?.liveTurnStarts.remove.includes(task));
+  assert.equal(JSON.parse(owner.index()).liveTurnStarts[task], undefined);
 });

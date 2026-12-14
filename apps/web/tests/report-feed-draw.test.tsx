@@ -395,6 +395,7 @@ test("working card stands under a waiting question from the first frame while Hi
       runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: "2026-09-25T10:00:00.000Z" },
     }],
     runs: [run("R1", { state: "running", startedAt: "2026-09-25T10:00:00.000Z", endedAt: null })],
+    liveTurnStarts: { T1: { key: "req-1", from: "2026-09-25T10:00:00.000Z" } },
   });
   const data = screenData(value);
   const historyKey = resources.history(value.root, "T1").queryKey;

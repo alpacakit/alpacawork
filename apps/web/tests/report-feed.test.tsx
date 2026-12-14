@@ -74,7 +74,7 @@ test("live updates keep an older report mounted while History refreshes", async 
   const keyed = { upsert: {}, remove: [] };
   act(() => receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: 1 as never,
     tasks: { upsert: [{ ...index.tasks[0]!, hash: "b".repeat(64) }], remove: [] }, placements: { upsert: [], remove: [] },
-    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
+    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, liveTurnStarts: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
     requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, search: keyed }, meta: {} }));
   expect(row.isConnected).toBe(true);
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);

@@ -1,5 +1,4 @@
 import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
-import type { RequestHeadDTO, StateLogEntryDTO } from "@alpacawork/contract/control";
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { noteSpeaks, runPhaseKey } from "@alpacawork/contract";
 import { sameRow, type HistoryRow } from "./history-rows";
@@ -248,44 +247,6 @@ export const waitsOnYou = (row: HistoryRow) => !!row.report.currentWait || !!row
  * rows read the same keeps the ones it was drawn with (feedTurns).
  */
 export const turnHolding = (turns: readonly FeedTurn[], key: string) => turns.find(turn => turn.above.some(row => row.key === key)) ?? null;
-
-type LiveTurnTaskFacts = {
-  requestHeads: readonly Pick<RequestHeadDTO, "placementId" | "purpose" | "recipientRole" | "deliveryState" | "submittedAt">[];
-  stateLog: readonly Pick<StateLogEntryDTO, "kind" | "at">[];
-};
-
-/**
- * When the turn of the work going on started: History's live `TurnHead.from` once read, else the latest external ask
- * that opened a turn on this Task (an owner request that is not a return continuation, or an answer to its question),
- * falling back to the earliest moving Run's start time when no ask is recorded.
- */
-export function liveTurnFrom(
-  liveHeadFrom: string | null | undefined,
-  task: LiveTurnTaskFacts,
-  isOwnerPlacement: (placementId: string) => boolean,
-  workingStart: string | null,
-): string | null {
-  if (liveHeadFrom) return liveHeadFrom;
-  if (!workingStart) return null;
-  let latestAsk: string | null = null;
-  let latestAskTime = -Infinity;
-  const consider = (at: string) => {
-    const time = Date.parse(at);
-    if (Number.isFinite(time) && time > latestAskTime) {
-      latestAskTime = time;
-      latestAsk = at;
-    }
-  };
-  for (const request of task.requestHeads) {
-    if (request.deliveryState === "aborted" || request.purpose === "return_continuation") continue;
-    const toOwner = request.recipientRole === "owner" || (request.recipientRole === null && isOwnerPlacement(request.placementId));
-    if (toOwner) consider(request.submittedAt);
-  }
-  for (const entry of task.stateLog) {
-    if (entry.kind === "answered") consider(entry.at);
-  }
-  return latestAsk ?? workingStart;
-}
 
 /**
  * The turn of a question or review waiting on you that the unplaced work going on belongs to: the newest waiting row

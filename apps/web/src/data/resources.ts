@@ -325,6 +325,7 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   const { counts, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs, home,
+    liveTurnStarts: patchRecord(index.liveTurnStarts, patch.liveTurnStarts),
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
