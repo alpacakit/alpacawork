@@ -15,7 +15,7 @@
 import { parseReturnHold } from './return-hold.js';
 import type { ProblemReason } from '@alpacawork/core';
 import type { DatabaseSync } from 'node:sqlite';
-import { Problem, PROBLEM_CODE, deepFreeze, storedJsonDecoder } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, deepFreeze, storedJsonDecoder, storedTextDigest } from '@alpacawork/core';
 import { KeptTable, keptOf, controlRoot } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
   type CoordinatorRunRecord, type RunResultState, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -191,17 +191,18 @@ const parseCoordinatorRow = (row: Record<string, unknown>): CoordinatorRunRecord
 
 /**
  * A Run's record for a decision or projection that only reads it. Both consumers bind the shared value to the exact
- * text at their SQLite read point, including older snapshots and a writer's rows that may roll back.
+ * text at their SQLite read point, including older snapshots and a writer's rows that may roll back. The text is
+ * remembered by its digest, so the kept records do not hold a second copy of every stored text.
  */
-const keptRecords = () => new Map<unknown, { text: unknown; record: RuntimeRunRecord }>();
+const keptRecords = () => new Map<unknown, { digest: string; record: RuntimeRunRecord }>();
 function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => RuntimeRunRecord {
   const kept = keptOf(root, 'run_records', keptRecords);
   if (!kept) return parseRuntimeRow;
   return row => {
-    const known = kept.get(row.id);
-    if (known?.text === row.record) return known!.record;
+    const known = kept.get(row.id), digest = storedTextDigest(String(row.record));
+    if (known?.digest === digest) return known.record;
     const record = deepFreeze(parseRuntimeRow(row));
-    kept.set(row.id, { text: row.record, record });
+    kept.set(row.id, { digest, record });
     return record;
   };
 }
