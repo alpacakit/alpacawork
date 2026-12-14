@@ -214,7 +214,8 @@ html[data-inbox-page="columns"] body {
 [data-inbox] :is([data-reader-mode="sheet"], [data-inbox-col]) {
   --inbox-here: var(--inbox-sheet);
 }
-/* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface. */
+/* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface.
+   `:not([id="root"])`, not `:not(#root)`: an id would outweigh the rules that set these values for particular parts. */
 [data-inbox] :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
 html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here: var(--inbox-raised);
@@ -234,7 +235,7 @@ html[data-inbox-page] body > :not([id="root"]) {
 }
 /* The look: ink, lines, fills, state washes, corners and control height. It goes on the screen and on what is portaled
    to <body>, and every part takes it from there. History is the app's own part and shows as it does everywhere else: it
-   takes the app's values back (below). */
+   takes the app's values back (below). A value added here is also kept on <body> and taken back in History, below. */
 [data-inbox],
 html[data-inbox-page] body > :not([id="root"]) {
   --raised: var(--inbox-raised);
@@ -373,6 +374,10 @@ body {
 [data-inbox] [data-report-feed] {
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
+}
+/* What one of History's ancestors makes of the look comes back too: a held task's grey (tokens.css), from the app's. */
+[data-inbox] [data-held] [data-report-feed] {
+  --turn: var(--muted);
 }
 
 /* ════════ 3. Layout: one sheet beside the rail ════════

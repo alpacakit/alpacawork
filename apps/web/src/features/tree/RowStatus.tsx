@@ -230,11 +230,7 @@ function ReportWords({ task, className }: { task: Task; className?: string }) {
  * On a row other tasks wait for, which ones, before its state notes; its press lists them by
  * title. Every section says it, the review's too: it is why finishing this row matters now.
  */
-export function WaitedNote({ task, className }: { task: Task; className?: string }) {
-  return <WaitedWords waited={useWaitedWord(task)} className={className} />;
-}
-
-function WaitedWords({ waited, className }: { waited: ReturnType<typeof useWaitedWord>; className?: string }) {
+export function WaitedNote({ waited, className }: { waited: ReturnType<typeof useWaitedWord>; className?: string }) {
   const { t } = useTranslation("tree");
   if (!waited) return null;
   // It gives way, cut with "…", before the title and the times do: it is a reason to look, not the row's name.
@@ -296,7 +292,7 @@ export function RowEnd({ task, progress, id, timeApart, stacked }: {
     {(stacked || stopped) && <RowKindWord task={task} />}
     <AwaitedNote task={task} />
     {progress && <RowChildren progress={progress} word={stopped} stacked={stacked} />}
-    <WaitedWords waited={waited} />
+    <WaitedNote waited={waited} />
     <StatusNotes task={task} className={stacked ? "shrink" : undefined} />
     {stacked && <>
       <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>
