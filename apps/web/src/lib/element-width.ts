@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 export type WidthSource = "content-box" | "client" | "offset";
 
-export interface WidthBucketOptions {
+export interface WidthBucketOptions<T = unknown> {
   /** Whether the element should currently be observed. Defaults to true. */
   active?: boolean;
   /** Which box metric to measure. Defaults to "content-box". */
@@ -11,6 +11,8 @@ export interface WidthBucketOptions {
   ignoreZero?: boolean;
   /** Width passed to `classify` before the first measurement. Defaults to 0. */
   initialWidth?: number;
+  /** Equality check for classified buckets. Defaults to `Object.is`. */
+  equal?: (a: T, b: T) => boolean;
 }
 
 /** Measure an element's content-box inline size, excluding horizontal padding. */
@@ -30,22 +32,44 @@ function measureWidth(element: HTMLElement, source: WidthSource, entry?: ResizeO
   return contentWidth(element);
 }
 
+type WidthStore = {
+  width: number;
+  subscribe: (listener: () => void) => () => void;
+  set: (width: number) => void;
+};
+
+function createWidthStore(initialWidth: number): WidthStore {
+  const listeners = new Set<() => void>();
+  const store: WidthStore = {
+    width: initialWidth,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    set(next) {
+      if (Object.is(store.width, next)) return;
+      store.width = next;
+      for (const listener of listeners) listener();
+    },
+  };
+  return store;
+}
+
 /**
- * Observe an element's width and store only the discrete bucket returned by `classify` in React state.
- * Raw pixel widths stay out of state, so resizes within the same bucket (compared via `Object.is`) do not
- * trigger a re-render.
+ * Observe an element's width via an external width store and read only the discrete bucket returned by `classify`.
+ * Raw pixel widths stay out of React state: resizes within the same bucket (per `equal`, default `Object.is`) keep the
+ * snapshot identical and skip re-renders, while caller input changes re-classify synchronously during render.
  */
 export function useWidthBucket<T>(
   ref: RefObject<HTMLElement | null>,
   classify: (width: number) => T,
-  options: WidthBucketOptions = {},
+  options: WidthBucketOptions<T> = {},
 ): T {
-  const { active = true, source = "content-box", ignoreZero = false, initialWidth = 0 } = options;
-  const classifyRef = useRef(classify);
-  classifyRef.current = classify;
-  const lastWidthRef = useRef<number | null>(null);
-  const [bucket, setBucket] = useState<T>(() => classify(initialWidth));
+  const { active = true, source = "content-box", ignoreZero = false, initialWidth = 0, equal = Object.is } = options;
+  const [store] = useState(() => createWidthStore(initialWidth));
+  const cached = useRef<{ has: boolean; value: T }>({ has: false, value: undefined as T });
 
+  // Measure before useSyncExternalStore's layout check so the initial width settles before paint.
   useLayoutEffect(() => {
     const element = ref.current;
     if (!active || !element) return;
@@ -53,9 +77,7 @@ export function useWidthBucket<T>(
     const update = (entry?: ResizeObserverEntry) => {
       const measured = measureWidth(element, source, entry);
       if (ignoreZero && !(measured > 0)) return;
-      lastWidthRef.current = measured;
-      const next = classifyRef.current(measured);
-      setBucket((prev) => (Object.is(prev, next) ? prev : next));
+      store.set(measured);
     };
 
     update();
@@ -63,14 +85,18 @@ export function useWidthBucket<T>(
     const observer = new ResizeObserver(([entry]) => update(entry));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ref, active, source, ignoreZero]);
+  }, [ref, active, source, ignoreZero, store]);
 
-  // Re-classify synchronously before paint when caller inputs change at an already-known width.
-  useLayoutEffect(() => {
-    if (!active || lastWidthRef.current === null) return;
-    const next = classifyRef.current(lastWidthRef.current);
-    setBucket((prev) => (Object.is(prev, next) ? prev : next));
-  });
+  const read = (width: number): T => {
+    const next = classify(width);
+    if (cached.current.has && equal(cached.current.value, next)) return cached.current.value;
+    cached.current = { has: true, value: next };
+    return next;
+  };
 
-  return bucket;
+  return useSyncExternalStore(
+    store.subscribe,
+    () => read(store.width),
+    () => read(initialWidth),
+  );
 }

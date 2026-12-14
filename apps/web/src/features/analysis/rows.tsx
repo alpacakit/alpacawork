@@ -943,34 +943,39 @@ export function useLineLabel() {
     : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 }
 
+type DayAxisLayout = { named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
+
+function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
+}
+
+const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
+  sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
+
 /** The days under a chart: as many names as its width holds; one day (`strong`, where counting began) in ink and bold. */
 export function DayAxis({ strong }: { strong?: { at: number; day: string } | null }) {
   const group = useGroup();
   const { bins, bucket } = group;
   const wide = bucket !== "day";
   const box = useRef<HTMLDivElement>(null);
-  const layoutKey = useWidthBucket(
+  const { named, atEnd } = useWidthBucket<DayAxisLayout>(
     box,
     (width) => {
       const room = width || bins.length * 68;
       const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room, strong?.at);
       // A day's name that would run past the axis's end is drawn ending at it.
-      return shown
-        .map(at => (!wide && at > 0 && (at + 1) * room / bins.length > room - 34 ? `${at}e` : String(at)))
-        .join(",");
+      const nextNamed = new Set<number>();
+      const nextAtEnd = new Set<number>();
+      for (const at of shown) {
+        nextNamed.add(at);
+        if (!wide && at > 0 && (at + 1) * room / bins.length > room - 34) nextAtEnd.add(at);
+      }
+      return { named: nextNamed, atEnd: nextAtEnd };
     },
-    { source: "client" },
+    { source: "client", equal: sameDayAxisLayout },
   );
-  const named = new Set<number>();
-  const atEnd = new Set<number>();
-  if (layoutKey) {
-    for (const token of layoutKey.split(",")) {
-      const ends = token.endsWith("e");
-      const at = Number(ends ? token.slice(0, -1) : token);
-      named.add(at);
-      if (ends) atEnd.add(at);
-    }
-  }
   const name = (bin: Bin, at: number) => at === strong?.at ? dayLabel(strong.day) : bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
   return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap",

@@ -1,4 +1,4 @@
-import { Profiler } from "react";
+import { Profiler, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { startI18n } from "@alpacawork/i18n";
@@ -8,6 +8,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useInboxStore } from "@/features/inbox/state";
 import { TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { useWidthBucket } from "@/lib/element-width";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 
@@ -85,11 +86,14 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock or 
     expect(renders).toBe(settledRenders);
     expect(view.container.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
 
-    // Crossing below the dock threshold switches placement to strip.
+    // Crossing below the dock threshold switches placement to strip without mirroring width vars onto the strip.
     mainWidth = 850;
     resize(main, 850);
     expect(renders).toBeGreaterThan(settledRenders);
-    expect(view.container.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
+    const strip = view.container.querySelector<HTMLElement>('[data-inbox-side="strip"]');
+    expect(strip).toBeTruthy();
+    expect(strip!.style.getPropertyValue("--inbox-left-w")).toBe("");
+    expect(strip!.style.getPropertyValue("--inbox-mid-min")).toBe("");
 
     // Switching to the analysis face with a window open: resizes inside the split bucket (>= 900px) must not re-render.
     let faceStageWidth = 1200;
@@ -124,5 +128,87 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock or 
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
+  }
+});
+
+test("useWidthBucket supports custom equality and re-classifies prop changes in a single render", () => {
+  const observed = new Map<Element, Set<ResizeObserverCallback>>();
+  const OriginalRO = globalThis.ResizeObserver;
+  class StubResizeObserver {
+    private readonly cb: ResizeObserverCallback;
+    private readonly targets = new Set<Element>();
+    constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+    observe(target: Element) {
+      this.targets.add(target);
+      let set = observed.get(target);
+      if (!set) observed.set(target, (set = new Set()));
+      set.add(this.cb);
+    }
+    unobserve(target: Element) { this.targets.delete(target); observed.get(target)?.delete(this.cb); }
+    disconnect() { for (const target of this.targets) observed.get(target)?.delete(this.cb); this.targets.clear(); }
+  }
+  const resize = (element: Element, width: number) => {
+    const entry = { target: element, contentRect: { width, height: 40 } } as ResizeObserverEntry;
+    act(() => { for (const cb of observed.get(element) ?? []) cb([entry], {} as ResizeObserver); });
+  };
+
+  let width = 300;
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ x: 0, y: 0, left: 0, top: 0, right: width, bottom: 40, width, height: 40, toJSON: () => ({}) } as DOMRect),
+  );
+  globalThis.ResizeObserver = StubResizeObserver as unknown as typeof ResizeObserver;
+
+  type Bucket = { columns: number };
+  let renders = 0;
+  const seen: number[] = [];
+  function Probe({ step }: { step: number }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const bucket = useWidthBucket<Bucket>(
+      ref,
+      (w) => ({ columns: Math.max(1, Math.floor(w / step)) }),
+      { equal: (a, b) => a.columns === b.columns },
+    );
+    seen.push(bucket.columns);
+    return <div ref={ref} data-cols={bucket.columns} />;
+  }
+
+  const view = render(
+    <Profiler id="probe" onRender={() => { renders += 1; }}>
+      <Probe step={100} />
+    </Profiler>,
+  );
+
+  try {
+    const box = view.container.firstElementChild!;
+    expect(box.getAttribute("data-cols")).toBe("3");
+    const afterMount = renders;
+
+    // Resizes inside the same bucket (300..399 -> 3 columns) keep the snapshot equal and trigger zero re-renders.
+    width = 340;
+    resize(box, 340);
+    width = 399;
+    resize(box, 399);
+    expect(renders).toBe(afterMount);
+
+    // Changing a caller input re-classifies synchronously during that single render (no second layout-effect render).
+    seen.length = 0;
+    view.rerender(
+      <Profiler id="probe" onRender={() => { renders += 1; }}>
+        <Probe step={150} />
+      </Profiler>,
+    );
+    expect(renders).toBe(afterMount + 1);
+    expect(seen).toEqual([2]);
+    expect(box.getAttribute("data-cols")).toBe("2");
+
+    // Crossing the threshold at the new step updates once.
+    width = 460;
+    resize(box, 460);
+    expect(renders).toBe(afterMount + 2);
+    expect(box.getAttribute("data-cols")).toBe("3");
+  } finally {
+    view.unmount();
+    globalThis.ResizeObserver = OriginalRO;
+    rectSpy.mockRestore();
   }
 });

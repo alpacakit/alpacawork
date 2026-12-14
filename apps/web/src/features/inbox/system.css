@@ -377,8 +377,9 @@ body {
    width; the middle takes the rest. */
 
 /* Non-inheriting layout variables: changing a column width or stage size stays on the grid container instead of
-   invalidating styles across all descendants. --inbox-peek-w resolves to a <length> on the unpinned strip so the
-   peeking right panel reads the clamped width without inheriting the formula tokens, and is reset on panel children. */
+   invalidating styles across all descendants. Elements that need a parent's computed value (the unpinned strip and
+   its peeking panel) pull it with explicit `inherit` so nothing leaks deeper into the subtree. */
+@property --inbox-stage-w { syntax: "*"; inherits: false; }
 @property --inbox-left-w { syntax: "*"; inherits: false; }
 @property --inbox-right-w { syntax: "*"; inherits: false; }
 @property --inbox-mid-min { syntax: "*"; inherits: false; }
@@ -388,23 +389,29 @@ body {
 @property --inbox-right-room { syntax: "*"; inherits: false; }
 @property --inbox-right-track { syntax: "*"; inherits: false; }
 @property --inbox-cols { syntax: "*"; inherits: false; }
-@property --inbox-peek-w { syntax: "<length>"; inherits: true; initial-value: 200px; }
+@property --inbox-peek-w { syntax: "<length>"; inherits: false; initial-value: 200px; }
 @property --face-list-min { syntax: "*"; inherits: false; }
 @property --face-window-min { syntax: "*"; inherits: false; }
 @property --face-window-w { syntax: "*"; inherits: false; }
 @property --face-window-track { syntax: "*"; inherits: false; }
 
+/* One clamp owner shared by the grid (stage = 100%) and the unpinned strip (stage = 100cqi of main). */
+[data-page][data-inbox="columns"] main#main,
+[data-inbox] main#main > [data-inbox-side="strip"] {
+  /* A compact stage reserves just the strip. Otherwise leave room to pin without moving the list. */
+  --inbox-left-max: calc(var(--inbox-stage-w) - var(--inbox-side-min) - var(--inbox-mid-min));
+  --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
+  --inbox-right-room: calc(var(--inbox-stage-w) - var(--inbox-left-track) - var(--inbox-mid-min));
+  --inbox-right-track: clamp(var(--inbox-right-min), var(--inbox-right-w), min(var(--inbox-right-max), var(--inbox-right-room)));
+}
+
 [data-page][data-inbox="columns"] main#main {
   container-type: inline-size;
+  --inbox-stage-w: 100%;
   /* Default list width gives a narrower window's room to the middle first (500 at 1440, 380 at 1280) and absorbs the
      rail's width while the rail stays out of the way so the list/middle border stays put. */
   --inbox-left-w: calc(clamp(300px, calc(75vw - 580px), 520px) + var(--inbox-rail-w) - var(--inbox-rail-flow));
   --inbox-right-w: clamp(200px, 22vw, 360px);
-  /* A compact stage reserves just the strip. Otherwise leave room to pin without moving the list. */
-  --inbox-left-max: calc(100% - var(--inbox-side-min) - var(--inbox-mid-min));
-  --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
-  --inbox-right-room: calc(100% - var(--inbox-left-track) - var(--inbox-mid-min));
-  --inbox-right-track: clamp(var(--inbox-right-min), var(--inbox-right-w), min(var(--inbox-right-max), var(--inbox-right-room)));
   --inbox-cols: var(--inbox-left-track) minmax(0, 1fr);
   gap: 0;
   padding: 0;
@@ -441,12 +448,12 @@ body {
 }
 /* While unpinned, the right panel slides out to the start side over the middle column while staying clipped at the sheet's end edge. */
 [data-inbox] main#main > [data-inbox-side="strip"] {
-  --inbox-left-w: calc(clamp(300px, calc(75vw - 580px), 520px) + var(--inbox-rail-w) - var(--inbox-rail-flow));
-  --inbox-right-w: clamp(200px, 22vw, 360px);
-  --inbox-left-max: calc(100cqi - var(--inbox-side-min) - var(--inbox-mid-min));
-  --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
-  --inbox-right-room: calc(100cqi - var(--inbox-left-track) - var(--inbox-mid-min));
-  --inbox-peek-w: clamp(var(--inbox-right-min), var(--inbox-right-w), min(var(--inbox-right-max), var(--inbox-right-room)));
+  --inbox-stage-w: 100cqi;
+  --inbox-left-w: inherit;
+  --inbox-right-w: inherit;
+  --inbox-mid-min: inherit;
+  --inbox-side-min: inherit;
+  --inbox-peek-w: var(--inbox-right-track);
   z-index: var(--layer-inbox-peek);
   overflow: visible;
   clip-path: inset(0 0 0 calc(-1 * var(--inbox-peek-w) - var(--inbox-sp-8)) round 0 var(--inbox-r-sheet) var(--inbox-r-sheet) 0);

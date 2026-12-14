@@ -83,7 +83,6 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                   <div
                     data-inbox-col
                     data-inbox-side={placement === "pinned" ? "pinned" : "strip"}
-                    style={placement === "pinned" ? undefined : columnWidths}
                     className="flex min-h-0 min-w-0 flex-col"
                   >
                     {placement === "pinned" && <ColumnEdge column="right" />}

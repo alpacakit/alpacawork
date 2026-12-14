@@ -62,7 +62,6 @@ export function useColumnWidths(main: RefObject<HTMLElement | null>) {
 /** The column a border resizes: the edge's own column for the right border, the list for the left one. */
 const columnOf = (edge: HTMLElement) => edge.parentElement;
 const mainOf = (edge: HTMLElement) => edge.closest<HTMLElement>("main");
-const stripOf = (main: HTMLElement | null) => main?.querySelector<HTMLElement>(':scope > [data-inbox-side="strip"]') ?? null;
 
 /**
  * The handle on a column border: main's ResizeEdge (separator, arrow keys, double press for the default). `left` stands
@@ -77,14 +76,8 @@ export function ColumnEdge({ column }: { column: Column }) {
   const writeVar = (edge: HTMLElement, value: string | null) => {
     const main = mainOf(edge);
     if (!main) return;
-    const strip = column === "left" ? stripOf(main) : null;
-    if (value === null) {
-      main.style.removeProperty(VARIABLE[column]);
-      strip?.style.removeProperty(VARIABLE[column]);
-    } else {
-      main.style.setProperty(VARIABLE[column], value);
-      strip?.style.setProperty(VARIABLE[column], value);
-    }
+    if (value === null) main.style.removeProperty(VARIABLE[column]);
+    else main.style.setProperty(VARIABLE[column], value);
   };
   const draw = (edge: HTMLElement, width: number) => writeVar(edge, `${Math.round(width)}px`);
   /** What the grid drew after clamping: the width to remember. */
