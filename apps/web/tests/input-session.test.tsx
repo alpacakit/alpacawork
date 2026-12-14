@@ -3,7 +3,7 @@ import { startI18n } from '@alpacawork/i18n';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from '../src/lib/opening-focus';
-import { InlineForm } from '../src/features/forms/InlineForm';
+import { InlineForm, InputSection } from '../src/features/forms/InlineForm';
 import { useDialogStore } from '../src/state/dialog-store';
 import { openInput, closeInput } from '../src/state/open-input';
 import { useViewStore } from '../src/state/view-store';
@@ -19,19 +19,22 @@ const show = (strict = false) => {
   render(<Wrapper><QueryClientProvider client={queryClient}>
     <div data-input-view="T9"><button>Retry same Task</button><button onClick={() => openInput({ form: 'move', taskId: 'T9' })}>Change parent</button></div>
     <div data-input-view="T8"><button>Another Task view</button></div>
-    <InlineForm submitLabel="Save" error={undefined} pending={false} onSubmit={() => {}} onCancel={closeInput} onOutside={outside}><textarea defaultValue="kept draft" /></InlineForm>
+    <InputSection onDismiss={outside}><InlineForm submitLabel="Save" error={undefined} pending={false} onSubmit={() => {}} onCancel={closeInput}><textarea defaultValue="kept draft" /></InlineForm></InputSection>
     <button>Outside</button>
   </QueryClientProvider></Wrapper>);
   return outside;
 };
-test('the Task’s display controls retain its one input; an ordinary outside press still dismisses it', () => {
+test('the Task’s display controls retain its one input; an ordinary outside press still dismisses it', async () => {
   const outside = show(); const input = screen.getByRole('textbox'); input.focus(); (input as HTMLTextAreaElement).setSelectionRange(2, 4);
+  await new Promise(resolve => setTimeout(resolve, 0));
   fireEvent.pointerDown(screen.getByText('Retry same Task')); expect(outside).not.toHaveBeenCalled();
   expect(useDialogStore.getState().dialog).toMatchObject({ form: 'responsible', taskId: 'T9' }); expect(screen.getByRole('textbox')).toBe(input);
   fireEvent.pointerDown(screen.getByText('Outside')); expect(outside).toHaveBeenCalledOnce(); expect(useDialogStore.getState().dialog).toBeNull();
 });
-test('displaying another Task is outside; changing input and explicitly cancelling still end the prior session', () => {
-  const outside = show(); fireEvent.pointerDown(screen.getByText('Another Task view')); expect(outside).toHaveBeenCalledOnce();
+test('displaying another Task is outside; changing input and explicitly cancelling still end the prior session', async () => {
+  const outside = show();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  fireEvent.pointerDown(screen.getByText('Another Task view')); expect(outside).toHaveBeenCalledOnce();
   openInput({ form: 'responsible', taskId: 'T9' }); fireEvent.click(screen.getByText('Change parent'));
   expect(useDialogStore.getState().dialog).toMatchObject({ form: 'move' });
   useViewStore.getState().openReader('T8'); expect(useDialogStore.getState().dialog).toBeNull();

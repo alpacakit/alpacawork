@@ -72,6 +72,38 @@ export function ModalSurface({
 }
 
 /**
+ * In-place dismissable surface built on the same Radix `DismissableLayer` owner used by `Popover`, `ModalSheet`,
+ * `Drawer`, and `Dialog`, for forms rendered directly inside a view rather than inside a portal.
+ * Outside pointer presses close it via `onDismiss` unless `allowOutside` returns true; focus moves and Escape stay
+ * with the form's own focus and `useEscapeLayer` owners.
+ */
+export function DismissableSurface({
+  onDismiss,
+  allowOutside,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  onDismiss: () => void;
+  allowOutside?: (target: EventTarget | null) => boolean;
+}) {
+  return (
+    <DismissableLayer.DismissableLayer
+      {...props}
+      className={className}
+      onPointerDownOutside={(event) => {
+        if (allowOutside?.(event.detail.originalEvent.target)) event.preventDefault();
+      }}
+      onFocusOutside={(event) => { event.preventDefault(); }}
+      onEscapeKeyDown={(event) => { event.preventDefault(); }}
+      onDismiss={onDismiss}
+    >
+      {children}
+    </DismissableLayer.DismissableLayer>
+  );
+}
+
+/**
  * Shared backdrop layer that catches outside pointer events without toggling `document.body.style.pointerEvents`.
  * Dismissal itself is owned solely by Radix `DismissableLayer` on the surface content; this scrim keeps clicks from
  * reaching elements underneath and stops React synthetic propagation into portaled ancestors (such as clickable rows).

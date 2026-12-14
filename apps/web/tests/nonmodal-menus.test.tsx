@@ -8,10 +8,14 @@ import { startI18n } from "@alpacawork/i18n";
 let narrow = false;
 vi.mock("@/state/view-store", async (actual) => ({ ...await actual<object>(), useNarrow: () => narrow }));
 
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeading, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Popup } from "@/components/ui/popup";
 import { Tip } from "@/components/ui/tip";
+import { queryClient } from "@/data/query-client";
+import { InlineForm } from "@/features/forms/InlineForm";
+import { useCloseOnPressBehind } from "@/features/reader/TaskSheet";
 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); narrow = false; });
@@ -194,4 +198,43 @@ test("transient menus stay non-modal, press tips catch outside presses, and scri
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   await waitFor(() => expect(screen.queryByText("confirm")).toBeNull());
   expect(container.getAttribute("aria-hidden")).toBeNull();
+});
+
+function SheetInlineFormHarness({ onCloseTask }: { onCloseTask: () => void }) {
+  const [sheetOpen, setSheetOpen] = useState(true);
+  const taskFrame = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLButtonElement>(null);
+  useCloseOnPressBehind(true, taskFrame, onCloseTask);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <div data-page>
+        <h2>Behind page</h2>
+        <div ref={taskFrame}>
+          <button ref={anchor} type="button" onClick={() => setSheetOpen(true)}>Change state</button>
+          <Popup open={sheetOpen} onOpenChange={setSheetOpen} anchorRef={anchor} label="Change state">
+            <InlineForm submitLabel="Send" error={undefined} pending={false} onSubmit={() => {}} onCancel={() => setSheetOpen(false)}>
+              <input aria-label="State title" defaultValue="Done" />
+            </InlineForm>
+          </Popup>
+        </div>
+      </div>
+    </QueryClientProvider>
+  );
+}
+
+test("pressing the scrim of a sheet containing InlineForm closes only the sheet and keeps the task sheet open", async () => {
+  narrow = true;
+  const onCloseTask = vi.fn();
+  render(<SheetInlineFormHarness onCloseTask={onCloseTask} />);
+  await screen.findByLabelText("State title");
+  const scrim = document.querySelector<HTMLElement>('[data-slot="sheet-overlay"]')!;
+  expect(scrim).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  fireEvent.pointerDown(scrim, { button: 0 });
+  // Clicking the same coordinates hits the still-mounted scrim; if pointerdown dismissed early it would land on Behind page.
+  const clickTarget = scrim.isConnected ? scrim : screen.getByText("Behind page");
+  fireEvent.pointerUp(clickTarget, { button: 0 });
+  fireEvent.click(clickTarget);
+  await waitFor(() => expect(screen.queryByLabelText("State title")).toBeNull());
+  expect(onCloseTask).not.toHaveBeenCalled();
 });
