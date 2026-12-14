@@ -3,7 +3,7 @@ import { compareRunIds } from '@alpacawork/contract/run';
 import type { AnalysisTurnLink } from '@alpacawork/contract/analysis';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
-import { decisionEntries, indexVerdicts, type Decision } from '../control/recorded-verdicts.js';
+import { decisionEntries, indexVerdicts, type Decision, type VerdictSubject } from '../control/recorded-verdicts.js';
 import type { RecordsReader, TaskBundle } from '../receiver/projection-contract.js';
 import type { TurnRun } from '../receiver/history-turn-records.js';
 import { turnLaunch } from '../receiver/history-turn-work.js';
@@ -20,22 +20,25 @@ export type Turn = {
 type TurnRunFacts = ModelRun & Pick<TurnRun, 'id' | 'task' | 'role' | 'requestId' | 'state' | 'created_at' | 'started_at' | 'ended_at' | 'into' | 'supersededBy'> & {
   caller?: RunId; usage: RunContribution | null; includesEarlier: boolean;
 };
-type TurnRequest = Pick<StoredRequestFacts, 'id' | 'taskId' | 'purpose' | 'author' | 'submittedAt' | 'answersQuestion'> & {
+type TurnAuthor = { kind: 'main'; message?: string; quote?: string } | { kind: Exclude<TaskActor['kind'], 'main'> };
+type TurnRequest = Pick<StoredRequestFacts, 'id' | 'taskId' | 'purpose' | 'submittedAt' | 'answersQuestion'> & {
+  author: TurnAuthor;
   placed?: NonNullable<StoredRequestFacts['reason']>['placed'];
 };
 type TurnLog = Pick<TaskLog, 'id' | 'at' | 'kind' | 'runId'> & {
-  message?: string; direct: boolean; answer: string | null; reply?: Pick<Reply, 'kind' | 'text'>;
+  message?: string; direct?: boolean; answer?: string | null; reply?: Pick<Reply, 'kind' | 'text'>;
   trigger?: string; placed?: string;
 };
-type TurnDecision = Pick<Decision, 'taken' | 'fact'> & {
+type TurnDecision = Pick<Decision, 'taken'> & {
+  fact: VerdictSubject & Pick<Decision['fact'], 'id'>;
   entry: Pick<Decision['entry'], 'at'>; answer?: Pick<NonNullable<Decision['answer']>, 'run' | 'askedAt'>;
 };
 type TurnReturn = Pick<StoredReturn, 'id' | 'outcome' | 'requestId' | 'causeLogId' | 'boundaryRunId'> & { receivedBy: string[] };
 export type LinkedRun = { run: TurnRunFacts; link: Link };
 const unknown: Link = { origins: [], basis: 'unknown', incomplete: true };
 const only = (id: string): Link => ({ origins: [id], basis: 'request', incomplete: false });
-const isMessage = (actor: TaskActor) => actor.kind === 'main' ? actor.message : undefined;
-const isDirect = (actor: TaskActor) => actor.kind === 'human' || actor.kind === 'main' && actor.quote !== undefined;
+const isMessage = (actor: TurnAuthor) => actor.kind === 'main' ? actor.message : undefined;
+const isDirect = (actor: TurnAuthor) => actor.kind === 'human' || actor.kind === 'main' && actor.quote !== undefined;
 
 function runFacts(run: TurnRun): TurnRunFacts {
   const { id, task, role, requestId, state, created_at, started_at, ended_at, into, supersededBy } = run;
@@ -49,9 +52,10 @@ function logFacts(log: TaskLog, answers: TaskBundle['answerTexts']): TurnLog {
   const event = eventOf(log);
   const reply = event === 'report' || event === 'review' ? event :
     kind === 'asked' && log.askedTo === null ? 'question' : null;
-  return { id, at, kind, runId, message: isMessage(actor), direct: isDirect(actor), answer: answers[id] ?? null,
-    reply: reply ? { kind: reply, text: title || description || '' } : undefined,
-    trigger: reason?.trigger?.code, placed: reason?.placed?.code };
+  const message = isMessage(actor), trigger = reason?.trigger?.code, placed = reason?.placed?.code;
+  return { id, at, kind, ...(runId && { runId }), ...(message && { message }),
+    ...(kind === 'answered' && { direct: isDirect(actor), answer: answers[id] ?? null }),
+    ...(reply && { reply: { kind: reply, text: title || description || '' } }), ...(trigger && { trigger }), ...(placed && { placed }) };
 }
 
 /** Keep only the pieces used by attribution and the analysis answers. No bundle or history array is held. */
@@ -61,10 +65,12 @@ export function turnMaterial(bundle: TaskBundle) {
     runs: bundle.runs.map(runFacts),
     requests: bundle.requests.filter(row => row.deliveryState !== 'aborted').map(
       ({ id, taskId, purpose, author, submittedAt, answersQuestion, reason }): TurnRequest =>
-        ({ id, taskId, purpose, author, submittedAt, answersQuestion, placed: reason?.placed })),
+        ({ id, taskId, purpose, submittedAt, answersQuestion, placed: reason?.placed,
+          author: author.kind === 'main' ? { kind: author.kind, message: author.message, quote: author.quote } : { kind: author.kind } })),
     logs: bundle.task.meta.log.map(log => logFacts(log, bundle.answerTexts)),
-    decisions: decisionEntries(bundle.task.meta.log).map(({ fact, taken, entry, answer }): TurnDecision =>
-      ({ fact, taken, entry: { at: entry.at }, answer: answer && { run: answer.run, askedAt: answer.askedAt } })),
+    decisions: decisionEntries(bundle.task.meta.log).map(({ fact: { id, at, actorTask, origin, source, subjectLog, subjectRun, subjectRequest },
+      taken, entry, answer }): TurnDecision =>
+      ({ fact: { id, at, actorTask, origin, source, subjectLog, subjectRun, subjectRequest }, taken, entry: { at: entry.at }, answer: answer && { run: answer.run, askedAt: answer.askedAt } })),
     dialogues: bundle.dialogues.map(({ messageId, at, words, answer }) => ({ messageId, at, words, answer })),
     returns: bundle.returns.map(({ id, outcome, requestId, causeLogId, boundaryRunId, deliveries }): TurnReturn =>
       ({ id, outcome, requestId, causeLogId, boundaryRunId, receivedBy: deliveries.flatMap(
@@ -127,7 +133,7 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
         const message = log.message;
         if (message) addMessage(message, task);
         else if (log.direct) {
-          const turn = newTurn({ id: log.id, at: log.at, kind: 'answer', text: log.answer });
+          const turn = newTurn({ id: log.id, at: log.at, kind: 'answer', text: log.answer ?? null });
           turn.direct.add(task); turn.tasks.add(task);
         }
       }

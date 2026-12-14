@@ -77,7 +77,9 @@ export function recordedVerdicts(tasks: Iterable<{ id: string; log: readonly Tas
   return indexVerdicts([...tasks].flatMap(task => decisionEntries(task.log)), requestOf);
 }
 
-export function indexVerdicts<D extends Pick<Decision, 'fact'> & { answer?: Pick<Answer, 'run'> }>(
+export type VerdictSubject = Pick<ResultDecision, 'at' | 'actorTask' | 'origin' | 'source' | 'subjectLog' | 'subjectRun' | 'subjectRequest'>;
+
+export function indexVerdicts<D extends { fact: VerdictSubject; answer?: Pick<Answer, 'run'> }>(
   decisions: D[], requestOf: (id: string) => Request | undefined,
 ) {
   const onRequest = new Map<string, D>(), onRun = new Map<string, D>(), onReport = new Map<string, D>();

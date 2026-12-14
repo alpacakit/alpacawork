@@ -19,10 +19,13 @@ import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
-import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { RunStore } from '@alpacawork/runs';
 import type { PublishedFrame, RunFileRecord } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { FrozenReadOutsideOperation, withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
+
+const projectedView = (...args: Parameters<typeof buildView>) => withFrozenReads(() => buildView(...args));
 const columnRules: Readonly<Record<string, readonly { columns: string; fixedBy?: string; ownerLink?: true }[]>> = recordColumnRules;
 const pv = (n: number) => n as ProjectionVersion;
 const at = '2026-11-16T00:00:00.000Z';
@@ -35,7 +38,7 @@ function fixture(t: TestContext) {
   const load = () => emptyWorkspaceRecords(root).load(db, pv(1));
   const loadFrozen = () => {
     const records = load();
-    for (const id of records.taskIds()) records.freezeTask(id);
+    for (const id of records.taskIds()) withFrozenReads(() => records.freezeTask(id));
     return records;
   };
   return { root, db, load, loadFrozen };
@@ -62,11 +65,13 @@ test('record reads declare their SQLite column dependencies', t => {
       const bundle = live.bundle(id)!;
       live['readBundle'](h.db, store, bundle, new Set(Object.keys(bundle) as (keyof typeof bundle)[]));
     }
-    const bundle = frozen.bundle('T14')!;
-    for (const log of bundle.task.meta.log) {
-      frozen.reverseValues('logOwner', log.id);
-      frozen.reverseOwner('logOwner', log.id);
-    }
+    withFrozenReads(() => {
+      const bundle = frozen.bundle('T14')!;
+      for (const log of bundle.task.meta.log) {
+        frozen.reverseValues('logOwner', log.id);
+        frozen.reverseOwner('logOwner', log.id);
+      }
+    });
     const lookups: Record<string, (db: DatabaseSync, ids: readonly string[]) => unknown> = ownerLookup;
     for (const [kind, lookup] of Object.entries(lookups)) lookup(h.db, [kind === 'run' ? 'R1' : 'T14']);
   } finally {
@@ -112,7 +117,7 @@ test('reverse relations agree with complete records through each thaw', t => {
   let frozen = h.loadFrozen(), version = 1;
   const ids = [...frozen.taskIds()].filter(id => frozen.isFrozen(id));
   assert.ok(ids.includes('T2') && ids.includes('T3') && ids.length > 2);
-  const compare = (left: DatabaseWorkspaceRecords, right: DatabaseWorkspaceRecords) => {
+  const compare = (left: DatabaseWorkspaceRecords, right: DatabaseWorkspaceRecords) => withFrozenReads(() => {
     const expected = left['relations'], actual = right['relations'];
     for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
       const index = key as keyof typeof expected;
@@ -120,7 +125,7 @@ test('reverse relations agree with complete records through each thaw', t => {
       for (const id of keys)
         assert.deepEqual([...right.reverseValues(index, id)].sort(), [...left.reverseValues(index, id)].sort(), `${key}[${id}]`);
     }
-  };
+  });
   let resident = full;
   compare(resident, frozen);
   for (const id of ids) {
@@ -140,9 +145,9 @@ test('a Run tally publishes without closing the record read fence', t => {
   assert.ok(records.isFrozen('T5'));
   records.seal(journal, journal.latest, h.db);
   const tally = { kind: 'tally', id: 'R4' } as const;
-  const before = records.bundle('T5');
+  const before = withFrozenReads(() => records.bundle('T5'));
   journal.append([tally]);
-  assert.deepEqual(records.bundle('T5'), before);
+  assert.deepEqual(withFrozenReads(() => records.bundle('T5')), before);
   const after = records.advance(h.db, [tally], pv(2));
   assert.equal(after.next.tallyReady('R4'), true);
   assert.ok(after.next.isFrozen('T5'));
@@ -160,7 +165,9 @@ test('a finished Task opens from frozen records and a write publishes its new vi
     const before = owner.current!;
     assert.equal((before.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
     assert.equal(projectedView(before, 'T14').task.title, 'Frozen fixture');
-    assert.equal(history.read(before, 'T14').sourcePv, before.pv);
+    assert.throws(() => before.records.bundle('T14'), FrozenReadOutsideOperation);
+    assert.throws(() => before.derived('T14'), FrozenReadOutsideOperation);
+    assert.equal(withFrozenReads(() => history.read(before, 'T14')).sourcePv, before.pv);
     assert.equal(projectedView(before, 'T14').deliverableCount, 0);
     const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
     try { await writeDeliverable(writer, { kind: 'human' }, randomUUID(), { kind: 'declare', task: 'T14', name: 'Report' }); }

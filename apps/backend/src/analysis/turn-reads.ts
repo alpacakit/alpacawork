@@ -9,7 +9,6 @@ import type { Tally } from '../agents/adapters/tally.js';
 import { tokenTotal } from '../receiver/history-turn-work.js';
 import { excerpt, reportWords } from '../receiver/history-turn-words.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
-import { withFrozenReads } from '../receiver/frozen-records.js';
 import { DatabaseWorkspaceRecords } from '../receiver/workspace-records.js';
 import { calendar, inDays, makeHead } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
@@ -286,6 +285,8 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
 const signature = (keys: readonly string[]) => createHash('sha256').update(JSON.stringify(keys)).digest('base64url');
 
 /** Reuse the causal index across reads of one published snapshot and authorization scope. */
+const analysisParts = new Set(['taskLog', 'runs', 'requests', 'returns', 'dialogues', 'answerTexts'] as const);
+
 export class AnalysisTurnReader {
   private readonly frozenMaterials = new WeakMap<object, TurnMaterial>();
   private material(records: RecordsReader, id: string): TurnMaterial {
@@ -294,7 +295,8 @@ export class AnalysisTurnReader {
       const held = this.frozenMaterials.get(version);
       if (held) return held;
     }
-    const facts = withFrozenReads(() => turnMaterial(records.bundle(id)!));
+    const bundle = records instanceof DatabaseWorkspaceRecords ? records.recordParts(id, analysisParts) : records.bundle(id);
+    const facts = turnMaterial(bundle!);
     if (version) this.frozenMaterials.set(version, facts);
     return facts;
   }
@@ -326,8 +328,10 @@ export class AnalysisTurnReader {
       reading = (async () => {
         const materials: TurnMaterial[] = [];
         for (const id of records.taskIds()) {
-          if (isTask(id) && allows(records.projectOf(id))) materials.push(this.material(records, id));
-          if (slices.due) await slices.pause();
+          if (isTask(id) && allows(records.projectOf(id))) {
+            materials.push(this.material(records, id));
+            if (slices.due) await slices.pause();
+          }
         }
         const visibleMessage = (id: string) =>
           records.messageTasks(id).every(task => allows(records.projectOf(task)));

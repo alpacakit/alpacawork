@@ -172,6 +172,12 @@ export class KeptTable<Kept> {
   }
 }
 const keptByRoot = new Map<string, Map<string, unknown>>();
+const directTables = new AsyncLocalStorage<ReadonlySet<string>>();
+
+/** A sliced reader can use the current rows without populating a workspace-wide prefix. */
+export function withoutControlPrefixes<T>(tables: ReadonlySet<string>, read: () => T): T {
+  return directTables.run(tables, read);
+}
 /** From now until the returned function is called, this process keeps what it reads of `root` (`keptOf`). */
 export function keepControlTables(root: string): () => void {
   const entry = new Map<string, unknown>();
@@ -181,7 +187,7 @@ export function keepControlTables(root: string): () => void {
 /** What this process keeps of `root` under this name, made once, or undefined when it keeps nothing of `root`. */
 export function keptOf<Kept>(root: string, name: string, make: () => Kept): Kept | undefined {
   const entry = keptByRoot.get(root);
-  if (!entry) return undefined;
+  if (!entry || directTables.getStore()?.has(name)) return undefined;
   if (!entry.has(name)) entry.set(name, make());
   return entry.get(name) as Kept;
 }

@@ -252,6 +252,12 @@ export const deriveTask: DeriveTask = (records, id) => {
     contribution, pushKeys };
 };
 
+/** The subset of the derived record retained for a frozen Task, used by publication and audit. */
+export function keptProjection(value: TaskDerived): TaskDerived {
+  return { ...value, placements: value.placements.filter(item => value.live.placements.has(item.id)),
+    runs: value.runs.filter(item => value.live.runs.has(item.id)) };
+}
+
 /** A Task's opened view omits Run activity and error causes, which reach the screen through the live index. */
 export function taskViewRun({ activity: _activity, errorCause: _errorCause, ...run }: ControlRunDTO): TaskViewRunDTO {
   return run;
@@ -515,12 +521,18 @@ function runRelations(run: RunId, request: string | null, gather: Gather): void 
   for (const returnId of gather.each(reader => reader.deliveriesByWakeRequest(request))) {
     gather.addAll(gather.each(reader => [reader.returnOwner(returnId)].filter((id): id is string => id !== undefined)), [...BALL, 'history']);
     for (const reader of gather.readers) {
-      const owner = reader.returnOwner(returnId);
-      const row = owner === undefined ? undefined : reader.bundle(owner)?.returns.find(item => item.id === returnId);
-      const cause = row?.causeLogId == null ? undefined : reader.logOwner(row.causeLogId);
+      const log = 'returnCauseLog' in reader && typeof reader.returnCauseLog === 'function'
+        ? reader.returnCauseLog(returnId) as string | undefined
+        : returnCauseLog(reader, returnId);
+      const cause = log == null ? undefined : reader.logOwner(log);
       gather.add(cause, ['history']);
     }
   }
+}
+
+function returnCauseLog(records: RecordsReader, id: string): string | null | undefined {
+  const owner = records.returnOwner(id);
+  return owner === undefined ? undefined : records.bundle(owner)?.returns.find(item => item.id === id)?.causeLogId;
 }
 
 function coordinatorRelations(request: string, gather: Gather): void {

@@ -23,7 +23,7 @@ import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/con
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
 import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { readControlDatabase } from '@alpacawork/db';
+import { readControlDatabase, withoutControlPrefixes } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -36,18 +36,20 @@ import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
-import { historyReferrersOf } from './workspace-history-refs.js';
+import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
-import { bundleReloadKeys, conversationReloadKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, currentJoinedMessages, databaseKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
-import { cachedFrozenBundle, freezeObstacle, frozenFacts, FrozenRecordsMoved, frozenReadMemo, readFrozenOnce, rememberFrozenOwners, visitedFrozenTask } from './frozen-records.js';
+import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
+import { bundleReadsForKey, currentJoinedMessages, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
+import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
+
+const controlPrefixes = new Set(['task_log', 'requests', 'sent_ledger']);
 
 /** Result heads are projection facts, never an addition to the durable Run record. */
 export type WorkspaceRunRecord = ReadRunRecord & { readonly resultHead: string | null };
@@ -59,6 +61,7 @@ export type HeldTaskRecords = { readonly bundle: TaskBundle; readonly summary: T
 type EdgeContribution = readonly [source: string, edge: Edge];
 export type FrozenTaskRecords = FrozenBefore & {
   readonly facts: TaskSummaryFacts;
+  readonly historyNames: ReturnType<typeof historyNames>;
   readonly retainedEdges: readonly EdgeContribution[];
 };
 type Identity = { primary: KeyOwner; instruction?: KeyOwner };
@@ -89,7 +92,7 @@ export interface WorkspaceObservations {
 type IndexName = 'children' | 'dependents' | 'runsByTask' | 'runsByPlacement' | 'runByRequest' | 'runReferrers'
   | 'requestsByReceiver' | 'logOwner' | 'placementOwner' | 'returnOwner' | 'closedRequests' | 'returnsByCauseLog'
   | 'deliveriesByWakeRequest' | 'questionsByDestination' | 'dialogueTasks' | 'joinedMessages' | 'messageTasks'
-  | 'placementWritesTo' | 'historyReferrers' | 'requestOwner' | 'requestsByCaller' | 'schemaUsers' | 'fieldUsers'
+  | 'placementWritesTo' | 'placementsByTask' | 'returnCauseLog' | 'historyReferrers' | 'requestOwner' | 'requestsByCaller' | 'schemaUsers' | 'fieldUsers'
   | 'inputsByAttempt' | 'inputsByInstruction' | 'requesterTasks' | 'runWritesTo' | 'returnsByCauseTask';
 type EdgeRows = {
   kind?: DatabaseChangeKind;
@@ -97,6 +100,7 @@ type EdgeRows = {
   keys?: (bundle: TaskBundle, inputs: readonly Record<string, unknown>[]) => Iterable<string>;
   inputIndexes?: readonly IndexName[];
   retainIdentity?: true;
+  retainEdge?: true;
 };
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
@@ -147,7 +151,10 @@ function* bundleEdges(id: TaskId, bundle: EdgeBundle, part: keyof TaskBundle): G
     if (bundle.task.meta.parentId) yield ['children', bundle.task.meta.parentId, id];
 
   }
-  if (part === 'placements') for (const p of bundle.placements) yield ['placementOwner', p.id, id];
+  if (part === 'placements') for (const p of bundle.placements) {
+    yield ['placementOwner', p.id, id];
+    yield ['placementsByTask', id, p.id];
+  }
   if (part === 'after') for (const after of bundle.after ?? []) yield ['dependents', after, id];
   if (part === 'requests') for (const request of bundle.requests) {
     yield ['requestsByReceiver', id, request.id]; yield ['requestOwner', request.id, id];
@@ -157,7 +164,10 @@ function* bundleEdges(id: TaskId, bundle: EdgeBundle, part: keyof TaskBundle): G
   if (part === 'returns') for (const value of bundle.returns) {
     yield ['returnOwner', value.id, id];
     if (value.requestId) yield ['closedRequests', value.requestId, value.id];
-    if (value.causeLogId) yield ['returnsByCauseLog', value.causeLogId, value.id];
+    if (value.causeLogId) {
+      yield ['returnsByCauseLog', value.causeLogId, value.id];
+      yield ['returnCauseLog', value.id, value.causeLogId];
+    }
     const cause = bundle.returnCauseTasks?.get(value.id);
     if (cause) yield ['returnsByCauseTask', cause, value.id];
     for (const delivery of value.deliveries) yield ['deliveriesByWakeRequest', delivery.wakeRequestId, value.id];
@@ -195,7 +205,7 @@ function runEdges(run: RuntimeRunRecord): Edge[] {
 /** The row named by an edge's key determines whether the edge can be reconstructed from its owner's records. */
 const edgeRows: readonly EdgeRows[] = [
   { kind: 'task', keys: bundle => [bundle.task.id], indexes: [
-    'runsByTask', 'requestsByReceiver', 'questionsByDestination', 'historyReferrers', 'requesterTasks', 'returnsByCauseTask'] },
+    'runsByTask', 'requestsByReceiver', 'questionsByDestination', 'requesterTasks', 'returnsByCauseTask'] },
   { kind: 'log', keys: bundle => bundle.task.meta.log.map(row => row.id), indexes: ['logOwner', 'returnsByCauseLog'] },
   { kind: 'request', keys: bundle => bundle.requests.map(row => row.id), indexes: [
     'runByRequest', 'closedRequests', 'deliveriesByWakeRequest', 'requestOwner'] },
@@ -203,9 +213,9 @@ const edgeRows: readonly EdgeRows[] = [
     inputIndexes: ['inputsByInstruction'] },
   { kind: 'placement', keys: bundle => bundle.placements.map(row => row.id), indexes: [
     'runsByPlacement', 'placementOwner', 'placementWritesTo'] },
-  { kind: 'return', keys: bundle => bundle.returns.map(row => row.id), indexes: ['returnOwner'] },
+  { kind: 'return', indexes: ['returnOwner'], retainEdge: true },
   { kind: 'attempt', keys: (_bundle, inputs) => inputs.map(row => String(row.attempt_id)), indexes: [], inputIndexes: ['inputsByAttempt'] },
-  { indexes: ['children', 'dependents', 'dialogueTasks', 'joinedMessages', 'messageTasks', 'schemaUsers', 'fieldUsers'] },
+  { indexes: ['placementsByTask', 'returnCauseLog', 'historyReferrers', 'children', 'dependents', 'dialogueTasks', 'joinedMessages', 'messageTasks', 'schemaUsers', 'fieldUsers'] },
   { kind: 'dialogue', indexes: [], retainIdentity: true },
   { kind: 'field_def', indexes: [], retainIdentity: true },
   { kind: 'automation', indexes: [], retainIdentity: true },
@@ -213,9 +223,9 @@ const edgeRows: readonly EdgeRows[] = [
   { kind: 'automation_signal', indexes: [], retainIdentity: true },
   { kind: 'conversation', indexes: [], retainIdentity: true },
 ];
-const edgeClass = new Map<IndexName, { kind?: DatabaseChangeKind; input: boolean }>();
+const edgeClass = new Map<IndexName, { kind?: DatabaseChangeKind; input: boolean; retain?: true }>();
 for (const row of edgeRows) {
-  for (const index of row.indexes) edgeClass.set(index, { kind: row.kind, input: false });
+  for (const index of row.indexes) edgeClass.set(index, { kind: row.kind, input: false, retain: row.retainEdge });
   for (const index of row.inputIndexes ?? []) edgeClass.set(index, { kind: row.kind, input: true });
 }
 const retainedOwnerKinds = new Set(edgeRows.flatMap(row => row.retainIdentity && row.kind ? [String(row.kind)] : []));
@@ -246,12 +256,23 @@ const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'run
 
 const historyParts = ['task', 'placements', 'runs', 'runFiles', 'requests', 'returns', 'inputs', 'dialogues',
   'answerTexts', 'checklist'] as const satisfies readonly (keyof TaskBundle)[];
-const historySelection: ReadonlySet<keyof TaskBundle> = new Set(historyParts);
-const frozenSelection: ReadonlySet<keyof TaskBundle> = new Set(parts.filter(part => part !== 'fileVersion'));
+const historySelection = new Set([...historyParts, 'taskLog'] as const);
+type FrozenPart = keyof TaskBundle | 'taskLog';
+const frozenSelection: ReadonlySet<FrozenPart> = new Set([...parts.filter(part => part !== 'fileVersion'), 'taskLog']);
 export type HistoryBundle = Pick<TaskBundle, typeof historyParts[number]>;
-export function historyBundle(records: RecordsReader, id: TaskId): HistoryBundle | undefined {
-  return records instanceof DatabaseWorkspaceRecords ? records.historyRecords(id) : records.bundle(id);
+/** A named selection is a complete answer only for those fields, even if the operation has read others. */
+export function bundleParts<K extends FrozenPart>(records: RecordsReader, id: TaskId, selection: ReadonlySet<K>):
+  Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)> | undefined {
+  return records instanceof DatabaseWorkspaceRecords ? records.recordParts(id, selection) : records.bundle(id);
 }
+export function historyBundle(records: RecordsReader, id: TaskId): HistoryBundle | undefined {
+  return bundleParts(records, id, historySelection);
+}
+
+const returnParts = new Set<keyof TaskBundle>(['returns']);
+const logParts = new Set<FrozenPart>(['taskLog']);
+const requestParts = new Set<keyof TaskBundle>(['requests']);
+const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
@@ -299,14 +320,15 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /** A comparison can inspect the still-frozen owners at the candidate's read point. */
   reverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): readonly string[] {
-    const resident = this.residentValues(index, key), { kind, input } = classifyEdge(index);
-    if (!this.frozen.size || !kind) return resident;
+    const resident = this.residentValues(index, key), { kind, input, retain } = classifyEdge(index);
+    if (!this.frozen.size || !kind || retain) return resident;
     const held = this.identities.get(`${kind}:${key}`)?.primary;
     const known = kind === 'task' ? key : kind === 'run' ? this.runOwner(key as RunId) : held?.task;
     if (known !== undefined && (!known || !this.isFrozen(known))) return resident;
     const id = known ?? successor.rowOwner(kind, key);
     if (!id || !this.isFrozen(id) || !successor.isFrozen(id)) return resident;
-    const owned = frozenReadMemo(successor, `relations:${id}:${input}`, () => {
+    const version = successor.frozen.get(id)!;
+    const owned = frozenReadMemo(version, `relations:${id}:${input}`, () => {
       visitedFrozenTask(id);
       const edges = input
         ? successor.readAtFrame(db => taskInputs(db, id).flatMap(inputContributions), id)
@@ -330,8 +352,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const [, edge] of this.runContributions(bundle)) yield edge;
   }
   private rowOwner(kind: DatabaseChangeKind, id: string) {
-    return frozenReadMemo(this, `owner:${kind}:${id}`, () =>
-      this.readAtFrame(db => ownerLookup[kind](db, [id]).get(id)?.task));
+    const read = () => this.readAtFrame(db => ownerLookup[kind](db, [id]).get(id)?.task);
+    return this.frozen.size ? frozenReadMemo(this, `owner:${kind}:${id}`, read) : read();
   }
   reverseOwner(index: 'logOwner' | 'requestOwner' | 'placementOwner' | 'returnOwner', id: string, successor: DatabaseWorkspaceRecords = this): string | undefined {
     const { kind } = classifyEdge(index);
@@ -459,14 +481,19 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
     try {
       const rows = atPoint(() => ({
-        runs: db.prepare('SELECT id FROM runs ORDER BY id').all(),
+        runs: db.prepare('SELECT id,task_id FROM runs ORDER BY task_id,id').all(),
         tasks: db.prepare('SELECT external_id,kind FROM tasks ORDER BY number').all(),
         definitions: db.prepare('SELECT id,definition FROM field_defs ORDER BY id').all(),
       }));
       for (const row of rows.tasks) next.unassembled.add(String(row.external_id));
-      for (const row of rows.runs) {
+      let runAt = 0;
+      while (runAt < rows.runs.length) {
+        const task = rows.runs[runAt]!.task_id;
         atPoint(() => {
-          const id = asRunId(String(row.id)); next.setRun(id, next.readRunFact(db, store, id));
+          do {
+            const id = asRunId(String(rows.runs[runAt++]!.id));
+            next.setRun(id, next.readRunFact(db, store, id));
+          } while (task != null && rows.runs[runAt]?.task_id === task);
         });
         yield;
       }
@@ -482,16 +509,21 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         next.refreshProjectFacts();
       });
       for (const id of next.unassembled) {
-        atPoint(() => {
+        atPoint(() => withoutControlPrefixes(controlPrefixes, () => {
           const bundle = next.taskRecords(id)?.bundle;
           next.unassembled.delete(id);
           next.awaitingAssembly.delete(id);
           next.setBundle(id, bundle);
           journal?.assemble(next, id);
-        });
+          for (const key of taskIdentityKeys(db, id, next.isFrozen(id))) {
+            const canonical = `${key.kind}:${key.id}`;
+            next.putIdentity(canonical, { primary: { task: id, coordinator: null },
+              ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) });
+          }
+        }));
         yield;
       }
-      for (const key of atPoint(() => databaseKeys(db))) {
+      for (const key of atPoint(() => coordinatorIdentityKeys(db))) {
         atPoint(() => next.readIdentity(db, key));
         yield;
       }
@@ -500,19 +532,30 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return next;
     } finally { store.close(); }
   }
-  private holdFrozen(bundle: TaskBundle, db: DatabaseSync) {
-    const id = bundle.task.id;
-    const retainedEdges: EdgeContribution[] = [];
-    const inputs = taskInputs(db, id);
+  private ownEdges(bundle: TaskBundle, inputs: readonly Record<string, unknown>[]) {
     const ownKeys = new Map(edgeRows.flatMap(({ kind, keys }) => kind && keys ? [[kind, new Set(keys(bundle, inputs))] as const] : []));
-    const own = ([index, key]: Edge) => {
-      const { kind } = classifyEdge(index);
-      return kind !== undefined && ownKeys.get(kind)?.has(key);
+    return ([index, key]: Edge) => {
+      const { kind, retain } = classifyEdge(index);
+      return !retain && kind !== undefined && ownKeys.get(kind)?.has(key) === true;
     };
-    for (const [source, edge] of bundleContributions(bundle)) {
-      if (own(edge)) this.edges(source, [edge], false);
-      else retainedEdges.push([source, edge]);
-    }
+  }
+  private frozenRecordFacts(bundle: TaskBundle, summary: TaskSummary, retainedEdges: readonly EdgeContribution[]): FrozenTaskRecords {
+    return { summary, facts: frozenFacts(bundle), logLength: bundle.task.meta.log.length, responsible: responsibleOf(bundle)?.id ?? null,
+      reset: resetPosition(bundle), historyNames: historyNames(this, bundle), retainedEdges };
+  }
+  /** Audit reconstructs exactly the facts used by freeze, without touching the published Task's stored rows. */
+  frozenAuditFacts(id: TaskId): FrozenTaskRecords | undefined {
+    const resident = this.tasks.get(id);
+    if (!resident) return undefined;
+    const { bundle, summary } = resident, own = this.ownEdges(bundle, []);
+    return this.frozenRecordFacts(bundle, summary, [...bundleContributions(bundle)].filter(([, edge]) => !own(edge)));
+  }
+  private holdFrozen(bundle: TaskBundle, db: DatabaseSync) {
+    const id = bundle.task.id, retainedEdges: EdgeContribution[] = [];
+    const inputs = taskInputs(db, id), own = this.ownEdges(bundle, inputs);
+    for (const [source, edge] of bundleContributions(bundle)) if (!own(edge)) retainedEdges.push([source, edge]);
+    const frozen = this.frozenRecordFacts(bundle, this.tasks.get(id)!.summary, retainedEdges);
+    for (const [source, edge] of bundleContributions(bundle)) if (own(edge)) this.edges(source, [edge], false);
     for (const [source, edge] of this.runContributions(bundle)) if (own(edge)) this.edges(source, [edge], false);
     for (const row of inputs) {
       const key = String(row.input_id);
@@ -522,12 +565,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const retained = edges.filter(edge => !own(edge));
       this.inputEdges = retained.length ? this.inputEdges.set(key, retained) : this.inputEdges.delete(key);
     }
-    const resident = this.tasks.get(id)!;
     this.tasks = this.tasks.delete(id);
-    this.frozen = this.frozen.set(id, {
-      summary: resident.summary, facts: frozenFacts(bundle), logLength: bundle.task.meta.log.length,
-      responsible: responsibleOf(bundle)?.id ?? null, reset: resetPosition(bundle), retainedEdges,
-    });
+    this.frozen = this.frozen.set(id, frozen);
     for (const canonical of this.ownerIdentities.values(id)) {
       const identity = this.identities.get(canonical);
       if (identity && !this.keepsIdentity(canonical, identity)) this.putIdentity(canonical, undefined);
@@ -566,26 +605,28 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     });
     return this.fence ? checked(this.fence.db) : readControlDatabase(this.root, checked);
   }
-  private readFrozenBundle(id: TaskId, held: FrozenTaskRecords): TaskBundle {
-    return readFrozenOnce(this, id, () => this.readStoredBundle(id, held, frozenSelection));
-  }
-  private readStoredBundle(id: TaskId, held: FrozenTaskRecords, selection: ReadonlySet<keyof TaskBundle>): TaskBundle {
-    visitedFrozenTask(id);
-    return this.readAtFrame(db => {
-      const task = readProjectionTask(db, id, undefined, undefined, this.root);
+  private readFrozenBundle(id: TaskId, held: FrozenTaskRecords, selection: ReadonlySet<FrozenPart> = frozenSelection): TaskBundle {
+    const wanted = selection.has('answerTexts') || selection.has('requestedByUser') || selection.has('dialogues')
+      ? new Set<FrozenPart>([...selection, 'taskLog']) : selection;
+    return this.readAtFrame(db => frozenParts<TaskBundle, FrozenPart>(held, id, wanted, (previous, missing) => {
+      const prior = previous?.task ?? readProjectionTaskHead(db, id);
+      const task = prior && (missing.has('task') || missing.has('taskLog')
+        ? readProjectionTask(db, id, prior, { log: missing.has('taskLog'), values: missing.has('task') }, this.root)
+        : prior);
       if (!task) throw new Error(`Frozen Task ${id} is missing from its publication`);
       const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
       try {
-        const bundle = deepFreeze(this.readBundle(db, store, { ...freshBundle(task), fileVersion: held.summary.fileVersion }, selection));
-        rememberFrozenOwners(this, id, bundle);
-        return bundle;
+        return deepFreeze(this.readBundle(db, store, { ...(previous ?? { ...freshBundle(task), fileVersion: held.summary.fileVersion }), task },
+          new Set([...missing].filter(part => part !== 'taskLog'))));
       } finally { store.close(); }
-    }, id);
+    }), id);
+  }
+  recordParts(id: TaskId, selection: ReadonlySet<FrozenPart>): TaskBundle | undefined {
+    const frozen = this.frozen.get(id);
+    return frozen ? this.readFrozenBundle(id, frozen, selection) : this.bundle(id);
   }
   historyRecords(id: TaskId): (HistoryBundle & Pick<TaskBundle, 'returnCauseTasks'>) | undefined {
-    const frozen = this.frozen.get(id);
-    if (!frozen) return this.bundle(id);
-    return cachedFrozenBundle(this, id) ?? frozenReadMemo(this, `history:${id}`, () => this.readStoredBundle(id, frozen, historySelection));
+    return this.recordParts(id, historySelection);
   }
   private readBundle(db: DatabaseSync, store: RunStore, previous: TaskBundle, read: ReadonlySet<keyof TaskBundle>): TaskBundle {
     return finishRecords(this.readBundleSteps(db, store, previous, read));
@@ -1050,7 +1091,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   /** The stored identities let a bounded audit remove a missing closing return without scanning other bundles. */
   closingReturnIds(request: string): readonly string[] { return this.values('closedRequests', request); }
   private request(id: string) {
-    const owner = this.requestOwner(id), requests = owner ? this.bundle(owner)?.requests : undefined;
+    const owner = this.requestOwner(id), requests = owner ? this.recordParts(owner, requestParts)?.requests : undefined;
     return requests ? requestIn(requests, id) : undefined;
   }
   private sender(request: StoredRequestFacts | undefined): TaskId | null {
@@ -1067,7 +1108,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   targetsFromAll(task: TaskId): readonly TaskId[] {
     return this.values('requesterTasks', task);
   }
-  sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.bundle(task)?.unclosedSent ?? []; }
+  sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.recordParts(task, sentParts)?.unclosedSent ?? []; }
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
     if (!requests.length) return new Map();
     const bodies = readControlDatabase(this.root, db => new Map(db.prepare('SELECT id, body FROM requests WHERE id IN (SELECT value FROM json_each(?))')
@@ -1094,11 +1135,19 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   historyReferrers(task: TaskId): readonly TaskId[] {
     const own = this.values('historyReferrers', task);
-    const authors = (this.bundle(task)?.placements ?? []).flatMap(placement => this.placementWritesTo(placement.id));
+    const authors = this.residentValues('placementsByTask', task)
+      .flatMap(placement => this.residentValues('placementWritesTo', placement));
     const caused = this.values('returnsByCauseTask', task)
-      .flatMap(id => { const owner = this.returnOwner(id); return owner ? this.bundle(owner)?.returns.filter(value => value.id === id) ?? [] : []; });
-    return historyReferrersOf(this, task, [...own, ...authors], caused, run => this.values('runWritesTo', run));
+      .flatMap(id => { const owner = this.returnOwner(id); return owner ? this.recordParts(owner, returnParts)?.returns.filter(value => value.id === id) ?? [] : []; });
+    return historyReferrersOf(this, task, [...own, ...authors], id => {
+      const frozen = this.frozen.get(id);
+      if (frozen) return frozen.historyNames;
+      const bundle = this.bundle(id);
+      return bundle && historyNames(this, bundle);
+    }, caused, run => this.values('runWritesTo', run),
+    id => this.recordParts(id, logParts)?.task.meta.log ?? []);
   }
+  returnCauseLog(id: string): string | undefined { return this.residentValues('returnCauseLog', id)[0]; }
   schemaUsers(project: TaskId): readonly TaskId[] { return this.values('schemaUsers', project); }
   fieldUsers(field: string): readonly TaskId[] { return this.values('fieldUsers', field); }
   inputsByAttempt(attempt: string): readonly string[] { return this.values('inputsByAttempt', attempt); }

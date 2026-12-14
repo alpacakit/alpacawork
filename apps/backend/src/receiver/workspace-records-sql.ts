@@ -240,15 +240,13 @@ export function recordKeys(db: DatabaseSync, keys: readonly ChangeKey[]): Change
     }
   });
 }
-/** All row identities are read once at startup; ordinary advances select only the supplied keys. */
-export function databaseKeys(db: DatabaseSync): ChangeKey[] {
+/** The identities intentionally outside a Task's startup slice. */
+export function coordinatorIdentityKeys(db: DatabaseSync): ChangeKey[] {
   const sources: readonly [DatabaseChangeKind, string][] = [
-    ['task', 'SELECT external_id AS id FROM tasks'], ['log', 'SELECT id FROM task_log'],
-    ['decision', 'SELECT id FROM result_decisions'], ['placement', 'SELECT id FROM placements'], ['wait_cycle', 'SELECT id FROM wait_cycles'],
-    ['request', 'SELECT id FROM requests'], ['run', "SELECT 'R'||id AS id FROM runs"],
-    ['attempt', 'SELECT attempt_id AS id FROM run_attempts'], ['input', 'SELECT input_id AS id FROM run_inputs'], ['return', 'SELECT id FROM returns'],
-    ['dialogue', "SELECT task_uuid||':'||request_id AS id FROM task_dialogues"],
-    ['refusal', "SELECT request_id||':'||task_uuid AS id FROM coordinator_refusals"],
+    ['request', 'SELECT id FROM requests WHERE task_id IS NULL'],
+    ['run', "SELECT 'R'||id AS id FROM runs WHERE task_id IS NULL"],
+    ['attempt', 'SELECT a.attempt_id AS id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE r.task_id IS NULL'],
+    ['input', 'SELECT i.input_id AS id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.task_id IS NULL'],
     ['conversation', 'SELECT id FROM coordinator_conversations'],
   ];
   return sources.flatMap(([kind, sql]) => db.prepare(sql).all().map(row => ({ kind, id: String(row.id) })));

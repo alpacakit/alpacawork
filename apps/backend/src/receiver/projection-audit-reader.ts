@@ -43,7 +43,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     if (!applied.has(name)) pendingKeys.set(name, key);
   };
   const taskRecords = (id: string) => {
-    const value = current.taskRecords(id);
+    const value = current.residentTaskRecords(id);
     if (!loaded.has(id)) {
       pendingTasks.add(id);
       // Existing bundles let discovery continue across every selected Task in the same round. A newly referenced
@@ -53,7 +53,13 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     return value;
   };
   const bundle = (id: string) => taskRecords(id)?.bundle;
-  const summary = (id: string) => taskRecords(id)?.summary;
+  const summary = (id: string) => {
+    if (current.isFrozen(id) && !loaded.has(id)) {
+      pendingTasks.add(id);
+      return current.summary(id);
+    }
+    return taskRecords(id)?.summary;
+  };
   const run = (id: RunId) => {
     need({ kind: 'run', id });
     if (!runs.has(id)) {
@@ -158,7 +164,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     change.keys.forEach(key => applied.add(identity(key)));
     for (const id of tasks) {
       loaded.add(id);
-      for (const item of [...(original.bundle(id)?.runs ?? []), ...(current.bundle(id)?.runs ?? [])]) runs.add(item.id);
+      for (const item of [...(original.residentTaskRecords(id)?.bundle.runs ?? []), ...(current.residentTaskRecords(id)?.bundle.runs ?? [])]) runs.add(item.id);
     }
   }
   function* readSteps<T>(read: (task: string) => RecordWork<T>): RecordWork<Map<string, T>> {

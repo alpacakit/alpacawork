@@ -9,7 +9,7 @@ import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO,
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
-import { affected, deriveTask, rescope, searchScopes, taskRunPresentation } from './screen-derive.js';
+import { affected, keptProjection, deriveTask, rescope, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
 import { createScreenAggregate, updateScreenAggregate, repairScreenAggregate, type AggregateSnapshot, type AggregateFacts, type AggregateRepair } from './screen-aggregate.js';
 import { aggregateResources, composeRow, IndexPatcher, liveRow, patchCandidates, raiseRequiredPv, type PatchSource } from './index-rows.js';
@@ -23,7 +23,7 @@ import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
 import { projectedSummaryOf, taskFactOf } from './task-summary.js';
 import { rowPresentation } from './row-facts.js';
-import { atFrozenReadPoint, FrozenRecordsMoved } from './frozen-records.js';
+import { atFrozenReadPoint, FrozenReadOutsideOperation, FrozenRecordsMoved } from './frozen-records.js';
 import { holdingKeys, type HeldNotice } from './push.js';
 import { finishRecordsAsync } from './record-work.js';
 import { controlTaskView } from '../control/task-dto.js';
@@ -58,15 +58,12 @@ type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly 
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 /** Built outside `build` on purpose: a closure made there shares its scope, which holds the previous frame, so every
  * published frame would keep all earlier frames reachable and the heap would grow with each publication. */
+const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'requests'] as const);
 const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRecords) => (id: string) => {
   const value = values.get(id);
   if (!value || !records.isFrozen(id)) return value;
-  return { ...value, ...taskRunPresentation(records, records.bundle(id)!) };
+  return { ...value, ...taskRunPresentation(records, records.recordParts(id, runPresentationParts)!) };
 };
-function keptProjection(value: TaskDerived): TaskDerived {
-  return { ...value, placements: value.placements.filter(item => value.live.placements.has(item.id)),
-    runs: value.runs.filter(item => value.live.runs.has(item.id)) };
-}
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 
 /** The ledger and presentation reuse the last successful Task facts when its fresh derivation is unavailable. */
@@ -86,6 +83,11 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: str
         evaluate?.(id);
         const frozen = lastFrozen(id), resident = successful(id);
         return frozen ? frozen.facts[fact] : resident ? taskFactOf(resident.bundle, fact) : target.taskFact(id, fact);
+      };
+      if (property === 'recordParts') return (id: string, selection: Parameters<DatabaseWorkspaceRecords['recordParts']>[1]) => {
+        evaluate?.(id);
+        if (successor && target.isFrozen(id)) return successor.isFrozen(id) ? successor.recordParts(id, selection) : undefined;
+        return successful(id)?.bundle ?? target.recordParts(id, selection);
       };
       if (property === 'historyRecords') return (id: string) => {
         evaluate?.(id);
@@ -287,7 +289,7 @@ export class ProjectionOwner {
     let good = before?.good ?? new RecordsMap<HeldTaskRecords>();
     let lastFrozen = before?.lastFrozen ?? new RecordsMap<FrozenTaskRecords>();
     const recordFailure = (id: string, cause: unknown) => {
-      if (cause instanceof FrozenRecordsMoved) throw cause;
+      if (cause instanceof FrozenRecordsMoved || cause instanceof FrozenReadOutsideOperation) throw cause;
       if (failed.has(id)) return;
       const error = this.error(cause, id);
       if (JSON.stringify(error) !== JSON.stringify(taskFailures.get(id)?.error)) this.options.fault?.(cause);
@@ -372,7 +374,14 @@ export class ProjectionOwner {
     const readable = usableRecords(records, id => good.get(id), id => lastFrozen.get(id),
       id => { if (evaluateTasks.has(id)) derive(id); });
     const previous = before && usableRecords(before.records, id => before.good.get(id), id => before.lastFrozen.get(id), undefined, records);
-    const rows = { before: (id: string) => before?.values.get(id), after: derive };
+    const rows = {
+      before: (id: string) => before?.values.get(id),
+      after: (id: string) => {
+        const value = derive(id);
+        // An unchanged frozen version has the same local Runs and placements. Compare the same retained projection.
+        return value && records.isFrozen(id) ? keptProjection(value) : value;
+      },
+    };
     let effects: AffectedSet = full ? { tasks: new Map([...records.taskIds()].map(id => [id, new Set<Facet>(FACETS)])),
       scopes: { page: new Set(), search: new Set(['root', ...records.shelf().listed]) }, meta: true }
       // A repaired or retried Task is a changed owner: what reads it follows the same relations as for a write.
@@ -560,7 +569,7 @@ export class ProjectionOwner {
       this.pause();
       try {
         await this.running?.catch(() => {});
-        if (!this.closed) try { await this.build(false); } catch (error) { this.publishFailure(error); }
+        if (!this.closed) try { await atFrozenReadPoint(() => this.build(false)); } catch (error) { this.publishFailure(error); }
       } finally { this.stop(); }
     })();
   }

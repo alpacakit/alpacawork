@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
-import { historyBundle, type HistoryBundle } from './workspace-records.js';
+import { bundleParts, historyBundle, type HistoryBundle } from './workspace-records.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
@@ -249,7 +249,7 @@ function questionViews(task: HistoryTask, selected: ReturnType<typeof questionsO
  * say its agent without the reader holding finished Tasks.
  */
 const crewRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
-function historyCrew(bundle: HistoryBundle, oldest: string, newest: string): HistoryCrewDTO {
+function historyCrew(bundle: Pick<HistoryBundle, 'placements' | 'runs'>, oldest: string, newest: string): HistoryCrewDTO {
   let index = crewRuns.get(bundle.runs);
   if (!index) {
     const byPlacement = new Map<string, HistoryCrewDTO['runs']>();
@@ -315,11 +315,17 @@ function conversationsOf(log: readonly { id: string; title?: string | null }[], 
     changes: changes.slice(-CONVERSATION_LIST_LIMIT).map(({ run: _run, ...change }) => change) };
 }
 
+const historyLog = new Set(['taskLog'] as const);
+const historyPlacements = new Set(['placements'] as const);
+const historyReturns = new Set(['returns'] as const);
+const historyDialogues = new Set(['dialogues'] as const);
+const historyCrewParts = new Set(['placements', 'runs'] as const);
+
 /** The small question tree this Task reads: itself, its ancestors, and fixed destinations. */
 function questionNodes(records: RecordsReader, id: string, selected: ReturnType<typeof questionsOf>) {
   const ids = new Set([id, ...records.ancestors(id), ...selected.flatMap(({ asked }) => asked.askedTo ? [asked.askedTo] : [])]);
   return questionSnapshot([...ids].flatMap(key => {
-    const bundle = records.bundle(key);
+    const bundle = bundleParts(records, key, historyLog);
     return bundle ? [bundle.task] : [];
   }));
 }
@@ -377,7 +383,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   const addPlacement = (key: string) => {
     if (placements.has(key)) return;
     const owner = records.placementOwner(key);
-    const bundle = owner ? historyBundle(records, owner) : undefined;
+    const bundle = owner ? bundleParts(records, owner, historyPlacements) : undefined;
     const placement = bundle?.placements.find(item => item.id === key);
     if (!placement) return;
     placementRoles[key] = placement.responsible ? 'owner' : 'member';
@@ -408,7 +414,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   const deliveries: HistoryTree['historyFacts']['deliveries'] = [];
   const causes = new Map<string, Set<string>>();
   for (const owner of new Set([id, ...records.returnsByCauseTask(id)])) {
-    for (const row of historyBundle(records, owner)?.returns ?? []) {
+    for (const row of bundleParts(records, owner, historyReturns)?.returns ?? []) {
       yield;
       if (row.causeLogId === null || owner !== id && records.logOwner(row.causeLogId) !== id) continue;
       const source = records.logOwner(row.causeLogId);
@@ -439,7 +445,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
   for (const dialogue of own.dialogues) rememberMessage(dialogue.messageId);
   const tree: HistoryTree = {
     tasks: [task, ...[...causes].flatMap(([key, logs]) => {
-      const bundle = historyBundle(records, key);
+      const bundle = bundleParts(records, key, historyLog);
       return bundle ? [{ ...controlTaskView(bundle.task), log: bundle.task.meta.log.filter(log => logs.has(log.id)) }] : [];
     })],
     placements: [...placements.values()], runs: [...runs.values()], requests: [...requests.values()],
@@ -462,7 +468,7 @@ function* recordedEventSteps(records: RecordsReader, id: string, fromChild = fal
 }
 
 /** The words said on a Task, which a child's request may pass on. */
-const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(historyBundle(records, id)?.dialogues.map(dialogue => dialogue.messageId));
+const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(bundleParts(records, id, historyDialogues)?.dialogues.map(dialogue => dialogue.messageId));
 
 type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };
 const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
@@ -763,13 +769,15 @@ export class ProjectedHistory {
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
       ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
     const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
-    const tasks = Object.fromEntries([...named].flatMap(key => {
+    const tasks: TaskHistoryWindowDTO['tasks'] = {};
+    for (const key of named) {
       const task = frame.records.summary(key);
-      if (!task) return [];
-      const bundle = oldest && newest ? historyBundle(frame.records, key) : undefined;
-      return [[key, { title: task.title, parentId: task.parentId,
-        ...(bundle?.placements.length && oldest && newest ? { crew: historyCrew(bundle, oldest, newest) } : {}) }]] as const;
-    }));
+      if (!task) continue;
+      const bundle = oldest && newest ? bundleParts(frame.records, key, historyCrewParts) : undefined;
+      tasks[key] = { title: task.title, parentId: task.parentId,
+        ...(bundle?.placements.length && oldest && newest ? { crew: historyCrew(bundle, oldest, newest) } : {}) };
+      yield;
+    }
     if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
     return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, live, ...order ? { figures: order.figures } : {}, ...checklist,
       tasks };

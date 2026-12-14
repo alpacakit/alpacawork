@@ -116,6 +116,7 @@ export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
   /** The full records of one Task at this projection point. */
+  /** Read inside an operation. A published frozen Task may need its stored rows. */
   bundle(task: TaskId): TaskBundle | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
@@ -325,6 +326,7 @@ export interface PublishedFrame extends ProjectedSummaryReader {
   readonly pv: ProjectionVersion;
   readonly applied: ChangeSeq;
   readonly records: RecordsReader;
+  /** Read inside an operation. Full placement and Run presentation can require stored rows. */
   derived(task: TaskId): TaskDerived | undefined;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;

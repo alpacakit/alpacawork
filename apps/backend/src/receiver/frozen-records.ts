@@ -45,7 +45,7 @@ export async function atFrozenReadPoint<T>(work: (floor?: ChangeSeq, retain?: Re
   const visited = new Set<TaskId>();
   for (let attempt = 0; ; attempt++) {
     try {
-      return await operations.run({ memo: new WeakMap(), visited }, () => work(floor, attempt === 3 ? visited : undefined));
+      return await withFrozenReads(() => work(floor, attempt === 3 ? visited : undefined), visited);
     } catch (error) {
       if (!(error instanceof FrozenRecordsMoved) || attempt === 3) throw error;
       floor = error.through;
@@ -53,36 +53,62 @@ export async function atFrozenReadPoint<T>(work: (floor?: ChangeSeq, retain?: Re
   }
 }
 
-// Decoded values belong to the operation, never to a published frame. A shorter read scope
-// can release its decoded values early and still contribute to the retry's visited tasks.
-const operations = new AsyncLocalStorage<{ memo: WeakMap<object, Map<string, unknown>>; visited?: Set<TaskId> }>();
-export function withFrozenReads<T>(read: () => T): T {
-  return operations.run({ memo: new WeakMap(), visited: operations.getStore()?.visited }, read);
+// Decoded values belong to the operation, never to a published frame.
+type FrozenOperation = {
+  active: boolean;
+  memo: WeakMap<object, Map<string, unknown>>;
+  readonly visited?: Set<TaskId>;
+};
+const operations = new AsyncLocalStorage<FrozenOperation>();
+
+export function withFrozenReads<T>(read: () => T, visited?: Set<TaskId>): T {
+  const operation: FrozenOperation = { active: true, memo: new WeakMap(), visited };
+  const close = () => { operation.active = false; operation.memo = new WeakMap(); };
+  return operations.run(operation, () => {
+    try {
+      const value = read();
+      if (value instanceof Promise) return value.finally(close) as T;
+      close();
+      return value;
+    } catch (error) {
+      close();
+      throw error;
+    }
+  });
 }
+
+export class FrozenReadOutsideOperation extends Error {
+  constructor() { super('Frozen records must be read inside an operation'); }
+}
+
+function operation(): FrozenOperation {
+  const current = operations.getStore();
+  if (!current?.active) throw new FrozenReadOutsideOperation();
+  return current;
+}
+
 export function visitedFrozenTask(id: TaskId): void {
-  operations.getStore()?.visited?.add(id);
+  operation().visited?.add(id);
 }
-export function frozenReadMemo<T>(owner: object, key: string, read: () => T): T {
-  const operation = operations.getStore()?.memo;
-  let records = operation?.get(owner);
-  if (operation && !records) { records = new Map(); operation.set(owner, records); }
-  if (records?.has(key)) return records.get(key) as T;
+
+export function frozenReadMemo<T>(version: object, key: string, read: () => T): T {
+  const memo = operation().memo;
+  let records = memo.get(version);
+  if (!records) { records = new Map(); memo.set(version, records); }
+  if (records.has(key)) return records.get(key) as T;
   const value = read();
-  records?.set(key, value);
+  records.set(key, value);
   return value;
 }
-/** Reuse the identities already decoded from this frame's bundle within the same operation. */
-export function rememberFrozenOwners(owner: object, id: TaskId, bundle: TaskBundle): void {
-  const reads = operations.getStore()?.memo.get(owner);
-  if (!reads) return;
-  for (const [kind, rows] of [
-    ['log', bundle.task.meta.log], ['request', bundle.requests],
-    ['placement', bundle.placements], ['return', bundle.returns],
-  ] as const) for (const row of rows) reads.set(`owner:${kind}:${row.id}`, id);
-}
-export function cachedFrozenBundle(owner: object, id: TaskId): TaskBundle | undefined {
-  return operations.getStore()?.memo.get(owner)?.get(`bundle:${id}`) as TaskBundle | undefined;
-}
-export function readFrozenOnce(owner: object, id: TaskId, read: () => TaskBundle): TaskBundle {
-  return frozenReadMemo(owner, `bundle:${id}`, read);
+
+export function frozenParts<T, P>(version: object, id: TaskId, parts: ReadonlySet<P>,
+  read: (before: T | undefined, missing: ReadonlySet<P>) => T): T {
+  visitedFrozenTask(id);
+  const cached = frozenReadMemo(version, id, () => ({ loaded: new Set<P>(), value: undefined as T | undefined }));
+  const missing = new Set([...parts].filter(part => !cached.loaded.has(part)));
+  if (missing.size || cached.value === undefined) {
+    cached.value = read(cached.value, missing);
+    for (const part of missing) cached.loaded.add(part);
+  }
+  return cached.value;
 }

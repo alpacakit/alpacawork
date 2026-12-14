@@ -8,8 +8,9 @@ import type { PublishedFrame, RecordsReader, TaskDerived } from './projection-co
 import { DatabaseWorkspaceRecords } from './workspace-records.js';
 import { auditCandidate } from './projection-audit-reader.js';
 import { readPoint } from './workspace-records-sql.js';
-import { deriveTask } from './screen-derive.js';
+import { deriveTask, keptProjection } from './screen-derive.js';
 import { repairScreenAggregate, type AggregateSnapshot } from './screen-aggregate.js';
+import { withFrozenReads } from './frozen-records.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
 
 export type ProjectionRepairKind = 'records' | 'derived' | 'aggregate' | 'membership' | 'order';
@@ -88,12 +89,16 @@ export class ProjectionAudit {
   tick(db: DatabaseSync, frame: PublishedFrame, latest: () => ChangeSeq, options: ProjectionAuditOptions = {}): ProjectionAuditResult {
     if (this.active || frame.applied !== latest()) return skipped();
     const started = performance.now();
-    const result = readPoint(db, () => finishRecords(this.steps(db, frame, options)));
+    const result = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options))));
     return this.complete(frame, latest, result, started, options);
   }
   /** A dedicated connection keeps one coherent read snapshot without holding the writer's connection across yields. */
-  async tickAsync(root: string, frame: PublishedFrame, latest: () => ChangeSeq,
+  tickAsync(root: string, frame: PublishedFrame, latest: () => ChangeSeq,
     options: AsyncProjectionAuditOptions = {}): Promise<ProjectionAuditResult> {
+    return withFrozenReads(() => this.readTick(root, frame, latest, options));
+  }
+  private async readTick(root: string, frame: PublishedFrame, latest: () => ChangeSeq,
+    options: AsyncProjectionAuditOptions): Promise<ProjectionAuditResult> {
     if (this.active || options.signal?.aborted || frame.applied !== latest()) return skipped();
     this.active = true;
     const started = performance.now(), budget = Math.max(0, options.sliceMs ?? 4);
@@ -148,7 +153,7 @@ export class ProjectionAudit {
     const observed = yield* fresh.readSteps(function* (id) {
       const value = fresh.reader.summary(id) ? deriveTask(fresh.reader, id) : undefined;
       yield;
-      const links = yield* relationSteps(fresh.reader, id);
+      const links = original.isFrozen(id) ? undefined : yield* relationSteps(fresh.reader, id);
       const facts = value ? aggregateFactsOf(fresh.reader, id) : undefined;
       const scopes = new Map([id, ...(original.summary(id) ? original.ancestors(id) : [])].map(target =>
         [target, fresh.reader.summary(target) ? fresh.reader.scopes(target) : []]));
@@ -162,8 +167,10 @@ export class ProjectionAudit {
       yield;
       const { value, links } = observed.get(id)!;
       derived.set(id, value);
-      if (!same(frame.derived(id), value)) add(id, 'derived');
-      if (!same(yield* relationSteps(original, id), links)) { add(id, 'records'); relationMismatch = true; }
+      const frozen = original.frozenBefore(id);
+      const projected = value && frozen ? keptProjection(value) : value;
+      if (!same(frame.projectedSummary(id), projected)) add(id, 'derived');
+      if (!frozen && !same(yield* relationSteps(original, id), links)) { add(id, 'records'); relationMismatch = true; }
     }
     const repairKeys: ChangeKey[] = [];
     if (relationMismatch) repairKeys.push(...fresh.keys());
@@ -175,7 +182,10 @@ export class ProjectionAudit {
       repairKeys.push({ kind: 'conversation', id: conversation }, { kind: 'person', id: 'coordinator' });
     }
     for (const id of fresh.loaded) {
-      if (!same(original.bundle(id), fresh.records().bundle(id))) add(id, 'records');
+      const frozen = original.frozenBefore(id);
+      if (frozen
+        ? !same(frozen, fresh.records().frozenAuditFacts(id))
+        : !same(original.residentTaskRecords(id)?.bundle, fresh.records().residentTaskRecords(id)?.bundle)) add(id, 'records');
       yield;
     }
     const changes = new Map([...derived].map(([id, value]) => [id, { before: frame.projectedSummary(id)?.contribution, after: value?.contribution }]));
