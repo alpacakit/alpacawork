@@ -74,13 +74,18 @@ test("one shared tooltip layer shows tips for rows and buttons", async () => {
   expect(tipEl()).toBeNull();
 });
 
-test("skips a native title that repeats visible text and closes an open tooltip on window resize", () => {
+test("shows matching native title only when text is truncated (without aria-describedby) and closes on window resize", () => {
   vi.useFakeTimers();
   const view = render(
     <TooltipProvider>
-      <h1 title="All projects">
+      <h1 data-fit title="All projects">
         <button type="button">
-          <span>All projects</span>
+          <span data-fit-text style={{ overflowX: "clip" }}>All projects</span>
+        </button>
+      </h1>
+      <h1 data-cut title="Very long project name">
+        <button type="button">
+          <span data-cut-text style={{ overflowX: "clip" }}>Very long project name</span>
         </button>
       </h1>
       <button type="button" title="Close panel">
@@ -90,21 +95,49 @@ test("skips a native title that repeats visible text and closes an open tooltip 
     </TooltipProvider>,
   );
 
+  const fitHeading = view.container.querySelector<HTMLElement>("[data-fit]")!;
+  const fitText = view.container.querySelector<HTMLElement>("[data-fit-text]")!;
+  const cutHeading = view.container.querySelector<HTMLElement>("[data-cut]")!;
+  const cutText = view.container.querySelector<HTMLElement>("[data-cut-text]")!;
+  Object.defineProperty(fitText, "clientWidth", { value: 120, configurable: true });
+  Object.defineProperty(fitText, "scrollWidth", { value: 120, configurable: true });
+  Object.defineProperty(cutText, "clientWidth", { value: 80, configurable: true });
+  Object.defineProperty(cutText, "scrollWidth", { value: 240, configurable: true });
+
   const tipEl = () => document.querySelector<HTMLElement>('[role="tooltip"][data-inbox-tooltip]');
-  const headingBtn = view.getByRole("button", { name: "All projects" });
+  const fitBtn = view.getByRole("button", { name: "All projects" });
+  const cutBtn = view.getByRole("button", { name: "Very long project name" });
   const iconBtn = view.getByRole("button", { name: "Close panel" });
 
-  // A title that matches the element's visible text shows no tooltip on hover or keyboard focus.
-  fireEvent.pointerOver(headingBtn, { pointerType: "mouse" });
+  // Uncut name: no tooltip is drawn, browser native title is suppressed while held, and restored on leave.
+  fireEvent.pointerOver(fitBtn, { pointerType: "mouse" });
+  expect(fitHeading.getAttribute("title")).toBe("");
   act(() => { vi.advanceTimersByTime(600); });
   expect(tipEl()).toBeNull();
-  document.documentElement.dataset.input = "keyboard";
-  fireEvent.focusIn(headingBtn);
-  expect(tipEl()).toBeNull();
+  expect(fitHeading.getAttribute("aria-describedby")).toBeNull();
+  fireEvent.pointerOver(document.body, { pointerType: "mouse" });
+  expect(fitHeading.getAttribute("title")).toBe("All projects");
 
-  // An icon-only button whose visible text is empty still shows its title, and window resize closes it.
+  // Truncated name: full text appears in the shared tooltip without aria-describedby, and native title stays suppressed.
+  fireEvent.pointerOver(cutBtn, { pointerType: "mouse" });
+  expect(cutHeading.getAttribute("title")).toBe("");
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(tipEl()?.textContent).toBe("Very long project name");
+  expect(cutHeading.getAttribute("aria-describedby")).toBeNull();
+  fireEvent(window, new Event("resize"));
+  expect(tipEl()).toBeNull();
+  fireEvent.pointerOver(document.body, { pointerType: "mouse" });
+  expect(cutHeading.getAttribute("title")).toBe("Very long project name");
+
+  // Keyboard focus: uncut name stays quiet; icon-only button shows with aria-describedby and closes on window resize.
+  document.documentElement.dataset.input = "keyboard";
+  fireEvent.focusIn(fitBtn);
+  expect(tipEl()).toBeNull();
+  fireEvent.focusOut(fitBtn);
   fireEvent.focusIn(iconBtn);
-  expect(tipEl()?.textContent).toBe("Close panel");
+  const iconTip = tipEl();
+  expect(iconTip?.textContent).toBe("Close panel");
+  expect(iconBtn.getAttribute("aria-describedby")).toBe(iconTip?.id);
   fireEvent(window, new Event("resize"));
   expect(tipEl()).toBeNull();
 });
