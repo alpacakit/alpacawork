@@ -1656,7 +1656,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
       onRowOpenChange: workChosen.setFlowRowOpen, named, setOpen: workChosen.openWork, task: rowTask, onFollow,
     };
   }, [key, head, liveTurn, workChosen.open, workChosen.rowStates, workChosen.openPeople, workChosen.setFlowRowOpen, workChosen.openWork, named, rowTask, onFollow]);
-  const liveWork = liveWorkingTurn && (!inTurn || liveWorkingTurn.key === liveTurn?.key) ? liveWorkingTurn.work : null;
+  const liveWork = liveWorkingTurn && (!liveTurn || liveWorkingTurn.key === liveTurn.key) ? liveWorkingTurn.work : null;
   const asks = liveTurn?.asks ?? NO_ROWS;
   const live = useLiveTurn(turn, liveWork, runs, work, disclosure);
   const hidden = unfolded ? 0 : work.length - 1;

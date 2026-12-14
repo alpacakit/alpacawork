@@ -11,17 +11,33 @@ const EMPTY_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const EMPTY_OPEN_PEOPLE: ReadonlySet<string> = new Set();
 const NOOP_SUBSCRIBE = () => () => {};
 
+const sameMap = (a: ReadonlyMap<string, boolean> | undefined, b: ReadonlyMap<string, boolean>) => {
+  if (a === b) return true;
+  if (!a || a.size !== b.size) return false;
+  for (const [key, value] of b) if (a.get(key) !== value) return false;
+  return true;
+};
+
+const sameSet = (a: ReadonlySet<string> | undefined, b: ReadonlySet<string>) => {
+  if (a === b) return true;
+  if (!a || a.size !== b.size) return false;
+  for (const value of b) if (!a.has(value)) return false;
+  return true;
+};
+
 /** The records a row stands for: its own and the repeats folded under it. */
 export const slipRecords = (row: HistoryRow) => [row.key, ...row.older.map(each => each.key)];
 
 /**
  * Single owner of a ReportFeed's disclosure state (rows, reply slips, turn work, flow rows, and live card folds).
- * Kept outside FeedBody's React state so toggling one row notifies only the subscribed leaf rows without
- * re-rendering FeedDays, FeedDaySection, FeedTurnSection, or unrelated rows.
+ * `map` is the sole canonical writable source; per-turn views are derived from `map` and reuse unchanged Map/Set
+ * references so toggling one row notifies only the subscribed leaf rows without re-rendering FeedDays, FeedDaySection,
+ * FeedTurnSection, or unrelated turns.
  */
 export class FeedChosenStore {
   readonly taskId: string;
   private map: Map<string, boolean>;
+  private derivedFor: Map<string, boolean> | null = null;
   private workOpenCache = new Map<string, WorkOpen | false>();
   private rowStatesCache = new Map<string, ReadonlyMap<string, boolean>>();
   private openPeopleCache = new Map<string, ReadonlySet<string>>();
@@ -30,19 +46,17 @@ export class FeedChosenStore {
   constructor(taskId: string) {
     this.taskId = taskId;
     this.map = new Map(Object.entries(readerHistoryPosition(taskId)?.rows ?? {}));
-    this.rebuildTurnCaches();
   }
 
-  private rebuildTurnCaches() {
-    this.workOpenCache.clear();
-    this.rowStatesCache.clear();
-    this.openPeopleCache.clear();
+  private ensureDerived() {
+    if (this.derivedFor === this.map) return;
+    const nextWorkOpen = new Map<string, WorkOpen | false>();
     const rowGroups = new Map<string, Map<string, boolean>>();
     const peopleGroups = new Map<string, Set<string>>();
     for (const [key, on] of this.map) {
       if (key.startsWith(WORK)) {
         const [turn, what] = key.slice(WORK.length).split(WORK_PART);
-        if (turn !== undefined) this.workOpenCache.set(turn, on ? what! : false);
+        if (turn !== undefined) nextWorkOpen.set(turn, on ? what! : false);
       } else if (key.startsWith(WORK_ROW)) {
         const rest = key.slice(WORK_ROW.length);
         const sep = rest.indexOf(WORK_PART);
@@ -61,11 +75,24 @@ export class FeedChosenStore {
         set.add(person);
       }
     }
-    for (const [turn, group] of rowGroups) this.rowStatesCache.set(turn, group);
-    for (const [turn, set] of peopleGroups) this.openPeopleCache.set(turn, set);
+    const nextRowStates = new Map<string, ReadonlyMap<string, boolean>>();
+    for (const [turn, group] of rowGroups) {
+      const prev = this.rowStatesCache.get(turn);
+      nextRowStates.set(turn, sameMap(prev, group) ? prev! : group);
+    }
+    const nextOpenPeople = new Map<string, ReadonlySet<string>>();
+    for (const [turn, set] of peopleGroups) {
+      const prev = this.openPeopleCache.get(turn);
+      nextOpenPeople.set(turn, sameSet(prev, set) ? prev! : set);
+    }
+    this.workOpenCache = nextWorkOpen;
+    this.rowStatesCache = nextRowStates;
+    this.openPeopleCache = nextOpenPeople;
+    this.derivedFor = this.map;
   }
 
-  private emit() {
+  private commit(next: Map<string, boolean>) {
+    this.map = next;
     for (const listener of this.listeners) listener();
   }
 
@@ -89,19 +116,27 @@ export class FeedChosenStore {
     return result;
   };
 
-  workOpen = (turnKey: string): WorkOpen | false | undefined => this.workOpenCache.get(turnKey);
+  workOpen = (turnKey: string): WorkOpen | false | undefined => {
+    this.ensureDerived();
+    return this.workOpenCache.get(turnKey);
+  };
 
-  rowStates = (turnKey: string): ReadonlyMap<string, boolean> => this.rowStatesCache.get(turnKey) ?? EMPTY_ROW_STATES;
+  rowStates = (turnKey: string): ReadonlyMap<string, boolean> => {
+    this.ensureDerived();
+    return this.rowStatesCache.get(turnKey) ?? EMPTY_ROW_STATES;
+  };
 
-  openPeople = (turnKey: string): ReadonlySet<string> => this.openPeopleCache.get(turnKey) ?? EMPTY_OPEN_PEOPLE;
+  openPeople = (turnKey: string): ReadonlySet<string> => {
+    this.ensureDerived();
+    return this.openPeopleCache.get(turnKey) ?? EMPTY_OPEN_PEOPLE;
+  };
 
   moreDone = (turnKey: string): boolean => this.map.get(`${LIVE_MORE}${turnKey}`) === true;
 
   toggleRow = (key: string, wasOpen: boolean) => {
     const next = !wasOpen;
     if (this.map.get(key) === next) return;
-    this.map = new Map(this.map).set(key, next);
-    this.emit();
+    this.commit(new Map(this.map).set(key, next));
   };
 
   /**
@@ -114,8 +149,7 @@ export class FeedChosenStore {
     const next = new Map(this.map);
     next.set(row.key, true);
     if (dialogueRows(row)) next.set(replyKey(row.key), true);
-    this.map = next;
-    this.emit();
+    this.commit(next);
   };
 
   toggleSlip = (records: readonly string[], wasOpen: boolean) => {
@@ -133,8 +167,7 @@ export class FeedChosenStore {
       changed = true;
     }
     if (!changed) return;
-    this.map = next;
-    this.emit();
+    this.commit(next);
   };
 
   openWork = (turn: string, what: WorkOpen) => {
@@ -143,25 +176,15 @@ export class FeedChosenStore {
     for (const [key, value] of this.map) {
       if (!key.startsWith(prefix)) next.set(key, value);
     }
-    if (what !== null) {
-      next.set(`${prefix}${what}`, true);
-      this.workOpenCache.set(turn, what);
-    } else {
-      next.set(`${prefix}${EVERYONE}`, false);
-      this.workOpenCache.set(turn, false);
-    }
-    this.map = next;
-    this.emit();
+    if (what !== null) next.set(`${prefix}${what}`, true);
+    else next.set(`${prefix}${EVERYONE}`, false);
+    this.commit(next);
   };
 
   ensureWorkOpen = (turn: string) => {
     const key = `${WORK}${turn}${WORK_PART}${EVERYONE}`;
     if (this.map.get(key)) return;
-    const next = new Map(this.map);
-    next.set(key, true);
-    this.workOpenCache.set(turn, EVERYONE);
-    this.map = next;
-    this.emit();
+    this.commit(new Map(this.map).set(key, true));
   };
 
   setFlowRowOpen = (turn: string, rowKey: string, open: boolean) => {
@@ -170,42 +193,23 @@ export class FeedChosenStore {
     if (this.map.get(full) === open && (open || this.map.get(workKey) !== undefined)) return;
     const next = new Map(this.map);
     next.set(full, open);
-    const nextRows = new Map(this.rowStatesCache.get(turn));
-    nextRows.set(rowKey, open);
-    this.rowStatesCache.set(turn, nextRows);
     // Closing an individual row inside an open TurnWork keeps TurnWork itself open until the user explicitly folds it.
-    if (!open && next.get(workKey) === undefined) {
-      next.set(workKey, true);
-      this.workOpenCache.set(turn, EVERYONE);
-    }
-    if (open && next.get(workKey) === false) {
-      next.delete(workKey);
-      this.workOpenCache.delete(turn);
-    }
-    this.map = next;
-    this.emit();
+    if (!open && next.get(workKey) === undefined) next.set(workKey, true);
+    if (open && next.get(workKey) === false) next.delete(workKey);
+    this.commit(next);
   };
 
   toggleLivePerson = (turnKey: string, person: string) => {
     const full = `${LIVE_PERSON}${turnKey}${WORK_PART}${person}`;
     const workKey = `${WORK}${turnKey}${WORK_PART}${EVERYONE}`;
     const next = new Map(this.map);
-    const nextPeople = new Set(this.openPeopleCache.get(turnKey));
     if (next.get(full)) {
       next.delete(full);
-      nextPeople.delete(person);
     } else {
       next.set(full, true);
-      nextPeople.add(person);
-      if (next.get(workKey) === false) {
-        next.delete(workKey);
-        this.workOpenCache.delete(turnKey);
-      }
+      if (next.get(workKey) === false) next.delete(workKey);
     }
-    if (nextPeople.size) this.openPeopleCache.set(turnKey, nextPeople);
-    else this.openPeopleCache.delete(turnKey);
-    this.map = next;
-    this.emit();
+    this.commit(next);
   };
 
   toggleLiveReport = (turnKey: string, reportKey: string, person: string, currentlyOpen: boolean) => {
@@ -213,28 +217,15 @@ export class FeedChosenStore {
     const personFull = `${LIVE_PERSON}${turnKey}${WORK_PART}${person}`;
     const workKey = `${WORK}${turnKey}${WORK_PART}${EVERYONE}`;
     const next = new Map(this.map);
-    const nextRows = new Map(this.rowStatesCache.get(turnKey));
-    const nextPeople = new Set(this.openPeopleCache.get(turnKey));
     if (currentlyOpen) {
       next.set(full, false);
-      nextRows.set(reportKey, false);
       next.delete(personFull);
-      nextPeople.delete(person);
     } else {
       next.set(full, true);
-      nextRows.set(reportKey, true);
       next.set(personFull, true);
-      nextPeople.add(person);
-      if (next.get(workKey) === false) {
-        next.delete(workKey);
-        this.workOpenCache.delete(turnKey);
-      }
+      if (next.get(workKey) === false) next.delete(workKey);
     }
-    this.rowStatesCache.set(turnKey, nextRows);
-    if (nextPeople.size) this.openPeopleCache.set(turnKey, nextPeople);
-    else this.openPeopleCache.delete(turnKey);
-    this.map = next;
-    this.emit();
+    this.commit(next);
   };
 
   toggleLiveMoreDone = (turnKey: string) => {
@@ -242,8 +233,7 @@ export class FeedChosenStore {
     const next = new Map(this.map);
     if (next.get(full)) next.delete(full);
     else next.set(full, true);
-    this.map = next;
-    this.emit();
+    this.commit(next);
   };
 }
 
@@ -292,15 +282,13 @@ export function useTurnLiveDisclosure(turnKey: string | null): LiveDisclosure {
   const store = useFeedChosenStore();
   // LiveWork keys an unattached working card under "" before its turn exists.
   const key = turnKey ?? "";
-  const openPeople = useSyncExternalStore(store.subscribe, () => store.openPeople(key));
+  const people = useSyncExternalStore(store.subscribe, () => store.openPeople(key));
   const rowStates = useSyncExternalStore(store.subscribe, () => store.rowStates(key));
   const moreDone = useSyncExternalStore(store.subscribe, () => store.moreDone(key));
+  const togglePerson = useCallback((person: string) => store.toggleLivePerson(key, person), [store, key]);
+  const toggleReport = useCallback((reportKey: string, person: string, currentlyOpen: boolean) => store.toggleLiveReport(key, reportKey, person, currentlyOpen), [store, key]);
+  const toggleMoreDone = useCallback(() => store.toggleLiveMoreDone(key), [store, key]);
   return useMemo((): LiveDisclosure => ({
-    people: (requested: string) => (requested === key ? openPeople : store.openPeople(requested)),
-    togglePerson: store.toggleLivePerson,
-    rowStates: (requested: string) => (requested === key ? rowStates : store.rowStates(requested)),
-    toggleReport: store.toggleLiveReport,
-    moreDone: (requested: string) => (requested === key ? moreDone : store.moreDone(requested)),
-    toggleMoreDone: store.toggleLiveMoreDone,
-  }), [store, key, openPeople, rowStates, moreDone]);
+    people, togglePerson, rowStates, toggleReport, moreDone, toggleMoreDone,
+  }), [people, togglePerson, rowStates, toggleReport, moreDone, toggleMoreDone]);
 }
