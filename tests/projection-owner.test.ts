@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
+import { Session } from 'node:inspector/promises';
 import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { historyCursor } from '@alpacawork/contract';
@@ -107,6 +108,19 @@ function workspace(t: TestContext, seed: string) {
     presence: { state: 'away' as const, until: null }, host: null, coordinatorWork: null });
   return { root, db, log, title, personal, own: (owner: ProjectionOwner) => { owners.push(owner); return owner; } };
 }
+
+test('a replaced frame is released, so memory does not grow with every publication', async t => {
+  const h = workspace(t, 'projection-release');
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'release', locations: () => ({}), published: () => {} }));
+  await owner.start();
+  const first = new WeakRef(owner.current!);
+  for (const value of ['Synthetic one', 'Synthetic two']) await owner.read(h.title('T5', value));
+  const session = new Session();
+  session.connect();
+  try { for (let attempt = 0; attempt < 10 && first.deref(); attempt++) { await turn(); await session.post('HeapProfiler.collectGarbage'); } }
+  finally { session.disconnect(); }
+  assert.ok(first.deref() === undefined, 'the current frame must not keep the frames it replaced reachable');
+});
 
 test('deliverable writes refresh only the owning view even in a mixed batch', async t => {
   const h = workspace(t, 'projection-deliverable');

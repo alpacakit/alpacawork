@@ -43,6 +43,9 @@ type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; 
   readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
+/** Built outside `build` on purpose: a closure made there shares its scope, which holds the previous frame, so every
+ * published frame would keep all earlier frames reachable and the heap would grow with each publication. */
+const derivedOf = (values: RecordsMap<TaskDerived>) => (id: string) => values.get(id);
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 
 /** The ledger and presentation reuse the last successful Task facts when its fresh derivation is unavailable. */
@@ -353,7 +356,7 @@ export class ProjectionOwner {
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,
-      derived: id => values.get(id), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
+      derived: derivedOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
     const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full);
     if (full) this.patcher = new IndexPatcher();
