@@ -379,3 +379,34 @@ test("working card placed under a waiting question (askedNow) renders liveWorkin
   expect(document.querySelector('[data-report-feed] > ol > [data-working-row]')).toBeNull();
   expect(card!.textContent).toContain("Projected member summary");
 });
+
+test("working card stands under a waiting question from the first frame while History is still pending", () => {
+  const question = questionFixture({ id: "Q1", askedAt: "2026-09-25T10:01:00.000Z", decide: [decideItem("Approve next step?")] });
+  const value = tree({
+    tasks: [taskFixture({
+      id: "T1",
+      ball: userBall("question", "Q1", "2026-09-25T10:01:00.000Z", { questionId: "Q1" }),
+    })],
+    questions: [question],
+    userQuestions: { T1: [{ ...question, destination: { kind: "user" as const }, taskTitle: "Task one" }] },
+    placements: [{
+      id: "P1", taskId: "T1", agentId: "AP1", profileKey: "codex", responsible: true,
+      active: true, revision: 1, startedAt: "2026-09-25T10:00:00.000Z", endedAt: null, headRunId: "R1",
+      runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: "2026-09-25T10:00:00.000Z" },
+    }],
+    runs: [run("R1", { state: "running", startedAt: "2026-09-25T10:00:00.000Z", endedAt: null })],
+  });
+  const data = screenData(value);
+  const historyKey = resources.history(value.root, "T1").queryKey;
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.removeQueries({ queryKey: historyKey });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  function LiveFeed() {
+    return <LiveReaderPeopleContext value={useLiveReaderPeople("T1")}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></LiveReaderPeopleContext>;
+  }
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><LiveFeed /></TestWorkspace>);
+  expect(document.querySelector('[data-report-feed] > ol > [data-working-row]')).toBeNull();
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-report-feed] li[data-report-key], [data-report-feed] li[data-working-row]')];
+  expect(rows.map(row => row.hasAttribute('data-working-row'))).toEqual([false, true]);
+});

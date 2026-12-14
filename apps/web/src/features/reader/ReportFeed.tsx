@@ -74,14 +74,14 @@ import { useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
-import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnHolding, turnRail, waitsOnYou, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { carriesAnswer, feedTurns, liveTurnFrom, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useHeldTurnWork, useTakenAsIs, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
-import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
+import { HasWorkingRows, TaskPeople, WorkingStart, WorkingView } from "./working-context";
 import { useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
@@ -360,7 +360,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const liveTurn = liveWorkingTurn
     ? everyTurn.find(turn => turn.key === liveWorkingTurn.key) ?? null
     : everyTurn.find(turn => turn.head?.live && (turn.work.length > 0 || turn.told.length > 0 || turn.passed.size > 0 || turn.asks.some(row => row.report.kind !== "dialogue"))) ?? null;
-  const hasWorkingRows = useContext(HasWorkingRows);
+  const workingStart = useContext(WorkingStart);
+  const hasWorkingRows = workingStart !== null;
   // Its work is in the card: with nothing else of it read yet, it has no place among the turns.
   const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && hasWorkingRows ? null : liveTurn, [liveTurn, hasWorkingRows]);
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
@@ -372,10 +373,15 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // Until its turn is drawn the card stands at the top of History, but not over a question or review waiting on you that
   // the work going on asked: it stands under that one's turn, as turnRail places it once its turn is drawn.
   const askedNow = useMemo(() => {
-    const from = liveWorkingTurn?.head.from ?? liveTurn?.head?.from;
-    const asked = !placed && from ? rows.find(row => waitsOnYou(row) && Date.parse(row.report.at) >= Date.parse(from)) : undefined;
-    return asked ? turnHolding(turns, asked.key)?.key ?? null : null;
-  }, [placed, liveWorkingTurn, liveTurn, rows, turns]);
+    if (placed) return null;
+    const from = liveTurnFrom(
+      liveWorkingTurn?.head.from ?? liveTurn?.head?.from,
+      task,
+      placementId => people.placements.get(placementId)?.responsible === true,
+      workingStart,
+    );
+    return waitingTurnForWork(turns, rows, from);
+  }, [placed, liveWorkingTurn, liveTurn, task, people.placements, workingStart, turns, rows]);
   const arriving = useRef<HTMLDivElement>(null);
   // Whether the column is too narrow for a row to say two ends' agents (PartyTag) is said once, on the feed
   // (data-feed-tight), from its one width: a query of the column's width by each row made every scroll's style slower.
@@ -1644,10 +1650,30 @@ function FeedWorkingRows({ scope, taskId, replacing, children }: { scope: string
   if (!sameTask) setUnfolded(unfoldedBelow.has(scope));
   if (!sameTask || shown.runs !== runs || shown.work !== work) setShown({ scope, runs, work });
   const unfold = (next: boolean) => { if (next) unfoldedBelow.add(scope); else unfoldedBelow.delete(scope); setUnfolded(next); };
+  const workingStart = earliestWorkingStart(runs, work);
   const view = { runs, work, unfolded, unfold };
-  return <HasWorkingRows.Provider value={runs.length > 0 || work.length > 0}>
-    <TaskPeople.Provider value={status}><WorkingView.Provider value={view}>{children}</WorkingView.Provider></TaskPeople.Provider>
-  </HasWorkingRows.Provider>;
+  return <WorkingStart.Provider value={workingStart}>
+    <HasWorkingRows.Provider value={workingStart !== null}>
+      <TaskPeople.Provider value={status}><WorkingView.Provider value={view}>{children}</WorkingView.Provider></TaskPeople.Provider>
+    </HasWorkingRows.Provider>
+  </WorkingStart.Provider>;
+}
+
+/** Earliest start timestamp among the working card's moving Runs, or null when nothing is working. */
+function earliestWorkingStart(runs: readonly LiveRunDTO[], work: readonly ChildWork[]): string | null {
+  let earliest: string | null = null;
+  let earliestTime = Infinity;
+  const consider = (run: LiveRunDTO) => {
+    const at = run.startedAt ?? run.createdAt;
+    const time = Date.parse(at);
+    if (Number.isFinite(time) && time < earliestTime) {
+      earliestTime = time;
+      earliest = at;
+    }
+  };
+  for (const run of runs) consider(run);
+  for (const item of work) for (const run of item.runs) consider(run);
+  return earliest;
 }
 
 function FeedAgentNames({ historyNames, children }: { historyNames: readonly ModelName[]; children: ReactNode }) {
