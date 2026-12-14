@@ -394,8 +394,13 @@ function Card({ column, coverNote }: CardProps) {
     if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
   useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? mode === "viewport", shownConversation.local);
-  // Moved, the input keeps the focus, in the window it is now in.
-  useEffect(() => { if (open && expanded) drawn.foot.querySelector<HTMLElement>("[data-one-input]")?.focus(); }, [own, drawn]);
+  // Moved between the main page and its own window, the input keeps the focus in the window it is now in.
+  const previousWindow = useRef(own);
+  useEffect(() => {
+    if (previousWindow.current === own) return;
+    previousWindow.current = own;
+    if (open && expanded) drawn.foot.querySelector<HTMLElement>("[data-one-input]")?.focus();
+  }, [own, drawn]);
   // Closed in the app (its button), its window closes too.
   useEffect(() => { if (!open) own?.close(); }, [open, own]);
   useEffect(() => () => own?.close(), [own]);

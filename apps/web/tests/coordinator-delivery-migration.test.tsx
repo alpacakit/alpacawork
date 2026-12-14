@@ -19,6 +19,7 @@ import { useViewStore } from '../src/state/view-store';
 import { Toaster } from '../src/components/ui/toaster';
 import { notify, useToasts } from '../src/lib/notify';
 import { TestWorkspace } from './fixtures';
+import { activateEditor } from './editor-helper';
 
 const root = '/fixture', cid = 'migration-delivery', key = draftKey(root, 'coordinator', cid);
 const snapshot = (turns: any[] = [], busy = false) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy, admitted: {}, cancelled: [], turns });
@@ -56,7 +57,9 @@ async function mount(deliver: (body: any) => Promise<Response>, get: () => Retur
     return reply({ status: 'ready', profile: 'claude', skills: [{ name: 'alpacawork', invocation: '/', description: 'Distributed skill' }] });
   });
   await readConversationThroughOwner(get(), root);
-  return render(<Surface />);
+  const view = render(<Surface />);
+  await activateEditor();
+  return view;
 }
 
 test('event before the POST answer draws the turn once; the late reply leaves the real input usable', async () => {

@@ -1,9 +1,8 @@
 import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { READER_OPERATION_MARK, afterReaderOperationEdit } from './document';
 import { createContext, useContext, useEffect, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
-import { LabelPopover, LabelRemove } from '../LabelPopover';
-import { ReplyLabel } from '../ReplyLabel';
 import { slideChips, stopChipMotion } from './answer-chips';
+import { AnswerLabelView, AutomationLabelView, ReplyLabelView, SkillLabelView, TaskLabelView } from './label-views';
 import { createPortal } from 'react-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { Extension, Mark, Node, extensions, type JSONContent } from '@tiptap/core';
@@ -18,11 +17,9 @@ import { Button, HEAD_MARK } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
-import { useTaskCard } from '../TaskCard';
 import { isComposingKey, observeComposition } from '@/components/ui/composing';
-import { taskIndex } from '@/data/queries';
+import { taskIndex, useProjects } from '@/data/queries';
 import { useWorkspaceStore } from '@/data/workspace-store';
-import { useWorkspaceSelector } from '@/data/workspace-store';
 import { shownInReader, useViewStore } from '@/state/view-store';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
@@ -36,27 +33,23 @@ import { atomSurface, labelView, type LabelProps } from './atom-surface';
 import { projectInput } from './input-ownership';
 import { documentUpdate } from './document-update';
 import { contentPieces, keepCopy, keptAnswer, piecesContent } from './clip';
-import { piecesClip, putClip, readPieces, taskPiece } from '@/lib/clipboard';
+import { piecesClip, putClip, readPieces } from '@/lib/clipboard';
 import { PASTE_AS_FILE_CHARACTERS } from '@/domain/attachments';
-import { changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
+import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
-import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
-import { AUTOMATION_FACE, LabelFace, TaskLabelText, AnswerLabelText, AutomationLabelText, ProjectLabelText, projectFace } from '../LabelFace';
-import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
+import { skillsUnverified, type SkillCatalog } from './skills';
+import { useProjectMarks } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
 import { NewMark, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
-import { useConversation } from '../coordinator';
+import { useConversation, type FocusAt } from '../coordinator';
 import { useSnippetMarks, useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
 import { beginPlaceholders, snippetPlaceholderKeys } from './snippet-placeholders';
 import { choose, sideways } from './insert-choice';
-import { useProjects } from '@/data/queries';
 import { ProjectTile } from '@/components/ui/project-tile';
-import { CopyButton } from '@/components/ui/copy-button';
 import { UseMark } from '@/components/ui/use-mark';
-import { CountMarks } from '@/features/chrome/ProjectMenu';
 import { pressOpensRow } from '@/features/tree/row-press';
 
 /** A label's own way out: the × on it, or its card's Remove. */
@@ -68,81 +61,28 @@ const removeLabel = (editor: LabelProps['editor'], getPos: LabelProps['getPos'])
 const INSIDE_WORD = /[A-Za-z0-9_./\\:$#@-]/;
 
 function TaskBadge({ node, editor, getPos }: LabelProps) {
-  const { t } = useTranslation('ui');
-  const id = String(node.attrs.id);
-  const card = useTaskCard(id, () => useViewStore.getState().openTask(id, { reader: true }), node.attrs.title);
-  const mark = useProjectMarks().get(id);
-  const remove = () => removeLabel(editor, getPos);
-  if (mark) return <span className="inline" data-label="task" data-label-project>
-    <ProjectLabelCard mark={mark} remove={remove} />
-  </span>;
-  return <span className="inline" data-label="task">
-    <LabelPopover kind="task" name={id}
-      face={<TaskLabelText id={id} title={card.task?.title ?? node.attrs.title} mark={card.mark('size-3')} project={card.task?.projectId} />}
-      tail={<LabelRemove name={t('coordinatorCard.removeTask', { id })} remove={remove} />}
-      header={card.header}
-      actions={close => <>{card.openButton(close)}
-        <button type="button" className="px-2 py-1 text-muted" onClick={remove}>{t('input.remove')}</button></>}>
-      {card.body}
-    </LabelPopover>
-  </span>;
-}
-/**
- * A project's label and its card. The card says it is a project, with the numbers its menu row has (Your turn,
- * Working), its name and ID (copied as a task's reference is, taskPiece), and opens the project's list or takes the label
- * out.
- */
-function ProjectLabelCard({ mark, remove }: { mark: ProjectMark; remove: () => void }) {
-  const { t } = useTranslation('ui');
-  const counts = useProjects().find(({ id }) => id === mark.id)?.counts;
-  return <LabelPopover kind="project" name={mark.name} face={<ProjectLabelText mark={mark} />} faceStyle={projectFace(mark)}
-    tail={<LabelRemove name={t('coordinatorCard.removeTask', { id: mark.id })} remove={remove} />}
-    header={<><ProjectTile name={mark.name} color={mark.color} size={18} />{t('input.project')}{counts && <CountMarks counts={counts} className="ml-auto" />}</>}
-    actions={close => <><button type="button" className="rounded-sm border border-line px-2 py-1" onClick={() => { close(); useViewStore.getState().setProject(mark.id); }}>{t('input.openProject')}</button>
-      <button type="button" className="px-2 py-1 text-muted" onClick={remove}>{t('input.remove')}</button></>}>
-    <strong dir="auto" className="mt-1 block">{mark.name}</strong>
-    <span data-label-card-id className="mt-0.5 flex items-center gap-1 text-xs text-muted tabular-nums">{mark.id}
-      <CopyButton clip={() => piecesClip([taskPiece({ id: mark.id, title: mark.name })])} label={t('input.copyProject', { id: mark.id })} className="size-6" /></span>
-  </LabelPopover>;
+  return <TaskLabelView id={String(node.attrs.id)} title={String(node.attrs.title)} remove={() => removeLabel(editor, getPos)} />;
 }
 function ReplyBadge({ node, editor, getPos }: LabelProps) {
-  return <span className="inline" contentEditable={false}>
-    <ReplyLabel reply={{ id: String(node.attrs.id), answeredAt: String(node.attrs.answeredAt), head: '' }}
-      remove={() => removeLabel(editor, getPos)} />
-  </span>;
+  return <ReplyLabelView id={String(node.attrs.id)} answeredAt={String(node.attrs.answeredAt)} remove={() => removeLabel(editor, getPos)} />;
 }
-
 function AnswerBadge({ node, editor, getPos }: LabelProps) {
-  const { t } = useTranslation('ui');
-  const held = useWorkspaceSelector(data => taskIndex(data.tasks, data.info.counts.children).byId.get(String(node.attrs.task))?.state === 'held');
-  return <span className="inline" data-label="answer" data-held={held || undefined}
-    data-answer-task={String(node.attrs.task)} data-answer-question={String(node.attrs.question)} data-answer-n={String(node.attrs.n)} data-answer-answer={String(node.attrs.answer)}>
-    <LabelFace kind="answer" contentEditable={false} title={`${node.attrs.task} ${node.attrs.answer}`}>
-      <AnswerLabelText n={String(node.attrs.n)} name={String(node.attrs.name)} />
-      <button type="button" aria-label={t('input.skipAnswer')} onMouseDown={e => e.preventDefault()}
-        onClick={() => { if (getPos() !== undefined) slideChips(); removeLabel(editor, getPos); }} className="grid size-[18px] place-items-center rounded-full text-muted hover:bg-hover"><Icon name="close" className="size-3" /></button>
-    </LabelFace>
-  </span>;
+  return <AnswerLabelView
+    task={String(node.attrs.task)}
+    question={String(node.attrs.question)}
+    n={String(node.attrs.n)}
+    name={String(node.attrs.name)}
+    answer={String(node.attrs.answer)}
+    remove={() => { if (getPos() !== undefined) slideChips(); removeLabel(editor, getPos); }}
+  />;
 }
 /** The automation the draft is about: its face and its own way out. */
 function AutomationBadge({ node, editor, getPos }: LabelProps) {
-  const { t } = useTranslation('ui');
-  const id = String(node.attrs.id), name = id === 'new' ? t('input.newAutomation') : id;
-  return <span className="inline" data-label="automation" data-automation={id}>
-    <LabelFace kind="task" contentEditable={false} className={AUTOMATION_FACE} title={id === 'new' ? name : formatTask(id, String(node.attrs.name))}>
-      <AutomationLabelText id={id} name={String(node.attrs.name)} />
-      <LabelRemove name={t('coordinatorCard.removeTask', { id: name })} remove={() => removeLabel(editor, getPos)} />
-    </LabelFace>
-  </span>;
+  return <AutomationLabelView id={String(node.attrs.id)} name={String(node.attrs.name)} remove={() => removeLabel(editor, getPos)} />;
 }
 const SkillAvailability = createContext<SkillCatalog | null>(null);
 function SkillBadge({ node }: LabelProps) {
-  const { t } = useTranslation('ui');
-  const catalog = useContext(SkillAvailability);
-  // Still being read, a catalog has nothing to say about the skill yet.
-  const warning = !catalog || catalog.status === 'loading' ? undefined : { usable: undefined, gone: t('input.skillsChanged'), unknown: skillsUnverified(t, catalog) }[skillStanding(catalog, String(node.attrs.name))];
-  return <span className="inline" data-label="skill"><LabelFace kind="skill" contentEditable={false} title={warning} className={cn(warning && 'border-dashed border-warn text-warn')}>
-    <UseMark kind="skill" />{node.attrs.name}</LabelFace></span>;
+  return <SkillLabelView name={String(node.attrs.name)} catalog={useContext(SkillAvailability)} />;
 }
 const atom = { group: 'inline', inline: true, atom: true, selectable: false, draggable: false } as const;
 function labelNode(name: string, attrs: Record<string, unknown>, view: Parameters<typeof labelView>[0], text: (attrs: Record<string, any>) => string) {
@@ -311,10 +251,29 @@ const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { fr
     .command(({ tr }) => { beginPlaceholders(tr, { from: start, to: tr.selection.to }); return true; }).run();
 };
 
-export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
-  draftKey: string; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
-  onLong: (long: boolean) => void; editorRef: React.RefObject<Editor | null>; partial?: { at: number; text: string };
-}) {
+export type TriggerChar = '#' | '/' | typeof SNIPPET_MARK;
+export type LabelEditorHandoff = {
+  focus: boolean;
+  selection?: number;
+  focusAt?: true | FocusAt;
+  trigger?: TriggerChar;
+};
+export type LabelEditorProps = {
+  draftKey: string;
+  catalog: SkillCatalog;
+  onSend: () => void;
+  disabled: boolean;
+  attaching: boolean;
+  tall: boolean;
+  placeholder: string;
+  onLong: (long: boolean) => void;
+  editorRef: React.RefObject<Editor | null>;
+  partial?: { at: number; text: string };
+  initialHandoff?: LabelEditorHandoff | null;
+  onHandoffConsumed?: () => void;
+};
+
+export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial, initialHandoff, onHandoffConsumed }: LabelEditorProps) {
   const { t } = useTranslation('ui');
   const workspace = useWorkspaceStore();
   const readIndex = () => {
@@ -395,7 +354,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     if (cut && view.editable) view.dispatch(view.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent', 'cut'));
     return true;
   };
-  const editor = useEditor({ immediatelyRender: true, content: currentInputDraftDocument(draftKey), autofocus: false,
+  const editor = useEditor({ immediatelyRender: true, editable: !disabled, content: currentInputDraftDocument(draftKey), autofocus: false,
     enableCoreExtensions: { keymap: false },
     extensions: [inputKeymap, StarterKit.configure({ heading: false, bold: false, italic: false, strike: false, code: false, codeBlock: false, blockquote: false, bulletList: false, orderedList: false, listItem: false, listKeymap: false, horizontalRule: false, link: false, underline: false, dropcursor: false, gapcursor: false, trailingNode: false }),
       TaskLabel, AnswerLabel, SkillLabel, ReplyNode, AutomationNode,
@@ -494,7 +453,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     },
   });
   useLayoutEffect(() => { observeComposition(at); if (editor && !editor.isDestroyed) editor.view.updateRoot(); }, [at, editor]);
-  useEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
+  useLayoutEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
   // Toggling editability is not a document edit; suppress Tiptap's default update emission.
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false); }, [editor, disabled]);
   const commitDraft = useCallback(() => {
@@ -530,6 +489,31 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   }, [editor, commitDraft, draftKey, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
+  const handoffApplied = useRef(false);
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed || !initialHandoff || handoffApplied.current) return;
+    handoffApplied.current = true;
+    const endPos = Math.max(1, editor.state.doc.content.size - 1);
+    const clampPos = (pos: number) => Math.max(1, Math.min(pos, endPos));
+    const targetFrom = () => {
+      if (initialHandoff.selection !== undefined) return clampPos(initialHandoff.selection);
+      if (initialHandoff.focusAt) return initialHandoff.focusAt === true ? endPos : clampPos(afterAtom(editor, initialHandoff.focusAt) ?? endPos);
+      return endPos;
+    };
+    if (initialHandoff.trigger) {
+      editor.commands.setTextSelection(targetFrom());
+      typeTrigger(editor, initialHandoff.trigger);
+    } else if (initialHandoff.focus) {
+      // Set selection and focus synchronously rather than via Tiptap's focus() command,
+      // which schedules a deferred requestAnimationFrame(() => view.focus()) that would
+      // steal focus if the user moves to another control before the next frame.
+      editor.commands.setTextSelection(targetFrom());
+      // Rebuild Chromium's native range from ProseMirror selection after replacing the shell element.
+      editor.view.dom.ownerDocument.getSelection()?.removeAllRanges();
+      editor.view.focus();
+    }
+    onHandoffConsumed?.();
+  }, [editor, initialHandoff, onHandoffConsumed]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
   // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.
