@@ -60,6 +60,7 @@ import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderR
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
 import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
+import { usePageFlag } from "@/features/inbox/inbox-page";
 import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
 export type ReaderMode = "sheet" | "embedded";
@@ -328,7 +329,7 @@ function ReaderSurface({
     </div>
     {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
+      <div ref={content} data-sheet-scroll data-reader-content data-phone-reading-content={inline && (inlinePlace || pane !== "task") ? "" : undefined} style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
@@ -521,6 +522,7 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
  * of its own, so the window is the same element at every width.
  */
 function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
+  usePageFlag("data-page-reader-sheet", sheet);
   const setWhole = useViewStore((state) => state.setReaderWhole);
   const rising = useViewStore(readerOpenedByPress);
   const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising, on: sheet });

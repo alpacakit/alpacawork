@@ -106,8 +106,8 @@ html[data-inbox-page] {
   --inbox-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
   --inbox-chat-min-h: 320px;    /* least height the chat panel opens with */
   --inbox-chat-edge-h: 10px;    /* the band that takes the chat panel's top edge */
-  --inbox-chat-edge-bar-w: 40px;      /* its bar */
   --inbox-chat-edge-bar-w-near: 56px; /* its bar while pointed at, focused or held */
+  --inbox-chat-edge-bar-rest-scale: calc(40 / 56); /* resting ratio, scaled via transform */
   --inbox-tip-max-w: 320px;     /* most width of a tooltip that shows a title; past it the words wrap */
   --inbox-tree-max-h: 320px;    /* most height of the task tree in the right column; past it the tree scrolls */
   --inbox-file-tab-max: 210px;
@@ -169,7 +169,7 @@ html[data-theme="dark"][data-inbox-page] {
    sheet. Only where a pointer can rest on the window's edge; elsewhere the rail
    stays beside the list. */
 @media (hover: hover) {
-  html:has([data-inbox][data-inbox-rail-mode="hover"]) {
+  html[data-inbox-page][data-inbox-page-rail="hover"] {
     --inbox-rail-flow: var(--inbox-gutter);
   }
 }
@@ -284,7 +284,7 @@ html[data-inbox-page="sheet"] {
 [data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
   --foot-ground: var(--app-bg);
 }
-[data-inbox="sheet"]:has([data-reader-mode]) :is([data-coordinator-card], [data-coordinator-ground]) {
+html[data-page-reader-sheet] [data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
   --foot-ground: var(--inbox-sheet);
 }
 /* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's
@@ -425,8 +425,8 @@ body {
   grid-template-columns: var(--inbox-cols);
 }
 /* The third column names its own kind; no view or state changes a width. */
-[data-page][data-inbox="columns"] main#main:has(> [data-inbox-side="pinned"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-right-track); }
-[data-page][data-inbox="columns"] main#main:has(> [data-inbox-side="strip"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
+[data-page][data-inbox="columns"] main#main[data-inbox-side-mode="pinned"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-right-track); }
+[data-page][data-inbox="columns"] main#main[data-inbox-side-mode="strip"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
 
 /* ════════ 4. Roles ════════ */
 
@@ -561,7 +561,7 @@ body {
 }
 /* The list joins the line only where the middle carries it. Where the middle starts without a header row (no task
    open, automations, analysis) the list's line would stop at the column border, so it stays undrawn. */
-[data-inbox] main#main:not(:has([data-inbox-tabbar])) :is([data-inbox-left-head], [data-inbox-search]) {
+html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-head], [data-inbox-search]) {
   border-bottom-color: transparent;
 }
 

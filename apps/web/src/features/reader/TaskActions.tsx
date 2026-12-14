@@ -17,6 +17,7 @@ import { answeringTurn } from '@/features/coordinator/reader-send';
 import { setAutoSwipe, useAutoSwipe, useReaderCard } from './next-question';
 import { canComplete, ReviewApprove } from './TaskDone';
 import { useWorkspaceWritable } from '@/data/queries';
+import { usePageFlag } from '@/features/inbox/inbox-page';
 import { taskInDraft } from '@/features/coordinator/editor/draft';
 
 /**
@@ -65,6 +66,7 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
  * end (surfaces.css, data-reader-sheet-close).
  */
 export function SheetClose() {
+  usePageFlag('data-page-reader-sheet-close');
   const { t } = useTranslation('reader');
   const tool = useRowTool();
   return <button type="button" data-reader-sheet-close aria-label={t('readerHeader.close')} title={t('readerHeader.close')}

@@ -28,7 +28,8 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const mainRef = useRef<HTMLElement>(null);
   const faceStageRef = useRef<HTMLDivElement>(null);
   const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
-  useInboxPage("columns");
+  const railMode = railPinned ? "pinned" : "hover";
+  useInboxPage("columns", railMode);
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
   const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
@@ -46,7 +47,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <div
       data-page
       data-inbox="columns"
-      data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
+      data-inbox-rail-mode={railMode}
       className="flex h-dvh overflow-hidden"
     >
       {progress}
@@ -56,6 +57,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       <main
         ref={mainRef}
         id="main"
+        data-inbox-side-mode={regionReady && face === "use" && readerOpen ? (placement === "pinned" ? "pinned" : "strip") : undefined}
         style={columnWidths}
         className="grid min-h-0 min-w-0 flex-1"
       >

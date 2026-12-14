@@ -34,6 +34,16 @@ export type Shown = {
   press: (target: string, action: Press['action'], work: () => Promise<void>) => Promise<void>;
 };
 
+/** True when a loaded conversation has no drawn turns, no pending tail, and no earlier history to reveal. */
+export function isConversationEmpty(
+  conversationId: string | null | undefined,
+  earlier: unknown,
+  threadCount: number,
+  tailCount: number,
+): boolean {
+  return !!conversationId && threadCount === 0 && tailCount === 0 && !earlier;
+}
+
 /** One partition, consumed by the thread, both queues, folded words and the read boundary. No display queue is saved. */
 export function partitionTurns(turns: readonly CoordinatorTurn[], local: readonly LocalTurn[] = [], busy = false, sent: readonly SentTurn[] = local) {
   const thread: CoordinatorTurn[] = [], waiting: CoordinatorTurn[] = [];

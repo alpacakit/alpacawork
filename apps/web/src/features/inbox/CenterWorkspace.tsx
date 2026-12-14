@@ -22,6 +22,7 @@ import {
   useTaskTabs,
 } from "./state";
 import { inboxTip } from "./ui/tooltip";
+import { usePageFlag } from "./inbox-page";
 
 /** Keeps the History tab mounted at one tree position so empty -> open and tab switches never remount Reader. */
 export const InboxCenterWorkspace = memo(function InboxCenterWorkspace() {
@@ -135,6 +136,7 @@ function OpenTaskChrome({
     historySeen !== latestHistorySig;
 
   // Esc returns from any File/Checklist/Page tab back to History, and tab close/Esc share one focus path.
+  usePageFlag("data-page-inbox-tabbar");
   useInboxTabEscape(!isHistory);
   useInboxTabFocus(tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab));
 
