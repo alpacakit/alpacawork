@@ -421,6 +421,11 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await source.click();
   await expect(page).toHaveURL(/task=T112/);
   await expect(catalog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/face=analysis.*task=T111|task=T111.*face=analysis/);
+  await expect(catalog).toHaveCount(0);
+  await expect(sideWindow.locator('[data-report-key="log:T111:checklist-viewer-file"]')).toBeVisible();
+  await expect(sideWindow.locator('[data-checklist-toggle]')).toBeVisible();
 });
 
 checklistPlaceTest("a phone checklist tab switches past verdicts, survives reload and resize, and returns focus on Back and Escape", async ({ page, runtime }) => {
