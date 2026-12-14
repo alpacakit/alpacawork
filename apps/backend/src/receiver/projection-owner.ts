@@ -148,6 +148,10 @@ export class ProjectionOwner {
     this.release = options.log.register('projection', 0 as ChangeSeq);
   }
   get current(): PublishedFrame | undefined { return this.frame; }
+  keepsTaskRecords(id: string): boolean {
+    const records = this.frame?.records;
+    return records?.summary(id) !== undefined && !records.isFrozen(id);
+  }
   get rev(): number { return this.frame?.rev ?? 0; }
   get generation(): string { return this.options.generation; }
   notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }

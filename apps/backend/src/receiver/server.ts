@@ -58,7 +58,7 @@ import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -275,7 +275,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const changes = keepControlChanges(root);
   // Keep the journal's bounded history available for automation list cursors.
   const releaseAutomationListReplay = changes.log.register('automation-list-replay');
-  const releaseRecords = keepControlTables(root);
+  let projection: ProjectionOwner;
+  const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
   let migrationVerifying = isMigrationVerifying(root);
@@ -419,7 +420,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
   };
   const fileFaults = new Map<string, ControlTreeDTO['errors'][number]>();
   const watchedRuns = new Map<string, Map<string, { id: import('@alpacawork/contract').RunId; task: string; state: string }>>();
-  let projection: ProjectionOwner;
   let routing: RoutingOwner;
   let executionPrompt = true, coordinatorDirty = true;
   let lastDemand = changes.log.latest;
@@ -527,6 +527,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
+      pruneKeptTasks(root);
       if (!migrationVerifying && (full || work.through > work.after || work.tasks.size)) routing.enqueue(work, full);
       const ids = full ? new Set([...frame.records.taskIds(), ...previous?.records.taskIds() ?? []])
         : new Set([...(frame.patch?.tasks.upsert.map(row => row.id) ?? []), ...(frame.patch?.tasks.remove ?? []), ...work.tasks]);

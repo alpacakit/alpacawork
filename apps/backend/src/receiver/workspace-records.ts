@@ -23,7 +23,7 @@ import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/con
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
 import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { readControlDatabase, withoutControlPrefixes } from '@alpacawork/db';
+import { readControlDatabase } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -49,7 +49,6 @@ import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenRea
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
 
-const controlPrefixes = new Set(['task_log', 'requests', 'sent_ledger']);
 
 /** Result heads are projection facts, never an addition to the durable Run record. */
 export type WorkspaceRunRecord = ReadRunRecord & { readonly resultHead: string | null };
@@ -509,7 +508,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         next.refreshProjectFacts();
       });
       for (const id of next.unassembled) {
-        atPoint(() => withoutControlPrefixes(controlPrefixes, () => {
+        atPoint(() => {
           const bundle = next.taskRecords(id)?.bundle;
           next.unassembled.delete(id);
           next.awaitingAssembly.delete(id);
@@ -520,7 +519,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
             next.putIdentity(canonical, { primary: { task: id, coordinator: null },
               ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) });
           }
-        }));
+        });
         yield;
       }
       for (const key of atPoint(() => coordinatorIdentityKeys(db))) {

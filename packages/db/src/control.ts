@@ -128,7 +128,7 @@ export class KeptTable<Kept> {
   private workspace: unknown;
   private file: unknown;
   private readonly identities = new Map<number, unknown>();
-  constructor(private readonly table: string, private readonly empty: () => Kept,
+  constructor(private readonly table: string, private readonly owner: string, private readonly empty: () => Kept,
     private readonly add: (kept: Kept, rows: readonly Record<string, unknown>[]) => void) {}
   /** A kept row that could not be decoded is read again, from the table, by the next read. */
   forget(): void { this.kept = null; }
@@ -142,7 +142,7 @@ export class KeptTable<Kept> {
     const workspace = db.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()?.id;
     const file = connectionFiles.get(db) ?? undefined;
     if (workspace !== this.workspace || file !== this.file) { this.forget(); this.workspace = workspace; this.file = file; }
-    const tail = db.prepare(`SELECT rowid AS kept_rowid,id FROM ${this.table} ORDER BY rowid DESC LIMIT 1`).get();
+    const tail = db.prepare(`SELECT rowid AS kept_rowid,id FROM ${this.table} WHERE task_id=? ORDER BY rowid DESC LIMIT 1`).get(this.owner);
     const last = Number(tail?.kept_rowid ?? 0);
     if (this.kept !== null) {
       if (this.through > last) {
@@ -164,32 +164,39 @@ export class KeptTable<Kept> {
     if (!committed) return { kept: this.kept, own: added, through: last };
     if (added.length) {
       this.add(this.kept, added);
-      for (const row of db.prepare(`SELECT rowid AS kept_rowid,id FROM ${this.table} WHERE rowid>? ORDER BY rowid`).all(this.through))
+      for (const row of db.prepare(`SELECT rowid AS kept_rowid,id FROM ${this.table} WHERE task_id=? AND rowid>? ORDER BY rowid`).all(this.owner, this.through))
         this.identities.set(Number(row.kept_rowid), row.id);
       this.through = last; this.lastId = tail!.id;
     }
     return { kept: this.kept, own: [], through: last };
   }
 }
-const keptByRoot = new Map<string, Map<string, unknown>>();
-const directTables = new AsyncLocalStorage<ReadonlySet<string>>();
+type KeptTasks = {
+  resident: (task: string | null) => boolean;
+  tasks: Map<string | null, Map<string, unknown>>;
+};
+const keptByRoot = new Map<string, KeptTasks>();
 
-/** A sliced reader can use the current rows without populating a workspace-wide prefix. */
-export function withoutControlPrefixes<T>(tables: ReadonlySet<string>, read: () => T): T {
-  return directTables.run(tables, read);
-}
-/** From now until the returned function is called, this process keeps what it reads of `root` (`keptOf`). */
-export function keepControlTables(root: string): () => void {
-  const entry = new Map<string, unknown>();
+/** Keep decoded rows only for owners whose records are resident in this process. */
+export function keepControlTables(root: string, resident: KeptTasks['resident'] = () => true): () => void {
+  const entry: KeptTasks = { resident, tasks: new Map() };
   keptByRoot.set(root, entry);
   return () => { if (keptByRoot.get(root) === entry) keptByRoot.delete(root); };
 }
-/** What this process keeps of `root` under this name, made once, or undefined when it keeps nothing of `root`. */
-export function keptOf<Kept>(root: string, name: string, make: () => Kept): Kept | undefined {
+
+/** Release each owner's entire cache when the publication drops its records. */
+export function pruneKeptTasks(root: string): void {
   const entry = keptByRoot.get(root);
-  if (!entry || directTables.getStore()?.has(name)) return undefined;
-  if (!entry.has(name)) entry.set(name, make());
-  return entry.get(name) as Kept;
+  if (entry) for (const task of entry.tasks.keys()) if (!entry.resident(task)) entry.tasks.delete(task);
+}
+
+export function keptTaskOf<Kept>(root: string, task: string | null, name: string, make: () => Kept): Kept | undefined {
+  const entry = keptByRoot.get(root);
+  if (!entry?.resident(task)) return undefined;
+  let tables = entry.tasks.get(task);
+  if (!tables) entry.tasks.set(task, tables = new Map());
+  if (!tables.has(name)) tables.set(name, make());
+  return tables.get(name) as Kept;
 }
 export function openControlDatabase(root: string, options: DatabaseOptions, readOnly = false, create = false): DatabaseSync {
   const db = openControl(root, options, readOnly, create);

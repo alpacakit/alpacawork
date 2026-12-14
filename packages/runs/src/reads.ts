@@ -16,14 +16,14 @@ import { parseReturnHold } from './return-hold.js';
 import type { ProblemReason } from '@alpacawork/core';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, deepFreeze, storedJsonDecoder, storedTextDigest } from '@alpacawork/core';
-import { KeptTable, keptOf, controlRoot } from '@alpacawork/db';
+import { keptTaskOf, controlRoot } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
   type CoordinatorRunRecord, type RunResultState, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import { DELIVERY_STATE, actorSchema, deliveryStateSchema, requestModeSchema, requestPurposeSchema,
   type DeliveryState, type RequestMode, type RequestPurpose } from '@alpacawork/contract/control';
-import { isSeatContinuation, RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
+import { RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason, type TaskActor } from '@alpacawork/raw';
 import { parseRecord, runsUnavailable, storageOperation } from './record-codec.js';
 
@@ -144,14 +144,13 @@ export const TAKEN_REQUEST_INPUTS_SQL = `SELECT DISTINCT i.instruction_run_no FR
   JOIN runs carrier ON carrier.request_id=active.request_id AND carrier.attempt<=active.attempt
   JOIN run_attempts a ON a.run_no=carrier.id JOIN run_inputs i USING(attempt_id)
   WHERE active.id=? AND i.initial=0 AND i.state='taken'`;
-/** What never changes of a Request, but its body: the kept prefix holds these. */
+/** Immutable Request columns that can be shared by readers. */
 const REQUEST_IMMUTABLE_COLUMNS = `q.id, q.task_id, q.placement_id, q.placement_revision, q.task_hash,
   q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.purpose, q.author, q.submitted_at, q.reason`;
 /** What every read selects: the body, the longest text, which no long-lived reader keeps, and what may change. */
 const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.body, q.delivery_state,
   (${currentRequestRun('q.id')}) AS run_number`;
 const REQUEST_SELECT = `SELECT ${REQUEST_IMMUTABLE_COLUMNS}, ${REQUEST_CURRENT_COLUMNS} FROM requests q`;
-const REQUEST_CURRENT_SELECT = `SELECT q.id,q.placement_revision, ${REQUEST_CURRENT_COLUMNS} FROM requests q`;
 /** A conversation is a placement's (`placement_id`) or the coordinator conversation (`conversation_id`). */
 type ConversationKey = 'placement_id' | 'conversation_id';
 const conversationWhere = (key: ConversationKey) => `r.${key} = ? AND q.delivery_state IS NOT ?`;
@@ -221,9 +220,9 @@ function releaseLaunch(launches: KeptRecords['launches'], record: RuntimeRunReco
   }
 }
 function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => RuntimeRunRecord {
-  const kept = keptOf(root, 'run_records', keptRecords);
-  if (!kept) return parseRuntimeRow;
   return row => {
+    const kept = keptTaskOf(root, nullable(row.task_id), 'run_records', keptRecords);
+    if (!kept) return parseRuntimeRow(row);
     const known = kept.records.get(row.id), digest = storedTextDigest(String(row.record));
     if (known?.digest === digest) return known.record;
     const record = deepFreeze(holdLaunch(kept.launches, parseRuntimeRow(row)));
@@ -243,7 +242,7 @@ function decidingRecord(root: string): (row: Record<string, unknown>) => RunReco
 /** One project's Task Runs with their result states, or the whole workspace's: every list read of Task Runs. */
 function taskRunRows(db: DatabaseSync, project?: string, taskIds?: readonly string[]): Record<string, unknown>[] {
   const [condition, parameters] = scoped(PROJECT_RUNS_SQL, project, taskIds);
-  return storageOperation(() => db.prepare(`SELECT id, record, result_state FROM runs
+  return storageOperation(() => db.prepare(`SELECT id, task_id, record, result_state FROM runs
     WHERE ${TASK_RUN_SQL} AND ${condition}`).all(...parameters)
     // id is an INTEGER PRIMARY KEY; SQLite-to-JS conversion still rejects unsafe integers before this sort.
     // Order the current rows without spilling their large record text to SQLite's temporary sorter.
@@ -251,176 +250,24 @@ function taskRunRows(db: DatabaseSync, project?: string, taskIds?: readonly stri
 }
 function runRow(db: DatabaseSync, id: RunId, condition = 'TRUE'): Record<string, unknown> | undefined {
   const n = runNumber(runIdSchema.parse(id));
-  return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE id = ? AND ${condition}`).get(n));
+  return storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs WHERE id = ? AND ${condition}`).get(n));
 }
-/** A Request's row until a read asks for it (one bad row stays its reader's), then only its parsed immutable part. */
-type KeptRequest = { row: Record<string, unknown> } | { parsed: ImmutableRequest };
-type UserRequest = { id: string; taskId: string; at: string; row: number };
-type RequestPrefix = { rows: Map<string, KeptRequest>; users: Map<string, { latest: UserRequest; all: UserRequest[] }> };
-// Match automaticIndex's locale timestamp order, with the original SQLite order breaking locale ties.
-const afterUser = (a: UserRequest, b: UserRequest) => a.at.localeCompare(b.at) ||
-  Buffer.compare(Buffer.from(a.at), Buffer.from(b.at)) || Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
-const userRequest = (row: Record<string, unknown>): UserRequest | undefined =>
-  row.task_id !== null && (row.author_kind === 'human' || row.author_kind === 'main')
-    ? { id: String(row.id), taskId: String(row.task_id), at: String(row.submitted_at), row: Number(row.request_row) } : undefined;
-const keptRequests = () => new KeptTable<RequestPrefix>('requests', () => ({ rows: new Map(), users: new Map() }), (kept, rows) => {
-  for (const row of rows) {
-    kept.rows.set(String(row.request_row), { row });
-    const user = userRequest(row);
-    if (!user) continue;
-    const group = kept.users.get(user.taskId);
-    if (!group) kept.users.set(user.taskId, { latest: user, all: [user] });
-    else { group.all.push(user); if (afterUser(user, group.latest) > 0) group.latest = user; }
+/** Current user heads are selected for the supplied Tasks. */
+export function latestUserRequests(db: DatabaseSync, _root: string, seats: readonly string[]): Map<string, { id: string; at: string }> {
+  const latest = new Map<string, { id: string; at: string }>();
+  for (const row of db.prepare(`SELECT id,task_id,submitted_at FROM requests
+    WHERE task_id IN (SELECT value FROM json_each(?))
+      AND CASE WHEN json_valid(author) THEN json_extract(author,'$.kind') END IN ('human','main')
+      AND delivery_state NOT IN ('aborted','recorded_unconfirmed') ORDER BY submitted_at,id`).all(JSON.stringify(seats))) {
+    const task = String(row.task_id), at = String(row.submitted_at), prior = latest.get(task);
+    if (!prior || at.localeCompare(prior.at) >= 0) latest.set(task, { id: String(row.id), at });
   }
-});
-/** Immutable Requests and their per-Task user heads have one prefix owner and the same rollback/replacement boundary. */
-function requestPrefix(db: DatabaseSync, root: string) {
-  const table = keptOf(root || controlRoot(db) || '', 'requests', keptRequests);
-  const read = storageOperation(() => table?.at(db, through =>
-    db.prepare(`SELECT ${REQUEST_IMMUTABLE_COLUMNS.replace('q.placement_revision', 'CAST(q.placement_revision AS TEXT) AS placement_revision')},
-      CAST(q.rowid AS TEXT) AS request_row, CASE WHEN json_valid(q.author) THEN json_extract(q.author,'$.kind') END AS author_kind
-      FROM requests q WHERE q.rowid > ? ORDER BY q.rowid`).all(through)));
-  return { table, read };
-}
-/** Only current delivery eligibility is mutable: a normal read checks one immutable user head per Task. */
-export function latestUserRequests(db: DatabaseSync, root: string, seats: readonly string[]): Map<string, { id: string; at: string }> {
-  const { read } = requestPrefix(db, root), latest = new Map<string, { id: string; at: string }>();
-  const choose = (rows: readonly Record<string, unknown>[]) => {
-    for (const row of rows) {
-      const task = String(row.task_id), at = String(row.submitted_at), prior = latest.get(task);
-      if (!prior || at.localeCompare(prior.at) >= 0) latest.set(task, { id: String(row.id), at });
-    }
-  };
-  const eligible = (ids: readonly string[]) => db.prepare(`SELECT id,task_id,submitted_at FROM requests
-    WHERE id IN (SELECT value FROM json_each(?)) AND delivery_state NOT IN ('aborted','recorded_unconfirmed')
-    ORDER BY submitted_at,id`).all(JSON.stringify(ids));
-  if (!read) {
-    choose(db.prepare(`SELECT id,task_id,submitted_at FROM requests
-      WHERE task_id IN (SELECT value FROM json_each(?)) AND json_extract(author,'$.kind') IN ('human','main')
-        AND delivery_state NOT IN ('aborted','recorded_unconfirmed') ORDER BY submitted_at,id`).all(JSON.stringify(seats)));
-    return latest;
-  }
-  const heads = new Map<string, UserRequest>();
-  for (const seat of seats) {
-    const head = read.kept.users.get(seat)?.latest;
-    if (head && head.row <= read.through) heads.set(seat, head);
-  }
-  const own = read.own.flatMap(row => { const user = userRequest(row); return user ? [user] : []; });
-  for (const user of own) if (seats.includes(user.taskId)) {
-    const prior = heads.get(user.taskId);
-    if (!prior || afterUser(user, prior) > 0) heads.set(user.taskId, user);
-  }
-  choose(eligible([...heads.values()].map(user => user.id)));
-  // Only an ineligible head or an older snapshot needs earlier user candidates; continuations never join this list.
-  const missing = seats.filter(seat => !latest.has(seat));
-  const candidates = missing.flatMap(seat => (read.kept.users.get(seat)?.all ?? []).filter(user => user.row <= read.through));
-  candidates.push(...own.filter(user => missing.includes(user.taskId)));
-  if (candidates.length) choose(eligible(candidates.map(user => user.id)));
   return latest;
 }
 
-/** Immutable admission links and permanent closes. Mutable Request state is always read by the caller. */
+/** Admission links are read with their permanent closes at the connection's read point. */
 export type AdmissionFacts = { sent: Map<string, string[]>; callers: Map<string, Set<string>> };
-/** An admission link as the ledger keeps it: only what admission reads of the Run and its Request, in one fixed shape. */
-type Link = { readonly row: number; readonly run: RunId; readonly task: string | null; readonly caller: string | null;
-  readonly request: string; readonly continuation: boolean };
-const linkOf = (row: Record<string, unknown>): Link => ({ row: Number(row.ledger_row), run: runIdOf(Number(row.id)),
-  task: nullable(row.task_id), caller: nullable(row.caller_run), request: String(row.request_id),
-  continuation: isSeatContinuation(row.purpose as RequestPurpose) });
-/** A permanent close as the ledger keeps it: which Request it closed, and where. */
-type Close = { readonly row: number; readonly request: string | null };
-const closeOf = (row: Record<string, unknown>): Close => ({ row: Number(row.ledger_row), request: nullable(row.request_id) });
-class SentLedger {
-  private readonly links = new KeptTable<Link[]>('runs', () => [], (kept, rows) => { for (const row of rows) kept.push(linkOf(row)); });
-  private readonly closes = new KeptTable<Close[]>('returns', () => [], (kept, rows) => { for (const row of rows) kept.push(closeOf(row)); });
-  private linkRows?: Link[];
-  private closeRows?: Close[];
-  private linked = 0;
-  private closed = 0;
-  private readonly byRun = new Map<string, Link>();
-  private readonly byRequest = new Map<string, Link>();
-  private readonly bySeat = new Map<string, Set<string>>();
-  private readonly closedRequests = new Map<string, number>();
-  private readonly callerFirst = new Map<string, Map<string, number>>();
-  private readonly waiting = new Map<string, Link[]>();
-  at(db: DatabaseSync, seats: readonly string[]): AdmissionFacts | undefined {
-    const links = this.links.at(db, through => db.prepare('SELECT r.rowid AS ledger_row,r.id,r.task_id,r.caller_run,r.request_id,q.purpose FROM runs r JOIN requests q ON q.id=r.request_id WHERE r.rowid>? ORDER BY r.rowid').all(through));
-    const closes = this.closes.at(db, through => db.prepare('SELECT rowid AS ledger_row,request_id FROM returns WHERE rowid>? ORDER BY rowid').all(through));
-    if (!links || !closes) return undefined;
-    if (links.kept !== this.linkRows || closes.kept !== this.closeRows) {
-      this.linkRows = links.kept; this.closeRows = closes.kept; this.linked = this.closed = 0;
-      this.byRun.clear(); this.byRequest.clear(); this.bySeat.clear(); this.closedRequests.clear();
-      this.callerFirst.clear(); this.waiting.clear();
-    }
-    const ownLinks = links.own.map(linkOf), ownCloses = closes.own.map(closeOf);
-    const first = (index: Map<string, Map<string, number>>, owner: string, id: string, row: number) => {
-      let group = index.get(owner);
-      if (!group) index.set(owner, group = new Map());
-      if (!group.has(id)) group.set(id, row);
-    };
-    const add = (link: Link) => {
-      if (link.caller === null) return;
-      const caller = this.byRun.get(link.caller);
-      if (!caller) { const waiting = this.waiting.get(link.caller) ?? []; waiting.push(link); this.waiting.set(link.caller, waiting); return; }
-      if (caller.task === null) return;
-      if (link.task !== null) first(this.callerFirst, link.task, caller.task, Math.max(link.row, caller.row));
-      if (link.continuation || this.closedRequests.has(link.request)) return;
-      const group = this.bySeat.get(caller.task) ?? new Set<string>();
-      group.add(link.request); this.bySeat.set(caller.task, group);
-    };
-    for (; this.linked < links.kept.length; this.linked++) {
-      const link = links.kept[this.linked]!;
-      this.byRun.set(link.run, link); this.byRequest.set(link.request, link); add(link);
-      for (const child of this.waiting.get(link.run) ?? []) add(child);
-      this.waiting.delete(link.run);
-    }
-    for (; this.closed < closes.kept.length; this.closed++) {
-      const close = closes.kept[this.closed]!;
-      if (close.request === null) continue;
-      this.closedRequests.set(close.request, close.row);
-      const run = this.byRequest.get(close.request), caller = run?.caller == null ? undefined : this.byRun.get(run.caller);
-      if (caller?.task != null) this.bySeat.get(caller.task)?.delete(close.request);
-    }
-    const sent = new Map(seats.map(seat => [seat, new Set(this.bySeat.get(seat))]));
-    const ownRuns = new Map(ownLinks.map(link => [link.run, link]));
-    const runAt = (id: string) => {
-      const link = ownRuns.get(id as RunId) ?? this.byRun.get(id);
-      return link && link.row <= links.through ? link : undefined;
-    };
-    const include = (link: Link) => {
-      if (link.row > links.through || link.caller === null || link.continuation) return;
-      const caller = runAt(link.caller);
-      if (caller?.task == null || (this.closedRequests.get(link.request) ?? Infinity) <= closes.through) return;
-      sent.get(caller.task)?.add(link.request);
-    };
-    // An older snapshot reverses only the newer suffix; it never reselects all historical Requests.
-    let low = 0, high = closes.kept.length;
-    while (low < high) { const mid = (low + high) >>> 1; if (closes.kept[mid]!.row <= closes.through) low = mid + 1; else high = mid; }
-    for (let index = low; index < closes.kept.length; index++) {
-      const request = closes.kept[index]!.request, link = request === null ? undefined : this.byRequest.get(request);
-      if (link) include(link);
-    }
-    for (const group of sent.values()) for (const id of group) {
-      const link = this.byRequest.get(id); if (!link || link.row > links.through) group.delete(id);
-    }
-    for (const link of ownLinks) include(link);
-    for (const close of ownCloses) if (close.request !== null) for (const group of sent.values()) group.delete(close.request);
-    const callers = new Map(seats.map(seat => [seat, new Set<string>()]));
-    for (const seat of seats)
-      for (const [id, at] of this.callerFirst.get(seat) ?? []) if (at <= links.through) callers.get(seat)!.add(id);
-    for (const link of ownLinks) if (link.task !== null && callers.has(link.task)) {
-      const caller = link.caller === null ? undefined : runAt(link.caller);
-      if (caller?.task != null) callers.get(link.task)!.add(caller.task);
-    }
-    return { sent: new Map([...sent].map(([seat, ids]) => [seat, [...ids]])), callers };
-  }
-}
-/** A single read of the shared links supplies both outgoing candidates and requester ownership. */
-const keptAdmissionFacts = (db: DatabaseSync, root: string, seats: readonly string[]) =>
-  keptOf(root || controlRoot(db) || '', 'sent_ledger', () => new SentLedger())?.at(db, seats);
-export function admissionFacts(db: DatabaseSync, root: string, seats: readonly string[]): AdmissionFacts {
-  const kept = keptAdmissionFacts(db, root, seats);
-  if (kept) return kept;
+export function admissionFacts(db: DatabaseSync, _root: string, seats: readonly string[]): AdmissionFacts {
   const callers = new Map(seats.map(seat => [seat, new Set<string>()]));
   for (const row of db.prepare(`SELECT DISTINCT r.task_id,caller.task_id AS caller FROM runs r
     JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
@@ -464,8 +311,8 @@ function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<strin
   return result;
 }
 /** Candidates only: continuation, delivery and closure policy remain the return rules' responsibility. */
-export function unclosedSent(db: DatabaseSync, root: string, seats: readonly string[]): Map<string, string[]> {
-  return keptAdmissionFacts(db, root, seats)?.sent ?? sentFromDatabase(db, seats);
+export function unclosedSent(db: DatabaseSync, _root: string, seats: readonly string[]): Map<string, string[]> {
+  return sentFromDatabase(db, seats);
 }
 
 /** Disposal is queried at the business boundary, including a historical Run end when requested. */
@@ -476,33 +323,25 @@ export function pendingReturns(db: DatabaseSync, seats: readonly string[], at?: 
     AND (? IS NOT NULL OR NOT EXISTS (SELECT 1 FROM return_deliveries d WHERE d.return_id=r.id AND d.consumed_at IS NOT NULL))
     ORDER BY r.created_at,r.id`).all(JSON.stringify(seats), includeIncoming ? 1 : 0, JSON.stringify(seats), at ?? null, at ?? null, at ?? null));
 }
-/** All Request readers share immutable decoding, but select existence, delivery and Run identity at their read point. */
+/** A read shares only decoded immutable facts that match its selected row. */
 function requestReader(db: DatabaseSync, root: string) {
-  // Unselected immutable rows stay lossless: only a selected row converts its revision to a JS number.
-  const { table, read } = requestPrefix(db, root);
-  if (table && read) {
-    const own = new Map(read.own.map(row => [String(row.request_row), row]));
-    return { kept: true, select: REQUEST_CURRENT_SELECT, decode: (row: Record<string, unknown>): StoredRequest => {
-      const key = String(row.request_row), kept = read.kept.rows.get(key), ownRow = own.get(key);
-      if (ownRow) return parseRequest({ ...ownRow, ...row });
-      if (!kept) throw runsUnavailable(new Error(`Request row ${key} is neither kept nor read`));
-      if ('parsed' in kept) return parseRequest(row, kept.parsed);
-      let parsed: ImmutableRequest;
-      try { parsed = immutableRequest(kept.row); } catch (cause) { table.forget(); throw invalidRequest(kept.row, cause); }
-      deepFreeze(parsed.author);
-      read.kept.rows.set(key, { parsed });
-      return parseRequest(row, parsed);
-    } };
-  }
-  return { kept: false, select: REQUEST_SELECT, decode: (row: Record<string, unknown>) => parseRequest(row) };
+  const workspace = root || controlRoot(db) || '';
+  return (row: Record<string, unknown>): StoredRequest => {
+    const { body, delivery_state, run_number, ...immutable } = row;
+    const kept = keptTaskOf(workspace, String(row.task_id), 'requests',
+      () => new Map<string, { digest: string; request: ImmutableRequest }>());
+    if (!kept) return parseRequest(row);
+    const key = String(row.id), digest = storedTextDigest(JSON.stringify(immutable)), known = kept.get(key);
+    if (known?.digest === digest) return parseRequest(row, known.request);
+    let request: ImmutableRequest;
+    try { request = immutableRequest(row); } catch (cause) { throw invalidRequest(row, cause); }
+    deepFreeze(request.author);
+    kept.set(key, { digest, request });
+    return parseRequest(row, request);
+  };
 }
 function allRequests(db: DatabaseSync, root: string, project?: string, taskIds?: readonly string[]): StoredRequest[] {
   const [condition, parameters] = scoped(PROJECT_REQUESTS_SQL, project, taskIds);
-  const read = requestReader(db, root);
-  if (read.kept) {
-    return storageOperation(() => db.prepare(`${read.select} WHERE ${TASK_REQUEST_SQL} AND ${condition}
-      ORDER BY submitted_at, id`).all(...parameters)).map(read.decode);
-  }
   // Sort only identities in SQLite, not the potentially large bodies. Both reads share the caller's transaction;
   // SQLite still owns BINARY ordering (including unusual text), and decoding sees the same first invalid Request.
   const rows = storageOperation(() => {
@@ -511,7 +350,7 @@ function allRequests(db: DatabaseSync, root: string, project?: string, taskIds?:
     return db.prepare(`${REQUEST_SELECT} WHERE ${TASK_REQUEST_SQL} AND ${condition}`).all(...parameters)
       .sort((a, b) => order.get(String(a.request_row))! - order.get(String(b.request_row))!);
   });
-  return rows.map(read.decode);
+  return rows.map(requestReader(db, root));
 }
 /** A conversation's Runs except those whose Request was aborted. */
 function placementConversationRows(db: DatabaseSync, id: string): Record<string, unknown>[] {
@@ -636,7 +475,7 @@ export function transactionReads(db: DatabaseSync, root: string) {
     decidingMany(ids: readonly RunId[]): Map<RunId, RunRecord> {
       if (!ids.length) return new Map();
       const numbers = [...new Set(ids.map(id => runNumber(runIdSchema.parse(id))))];
-      const rows = storageOperation(() => db.prepare(`SELECT id, record FROM runs
+      const rows = storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs
         WHERE id IN (SELECT value FROM json_each(?)) AND ${TASK_RUN_SQL}`).all(JSON.stringify(numbers)));
       return new Map(rows.map(decidingRecord(root)).map(run => [run.id, run]));
     },
@@ -666,7 +505,7 @@ export function transactionReads(db: DatabaseSync, root: string) {
         for (const run of decoded) records.set(runNumber(run.id), run);
         const referenced = new Set(decoded.flatMap(run => [run.caller?.run, run.resumes, run.into])
           .flatMap(id => id ? [runNumber(id)] : []).filter(id => !records.has(id)));
-        rows = !referenced.size ? [] : storageOperation(() => db.prepare(`SELECT id, record FROM runs
+        rows = !referenced.size ? [] : storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs
           WHERE id IN (SELECT value FROM json_each(?)) AND ${TASK_RUN_SQL} ORDER BY id`).all(JSON.stringify([...referenced])));
       }
       return [...records].sort(([a], [b]) => a - b).map(([, run]) => run);
@@ -678,7 +517,7 @@ export function transactionReads(db: DatabaseSync, root: string) {
     ownerRunsWithoutLogs(project: string, prefixes: readonly string[]): RunRecord[] {
       const [condition, parameters] = scoped(PROJECT_RUNS_SQL, project);
       const missing = prefixes.map(() => `NOT EXISTS (SELECT 1 FROM task_log l WHERE l.id = ? || 'R' || runs.id)`).join(' OR ');
-      return storageOperation(() => db.prepare(`SELECT id, record FROM runs
+      return storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs
         WHERE ${TASK_RUN_SQL} AND ${condition} AND (${missing}) AND json_extract(record,'$.role') = 'owner'`)
         .all(...parameters, ...prefixes).sort((a, b) => Number(a.id) - Number(b.id)).map(decidingRecord(root)));
     },
@@ -734,16 +573,16 @@ export function transactionReads(db: DatabaseSync, root: string) {
     },
     getRequest(id: string): StoredRequest | null {
       const read = requestReader(db, root);
-      const row = storageOperation(() => db.prepare(`${read.select} WHERE q.id = ? AND ${TASK_REQUEST_SQL}`).get(id));
-      return row ? read.decode(row) : null;
+      const row = storageOperation(() => db.prepare(`${REQUEST_SELECT} WHERE q.id = ? AND ${TASK_REQUEST_SQL}`).get(id));
+      return row ? read(row) : null;
     },
     /** Only the named Task Requests, carrying the same Run identity and decoding as getRequest. */
     getRequests(ids: readonly string[]): Map<string, StoredRequest> {
       if (!ids.length) return new Map();
       const read = requestReader(db, root);
-      const rows = storageOperation(() => db.prepare(`${read.select}
+      const rows = storageOperation(() => db.prepare(`${REQUEST_SELECT}
         WHERE q.id IN (SELECT value FROM json_each(?)) AND ${TASK_REQUEST_SQL}`).all(JSON.stringify([...new Set(ids)])));
-      return new Map(rows.map(row => { const request = read.decode(row); return [request.id, request]; }));
+      return new Map(rows.map(row => { const request = read(row); return [request.id, request]; }));
     },
     requests(project?: string, taskIds?: readonly string[]): StoredRequest[] { return allRequests(db, root, project, taskIds); },
     getPlacement(id: string): StoredPlacement | null {
