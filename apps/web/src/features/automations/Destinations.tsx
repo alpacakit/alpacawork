@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
@@ -34,25 +34,21 @@ function useSetDestination(project: string) {
 }
 
 /**
- * Which of an automation's destinations have their entry form open. The part that shows the rows holds it, so what
- * stands beside them (the band's turn-on, on a phone) can give way while a form is open.
+ * Whether an entry form is open beside the rows, for what stands next to them (the band's turn-on, on a phone) to give
+ * way. Each form counts itself for as long as it is on screen, so one that goes away by any path (cancel, save, a
+ * refetch that drops its row) stops counting with it.
  */
-export type DestinationEntry = { open: ReadonlySet<string>; toggle: (name: string, on: boolean) => void };
-
-export function useDestinationEntry(): DestinationEntry {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = useCallback((name: string, on: boolean) => setOpen(current => {
-    if (current.has(name) === on) return current;
-    const next = new Set(current);
-    if (on) next.add(name);
-    else next.delete(name);
-    return next;
-  }), []);
-  return useMemo(() => ({ open, toggle }), [open, toggle]);
+export function useOpenDestinationForm() {
+  const [open, setOpen] = useState(0);
+  const count = useCallback(() => {
+    setOpen(current => current + 1);
+    return () => setOpen(current => current - 1);
+  }, []);
+  return { open: open > 0, count };
 }
 
 /** Each destination the automation names: its host or that it is missing, the others using it, and entering it. */
-export function DestinationRows({ automation, names, entry }: { automation: Pick<Automation, "id" | "project">; names: readonly { name: string; host: string | null; ready: boolean }[]; entry: DestinationEntry }) {
+export function DestinationRows({ automation, names, countForm }: { automation: Pick<Automation, "id" | "project">; names: readonly { name: string; host: string | null; ready: boolean }[]; countForm?: () => () => void }) {
   const { t } = useTranslation("automations");
   const project = automation.project;
   const destinations = useDestinations(project ?? "");
@@ -63,16 +59,17 @@ export function DestinationRows({ automation, names, entry }: { automation: Pick
       const kept = listed?.find(item => item.name === each.name);
       const others = (kept?.usedBy ?? []).filter(user => user.id !== automation.id);
       return <Destination key={each.name} project={project} name={each.name} host={kept?.host ?? each.host} ready={kept?.ready ?? each.ready}
-        others={others.map(user => `${user.id} ${user.name}`)}
-        editing={entry.open.has(each.name)} onEditing={on => entry.toggle(each.name, on)} />;
+        others={others.map(user => `${user.id} ${user.name}`)} countForm={countForm} />;
     })}
   </div>;
 }
 
-function Destination({ project, name, host, ready, others, editing, onEditing }: {
-  project: string; name: string; host: string | null; ready: boolean; others: string[]; editing: boolean; onEditing: (on: boolean) => void;
+function Destination({ project, name, host, ready, others, countForm }: {
+  project: string; name: string; host: string | null; ready: boolean; others: string[]; countForm?: () => () => void;
 }) {
   const { t } = useTranslation("automations");
+  const [editing, setEditing] = useState(false);
+  useLayoutEffect(() => editing ? countForm?.() : undefined, [editing, countForm]);
   const [url, setUrl] = useState(""), [header, setHeader] = useState("");
   const save = useSetDestination(project);
   const writeDisabled = useWriteDisabled();
@@ -80,7 +77,7 @@ function Destination({ project, name, host, ready, others, editing, onEditing }:
   const editButton = useRef<HTMLButtonElement>(null);
   const focusUrl = useCallback((input: HTMLInputElement | null) => { input?.focus({ preventScroll: true }); }, []);
   const close = () => {
-    onEditing(false);
+    setEditing(false);
     setUrl("");
     setHeader("");
     save.reset();
@@ -92,7 +89,7 @@ function Destination({ project, name, host, ready, others, editing, onEditing }:
       <span className="font-mono text-xs">{name}</span>
       {ready && host ? <span data-automation-destination-address className="min-w-0 [overflow-wrap:anywhere]">{host}</span>
         : <span data-automation-destination-missing className="text-error">{t("destination.missing")}</span>}
-      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className="narrow:min-h-11" onClick={() => onEditing(true)}>
+      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className="narrow:min-h-11" onClick={() => setEditing(true)}>
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}

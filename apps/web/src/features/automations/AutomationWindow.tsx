@@ -35,7 +35,7 @@ import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTask
 import { clearFocusedRun, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
-import { DestinationRows, useDestinationEntry } from "./Destinations";
+import { DestinationRows, useOpenDestinationForm } from "./Destinations";
 import { ReviewSummary } from "./ReviewSummary";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { tokenText } from "@/domain/tokens";
@@ -339,9 +339,9 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const held = writeDisabled || act.isPending || review.state === "running" || missing;
   const intents = latest.preview?.intents ?? [];
   const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
-  const entry = useDestinationEntry();
+  const form = useOpenDestinationForm();
   // On a phone an open destination form is the band's next step, so turning on gives way to it.
-  const enable = <div className={entry.open.size > 0 ? "narrow:hidden" : undefined}>
+  const enable = <div className={form.open ? "narrow:hidden" : undefined}>
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
     <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
       onClick={() => act.mutate({ act: "enable", automation, acknowledge: toRead })}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
@@ -349,7 +349,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   return <BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
     <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-1">
-      {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} entry={entry} /></Fact>}
+      {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} countForm={form.count} /></Fact>}
       {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
       <DirectEffects version={latest} />
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}
@@ -363,7 +363,6 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
   const [senders, setSenders] = useState(false);
-  const destinationEntry = useDestinationEntry();
   const notes = whenNotes(t, facts.when);
   const isSignal = automationEventSource(facts.when.event) === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week?.busiestDay ?? 0 : 0;
@@ -393,7 +392,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
       {direct && <SummaryGrid className="mb-0 mt-2 border-t border-rule pt-2 text-sm"><DirectEffects version={version} /></SummaryGrid>}
     </> },
     ...(!destinationsAbove && facts.outside.length ? [{ key: "destinations", title: t("about.destinations"), icon: "arrowRight" as const,
-      content: <DestinationRows automation={automation} names={facts.outside} entry={destinationEntry} /> }] : []),
+      content: <DestinationRows automation={automation} names={facts.outside} /> }] : []),
   ];
   return <div data-automation-about>
     {automation.builtin && <div className="mb-3 space-y-1 text-sm text-muted">

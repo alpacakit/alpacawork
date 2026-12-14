@@ -384,6 +384,25 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/destination/set"))?.body).toEqual({ under: "P1", name: "chat", url: "https://hooks.example.com/x" }));
 });
 
+test("turning on gives way to a destination form only while that form is on screen", async () => {
+  const facts = version().facts;
+  const sending = automation({ id: "A8", name: "To chat", enabled: false, everEnabled: false, live: null,
+    latest: version({ facts: { ...facts, outside: [{ name: "chat", host: null, ready: false }] } }) });
+  const data = screenData();
+  seedAutomations(data, listOf([sending]));
+  vi.spyOn(api, "request").mockImplementation(async (path: string) => path.includes("automation/destination/list") ? { destinations: [] } : new Promise(() => {}));
+  opened("A8");
+  windowOn(data, "A8");
+  const band = '[data-automation-band="before-on"]';
+  const turnOnHidden = () => document.querySelector(`${band} [data-automation-band-act]`)!.parentElement!.classList.contains("narrow:hidden");
+  fireEvent.click(document.querySelector(`${band} [data-automation-destination-edit]`)!);
+  expect(turnOnHidden()).toBe(true);
+  // Entered elsewhere: the refetch drops the row and its form with it.
+  act(() => seedOne(data, { ...sending, latest: version({ facts: { ...facts, outside: [{ name: "chat", host: "hooks.example.com", ready: true }] } }) }));
+  await waitFor(() => expect(document.querySelector(`${band} [data-automation-destination-form]`)).toBeNull());
+  expect(turnOnHidden()).toBe(false);
+});
+
 test("a review shows the full required finding before enabling and discloses notes on request", () => {
   const review = { state: "fix" as const, summary: "A long summary of everything the review saw. ".repeat(10), model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null,
     findings: [{ level: "note" as const, file: "main.ts", line: 2, title: "A note", text: "A note in full" },
