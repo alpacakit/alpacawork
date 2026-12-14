@@ -8,11 +8,11 @@ export type LazyModuleFailure = {
   recovery: LazyModuleRecovery;
 };
 
-const retryableLazyErrors = new WeakSet<object>();
+const lazyModuleFailures = new WeakMap<object, LazyModuleFailure>();
 
-/** True when `error` came from a first lazy-module load failure that can still recover via `?again=`. */
-export function isRetryableLazyModuleError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && retryableLazyErrors.has(error);
+/** Returns the lazy-module failure state owned by `defineLazyModule`, or undefined for non-lazy errors. */
+export function lazyModuleFailure(error: unknown): LazyModuleFailure | undefined {
+  return typeof error === "object" && error !== null ? lazyModuleFailures.get(error) : undefined;
 }
 
 export type LazyModuleHandle<T> = {
@@ -71,9 +71,10 @@ export function defineLazyModule<T>(
         const address = failedAddress(error);
         if (address) failedUrl = address.split("?")[0];
         const recovery: LazyModuleRecovery = isRetry ? "reload" : "retry";
-        lastFailure = { error, recovery };
-        if (recovery === "retry" && typeof error === "object" && error !== null) {
-          retryableLazyErrors.add(error);
+        const failure: LazyModuleFailure = { error, recovery };
+        lastFailure = failure;
+        if (typeof error === "object" && error !== null) {
+          lazyModuleFailures.set(error, failure);
         }
         throw error;
       },
@@ -86,7 +87,7 @@ export function defineLazyModule<T>(
   return { load, peek: () => resolved, failure: () => lastFailure };
 }
 
-const reloadPage = () => {
+export const reloadPage = () => {
   window.location.reload();
 };
 

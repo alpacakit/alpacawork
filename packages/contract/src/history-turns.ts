@@ -162,6 +162,8 @@ export const taskTurnsInput = z.object({ task: taskIdSchema,
   turns: z.string().transform(value => value.split(',').filter(Boolean)).pipe(z.array(turnKeySchema).min(1).max(TURNS_READ_MAX)) }).strict();
 /** A turn asked for that is no longer there is absent. */
 export const taskTurnsSchema = z.object({ turns: z.record(turnKeySchema, turnWorkSchema) }).strict();
+/** Full request text of one turn job (`task/turns?job=...`, shared with `analysis/turns`). */
+export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
 
 /** The Task's figures over all its ended Runs, its own alone or with every Task under it. */
 export const taskRunStatsInput = z.object({ task: taskIdSchema, scope: z.enum(['self', 'subtree']) }).strict();

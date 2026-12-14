@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { aiStackSchema, type AgentAvailability } from '@alpacawork/contract';
-import { configSetInput } from '@alpacawork/contract/inputs';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { randomUUID } from 'node:crypto';
 import { fixtureAgentSetting, installAgentStub } from '../../../tests/helpers/agent-stub.ts';
 import { initializeControlFixture } from '../../../tests/helpers/control-fixture.ts';

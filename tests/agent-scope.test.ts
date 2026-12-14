@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { checkAgentsConfigText } from '@alpacawork/contract';
+import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
 import { agentLaunchSchema } from '@alpacawork/contract/agent-launch';
 import { compileAgentSetting } from '@alpacawork/contract/agent-settings';
 import { RunStore } from '@alpacawork/runs';

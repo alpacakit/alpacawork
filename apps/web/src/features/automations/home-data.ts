@@ -1,22 +1,32 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationInputResultSchema } from "@alpacawork/contract/automation";
-import {
-  automationProgramListResultSchema,
-  automationProgramRunsViewSchema,
-  automationProgramViewResultSchema,
-} from "@alpacawork/contract/automation-program";
 import { api } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
 import { inProject, triggerCategory } from "@/domain/automations";
-import { toAutomation, toList, toRunSummary } from "./adapt";
 import { automationAttention } from "./attention";
+import { automationRuntimeModule } from "./runtime-lazy";
 import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
+
+type AutomationRuntime = Awaited<ReturnType<typeof automationRuntimeModule.load>>;
+
+/** One path for automation reads that decode and map their answers through the deferred runtime chunk. */
+async function fetchAutomation<Raw, Out>(
+  path: string,
+  schemaOf: (runtime: AutomationRuntime) => z.ZodType<Raw>,
+  map: (answer: Raw, runtime: AutomationRuntime) => Out,
+  signal: AbortSignal,
+): Promise<Out> {
+  const runtime = automationRuntimeModule.load();
+  const answer = await api.request(path, runtime.then(schemaOf), signal);
+  return map(answer, await runtime);
+}
 
 /**
  * The tasks automations made (of one automation, or of all), as the workspace's index has them now: each with its state,
@@ -37,7 +47,12 @@ export function useCachedAutomationList() {
     queryKey: ["automations", root, version],
     enabled: false,
     staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(commandRoute("automation/list"), automationProgramListResultSchema, signal).then(answer => toList(answer)),
+    queryFn: ({ signal }) => fetchAutomation(
+      commandRoute("automation/list"),
+      mod => mod.automationProgramListResultSchema,
+      (answer, mod) => mod.toList(answer),
+      signal,
+    ),
   });
 }
 
@@ -51,8 +66,12 @@ export function useTaskAutomationRuns(taskId: string | null) {
     enabled: !!root && !!taskId && hasTaskAutomations,
     staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId!)}&limit=10`,
-      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
+    queryFn: ({ signal }) => fetchAutomation(
+      `${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId!)}&limit=10`,
+      mod => mod.automationProgramRunsViewSchema,
+      (answer, mod) => answer.runs.map(run => mod.toRunSummary(run.automationId, run)),
+      signal,
+    ),
   });
 }
 
@@ -69,8 +88,12 @@ export function useAutomationList() {
       const snapshot = client.getQueryData<{ version: string; list: AutomationList }>(snapshotKey);
       const cursor = snapshot?.version !== version ? snapshot?.list.cursor : undefined;
       const params = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-      const answer = await api.request(commandRoute("automation/list") + params, automationProgramListResultSchema, signal);
-      const list = toList(answer, cursor ? snapshot?.list : undefined);
+      const list = await fetchAutomation(
+        commandRoute("automation/list") + params,
+        mod => mod.automationProgramListResultSchema,
+        (answer, mod) => mod.toList(answer, cursor ? snapshot?.list : undefined),
+        signal,
+      );
       if (!signal.aborted) client.setQueryData(snapshotKey, { version, list });
       return list;
     } });
@@ -104,8 +127,12 @@ export function useAutomation(id: string | null) {
   const made = useMadeTasks(id);
   return useQuery<Automation>({ queryKey: ["automation", root, id, version, made], enabled: !!root && id !== null, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined, retry: false,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/get")}?automation=${encodeURIComponent(id!)}`, automationProgramViewResultSchema, signal)
-      .then(answer => toAutomation(answer.automation)) });
+    queryFn: ({ signal }) => fetchAutomation(
+      `${commandRoute("automation/get")}?automation=${encodeURIComponent(id!)}`,
+      mod => mod.automationProgramViewResultSchema,
+      (answer, mod) => mod.toAutomation(answer.automation),
+      signal,
+    ) });
 }
 
 /**

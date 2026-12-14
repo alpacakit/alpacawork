@@ -5,7 +5,8 @@ import { api } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { cn } from "@/lib/utils";
-import { unitListSchema, type UnitList } from "./contract";
+import type { UnitList } from "./contract";
+import { analysisCodecsModule } from "./codecs-lazy";
 
 export const LIST_PAGE = 100;
 export const FRESH_AFTER_MS = 4000;
@@ -75,7 +76,11 @@ export function useTodayFinished(project: string | null) {
   const queryKey = useMemo(() => ["analysis", root, "list", input, "marks"] as const, [root, input]);
   usePublicationRefresh(queryKey, marksChanged);
   const query = useInfiniteQuery({ queryKey, initialPageParam: null as string | null,
-    queryFn: ({ signal, pageParam }) => api.request(analysisRoute("list", { ...input, cursor: pageParam }), unitListSchema, signal),
+    queryFn: ({ signal, pageParam }) => api.request(
+      analysisRoute("list", { ...input, cursor: pageParam }),
+      analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
+      signal,
+    ),
     getNextPageParam: page => page.cursor, retry: false });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   // The next page is asked for once each: a page that failed is not asked again until the workspace changes.

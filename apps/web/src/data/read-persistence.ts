@@ -6,7 +6,7 @@ import { WEB_BUILD_META, type ProjectedIndexDTO } from '@alpacawork/contract/con
 import { minimumTaskVersion, readGetTicket, readAcquisition, recordCheckpointAcquisition, readRefusalSequence, readIssuedSequence, readRefused, readRefusalCovers,
   readIndex, readScope, restoreReadScope, cutReadScope, readEntry, losesReadProtection, configureReadRetention, evaluateRead, reuseReadPayload, readCheckpointIndex,
   getReadProof, READ_BUNDLE_AGE, READ_DAY, READ_MAX_BYTES, readCodec, readOrigin, readProofSchema, readUsedAt,
-  recordReadProof, requiredReadKeys, readLifetime, type Acquisition } from './read-model';
+  recordReadProof, requiredReadKeys, readLifetime, ensureReadCodecs, type Acquisition } from './read-model';
 import { protectReadRefusals, readDataSize, readSize, selectGroups } from './read-retention';
 import { later } from '@/lib/later';
 
@@ -247,6 +247,10 @@ export function restoreReadPersistence(client: QueryClient, fault?: (error: unkn
         tx.objectStore('slots').clear(); tx.objectStore('control').put(control, 'current');
         return { control, slots: [] };
       });
+      if (!valid()) return;
+      // A deferred codec chunk that failed to load is not a storage fault: leave those kinds unregistered
+      // so `validSlot` skips only their slots during restore while every other slot and future save continue.
+      await ensureReadCodecs(checkpoint.slots.map(slot => slot.key));
       if (!valid()) return;
       state.expectedEpoch = checkpoint.control.epoch;
       // Only a store with prior commits (revision > 0) can hold another tab's erase or refusal before this epoch;

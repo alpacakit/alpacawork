@@ -13,7 +13,7 @@ import { DELIMITED_MAX_BYTES, isDelimitedFile } from "@/domain/delimited-meta";
 import type { TaskFile } from "@/domain/task-files";
 import { DelimitedFile } from "../files/DelimitedFile";
 import { HtmlFrame, isHtml } from "../files/HtmlFrame";
-import { MarkdownFile } from "../files/MarkdownFile";
+import { MarkdownFile, markdownFileSurface } from "../files/MarkdownFile";
 import type { MarkdownTask } from "../MarkdownBody";
 import { COLUMN } from "../reading-column";
 import { FileLines, linesOf } from "./FileLines";
@@ -26,6 +26,11 @@ import type { ViewerDocument } from "./Viewer";
  */
 export function fileReading(path: string): "document" | "page" | "table" | "lines" {
   return /\.md$/i.test(path) ? "document" : isHtml(path) ? "page" : isDelimitedFile(path) ? "table" : "lines";
+}
+
+/** Preloads a deferred file renderer in parallel with the file's text fetch. */
+export function preloadFileSurface(reading: ReturnType<typeof fileReading>) {
+  if (reading === "document" && !markdownFileSurface.loaded()) void markdownFileSurface.preload().catch(() => {});
 }
 
 /**

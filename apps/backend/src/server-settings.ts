@@ -11,7 +11,7 @@ import { ControlStore } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
 import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, type ServerSettings } from '@alpacawork/contract';
-import type { ConfigSetValues } from '@alpacawork/contract/inputs';
+import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
