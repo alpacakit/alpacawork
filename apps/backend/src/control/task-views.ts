@@ -333,8 +333,7 @@ export function matchesTaskText(text: string, fields: readonly string[]): boolea
   return fields.some(value => value.toLocaleLowerCase().includes(needle));
 }
 
-/** The first line of `values` with `text` in it (matched as matchesTaskText), cut to about 80 characters around it. */
-
+/** The first line of `source` with `text` in it (matched as matchesTaskText), cut to about 80 characters around it. */
 export function lineInText(text: string, source: string): string {
   const needle = text.toLocaleLowerCase();
   const line = source.split('\n').find(each => each.toLocaleLowerCase().includes(needle))?.trim() ?? '';
