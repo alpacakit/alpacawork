@@ -310,29 +310,52 @@ for (const phone of [false, true]) test.describe(`undo focus (${phone ? 'phone' 
     await page.locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
     await launch(page);
     const press = async (button: Locator) => phone ? button.tap() : button.click();
+    const snapshot = async () => ({
+      labels: await labelLayer(field(page)).locator('[data-label]').evaluateAll(nodes =>
+        nodes.map(node => ({ kind: node.getAttribute('data-label'), text: (node.textContent ?? '').trim() }))),
+      text: await field(page).evaluate(el => (el.textContent ?? '').replace(/\u200B/g, '')),
+    });
+    const caretAtEnd = () => field(page).evaluate(el => {
+      const sel = el.ownerDocument.getSelection();
+      if (!sel || !sel.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return false;
+      const tail = el.ownerDocument.createRange();
+      tail.selectNodeContents(el);
+      tail.setStart(sel.anchorNode, sel.anchorOffset);
+      const after = tail.cloneContents();
+      return !after.querySelector('[data-label-slot]') && (after.textContent ?? '').replace(/\u200B/g, '') === '';
+    });
     const undo = async (name: string) => {
-      const before = await field(page).evaluate((el: any) => el.editor.getJSON());
+      const before = await snapshot();
       await press(page.locator('[data-one-input-area] [data-ask-send]'));
       await press(page.locator('[data-coordinator-cancel-unsent]').filter({ visible: true }).first());
       await expect(field(page)).toBeFocused();
-      await expect.poll(() => field(page).evaluate((el: any) => {
-        const { doc, selection } = el.editor.state;
-        return selection.empty && selection.$to.parentOffset === selection.$to.parent.content.size
-          && selection.to === doc.content.size - 1;
-      })).toBe(true);
-      expect(await field(page).evaluate((el: any) => el.editor.getJSON())).toEqual(before);
+      await expect.poll(snapshot).toEqual(before);
+      await expect.poll(caretAtEnd).toBe(true);
       await page.screenshot({ path: info.outputPath(`${name}-after-undo.png`) });
-      await info.attach(`${name}-focus`, { contentType: 'application/json', body: JSON.stringify(await field(page).evaluate((el: any) => {
-        const { view, state } = el.editor, native = el.ownerDocument.getSelection();
-        return { doc: state.doc.toJSON(), selection: state.selection.toJSON(), native: native?.anchorNode && {
-          anchor: view.posAtDOM(native.anchorNode, native.anchorOffset), head: view.posAtDOM(native.focusNode, native.focusOffset), text: native.anchorNode.textContent } };
+      await info.attach(`${name}-focus`, { contentType: 'application/json', body: JSON.stringify(await field(page).evaluate(el => {
+        const native = el.ownerDocument.getSelection();
+        return {
+          text: el.textContent,
+          native: native?.anchorNode && { offset: native.anchorOffset, text: native.anchorNode.textContent },
+        };
       })) });
     };
     await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
     await undo('answer-only');
     // Type without clicking or focusing the field: the restored choice must precede the new words.
     await page.keyboard.insertText(' After answer');
-    expect((await field(page).evaluate((el: any) => el.editor.getJSON())).content.at(-1).content.at(-1).text).toBe(' After answer');
+    await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
+    await expect(field(page)).toContainText(' After answer');
+    expect(await field(page).evaluate(el => {
+      const slot = el.querySelector('[data-label-slot="answerLabel"]');
+      if (!slot) return false;
+      const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let found: Node | null = null;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if ((node.textContent ?? '').includes(' After answer')) found = node;
+      }
+      return !!found && Boolean(slot.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING);
+    })).toBe(true);
     await undo('words');
     await page.keyboard.type(' appended');
     await expect(field(page)).toContainText(' After answer appended');

@@ -1,4 +1,3 @@
-import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { READER_OPERATION_MARK, afterReaderOperationEdit } from './document';
 import { createContext, useContext, useEffect, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { slideChips, stopChipMotion } from './answer-chips';
@@ -30,11 +29,21 @@ import { parseDocument, draftDocument, type Document } from './document';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { draftPlaceholder } from './draft-placeholder';
 import { atomSurface, labelView, type LabelProps } from './atom-surface';
+import {
+  EDITOR_FRAME_CLASS,
+  EDITOR_INPUT_CLASS,
+  EDITOR_SCROLL_CLASS,
+  LABEL_LAYER_CLASS,
+  editorMaxHeight,
+  inputHintTitleKey,
+  isAttachmentPaste,
+  isEditorLong,
+  shouldSendOnEnter,
+} from './editor-surface';
 import { projectInput } from './input-ownership';
 import { documentUpdate } from './document-update';
 import { contentPieces, keepCopy, keptAnswer, piecesContent } from './clip';
 import { piecesClip, putClip, readPieces } from '@/lib/clipboard';
-import { PASTE_AS_FILE_CHARACTERS } from '@/domain/attachments';
 import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
@@ -191,12 +200,6 @@ const toCaret: typeof findSuggestionMatch = ({ char, $position }) => {
   return at < 0 ? null : { range: { from: $position.pos - text.length + at, to: $position.pos }, query: text.slice(at + 1), text: text.slice(at) };
 };
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
-/**
- * Whether Enter breaks the line here, and the input's hint says so. Pointer precision is a conservative proxy, not
- * keyboard detection: a coarse iPad with an external keyboard keeps Enter for line breaks; its explicit Cmd/Ctrl+Enter
- * shortcut still sends.
- */
-const enterBreaksLine = (at: globalThis.Document) => at.defaultView ? hasCoarsePointer(at.defaultView) : false;
 function suggestions(kind: MenuKind, char: string, find: (query: string, called: boolean, category: string | null) => Found | null, show: (menu: Menu | null) => void, current: () => Menu | null) {
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
@@ -404,7 +407,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         if (!data) return false;
         // Files, and a text long enough to be kept whole, are the input's attachments (CoordinatorInput's paste) alone.
         // While nothing can be attached (serve out of reach), such a text is written in as text, not lost.
-        if (data.files.length || latest.current.attaching && [...data.getData('text/plain')].length > PASTE_AS_FILE_CHARACTERS) return true;
+        if (isAttachmentPaste(data, latest.current.attaching)) return true;
         const pieces = readPieces(data, view.dom.ownerDocument);
         if (!pieces) return false;
         const { catalog } = latest.current, index = readIndex();
@@ -414,9 +417,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         view.dispatch(view.state.tr.replaceSelection(new Slice(fragment, 1, 1)).scrollIntoView().setMeta('uiEvent', 'paste'));
         return true;
       },
-      // The words start where the tool row's first mark does (inputTool's 32px or a finger's 44px, in the row's 8px), so what is
-      // written and the attach button under it share one left edge; above them the frame keeps about as much as at their side.
-      attributes: () => ({ title: latest.current.t(enterBreaksLine(at) ? 'ui:input.touchEnterHint' : 'ui:input.enterHint'), role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('coordinatorCard.sendTo'), 'data-one-input': '', class: 'min-h-control-md px-4 pt-3 pb-1 text-base outline-none narrow:px-5.5 narrow:pt-4 pointer-coarse:px-5.5 pointer-coarse:pt-4' }),
+      attributes: () => ({ title: latest.current.t(inputHintTitleKey(at)), role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('coordinatorCard.sendTo'), 'data-one-input': '', class: EDITOR_INPUT_CLASS }),
       handleKeyDown: (view, event) => {
         if (event.key !== 'Enter' || composing(event, view) || event.shiftKey) return false;
         const shortcut = event.metaKey || event.ctrlKey;
@@ -428,7 +429,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
           if (menu.items.length) menu.pick(menu.items[menu.index]!);
           return true;
         }
-        if (!shortcut && enterBreaksLine(view.dom.ownerDocument)) return false;
+        if (!shouldSendOnEnter(event, false, view.dom.ownerDocument)) return false;
         event.preventDefault();
         if (!latest.current.disabled) latest.current.onSend();
         return true;
@@ -449,7 +450,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       if (doc !== parsed || writtenDoc === undefined || writtenDoc !== parsedJson) {
         commitDraftRef.current();
       }
-      latest.current.onLong(editor.view.dom.scrollHeight > 112);
+      latest.current.onLong(isEditorLong(editor.view.dom));
     },
   });
   useLayoutEffect(() => { observeComposition(at); if (editor && !editor.isDestroyed) editor.view.updateRoot(); }, [at, editor]);
@@ -563,10 +564,10 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     return () => { if (root) stopChipMotion(root); };
   }, [editor]);
 
-  return <div ref={frame} className="relative flex min-h-0 min-w-0 flex-col [&_.ProseMirror_p]:m-0">
-    <div data-label-editor className="grid min-h-control-md min-w-0 overflow-y-auto text-base" style={{ maxHeight: `min(${tall ? '65dvh' : 'calc(10lh + 16px)'}, var(--coordinator-editor-room, 100dvh))` }}>
+  return <div ref={frame} className={EDITOR_FRAME_CLASS}>
+    <div data-label-editor className={EDITOR_SCROLL_CLASS} style={{ maxHeight: editorMaxHeight(tall) }}>
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
-      <div ref={labelLayer} data-label-layer className="pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]" />
+      <div ref={labelLayer} data-label-layer className={LABEL_LAYER_CLASS} />
     </div>
     {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
