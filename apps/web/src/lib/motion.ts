@@ -2449,6 +2449,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // Single owner for deciding whether a row changed height due to its own content (excluding self-owned height
+  // animations inside it). Returns `null` when the row has no recorded baseline in `spots.current`.
+  const itemContentResized = (item: HTMLElement, measuredHeight?: number): boolean | null => {
+    const spot = spots.current?.get(keysOf(item)[0]!);
+    if (!spot) return null;
+    const height = measuredHeight ?? item.getBoundingClientRect().height;
+    return Math.abs(height - spot.height - ownHeightChange(item, boxes.current)) >= 0.5;
+  };
   // In a list that watches what is drawn (`watchesDrawing`), item additions/removals outside `deps` are watched on
   // structural containers only (`childList: true`, stopping at `[data-motion-key]` boundaries — never `subtree` or
   // `characterData` across regular items), while `[data-motion-content]` live sections watch `{ childList: true, subtree: true }`
@@ -2459,12 +2467,6 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (mutationObserver.current?.root === root) return;
     disconnectMutation();
     const holdsItems = (node: Node) => node instanceof Element && (node.matches("[data-motion-key]") || !!node.querySelector("[data-motion-key]"));
-    const resized = (item: HTMLElement) => {
-      const spot = spots.current?.get(keysOf(item)[0]!);
-      if (!spot) return true;
-      const height = item.getBoundingClientRect().height;
-      return Math.abs(height - spot.height - ownHeightChange(item, boxes.current)) >= 0.5;
-    };
     const observer = new MutationObserver((records) => {
       let addedItems = false, removedItems = false, outsideItem = false, insideContent = false;
       const redrawn = new Set<HTMLElement>();
@@ -2487,7 +2489,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (performance.now() - drawnAt.current < SETTLING_MS) { markDirty(root, "height"); return; }
       if (removedItems || outsideItem) { changed(root); return; }
       if (dirty.height) { markDirty(root, "height"); return; }
-      for (const item of redrawn) if (resized(item)) { changed(root); return; }
+      for (const item of redrawn) if (itemContentResized(item) ?? true) { changed(root); return; }
     });
     watcher.current = observer;
     mutationObserver.current = { root, observer, containers: new WeakSet() };
@@ -2553,11 +2555,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
           markDirty(root, "scroll");
           return;
         }
-        const hasExternalResize = resizedItems.some(({ item, height }) => {
-          const spot = spots.current?.get(keysOf(item)[0]!);
-          if (!spot) return false;
-          return Math.abs(height - spot.height - ownHeightChange(item, boxes.current)) >= 0.5;
-        });
+        const hasExternalResize = resizedItems.some(({ item, height }) => itemContentResized(item, height) ?? false);
         if (hasExternalResize) {
           readContents(root, canAnimate(root));
           changed(root);
