@@ -117,7 +117,8 @@
      until then. */
   --animate-pulse: motion-pulse calc(var(--motion-beat) / 2) var(--ease-in-out) infinite paused;
   /* A recording under way (the voice input's level bars): it pulses all the while, off the work beat, since a
-     recording that stood still would read as stopped. */
+     recording that stood still would read as stopped. Its keyframes are motion-pulse's under a name of their own,
+     since the beat finds what it plays by name. */
   --animate-recording: motion-recording 2s var(--ease-in-out) infinite;
   /* A placeholder while a region reads: the container fades in once (slow, ease-in, opacity only) so a read that cuts
      it short is hardly seen, then stays still without pulsing during fetches. What arrives replaces it at once (Loadable). */
