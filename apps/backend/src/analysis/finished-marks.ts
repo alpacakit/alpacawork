@@ -1,4 +1,5 @@
 import type { RecordsReader, TaskSummary } from '../receiver/projection-contract.js';
+import { FrozenRecordsMoved } from '../receiver/frozen-records.js';
 import { analysisLineage } from './facts.js';
 import { taskEnd, taskOutcome, userQuestions } from './rules.js';
 
@@ -48,7 +49,14 @@ export function finishedMarksChanged(before: RecordsReader, after: RecordsReader
     }
   }
   for (const id of units) {
-    const old = mark(before, id, today, dayOf), next = mark(after, id, today, dayOf);
+    let old: Mark | undefined;
+    try { old = mark(before, id, today, dayOf); }
+    catch (error) {
+      // A changed frozen record cannot reconstruct the old mark. Invalidate it for the new frame.
+      if (error instanceof FrozenRecordsMoved) return true;
+      throw error;
+    }
+    const next = mark(after, id, today, dayOf);
     if (old?.project !== next?.project || old?.title !== next?.title ||
       old?.finishedAt !== next?.finishedAt || old?.outcome !== next?.outcome) return true;
   }

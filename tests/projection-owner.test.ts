@@ -503,7 +503,12 @@ test('Run readability changes preserve reconciliation for Tasks whose own facts 
 test('writes during assembly do not prevent a finished Task from reaching its publication', async t => {
   const h = workspace(t, 'projection-concurrent-finished');
   const id = 'T14';
-  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(id);
+  h.db.prepare(`UPDATE tasks SET base_state='done',hold=0,user_requested=1,
+    parent_id=(SELECT id FROM tasks WHERE external_id='P1') WHERE external_id=?`).run(id);
+  h.db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry) SELECT 'fixture-accepted',id,
+    (SELECT COALESCE(MAX(ordinal),0)+1 FROM task_log WHERE task_id=tasks.id),? FROM tasks WHERE external_id=?`).run(
+    JSON.stringify({ id: 'fixture-accepted', kind: 'review_approved', at: new Date().toISOString(), title: 'Accepted',
+      description: 'Synthetic acceptance', actor: { kind: 'human' }, fromState: 'waiting', toState: 'done' }), id);
   const frames: PublishedFrame[] = [];
   let writing = false, writes = 0;
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'concurrent-finished', locations: () => ({}),
@@ -515,6 +520,7 @@ test('writes during assembly do not prevent a finished Task from reaching its pu
   }));
   await owner.start();
   assert.ok(owner.current!.records.frozenVersion(id));
+  const marksVersion = owner.current!.meta.finishedMarksPv;
   const floor = h.title(id, 'Captured write');
   writing = true;
   await owner.catchUp();
@@ -525,6 +531,7 @@ test('writes during assembly do not prevent a finished Task from reaching its pu
   assert.throws(() => projectedView(captured!, id), FrozenRecordsMoved);
   const latest = await owner.read(h.log.latest);
   assert.equal(projectedView(latest, id).task.title, `Later write ${writes}`);
+  assert.ok(owner.current!.meta.finishedMarksPv > marksVersion);
 });
 
 test('quiesce stops reservations, applies the final committed range once outside admission, then stays stopped', async t => {
