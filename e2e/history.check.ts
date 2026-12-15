@@ -487,6 +487,77 @@ checklistPlaceTest.describe('phone task details', () => {
   });
 });
 
+const shortDetails = readOnlyTest(root => {
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T115'").get()!;
+      for (let item = 1; item <= 38; item++) {
+        appendChecklistEvent(db, String(id), { kind: 'added', item, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+          detail: { text: `Synthetic check ${item}`, pass: 'The check is complete', how: 'self', path: null, source: { kind: 'none' } } });
+      }
+    });
+  } finally { control.close(); }
+});
+
+shortDetails.describe('a checklist that fits after closing', () => {
+  shortDetails.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  shortDetails('the pressed row glides into view when the closed checklist fits on screen', async ({ page, runtime }, info) => {
+    await open(page, runtime, '?task=T115&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]');
+    const grow = reader.locator('[data-reader-grow]');
+    if (await grow.isVisible()) await grow.tap();
+    await reader.locator('[data-phone-switch]').tap();
+    const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
+    await checklist.locator('[data-widget-fold-head]').tap();
+    await settleMotion(page, reader, true);
+    const more = checklist.locator('[data-widget-more]');
+    await more.tap();
+    await settleMotion(page, reader, true);
+    await more.evaluate(button => button.scrollIntoView({ block: 'start' }));
+    const header = reader.locator('[data-reader-header]');
+    await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+    await settleMotion(page, reader, true);
+    await expect(more).toBeInViewport();
+    const before = (await more.boundingBox())!.y;
+    await keepShot(page, 'fitting-checklist-before-close');
+
+    await more.evaluate(button => {
+      const frames: Array<{ ms: number; y: number }> = [];
+      button.addEventListener('click', () => {
+        const start = performance.now();
+        const sample = () => {
+          const ms = performance.now() - start;
+          frames.push({ ms, y: button.getBoundingClientRect().top });
+          if (ms < 500) requestAnimationFrame(sample);
+          else button.dispatchEvent(new CustomEvent('checklist-position-sampled', { detail: frames }));
+        };
+        requestAnimationFrame(sample);
+      }, { once: true, capture: true });
+    });
+    const [frames] = await Promise.all([
+      more.evaluate(button => new Promise<Array<{ ms: number; y: number }>>(resolve => {
+        button.addEventListener('checklist-position-sampled', event => resolve((event as CustomEvent).detail), { once: true });
+      })),
+      more.tap(),
+    ]);
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(header).toHaveAttribute('data-reader-header', 'shown');
+    const column = reader.locator('[data-reader-content]');
+    const range = await column.evaluate(element => ({ top: element.scrollTop, max: element.scrollHeight - element.clientHeight }));
+    const after = (await more.boundingBox())!.y;
+    await keepShot(page, 'fitting-checklist-after-close');
+    await info.attach('checklist-position', { contentType: 'application/json', body: JSON.stringify({ before, after, range, frames }) });
+    expect(range).toEqual({ top: 0, max: 0 });
+    expect(Math.abs(before - after)).toBeGreaterThan(16);
+    const low = Math.min(before, after);
+    const high = Math.max(before, after);
+    expect(frames.some(({ y }) => y > low + 3 && y < high - 3)).toBe(true);
+    expect(frames.every(({ y }) => y >= low - 1 && y <= high + 1)).toBe(true);
+  });
+});
+
 checklistPlaceTest("a phone checklist tab switches past verdicts, survives reload and resize, and returns focus on Back and Escape", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, runtime, '?task=T111&agent=1');

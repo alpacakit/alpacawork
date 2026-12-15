@@ -87,11 +87,8 @@ export type ReaderInline = {
   handlesUrlView: boolean;
   /** True while the phone sheet is reading an inline details, item, or non-task pane instead of History. */
   reading: boolean;
-  /**
-   * True while what is shown in place of History holds its place through the reading-position owner, where a
-   * disclosure folding moves only what is seen (`FoldAnchorHost.foldsWhereSeen`).
-   */
-  foldsWhereSeen: boolean;
+  /** Inline content whose folds keep their place within the visible scroll range. */
+  foldFlow?: RefObject<HTMLElement | null>;
   /** Renders the inline tab row and body under the task title. */
   render: (task: Task, pane: ReaderPane) => ReactNode;
 };
@@ -377,7 +374,7 @@ function ReaderSurface({
         <SheetScrollRoom />
       </div>
       {/* After the column, so it finds the column on the first layout pass. */}
-      {inlinePlace && inline?.foldsWhereSeen && <InlineReadingPosition content={content} place={`${task.id}/inline/${inlinePlace}`} placing={placing} rebaseHeader={rebaseHeader} />}
+      {inlinePlace && inline?.foldFlow && <InlineReadingPosition content={content} place={`${task.id}/inline/${inlinePlace}`} placing={placing} rebaseHeader={rebaseHeader} foldFlow={inline.foldFlow} />}
       {showUrlViewer && !handlesUrlView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
     </div>
   </div>;
@@ -388,13 +385,14 @@ function ReaderSurface({
  * a row pressed or kept stays where it stands, and a disclosure folding there moves only what is seen. History,
  * hidden meanwhile, lays out no row in view, so it holds none of its own.
  */
-function InlineReadingPosition({ content, place, placing, rebaseHeader }: {
+function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow }: {
   content: RefObject<HTMLDivElement | null>;
   place: string;
   placing: RefObject<string | null>;
   rebaseHeader: () => void;
+  foldFlow: RefObject<HTMLElement | null>;
 }) {
-  useReaderReportPosition(content, place, placing, rebaseHeader, true);
+  useReaderReportPosition(content, place, placing, rebaseHeader, foldFlow);
   return null;
 }
 
