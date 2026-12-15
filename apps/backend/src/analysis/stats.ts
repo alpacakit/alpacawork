@@ -12,6 +12,7 @@ export type Verdict = Omit<Extract<AnalysisStatsRecord, { kind: 'ok' | 'ng' }>, 
 export type Created = Omit<Extract<AnalysisStatsRecord, { kind: 'version' }>, keyof Share> & { day: string; runNo: number };
 type Identity = Pick<AnalysisStatsRow, 'key' | 'name' | 'path' | 'catalog' | 'check' | 'deliverable' | 'task' | 'evidence'>;
 export type Group = { identity: Identity; verdicts: Verdict[]; versions: Created[] };
+export type Selected = Group & { trails: Verdict[][] };
 type Activity = Verdict | Created;
 type Path = { attempts: number; first: Actor; switched: boolean } & Cost;
 type Shares = ReadonlyMap<number, Share>;
@@ -41,9 +42,12 @@ function usage(terms: readonly Cost[], mean = false) {
 }
 
 /** Use the complete prefix through the first OK. An in-period recheck of a past success never starts another path. */
-function firstPaths(verdicts: Verdict[], period: AnalysisDays, shares: Shares) {
-  const byItem = new Map<string, Verdict[]>(), paths: Path[] = [];
-  for (const verdict of verdicts) {
+export function inPeriod(group: Group, period: AnalysisDays, records: AnalysisStatsInput['records']): Selected {
+  const verdicts = group.verdicts.filter(v => inDays(v.day, period) && (records !== 'linked' || v.subjects.length));
+  const selected: Selected = { ...group, verdicts, trails: [] };
+  if (records || !verdicts.length) return selected;
+  const byItem = new Map<string, Verdict[]>();
+  for (const verdict of group.verdicts) {
     if (!verdict.valid || verdict.day > period.to) continue;
     const id = verdict.task + '/' + verdict.item;
     const trail = byItem.get(id);
@@ -51,8 +55,15 @@ function firstPaths(verdicts: Verdict[], period: AnalysisDays, shares: Shares) {
     else if (trail.at(-1)!.kind !== 'ok') trail.push(verdict);
   }
   for (const trail of byItem.values()) {
+    if (trail.at(-1)!.day >= period.from) selected.trails.push(trail);
+  }
+  return selected;
+}
+
+function firstPaths(trails: Verdict[][], shares: Shares) {
+  const paths: Path[] = [];
+  for (const trail of trails) {
     const last = trail.at(-1)!;
-    if (last.day < period.from) continue;
     const costs = trail.map(v => share(shares, v));
     const { agent, model, effort } = costs[0]!, first = { agent, model, effort };
     paths.push({ first, attempts: last.kind === 'ok' ? trail.length : 0,
@@ -84,13 +95,11 @@ function models(costs: Share[], paths: Path[], deliverable: boolean) {
     .sort((a, b) => b.count - a.count || actorKey(a).localeCompare(actorKey(b), 'en'));
 }
 
-function summarize(group: Group, period: AnalysisDays, shares: Shares, detail: boolean): AnalysisStatsDetail | null {
-  const { identity, versions } = group;
-  const verdicts = group.verdicts.filter(v => inDays(v.day, period));
-  if (!verdicts.length && !versions.length) return null;
+function summarize(group: Selected, shares: Shares, detail: boolean): AnalysisStatsDetail {
+  const { identity, versions, verdicts } = group;
   const output = identity.deliverable !== null;
   const costs = (output ? versions : verdicts).map(v => share(shares, v));
-  const paths = firstPaths(group.verdicts, period, shares), average = firstOk(paths);
+  const paths = firstPaths(group.trails, shares), average = firstOk(paths);
   const histogram = new Map<number, number>();
   if (detail) for (const p of paths) histogram.set(p.attempts, (histogram.get(p.attempts) ?? 0) + 1);
   const ok = verdicts.filter(v => v.kind === 'ok').length;
@@ -116,10 +125,10 @@ function rank(sort: AnalysisStatsInput['sort']) {
 }
 
 /** A verdict which names multiple deliverables still contributes just once to the overall daily rate. */
-function trendOf(groups: Group[], period: AnalysisDays) {
+function trendOf(groups: Selected[]) {
   const seen = new Set<number>(), days = new Map<string, AnalysisStatsDay>();
   for (const group of groups) for (const v of group.verdicts) {
-    if (!inDays(v.day, period) || seen.has(v.seq)) continue;
+    if (seen.has(v.seq)) continue;
     seen.add(v.seq);
     let day = days.get(v.day);
     if (!day) days.set(v.day, day = { day: v.day, ok: 0, ng: 0, ngShare: null });
@@ -131,7 +140,7 @@ function trendOf(groups: Group[], period: AnalysisDays) {
 }
 
 export function* statsView(input: AnalysisStatsInput, head: AnalysisHead, firstDay: string | null,
-  groups: Group[], shares: Shares): Generator<void, AnalysisStatsView> {
+  groups: Selected[], shares: Shares): Generator<void, AnalysisStatsView> {
   const kind = input.by === 'deliverable' ? input.kind ?? 'task' : null;
   const selection = ['stats', head.project, head.timeZone, head.period, input.by, kind, input.sort, input.key, input.records];
   const limit = input.limit ?? 100;
@@ -139,21 +148,22 @@ export function* statsView(input: AnalysisStatsInput, head: AnalysisHead, firstD
     total: 0, cursor: null, trend: [] };
   if (input.records) {
     const group = groups[0];
-    const sources: Activity[] = input.records === 'versions' ? group?.versions ?? [] :
-      (group?.verdicts ?? []).filter(v => inDays(v.day, head.period) && (input.records !== 'linked' || v.subjects.length));
+    const newest: Activity[] = input.records === 'versions'
+      ? [...(group?.versions ?? [])].sort((a, b) => b.version - a.version)
+      : [...(group?.verdicts ?? [])].reverse();
     const render = (source: Activity): AnalysisStatsRecord => {
       const { day: _, runNo: __, ...record } = source;
       return { ...record, ...share(shares, source) };
     };
-    const page = pageOf([...sources].reverse(), selection, input.cursor, limit, { fits: pageBytes(render) });
+    const page = pageOf(newest, selection, input.cursor, limit, { fits: pageBytes(render) });
     return { ...view, records: page.rows.map(render), total: page.total, cursor: page.cursor };
   }
-  view.trend = trendOf(groups, head.period);
+  view.trend = trendOf(groups);
   const rows: AnalysisStatsRow[] = [];
   for (const group of groups) {
-    const result = summarize(group, head.period, shares, !!input.key);
+    const result = summarize(group, shares, !!input.key);
     if (input.key) return { ...view, detail: result };
-    if (result) rows.push(result.row);
+    rows.push(result.row);
     yield;
   }
   return { ...view, ...pageOf(rows.sort(rank(input.sort)), selection, input.cursor, limit,

@@ -3,7 +3,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runUsageTokens, sumRunUsage, totalTokenCounters } from '@alpacawork/contract';
 import type { ChangeLog } from '@alpacawork/db';
 import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
-  hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
+  hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisStatsInput,
   type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisJudgment, type AnalysisJudgmentCounts, type AnalysisListInput, type AnalysisListRow, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
   type AnalysisTaskCounts, type AnalysisTasksInput, type AnalysisTasksView, type AnalysisWork, type AnalysisUnitList,
   type AnalysisUnitValues, type AnalysisUsageBy, type AnalysisUsageCounts, type AnalysisUsageFilters, type AnalysisUsageInput,
@@ -24,7 +24,6 @@ import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyFields, t
 import { analysisProject, matchingProject } from './scope.js';
 import { pageOf } from './paging.js';
 import { readStats } from './stats-read.js';
-import type { AnalysisStatsInput } from '@alpacawork/contract/analysis';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
