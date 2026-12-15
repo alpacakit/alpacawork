@@ -299,6 +299,11 @@ export function CheckStage({
                               what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
                             })}
                           </strong>
+                          {verdict.subjects.length > 1 && (
+                            <span className="ml-auto text-soft">
+                              {t("deliverable.moreVersions", { count: verdict.subjects.length - 1 })}
+                            </span>
+                          )}
                           {!subj && (
                             <time className="ml-auto shrink-0 tabular-nums text-soft">{formatClock(verdict.at)}</time>
                           )}
@@ -309,11 +314,6 @@ export function CheckStage({
                               {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
                               {t("deliverable.version", { n: subj.version })}
                             </span>
-                            {verdict.subjects.length > 1 && (
-                              <span className="shrink-0 text-soft">
-                                {t("deliverable.moreVersions", { count: verdict.subjects.length - 1 })}
-                              </span>
-                            )}
                             <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
                           </span>
                         )}
