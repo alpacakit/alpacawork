@@ -935,11 +935,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   /** A candidate stays private while the caller schedules its read transaction's checkpoints. */
   *advanceSteps(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
     if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
-    const keys = recordKeys(db, written);
+    const keys: ChangeKey[] = [];
     const joined = joinedMessagesAt(db);
     const next = this.fork(pv), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
     const changedRuns = new Set<RunId>(), recordRunKeys = new Set<RunId>(), inputIds = new Set<string>();
+    const observedRunFiles = new Map<RunId, RunFileRecord>();
     const requestChanges = new Map<TaskId, Set<string>>(), returnChanges = new Map<TaskId, Set<string>>();
     const addBundleChange = (changes: Map<TaskId, Set<string>>, task: TaskId, row: string) => {
       let group = changes.get(task);
@@ -953,8 +954,17 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     };
     const reloadTasks = new Set(reload);
     for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
-    for (const key of keys) {
+    for (const key of recordKeys(db, written)) {
       yield;
+      if (key.kind === 'activity') {
+        const id = asRunId(key.id), previous = this.runs.get(id);
+        if (previous?.record.task) {
+          const files = observedRunFiles.get(id) ?? this.readRunFiles(previous.record);
+          observedRunFiles.set(id, files);
+          if (isDeepStrictEqual(previous.files, files)) continue;
+        }
+      }
+      keys.push(key);
       const { owners: ids, reads: targets, runs, identity } = this.bundleReadTargets(db, key, joined);
       if (identity) next.readIdentity(db, key, identity);
       if (key.kind === 'tally') next.tallies = next.tallies.set(key.id, true);
@@ -989,7 +999,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         yield;
         const held = this.runs.get(id);
         const after = held && !recordRunKeys.has(id)
-          ? { ...held, files: deepFreeze(next.readRunFiles(held.record)) }
+          ? { ...held, files: deepFreeze(observedRunFiles.get(id) ?? next.readRunFiles(held.record)) }
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
         // The database enforces that a Run and its Request have the same Task owner.

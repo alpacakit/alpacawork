@@ -12,7 +12,7 @@ import { constants, type DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
-import { emptyWorkspaceRecords, ownerLookup, recordRelationNames, resultHeadOf, type DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
+import { emptyWorkspaceRecords, ownerLookup, recordRelationNames, resultHeadOf, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { recordColumnRules } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -673,6 +673,55 @@ test('frozen History reopens previously read windows without loading unchanged r
   const reopened = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(next, task, window))));
   assert.deepEqual(reopened, expected.map(value => ({ ...value, sourcePv: next.pv })));
   assert.equal(reads.mock.callCount(), 0);
+});
+
+test('a frozen Task only reloads when activity changes its Run file facts', async t => {
+  const h = fixture(t), journal = new ChangeLog();
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id IN ('T5','T14')").run();
+  let files: RunFileRecord = { activity: null, errorCause: undefined };
+  const options = {
+    root: h.root, generation: 'activity-while-frozen', log: journal, locations: () => ({}), published: () => {},
+    observations: { runFiles: (run: { id: string }) => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
+    personal: async () => ({
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away' as const }, host: null, coordinatorWork: null,
+    }),
+  };
+  const owner = new ProjectionOwner(options);
+  t.after(() => owner.close());
+  await owner.start();
+  const before = owner.current!;
+  const beforeVersions = new Map([...before.records.taskIds()].map(id => [id, before.records.frozenVersion(id)]));
+  assert.ok(beforeVersions.get('T5'));
+  assert.ok(beforeVersions.get('T14'));
+
+  const frozenReads = t.mock.method(Object.getPrototypeOf(before.records), 'readFrozenBundle');
+  const taskReads = t.mock.method(RunStore.prototype, 'readReturnPage');
+  const publish = () => owner.read(journal.append([{ kind: 'activity', id: 'R4' }]));
+  const unchanged = await publish();
+  assert.equal(frozenReads.mock.callCount(), 0);
+  assert.equal(taskReads.mock.callCount(), 0);
+  assert.equal(unchanged.records.frozenVersion('T5'), beforeVersions.get('T5'));
+  assert.deepEqual(unchanged.requiredPv, before.requiredPv);
+  taskReads.mock.restore();
+  frozenReads.mock.restore();
+
+  files = { activity: null, errorCause: 'weekly_limit' };
+  const after = await publish();
+  assert.notEqual(after.records.frozenVersion('T5'), beforeVersions.get('T5'));
+  assert.equal(after.records.runErrorCause('T5', 'R4'), 'weekly_limit');
+  for (const [id, version] of beforeVersions)
+    if (id !== 'T5' && version) assert.equal(after.records.frozenVersion(id), version, id);
+
+  const full = new ProjectionOwner({ ...options, log: new ChangeLog() });
+  t.after(() => full.close());
+  const freeze = t.mock.method(DatabaseWorkspaceRecords.prototype, 'freezeTask', () => false);
+  try { await full.start(); } finally { freeze.mock.restore(); }
+  const compare = (frame: PublishedFrame) => withFrozenReads(() => {
+    const { sourcePv: _viewVersion, ...view } = buildView(frame, 'T5');
+    const history = new ProjectedHistory().read(frame, 'T5');
+    return { view, events: history.events };
+  });
+  assert.deepEqual(compare(after), compare(full.current!));
 });
 
 test('a context window written in the settings reaches every working Run\'s ring on the settings change alone', t => {

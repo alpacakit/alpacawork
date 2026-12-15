@@ -218,6 +218,8 @@ export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: rea
     if (related.previousSender && related.previousSender !== row?.task_id) yield [related.previousSender, senderParts];
   }
 
+  const conversationParts = partsFor(key.kind, 'conversation');
+  if (!conversationParts.length) return;
   const messages = new Set(related.messages);
   if (key.kind === 'conversation') {
     for (const row of db.prepare('SELECT id FROM requests WHERE conversation_id=?').all(key.id)) messages.add(String(row.id));
@@ -225,7 +227,6 @@ export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: rea
     // Reply attachments are kept by the host Request, even when the task links only to a message taken into it.
     for (const message of related.joinedToRequest?.(key.id) ?? []) messages.add(message);
   }
-  const conversationParts = partsFor(key.kind, 'conversation');
   for (const message of messages) {
     const linked = db.prepare('SELECT t.external_id FROM task_dialogues d JOIN tasks t ON t.id=d.task_uuid WHERE d.request_id=?').all(message);
     for (const row of linked) yield [String(row.external_id), conversationParts];
