@@ -10,10 +10,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
-import { deliveredMessages, dialoguesOf, messageForRun, resultsOf, sourceMessage } from
+import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { call, callerWorkspace, claudeConversation, post, run, conversationHeaders } from './coordinator-caller.fixture.ts';
+import { entry, task, time } from './helpers/fake-records.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 });
@@ -286,4 +287,33 @@ test('an answer offers its steps when its Run began one, even when an unreadable
   const turns = new CoordinatorConversation(w.root).read().turns;
   assert.equal(turns.find(turn => turn.id === worked.requestId)?.workedBy, worked.id);
   assert.equal(turns.find(turn => turn.id === quiet.requestId)?.workedBy, undefined);
+});
+
+test('an outside conversation relaying one thing said with several quoted writes shows it once', () => {
+  const said = (conversationId: string, quote?: string, provider: 'claude' | 'codex' = 'claude') => ({ actor: { kind: 'main' as const,
+    provider, conversationId, ...(quote === undefined ? {} : { quote }) } });
+  const relayed = task('T1', { log: [
+    entry('L1', 1, { kind: 'created', ...said('C1', 'Fix it') }),
+    entry('L2', 2, { kind: 'responsible_changed', ...said('C1', 'Fix it') }),
+    entry('L3', 3, { kind: 'body_updated', ...said('C1') }),
+    entry('L4', 4, { kind: 'request_accepted', ...said('C1', 'Fix it') }),
+    entry('L5', 5, { kind: 'linked' }),
+    entry('L6', 6, { kind: 'body_updated', ...said('C1', 'Fix it') }),
+    entry('L7', 7, { kind: 'reported', title: 'Fixed' }),
+    entry('L8', 8, { kind: 'body_updated', ...said('C1', 'Fix it') }),
+    entry('L9', 9, { kind: 'body_updated', ...said('C1', 'And the title') }),
+    entry('L10', 10, { kind: 'body_updated', ...said('C1', 'And the title', 'codex') }),
+    entry('L11', 11, { kind: 'request_accepted', ...said('C1', 'Only a request') }),
+    entry('L12', 12, { kind: 'body_updated', ...said('C1', 'Shorter') }),
+    entry('L14', 14, { kind: 'body_updated', ...said('C1', 'Shorter') }),
+    entry('L15', 15, { kind: 'reported', title: 'Its own note', ...said('C1') }),
+    entry('L16', 16, { kind: 'body_updated', ...said('C1', 'Shorter') }),
+    entry('L17', 17, { kind: 'body_updated', ...said('C1', 'Again') }),
+    entry('L18', 18, { kind: 'body_updated', ...said('C1', 'Again') }),
+  ] });
+  // A screen message or its answer between two writes is something heard, as a record that says something is; one at
+  // the same instant as a write cannot be ordered, so the words show again.
+  assert.deepEqual(outsideDialogues(relayed, [Date.parse(time(13)), Date.parse(time(17))]).map(({ messageId, words }) => [messageId, words]),
+    [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title'], ['L12', 'Shorter'], ['L14', 'Shorter'],
+      ['L16', 'Shorter'], ['L17', 'Again'], ['L18', 'Again']]);
 });
