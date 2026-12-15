@@ -139,24 +139,31 @@ function trendOf(groups: Selected[]) {
   return trend;
 }
 
+function page<T>(input: AnalysisStatsInput, head: AnalysisHead, rows: T[], fits?: (row: T) => boolean) {
+  const selection = ['stats', head.project, head.timeZone, head.period, input.by, input.kind, input.sort, input.key, input.records];
+  return pageOf(rows, selection, input.cursor, input.limit ?? 100, { fits });
+}
+
+/** Bound Run and comparison lookups to the requested window before applying the response byte limit. */
+export function sourcePage(input: AnalysisStatsInput, head: AnalysisHead, group?: Selected, fits?: (row: Activity) => boolean) {
+  const newest: Activity[] = input.records === 'versions'
+    ? [...(group?.versions ?? [])].sort((a, b) => b.version - a.version)
+    : [...(group?.verdicts ?? [])].reverse();
+  return page(input, head, newest, fits);
+}
+
 export function* statsView(input: AnalysisStatsInput, head: AnalysisHead, firstDay: string | null,
   groups: Selected[], shares: Shares): Generator<void, AnalysisStatsView> {
   const kind = input.by === 'deliverable' ? input.kind ?? 'task' : null;
-  const selection = ['stats', head.project, head.timeZone, head.period, input.by, kind, input.sort, input.key, input.records];
-  const limit = input.limit ?? 100;
   const view: AnalysisStatsView = { head, by: input.by, kind, firstDay, rows: [], detail: null, records: [],
     total: 0, cursor: null, trend: [] };
   if (input.records) {
-    const group = groups[0];
-    const newest: Activity[] = input.records === 'versions'
-      ? [...(group?.versions ?? [])].sort((a, b) => b.version - a.version)
-      : [...(group?.verdicts ?? [])].reverse();
     const render = (source: Activity): AnalysisStatsRecord => {
       const { day: _, runNo: __, ...record } = source;
       return { ...record, ...share(shares, source) };
     };
-    const page = pageOf(newest, selection, input.cursor, limit, { fits: pageBytes(render) });
-    return { ...view, records: page.rows.map(render), total: page.total, cursor: page.cursor };
+    const { rows, total, cursor } = sourcePage(input, head, groups[0], pageBytes(render));
+    return { ...view, records: rows.map(render), total, cursor };
   }
   view.trend = trendOf(groups);
   const rows: AnalysisStatsRow[] = [];
@@ -166,6 +173,5 @@ export function* statsView(input: AnalysisStatsInput, head: AnalysisHead, firstD
     rows.push(result.row);
     yield;
   }
-  return { ...view, ...pageOf(rows.sort(rank(input.sort)), selection, input.cursor, limit,
-    { fits: pageBytes((row: AnalysisStatsRow) => row) }) };
+  return { ...view, ...page(input, head, rows.sort(rank(input.sort)), pageBytes((row: AnalysisStatsRow) => row)) };
 }

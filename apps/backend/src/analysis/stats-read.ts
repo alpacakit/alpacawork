@@ -8,7 +8,7 @@ import { calendar, inDays, makeHead } from './calendar.js';
 import { launchOf, modelRun, type RunEvidence } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { Slices } from './slices.js';
-import { inPeriod, statsView, type Selected, type Created, type Group, type Share, type Verdict } from './stats.js';
+import { inPeriod, sourcePage, statsView, type Selected, type Created, type Group, type Share, type Verdict } from './stats.js';
 
 function projectIds(db: DatabaseSync, project: string | null, own: string | null) {
   const projects = new Map<string, { uuid: string; kind: string; lifecycle: string; parent: string | null }>();
@@ -148,7 +148,8 @@ function* readVerdicts(db: DatabaseSync, context: Context) {
 
 // Whole parts are matched by label. A file's content address is stable across path-only edits.
 type Part = { content: string; path: string | null };
-function* compareVersions(db: DatabaseSync, pending: Map<number, { version: Created; base: number }>) {
+type Comparisons = Map<number, { version: Created; base: number }>;
+function* compareVersions(db: DatabaseSync, pending: Comparisons) {
   const ids = new Set<number>();
   for (const [id, { base }] of pending) { ids.add(id); ids.add(base); }
   if (!ids.size) return;
@@ -175,9 +176,8 @@ function* compareVersions(db: DatabaseSync, pending: Map<number, { version: Crea
   }
 }
 
-function* readVersions(db: DatabaseSync, context: Context, period: { from: string; to: string }) {
+function* readVersions(db: DatabaseSync, context: Context, period: { from: string; to: string }, pending: Comparisons) {
   const { input, projects, groups, noteDay } = context;
-  const pending = new Map<number, { version: Created; base: number }>();
   const field = input.records === 'versions' ? 'v.change' : 'NULL';
   const sql = `SELECT t.external_id,d.id,d.name,d.for_item,v.id vid,v.created_at,v.run_id,v.number,
       v.based_on,base.number previous,${field} description
@@ -199,7 +199,6 @@ function* readVersions(db: DatabaseSync, context: Context, period: { from: strin
     if (row.based_on !== null) pending.set(Number(row.vid), { version, base: Number(row.based_on) });
     yield;
   }
-  yield* compareVersions(db, pending);
 }
 
 function* collect(db: DatabaseSync, input: AnalysisStatsInput, caller: Caller, defaultZone: string) {
@@ -216,18 +215,27 @@ function* collect(db: DatabaseSync, input: AnalysisStatsInput, caller: Caller, d
   }
   const groups = new Map<string, Group>(), context = { input, projects, groups, noteDay };
   if (input.records !== 'versions') yield* readVerdicts(db, context);
-  if (input.by === 'deliverable' && (!input.records || input.records === 'versions')) yield* readVersions(db, context, head.period);
+  const pending: Comparisons = new Map();
+  if (input.by === 'deliverable' && (!input.records || input.records === 'versions'))
+    yield* readVersions(db, context, head.period, pending);
   const active: Selected[] = [], runs = new Set<number>();
   for (const raw of groups.values()) {
     const group = inPeriod(raw, head.period, input.records);
     if (!group.versions.length && !group.verdicts.length) continue;
     active.push(group);
+    if (input.records) {
+      const window = new Set(sourcePage(input, head, group).rows);
+      for (const v of window) if (v.runNo !== null) runs.add(v.runNo);
+      for (const [id, { version }] of pending) if (!window.has(version)) pending.delete(id);
+      continue;
+    }
     for (const v of group.versions) runs.add(v.runNo);
-    if (input.by !== 'deliverable' || input.records)
+    if (input.by !== 'deliverable')
       for (const v of group.verdicts) if (v.runNo !== null) runs.add(v.runNo);
     for (const trail of group.trails) for (const v of trail) if (v.runNo !== null) runs.add(v.runNo);
     yield;
   }
+  yield* compareVersions(db, pending);
   const shares = yield* readShares(db, runs);
   return { head, firstDay, active, shares };
 }
