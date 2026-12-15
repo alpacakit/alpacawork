@@ -179,7 +179,7 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
   after(closeWriter);
   const writer = serverWriter(root);
   assert.ok(writer, 'server writer must be registered for the workspace root');
-  const markStart = controlWriteMark(root, writer);
+  const markStart = controlWriteMark(root);
 
   const stop = log.register('projection', 0 as ChangeSeq); after(stop);
   const store = new ControlStore(root); after(() => store.close());
@@ -205,7 +205,7 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
   runs.write(() => {
     assert.equal(runs.connection, writer);
   });
-  assert.deepEqual(controlWriteMark(root, writer), markStart, 'writes through S must not advance S data_version');
+  assert.deepEqual(controlWriteMark(root), markStart, 'writes through S must not advance S data_version');
 
   const initial = log.read('projection');
   assert.equal(initial.kind, 'changes');
@@ -227,7 +227,7 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
     db.prepare("INSERT INTO agents(id,created_at) VALUES ('non-ledger-agent','2026-11-16T00:00:00.000Z')").run();
   });
   assert.equal(log.latest, seqBeforeNonLedger);
-  assert.deepEqual(controlWriteMark(root, writer), markStart);
+  assert.deepEqual(controlWriteMark(root), markStart);
 
   // 3. Overlapping write while an async transaction holds S fails as `busy` (`database_busy`) across all stores,
   //    and `retryBusy` succeeds once the async transaction releases S.
@@ -275,7 +275,7 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
     assert.equal(active, writer);
     active!.prepare("UPDATE tasks SET title='Borrowed outside tx' WHERE external_id='P1'").run();
   });
-  assert.deepEqual(controlWriteMark(root, writer), markStart);
+  assert.deepEqual(controlWriteMark(root), markStart);
 });
 
 test('recordSequence returns 0 without throwing when sqlite_sequence is missing, non-numeric, negative, or unsafe', () => {

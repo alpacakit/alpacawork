@@ -105,7 +105,6 @@ export function frozenReadMemo<T>(version: object, key: string, read: () => T): 
 
 export function frozenParts<T, P>(version: object, id: TaskId, parts: ReadonlySet<P>,
   read: (before: T | undefined, missing: ReadonlySet<P>) => T): T {
-  visitedFrozenTask(id);
   const cached = frozenReadMemo(version, id, () => ({ loaded: new Set<P>(), value: undefined as T | undefined }));
   const missing = new Set([...parts].filter(part => !cached.loaded.has(part)));
   if (missing.size || cached.value === undefined) {

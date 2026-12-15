@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { deepFreeze } from '@alpacawork/core';
-import { ChangeLog, ControlStore, controlWriteMark, keepControlChanges, openControlDatabase, openServerWriter, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, openReadPointObserver, openServerWriter, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
@@ -33,21 +33,24 @@ function fixture(t: TestContext, finished?: string) {
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'projection-audit' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
-  t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  const observer = openReadPointObserver(root);
+  t.after(() => { observer.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   // A mismatch is expected in these tests; keep the test runner's error output meaningful.
   t.mock.method(console, 'error', () => {});
   if (finished) db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(finished);
-  const records = emptyWorkspaceRecords(root).load(db, pv, controlWriteMark(root, db));
+  const marks = observer.marks();
+  const records = emptyWorkspaceRecords(root).load(db, pv, marks);
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution), facts);
   const frame: PublishedFrame = { generation: 'synthetic-audit', pv, applied: seq, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values), aggregate,
     requiredPv: { view: {}, history: {}, page: {}, search: {} }, patch: null };
-  return { root, db, records, values, aggregate, frame };
+  return { root, db, observer, marks, records, values, aggregate, frame };
 }
 function sweep(h: ReturnType<typeof fixture>, frame = h.frame, limit = 3) {
   const audit = new ProjectionAudit(), results = [];
-  for (let i = 0; i < 20; i++) results.push(audit.tick(h.db, frame, () => seq, { limit, mark: controlWriteMark(h.root, h.db) }));
+  const marks = (frame.records as DatabaseWorkspaceRecords)['readPointFacts'].marks;
+  for (let i = 0; i < 20; i++) results.push(audit.tick(h.db, frame, () => seq, { limit, marks }));
   return results;
 }
 function kinds(results: ReturnType<typeof sweep>, task: string) {
@@ -88,7 +91,7 @@ test('a consistent handoff does not ask the projection audit for repairs', t => 
     SELECT 8,?,prompt,result,result_state FROM runs WHERE id=4`)
     .run(JSON.stringify({ ...first, id: 'R8', firstRunId: first.id, attempt: 1 }));
   h.db.prepare(`UPDATE runs SET record=json_set(record,'$.state','failed','$.reason','exit','$.supersededBy','R8') WHERE id=4`).run();
-  const records = emptyWorkspaceRecords(h.root).load(h.db, pv, controlWriteMark(h.root, h.db));
+  const records = emptyWorkspaceRecords(h.root).load(h.db, pv, h.observer.marks());
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution), facts);
@@ -211,9 +214,9 @@ test('aggregate corruption is detected separately and rebuilt without a contribu
 
 test('audit skips a lagging projection and discards a candidate when the latest floor changes', t => {
   const h = fixture(t), audit = new ProjectionAudit();
-  assert.equal(audit.tick(h.db, h.frame, () => 1 as ChangeSeq, { mark: controlWriteMark(h.root, h.db) }).skipped, true);
+  assert.equal(audit.tick(h.db, h.frame, () => 1 as ChangeSeq, { marks: h.marks }).skipped, true);
   let checks = 0;
-  const result = audit.tick(h.db, h.frame, () => checks++ === 0 ? seq : 1 as ChangeSeq, { mark: controlWriteMark(h.root, h.db) });
+  const result = audit.tick(h.db, h.frame, () => checks++ === 0 ? seq : 1 as ChangeSeq, { marks: h.marks });
   assert.equal(result.skipped, true);
   assert.deepEqual(result.repairs, []);
   assert.deepEqual(result.reloadKeys, []);
@@ -259,7 +262,7 @@ test('scope-count summaries are audited through one scope rather than whole coun
 test('asynchronous audit yields while retaining one snapshot and discards evidence after the floor advances', async t => {
   const h = fixture(t), held = h.records.bundle('T5')!, title = held.task.meta.title;
   let settled = false;
-  const pending = new ProjectionAudit().tickAsync(h.root, h.frame, () => seq, { limit: 30, sliceMs: 0, mark: controlWriteMark(h.root, h.db) })
+  const pending = new ProjectionAudit().tickAsync(h.root, h.frame, () => seq, { limit: 30, sliceMs: 0, marks: h.marks })
     .finally(() => { settled = true; });
   await nextTurn();
   assert.equal(settled, false, 'other event loop work runs before the audit completes');
@@ -268,12 +271,12 @@ test('asynchronous audit yields while retaining one snapshot and discards eviden
   const beforeWrite = await pending;
   assert.equal(beforeWrite.skipped, false);
   assert.deepEqual(beforeWrite.repairs, [], 'one audit cannot mix pre-write and post-write bundles');
-  const afterWrite = await new ProjectionAudit().tickAsync(h.root, h.frame, () => seq, { limit: 30, mark: controlWriteMark(h.root, h.db) });
+  const afterWrite = await new ProjectionAudit().tickAsync(h.root, h.frame, () => seq, { limit: 30, marks: h.marks });
   assert.ok(afterWrite.repairs.some(repair => repair.task === 'T5' && repair.kinds.has('records')));
   assert.equal(h.records.bundle('T5'), held);
   assert.equal(held.task.meta.title, title);
   let latest = seq;
-  const stale = new ProjectionAudit().tickAsync(h.root, h.frame, () => latest, { limit: 30, sliceMs: 0, mark: controlWriteMark(h.root, h.db) });
+  const stale = new ProjectionAudit().tickAsync(h.root, h.frame, () => latest, { limit: 30, sliceMs: 0, marks: h.marks });
   await nextTurn();
   latest = 1 as ChangeSeq;
   const discarded = await stale;
@@ -294,6 +297,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const closeWriter = openServerWriter(root);
   const store = new ControlStore(root);
+  const observer = openReadPointObserver(root);
   const db = store.connection;
   if (options.finished) store.write(conn => conn.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(options.finished));
   if (options.suppressConsole !== false) t.mock.method(console, 'error', () => {});
@@ -302,7 +306,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   const timings: Record<string, unknown>[] = [];
   let settingsVersion = 0, envVersion = 0;
   const fileVersions = new Map<string, string>();
-  const baseConfig = emptyWorkspaceRecords(root).load(db, pv, controlWriteMark(root, db));
+  const baseConfig = emptyWorkspaceRecords(root).load(db, pv, observer.marks());
   const environment = baseConfig.environment();
   const settings = baseConfig.seatSettings();
   const owner = new ProjectionOwner({
@@ -319,17 +323,17 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     published: () => {},
     timing: facts => { timings.push(facts); },
   });
-  t.after(async () => { await owner.close(); journal.close(); store.close(); closeWriter(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  t.after(async () => { await owner.close(); observer.close(); journal.close(); store.close(); closeWriter(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   await owner.start();
   const tickWith = (frame = owner.current!, limit = 30) => {
     const stats: Record<string, unknown>[] = [];
-    const result = new ProjectionAudit().tick(db, frame, () => log.latest, { limit, mark: controlWriteMark(root, db), timing: facts => stats.push(facts) });
+    const result = new ProjectionAudit().tick(db, frame, () => log.latest, { limit, marks: observer.marks(), timing: facts => stats.push(facts) });
     return { result, timing: stats.at(-1) ?? {} };
   };
   const write = <T = void>(keys: readonly ChangeKey[], mutate: (conn: DatabaseSync) => T) => productWrite(store, keys, mutate);
   const rawWrite = (mutate: (conn: DatabaseSync) => void) => rawControlWrite(root, mutate);
   return {
-    root, store, db, log, owner, timings, tickWith, productWrite: write, rawWrite,
+    root, store, db, observer, log, owner, timings, tickWith, productWrite: write, rawWrite,
     bumpConfig: () => { settingsVersion++; },
     bumpEnvironment: () => { envVersion++; },
     bumpFileVersion: (id: string) => {
@@ -731,7 +735,7 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
 
   // 1. Stale conversation row in memory (triggers conversation repair without record_changes).
   {
-    const records = healthyRecords['fork'](pv);
+    const records = healthyRecords['fork'](pv, healthyRecords['readPointFacts'].marks);
     records['conversations'] = records['conversations'].set(convId, Object.freeze({ ...records.conversation(convId)!, memo_text: 'Stale memo' }));
     assert.equal(records.verifyConversation(h.db, convId), false);
     const { result } = h.tickWith({ ...healthyFrame, records }, 30);
@@ -741,7 +745,7 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
 
   // 2. Run dropped from held conversationIdentities group (triggers conversation repair).
   {
-    const records = healthyRecords['fork'](pv);
+    const records = healthyRecords['fork'](pv, healthyRecords['readPointFacts'].marks);
     records['conversationIdentities'] = records['conversationIdentities'].change(convId, 'run:R95', 'run:R95', false);
     assert.equal(records.verifyConversation(h.db, convId), false);
     const { result } = h.tickWith({ ...healthyFrame, records }, 30);
@@ -755,9 +759,8 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
     h.rawWrite(db => db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
       VALUES (?,?,'new','Unseen','instruction','{"kind":"human"}',?,'queued',2)`).run(extraReq, convId, at));
     assert.equal(healthyRecords.verifyConversation(h.db, convId), false);
-    // Sync readPointFacts.mark past the direct insert so Stage 1 passes and ONLY verifyConversation catches it in tickWith.
-    const records = healthyRecords['fork'](pv);
-    records['readPointFacts'] = { ...records['readPointFacts'], mark: controlWriteMark(h.root, h.db) };
+    // Sync readPointFacts.marks past the direct insert so Stage 1 passes and ONLY verifyConversation catches it in tickWith.
+    const records = healthyRecords['fork'](pv, h.observer.marks());
     const { result } = h.tickWith({ ...healthyFrame, records }, 30);
     assert.ok(result.reloadKeys.some(k => k.kind === 'conversation' && k.id === convId));
     assert.ok(result.reloadKeys.some(k => k.kind === 'person' && k.id === 'coordinator'));
@@ -778,7 +781,7 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
     const audit = h.tickWith(frameWithBadRun, 30);
     assert.deepEqual(audit.result.reloadKeys, []);
     // Dropping the error entry too makes verifyConversation reject the missing Run.
-    const dropped = recordsWithBadRun['fork'](pv);
+    const dropped = recordsWithBadRun['fork'](pv, recordsWithBadRun['readPointFacts'].marks);
     dropped['runErrors'] = dropped['runErrors'].delete('R96');
     assert.equal(dropped.verifyConversation(h.db, convId), false);
   }

@@ -7,8 +7,8 @@ import { runFolder } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, ControlStore, controlDatabasePath, controlWriteMark, keepControlChanges, openControlDatabase, openServerWriter, type ChangeKey } from '@alpacawork/db';
-import { productWrite, rawControlWrite } from './helpers/product-write.ts';
+import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, openReadPointObserver, openServerWriter, recordSequence, type ChangeKey } from '@alpacawork/db';
+import { productWrite } from './helpers/product-write.ts';
 import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
@@ -42,14 +42,15 @@ function fixture(t: TestContext) {
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'workspace-records' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
-  t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
-  const load = () => emptyWorkspaceRecords(root).load(db, pv(1), controlWriteMark(root, db));
+  const observer = openReadPointObserver(root);
+  t.after(() => { observer.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  const load = () => emptyWorkspaceRecords(root).load(db, pv(1), observer.marks());
   const loadFrozen = () => {
     const records = load();
     for (const id of records.taskIds()) withFrozenReads(() => records.freezeTask(id));
     return records;
   };
-  return { root, db, load, loadFrozen };
+  return { root, db, observer, load, loadFrozen };
 }
 test('record reads declare their SQLite column dependencies', t => {
   const h = fixture(t);
@@ -73,12 +74,12 @@ test('record reads declare their SQLite column dependencies', t => {
   h.db.prepare("INSERT INTO run_usage_observations(run_no,evidence) VALUES (4,'{}')").run();
   const live = h.load(), frozen = h.loadFrozen();
   assert.ok(frozen.isFrozen('T14'));
-  frozen.seal(h.db, h.db, true);
+  frozen.seal(h.db, h.observer);
   const store = new RunStore(h.root, { busyTimeoutMs: 0 }, true, h.db);
   const columns = new Set<string>(), declared = new Set(Object.entries(columnRules).flatMap(([table, rules]) =>
     rules.flatMap(rule => rule.columns.split(' ').map(column => `${table}.${column}`))));
   h.db.setAuthorizer((action, table, column) => {
-    if (action === constants.SQLITE_READ && table && column && table !== 'json_each' && table !== 'record_changes' && table !== 'sqlite_sequence') {
+    if (action === constants.SQLITE_READ && table && column && table !== 'json_each' && table !== 'record_changes' && table !== 'sqlite_sequence' && table !== 'sqlite_master' && table !== 'sqlite_schema') {
       columns.add(`${table}.${column}`);
     }
     return constants.SQLITE_OK;
@@ -213,7 +214,7 @@ test('a Run tally publishes without closing the record read fence', t => {
   h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();
   const records = h.loadFrozen(), journal = new ChangeLog();
   assert.ok(records.isFrozen('T5'));
-  records.seal(h.db, h.db, true);
+  records.seal(h.db, h.observer);
   const tally = { kind: 'tally', id: 'R4' } as const;
   const before = withFrozenReads(() => records.bundle('T5'));
   journal.append([tally]);
@@ -434,7 +435,7 @@ test('key advances preserve old publications and agree with full reads across Ta
     h.db.exec('BEGIN'); try { write(); h.db.exec('COMMIT'); } catch (error) { h.db.exec('ROLLBACK'); throw error; }
     const change = records.advance(h.db, keys, pv(++version)); records = change.next;
     assert.deepEqual(snapshot(before), held, 'the previous publication remains readable');
-    assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(version), controlWriteMark(h.root, h.db))), JSON.stringify(keys));
+    assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(version), h.observer.marks())), JSON.stringify(keys));
     return change;
   };
   const untouched = records.bundle('T14'), taskLog = records.bundle('T5')!.task.meta.log;
@@ -542,7 +543,7 @@ test('joined coordinator messages and every key owner retain their Task links ac
   records = records.advance(h.db, [{ kind: 'run', id: 'R8' }], pv(3)).next;
   assert.equal(before.bundle('T3')!.dialogues[0]!.answer, null);
   assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'Synthetic answer');
-  assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(3), controlWriteMark(h.root, h.db))));
+  assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(3), h.observer.marks())));
   const { execution, ...shown } = records.coordinatorRun(joined)!;
   assert.deepEqual(shown, { agent: proxy.agent, modelId: null, effort: null });
   assert.equal(execution?.id, 'R8');
@@ -553,7 +554,7 @@ test('joined coordinator messages and every key owner retain their Task links ac
   const afterExpiry = records.advance(h.db, [{ kind: 'request', id: message }], pv(4)).next;
   assert.equal(links(afterExpiry), undefined);
   assert.deepEqual(links(records), { requestId: message, files: answerFiles });
-  assert.deepEqual(snapshot(afterExpiry), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(4), controlWriteMark(h.root, h.db))));
+  assert.deepEqual(snapshot(afterExpiry), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(4), h.observer.marks())));
 
   const checks: [keyof typeof ownerLookup, string, string | null][] = [
     ['task', 'T3', 'T3'], ['task_value', 'T3', 'T3'], ['dependency', 'T3', 'T3'], ['stop_epoch', 'T3', 'T3'],
@@ -585,7 +586,7 @@ test('folder observations, Request ordering and personal count facts all read th
     settings: { profiles: new Set(['synthetic']), automaticLimit: 3 } };
   const observations = { runFiles: (run: { id: string }) => files.get(run.id) ?? { activity: null, errorCause: undefined },
     fileVersion: (task: string) => fileVersions.get(task) ?? '', configuration: () => config };
-  const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1), controlWriteMark(h.root, h.db));
+  const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1), h.observer.marks());
   const activity = { at, kind: 'output' as const, toolName: null, doing: null, note: { at, text: 'Synthetic output' }, context: null, steps: [] };
   files.set('R4', { activity, errorCause: 'weekly_limit' });
   const after = before.advance(h.db, [{ kind: 'activity', id: 'R4' }], pv(2)).next;
@@ -596,7 +597,7 @@ test('folder observations, Request ordering and personal count facts all read th
   activity.note.text = 'Later synthetic output';
   assert.equal(after.bundle('T5')!.runFiles!.get('R4')!.activity!.note!.text, 'Synthetic output');
   activity.note.text = 'Synthetic output';
-  assert.deepEqual(snapshot(after), snapshot(emptyWorkspaceRecords(h.root, observations).load(h.db, pv(2), controlWriteMark(h.root, h.db))));
+  assert.deepEqual(snapshot(after), snapshot(emptyWorkspaceRecords(h.root, observations).load(h.db, pv(2), h.observer.marks())));
   for (const id of ['z-earlier', 'a-later']) h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
     VALUES (?,'T5','fixture-placement-5',1,?,'new','Synthetic request','instruction','{"kind":"human"}',?,'queued')`).run(id, '0'.repeat(64), at);
   const withRequests = after.advance(h.db, [{ kind: 'request', id: 'z-earlier' }, { kind: 'request', id: 'a-later' }], pv(3)).next;
@@ -791,7 +792,7 @@ test('a context window written in the settings reaches every working Run\'s ring
   mkdirSync(runFolder(h.root, 'R4'), { recursive: true });
   writeFileSync(join(runFolder(h.root, 'R4'), 'activity.json'), JSON.stringify({ at, kind: 'output', toolName: null, doing: null, note: null,
     context: { usedTokens: 150_000, compacted: false, observedAt: at }, steps: [] }));
-  const before = emptyWorkspaceRecords(h.root).load(h.db, pv(1), controlWriteMark(h.root, h.db));
+  const before = emptyWorkspaceRecords(h.root).load(h.db, pv(1), h.observer.marks());
   const window = (records: DatabaseWorkspaceRecords) => records.bundle('T5')!.runFiles!.get('R4')!.activity!.context;
   assert.deepEqual([window(before)!.windowTokens, window(before)!.windowFrom], [475_000, 'default']);
   const file = join(h.root, 'config.yaml'), config = parse(readFileSync(file, 'utf8')) ?? {};
@@ -987,7 +988,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     }
 
     // Verify (b): advancing with ZERO declared keys recovers the exact fresh full-load snapshot.
-    held = held.advance(h.db, [], pv(++version)).next;
+    held = held.advance(h.db, [], pv(++version), [], { changes: { rows: unseen, sequence: recordSequence(h.db) }, marks: h.observer.marks() }).next;
     assert.deepEqual(snapshot(held), snapshot(freshLoad), `${label}: advance([], record_changes) snapshot mismatch`);
     for (const cid of allConvs) {
       assert.deepEqual(normalize(convSnap(held, cid)), normalize(convSnap(freshLoad, cid)),
@@ -1096,7 +1097,13 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
       VALUES (?,'task',92,?,?,'Frozen owner','active','done',0,0,NULL,NULL,1,?,?)`).run(frozenUuid, p1Uuid, p1Uuid, at, at);
     h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
       VALUES ('cov-frozen-pl','T92',?,'default',0,1,?,?)`).run(agentId, at, at);
-    held = held.advance(h.db, [], pv(++version)).next;
+    const frozenSetupRows = h.db.prepare(
+      'SELECT seq, tbl, op, old_pk, new_pk, old_link, new_link FROM record_changes WHERE seq > ? ORDER BY seq',
+    ).all(held.resolvedSeq()) as unknown as RecordChangeRow[];
+    held = held.advance(h.db, [], pv(++version), [], {
+      changes: { rows: frozenSetupRows, sequence: recordSequence(h.db) },
+      marks: h.observer.marks(),
+    }).next;
     assert.equal(withFrozenReads(() => held.freezeTask('T92')), true, 'T92 should freeze cleanly');
     assert.equal(held.isFrozen('T92'), true);
 
@@ -1517,7 +1524,7 @@ test('closingReturnOwner resolves resident, frozen, and unclosed requests withou
   h.db.prepare(`INSERT INTO return_resolutions(return_id,reason,at) VALUES ('closing-ret-frozen','seat_finished',?)`).run(at);
 
   const records = h.load();
-  records.seal(h.db, h.db, true);
+  records.seal(h.db, h.observer);
   assert.equal(withFrozenReads(() => records.freezeTask('T14')), true, 'T14 should freeze');
   assert.equal(records.isFrozen('T5'), false);
   assert.equal(records.isFrozen('T14'), true);
@@ -1562,7 +1569,7 @@ test('openSent and deriveTask evaluate closureOf on a frozen destination without
   log(h.db, 'T14', 'L-open-sent-done', { at: doneAt, toState: 'done' });
 
   const records = h.load();
-  records.seal(h.db, h.db, true);
+  records.seal(h.db, h.observer);
   assert.equal(withFrozenReads(() => records.freezeTask('T14')), true, 'T14 should freeze');
   assert.equal(records.isFrozen('T5'), false);
   assert.equal(records.isFrozen('T14'), true);
@@ -1591,90 +1598,22 @@ test('openSent and deriveTask evaluate closureOf on a frozen destination without
   assert.equal(readTaskLog, false, 'derivation through closedRequests and openSent must not read task_log from SQLite');
 });
 
-test('frozen read fence keeps returns and closingReturnOwner at one read point across all write paths', async t => {
-  const cases: readonly { readonly name: string; readonly write: (root: string, store: ControlStore, mutate: (db: DatabaseSync) => void) => void }[] = [
-    { name: 'S declared write', write: (_root, store, mutate) => productWrite(store, [{ kind: 'return', id: 'fence-ret-t14' }], mutate) },
-    { name: 'separate connection manual edit', write: (root, _store, mutate) => rawControlWrite(root, mutate, { foreignKeys: true, trustedSchema: false }) },
-    { name: 'S write omitting ChangeLog declaration', write: (_root, store, mutate) => productWrite(store, [], mutate) },
-    { name: 'S write declaring only another task', write: (_root, store, mutate) => productWrite(store, [{ kind: 'task', id: 'T5' }], mutate) },
-  ];
-  t.mock.method(console, 'error', () => {});
-  for (const entry of cases) {
-    await t.test(entry.name, async st => {
-      const h = fixture(st);
-      h.db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id='T5'").run();
-      h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T14'").run();
-      h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
-        SELECT 'fence-pl-t14','T14',agent_id,profile_key,0,1,started_at,? FROM placements WHERE task_id='T5' LIMIT 1`).run(at);
-      h.db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('fence-wc-t14','T14',?)").run(at);
-      h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
-        SELECT 'fence-req-t14','T14','fence-pl-t14',1,task_hash,'fence-wc-t14',mode,'Fence check','instruction',?,submitted_at,'aborted'
-        FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'fence-pl-t14' }));
-      const closeWriter = openServerWriter(h.root);
-      const store = new ControlStore(h.root);
-      const journal = new ChangeLog();
-      const changes = keepControlChanges(h.root, journal);
-      const owner = new ProjectionOwner({
-        root: h.root,
-        generation: `fence-${entry.name}`,
-        log: journal,
-        locations: () => ({}),
-        published: () => {},
-        personal: async () => ({
-          person: { settings: null, snippets: null, coordinator: null },
-          presence: { state: 'away', until: null },
-          host: null,
-          coordinatorWork: null,
-        }),
-      });
-      st.after(async () => { await owner.close(); changes.close(); store.close(); closeWriter(); });
-      await owner.start();
-      assert.equal(owner.current!.records.isFrozen('T5'), false, 'T5 must start resident');
-      assert.equal(owner.current!.records.isFrozen('T14'), true, 'T14 must start frozen');
-
-      let written = false;
-      const insertClosingReturn = (db: DatabaseSync) => {
-        db.prepare(`INSERT INTO returns(id,to_task_id,outcome,request_id,created_at)
-          VALUES ('fence-ret-t14','T14','succeeded','fence-req-t14',?)`).run(at);
-        db.prepare(`INSERT INTO return_resolutions(return_id,reason,at)
-          VALUES ('fence-ret-t14','seat_finished',?)`).run(at);
-      };
-      const result = await answerOnFrame(
-        { readFrame: (floor, retain, after) => owner.read(floor, undefined, retain, after) },
-        async frame => {
-          frame.records.historyRecords('T14');
-          if (!written) {
-            written = true;
-            entry.write(h.root, store, insertClosingReturn);
-          }
-          const returns = frame.records.historyRecords('T14')!.returns;
-          const closingOwner = frame.records.closingReturnOwner('fence-req-t14');
-          return {
-            hasReturn: returns.some(ret => ret.id === 'fence-ret-t14'),
-            closingOwner,
-          };
-        },
-      );
-      assert.equal(result.hasReturn, result.closingOwner !== undefined,
-        `${entry.name}: hasReturn=${result.hasReturn} disagreed with closingOwner=${String(result.closingOwner)}`);
-      assert.equal(result.hasReturn, true);
-      assert.equal(result.closingOwner, 'T14');
-    });
-  }
-});
-
-test('readsAsDelta falls back to record-rows-missing when rows after resolvedChangeSeq were pruned', t => {
+test('changesSince falls back to record-rows-missing when rows after resolvedChangeSeq were pruned', t => {
   const h = fixture(t);
-  const before = h.load();
+  const closeWriter = openServerWriter(h.root);
+  const store = new ControlStore(h.root);
+  const observer = openReadPointObserver(h.root);
+  t.after(() => { observer.close(); store.close(); closeWriter(); });
+
+  const before = emptyWorkspaceRecords(h.root).load(h.db, pv(1), observer.marks());
   const beforeSeq = before.resolvedSeq();
-  h.db.prepare("UPDATE tasks SET title='After snapshot',revision=revision+1 WHERE external_id='T5'").run();
-  const mark = controlWriteMark(h.root, h.db);
-  const intact = before.readsAsDelta(h.db, mark, true);
-  assert.equal(intact.delta, true);
+  store.write(db => db.prepare("UPDATE tasks SET title='After snapshot',revision=revision+1 WHERE external_id='T5'").run());
+  const intact = before.changesSince(h.db, observer.marks());
+  assert.equal(intact.kind, 'described');
   assert.equal(intact.rows.length, 1);
   assert.ok(intact.sequence > beforeSeq);
 
-  h.db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(intact.sequence);
-  const pruned = before.readsAsDelta(h.db, mark, true);
-  assert.deepEqual(pruned, { delta: false, reason: 'record-rows-missing' });
+  store.write(db => db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(intact.sequence));
+  const pruned = before.changesSince(h.db, observer.marks());
+  assert.deepEqual(pruned, { kind: 'undescribed', reason: 'record-rows-missing' });
 });

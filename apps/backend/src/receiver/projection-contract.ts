@@ -5,7 +5,7 @@
  * routing. Which input reaches which Task is the dependency ledger's; the reverse indexes below are the ones it names.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { ChangeKey, ChangeSeq, WriteMark } from '@alpacawork/db';
+import type { ChangeKey, ChangeSeq, ReadPointMarks } from '@alpacawork/db';
 export type { ChangeSeq } from '@alpacawork/db';
 import type { ControlTask } from '@alpacawork/raw';
 import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTotal, RunActivityView } from '@alpacawork/contract';
@@ -283,7 +283,7 @@ export interface RecordsChange {
  * the frame that holds these keeps reading them until the next one is published.
  */
 export interface WorkspaceRecords extends RecordsReader {
-  load(db: DatabaseSync, pv: ProjectionVersion, mark: WriteMark): WorkspaceRecords;
+  load(db: DatabaseSync, pv: ProjectionVersion, marks: ReadPointMarks): WorkspaceRecords;
   advance(db: DatabaseSync, keys: readonly ChangeKey[], pv: ProjectionVersion): RecordsChange & { readonly next: WorkspaceRecords };
 }
 export function emptyWorkspaceRecords(): WorkspaceRecords {

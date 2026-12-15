@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ControlStore, controlWriteMark, holdControlWriter } from '@alpacawork/db';
+import { ControlStore, holdControlWriter, openReadPointObserver } from '@alpacawork/db';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { createOriginal, copyWorkspace, removeWorkspace, profiles } from '../scripts/dev-fixtures/fixture.ts';
@@ -15,10 +15,10 @@ test('replay transitions preserve released deliveries, settled inputs, ended exe
   const area = mkdtempSync(join(tmpdir(), 'projection-mutations-'));
   const original = createOriginal({ ...profiles.small, seed: 'projection-mutations' }, join(area, 'cache'));
   const root = copyWorkspace(original.root, join(area, 'workspace')).root;
-  const release = holdControlWriter(root), store = new ControlStore(root);
-  t.after(() => { store.close(); release(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  const release = holdControlWriter(root), store = new ControlStore(root), observer = openReadPointObserver(root);
+  t.after(() => { observer.close(); store.close(); release(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   const state = mutationState(), at = '2026-11-15T00:00:00.000Z';
-  const read = () => store.read(db => emptyWorkspaceRecords(root).load(db, 1 as ProjectionVersion, controlWriteMark(root, db)));
+  const read = () => store.read(db => emptyWorkspaceRecords(root).load(db, 1 as ProjectionVersion, observer.marks()));
   const write = (kind: OperationKind, step: number, variant = 1, target = 2) => mutate(store, read(), { kind, step, target, variant }, state);
   store.write(db => {
     for (const [returned, received] of [['fixture-return-2', at], ['fixture-return-3', at], ['fixture-return-5', null]])

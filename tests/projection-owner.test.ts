@@ -8,8 +8,8 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
 import { constants, DatabaseSync } from 'node:sqlite';
 import {
-  ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, controlWriteMark, keepControlChanges, openControlDatabase,
-  openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, touch, type ChangeKey, type ChangeSeq,
+  ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, keepControlChanges, openControlDatabase,
+  openReadPointObserver, openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, touch, type ChangeKey, type ChangeSeq,
 } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
@@ -29,7 +29,7 @@ import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
-import { requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
+import { answerOnFrame, requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
 import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
@@ -236,14 +236,20 @@ test('a renamed deliverable changes every checklist that inspected its version i
       assert.throws(() => checklist(old.records), FrozenRecordsMoved);
       assert.equal(frame.requiredPv.view[reviewer.id], frame.pv);
       assert.ok(frame.requiredPv.view[reviewer.id]! > old.requiredPv.view[reviewer.id]!);
-      const full = emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv, controlWriteMark(flow.root, reader.connection));
-      assert.deepEqual(checklist(frame.records), checklist(full));
+      const observer = openReadPointObserver(flow.root);
+      try {
+        const full = emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv, observer.marks());
+        assert.deepEqual(checklist(frame.records), checklist(full));
+      } finally { observer.close(); }
     }
 
     await write({ kind: 'drop', id: versions[1]!, reason: 'Withdrawn' });
     frame = await owner.read(journal.log.latest);
     assert.deepEqual(names(checklist(frame.records)), expected, 'a dropped deliverable keeps its reviewed version and name');
-    assert.deepEqual(checklist(frame.records), checklist(emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv, controlWriteMark(flow.root, reader.connection))));
+    const dropObserver = openReadPointObserver(flow.root);
+    try {
+      assert.deepEqual(checklist(frame.records), checklist(emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv, dropObserver.marks())));
+    } finally { dropObserver.close(); }
   } finally {
     await owner.close();
     reader.close();
@@ -1832,7 +1838,7 @@ test('ordinary product write flows (task, state, placement, request, run, delive
   }
 });
 
-test('watch reset invalidates pruning across assembly and assembly failure so undeclared S writes survive into the next delta', async t => {
+test('pruning skips while published frame external mark differs from S so undeclared S writes survive into the next delta', async t => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-prune-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-prune' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1855,7 +1861,7 @@ test('watch reset invalidates pruning across assembly and assembly failure so un
       if (injectDuringAssembly && id === t1.external_id) {
         injectDuringAssembly = false;
         // S writes an undeclared change (no touch) to the freshly reset watch table (seq = 1) while the old frame
-        // still has resolvedRecordChangeSeq >= 1. Pruning must refuse until the new generation publishes.
+        // still has resolvedRecordChangeSeq >= 1. Pruning must skip while the published external mark differs from S.
         store.write(db => {
           db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared during rebuild', t1.id);
         });
@@ -1916,7 +1922,7 @@ test('watch reset invalidates pruning across assembly and assembly failure so un
     assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false],
       'recovery of the preserved undeclared S write must run in delta mode');
     assert.equal(owner.current!.records.summary(t1.external_id)?.title, 'Undeclared during rebuild');
-    assert.equal(owner.pruneRecordChanges(), 1, 'pruning succeeds once the new generation frame is published');
+    assert.equal(owner.pruneRecordChanges(), 1, 'pruning succeeds once the published frame carries S current external mark');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 0);
   } finally {
     console.error = origError;
@@ -2238,6 +2244,577 @@ test('queued CoordinatorConversation.clear() racing with catchUp and resetWatch 
   } finally {
     console.error = origError;
     releaseSub();
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('frozen read-point contract across database changes, server states, mixed writes, and readOnly mode', async t => {
+  const at = '2026-11-16T00:00:00.000Z';
+  type CatchUpKind = 'none' | 'delta' | 'full' | 'full+reset';
+  const personal = async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } });
+
+  async function setupTableWorld(st: TestContext, options: { readOnly?: boolean } = {}) {
+    const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readpoint-table-')));
+    const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'readpoint-table' }, join(area, 'originals'));
+    const root = copyWorkspace(original.root, join(area, 'working')).root;
+    const initDb = openControlDatabase(root, { busyTimeoutMs: 1000 });
+    try {
+      initDb.prepare("UPDATE tasks SET base_state='doing', hold=0 WHERE external_id='T5'").run();
+      initDb.prepare("UPDATE tasks SET base_state='done', hold=0 WHERE external_id IN ('T13','T14')").run();
+      const baseRunRow = initDb.prepare("SELECT id, placement_id, record FROM runs WHERE task_id='T5' LIMIT 1").get() as {
+        id: number; placement_id: string; record: string;
+      };
+      const baseRun = JSON.parse(baseRunRow.record) as Record<string, unknown>;
+      initDb.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+        SELECT 'tbl-pl-t13','T13',agent_id,profile_key,0,1,started_at,? FROM placements WHERE id=?`).run(at, baseRunRow.placement_id);
+      initDb.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+        SELECT 'tbl-pl-t14','T14',agent_id,profile_key,0,1,started_at,? FROM placements WHERE id=?`).run(at, baseRunRow.placement_id);
+      initDb.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('tbl-wc-t13','T13',?)").run(at);
+      initDb.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('tbl-wc-t14','T14',?)").run(at);
+      initDb.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+        SELECT 'tbl-req-t14','T14','tbl-pl-t14',1,task_hash,'tbl-wc-t14',mode,'Initial body','instruction',?,submitted_at,'aborted'
+        FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'tbl-pl-t14' }));
+      // Cross-task request on frozen T14 authored by frozen T13 with a Run so knownRecordOwner resolves to T14 (row 22b).
+      initDb.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+        SELECT 'tbl-req-t13','T13','tbl-pl-t13',1,task_hash,NULL,mode,'Caller seed','instruction','{"kind":"human"}',submitted_at,'aborted'
+        FROM requests WHERE id='fixture-request-4'`).run();
+      initDb.prepare("INSERT INTO runs(id,record,prompt) VALUES (90,?,'Synthetic')").run(JSON.stringify({
+        ...baseRun, id: 'R90', task: 'T13', placementId: 'tbl-pl-t13', role: 'owner', requestId: 'tbl-req-t13',
+        caller: null, state: 'succeeded', ended_at: at,
+      }));
+      initDb.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+        SELECT 'tbl-req-22b','T14','tbl-pl-t14',1,task_hash,'tbl-wc-t13',mode,'Cross-task body','instruction',?,submitted_at,'aborted'
+        FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'tbl-pl-t13' }));
+      initDb.prepare("INSERT INTO runs(id,record,prompt) VALUES (91,?,'Synthetic')").run(JSON.stringify({
+        ...baseRun, id: 'R91', task: 'T14', placementId: 'tbl-pl-t14', role: 'owner', requestId: 'tbl-req-22b',
+        caller: { run: 'R90' }, state: 'succeeded', ended_at: at,
+      }));
+      initDb.prepare("INSERT INTO coordinator_conversations(id,started_at,visible_turns) VALUES ('tbl-conv',?,0)").run(at);
+    } finally {
+      initDb.close();
+    }
+
+    const log = new ChangeLog(200);
+    const journal = keepControlChanges(root, log);
+    const closeWriter = options.readOnly ? undefined : openServerWriter(root);
+    const store = options.readOnly ? undefined : new ControlStore(root);
+    const timings: Record<string, unknown>[] = [];
+    let watchResets = 0;
+    const owner = new ProjectionOwner({
+      root, generation: 'readpoint-table', log,
+      personal, locations: () => ({}), published: () => {},
+      readOnly: options.readOnly ? () => true : undefined,
+      write: async work => { watchResets++; return await work(); },
+      timing: facts => { timings.push(facts); },
+    });
+    const origError = console.error;
+    console.error = () => {};
+    st.after(async () => {
+      console.error = origError;
+      await owner.close();
+      journal.close();
+      store?.close();
+      closeWriter?.();
+      removeWorkspace(root);
+      removeWorkspace(original.root);
+      rmSync(area, { recursive: true, force: true });
+    });
+    await owner.start();
+    assert.equal(owner.current!.records.isFrozen('T5'), false, 'T5 must start resident');
+    assert.equal(owner.current!.records.isFrozen('T14'), true, 'T14 must start frozen');
+    assert.equal(owner.current!.records.isFrozen('T13'), true, 'T13 must start frozen');
+
+    const resetMetrics = () => { timings.length = 0; watchResets = 0; };
+    const observedCatchUp = (): CatchUpKind => {
+      const runs = timings.filter(e => e.step === 'catchUp');
+      if (runs.length === 0) {
+        assert.equal(watchResets, 0, 'unexpected watch reset on noop');
+        return 'none';
+      }
+      assert.equal(runs.length, 1, `expected at most 1 catchUp, saw ${runs.length}: ${JSON.stringify(runs)}`);
+      if (runs[0]!.full) return watchResets > 0 ? 'full+reset' : 'full';
+      assert.equal(watchResets, 0, 'unexpected watch reset on delta');
+      return 'delta';
+    };
+    const assertMatchesFresh = async (label: string) => {
+      const fresh = new ProjectionOwner({
+        root, generation: `fresh-${label}`, log: new ChangeLog(100),
+        personal, locations: () => ({}), published: () => {}, readOnly: () => true,
+      });
+      try {
+        await fresh.start();
+        assert.deepEqual(
+          [...owner.current!.records.taskIds()].map(id => owner.current!.records.summary(id)),
+          [...fresh.current!.records.taskIds()].map(id => fresh.current!.records.summary(id)),
+          `${label}: summaries must match fresh full load`,
+        );
+        const curT14 = withFrozenReads(() => owner.current!.records.historyRecords('T14')!);
+        const freshT14 = withFrozenReads(() => fresh.current!.records.historyRecords('T14')!);
+        assert.deepEqual(curT14.returns.map(r => r.id), freshT14.returns.map(r => r.id), `${label}: T14 returns`);
+        assert.deepEqual(
+          curT14.requests.map(r => [r.id, r.deliveryState]),
+          freshT14.requests.map(r => [r.id, r.deliveryState]),
+          `${label}: T14 requests`,
+        );
+        assert.equal(
+          withFrozenReads(() => owner.current!.records.closingReturnOwner('tbl-req-t14')),
+          withFrozenReads(() => fresh.current!.records.closingReturnOwner('tbl-req-t14')),
+          `${label}: closingReturnOwner`,
+        );
+      } finally {
+        await fresh.close();
+      }
+    };
+    const assertNextSWriteDelta = async (label: string) => {
+      if (!store) return;
+      resetMetrics();
+      productWrite(store, [{ kind: 'task', id: 'T5' }], db => {
+        db.prepare("UPDATE tasks SET title=?, revision=revision+1 WHERE external_id='T5'").run(`After ${label}`);
+      });
+      await owner.read(log.latest);
+      assert.equal(observedCatchUp(), 'delta', `${label}: next S write must return to delta`);
+    };
+    const insertClosingReturnT14 = (db: DatabaseSync, id = 'tbl-ret-t14', reqId = 'tbl-req-t14') => {
+      db.prepare('INSERT INTO returns(id,to_task_id,outcome,request_id,created_at) VALUES (?,\'T14\',\'succeeded\',?,?)').run(id, reqId, at);
+      db.prepare('INSERT INTO return_resolutions(return_id,reason,at) VALUES (?,\'seat_finished\',?)').run(id, at);
+    };
+    return { root, log, store, owner, timings, resetMetrics, observedCatchUp, assertMatchesFresh, assertNextSWriteDelta, insertClosingReturnT14 };
+  }
+
+  type World = Awaited<ReturnType<typeof setupTableWorld>>;
+  type TableRow = {
+    readonly row: string;
+    readonly readOnly?: boolean;
+    readonly prepare?: (w: World) => Promise<void>;
+    readonly readAndMutate: (w: World) => Promise<{
+      readonly consistent: boolean;
+      readonly retries: number;
+      readonly checkAfter?: () => Promise<void> | void;
+    }>;
+    readonly expectedRetries: number;
+    readonly expectedCatchUp: CatchUpKind;
+    readonly cleanupBeforeDelta?: (w: World) => Promise<void>;
+  };
+
+  const standardRead = (w: World, mutate: () => Promise<void> | void, expectReturn: boolean) => {
+    let attempts = 0;
+    let mutated = false;
+    return answerOnFrame(
+      { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
+      async frame => {
+        attempts++;
+        const returns = frame.records.historyRecords('T14')!.returns;
+        if (!mutated) {
+          mutated = true;
+          await mutate();
+        }
+        const closingOwner = frame.records.closingReturnOwner('tbl-req-t14');
+        const hasReturn = returns.some(r => r.id === 'tbl-ret-t14');
+        return { hasReturn, closingOwner };
+      },
+    ).then(answer => ({
+      consistent: answer.hasReturn === (answer.closingOwner !== undefined)
+        && answer.hasReturn === expectReturn
+        && answer.closingOwner === (expectReturn ? 'T14' : undefined),
+      retries: attempts - 1,
+    }));
+  };
+
+  const rows: readonly TableRow[] = [
+    {
+      row: '1 (no commit / rolled-back write)',
+      readAndMutate: w => standardRead(w, () => {
+        try {
+          w.store!.write(db => {
+            db.prepare("UPDATE tasks SET title='Rolled back' WHERE external_id='T14'").run();
+            throw new Error('intentional rollback');
+          });
+        } catch { /* rolled back */ }
+      }, false),
+      expectedRetries: 0,
+      expectedCatchUp: 'none',
+    },
+    {
+      row: '1-readOnly (no commit in readOnly mode)',
+      readOnly: true,
+      readAndMutate: w => standardRead(w, () => {}, false),
+      expectedRetries: 0,
+      expectedCatchUp: 'none',
+    },
+    {
+      row: '2 (S declared write)',
+      readAndMutate: w => standardRead(w, () => {
+        productWrite(w.store!, [{ kind: 'return', id: 'tbl-ret-t14' }], db => w.insertClosingReturnT14(db));
+      }, true),
+      expectedRetries: 1,
+      expectedCatchUp: 'delta',
+    },
+    {
+      row: '3 (S write omitting ChangeLog declaration)',
+      readAndMutate: w => standardRead(w, () => {
+        productWrite(w.store!, [], db => w.insertClosingReturnT14(db));
+      }, true),
+      expectedRetries: 1,
+      expectedCatchUp: 'delta',
+    },
+    {
+      row: '4 (S write declaring only another task)',
+      readAndMutate: w => standardRead(w, () => {
+        productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => w.insertClosingReturnT14(db));
+      }, true),
+      expectedRetries: 1,
+      expectedCatchUp: 'delta',
+    },
+    {
+      row: '5 (S write producing no record_changes rows)',
+      readAndMutate: w => standardRead(w, () => {
+        w.store!.write(db => {
+          db.prepare("UPDATE coordinator_conversations SET visible_turns=visible_turns+1 WHERE id='tbl-conv'").run();
+        });
+      }, false),
+      expectedRetries: 0,
+      expectedCatchUp: 'none',
+    },
+    {
+      row: '6 (prune: current frame passes, older frame detects record-rows-missing)',
+      readAndMutate: async w => {
+        const olderFrame = w.owner.current!;
+        productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
+          db.prepare("UPDATE tasks SET title='Before prune', revision=revision+1 WHERE external_id='T5'").run();
+        });
+        await w.owner.read(w.log.latest);
+        w.resetMetrics();
+        const res = await standardRead(w, () => {
+          assert.equal(w.owner.pruneRecordChanges(), 1);
+        }, false);
+        return {
+          ...res,
+          checkAfter: () => {
+            assert.throws(
+              () => withFrozenReads(() => olderFrame.records.closingReturnOwner('tbl-req-t14')),
+              FrozenRecordsMoved,
+              'older frame whose unseen rows were pruned must trip the fence',
+            );
+          },
+        };
+      },
+      expectedRetries: 0,
+      expectedCatchUp: 'none',
+    },
+    {
+      row: '9 (outside connection write)',
+      readAndMutate: w => standardRead(w, () => {
+        rawControlWrite(w.root, db => w.insertClosingReturnT14(db), { foreignKeys: true, trustedSchema: false });
+      }, true),
+      expectedRetries: 1,
+      expectedCatchUp: 'full+reset',
+    },
+    {
+      row: '9-readOnly (outside connection write in readOnly mode)',
+      readOnly: true,
+      readAndMutate: w => standardRead(w, () => {
+        rawControlWrite(w.root, db => w.insertClosingReturnT14(db), { foreignKeys: true, trustedSchema: false });
+      }, true),
+      expectedRetries: 1,
+      expectedCatchUp: 'full',
+    },
+    {
+      row: '9a (outside replaces request with same ID between list and requestBodies)',
+      readAndMutate: async w => {
+        let attempts = 0;
+        let mutated = false;
+        const answer = await answerOnFrame(
+          { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
+          async frame => {
+            attempts++;
+            const req = frame.records.historyRecords('T14')!.requests.find(r => r.id === 'tbl-req-t14')!;
+            if (!mutated) {
+              mutated = true;
+              rawControlWrite(w.root, db => {
+                db.prepare("DELETE FROM requests WHERE id='tbl-req-t14'").run();
+                db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+                  SELECT 'tbl-req-t14','T14','tbl-pl-t14',1,task_hash,'tbl-wc-t14',mode,'Replaced body','instruction',?,submitted_at,'queued'
+                  FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'tbl-pl-t14' }));
+              }, { foreignKeys: true, trustedSchema: false });
+            }
+            const body = frame.records.requestBodies(['tbl-req-t14']).get('tbl-req-t14');
+            return { deliveryState: req.deliveryState, body };
+          },
+        );
+        return {
+          consistent: answer.deliveryState === 'queued' && answer.body === 'Replaced body',
+          retries: attempts - 1,
+        };
+      },
+      expectedRetries: 1,
+      expectedCatchUp: 'full+reset',
+    },
+    {
+      row: '11 (outside drops record_changes: no SQL error before mark comparison)',
+      readAndMutate: w => standardRead(w, () => {
+        rawControlWrite(w.root, db => { db.exec('DROP TABLE record_changes'); }, { foreignKeys: true, trustedSchema: false });
+      }, false),
+      expectedRetries: 1,
+      expectedCatchUp: 'full+reset',
+    },
+    {
+      row: '13a (extra ledger trigger with no writes: readable with 0 retries and 0 rebuilds)',
+      prepare: async w => {
+        rawControlWrite(w.root, db => {
+          db.exec('CREATE TRIGGER user_extra_13a AFTER UPDATE OF title ON tasks WHEN 0 BEGIN SELECT 1; END');
+        }, { foreignKeys: true, trustedSchema: false });
+        await w.owner.catchUp();
+      },
+      readAndMutate: w => standardRead(w, () => {}, false),
+      expectedRetries: 0,
+      expectedCatchUp: 'none',
+      cleanupBeforeDelta: async w => {
+        rawControlWrite(w.root, db => { db.exec('DROP TRIGGER user_extra_13a'); }, { foreignKeys: true, trustedSchema: false });
+        await w.owner.catchUp();
+      },
+    },
+    {
+      row: '21 (operation straddling watch reset and seq=1 S write on unrelated task)',
+      readAndMutate: async w => {
+        let attempts = 0;
+        let mutated = false;
+        const answer = await answerOnFrame(
+          { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
+          async frame => {
+            attempts++;
+            const returns = frame.records.historyRecords('T14')!.returns;
+            if (!mutated) {
+              mutated = true;
+              // Outside write + catchUp resets watch (seq -> 0), then unrelated S write produces seq = 1.
+              rawControlWrite(w.root, db => {
+                db.prepare("UPDATE tasks SET title='Outside for 21', revision=revision+1 WHERE external_id='T5'").run();
+              }, { foreignKeys: true, trustedSchema: false });
+              await w.owner.catchUp();
+              assert.equal(w.observedCatchUp(), 'full+reset', 'row 21: outside write must reset watch');
+              w.resetMetrics();
+              productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
+                db.prepare("UPDATE tasks SET title='S seq=1 after reset', revision=revision+1 WHERE external_id='T5'").run();
+              });
+            }
+            const closingOwner = frame.records.closingReturnOwner('tbl-req-t14');
+            return { hasReturn: returns.some(r => r.id === 'tbl-ret-t14'), closingOwner };
+          },
+        );
+        return {
+          consistent: answer.hasReturn === false && answer.closingOwner === undefined,
+          retries: attempts - 1,
+        };
+      },
+      expectedRetries: 1,
+      expectedCatchUp: 'delta',
+    },
+    {
+      row: '22b (cross-task closing return to another frozen task does not leak into P)',
+      readAndMutate: async w => {
+        let attempts = 0;
+        let mutated = false;
+        const answer = await answerOnFrame(
+          { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
+          async frame => {
+            attempts++;
+            const returns = frame.records.historyRecords('T14')!.returns;
+            if (!mutated) {
+              mutated = true;
+              productWrite(w.store!, [{ kind: 'return', id: 'tbl-ret-22b' }], db => {
+                db.prepare("INSERT INTO returns(id,to_task_id,outcome,request_id,created_at) VALUES ('tbl-ret-22b','T13','succeeded','tbl-req-22b',?)").run(at);
+                db.prepare("INSERT INTO return_resolutions(return_id,reason,at) VALUES ('tbl-ret-22b','seat_finished',?)").run(at);
+              });
+            }
+            const closingOwner = frame.records.closingReturnOwner('tbl-req-22b');
+            return { hasReturn: returns.some(r => r.id === 'tbl-ret-22b'), closingOwner };
+          },
+        );
+        return {
+          consistent: answer.hasReturn === false && answer.closingOwner === undefined,
+          retries: attempts - 1,
+          checkAfter: () => {
+            assert.equal(
+              withFrozenReads(() => w.owner.current!.records.closingReturnOwner('tbl-req-22b')),
+              'T13',
+              'after delta catch-up, closingReturnOwner must report cross-task target T13',
+            );
+          },
+        };
+      },
+      expectedRetries: 0,
+      expectedCatchUp: 'delta',
+    },
+  ];
+
+  for (const entry of rows) {
+    await t.test(`row ${entry.row}`, async st => {
+      const w = await setupTableWorld(st, { readOnly: entry.readOnly });
+      if (entry.prepare) await entry.prepare(w);
+      w.resetMetrics();
+      const result = await entry.readAndMutate(w);
+      assert.equal(result.consistent, true, `${entry.row}: read point disagreed within one answer`);
+      assert.equal(result.retries, entry.expectedRetries, `${entry.row}: retry count`);
+      // Run catchUp when retries === 0 so (iii) verifies the catch-up classification for the change.
+      if (result.retries === 0) await w.owner.catchUp();
+      assert.equal(w.observedCatchUp(), entry.expectedCatchUp, `${entry.row}: catch-up kind`);
+      if (result.checkAfter) await result.checkAfter();
+      await w.assertMatchesFresh(entry.row);
+      if (entry.cleanupBeforeDelta) await entry.cleanupBeforeDelta(w);
+      await w.assertNextSWriteDelta(entry.row);
+    });
+  }
+
+  await t.test('40 mixed writes (rows 2, 3, 4, 9) produce 0 read-point mismatches', async st => {
+    const w = await setupTableWorld(st);
+    const paths = ['2', '3', '4', '9'] as const;
+    let mismatches = 0;
+    for (let i = 0; i < 40; i++) {
+      const reqId = `mix-req-${i}`;
+      const retId = `mix-ret-${i}`;
+      productWrite(w.store!, [{ kind: 'request', id: reqId }], db => {
+        db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+          SELECT ?,'T14','tbl-pl-t14',1,task_hash,'tbl-wc-t14',mode,'Mix check','instruction',?,submitted_at,'aborted'
+          FROM requests WHERE id='fixture-request-4'`).run(reqId, JSON.stringify({ kind: 'placement', placementId: 'tbl-pl-t14' }));
+      });
+      await w.owner.read(w.log.latest);
+      assert.equal(w.owner.current!.records.isFrozen('T14'), true, `iteration ${i}: T14 must remain frozen`);
+
+      const path = paths[i % paths.length]!;
+      let written = false;
+      const answer = await answerOnFrame(
+        { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
+        async frame => {
+          const returns = frame.records.historyRecords('T14')!.returns;
+          if (!written) {
+            written = true;
+            if (path === '2') productWrite(w.store!, [{ kind: 'return', id: retId }], db => w.insertClosingReturnT14(db, retId, reqId));
+            else if (path === '3') productWrite(w.store!, [], db => w.insertClosingReturnT14(db, retId, reqId));
+            else if (path === '4') productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => w.insertClosingReturnT14(db, retId, reqId));
+            else rawControlWrite(w.root, db => w.insertClosingReturnT14(db, retId, reqId), { foreignKeys: true, trustedSchema: false });
+          }
+          const closingOwner = frame.records.closingReturnOwner(reqId);
+          return { hasReturn: returns.some(r => r.id === retId), closingOwner };
+        },
+      );
+      if (answer.hasReturn !== true || answer.closingOwner !== 'T14') mismatches++;
+    }
+    assert.equal(mismatches, 0, 'mixed writes must produce 0 mismatches');
+    await w.assertMatchesFresh('mixed-40');
+    await w.assertNextSWriteDelta('mixed-40');
+  });
+});
+
+test('fence rejection never loops on noop catchUp (rows, undescribed, in-flight catchUp 20a, rowless described)', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-no-noop-loop-')));
+  const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'no-noop-loop' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const initDb = openControlDatabase(root, { busyTimeoutMs: 1000 });
+  try {
+    initDb.prepare("UPDATE tasks SET base_state='doing', hold=0 WHERE external_id='T5'").run();
+    initDb.prepare("UPDATE tasks SET base_state='done', hold=0 WHERE external_id='T14'").run();
+    initDb.prepare("INSERT INTO coordinator_conversations(id,started_at,visible_turns) VALUES ('loop-conv','2026-11-16T00:00:00.000Z',0)").run();
+  } finally {
+    initDb.close();
+  }
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const origError = console.error;
+  console.error = () => {};
+  let holdAfterBuild: Promise<void> | undefined;
+  let catchUpEntered = 0;
+  let maxCatchUps = 10;
+  const owner = new ProjectionOwner({
+    root, generation: 'no-noop-loop', log,
+    personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+    locations: () => ({}), published: () => {},
+    run: async work => {
+      catchUpEntered++;
+      if (catchUpEntered > maxCatchUps) throw new Error(`noop catchUp loop exceeded bound ${maxCatchUps}`);
+      const result = await work();
+      if (holdAfterBuild) {
+        const gate = holdAfterBuild;
+        holdAfterBuild = undefined;
+        await gate;
+      }
+      return result;
+    },
+  });
+  try {
+    await owner.start();
+    assert.equal(owner.current!.records.isFrozen('T14'), true);
+
+    // 1. Described rows present: 1 catchUp returns a new records object.
+    {
+      const after = owner.current!.records;
+      const floor = log.latest;
+      productWrite(store, [], db => {
+        db.prepare("UPDATE tasks SET title='Row write 1', revision=revision+1 WHERE external_id='T14'").run();
+      });
+      assert.throws(() => withFrozenReads(() => after.historyRecords('T14')), FrozenRecordsMoved);
+      catchUpEntered = 0; maxCatchUps = 1;
+      const next = await owner.read(floor, undefined, undefined, after);
+      assert.notEqual(next.records, after);
+      assert.equal(catchUpEntered, 1);
+      assert.equal(next.records.summary('T14')?.title, 'Row write 1');
+    }
+
+    // 2. Undescribed (outside write): 1 catchUp returns a new records object.
+    {
+      const after = owner.current!.records;
+      const floor = log.latest;
+      rawControlWrite(root, db => {
+        db.prepare("UPDATE tasks SET title='Outside write 2', revision=revision+1 WHERE external_id='T14'").run();
+      }, { foreignKeys: true, trustedSchema: false });
+      assert.throws(() => withFrozenReads(() => after.historyRecords('T14')), FrozenRecordsMoved);
+      catchUpEntered = 0; maxCatchUps = 1;
+      const next = await owner.read(floor, undefined, undefined, after);
+      assert.notEqual(next.records, after);
+      assert.equal(catchUpEntered, 1);
+      assert.equal(next.records.summary('T14')?.title, 'Outside write 2');
+    }
+
+    // 3. Another catchUp already running (row 20a): read waits for the in-flight noop catchUp,
+    //    re-evaluates, and publishes a new records object without looping.
+    {
+      const after = owner.current!.records;
+      const floor = log.latest;
+      let releaseGate!: () => void;
+      holdAfterBuild = new Promise<void>(resolve => { releaseGate = resolve; });
+      catchUpEntered = 0; maxCatchUps = 2;
+      const inFlight = owner.catchUp();
+      await turn();
+      assert.equal(catchUpEntered, 1, 'in-flight noop catchUp must be running');
+      productWrite(store, [], db => {
+        db.prepare("UPDATE tasks SET title='During in-flight 20a', revision=revision+1 WHERE external_id='T14'").run();
+      });
+      assert.throws(() => withFrozenReads(() => after.historyRecords('T14')), FrozenRecordsMoved);
+      const reading = owner.read(floor, undefined, undefined, after);
+      releaseGate();
+      const [, next] = await Promise.all([inFlight, reading]);
+      assert.notEqual(next.records, after);
+      assert.equal(catchUpEntered, 2);
+      assert.equal(next.records.summary('T14')?.title, 'During in-flight 20a');
+    }
+
+    // 4. Rowless described write (S commits without producing record_changes rows): fence does not trip.
+    {
+      const current = owner.current!.records;
+      store.write(db => {
+        db.prepare("UPDATE coordinator_conversations SET visible_turns=visible_turns+1 WHERE id='loop-conv'").run();
+      });
+      const bundle = withFrozenReads(() => current.historyRecords('T14'));
+      assert.ok(bundle, 'rowless described commit must not throw FrozenRecordsMoved');
+    }
+  } finally {
+    console.error = origError;
     await owner.close();
     journal.close();
     store.close();

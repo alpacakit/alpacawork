@@ -11,7 +11,7 @@ import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { recordChangeTriggerSpecs, resetRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import {
-  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, controlWriteMark, openControlDatabase,
+  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase, openReadPointObserver,
   controlSchemaDifference, controlSchemaFingerprint, shippedControlSchemaFingerprint,
 } from '@alpacawork/db';
 
@@ -130,7 +130,8 @@ test('migrating a pre-record_changes baseline database preserves all existing ro
       'migrated pre-record_changes DB must match shippedControlSchemaFingerprint()');
     assert.deepEqual(controlSchemaDifference(migrated), []);
 
-    const loaded = emptyWorkspaceRecords(root).load(migrated, 1 as ProjectionVersion, controlWriteMark(root, migrated));
+    const observer = openReadPointObserver(root);
+    const loaded = (() => { try { return emptyWorkspaceRecords(root).load(migrated, 1 as ProjectionVersion, observer.marks()); } finally { observer.close(); } })();
     assert.equal(loaded.bundle('P1')!.task.meta.title, 'Existing project');
     const t2 = loaded.bundle('T2')!;
     assert.equal(t2.task.meta.title, 'Existing task');

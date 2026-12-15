@@ -92,6 +92,18 @@ export interface WriteMark {
   readonly source: symbol;
 }
 
+/** Observed SQLite commit marks: external writes (S or observer in read-only mode) and any commit (observer). */
+export interface ReadPointMarks {
+  readonly external: WriteMark;
+  readonly any: number;
+}
+
+/** Dedicated transaction-free read-only observer for SQLite commit marks. */
+export interface ReadPointObserver {
+  marks(): ReadPointMarks;
+  close(): void;
+}
+
 function writeMark(db: DatabaseSync): number {
   return Number(db.prepare('PRAGMA data_version').get()?.data_version ?? 0);
 }
@@ -105,10 +117,41 @@ function writeMarkSource(db: DatabaseSync): symbol {
   return token;
 }
 
-/** Single Owner of choosing the connection (S when open, otherwise `reader`) and reading its `WriteMark`. */
-export function controlWriteMark(root: string, reader: DatabaseSync): WriteMark {
-  const conn = serverWriter(root) ?? reader;
-  return { value: writeMark(conn), source: writeMarkSource(conn) };
+/** Single Owner of reading S's external `WriteMark` inside a server write lock. */
+export function controlWriteMark(root: string): WriteMark {
+  const writer = serverWriter(root);
+  if (!writer) throw new Error('Server control writer is not open for this workspace');
+  return { value: writeMark(writer), source: writeMarkSource(writer) };
+}
+
+/**
+ * Single Owner of reading both commit marks (`external` and `any`).
+ * Opens an independent read-only connection directly without going through `ControlStore` so it never
+ * borrows a connection inside a transaction and never exposes transaction entry points.
+ * In read-only mode (no writable server writer), a single read from the observer feeds both marks.
+ */
+export function openReadPointObserver(
+  root: string,
+  options?: { readonly busyTimeoutMs?: number; readonly readOnly?: () => boolean },
+): ReadPointObserver {
+  const db = connectControlDatabase(root, { busyTimeoutMs: options?.busyTimeoutMs ?? 0 }, true);
+  let closed = false;
+  return {
+    marks(): ReadPointMarks {
+      if (closed) throw new Error('ReadPointObserver is closed');
+      const any = writeMark(db);
+      const writer = options?.readOnly?.() ? undefined : serverWriter(root);
+      if (writer) {
+        return { external: { value: writeMark(writer), source: writeMarkSource(writer) }, any };
+      }
+      return { external: { value: any, source: writeMarkSource(db) }, any };
+    },
+    close(): void {
+      if (closed) return;
+      closed = true;
+      db.close();
+    },
+  };
 }
 
 /** Single Owner of reading the monotonic `record_changes` sequence from `sqlite_sequence` without throwing. */

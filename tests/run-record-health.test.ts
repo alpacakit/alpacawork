@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { controlWriteMark, openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { openControlDatabase, openReadPointObserver, type ChangeKey } from '@alpacawork/db';
 import type { RunId } from '@alpacawork/contract';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -18,21 +18,22 @@ function fixture(t: TestContext) {
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'run-record-health' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
-  t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
-  return { root, db };
+  const observer = openReadPointObserver(root);
+  t.after(() => { observer.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  return { root, db, observer };
 }
 
 test('invalid Run records degrade execution while fresh Task facts and previous publications remain readable', t => {
-  const { root, db } = fixture(t);
+  const { root, db, observer } = fixture(t);
   const version = (n: number) => n as ProjectionVersion;
-  const healthy = emptyWorkspaceRecords(root).load(db, version(1), controlWriteMark(root, db));
+  const healthy = emptyWorkspaceRecords(root).load(db, version(1), observer.marks());
   const row = db.prepare('SELECT id,task_id,record FROM runs WHERE task_id IS NOT NULL ORDER BY id LIMIT 1').get()!;
   const run = `R${row.id}` as RunId, task = String(row.task_id), previousTitle = healthy.bundle(task)!.task.meta.title;
   const keys: ChangeKey[] = [{ kind: 'run', id: run }, { kind: 'task', id: task }];
   db.prepare("UPDATE runs SET record=json_set(record,'$.agent','Not An Agent') WHERE id=?").run(row.id);
   db.prepare('UPDATE tasks SET title=? WHERE external_id=?').run('Fresh independent Task facts', task);
 
-  const initialDegraded = emptyWorkspaceRecords(root).load(db, version(2), controlWriteMark(root, db));
+  const initialDegraded = emptyWorkspaceRecords(root).load(db, version(2), observer.marks());
   const degraded = healthy.advance(db, keys, version(2)).next;
   for (const records of [initialDegraded, degraded]) {
     assert.equal(runRecordsAvailable(records), false);
@@ -62,8 +63,8 @@ test('invalid Run records degrade execution while fresh Task facts and previous 
 });
 
 test('coordinator file observations follow changed Run identity and state without metadata-time inventory scans', t => {
-  const { root, db } = fixture(t), version = (n: number) => n as ProjectionVersion;
-  const before = emptyWorkspaceRecords(root).load(db, version(1), controlWriteMark(root, db));
+  const { root, db, observer } = fixture(t), version = (n: number) => n as ProjectionVersion;
+  const before = emptyWorkspaceRecords(root).load(db, version(1), observer.marks());
   const conversation = globalThis.crypto.randomUUID(), request = globalThis.crypto.randomUUID();
   const at = '2026-11-16T00:00:00.000Z';
   db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversation, at);

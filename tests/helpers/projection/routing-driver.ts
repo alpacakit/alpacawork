@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { ControlStore, controlWriteMark, holdControlWriter, keepControlChanges, type ChangeSeq } from '@alpacawork/db';
+import { ControlStore, holdControlWriter, keepControlChanges, openReadPointObserver, type ChangeSeq } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
@@ -28,14 +28,14 @@ export async function routingDriver() {
       config.agents.fixture.enabled = true;
       config.agents.fixture.params = Object.fromEntries(Object.keys(config.agents.fixture.params).map(key => [key, []]));
       writeFileSync(join(root, 'config.yaml'), stringify(config));
-      const release = holdControlWriter(root), store = new ControlStore(root);
+      const release = holdControlWriter(root), store = new ControlStore(root), observer = openReadPointObserver(root);
       nestProject(store);
       const journal = keepControlChanges(root);
       journal.log.register('replay');
-      cleanups.push(() => { journal.close(); store.close(); release(); removeWorkspace(root); });
+      cleanups.push(() => { journal.close(); observer.close(); store.close(); release(); removeWorkspace(root); });
       const state = mutationState();
       const load = () => store.read(db => emptyWorkspaceRecords(root, { files: id => state.externalFiles.get(id) ?? [],
-        runFiles: run => ({ activity: null, errorCause: state.causes.get(run.id) }) }).load(db, journal.log.latest as unknown as ProjectionVersion, controlWriteMark(root, db)));
+        runFiles: run => ({ activity: null, errorCause: state.causes.get(run.id) }) }).load(db, journal.log.latest as unknown as ProjectionVersion, observer.marks()));
       let reader = load();
       const router = new ReturnRouter(root, miss => { misses.push(miss.writes); });
       const misses: number[] = [];

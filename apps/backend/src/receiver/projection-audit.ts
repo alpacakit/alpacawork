@@ -1,6 +1,6 @@
 /** A bounded audit between catch-ups. Its read candidate is evidence; only a later catch-up may publish a repair. */
 import type { DatabaseSync } from 'node:sqlite';
-import { openControlDatabase, type ChangeKey, type ChangeSeq, type WriteMark } from '@alpacawork/db';
+import { openControlDatabase, type ChangeKey, type ChangeSeq, type ReadPointMarks } from '@alpacawork/db';
 import { fieldCatalog, fieldDefSchema } from '@alpacawork/contract';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { finishRecords, type RecordWork } from './record-work.js';
@@ -31,8 +31,8 @@ export interface ProjectionAuditResult {
   readonly clearedC9Marks?: ReadonlySet<string>;
 }
 export interface ProjectionAuditOptions {
-  /** Pre-read `data_version` mark from the owner's mark connection (`controlWriteMark`). */
-  readonly mark: WriteMark;
+  /** Pre-read commit marks from the owner's `ReadPointObserver`. */
+  readonly marks: ReadPointMarks;
   /** The caller chooses its tick interval and limit so a complete sweep takes about ten minutes. */
   readonly limit?: number;
   readonly timing?: (facts: Record<string, unknown>) => void;
@@ -223,8 +223,8 @@ export class ProjectionAudit {
     const original = frame.records, aggregate = frame.aggregate as AggregateSnapshot;
     const stats: AuditStats = { fallbackTasks: 0, rederivedTasks: 0, c9Checks: 0, rebuiltProofs: 0, clearedC9Marks: 0, aggregateFallbacks: 0 };
 
-    // Stage 1: check condition (a) only — if a writer outside the mark connection committed, request a full rebuild without touching `record_changes`.
-    if (original.hasOutsideWrite(options.mark)) {
+    // Stage 1: compare commit marks without reading `record_changes`; request a full rebuild on any outside write.
+    if (original.compareMarks(options.marks) === 'outside-write') {
       return {
         result: { skipped: false, tasks: [], repairs: [], reloadTasks: [], reloadKeys: [], rebuild: true },
         stats,
