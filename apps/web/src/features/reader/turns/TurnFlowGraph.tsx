@@ -2,7 +2,7 @@ import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
-import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, waitDots, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
+import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
 import { useStagedCount } from "../staged-count";
 import { ConversationHit, type ConversationGroup } from "./TurnConversation";
@@ -13,6 +13,8 @@ export type GraphFocus = { rows: ReadonlySet<string>; seats: ReadonlySet<string>
 
 type Measurement = { rows: readonly WorkRow[]; positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
 const NOW_LINE_HEIGHT = 30;
+/** Diameter of a wait dot. */
+const WAIT_DOT = 2;
 /** Progressive mounting window for a turn's work rows: paint the first screen immediately and append across frames until all rows exist. */
 const INITIAL_ROWS = 10;
 const CHUNK_ROWS = 8;
@@ -179,12 +181,13 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
   return <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
       <defs>
         {focus && <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>}
-        {columns.map(({ seat }, index) => <pattern key={seat.key} id={`${dots}-${index}`} patternUnits="userSpaceOnUse"
-          x={coords.get(seat.key)! - 1} y={-size.dotStep / 2} width={2} height={size.dotStep}>
-          <circle cx={1} cy={size.dotStep / 2} r={1} fill="var(--flow-idle)" />
-        </pattern>)}
+        {/* One dot per tile, centred on each multiple of dotStep (the grid of `waitDots`) and on x 0; a lane's waits move
+            there with a translate, as the pattern takes the coordinates of whatever it fills. */}
+        <pattern id={dots} patternUnits="userSpaceOnUse" x={-WAIT_DOT / 2} y={-size.dotStep / 2} width={WAIT_DOT} height={size.dotStep}>
+          <circle cx={WAIT_DOT / 2} cy={size.dotStep / 2} r={WAIT_DOT / 2} fill="var(--flow-idle)" />
+        </pattern>
       </defs>
-      {columns.map((column, index) => {
+      {columns.map(column => {
         const { seat } = column, lane = geometry.get(seat.key)!, x = coords.get(seat.key)!;
         const lit = focusLane(column);
         const limit = !!focus && lit && seat.role !== "owner";
@@ -193,8 +196,10 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
           : stroke;
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
           {/* A dot pattern, not a dashed stroke: phone GPUs draw a long zero-length dash pattern unevenly and drop dots. */}
-          {paths(waitDots(waits.get(seat.key)!, size.dotStep).map(([first, last]) => <rect key={first} data-flow-wait
-            x={x - 1} y={first - size.dotStep / 2} width={2} height={last - first + size.dotStep} fill={`url(#${dots}-${index})`} />))}
+          {waits.get(seat.key)!.length > 0 && paths(<g transform={`translate(${x} 0)`}>
+            {waits.get(seat.key)!.map(([first, last]) => <rect key={first} data-flow-wait x={-WAIT_DOT / 2} y={first - size.dotStep / 2}
+              width={WAIT_DOT} height={last - first + size.dotStep} fill={`url(#${dots})`} />)}
+          </g>)}
           {lane.bars.map((bar, index) => {
             const pinches = [...bar.pinches].sort((a, b) => later * (a.y - b.y));
             const points = [bar.from, ...pinches.flatMap(mark => [mark.y - later * PINCH_HALF, mark.y + later * PINCH_HALF]), bar.to];
