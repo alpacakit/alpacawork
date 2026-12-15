@@ -19,21 +19,10 @@
   --font-han: "Hiragino Sans", "Yu Gothic UI", "Noto Sans CJK JP";
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-han), system-ui, sans-serif;
   --space-page: 40px;
-  --space-page-bottom: 32px;
-  --space-logo: 20px;
   --space-title: 6px;
   --space-section: 28px;
   --space-related: 8px;
-  --space-actions: 24px;
-  --space-card-stack: 10px;
-  --space-card-content: 14px;
-  --space-card-block: 16px;
-  --space-card-inline: 18px;
   --space-quiet: 4px;
-  --space-input-block: 10px;
-  --space-input-inline: 12px;
-  --space-progress: 32px;
-  --space-step: 10px;
   --radius-md: 6px;
   --radius-lg: 10px;
   --text-sm: .8125rem;
@@ -69,7 +58,7 @@ main {
   width: 100%;
   max-width: 540px;
   margin-inline: auto;
-  padding: var(--space-page) var(--space-page) var(--space-page-bottom);
+  padding: var(--space-page) var(--space-page) 32px;
 }
 
 .screen {
@@ -84,7 +73,7 @@ main {
 .mark {
   display: block;
   border-radius: var(--radius-md);
-  margin-bottom: var(--space-logo);
+  margin-bottom: 20px;
 }
 
 h1 {
@@ -105,13 +94,13 @@ h1:focus { outline: none; }
 
 .choices {
   display: grid;
-  gap: var(--space-card-stack);
+  gap: 10px;
   margin-top: var(--space-section);
 }
 
 button {
   appearance: none;
-  padding: var(--space-related) 16px;
+  padding: 8px 16px;
   border: 1px solid var(--lit-line);
   border-radius: var(--radius-md);
   background: var(--lit);
@@ -124,9 +113,9 @@ button {
 .choice {
   display: flex;
   align-items: center;
-  gap: var(--space-card-content);
+  gap: 14px;
   width: 100%;
-  padding: var(--space-card-block) var(--space-card-inline);
+  padding: 16px 18px;
   border-radius: var(--radius-lg);
   text-align: start;
 }
@@ -156,7 +145,7 @@ button {
   justify-content: flex-end;
   align-items: center;
   margin-top: auto;
-  padding-top: var(--space-actions);
+  padding-top: 24px;
 }
 
 .action-group {
@@ -207,7 +196,7 @@ label {
 input {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-input-block) var(--space-input-inline);
+  padding: 10px 12px;
   border: 1px solid var(--lit-line);
   border-radius: var(--radius-md);
   background: var(--lit);
@@ -232,7 +221,7 @@ progress {
   height: 6px;
   border: 0;
   border-radius: 3px;
-  margin-top: var(--space-progress);
+  margin-top: 32px;
   overflow: hidden;
   background: var(--track);
 }
@@ -244,7 +233,7 @@ progress::-webkit-progress-value {
 }
 
 .step {
-  margin: var(--space-step) 0 0;
+  margin: 10px 0 0;
   color: var(--muted);
   font-size: var(--text-sm);
 }
