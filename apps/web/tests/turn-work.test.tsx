@@ -352,10 +352,13 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   // its result, that record says it. The tally stays in the head folded, so its lines stay where they were.
   const tally = container.querySelector<HTMLElement>("[data-turn-tally]")!;
   expect(tally).not.toBeNull();
-  const tallyBody = tally.closest<HTMLElement>("[data-disclosure-body]")!;
-  expect(tallyBody.getAttribute("data-open")).toBe("false");
-  expect(tallyBody.getAttribute("aria-hidden")).toBe("true");
-  expect(tallyBody.hasAttribute("inert")).toBe(true);
+  expect(tally.closest("[data-disclosure-body]")).toBeNull();
+  const tallyBox = tally.parentElement!;
+  expect(tallyBox.className).toContain("flex-1");
+  expect(tallyBox.className).toContain("opacity-0");
+  expect(tallyBox.className).toContain("pointer-events-none");
+  expect(tallyBox.getAttribute("aria-hidden")).toBe("true");
+  expect(tallyBox.hasAttribute("inert")).toBe(true);
   expect(seats.find(each => each.dataset.turnSeat === "m1")!.querySelector("[data-turn-seat-tally]")?.textContent).toBe("turns.tally.backturns.tally.adopted");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toMatch(/turns\.(untilResult|untilLast|total)/);
   // Its seats' tokens together end the list: the head no longer says them.
