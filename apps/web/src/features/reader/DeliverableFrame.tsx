@@ -61,8 +61,8 @@ export function DeliverableFrame(props: Props) {
   const versionLabel = current && t("deliverable.version", { n: current.number });
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
 
-  // Row 1 is a 32px button (expanded to 44px hit area via ::after on touch/narrow) with 6px internal top inset,
-  // so 8px top padding balances visually with 12px side/bottom padding on both desktop and mobile.
+  // Row 1 uses --inbox-ctrl-h (32px desktop, 36px mobile sheet; expanded to 44px hit area via ::after on touch/narrow)
+  // with internal vertical inset, so 8px top padding balances visually with 12px side/bottom padding.
   return (
     <section
       data-deliverable-frame=""
@@ -109,7 +109,8 @@ export function DeliverableFrame(props: Props) {
           <Button
             type="button"
             variant="quiet"
-            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm hover:bg-transparent hover:underline narrow:min-h-11 pointer-coarse:min-h-11"
+            data-stage-toggle=""
+            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm hover:bg-transparent hover:underline"
             onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current.number, history: true })}
           >
             <Icon name="history" className="size-3.5" />

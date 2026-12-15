@@ -103,9 +103,9 @@
 [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
   background: var(--inbox-tint-strong);
 }
-/* Stage controls on touch/narrow viewports: keep compact 32px visual height while expanding hit area to 44px. */
+/* Stage controls on touch/narrow viewports: keep --inbox-ctrl-h visual height while expanding hit area to 44px. */
 [data-inbox="sheet"] [data-stage-parts] {
-  row-gap: var(--inbox-sp-3);
+  row-gap: var(--inbox-sp-2);
   padding-block: var(--inbox-sp-1);
 }
 [data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-frame-title]) {

@@ -111,8 +111,7 @@ export function DeliverableStage({
           <h2 className="m-0 min-w-[min(12rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {data.deliverable.name}
           </h2>
-          {/* Cancel the first toggle button's px-2.5 when wrapped on narrow sheets so its label aligns flush with the title. */}
-          <div className="flex shrink-0 items-center gap-(--inbox-sp-1) narrow:-ms-2.5">
+          <div className="flex shrink-0 items-center gap-(--inbox-sp-1)">
             {canCompare && (
               <Button
                 variant="quiet"
@@ -197,24 +196,6 @@ export function DeliverableStage({
             )}
           </div>
         )}
-
-        {/* Part switcher lives in the full-width header so switching between text and wide parts never shifts controls. */}
-        {options.length > 1 && (
-          <div data-stage-parts="" className="mt-1.5 -ms-2.5 flex flex-wrap gap-1.5">
-            {options.map(option => (
-              <Button
-                key={option}
-                variant="quiet"
-                data-stage-toggle=""
-                aria-pressed={option === selected}
-                onClick={() => setLabel(option)}
-                className="min-h-(--inbox-ctrl-h) px-2.5"
-              >
-                {option}
-              </Button>
-            ))}
-          </div>
-        )}
       </header>
 
       {/* Content area: desktop split rail + stage, mobile single scroll */}
@@ -243,6 +224,23 @@ export function DeliverableStage({
         )}
 
         <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+          {/* Part switcher stays full width inside the scroll area so many parts scroll with the body and switching parts never shifts the strip. */}
+          {options.length > 1 && (
+            <div data-stage-parts="" className="mb-(--inbox-sp-3) flex flex-wrap gap-1.5">
+              {options.map(option => (
+                <Button
+                  key={option}
+                  variant="quiet"
+                  data-stage-toggle=""
+                  aria-pressed={option === selected}
+                  onClick={() => setLabel(option)}
+                  className="min-h-(--inbox-ctrl-h) px-2.5"
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+          )}
           <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && COLUMN.body)}>
           {metadata && current && (
             <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
