@@ -168,7 +168,7 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(alone.container.querySelectorAll("[data-turn-job]")).toHaveLength(2);
   alone.unmount();
   // A reason and a job that only used tokens: "requests and results" would leave no request or result, so it is not offered.
-  const used = { ...own("u", 2), request: null, requests: [] };
+  const used = { ...own("u", 2), at: at(2), request: null, requests: [] };
   const reason = { kind: "placed" as const, id: "p", at: at(1), seat: "o", code: "exception" as const, note: "why", modelId: null, effort: null };
   const quiet = render(ui({ ...work([used]), seats: [seat("o", "owner")], notes: [reason] }));
   expect(quiet.container.querySelector("[data-lane-head]")).toBeNull();
@@ -214,7 +214,7 @@ test("newest first, a lane working now runs unbroken from its mark over the work
 });
 
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
-  const used = { ...job("u", 2), request: null, requests: [], skills: ["alpacawork"] };
+  const used = { ...job("u", 2), at: at(2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const note = container.querySelector("li[data-turn-note]:has([data-turn-used])")!;

@@ -741,6 +741,19 @@ test('an active continuation with no words keeps its working line without an emp
   assert.ok(!turns.start!.jobs.some(job => job.runs.includes('R4')));
 });
 
+test('a continuation that only compacted its conversation is a job said at its Run’s start', async () => {
+  const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child')],
+    requests: [request('child-work', 'T3', 'child', 3, owner, 'R3'),
+      request('wake', 'T3', 'child', 6, childActor, 'R4', { purpose: 'return_continuation' })],
+    runs: [run('R3', 'T3', 'child', 'child-work', 3, 5, { caller: { run: 'R1' } }),
+      run('R4', 'T3', 'child', 'wake', 6, 9, { resumes: 'R3', caller: { run: 'R3' },
+        compactions: [{ at: at(7), beforeTokens: 1000, afterTokens: 500, windowTokens: null }] })] };
+  const { turns } = await parentHistory(parentAsks(), child);
+  const job = turns.start!.jobs.find(job => job.runs.includes('R4'));
+  // The rows and the flow place it by this time: it has no request, report or ending to say when it was.
+  assert.deepEqual([job?.at, job?.requests.length, job?.report, job?.ending, job?.conversation.length], [at(6), 0, null, null, 1]);
+});
+
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
   const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
   const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), report('done', 20, 'R1')]),

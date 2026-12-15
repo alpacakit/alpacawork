@@ -50,6 +50,12 @@ test("a report carries its settled result and follows the recorded request to an
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" }), seat("p2", "parent", { task: "T9", effort: "low" })]))).toBeNull();
 });
 
+test("work that says no time is no row, so every row has a time for the flow to place", () => {
+  const timeless = job("timeless", 1, "o1", { seat: "o1", request: null, requests: [], runs: ["R1" as never], skills: ["s"] });
+  const rows = rowsFor(work([timeless, job("asked", 2, "o1")], seats));
+  expect(rows.map(row => [row.key, row.at])).toEqual([["request:asked:asked", at(2)]]);
+});
+
 test("work that only used something is said under the first record its Run wrote, and stands as a note of its own where none is here", () => {
   const used = (id: string, minute: number, run: string) => ({ ...job(id, minute, "o1", { seat: "o1", request: null, requests: [], runs: [run as never], skills: ["s"] }), at: at(minute) });
   const value = work([used("read", 1, "R1"), used("alone", 5, "R2")], seats);

@@ -114,7 +114,7 @@ const turnJobRequestSchema = z.strictObject({
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
   id: z.string().min(1),
-  /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
+  /** The Run's start time, on a job with no request, report or ending to say when it was. The tally records counts, without times of individual calls. */
   at: instant.optional(),
   seat: seatKey, asker: seatKey.nullable(), askerPlacement: z.string().min(1).optional(),
   /** Whose work it is, of those on the seat. */
