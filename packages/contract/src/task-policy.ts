@@ -4,19 +4,19 @@ import type { ProblemReason } from '@alpacawork/core/reasons';
 import type { Ball } from './ball.js';
 import type { TaskBaseState, TaskStage, TaskState } from '@alpacawork/raw';
 
-export type Decision = { kind: 'reject' | 'cochange' | 'keep'; code: string;
+export type Decision<C extends string = string> = { kind: 'reject' | 'cochange' | 'keep'; code: C;
   baseState?: TaskBaseState; hold?: boolean;
   needsFinish?: boolean; needsReview?: boolean; continuation?: boolean;
   seat?: string | null; subtree?: boolean; stopRuns?: boolean; invalidateRequest?: boolean };
-type Rule<F> = { id: string; priority: number; when: (facts: F) => boolean; out: (facts: F) => Decision };
-type Entries<F> = readonly (readonly [string, (facts: F) => boolean, Decision | ((facts: F) => Decision)])[];
-const table = <F>(entries: Entries<F>): readonly Rule<F>[] => entries.map(([id, when, result], priority) =>
+type Rule<F, C extends string = string> = { id: string; priority: number; when: (facts: F) => boolean; out: (facts: F) => Decision<C> };
+type Entries<F, C extends string = string> = readonly (readonly [string, (facts: F) => boolean, Decision<C> | ((facts: F) => Decision<C>)])[];
+const table = <F, const C extends string = string>(entries: Entries<F, C>): readonly Rule<F, C>[] => entries.map(([id, when, result], priority) =>
   ({ id, priority, when, out: typeof result === 'function' ? result : () => result }));
-const reject = (code: string): Decision => ({ kind: 'reject', code });
-const keep = (code: string, fields: Omit<Partial<Decision>, 'code' | 'kind'> = {}): Decision => ({ kind: 'keep', code, ...fields });
-const change = (code: string, fields: Omit<Partial<Decision>, 'code' | 'kind'>): Decision => ({ kind: 'cochange', code, ...fields });
-type Evaluation = Decision & { rule: string; policyVersion: string; all: (Decision & { rule: string; priority: number })[] };
-export function evaluate<F>(rules: readonly Rule<F>[], facts: F, cumulative = false): Evaluation {
+const reject = <const C extends string>(code: C): Decision<C> => ({ kind: 'reject', code });
+const keep = <const C extends string>(code: C, fields: Omit<Partial<Decision<C>>, 'code' | 'kind'> = {}): Decision<C> => ({ kind: 'keep', code, ...fields });
+const change = <const C extends string>(code: C, fields: Omit<Partial<Decision<C>>, 'code' | 'kind'>): Decision<C> => ({ kind: 'cochange', code, ...fields });
+type Evaluation<C extends string = string> = Decision<C> & { rule: string; policyVersion: string; all: (Decision<C> & { rule: string; priority: number })[] };
+export function evaluate<F, C extends string>(rules: readonly Rule<F, C>[], facts: F, cumulative = false): Evaluation<C> {
   const first = cumulative ? undefined : rules.find(row => row.when(facts));
   const rows = cumulative ? rules.filter(row => row.when(facts)) : first ? [first] : [];
   if (!rows[0]) throw new Error('Unlisted Task policy facts');
@@ -55,7 +55,7 @@ export type StartFacts = { targetTaskId: string; known: boolean; phase: 'admissi
   intent: { id: string; targetTaskId: string; explicit: boolean; scope: readonly Pick<StartNode, 'taskId' | 'stopId'>[] } | null };
 /** A failure the user decides: work they asked for, or work whose requester waits on their answer. */
 const userDecidesFailure = (f: BallFacts) => f.baseState === 'error' && (f.requester === 'user' || f.requesterAskedUser);
-const BALL_RULES = table<BallFacts & { result?: Ball }>([
+const BALL_RULE_ENTRIES = [
   ['B01', f => f.lifecycle !== 'active' || ['todo', 'done', 'stopped'].includes(f.baseState), keep('none')],
   ['B02', f => f.baseState === 'waiting' && !!f.review && (f.review.taskSnapshot || f.review.runId !== null), keep('review')],
   ['B03', f => !!f.block?.human, keep('gate')],
@@ -65,7 +65,9 @@ const BALL_RULES = table<BallFacts & { result?: Ball }>([
   ['B07', f => f.baseState === 'error', keep('failed_parent')],
   ['B08', f => f.openRequests > 0, keep('child')],
   ['B09', () => true, keep('owner')],
-]);
+] as const satisfies Entries<BallFacts & { result?: Ball }>;
+export type BallCode = (typeof BALL_RULE_ENTRIES)[number][2]['code'];
+const BALL_RULES: readonly Rule<BallFacts & { result?: Ball }, BallCode>[] = table(BALL_RULE_ENTRIES);
 export const TASK_POLICY = {
   version: 'question-done-1',
   actionCandidates: table<TaskStage & UserQuestionFacts & { userRequested: boolean }>([

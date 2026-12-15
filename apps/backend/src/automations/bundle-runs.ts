@@ -23,10 +23,18 @@ export type BundleRefusal = { kind: string; reason: string };
 const text = (value: SQLOutputValue | undefined) => typeof value === 'string' ? value : null;
 const json = <T>(value: SQLOutputValue | undefined, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : fallback;
 
-function dailyRunStarts(db: DatabaseSync, uuid: string, timezone: string, now: Date): number {
+function dailyRunStarts(
+  db: DatabaseSync,
+  uuid: string,
+  timezone: string,
+  now: Date,
+  read: RunScope = bundleRunScope(null),
+): number {
   const day = automationLocalDay(timezone, now);
-  const rows = db.prepare(`SELECT run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
-    AND run_started_at IS NOT NULL AND run_started_at>=?`).iterate(uuid, new Date(now.getTime() - 25 * 60 * 60_000).toISOString());
+  const rows = db.prepare(`SELECT r.run_started_at FROM automation_runs r
+    WHERE r.automation_id=$uuid AND r.mode='live' AND r.run_started_at IS NOT NULL
+      AND r.run_started_at>=$since AND ${read.owned('r')}`)
+    .iterate({ ...read.params, uuid, since: new Date(now.getTime() - 25 * 60 * 60_000).toISOString() });
   let starts = 0;
   for (const row of rows) if (automationLocalDay(timezone, new Date(String(row.run_started_at))) === day) starts++;
   return starts;
@@ -36,14 +44,27 @@ export function bundleDailyLimitReached(db: DatabaseSync, uuid: string, config: 
   return dailyRunStarts(db, uuid, config.timezone, now) >= config.limits.perDay;
 }
 
-export function bundleDailyUsage(db: DatabaseSync, uuid: string | null, project: string | null, timezone: string, now: Date) {
+export function bundleDailyUsage(
+  db: DatabaseSync,
+  uuid: string | null,
+  project: string | null,
+  timezone: string,
+  now: Date,
+  readScope: string | null = null,
+) {
   const day = automationLocalDay(timezone, now);
+  const read = bundleRunScope(readScope);
   const { tasksCreated, aiCalls } = db.prepare(`SELECT
-    count(*) FILTER(WHERE name='tasks.create' AND outcome='done' AND project_task_id IS ?) AS tasksCreated,
-    count(call_id) FILTER(WHERE name IN ('agent.run','coordinator.run')) AS aiCalls
-    FROM automation_operations WHERE automation_id=? AND local_day=? AND preview_id IS NULL AND trial=0`).get(project, uuid, day)!;
-  return { runs: uuid === null ? 0 : dailyRunStarts(db, uuid, timezone, now),
-    tasksCreated: Number(tasksCreated), aiCalls: Number(aiCalls) };
+    count(*) FILTER(WHERE o.name IN ('tasks.create','tasks.createAndRequest') AND o.outcome='done' AND o.project_task_id IS $project) AS tasksCreated,
+    count(o.call_id) FILTER(WHERE o.name IN ('agent.run','coordinator.run')) AS aiCalls
+    FROM automation_operations o
+    WHERE o.automation_id=$uuid AND o.local_day=$day AND o.preview_id IS NULL AND o.trial=0 AND ${read.evidence('o')}`)
+    .get({ ...read.params, project, uuid, day })!;
+  return {
+    runs: uuid === null ? 0 : dailyRunStarts(db, uuid, timezone, now, read),
+    tasksCreated: Number(tasksCreated),
+    aiCalls: Number(aiCalls),
+  };
 }
 
 export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, config: AutomationConfig & { timezone: string }, now: Date): BundleRefusal | null {

@@ -15,7 +15,7 @@ const notebook = 'Skill review notes';
  * @returns The notebook task identifier.
  */
 export const run: RunHandler<typeof config> = async (event, context) => {
-  const source = await context.tasks.get({ taskId: event.task.id });
+  const { task: source } = await context.tasks.get({ taskId: event.task.id });
   const found = await context.tasks.list({ createdByThis: true, title: notebook });
   const targetId = found.tasks[0]?.id ?? (await context.tasks.create({ title: notebook })).taskId;
   const skills = source.skills?.names.join(', ').slice(0, 400) || 'Unavailable';

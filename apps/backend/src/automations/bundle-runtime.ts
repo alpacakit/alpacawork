@@ -337,6 +337,7 @@ export class BundleRuntime {
       }
     };
     const clock = new PhaseClock();
+    const timeoutMinutes = run.version.config.limits.timeoutMinutes ?? 10;
     const operate = createBundleOperator(this.root, {
       folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
@@ -373,8 +374,7 @@ export class BundleRuntime {
       cwd = await mkdtemp(join(this.root, '.automation-run-'));
       const entry = await materializeBundle(this.root, run.version);
       result = await runAutomationBundle({ entry, cwd, event: run.event, preview: false,
-        timeoutMinutes: run.version.config.limits.timeoutMinutes ?? 10,
-        triggerMs: this.triggerMs(),
+        timeoutMinutes, triggerMs: this.triggerMs(),
         token: run.token, server: this.server, restoreId: run.identity.generation }, {
         recordIdentity: identity => this.write(db => {
           const current = bundleRunRow(db, run.key);
@@ -424,19 +424,29 @@ export class BundleRuntime {
     await Promise.allSettled([...grant.receipts.values()].map(receipt => receipt.result));
   }
 
-  operate(caller: ProgramCaller, operationId: string, operation: Parameters<BundleCallbacks['operate']>[1], input: unknown,
-    options?: OperationCallOptions) {
+  operate(
+    caller: ProgramCaller,
+    operationId: string,
+    operation: Parameters<BundleCallbacks['operate']>[1],
+    input: unknown,
+    timeoutMs?: number,
+  ) {
     const grant = this.grants.get(caller.attemptId);
     if (!grant || grant.stop.aborted) throw new Problem(PROBLEM_CODE.forbidden, 'Automation credential is not active');
-    const fingerprint = digest(JSON.stringify([operation, input, options?.timeoutMs ?? null]));
+    const fingerprint = digest(JSON.stringify([operation, input, timeoutMs ?? null]));
     const previous = grant.receipts.get(operationId);
     if (previous) {
       if (previous.fingerprint !== fingerprint) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different operation');
       return previous.result;
     }
     if (grant.receipts.size >= 1000) throw new Problem(PROBLEM_CODE.conflict, 'The run reached its CLI operation limit');
-    const result = Promise.resolve().then(() => grant.operate(
-      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0, { id: operationId, ...options }));
+    const options: OperationCallOptions = {
+      id: operationId,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    };
+    const result = Promise.resolve().then(() =>
+      grant.operate(caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0, options),
+    );
     grant.receipts.set(operationId, { fingerprint, result });
     return result;
   }
@@ -491,13 +501,13 @@ export class BundleRuntime {
       const scopeProject = projectScope(project, projectUuid);
       const folder = new BundleFolder(this.root, operationProject, scopeProject, automation, true);
       const clock = new PhaseClock();
+      const timeoutMinutes = version.config.limits.timeoutMinutes ?? 10;
       const operate = createBundleOperator(this.root, {
         project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
       }, { ...this.operations, clock: clock.handle() });
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
-        timeoutMinutes: version.config.limits.timeoutMinutes ?? 10,
-        triggerMs: this.triggerMs(),
+        timeoutMinutes, triggerMs: this.triggerMs(),
         token, server: this.server, restoreId: generation }, {
         recordIdentity: identity => this.write(db => {
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.identity',json(?)) WHERE id=?").run(JSON.stringify(identity), uuid);

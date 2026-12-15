@@ -14,13 +14,13 @@ export function readUnfinishedRunRecords(root: string): RuntimeRunRecord[] {
   try { return store.readUnfinished(); }
   finally { store.close(); }
 }
-function textStatus(stored: NonNullable<ReturnType<RunStore['getFileText']>>, fileKind: 'prompt' | 'result') {
+export function boundedRunText(stored: NonNullable<ReturnType<RunStore['getFileText']>>, fileKind: 'prompt' | 'result') {
   const source = 'alpacawork.sqlite' as const;
   const limit = fileKind === 'prompt' ? PROMPT_LIMIT : RESULT_LIMIT;
   const text = stored.text;
   const bytes = text === null ? null : Buffer.byteLength(text, 'utf8');
   const state = stored.state;
-  return { kind: fileKind, state: bytes !== null && bytes > limit ? 'too_large' : state,
+  return { kind: fileKind, state: bytes !== null && bytes > limit ? 'too_large' as const : state,
     source, bytes, text: bytes !== null && bytes <= limit && state === 'present' ? text : null };
 }
 /**
@@ -34,5 +34,5 @@ export function readRunFiles(root: string, run: RunId, kind: 'prompt' | 'result'
   finally { store?.close(); }
   if (!stored || !isTaskRun(stored.record)) throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', undefined, { reason: { kind: 'run_does_not_exist' } });
   const failure = kind === 'result' ? readRunFailure(root, stored.record) : undefined;
-  return controlRunFilesSchema.parse({ run, taskId: stored.record.task, files: [textStatus(stored, kind)], ...failure ? { failure } : {} });
+  return controlRunFilesSchema.parse({ run, taskId: stored.record.task, files: [boundedRunText(stored, kind)], ...failure ? { failure } : {} });
 }

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AutomationOperation } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { authorize, type Caller } from '../control/authorize.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 
 export type BundleProjectRef = { id: string; uuid: string };
@@ -52,4 +53,39 @@ export function resolveAutomationProject(
   }
   if (scope.defaultProject !== null && projectId === scope.defaultProject.id) return scope.defaultProject;
   return { id: projectId, uuid: bundleProject(db, projectId) };
+}
+
+export type PreviewReadOperation = 'tasks.get' | 'tasks.list' | 'tasks.wait' | 'runs.get' | 'automation.get';
+
+const PREVIEW_READ_ACTION: Record<PreviewReadOperation, 'task.read' | 'task.list' | 'automation.get'> = {
+  'tasks.get': 'task.read',
+  'tasks.wait': 'task.read',
+  'runs.get': 'task.read',
+  'tasks.list': 'task.list',
+  'automation.get': 'automation.get',
+};
+
+/**
+ * Single owner for preview read authorization (Spec 3.3).
+ * Delegates directly to `authorize()` with no preview-only permission copy, returning the caller's `readScope`
+ * (`null` outside preview or for workspace-wide callers).
+ */
+export function authorizePreviewRead(
+  db: DatabaseSync,
+  target: { previewId: string; caller: Caller } | { runNumber: number },
+  operation: PreviewReadOperation,
+  taskId: string | null = null,
+): string | null {
+  if (!('previewId' in target)) return null;
+  try {
+    return authorize(db, target.caller, { name: PREVIEW_READ_ACTION[operation] }, { task: taskId, quote: null }).readScope;
+  } catch (error) {
+    if (error instanceof Problem && error.code === PROBLEM_CODE.forbidden) {
+      throw new AlpacaworkError('forbidden', operation, `Preview caller is not allowed to perform ${operation}`);
+    }
+    if (error instanceof Problem && error.code === PROBLEM_CODE.notFound) {
+      throw new AlpacaworkError('not_found', operation, operation === 'runs.get' ? 'Run does not exist' : 'Task does not exist');
+    }
+    throw error;
+  }
 }

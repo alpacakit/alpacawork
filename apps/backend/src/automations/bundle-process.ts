@@ -14,7 +14,7 @@ import {
 export { AlpacaworkError } from './bundle-ipc.js';
 export type {
   BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase,
-  PhaseClockHandle, RunResult, TriggerResult,
+  OperationCallOptions, PhaseClockHandle, RunResult, TriggerResult,
 } from './bundle-ipc.js';
 
 const outputLimit = 16_384;
@@ -27,8 +27,14 @@ export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
-  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, number?: number,
-    options?: OperationCallOptions): Awaitable<unknown>;
+  operate(
+    phase: BundlePhase,
+    name: AutomationOperation,
+    input: unknown,
+    signal: AbortSignal,
+    number?: number,
+    options?: OperationCallOptions,
+  ): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
 export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
@@ -150,6 +156,8 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
     completedAt = Date.now();
     clock.stop();
     operations.abort();
+    for (const call of activeOperations.values()) call.abort();
+    activeOperations.clear();
     finished.resolve();
   };
   const abort = () => { send(child, { type: 'abort' }); done(); };
@@ -225,11 +233,12 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         sequence = id;
         const callAbort = new AbortController();
         activeOperations.set(id, callAbort);
+        const callSignal = AbortSignal.any([operations.signal, callAbort.signal]);
         try {
           if (phase !== message.phase)
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
-          const callSignal = AbortSignal.any([operations.signal, callAbort.signal]);
-          const options = message.timeoutMs === undefined ? undefined : { timeoutMs: message.timeoutMs };
+          const options: OperationCallOptions | undefined =
+            message.timeoutMs !== undefined ? { timeoutMs: message.timeoutMs } : undefined;
           const value = await callbacks.operate(phase, name, message.input, callSignal, id, options);
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {

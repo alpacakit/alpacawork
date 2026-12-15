@@ -14,8 +14,8 @@ export type AutomationAiRunRequest = {
   automation: AutomationRunMeta;
   prompt: string;
   signal: AbortSignal;
-  /** Optional phase-remaining deadline (e.g. `PhaseClock` remaining - 5s) evaluated once the Run leaves `queued`. */
-  computePhaseDeadlineMs?: () => number;
+  /** Optional remaining call budget in ms (e.g. `operationRemainingMs`), evaluated once the Run leaves `queued`. */
+  remainingMs?: () => number | null;
   /** Called once when the Run leaves `queued` (or ends before starting) so callers can resume clocks. */
   onStarted?: () => void;
   pollIntervalMs?: number;
@@ -27,7 +27,7 @@ export type AutomationAiRunOutcome = {
   runId: RunRecord['id'];
   /**
    * Normalized outcome owned in one place: translates a clock-stopped Run (`cancelled/stopped` when
-   * `computePhaseDeadlineMs` expired) and Run-layer `failed/timeout` uniformly into `'timeout'`.
+   * `remainingMs` expired) and Run-layer `failed/timeout` uniformly into `'timeout'`.
    */
   status: AutomationAiRunStatus;
   startedRunning: boolean;
@@ -111,25 +111,24 @@ export async function executeAutomationAiRun(
       await waitWithSignal(pollMs, request.signal);
     }
 
-    // Stage B: AI is executing; the Run layer enforces `deadlineAt`, while `computePhaseDeadlineMs` enforces
-    // the caller's remaining phase budget (remaining - 5 s).
+    // Stage B: AI is executing; the Run layer enforces `deadlineAt`, while `remainingMs` enforces
+    // the caller's remaining call budget (`min(explicit timeoutMs, phase remaining - 5 s)`).
     if (!endedBeforeRunStage) {
-      const phaseDeadlineMs = request.computePhaseDeadlineMs ? request.computePhaseDeadlineMs() : null;
       for (;;) {
         const current = store.runtimeGet(created.id);
         if (!current || isRunEnded(current.state)) break;
-        const now = Date.now();
         if (request.signal.aborted) {
           aborted = true;
           await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
           break;
         }
-        if (phaseDeadlineMs !== null && now >= phaseDeadlineMs) {
+        const remaining = request.remainingMs ? request.remainingMs() : null;
+        if (remaining !== null && remaining <= 0) {
           timedOut = true;
           await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
           break;
         }
-        const waitMs = phaseDeadlineMs === null ? pollMs : Math.min(pollMs, Math.max(1, phaseDeadlineMs - now));
+        const waitMs = remaining === null ? pollMs : Math.min(pollMs, Math.max(1, remaining));
         await waitWithSignal(waitMs, request.signal);
       }
     }

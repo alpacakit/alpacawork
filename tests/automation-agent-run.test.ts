@@ -507,10 +507,10 @@ async function fillAutomationAiPool(
 }
 
 test('Trigger calling agent.run pauses its deadline while waiting for a full automation AI pool', { timeout: 30_000 }, async t => {
-  const triggerMs = 1_200;
-  const holdFullMs = 1_800; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
+  const triggerMs = 6_200; // > 5 s BUNDLE_PHASE_MARGIN_MS so post-wait call has ~1.2 s to run.
+  const holdFullMs = 6_500; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs, remainingGraceMs: 250 },
+    automationTiming: { triggerMs },
   });
   const gateFile = join(f.root, 'pool-release-gate');
   // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
@@ -557,14 +557,15 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
   }
 });
 
-test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and pre-deadline timeout when timeoutMs is omitted', { timeout: 30_000 }, async t => {
+test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and caps both omitted and oversized timeoutMs at 5s before phase deadline', { timeout: 30_000 }, async t => {
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs: 3_000, remainingGraceMs: 1_500 },
+    automationTiming: { triggerMs: 6_200 },
   });
   const poolGate = join(f.root, 'saturated-pool-gate');
   const hangGate = join(f.root, 'hang-after-start-gate');
   const waitResultsFile = join(f.root, 'wait-timeout-results.json');
   const graceResultFile = join(f.root, 'grace-timeout-result.json');
+  const cappedResultFile = join(f.root, 'capped-timeout-result.json');
 
   // 1. While the workspace pool (4 slots) is saturated, explicit timeoutMs counts queue wait and fails with timeout and no runId.
   const queueTimeoutId = await f.enable('Queue wait timeouts', {
@@ -601,7 +602,7 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
     assert.equal(done.run.state, 'done');
   }
 
-  // 2. With timeoutMs omitted, a hanging AI times out remainingGraceMs before Trigger's limit so trigger can catch and settle.
+  // 2. With timeoutMs omitted, a hanging AI times out 5 s before Trigger's limit so trigger can catch and settle.
   const graceId = await f.enable('Omitted timeoutMs grace', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10 },
@@ -629,13 +630,46 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
   const graceResult = JSON.parse(readFileSync(graceResultFile, 'utf8'));
   assert.equal(graceResult.code, 'timeout');
   assert.match(graceResult.detail.runId, /^R\d+$/);
+
+  // 3. Explicit timeoutMs longer than remaining phase time is also capped at remaining - 5 s (same as tasks.wait).
+  const cappedId = await f.enable('Oversized timeoutMs cap', {
+    on: scheduled,
+    limits: { perDay: 10, aiCallsPerDay: 10 },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Verify oversized timeoutMs caps at 5 s before trigger deadline. */
+    export async function trigger(_event, context) {
+      const t0 = Date.now();
+      try {
+        await context.agent.run({
+          prompt: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(hangGate)} }),
+        }, { timeoutMs: 30_000 });
+        return { run: true, reason: 'unexpected success' };
+      } catch (error) {
+        writeFileSync(${JSON.stringify(cappedResultFile)}, JSON.stringify({
+          code: error.code, detail: error.detail, elapsedMs: Date.now() - t0,
+        }));
+        return { run: false, reason: 'caught:' + error.code };
+      }
+    }
+    /** Unused when trigger catches timeout and skips. */
+    export async function run() { return { summary: 'unreachable' }; }
+  `);
+
+  const cappedRun = await f.finished(cappedId, await f.runNow(cappedId, 'capped-timeout-check'));
+  assert.equal(cappedRun.run.state, 'skipped', JSON.stringify(cappedRun.run));
+  assert.equal(cappedRun.run.trigger?.reason, 'caught:timeout');
+  const cappedResult = JSON.parse(readFileSync(cappedResultFile, 'utf8'));
+  assert.equal(cappedResult.code, 'timeout');
+  assert.match(cappedResult.detail.runId, /^R\d+$/);
+  assert.ok(cappedResult.elapsedMs < 3_500, `Expected oversized timeoutMs to cap at remaining - 5 s, got ${cappedResult.elapsedMs}ms`);
 });
 
 test('agent.run through HTTP automation/operate shares the same PhaseClock and enforces timeoutMs', { timeout: 30_000 }, async t => {
-  const triggerMs = 1_200;
-  const holdFullMs = 1_800; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
+  const triggerMs = 6_200; // > 5 s BUNDLE_PHASE_MARGIN_MS so post-wait call has ~1.2 s to run.
+  const holdFullMs = 6_500; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs, remainingGraceMs: 250 },
+    automationTiming: { triggerMs },
   });
   const gateFile = join(f.root, 'http-operate-pool-gate');
   const resultFile = join(f.root, 'http-operate-result.json');
@@ -703,9 +737,7 @@ test('agent.run through HTTP automation/operate shares the same PhaseClock and e
 });
 
 test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoiding the 60s workspace queue-wait cap', { timeout: 25_000 }, async t => {
-  const f = await agentRunFixture(t, {
-    automationTiming: { remainingGraceMs: 250 },
-  });
+  const f = await agentRunFixture(t);
   const gateFile = join(f.root, 'per-run-gate-release');
   const resultFile = join(f.root, 'per-run-gate-result.json');
 
@@ -877,7 +909,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
       prompt: 'STUB_PLAN:' + JSON.stringify({ delayMs: 200, reply: 'never' }),
       signal: new AbortController().signal,
       onStarted: () => { throw new Error('boom-after-create'); },
-      computePhaseDeadlineMs: () => Date.now() + 5_000,
+      remainingMs: () => 5_000,
     }),
     /boom-after-create/,
   );

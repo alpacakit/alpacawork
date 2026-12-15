@@ -8,14 +8,14 @@ import {
 
 export const BUNDLE_TRIGGER_MS = 60_000;
 export const BUNDLE_STOP_GRACE_MS = 5_000;
+export const BUNDLE_PHASE_MARGIN_MS = 5_000;
 export const AGENT_RUN_PER_RUN_PARALLEL = 2;
-export const AGENT_RUN_REMAINING_GRACE_MS = 5_000;
 
 export type AutomationTimingOptions = {
   triggerMs?: number;
-  remainingGraceMs?: number;
 };
 
+export type OperationCallOptions = { id?: string; timeoutMs?: number };
 export type ClockState = 'paused' | 'running';
 export type ClockSnapshot = { state: ClockState; remainingMs: number };
 export type PhaseClockHandle = {
@@ -155,7 +155,6 @@ export type BundleError = AutomationProgramError;
 export type BundleOutput = { stream: 'stdout' | 'stderr'; text: string };
 
 export type BundleJson = z.infer<typeof automationJson>;
-export type OperationCallOptions = { timeoutMs?: number; id?: string };
 
 export class AlpacaworkError extends Error {
   readonly name = 'AlpacaworkError';
