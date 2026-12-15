@@ -27,7 +27,7 @@ import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
-import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
+import { agentNameSchema, automationRunKindSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
@@ -362,6 +362,14 @@ const runListResultSchema = z.object({
     role: runRoleSchema, agent: agentNameSchema, state: runStateSchema, reason: runReasonSchema.nullable(),
     stopRequested: z.boolean(), createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).nullable(),
     parentRun: runIdSchema.nullable(),
+    automation: z.union([
+      z.object({
+        automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), previewId: z.null(), kind: automationRunKindSchema,
+      }).strict(),
+      z.object({
+        automationId: automationIdSchema.nullable(), runNumber: z.null(), previewId: z.string().min(1), kind: automationRunKindSchema,
+      }).strict(),
+    ]).nullable(),
   }).strict()),
   errors: z.array(errorEntrySchema), omitted: z.number().int().positive().optional(), cursor: z.string().optional(),
 }).strict();

@@ -274,6 +274,7 @@
     "system": "每个项目都需要此字段，因此无法移除"
   },
   "host": {
+    "automationPreview": "自动化预览",
     "calm": "余量充足",
     "cpu": "CPU",
     "disk": "磁盘可用空间",

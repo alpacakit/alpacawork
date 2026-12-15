@@ -1162,6 +1162,13 @@
     "status": "maintenance"
   },
   {
+    "file": "apps/backend/src/runs/automation-lifetime.ts",
+    "sql": "UPDATE run_attempts SET completed_digest = coalesce(completed_digest, ?), diagnostic = NULL WHERE attempt_id = ?",
+    "table": "run_attempts",
+    "line": 54,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/runs/compactions.ts",
     "sql": "INSERT INTO compactions(id,run_no,focus,state,message,ended_at) VALUES (?,?,?,?,?,?)",
     "table": "compactions",

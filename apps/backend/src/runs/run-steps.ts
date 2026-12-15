@@ -29,7 +29,7 @@ import { object } from '../agents/adapters/output.js';
 import { stepEvidence, type ObservedStep } from './step-evidence.js';
 import { readStepJournalFrom } from './step-journal.js';
 import { RunStore } from '@alpacawork/runs';
-import { isRunMoving, runFolder, type RunRecord } from '@alpacawork/contract/run';
+import { isRunMoving, isTaskRun, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import { runtimeAdapter } from '../agents/registry.js';
 
 /**
@@ -388,7 +388,7 @@ export async function readRunStepIndex(root: string, run: string): Promise<RunSt
   const store = RunStore.openReadable(root, { busyTimeoutMs: 0 });
   let record;
   try { record = store?.runtimeGet(run); } finally { store?.close(); }
-  if (!record || record.role === 'coordinator') throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', { run }, { reason: { kind: 'run_does_not_exist' } });
+  if (!record || !isTaskRun(record)) throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', { run }, { reason: { kind: 'run_does_not_exist' } });
   return runStepIndexOf(root, record);
 }
 

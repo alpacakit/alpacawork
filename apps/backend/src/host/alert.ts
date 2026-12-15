@@ -1,5 +1,6 @@
 /** The one push sent when a tight episode begins: what was tight for how long, and the heaviest Tasks. */
 import { memoryFreePercent } from '@alpacawork/contract';
+import { isAutomationRun, isCoordinatorRun } from '@alpacawork/contract/run';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import type { Derived } from '../receiver/push.js';
 import { hostPushKey } from '../receiver/push.js';
@@ -19,7 +20,9 @@ export function hostPushEvent(episode: EpisodeDraft, sample: HostSample, languag
     if (kind === 'memory') return t('server:hostAlert.memory', { percent: Math.round(memoryFreePercent(sample.memory)), minutes: minutes(PRESSURE_LIMITS.memory.tightFor) });
     return t('server:hostAlert.disk', { gigabytes: Math.round(sample.disk.freeBytes / GB) });
   });
-  const tasks = [...new Set([...sample.runs].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1)).map(run => run.taskId ?? t('server:hostAlert.coordinator')))].slice(0, 3);
+  const tasks = [...new Set([...sample.runs].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1))
+    .map(run => run.taskId ?? (isCoordinatorRun(run) ? t('server:hostAlert.coordinator')
+      : isAutomationRun(run) ? (run.title || t('server:hostAlert.automationPreview')) : run.title)))].slice(0, 3);
   const heaviest = !sample.runs.length ? t('server:hostAlert.noRuns')
     : t('server:hostAlert.heaviest', { tasks: tasks.join(t('server:hostAlert.taskSeparator')), count: sample.runs.length });
   const key = hostPushKey(episode.start);
