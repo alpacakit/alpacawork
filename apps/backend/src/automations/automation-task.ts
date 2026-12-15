@@ -5,7 +5,8 @@ import type { AutomationConfig } from '@alpacawork/contract/automation-program';
 import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
-import type { TaskBaseState } from '@alpacawork/raw';
+import { hasOpenUserQuestion, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
+import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { defaultAiStack } from '../ai-stack.js';
 import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
@@ -35,6 +36,28 @@ export type AutomationTaskEligibilityFacts = {
   openUserQuestion: boolean;
 };
 
+export type AutomationTaskRow = {
+  lifecycle: unknown;
+  base_state: unknown;
+  hold: unknown;
+  user_requested: unknown;
+  parent_id: unknown;
+  project_task_id: unknown;
+  origin: unknown;
+};
+
+export type AutomationTaskWriteEligibility =
+  | { ok: true }
+  | { ok: false; code: 'forbidden' }
+  | { ok: false; code: 'conflict'; reason: AutomationTaskConflictReason };
+
+/** Single authoritative public projection of a Task's automation origin. */
+export function publicOrigin(value: unknown): { automationId: string; name: string; runNumber: number } | null {
+  if (typeof value !== 'string') return null;
+  const { automationId, name, runNumber } = JSON.parse(value) as AutomationOrigin;
+  return { automationId, name, runNumber };
+}
+
 /** Single authoritative check for whether an automation can request or stop a task it directly created. */
 export function automationTaskWriteConflict(
   facts: AutomationTaskEligibilityFacts,
@@ -56,6 +79,28 @@ export function automationTaskWriteConflict(
   if (facts.baseState === 'waiting') return 'task_awaiting_review';
   if (facts.openUserQuestion) return 'task_open_user_question';
   return null;
+}
+
+/** Single authoritative check combining direct-creation ownership and write eligibility facts. */
+export function evaluateAutomationTaskWrite(
+  row: AutomationTaskRow,
+  logOrRead: readonly TaskLog[] | (() => readonly TaskLog[]),
+  automation: Pick<BundleAutomation, 'id'> | null,
+  purpose: AutomationTaskWritePurpose,
+  stoppedOverride = false,
+): AutomationTaskWriteEligibility {
+  if (!automation || publicOrigin(row.origin)?.automationId !== automation.id || row.parent_id !== row.project_task_id) {
+    return { ok: false, code: 'forbidden' };
+  }
+  const log = typeof logOrRead === 'function' ? logOrRead() : logOrRead;
+  const conflict = automationTaskWriteConflict({
+    lifecycle: String(row.lifecycle),
+    baseState: stoppedOverride ? 'stopped' : String(row.base_state) as TaskBaseState,
+    hold: Boolean(row.hold),
+    userRequested: Boolean(row.user_requested),
+    openUserQuestion: hasOpenUserQuestion(log),
+  }, purpose);
+  return conflict === null ? { ok: true } : { ok: false, code: 'conflict', reason: conflict };
 }
 
 const UNAVAILABLE_AI_REASONS = new Set(['agent_unavailable', 'invalid_selection', 'selection_required', 'agent_not_configured']);

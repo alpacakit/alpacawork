@@ -8,6 +8,10 @@ import {
 
 export const BUNDLE_TRIGGER_MS = 60_000;
 export const BUNDLE_STOP_GRACE_MS = 5_000;
+export const BUNDLE_PHASE_MARGIN_MS = 5_000;
+
+export type OperationCallOptions = { id?: string; timeoutMs?: number };
+export type PhaseClockHandle = { hold(): () => void; remainingMs(): number };
 
 export type BundlePhase = 'trigger' | 'run';
 export type TriggerResult = z.infer<typeof automationTriggerResultSchema>;
@@ -101,7 +105,8 @@ export type BundleControl =
 
 export type BundleMessage =
   | { type: 'ready' }
-  | { type: 'operate'; id: number; phase: BundlePhase; name: AutomationOperation; input: unknown }
+  | { type: 'operate'; id: number; phase: BundlePhase; name: AutomationOperation; input: unknown; timeoutMs?: number }
+  | { type: 'operate-cancel'; id: number }
   | { type: 'before-run'; trigger: TriggerResult | null }
   | { type: 'outcome'; outcome: BundleOutcome }
   | { type: 'timeout'; phase: BundlePhase };

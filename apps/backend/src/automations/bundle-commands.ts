@@ -15,6 +15,7 @@ import { sourceMessage } from '../coordinator/messages.js';
 import type { Context, ServerCommand } from '../entries.js';
 import { restoreId } from '../release/journal.js';
 import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
+import { AlpacaworkError } from './bundle-ipc.js';
 import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
 import { bundleRunScope } from './bundle-run-scope.js';
@@ -194,13 +195,31 @@ function listCheckpoint(log: ChangeLog, cursor: string | undefined, now: Date) {
   return { ids, cursor: `${generation}:${log.latest}:${ids === undefined ? at : timestamp}` };
 }
 
+function operateProblem(error: unknown): never {
+  if (!(error instanceof AlpacaworkError)) throw error;
+  const code = error.code === 'invalid' ? PROBLEM_CODE.invalidInput
+    : error.code === 'not_found' ? PROBLEM_CODE.notFound
+    : error.code === 'forbidden' ? PROBLEM_CODE.forbidden
+    : error.code === 'conflict' || error.code === 'limit' ? PROBLEM_CODE.conflict
+    : PROBLEM_CODE.unavailable;
+  throw new Problem(code, error.message, {
+    code: error.code,
+    operation: error.operation,
+    ...(error.detail !== null ? { detail: error.detail } : {}),
+  });
+}
+
 export const bundleCommands = {
   'automation/operate': {
     act: () => ({ action: { name: 'automation.operate' }, task: null }), journaled: true, limit: 512 * 1024,
-    run: (_root, input, context) => {
+    run: async (_root, input, context) => {
       const source = caller(context);
       if (source.kind !== 'program') throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires an automation credential');
-      return runtime(context).operate(source, context.opId!, input.operation, input.input);
+      try {
+        return await runtime(context).operate(source, context.opId!, input.operation, input.input, input.timeoutMs);
+      } catch (error) {
+        operateProblem(error);
+      }
     },
   },
   'automation/types': {

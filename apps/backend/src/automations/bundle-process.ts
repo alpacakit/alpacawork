@@ -8,12 +8,13 @@ import { terminateRecordedGroup } from '../runs/termination.js';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
   type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
-  type BundlePhase, type OperationFailure, type RunPermission, type TriggerResult,
+  type BundlePhase, type OperationCallOptions, type OperationFailure, type RunPermission, type TriggerResult,
 } from './bundle-ipc.js';
 
 export { AlpacaworkError } from './bundle-ipc.js';
 export type {
-  BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase, RunResult, TriggerResult,
+  BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase,
+  OperationCallOptions, RunResult, TriggerResult,
 } from './bundle-ipc.js';
 
 const outputLimit = 16_384;
@@ -26,7 +27,14 @@ export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
-  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, operation?: { id?: string }): Awaitable<unknown>;
+  operate(
+    phase: BundlePhase,
+    name: AutomationOperation,
+    input: unknown,
+    signal: AbortSignal,
+    number?: number,
+    options?: OperationCallOptions,
+  ): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
 export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
@@ -139,6 +147,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   let sequence = 0;
   let outcome: BundleOutcome | null = null;
   const operations = new AbortController();
+  const activeOperations = new Map<number, AbortController>();
   const finished = bundleReply<void>();
   const closed = bundleReply<void>();
   const recorded = bundleReply<boolean>();
@@ -146,6 +155,8 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
     if (completedAt !== null) return;
     completedAt = Date.now();
     operations.abort();
+    for (const call of activeOperations.values()) call.abort();
+    activeOperations.clear();
     finished.resolve();
   };
   const abort = () => { send(child, { type: 'abort' }); done(); };
@@ -209,14 +220,25 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         const { name, id } = message;
         if (!admitted || !Object.hasOwn(automationOperations, name) || !Number.isSafeInteger(id) || id <= sequence) return;
         sequence = id;
+        const callAbort = new AbortController();
+        activeOperations.set(id, callAbort);
+        const callSignal = AbortSignal.any([operations.signal, callAbort.signal]);
         try {
           if (phase !== message.phase)
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
-          const value = await callbacks.operate(phase, name, message.input, operations.signal);
+          const options: OperationCallOptions | undefined =
+            message.timeoutMs !== undefined ? { timeoutMs: message.timeoutMs } : undefined;
+          const value = await callbacks.operate(phase, name, message.input, callSignal, id, options);
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {
           if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, error) });
+        } finally {
+          activeOperations.delete(id);
         }
+        return;
+      }
+      case 'operate-cancel': {
+        activeOperations.get(message.id)?.abort();
         return;
       }
       case 'outcome':
