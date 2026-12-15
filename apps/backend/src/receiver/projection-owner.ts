@@ -297,7 +297,7 @@ export class ProjectionOwner {
     const change = full ? undefined : reloadTasks.size || reloadKeys.size
       ? before!.records.reloadBundles(this.reader.connection, [...reloadTasks], pv, changeKeys)
       : before!.records.advance(this.reader.connection, changeKeys, pv);
-    const settingsOnly = changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size;
+    const settingsOnly = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
     const freshNotices = new Map<string, Map<string, HeldNotice>>();
@@ -337,7 +337,13 @@ export class ProjectionOwner {
       // for the terminal or inactive Tasks that freeze. Changes to Run availability still need assembly.
       const frozen = records.frozenBefore(id);
       if (settingsOnly && frozen && frozen === before?.records.frozenBefore(id)
-        && runRecordsAvailable(records) === runRecordsAvailable(before.records)) return before.values.get(id);
+        && runRecordsAvailable(records) === runRecordsAvailable(before.records)) {
+        const holding = before.notices.get(id);
+        if (holding) freshNotices.set(id, holding);
+        const value = before.values.get(id);
+        derived.set(id, value);
+        return value;
+      }
       let value: TaskDerived | undefined;
       const waiting = taskFailures.get(id);
       if (!full && waiting && waiting.at > Date.now() && !changedOwners.has(id) && !repairing.has(id)) {
