@@ -43,14 +43,18 @@ CREATE TABLE "runs_new" (
       (json_extract(record,'$.role') = 'automation'
         AND task_id IS NULL AND placement_id IS NULL AND caller_run IS NULL AND request_id IS NULL
         AND conversation_id IS NULL AND resumes_id IS NULL AND into_id IS NULL AND attempt = 0
-        AND json_type(record,'$.automation') = 'object'
+        AND json_type(record,'$.automation') IS 'object'
         AND automation_id IS NOT NULL AND length(automation_id) > 0
+        AND json_type(record,'$.automation.runNumber') IS 'integer'
         AND automation_run_number IS NOT NULL AND automation_run_number > 0
         AND automation_operation_id IS NOT NULL AND length(automation_operation_id) > 0
         AND json_extract(record,'$.automation.kind') IS NOT NULL
         AND json_extract(record,'$.automation.kind') IN ('agent','coordinator')
         AND json_extract(record,'$.automation.deadlineAt') IS NOT NULL
-        AND length(json_extract(record,'$.automation.deadlineAt')) > 0)
+        AND length(json_extract(record,'$.automation.deadlineAt')) > 0
+        AND json_type(record,'$.automation.runLimitMs') IS 'integer'
+        AND json_extract(record,'$.automation.runLimitMs') IS NOT NULL
+        AND json_extract(record,'$.automation.runLimitMs') > 0)
     )
   )
 ) STRICT;
@@ -130,6 +134,7 @@ CREATE TRIGGER runs_witness_update BEFORE UPDATE OF id,record ON runs BEGIN
     OR json_extract(NEW.record,'$.automation.kind') IS NOT json_extract(OLD.record,'$.automation.kind')
     OR json_extract(NEW.record,'$.automation.projectId') IS NOT json_extract(OLD.record,'$.automation.projectId')
     OR json_extract(NEW.record,'$.automation.deadlineAt') IS NOT json_extract(OLD.record,'$.automation.deadlineAt')
+    OR json_extract(NEW.record,'$.automation.runLimitMs') IS NOT json_extract(OLD.record,'$.automation.runLimitMs')
     THEN RAISE(ABORT,'run ownership is immutable') END;
   SELECT CASE WHEN NEW.placement_id IS NOT NULL AND
     (SELECT task_id FROM placements WHERE id = NEW.placement_id) IS NOT NEW.task_id

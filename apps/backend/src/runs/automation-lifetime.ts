@@ -7,7 +7,7 @@ import { digestBytes } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { isAutomationRun, type AutomationRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
-import { automationDeadlineExceeded, isUnfinished, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { UNFINISHED_SQL, automationDeadlineExceeded, isUnfinished, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { releaseReserved } from './event-importer.js';
 import { stopRunsIn } from './entry.js';
 
@@ -16,7 +16,7 @@ export type AutomationTerminalOutcome =
   | { state: 'failed'; reason: 'timeout' | 'exit' | 'launch' | 'output' };
 
 /** Authoritative terminal state/reason when an automation Run ends abnormally instead of entering `needs_review`. */
-export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'stop_requested' | 'automation'>,
+export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'stop_requested' | 'automation' | 'started_at'>,
   nowMs: number, fallback: 'exit' | 'launch' | 'output'): AutomationTerminalOutcome {
   if (run.stop_requested) return { state: 'cancelled', reason: 'stopped' };
   if (automationDeadlineExceeded(run, nowMs)) return { state: 'failed', reason: 'timeout' };
@@ -58,6 +58,21 @@ export function finishUnrecoverableAutomationRun(store: RunStore, tx: RunTransac
 }
 
 /**
+ * Re-reads an automation Run inside a write transaction and terminates it if still `needs_review`, returning true once
+ * it is no longer in `needs_review`. Single entry used by recovery when an automation Run cannot settle normally.
+ */
+export function closeUnrecoverableAutomationRun(store: RunStore, runId: RunId, attemptId: string | null,
+  fallback: 'exit' | 'launch' | 'output', evidence: string): boolean {
+  const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
+  store.write(tx => {
+    const current = tx.runtimeGet(runId);
+    if (current && isAutomationRun(current) && current.state === 'needs_review')
+      finishUnrecoverableAutomationRun(store, tx, current, attemptId, nowIso, nowMs, fallback, evidence);
+  });
+  return store.runtimeGet(runId)?.state !== 'needs_review';
+}
+
+/**
  * Startup recovery rule: an automation Run's caller lives inside the server process, so any automation Run left
  * unfinished when the server restarts has no caller left. Queued ones cancel immediately; launched ones get a
  * persisted stop reservation so `stopDelivery.gate()` and `recoverExecution()` terminate them and free their slots.
@@ -74,6 +89,11 @@ export function abortOrphanedAutomationRuns(store: RunStore): RunId[] {
 
 /** True when any unfinished automation Run needs prompt settling (expired while queued or awaiting recovery). */
 export function hasDueAutomationRun(store: RunStore, nowMs = Date.now()): boolean {
+  // Fast SQL check avoids parsing unfinished Task/Coordinator rows on every periodic server tick when no automation Run is open.
+  const hasAny = store.connection.prepare(
+    `SELECT 1 FROM runs WHERE state IN (${UNFINISHED_SQL}) AND automation_id IS NOT NULL LIMIT 1`,
+  ).get();
+  if (!hasAny) return false;
   return store.readUnfinished().some(run => isAutomationRun(run) &&
     (run.state === 'needs_review' || (run.state === 'queued' && (run.stop_requested || automationDeadlineExceeded(run, nowMs)))));
 }

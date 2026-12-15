@@ -190,11 +190,15 @@ export const RUN_ROLE = runRoleSchema.enum;
 export const automationRunKindSchema = z.enum(['agent', 'coordinator']);
 export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
 /**
- * Identity and hard deadline for an automation AI call (`agent.run` or `coordinator.run`).
+ * Identity and hard time bounds for an automation AI call (`agent.run` or `coordinator.run`).
  * `automationId` stores the public external ID (`A<number>`) directly: `automations.external_id` is generated from
  * the immutable `number` column, matching how `runs.task_id` and `task_log` `origin.automationId` store external IDs.
- * `deadlineAt` is the call's absolute UTC deadline (from caller `timeoutMs` or 5 seconds before caller remaining time),
- * enforced by the Run layer independently of `limits.run_minutes`.
+ * `deadlineAt` is the call's overall absolute UTC ceiling (when `timeoutMs` is explicit, creation + `timeoutMs`
+ * including queue wait; when omitted, queue wait ceiling + `runLimitMs`).
+ * `runLimitMs` is the maximum execution time in milliseconds once the AI actually starts (`started_at`): when
+ * `timeoutMs` is omitted this is 5 seconds before the caller's remaining time measured from start, so waiting for a
+ * concurrency slot does not eat into execution time. Both are enforced by the Run layer independently of
+ * `limits.run_minutes`.
  */
 export const automationRunMetaSchema = z.object({
   automationId: automationIdSchema,
@@ -203,6 +207,7 @@ export const automationRunMetaSchema = z.object({
   kind: automationRunKindSchema,
   projectId: taskIdSchema.nullable(),
   deadlineAt: z.iso.datetime({ offset: true }),
+  runLimitMs: z.number().int().positive().safe(),
 }).strict();
 export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
 /** Conversation hosts alpacawork reads: run sessions and agent readers share them. */

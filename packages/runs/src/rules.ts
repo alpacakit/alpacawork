@@ -28,31 +28,59 @@ export const compareRequestOrder = (a: OrderedRun, b: OrderedRun) =>
   runNumber(a.firstRunId ?? a.id) - runNumber(b.firstRunId ?? b.id);
 /** Default safety margin before an automation caller's own remaining time expires (ms). */
 export const AUTOMATION_DEADLINE_GRACE_MS = 5_000;
+/** Default maximum queue wait before an automation AI call gives up on acquiring a slot (ms). */
+export const AUTOMATION_QUEUE_WAIT_MAX_MS = 60_000;
 /**
- * Computes an automation Run's absolute UTC deadline from caller `timeoutMs` and/or remaining caller time.
- * Always produces a finite deadline; when omitted, defaults to `graceMs` (5s) before the caller's remaining time.
+ * Computes an automation Run's immutable time bounds (`deadlineAt` and `runLimitMs`):
+ * - Explicit `timeoutMs`: counts from creation (including queue wait), so `deadlineAt = now + timeoutMs` and
+ *   `runLimitMs` is `timeoutMs` (capped by `callerRemainingMs - graceMs` when supplied).
+ * - Omitted `timeoutMs`: waiting for a slot does not consume execution time, so `runLimitMs` is `graceMs` (5 s) before
+ *   the caller's remaining time, and `deadlineAt` is the overall ceiling (`now + maxWaitMs + runLimitMs`).
  */
 export function computeAutomationDeadline(nowMs: number, options: {
-  timeoutMs?: number; callerRemainingMs?: number; graceMs?: number;
-}): string {
+  timeoutMs?: number; callerRemainingMs?: number; graceMs?: number; maxWaitMs?: number;
+}): { deadlineAt: string; runLimitMs: number } {
   const graceMs = options.graceMs ?? AUTOMATION_DEADLINE_GRACE_MS;
-  const callerBound = options.callerRemainingMs === undefined ? undefined : Math.max(1, options.callerRemainingMs - graceMs);
-  const effectiveMs = options.timeoutMs !== undefined && callerBound !== undefined
-    ? Math.min(options.timeoutMs, callerBound)
-    : options.timeoutMs ?? callerBound;
-  if (effectiveMs === undefined || !Number.isFinite(effectiveMs) || effectiveMs <= 0)
+  const maxWaitMs = options.maxWaitMs ?? AUTOMATION_QUEUE_WAIT_MAX_MS;
+  if (!Number.isFinite(graceMs) || graceMs < 0)
+    throw new Error('Automation graceMs must be a finite non-negative number');
+  if (!Number.isFinite(maxWaitMs) || maxWaitMs < 0)
+    throw new Error('Automation maxWaitMs must be a finite non-negative number');
+  const callerBound = options.callerRemainingMs === undefined
+    ? undefined
+    : Math.max(1, Math.floor(options.callerRemainingMs - graceMs));
+  if (options.timeoutMs !== undefined) {
+    if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)
+      throw new Error('Automation Run timeoutMs must be a finite positive number');
+    const overallMs = Math.max(1, Math.floor(options.timeoutMs));
+    const runLimitMs = callerBound === undefined ? overallMs : Math.min(overallMs, callerBound);
+    return { deadlineAt: new Date(nowMs + overallMs).toISOString(), runLimitMs };
+  }
+  if (options.callerRemainingMs === undefined || !Number.isFinite(options.callerRemainingMs) || options.callerRemainingMs <= 0 || callerBound === undefined)
     throw new Error('Automation Run requires a finite positive timeoutMs or callerRemainingMs');
-  return new Date(nowMs + effectiveMs).toISOString();
+  return {
+    deadlineAt: new Date(nowMs + Math.floor(maxWaitMs) + callerBound).toISOString(),
+    runLimitMs: callerBound,
+  };
 }
-export const automationRunDeadline = (run: Pick<AutomationRunRecord, 'automation'>): number =>
-  Date.parse(run.automation.deadlineAt);
-export const automationRemainingMs = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): number =>
-  Math.max(0, automationRunDeadline(run) - nowMs);
-export const automationDeadlineExceeded = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): boolean =>
+/**
+ * Single effective deadline for an automation Run (UTC epoch ms):
+ * - While queued (`started_at === null` and no `startMs` supplied): `deadlineAt` (overall ceiling).
+ * - Once running (`started_at !== null` or launching at `startMs`): the earlier of `deadlineAt` and
+ *   `startedAt + runLimitMs`, so waiting for a slot does not shorten execution time when `timeoutMs` was omitted.
+ */
+export function automationRunDeadline(run: Pick<AutomationRunRecord, 'automation' | 'started_at'>, startMs?: number): number {
+  const overall = Date.parse(run.automation.deadlineAt);
+  const started = run.started_at !== null ? Date.parse(run.started_at) : startMs;
+  return started === undefined ? overall : Math.min(overall, started + run.automation.runLimitMs);
+}
+export const automationRemainingMs = (run: Pick<AutomationRunRecord, 'automation' | 'started_at'>, nowMs = Date.now(), startMs?: number): number =>
+  Math.max(0, automationRunDeadline(run, startMs) - nowMs);
+export const automationDeadlineExceeded = (run: Pick<AutomationRunRecord, 'automation' | 'started_at'>, nowMs = Date.now()): boolean =>
   nowMs >= automationRunDeadline(run);
-/** Positive launch `runMinutes` derived solely from the automation Run's deadline, independent of `limits.run_minutes`. */
-export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): number =>
-  Math.max(1, automationRemainingMs(run, nowMs)) / 60_000;
+/** Positive launch `runMinutes` derived solely from the automation Run's effective deadline at launch, independent of `limits.run_minutes`. */
+export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'automation' | 'started_at'>, nowMs = Date.now()): number =>
+  Math.max(1, automationRemainingMs(run, nowMs, nowMs)) / 60_000;
 const sameLane = (a: Lane, b: Lane): boolean => isCoordinatorRun(a)
   ? isCoordinatorRun(b) && a.conversationId === b.conversationId
   : isAutomationRun(a)

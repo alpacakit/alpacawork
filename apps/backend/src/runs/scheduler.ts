@@ -416,16 +416,7 @@ export async function settle(store: RunStore, write?: Write, canLaunch?: () => b
   publishCommands(store);
   const result = canLaunch?.() === false ? summary()
     : await launch(store, await settleTransaction(store, readAgentsSettings(store.root)), { write, canLaunch });
-  // A lost automation Run must never sit in `needs_review` holding a slot; recover it right away and launch any waiter.
-  const lostAutomation = result.lost.some(id => { const run = store.runtimeGet(id); return run !== null && isAutomationRun(run); });
-  const recoveredLate = lostAutomation ? await recoverExecution(store, reviews) : [];
-  if (recoveredLate.length && canLaunch?.() !== false) {
-    const followUp = await launch(store, await settleTransaction(store, readAgentsSettings(store.root)), { write, canLaunch });
-    result.launched.push(...followUp.launched);
-    result.failed.push(...followUp.failed);
-    absorb(result, followUp);
-  }
-  result.closed = [...new Set([...result.closed, ...recovered, ...recoveredLate, ...endedOf(store, imported)])];
+  result.closed = [...new Set([...result.closed, ...recovered, ...endedOf(store, imported)])];
   // Preflight may have imported a manager's final tail after the first scan; it owns the same file cleanup.
   const lateBlocked = blockedInvocations(store, result.closed);
   for (const id of result.closed) {

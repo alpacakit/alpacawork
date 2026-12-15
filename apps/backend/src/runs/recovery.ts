@@ -16,7 +16,7 @@ import { runtimeAdapter, unavailableRuntimeMessage } from '../agents/registry.js
 import { appendReceipt, endOutcome, publishCompletion, readEnd, runExpired, type EndObservation } from './result-observation.js';
 import { RunReviewState } from './reviews.js';
 import { isProcessUnit } from './launch-agent.js';
-import { finishUnrecoverableAutomationRun } from './automation-lifetime.js';
+import { closeUnrecoverableAutomationRun } from './automation-lifetime.js';
 /**
  * As every Run's manager does when it ends: once its group is gone, nothing it started outlives it, not even
  * what left the group but stayed in the manager's unit (Linux). Recovery reaches that unit by what the agent's start
@@ -82,6 +82,9 @@ async function recoverAttempt(store: RunStore, run: RuntimeRunRecord, launch: La
     // Supervision is independent of import health. Only manager.lock exclusion and
     // recorded incarnation/witnesses authorize signals; uncertainty never does.
     // An automation Run always stops when recovered so it never stays alive without its caller or holds a slot.
+    // Tradeoff: when a manager crashed after reserving an attempt but before recording `started_json`, we cannot prove
+    // whether an agent process briefly survived. Task Runs stay in `needs_review` for human confirmation, whereas
+    // automation Runs intentionally treat missing start evidence as gone so their concurrency slot is always released.
     const mustStop = automation || run.stop_requested || timedOut || !runtimeAdapter(launch.invocation.launch.adapter);
     const groupGone = started === null
       ? automation
@@ -92,13 +95,7 @@ async function recoverAttempt(store: RunStore, run: RuntimeRunRecord, launch: La
     if (row.completed_digest !== null) return false;
     if (row.diagnostic !== null || names(join(spool, 'events')).length !== Number(row.next_seq) - 1) {
       if (!automation || !groupGone) return false;
-      const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
-      store.write(tx => {
-        const current = tx.runtimeGet(run.id);
-        if (current && isAutomationRun(current) && current.state === 'needs_review')
-          finishUnrecoverableAutomationRun(store, tx, current, launch.attemptId, nowIso, nowMs, 'output', 'automation_recovery_fault');
-      });
-      return store.runtimeGet(run.id)?.state !== 'needs_review';
+      return closeUnrecoverableAutomationRun(store, run.id, launch.attemptId, 'output', 'automation_recovery_fault');
     }
     const journal = new EventJournal(spool, identityOf(launch), { nextSeq: Number(row.next_seq), lastDigest: row.last_digest as string | null });
     const end = observeLostAttempt(store, run, launch, timedOut, groupGone, journal);
@@ -118,14 +115,8 @@ export async function recoverExecution(store: RunStore, reviews = new RunReviewS
       if (!run || run.state !== 'needs_review') continue;
       const launch = attemptOf(store, run.id);
       if (!launch) {
-        if (isAutomationRun(run)) {
-          const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
-          store.write(tx => {
-            const current = tx.runtimeGet(run.id);
-            if (current && isAutomationRun(current) && current.state === 'needs_review')
-              finishUnrecoverableAutomationRun(store, tx, current, null, nowIso, nowMs, 'launch', 'automation_missing_attempt');
-          });
-          if (store.runtimeGet(run.id)?.state !== 'needs_review') closed.push(run.id);
+        if (isAutomationRun(run) && closeUnrecoverableAutomationRun(store, run.id, null, 'launch', 'automation_missing_attempt')) {
+          closed.push(run.id);
         }
         continue;
       }

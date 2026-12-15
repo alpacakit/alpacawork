@@ -19,7 +19,15 @@ import {
   packagedMigrationFiles,
   standardMigrationHistorySQL,
 } from '@alpacawork/db';
-import { RunStore, computeAutomationDeadline, isUnfinished } from '@alpacawork/runs';
+import {
+  AUTOMATION_QUEUE_WAIT_MAX_MS,
+  RunStore,
+  automationDeadlineExceeded,
+  automationRunDeadline,
+  automationRunMinutes,
+  computeAutomationDeadline,
+  isUnfinished,
+} from '@alpacawork/runs';
 import {
   automationRunCwd,
   automationRunRecordSchema,
@@ -56,7 +64,10 @@ function createAutomation(
     kind?: 'agent' | 'coordinator';
     projectId?: string;
     timeoutMs?: number;
+    callerRemainingMs?: number;
+    maxWaitMs?: number;
     deadlineAt?: string;
+    runLimitMs?: number;
   } = {},
 ): AutomationRunRecord {
   const agent = options.agent ?? 'plain';
@@ -66,7 +77,15 @@ function createAutomation(
   const snapshot = launchSnapshot(settings.config, agent, 'start', h.path);
   assert.equal(snapshot.ok, true);
   if (!snapshot.ok) throw new Error(snapshot.code);
-  const deadlineAt = options.deadlineAt ?? computeAutomationDeadline(Date.now(), { timeoutMs: options.timeoutMs ?? 60_000 });
+  const computed = options.callerRemainingMs !== undefined
+    ? computeAutomationDeadline(Date.now(), {
+      timeoutMs: options.timeoutMs,
+      callerRemainingMs: options.callerRemainingMs,
+      maxWaitMs: options.maxWaitMs,
+    })
+    : computeAutomationDeadline(Date.now(), { timeoutMs: options.timeoutMs ?? 60_000 });
+  const deadlineAt = options.deadlineAt ?? computed.deadlineAt;
+  const runLimitMs = options.runLimitMs ?? computed.runLimitMs;
   const run = h.store.write(tx =>
     tx.createAutomationRun(
       {
@@ -80,6 +99,7 @@ function createAutomation(
           kind: options.kind ?? 'agent',
           projectId: options.projectId ?? 'P2',
           deadlineAt,
+          runLimitMs,
         },
       },
       JSON.stringify(plan),
@@ -208,16 +228,18 @@ test('control migration preserves existing Runs and relations, restores indexes 
       resumes: null, continues: false, session: null, caller: null, cwd: automationRunCwd(root, 'R3'), launch,
       state: 'queued', reason: null, into: null, stop_requested: false, exit: null, usage: null,
       created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
-      automation: { automationId: 'A1', runNumber: 1, operationId: 'op-1', kind: 'agent', projectId: 'P2', deadlineAt },
+      automation: { automationId: 'A1', runNumber: 1, operationId: 'op-1', kind: 'agent' as const, projectId: 'P2', deadlineAt, runLimitMs: 300_000 },
     };
 
     // Valid automation Run succeeds.
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (3, ?, ?)').run(JSON.stringify(validAutomation), 'auto prompt');
 
-    // Forbidden shapes rejected by CHECK constraint (including missing role, missing automation.kind, missing deadlineAt).
+    // Forbidden shapes rejected by CHECK constraint (including missing role, automation.kind, deadlineAt, and invalid runLimitMs).
     const { role: _missingRole, ...noRole } = validAutomation;
+    const { automation: _missingAutomation, ...noAutomation } = validAutomation;
     const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
     const { deadlineAt: _missingDeadline, ...noDeadlineAutomation } = validAutomation.automation;
+    const { runLimitMs: _missingRunLimit, ...noRunLimitAutomation } = validAutomation.automation;
     const invalidVariants = [
       { ...validAutomation, id: 'R4', task: 'T3' },
       { ...validAutomation, id: 'R5', requestId: 'req-task-1' },
@@ -228,11 +250,17 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R10', automation: { ...validAutomation.automation, runNumber: 0 } },
       { ...validAutomation, id: 'R11', automation: { ...validAutomation.automation, operationId: '' } },
       { ...noRole, id: 'R12' },
-      { ...validAutomation, id: 'R13', automation: noKindAutomation },
-      { ...validAutomation, id: 'R14', automation: noDeadlineAutomation },
-      { ...validAutomation, id: 'R15', automation: { ...validAutomation.automation, deadlineAt: '' } },
+      { ...noAutomation, id: 'R13' },
+      { ...validAutomation, id: 'R14', automation: noKindAutomation },
+      { ...validAutomation, id: 'R15', automation: noDeadlineAutomation },
+      { ...validAutomation, id: 'R16', automation: { ...validAutomation.automation, deadlineAt: '' } },
+      { ...validAutomation, id: 'R17', automation: noRunLimitAutomation },
+      { ...validAutomation, id: 'R18', automation: { ...validAutomation.automation, runLimitMs: 0 } },
+      { ...validAutomation, id: 'R19', automation: { ...validAutomation.automation, runLimitMs: -1 } },
+      { ...validAutomation, id: 'R20', automation: { ...validAutomation.automation, runLimitMs: '100' } },
+      { ...validAutomation, id: 'R21', automation: { ...validAutomation.automation, runLimitMs: 1.5 } },
       {
-        id: 'R16', task: 'T3', placementId: 'P-seat-1', requestId: 'req-task-1', agent: 'codex', role: 'owner',
+        id: 'R22', task: 'T3', placementId: 'P-seat-1', requestId: 'req-task-1', agent: 'codex', role: 'owner',
         resumes: null, continues: false, session: null, caller: null, cwd: root, launch,
         state: 'queued', reason: null, into: null, stop_requested: false, exit: null, usage: null,
         created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
@@ -247,7 +275,7 @@ test('control migration preserves existing Runs and relations, restores indexes 
       );
     }
 
-    // Immutability trigger rejects changing role or automation ownership fields (including deadlineAt).
+    // Immutability trigger rejects changing role or automation ownership fields (including deadlineAt and runLimitMs).
     assert.throws(
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.operationId', 'op-2') WHERE id = 3").run(),
       /run ownership is immutable/,
@@ -264,8 +292,12 @@ test('control migration preserves existing Runs and relations, restores indexes 
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.deadlineAt', '2026-12-15T01:00:00.000Z') WHERE id = 3").run(),
       /run ownership is immutable/,
     );
+    assert.throws(
+      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.runLimitMs', 600000) WHERE id = 3").run(),
+      /run ownership is immutable/,
+    );
 
-    // Contract schema rejects Task-only fields, non-null into, and non-A<n> automationId.
+    // Contract schema rejects Task-only fields, non-null into, non-A<n> automationId, and invalid runLimitMs.
     assert.equal(automationRunRecordSchema.safeParse(validAutomation).success, true);
     for (const forbidden of [
       { ...validAutomation, attempt: 1 },
@@ -276,20 +308,46 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, compactions: [] },
       { ...validAutomation, into: 'R1' },
       { ...validAutomation, automation: { ...validAutomation.automation, automationId: 'not-an-id' } },
+      { ...validAutomation, automation: noRunLimitAutomation },
+      { ...validAutomation, automation: { ...validAutomation.automation, runLimitMs: 0 } },
+      { ...validAutomation, automation: { ...validAutomation.automation, runLimitMs: 1.5 } },
     ]) {
       assert.equal(automationRunRecordSchema.safeParse(forbidden).success, false);
     }
+
+    // Deadline calculation & effective deadline owner (queued vs running):
+    const t0 = Date.parse('2026-12-15T00:00:00.000Z');
+    // Omitted timeoutMs: wait does not consume execution time (55 s remaining -> 50 s runLimitMs, 60 s + 50 s overall ceiling).
+    const omittedBounds = computeAutomationDeadline(t0, { callerRemainingMs: 55_000 });
+    assert.deepEqual(omittedBounds, {
+      deadlineAt: new Date(t0 + AUTOMATION_QUEUE_WAIT_MAX_MS + 50_000).toISOString(),
+      runLimitMs: 50_000,
+    });
+    const queuedOmitted = { automation: { ...validAutomation.automation, ...omittedBounds }, started_at: null };
+    assert.equal(automationRunDeadline(queuedOmitted), t0 + 110_000);
+    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 50_000), false, '50 s wait does not expire before start');
+    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 110_000), true, 'waiting past deadlineAt expires');
+    assert.equal(automationRunMinutes(queuedOmitted, t0 + 50_000), 50_000 / 60_000, 'launch after 50 s wait keeps full 50 s runLimitMs');
+    const startedOmitted = { ...queuedOmitted, started_at: new Date(t0 + 50_000).toISOString() };
+    assert.equal(automationRunDeadline(startedOmitted), t0 + 100_000, 'running deadline is min(deadlineAt, started_at + runLimitMs)');
+    assert.equal(automationDeadlineExceeded(startedOmitted, t0 + 99_999), false);
+    assert.equal(automationDeadlineExceeded(startedOmitted, t0 + 100_000), true);
+
+    // Explicit timeoutMs: counts from creation (including queue wait).
+    const explicitBounds = computeAutomationDeadline(t0, { timeoutMs: 15_000, callerRemainingMs: 30_000 });
+    assert.deepEqual(explicitBounds, { deadlineAt: new Date(t0 + 15_000).toISOString(), runLimitMs: 15_000 });
+    const queuedExplicit = { automation: { ...validAutomation.automation, ...explicitBounds }, started_at: null };
+    assert.equal(automationRunMinutes(queuedExplicit, t0 + 10_000), 5_000 / 60_000, 'explicit timeoutMs counts queue wait');
+    assert.equal(automationDeadlineExceeded(queuedExplicit, t0 + 15_000), true);
+    const startedExplicit = { ...queuedExplicit, started_at: new Date(t0 + 10_000).toISOString() };
+    assert.equal(automationRunDeadline(startedExplicit), t0 + 15_000);
+
+    // Explicit timeoutMs wider than caller remaining budget caps runLimitMs once started.
+    const cappedBounds = computeAutomationDeadline(t0, { timeoutMs: 60_000, callerRemainingMs: 30_000 });
+    assert.deepEqual(cappedBounds, { deadlineAt: new Date(t0 + 60_000).toISOString(), runLimitMs: 25_000 });
     assert.equal(
-      computeAutomationDeadline(Date.parse('2026-12-15T00:00:00.000Z'), { callerRemainingMs: 30_000 }),
-      '2026-12-15T00:00:25.000Z',
-    );
-    assert.equal(
-      computeAutomationDeadline(Date.parse('2026-12-15T00:00:00.000Z'), { timeoutMs: 10_000, callerRemainingMs: 30_000 }),
-      '2026-12-15T00:00:10.000Z',
-    );
-    assert.equal(
-      computeAutomationDeadline(Date.parse('2026-12-15T00:00:00.000Z'), { timeoutMs: 60_000, callerRemainingMs: 30_000 }),
-      '2026-12-15T00:00:25.000Z',
+      automationRunDeadline({ automation: { ...validAutomation.automation, ...cappedBounds }, started_at: new Date(t0 + 5_000).toISOString() }),
+      t0 + 30_000,
     );
 
     // Restored task_log_references trigger refuses referencing an automation Run as a Task Run.
@@ -576,32 +634,56 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
   await h.waitState(afterStop, 'succeeded');
   assert.equal(h.store.getText(afterStop.id)?.result, 'ran after human stop');
 
-  // --- 2. Call deadline (`automation.deadlineAt`) stops running & queued automation Runs even with limits.run_minutes=0, freeing the 4th slot. ---
-  const expiringRunning = createAutomation(h, { gate: h.gate('life-deadline-run') }, { automationId: 'A2', runNumber: 1, timeoutMs: 1200 });
-  const expiringQueued = createAutomation(h, { output: 'must expire in queue' }, { automationId: 'A2', runNumber: 2, timeoutMs: 150 });
-  const afterDeadline = createAutomation(h, { output: 'ran after deadline' }, { automationId: 'A2', runNumber: 3, timeoutMs: 30_000 });
+  // --- 2. Call deadline (`deadlineAt` + `runLimitMs`):
+  //   - `runLimitMs` stops a running Run even when `deadlineAt` is 60+ s away and `limits.run_minutes = 0`.
+  //   - Waiting past `deadlineAt` while queued expires to `failed(timeout)`.
+  //   - When `timeoutMs` is omitted, queue wait does NOT subtract from `runLimitMs` once the Run launches. ---
+  const expiringRunning = createAutomation(
+    h,
+    { gate: h.gate('life-deadline-run') },
+    { automationId: 'A2', runNumber: 1, callerRemainingMs: 6_200 }, // runLimitMs = 1_200 ms, deadlineAt = now + 61_200 ms
+  );
+  const expiringQueued = createAutomation(
+    h,
+    { output: 'must expire in queue' },
+    { automationId: 'A2', runNumber: 2, timeoutMs: 150 },
+  );
+  const waitedCreatedAt = Date.now();
+  const waitedRun = createAutomation(
+    h,
+    { gate: h.gate('life-waited-run'), output: 'completed after queue wait' },
+    { automationId: 'A2', runNumber: 3, callerRemainingMs: 6_600 }, // runLimitMs = 1_600 ms, deadlineAt = now + 61_600 ms
+  );
   assert.deepEqual((await h.tick()).launched, [expiringRunning.id]);
   const expiringAgent = await h.ready(expiringRunning);
 
-  // Wait until queued deadline has passed, verify hasDueAutomationRun wakes settle, and tick settles it to failed(timeout).
+  // Wait until queued deadlineAt has passed, verify hasDueAutomationRun wakes settle, and tick settles it to failed(timeout).
   await until(() => hasDueAutomationRun(h.store), 'expired queued automation Run is detected as due');
   await h.tick();
   const expiredQ = h.store.runtimeGet(expiringQueued.id);
   assert.equal(expiredQ?.state, 'failed');
   assert.equal(expiredQ?.reason, 'timeout');
 
-  // Running Run expires on its own deadlineAt despite limits.run_minutes = 0, freeing the slot for afterDeadline.
+  // Running Run expires on `started_at + runLimitMs` (1.2 s) despite `deadlineAt` being ~61 s away and `limits.run_minutes = 0`.
   const timedOut = await h.waitState(expiringRunning, 'failed');
   assert.equal(timedOut.reason, 'timeout');
   await until(() => !alive(expiringAgent.pid, true), 'timed-out automation agent exited');
-  await h.waitState(afterDeadline, 'succeeded');
-  assert.equal(h.store.getText(afterDeadline.id)?.result, 'ran after deadline');
+
+  // `waitedRun` now launches after sitting queued for > 1.2 s; hold it open another 700 ms so total age from creation
+  // exceeds `runLimitMs` (1.6 s) while execution time from `started_at` stays well below 1.6 s -> must succeed!
+  await h.ready(waitedRun);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  assert.ok(Date.now() - waitedCreatedAt > waitedRun.automation.runLimitMs, 'total wall time from creation exceeded runLimitMs');
+  h.release('life-waited-run');
+  await h.waitState(waitedRun, 'succeeded');
+  assert.equal(h.store.getText(waitedRun.id)?.result, 'completed after queue wait');
 
   // Release the 3 held slots to start section 3 cleanly.
   h.release('life-hold-1');
   h.release('life-hold-2');
   h.release('life-hold-3');
   await Promise.all([h.waitState(hold1, 'succeeded'), h.waitState(hold2, 'succeeded'), h.waitState(hold3, 'succeeded')]);
+  assert.equal(hasDueAutomationRun(h.store), false, 'SQL fast-path returns false when no automation Run is open');
 
   // --- 3. Server restart recovery ends all orphaned automation Runs (queued, running, and needs_review with diagnostic) and frees all 4 slots. ---
   const orphan1 = createAutomation(h, { gate: h.gate('life-orphan-1') }, { automationId: 'A3', runNumber: 1 });
