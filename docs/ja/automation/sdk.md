@@ -1,6 +1,6 @@
 # SDK（ベータ）
 
-Node.js の外部プログラムや CI のスクリプトから alpacawork サーバーへ接続し、タスクの作成・依頼・待機・質問への回答・コメント・停止・参照、AI の実行（Run）とコーディネーターのコンテキストの参照、外部呼び出し（`signal`）の自動化の実行・履歴の読み取り・中止、受信 URL への送信を行うための SDK（`@alpacakit/alpacawork-sdk`）の使い方と仕様です。
+Node.js の外部プログラムや CI のスクリプトから alpacawork サーバーへ接続するための SDK（`@alpacakit/alpacawork-sdk`）の使い方と仕様です。タスクの操作（作成・依頼・待機・回答・コメント・停止・参照）、Run とコーディネーターのコンテキストの参照、外部呼び出し（`signal`）の自動化の実行・履歴確認・中止、受信 URL への送信を行えます。
 
 このパッケージはベータ版です。公開する関数や型の形は今後変わりえます。
 
@@ -17,7 +17,7 @@ alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`�
 
 ### 実行環境による権限の違い
 
-SDK がサーバーへ送る実行元の印は、alpacawork の環境変数（`ALPACAWORK_PROGRAM_TOKEN`、または `ALPACAWORK_RUN` と `ALPACAWORK_RUN_TOKEN` の組）だけです。Claude Code や Codex の会話の印は拾いません（その端末から起動したアプリの権限が変わらないようにするため）。
+SDK がサーバーへ送る実行元の印は、alpacawork が Run へ渡す環境変数（`ALPACAWORK_RUN` と `ALPACAWORK_RUN_TOKEN` の組）などの専用トークンだけです。Claude Code や Codex の会話の印は拾いません（その端末から起動したアプリの権限が変わらないようにするため）。
 
 | 環境 | 誰として扱うか | できること |
 | --- | --- | --- |

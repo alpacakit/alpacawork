@@ -53,7 +53,7 @@
 | --- | --- | --- |
 | 目的 | **AI に答えさせるだけ**（抽出・分類・判定・要約）。タスク作成や記憶の保存は自動化のコードが行う | **画面のコーディネーターと同じ指示とプロジェクト方針で判断し、必要なら AI 自身がタスクを作って依頼する** |
 | AI が読むもの | `prompt` と `data` のみ（`coordinator.md` やプロジェクト方針は読まない） | 画面のコーディネーターと同じ起動指示（`coordinator.md`・メモとその後の利用者発言）・プロジェクト方針・`prompt`・`data` |
-| AI ができる操作 | alpacawork の参照のみ（書く操作はすべて拒否） | 対象プロジェクト直下へのタスク作成、有効なエージェントからの責任者配置、作成したタスクやこの自動化が直接作った既存タスクへの依頼、それらやイベント元のタスクへのコメント記録のみ |
+| AI ができる操作 | alpacawork の参照のみ（書く操作はすべて拒否） | 対象プロジェクト直下のタスク作成・依頼・コメントのみ（詳しくは [`coordinator.run`](#coordinatorrun)） |
 | 呼べる場所 | `trigger`・`run` | `run` のみ |
 | 必要な設定 | なし（`ai` を指定する場合は `config.uses.ai`） | `config.uses.coordinator: true` と `config.limits.tasksPerRun`（1以上） |
 | 構造化出力（`schema`） | 対応（`aw.z` で型付き JSON を受ける） | なし（`reply` と `taskIds`・`refusedByLimit` が返る） |
@@ -62,7 +62,7 @@
 | 軽さ | 軽い（定型の判定に向く） | 毎回新しい会話で `coordinator.md` と方針を読む |
 
 - 「コーディネーターのメモや最近の利用者の発言を踏まえて判断したいが、タスクの作成条件や担当 AI はコードで決めたい」場合は、`coordinator.getContext()` で読んだ内容を `agent.run` の `data` に渡し、返答を見てコードから `tasks.createAndRequest` を呼びます（[見本 2](#見本-2-知らせを仕分けして必要なときだけタスクにする)）。
-- どちらもタスクの Run とは別の、ワークスペース全体で同時 4 つの AI 実行枠を共有します（ほかの自動化の `agent.run`・`coordinator.run` とも分け合います）。空き枠を待つ時間（1 回の呼び出し全体で合計最大 60 秒）は `trigger` の 60 秒や `run` の `timeoutMinutes` に数えません。同じ回の中では、`agent.run` は同時 2 つずつ、`coordinator.run` は 1 つずつ順番に動きます。どちらの Run もタスクの Run 欄には出ず、実行中のみ Run 一覧に表示されます。返答は `runs.get` で読めます。
+- どちらもタスクの Run とは別の、ワークスペース全体で同時 4 つの AI 実行枠を分け合います。同じ回の中では、`agent.run` は同時 2 つずつ、`coordinator.run` は 1 つずつ順番に動きます（枠待ち時間と `timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。どちらの Run もタスクの Run 欄には出ず、実行中のみ Run 一覧に表示されます。返答は `runs.get` で読めます。
 
 ## context のプロパティと第2引数
 
@@ -88,8 +88,10 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 | `timeoutMs` | `number` | その場所の残り時間（**`tasks.wait` のみ必須**） | 呼び出しの制限時間（ミリ秒）。過ぎると `timeout` |
 | `abortSignal` | `AbortSignal` | 自動化が止められたときに自動中断 | 途中でやめると `aborted` |
 
-- `tasks.wait` で指定した `timeoutMs` がその場所の残り時間より長い場合、および `agent.run`・`coordinator.run` で `timeoutMs` を省略した場合は、残り時間の 5 秒前に `timeout` になります（catch して結果を返して終了できます）。
-- `agent.run`・`coordinator.run` で AI 実行枠の空きを待つ時間（1 回の呼び出し全体で合計最大 60 秒。`coordinator.run` で次の AI へ移った場合も合算）は、`timeoutMs` を省略した場合はその場所の残り時間に数えず、AI が動き出してから残り時間の 5 秒前まで待ちます。`timeoutMs` を明示した場合は枠待ち時間も含めて `timeoutMs` で打ち切ります（枠待ちが合計 60 秒を超えた場合も `timeout` になります）。
+- `tasks.wait`・`agent.run`・`coordinator.run` で指定した `timeoutMs` がその場所の残り時間より長い場合や、`agent.run`・`coordinator.run` で `timeoutMs` を省略した場合は、残り時間の 5 秒前に `timeout` になります（catch して結果を返して終了できます）。
+- `agent.run`・`coordinator.run` で AI 実行枠の空きを待つ時間は、1 回の呼び出し全体で合計最大 60 秒です（`coordinator.run` で次の AI へ移った場合も合算し、超えると `timeout` になります）。
+  - `timeoutMs` を省略した場合: 枠待ち時間はその場所の残り時間に数えず、AI が動き出してから残り時間の 5 秒前まで待ちます。
+  - `timeoutMs` を明示した場合: 枠待ち時間も含めて `timeoutMs` で打ち切ります。
 
 ## 権限と上限
 
@@ -105,12 +107,13 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 次の状態のタスクには自動化から `tasks.request` を送れず `conflict` になります（事前に `task.canRequest` で確認できます）。
 
 - 利用者あての問いが開いている、または利用者の確認待ち（人の判断待ちを自動化が閉じないため）
-- 保留中、または中止済み
+- 保留中、中止済み、またはアーカイブ済み
+- 責任者の会話（Run）が人の確認待ち（`needs_review`）
 - `awaitReview: true` で作ったタスクが失敗した状態（やり直すかは利用者が決めるため）
 
-確認待ちと `awaitReview: true` の失敗では、`tasks.stop` も `conflict` になります。
+確認待ち・`awaitReview: true` の失敗・アーカイブ済みでは、`tasks.stop` も `conflict` になります。
 
-プレビュー実行中の読み込み操作（`tasks.get`・`tasks.list`・`tasks.wait`・`runs.get`・`coordinator.getContext`・`automation.get`）は、プレビューを実行した呼び手が直接読める範囲に制限されます（範囲外は `forbidden`。例: タスクの Run やコーディネーターが `uses.coordinator: true` の自動化をプレビューすると `coordinator.getContext` は `forbidden` になります）。
+プレビュー時の読み込み範囲や仮の結果の扱いは [プレビューとテストの違い](README.md#プレビューとテストの違い) を参照してください。
 
 ### projectId・ai などを省略したときの決まり
 
@@ -151,7 +154,7 @@ import type { AlpacaworkError } from 'alpacawork';
 | `forbidden` | 見えるが、その操作は許されていない | 失敗。呼ぶ場所（`trigger`/`run`）・相手・`config.uses` を見直す |
 | `conflict` | 今の状態ではできない、または読んだ後に変わった | 失敗。`tasks.get` や `folder.get` で読み直して決め直す |
 | `limit` | 自動化の上限（`tasksPerRun`・`aiCallsPerDay` など）に達した | `trigger` はスキップ、`run` は中止（[自動無効になる失敗](README.md#実行履歴の確認)に数えない） |
-| `temporary` | 一時的に利用できない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'ai_limit_after_write'`） | 失敗。後でやり直す。`coordinator.run` は `detail.taskIds` を確認する |
+| `temporary` | 一時的に利用できない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'ai_limit_after_write'` など） | 失敗。後でやり直す。`coordinator.run` は `detail.taskIds` を確認する |
 | `unknown_result` | 書く操作を送ったが結果が分からない | 失敗。作り直さず・`tasks.stop` せず、読んで確認する（下を参照） |
 | `timeout` | `timeoutMs` または残り時間に達した | 失敗。`tasks.wait` なら仕事は継続中。`agent.run`・`coordinator.run` は AI が停止済み |
 | `aborted` | `abortSignal` または手動中止でやめた | 中止。`tasks.wait` なら仕事は継続中 |
@@ -296,7 +299,7 @@ const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000 });
 - **戻り値**: `{ task: TaskDetail }`
 - **固有エラー**: `not_found`・`timeout`・`aborted`
 - `timeout` や `aborted` になっても、AI の仕事自体は続きます。
-- プレビューで作成した仮の ID に呼ぶとすぐ返ります（`task.preview: true`・`waitingFor: null`・`report: null`）。待った結果を使う自動化では `if (aw.preview) return { summary: ... }` で待つ前に終了します。
+- プレビューで作成した仮の ID に呼ぶとすぐ返ります（`task.preview: true`・`waitingFor: null`・`report: null`）。プレビュー時の扱い方は [プレビューとテストの違い](README.md#プレビューとテストの違い) を参照してください。
 
 ## tasks.comment
 
@@ -312,7 +315,7 @@ const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000 });
 
 - **入力**: `{ taskId: string }`
 - **戻り値**: `{ taskId: string, preview: boolean }`
-- **固有エラー**: `not_found`・`forbidden`・`conflict`（確認待ち・`awaitReview: true` の失敗）・`unknown_result`
+- **固有エラー**: `not_found`・`forbidden`・`conflict`（確認待ち・`awaitReview: true` の失敗・アーカイブ済み）・`unknown_result`
 
 ## tasks.get
 
@@ -365,11 +368,11 @@ if (run.replyStatus === 'present') console.log(run.reply);
   - `data?: Json` — 指示ではなく資料として渡す JSON（`prompt` と `data` は合わせて 128 KiB まで）
   - `schema?: z.ZodType` — `aw.z` で定義した Zod スキーマ（省略時は文字列のまま `reply` が返る）
   - `ai?: string` — `config.uses.ai` に定義した名前（1つのみ。省略時は設定画面のタスク用「AI の並び」）
-  - `projectId?: string` — 対象プロジェクト（省略時の決まりは上表）
+  - `projectId?: string` — 対象プロジェクト（省略時の決まりは [projectId・ai などを省略したときの決まり](#projectidai-などを省略したときの決まり)）
 - **戻り値**: `{ reply: T, runId: string }`（`schema` 指定時は検証済みの値、省略時は `string`）
 - **固有エラー**: `invalid`（`detail.phase` が `'input'` または `'output'`、`output` 時は `detail.runId` つき）・`not_found`（存在しない `projectId`）・`forbidden`・`limit`（`limits.aiCallsPerDay`）・`temporary`・`timeout`・`aborted`
-- **上限・並び**: 呼び出し 1 回ごとに `config.limits.aiCallsPerDay`（既定 `20`、`coordinator.run` と合算）に 1 回数え、上限に達すると `limit` になります。同じ回の中で 3 つ以上並べた場合は同時 2 つずつ順番に動きます（全体の同時 4 枠・枠待ち時間・`timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。
-- プレビューでも実際に AI が動きます（費用が発生し、プレビュー用の1日上限があります）。
+- **上限・並び**: 呼び出し 1 回ごとに `config.limits.aiCallsPerDay`（既定 `20`、`coordinator.run` と合算）に 1 回数え、上限に達すると `limit` になります。実行枠と時間制限の扱いは [使い分け](#agentrun-と-coordinatorrun-の使い分け)・[第2引数（オプション）](#第2引数オプション) を参照してください。
+- プレビューでも実際に AI が動きます（[プレビューとテストの違い](README.md#プレビューとテストの違い)）。
 
 ## coordinator.getContext
 
@@ -391,7 +394,7 @@ const coordinator = await aw.coordinator.getContext();
   - `prompt: string` — 自動化からの指示（利用者の言葉としては扱われず、「User instructions」にも書かれない）
   - `data?: Json` — コーディネーター役の AI が読む資料（`prompt` と `data` は合わせて 128 KiB まで。AI が作ったタスクには自動で付かず、必要な内容は AI が依頼文に書く）
   - `ai?: string | string[]` — コーディネーター役の AI（`config.uses.ai` の名前を 1 つまたは配列。省略時は画面のコーディネーターと同じ並び）
-  - `projectId?: string` — 対象プロジェクト（省略時の決まりは上表）
+  - `projectId?: string` — 対象プロジェクト（省略時の決まりは [projectId・ai などを省略したときの決まり](#projectidai-などを省略したときの決まり)）
   - `awaitReview?: boolean` — `true` にすると、この呼び出しで AI が作る全タスクが利用者の確認待ちになる（既定 `false`）
 - **戻り値**: `{ reply: string, runId: string, taskIds: string[], refusedByLimit: number, preview: boolean }`
   - `taskIds`: この呼び出しで AI が新規作成または既存タスクへ追加依頼したタスクの ID 一覧（なければ `[]`）
@@ -401,16 +404,24 @@ const coordinator = await aw.coordinator.getContext();
   - できること: 対象プロジェクト直下へのタスク作成、設定画面で有効なエージェントからの責任者配置（プロジェクト方針に従って選ぶ。`uses.ai` では絞られない）、作ったタスクやこの自動化が直接作った既存タスクへの依頼（頼めない状態を除く）、それらのタスクやイベント元のタスクへのコメント記録、および対象プロジェクト内の参照（プロジェクト方針・`config get`・`field get`・`field list`・`snippet list`・`automation input` を含む）。
   - できないこと: 上記以外の書く操作すべて（問いへの回答・受け入れ・停止・責任者交代・値の書き換え・設定や自動化やスニペットやメモの変更、利用者の言葉としての引用 `--from-user` / `--quote`、別プロジェクトへの操作）と `settings get`/`set`（返答言語は起動時の指示に渡されます）。答える人がいないため、確認したいことは `reply` に書いて終える。
 - **上限・並び・再試行**:
-  - AI が作成・依頼したタスクも、コードが呼んだ分と合わせて `limits.tasksPerRun` に数えます（作成して依頼で 1 件）。呼び出し時点で残り枠が 0 なら起動前に `limit` になります。呼び出し自体は `limits.aiCallsPerDay`（既定 `20`、`agent.run` と合算）に 1 回数えます。
-  - 同じ回の中で複数並べた場合は 1 つずつ順番に動きます（全体の同時 4 枠・枠待ち時間・`timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。
-  - `ai` に配列を渡した場合や省略して設定画面の並びを使う場合、AI の利用上限に当たったときだけ、まだ何も書き込んでいなければ次の AI で新しい Run を起こします（通常の失敗や時間切れでは移りません。返る `runId` は最後の Run、枠待ち時間は合計最大 60 秒）。すでに書き込み（タスク作成・責任者配置・依頼・コメント）を行っていた場合は次へ移らず、`temporary`（`detail.reason: 'ai_limit_after_write'`、`detail.runId`、`detail.taskIds`）で返ります。
-- **プレビュー**: AI は動かず `{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-1', taskIds: [], refusedByLimit: 0, preview: true }` を返し、実行予定の処理に `prompt`・`data` などの入力内容が表示されます。設定や引数の誤り・上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はプレビューでもエラーになります。
+  - AI が作成・依頼したタスクも、コードが呼んだ分と合わせて `limits.tasksPerRun` に数えます（作成して依頼で 1 件）。呼び出し時点で残り枠が 0 なら起動前に `limit` になります。呼び出し自体は `limits.aiCallsPerDay`（既定 `20`、`agent.run` と合算）に 1 回数えます。実行枠と時間制限の扱いは [使い分け](#agentrun-と-coordinatorrun-の使い分け)・[第2引数（オプション）](#第2引数オプション) を参照してください。
+  - `ai` に配列を渡した場合や省略して設定画面の並びを使う場合、AI の利用上限に当たったときだけ、まだ何も書き込んでいなければ次の AI で新しい Run を起こします（通常の失敗や時間切れでは移りません。返る `runId` は最後の Run）。すでに書き込み（タスク作成・責任者配置・依頼・コメント）を行っていた場合は次へ移らず、`temporary`（`detail.reason: 'ai_limit_after_write'`、`detail.runId`、`detail.taskIds`）で返ります。
+- **プレビュー**: AI は動かず `{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-1', taskIds: [], refusedByLimit: 0, preview: true }` を返し、実行予定の処理に `prompt`・`data` などの入力内容が表示されます（エラーの扱いは [プレビューとテストの違い](README.md#プレビューとテストの違い)）。
 - **実行ディレクトリと画面の見え方**: AI の実行ディレクトリ（カレントディレクトリ）は Run ごとの空ディレクトリです（`folder.*` の記憶フォルダとは別です）。画面のコーディネーター会話やタスクの Run 欄には出ません。AI が作成・依頼したタスクはプロジェクト直下に出て、自動化の実行履歴（その回のタスク一覧）にも入り、依頼したタスクは `limits.waitForPrevious` の対象になります。
 - **固有エラー**: `invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`
 
+## 記憶フォルダ（folder.*）
+
+この自動化専用の記憶フォルダ（プロジェクト内の `automations/<自動化ID>`）にテキストファイルを保存し、回をまたいで読み書きできます。
+
+- **画面での確認**: 対象プロジェクトを開いて「ファイル」から `automations/<自動化ID>` を開きます。
+- **書き込みの競合**: 同じ自動化の回は同時に 1 つずつ動くため、同じ自動化どうしでは競合しません。人・CLI・タスクの AI が同じ記憶フォルダを書き換えた場合は `expectedDigest` の照合で `conflict` になるため、必要に応じて読み直して書き直します。
+- **パスの決まり**: `path` は相対パス（3階層まで、拡張子 `.md`・`.txt`・`.json`・`.jsonl`・`.csv`、英数字と `._-` のみ）です。
+- **上限**: 1 ファイル 64 KiB、フォルダ全体で 50 ファイル・1 MiB です（超えると `limit`）。追記し続けるファイルは 64 KiB で `limit` になるため、古い記録を削るか月ごとのファイル（例 `log-2026-12.jsonl`）などに分けて保存します。
+
 ## folder.list
 
-この自動化専用の記憶フォルダ（プロジェクト内の `automations/<自動化ID>`）にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。人が画面で確認するときは、対象プロジェクトを開いて「ファイル」から `automations/<自動化ID>` を開きます。同じ自動化の回は同時に 1 つずつ動くため同じ自動化どうしでは競合しませんが、人・CLI・タスクの AI が同じ記憶フォルダを書き換えた場合は `expectedDigest` の照合で `conflict` になるため、必要に応じて読み直して書き直します。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。
 
 - **入力**: `{ projectId?: string }`（省略可）
 - **戻り値**: `{ location: { projectId: string, path: string } | null, files: { path: string, bytes: number, digest: string, updatedAt: string }[] }`（保存前のプレビューでは `location: null`）
@@ -418,28 +429,25 @@ const coordinator = await aw.coordinator.getContext();
 
 ## folder.get
 
-記憶フォルダのテキストファイルを 1 件読み込みます。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) のテキストファイルを 1 件読み込みます。`trigger`・`run` の両方で使えます。
 
 - **入力**: `{ path: string, projectId?: string }`
 - **戻り値**: `{ path: string, content: string | null, digest: string | null }`（ファイルがない場合は `content`・`digest` ともに `null`）
 - **固有エラー**: `invalid`・`not_found`（存在しない `projectId`）・`forbidden`
 
-`path` は相対パス（3階層まで、拡張子 `.md`・`.txt`・`.json`・`.jsonl`・`.csv`、英数字と `._-` のみ）です。
-
 ## folder.put
 
-記憶フォルダのテキストファイルを照合つきで保存します。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) のテキストファイルを照合つきで保存します。`trigger`・`run` の両方で使えます。
 
 - **入力**: `{ path: string, content: string, expectedDigest: string | null, projectId?: string }`
   - `expectedDigest`: 直前に `folder.get` 等で読んだ `digest`。新規作成時は `null`。
 - **戻り値**: `{ path: string, bytes: number, digest: string, preview: boolean }`
-- **固有エラー**: `conflict`（読んだ後にファイルが変わった）・`invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`（1ファイル 64 KiB、フォルダ全体で 50 ファイル・1 MiB を超えた場合）
-- 追記し続けるファイルは 1 ファイル 64 KiB で `limit` になるため、古い記録を削るか月ごとのファイル（例 `log-2026-12.jsonl`）などに分けて保存します。
-- プレビューでは実際の記憶フォルダは変わらず、同じプレビュー内の `folder.get`・`folder.list` にだけ反映されます（`preview: true`）。
+- **固有エラー**: `conflict`（読んだ後にファイルが変わった）・`invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`
+- プレビュー時は `preview: true` を返し、実際の記憶フォルダは変わりません（[プレビューとテストの違い](README.md#プレビューとテストの違い)）。
 
 ## folder.edit
 
-記憶フォルダの既存テキストファイルを照合つきで部分編集し、1回の保存で確定します。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) の既存テキストファイルを照合つきで部分編集し、1回の保存で確定します。`trigger`・`run` の両方で使えます。
 
 - **入力**: `{ path: string, expectedDigest: string, edits: { oldText: string, newText: string }[], projectId?: string }`
   - `edits` は 1〜20 件を順に適用します。`oldText` が空文字なら末尾に追記します。空でない `oldText` はファイル内にちょうど 1 か所だけ存在する必要があります。

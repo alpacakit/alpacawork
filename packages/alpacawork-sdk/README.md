@@ -74,7 +74,7 @@ await sendHook({ url: process.env.ALPACAWORK_HOOK_URL!, key: 'ci-42', data: { st
 - `aw.automations`: `list`, `get`, `signal`, `runs.list`, `runs.get`, `runs.stop`
 - Read methods accept `{ timeoutMs?, abortSignal? }` (`RequestOptions`); write methods also accept `opId` (`WriteOptions`, 1–256 visible ASCII characters sent in `X-Alpacawork-Op-Id`; a UUID is generated when omitted). `tasks.wait` requires `{ timeoutMs, abortSignal? }` (`WaitOptions`).
 - Writes whose outcome is unconfirmed automatically retry up to 3 attempts (250 ms and 1,000 ms delays within `timeoutMs`) with the same `opId` (or `Idempotency-Key` for `sendHook`) before throwing `AlpacaworkError` with `code: 'unknown_result'`. Pass the same `opId` and input to retry safely later.
-- Constructor and `sendHook` URL validation failures throw `TypeError`. Call failures (including invalid arguments/options, missing `projectId` as `'not_found'`, and HTTP 3xx redirects as `'invalid'`) throw `AlpacaworkError` with `code` (`'invalid' | 'not_found' | 'forbidden' | 'conflict' | 'limit' | 'temporary' | 'unknown_result' | 'timeout' | 'aborted'`), `operation`, `opId`, and `detail`.
+- Constructor and `sendHook` URL validation failures throw `TypeError`. Call failures (including invalid arguments/options, nonexistent `projectId` as `'not_found'`, and HTTP 3xx redirects as `'invalid'`) throw `AlpacaworkError` with `code` (`'invalid' | 'not_found' | 'forbidden' | 'conflict' | 'limit' | 'temporary' | 'unknown_result' | 'timeout' | 'aborted'`), `operation`, `opId`, and `detail`.
 
 The Japanese guides cover setup, permissions, all operations, examples, errors, and retries:
 

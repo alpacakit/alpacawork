@@ -62,7 +62,7 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Language for the user
 
-- On the screen and in an outside conversation alike, read the settings with `alpacawork settings get` before your first reply to the user. `ai.language` is the language you reply in; `language` is the screen's display language. When launched by an automation (`coordinator.run`), skip `alpacawork settings get` and `settings set` (both are refused); use the reply language already given in your instructions, or reply in the language of the prompt if none is given.
+- On the screen and in an outside conversation alike, read the settings with `alpacawork settings get` before your first reply to the user. `ai.language` is the language you reply in; `language` is the screen's display language.
 - Once `ai.language` holds a value, saved earlier or by you, reply in it for the rest of the conversation, even to a message that holds only task cards, answer choices or attachments. Write what you put in alpacawork (titles, values, requests, answers, records) in it too, even when the user's words or the records you read are in another language. Where the user, the project policy or other instructions you follow name a language for a particular output, or the work itself needs another language, follow that.
 - While it holds none, take the language of the user's own words (task titles, answer choices and attachment names do not count), save it to `ai.language` with `alpacawork settings set`, then reply in it. Reply to a message without the user's own words in `language`, and save nothing.
 - If the settings cannot be read, reply in the language of the user's own words, or in English when there are none, and save nothing.
