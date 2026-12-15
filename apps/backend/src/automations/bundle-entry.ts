@@ -8,7 +8,7 @@ import {
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
-  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
+  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, BUNDLE_WAIT_PHASE_MARGIN_MS, bundleError, bundleReply,
   type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
 
@@ -39,12 +39,53 @@ function programResult<Schema extends z.ZodType>(phase: BundlePhase, schema: Sch
   return parsed.data;
 }
 
+type CallOptions = {
+  timeoutMs?: number;
+  abortSignal?: AbortSignal;
+};
+
+function parseCallOptions(operation: AutomationOperation, options: unknown): CallOptions {
+  if (options === undefined) {
+    if (operation === 'tasks.wait') {
+      throw new AlpacaworkError('invalid', operation, 'Provide { timeoutMs } as the second argument to tasks.wait');
+    }
+    return {};
+  }
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new AlpacaworkError('invalid', operation, 'Pass an options object as the second argument');
+  }
+  const record = options as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== 'timeoutMs' && key !== 'abortSignal') {
+      throw new AlpacaworkError('invalid', operation, `Unknown option "${key}"`);
+    }
+  }
+  let timeoutMs: number | undefined;
+  if (record.timeoutMs !== undefined) {
+    if (typeof record.timeoutMs !== 'number' || !Number.isFinite(record.timeoutMs) || record.timeoutMs <= 0) {
+      throw new AlpacaworkError('invalid', operation, 'timeoutMs must be a positive finite number');
+    }
+    timeoutMs = Math.ceil(record.timeoutMs);
+  } else if (operation === 'tasks.wait') {
+    throw new AlpacaworkError('invalid', operation, 'Provide timeoutMs in the second argument to tasks.wait');
+  }
+  let abortSignal: AbortSignal | undefined;
+  if (record.abortSignal !== undefined) {
+    const candidate = record.abortSignal as Partial<AbortSignal>;
+    if (typeof candidate !== 'object' || candidate === null || typeof candidate.aborted !== 'boolean' || typeof candidate.addEventListener !== 'function') {
+      throw new AlpacaworkError('invalid', operation, 'abortSignal must be an AbortSignal');
+    }
+    abortSignal = record.abortSignal as AbortSignal;
+  }
+  return { timeoutMs, abortSignal };
+}
+
 function buildContext(
   phase: BundlePhase,
-  operate: (phase: BundlePhase, name: AutomationOperation, input: unknown) => Promise<unknown>,
+  operate: (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions) => Promise<unknown>,
   meta: { preview: boolean; abortSignal: AbortSignal; triggerData?: unknown },
 ) {
-  const groups: Record<string, Record<string, (input?: unknown) => Promise<unknown>>> = {};
+  const groups: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {};
   const members: Record<string, unknown> = {
     z,
     abortSignal: meta.abortSignal,
@@ -53,18 +94,21 @@ function buildContext(
   };
   for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
     if (definition.phase !== 'both' && definition.phase !== phase) continue;
-    const call = async (input: unknown = {}) => {
+    const noInput = operation === 'automation.disable';
+    const call = async (first?: unknown, second?: unknown) => {
+      const input = noInput ? {} : (first ?? {});
+      const options = parseCallOptions(operation, noInput ? first : second);
       if (operation === 'ai.ask' && input && typeof input === 'object' && 'schema' in input && input.schema !== undefined) {
         const { schema, ...rest } = input;
         if (!(schema instanceof z.ZodType)) throw new AlpacaworkError('invalid', operation, 'Use a schema created with context.z');
         let encoded;
         try { encoded = z.toJSONSchema(schema); }
         catch { throw new AlpacaworkError('invalid', operation, 'Use a schema that can be represented as JSON'); }
-        const result = schema.safeParse(await operate(phase, operation, { ...rest, schema: encoded }));
+        const result = schema.safeParse(await operate(phase, operation, { ...rest, schema: encoded }, options));
         if (!result.success) throw new AlpacaworkError('invalid', operation, 'The AI answer did not match the supplied schema');
         return result.data;
       }
-      return operate(phase, operation, input);
+      return operate(phase, operation, input, options);
     };
     const [group, method] = operation.split('.');
     if (!group || !method) throw new Error(`Automation operations must use group.method form: ${operation}`);
@@ -80,33 +124,67 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
   const channel = parentPort!;
   const controller = new AbortController();
   const allowed = bundleReply<RunPermission>();
-  const pending = new Map<number, ReturnType<typeof bundleReply<unknown>>>();
+  const pending = new Map<number, { reply: ReturnType<typeof bundleReply<unknown>>; name: AutomationOperation }>();
   let id = 0;
   let phase: BundlePhase = 'trigger';
+  let phaseDeadlineMs = Date.now() + BUNDLE_TRIGGER_MS;
   const send = (message: BundleMessage) => channel.postMessage(message);
-  const operate = async (phase: BundlePhase, name: AutomationOperation, input: unknown): Promise<unknown> => {
-    controller.signal.throwIfAborted();
+  const operate = async (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions): Promise<unknown> => {
+    if (controller.signal.aborted) {
+      throw new AlpacaworkError('aborted', name, 'The automation was stopped');
+    }
+    if (options.abortSignal?.aborted) {
+      throw new AlpacaworkError('aborted', name, 'The operation was aborted');
+    }
+    let effectiveTimeoutMs = options.timeoutMs;
+    if (name === 'tasks.wait' && effectiveTimeoutMs !== undefined) {
+      const remaining = phaseDeadlineMs - Date.now();
+      if (effectiveTimeoutMs > remaining) {
+        effectiveTimeoutMs = Math.max(0, remaining - BUNDLE_WAIT_PHASE_MARGIN_MS);
+      }
+    }
     const number = ++id;
     const reply = bundleReply<unknown>();
-    pending.set(number, reply);
-    send({ type: 'operate', id: number, phase, name, input });
-    const data = await reply.promise;
-    return automationOperations[name].output.parse(data);
+    pending.set(number, { reply, name });
+    const onAbort = () => {
+      const entry = pending.get(number);
+      if (!entry) return;
+      pending.delete(number);
+      send({ type: 'operate-cancel', id: number, reason: 'aborted' });
+      entry.reply.reject(new AlpacaworkError('aborted', name, 'The operation was aborted'));
+    };
+    options.abortSignal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      send({
+        type: 'operate',
+        id: number,
+        phase,
+        name,
+        input,
+        ...(effectiveTimeoutMs !== undefined ? { timeoutMs: effectiveTimeoutMs } : {}),
+      });
+      const data = await reply.promise;
+      return automationOperations[name].output.parse(data);
+    } finally {
+      options.abortSignal?.removeEventListener('abort', onAbort);
+    }
   };
   channel.on('message', (message: BundleControl) => {
     if (message.type === 'abort') controller.abort();
     if (message.type === 'run-permission') allowed.resolve(message.permission);
     if (message.type === 'operate-error' || message.type === 'operate-result') {
-      const reply = pending.get(message.id);
-      if (!reply) return;
+      const entry = pending.get(message.id);
+      if (!entry) return;
       pending.delete(message.id);
-      if (message.type === 'operate-result') reply.resolve(message.value);
-      else reply.reject(new AlpacaworkError(message.error.code, message.error.operation, message.error.message, message.error.recordCode, message.error.detail));
+      if (message.type === 'operate-result') entry.reply.resolve(message.value);
+      else entry.reply.reject(new AlpacaworkError(message.error.code, message.error.operation, message.error.message, message.error.recordCode, message.error.detail));
     }
   });
   controller.signal.addEventListener('abort', () => {
     allowed.resolve({ allowed: false, reason: 'The automation was stopped' });
-    for (const waiter of pending.values()) waiter.reject(controller.signal.reason);
+    for (const { reply, name } of pending.values()) {
+      reply.reject(new AlpacaworkError('aborted', name, 'The automation was stopped'));
+    }
     pending.clear();
   }, { once: true });
 
@@ -130,6 +208,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       if (!permit.allowed) outcome = { state: 'skipped', trigger, result: null, reason: permit.reason, error: null };
       else {
         phase = 'run';
+        phaseDeadlineMs = Date.now() + launch.timeoutMinutes * 60_000;
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
         const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, triggerData: trigger?.data ?? null }));

@@ -22,7 +22,7 @@ import {
   failRunningOperations,
 } from './bundle-runs.js';
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
-import { bundleError, type BundleError } from './bundle-ipc.js';
+import { AlpacaworkError, bundleError, type BundleError } from './bundle-ipc.js';
 import { createBundleOperator, type BundleOperationContext } from './bundle-operations.js';
 import { bundleTaskProject } from './bundle-run-scope.js';
 
@@ -417,7 +417,13 @@ export class BundleRuntime {
     await Promise.allSettled([...grant.receipts.values()].map(receipt => receipt.result));
   }
 
-  operate(caller: ProgramCaller, operationId: string, operation: Parameters<BundleCallbacks['operate']>[1], input: unknown) {
+  operate(
+    caller: ProgramCaller,
+    operationId: string,
+    operation: Parameters<BundleCallbacks['operate']>[1],
+    input: unknown,
+    timeoutMs?: number,
+  ) {
     const grant = this.grants.get(caller.attemptId);
     if (!grant || grant.stop.aborted) throw new Problem(PROBLEM_CODE.forbidden, 'Automation credential is not active');
     const fingerprint = digest(JSON.stringify([operation, input]));
@@ -427,8 +433,25 @@ export class BundleRuntime {
       return previous.result;
     }
     if (grant.receipts.size >= 1000) throw new Problem(PROBLEM_CODE.conflict, 'The run reached its CLI operation limit');
-    const result = Promise.resolve().then(() => grant.operate(
-      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, { id: operationId }));
+    const result = Promise.resolve().then(async () => {
+      if (timeoutMs === undefined) {
+        return grant.operate(caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, { id: operationId });
+      }
+      const call = new AbortController();
+      const onStop = () => call.abort(new AlpacaworkError('aborted', operation, 'The automation was stopped'));
+      grant.stop.addEventListener('abort', onStop, { once: true });
+      if (grant.stop.aborted) onStop();
+      const timer = setTimeout(() => {
+        call.abort(new AlpacaworkError('timeout', operation, 'The operation timed out'));
+      }, timeoutMs);
+      timer.unref?.();
+      try {
+        return await grant.operate(caller.stage === 'condition' ? 'trigger' : 'run', operation, input, call.signal, { id: operationId });
+      } finally {
+        clearTimeout(timer);
+        grant.stop.removeEventListener('abort', onStop);
+      }
+    });
     grant.receipts.set(operationId, { fingerprint, result });
     return result;
   }

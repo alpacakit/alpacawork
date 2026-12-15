@@ -62,14 +62,16 @@ function contextMembers(phase, extraFields) {
     if (name === 'ai.ask') {
       const base = 'Named<Omit<' + input + ', "schema">, C>';
       signature =
-        indent + method + '(input: ' + base + ' & { schema?: undefined }): Promise<string>;\n' +
-        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }): Promise<z.output<S>>;\n' +
-        doc + indent + method + '(input: Named<' + input + ', C>): Promise<unknown>;';
+        indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: OperationOptions): Promise<string>;\n' +
+        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: OperationOptions): Promise<z.output<S>>;\n' +
+        doc + indent + method + '(input: Named<' + input + ', C>, options?: OperationOptions): Promise<unknown>;';
     } else if (hasNoInput(operation.input)) {
-      signature = indent + method + '(): Promise<' + output + '>;';
+      signature = indent + method + '(options?: OperationOptions): Promise<' + output + '>;';
+    } else if (name === 'tasks.wait') {
+      signature = indent + method + '(input: Named<' + input + ', C>, options: WaitOptions): Promise<' + output + '>;';
     } else {
       const optional = isInputOptional(operation.input);
-      signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>): Promise<' + output + '>;';
+      signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
     }
     const group = groups.get(groupName) ?? [];
     group.push(doc + signature);
@@ -120,6 +122,14 @@ function programDeclaration() {
       'readonly operation': ['AutomationOperation', automationDeclarationDocs.AlpacaworkError.fields.operation],
       'readonly opId': ['string | null', automationDeclarationDocs.AlpacaworkError.fields.opId],
       'readonly detail': ['Json | null', automationDeclarationDocs.AlpacaworkError.fields.detail],
+    }),
+    renderInterface('OperationOptions', automationDeclarationDocs.OperationOptions.description, {
+      'timeoutMs?': ['number', automationDeclarationDocs.OperationOptions.fields.timeoutMs],
+      'abortSignal?': ['AbortSignal', automationDeclarationDocs.OperationOptions.fields.abortSignal],
+    }),
+    renderInterface('WaitOptions', automationDeclarationDocs.WaitOptions.description, {
+      'timeoutMs': ['number', automationDeclarationDocs.WaitOptions.fields.timeoutMs],
+      'abortSignal?': ['AbortSignal', automationDeclarationDocs.WaitOptions.fields.abortSignal],
     }),
     'type AiName<C extends Config> = Config extends C ? string : C extends { uses: { ai: infer A } } ? Extract<keyof A, string> : never;',
     'type NamedAi<V, C extends Config> = V extends readonly string[] ? readonly AiName<C>[] : V extends string ? AiName<C> : V;',

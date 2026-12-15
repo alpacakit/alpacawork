@@ -557,6 +557,49 @@ function linkBoundary(read: ReadPoint, task: ControlTask, meta: ControlMetadata,
 const linkedAt = (log: readonly TaskLog[], cause: string) => new Date(Math.max(Date.now(), Date.parse(cause) + 1,
   Date.parse(log.at(-1)?.at ?? cause) + 1)).toISOString();
 
+export type OwnerRunEndBoundaryReads = {
+  getRun(id: RunId): { id: RunId; role: string; into?: RunId | null } | null;
+  getPlacement(id: string): { responsible: boolean; endedAt: string | null } | null;
+  getRequest(id: string): { purpose: string; taskId: string; runId: RunId | null } | null;
+  awaiting(taskId: string, runId: RunId, endedAt: string): boolean;
+};
+
+/**
+ * The single owner of an ended responsible Run's boundary facts for TASK_POLICY.runEnd: its last state report,
+ * questions open at its end, whether the seat awaited a return then, and whether its placement was still responsible.
+ */
+export function ownerRunEndBoundary(
+  reads: OwnerRunEndBoundaryReads,
+  task: Pick<ControlTask, 'id'> & { meta: Pick<ControlMetadata, 'baseState' | 'log'> },
+  run: { id: RunId; placementId: string; state: 'succeeded' | 'failed' | 'cancelled'; started_at: string | null; ended_at: string },
+): OwnerRunBoundary {
+  const endedAt = run.ended_at, end = Date.parse(endedAt);
+  const last = lastStateReport(task.meta.log, run.id, end);
+  const lastDecision = [...task.meta.log].reverse().find(entry => entry.runId === run.id && Date.parse(entry.at) <= end &&
+    (entry.kind === 'asked' || entry.kind === 'reported' && entry.toState !== null));
+  const placement = reads.getPlacement(run.placementId);
+  return {
+    runState: run.state,
+    started: run.started_at !== null,
+    endedByReport: last?.toState === 'done' || last?.toState === 'waiting',
+    // An instruction still waiting for a different invocation cannot retroactively erase this Run's wait.
+    // Joined input belongs to this invocation instead, so its missing replacement report remains an error.
+    openQuestionAtEnd: questionsOf(task.meta.log).some(({ asked, closing }) => {
+      if (Date.parse(asked.at) > end) return false;
+      if (!closing || Date.parse(closing.at) > end) return true;
+      if (asked.id !== lastDecision?.id || closing.kind !== 'question_withdrawn' || !closing.originCauseId) return false;
+      const request = reads.getRequest(closing.originCauseId);
+      const receiver = request?.runId ? reads.getRun(request.runId) : null;
+      return request?.purpose === 'instruction' && request.taskId === task.id && receiver?.role === 'owner' &&
+        receiver.id !== run.id && receiver.into !== run.id;
+    }),
+    awaitingAtEnd: reads.awaiting(task.id, run.id, endedAt),
+    responsibleAtEnd: placement !== null && placement.responsible &&
+      (placement.endedAt === null || Date.parse(placement.endedAt) > end),
+    baseState: task.meta.baseState,
+  };
+}
+
 /**
  * A responsible Run's start, or its end with the facts as they were then, for TASK_POLICY.runEnd: its last
  * state report, the questions open at its end, whether the seat awaited a return then, and whether its placement was
@@ -570,28 +613,12 @@ function boundary(read: ReadPoint, task: ControlTask, action: 'run_started' | 'r
     awaitingAtEnd: false, responsibleAtEnd: true, baseState };
   if (run.ended_at === null || !endedOwnWork(run.state))
     throw new Problem(PROBLEM_CODE.conflict, 'Run has not ended', { run: runId }, { reason: { kind: 'run_has_not_ended' } });
-  const endedAt = run.ended_at, end = Date.parse(endedAt);
-  const last = lastStateReport(task.meta.log, run.id, end);
-  const lastDecision = [...task.meta.log].reverse().find(entry => entry.runId === run.id && Date.parse(entry.at) <= end &&
-    (entry.kind === 'asked' || entry.kind === 'reported' && entry.toState !== null));
-  const placement = read.tx.runs.getPlacement(run.placementId);
-  return { runState: run.state, started: run.started_at !== null,
-    endedByReport: last?.toState === 'done' || last?.toState === 'waiting',
-    // An instruction still waiting for a different invocation cannot retroactively erase this Run's wait.
-    // Joined input belongs to this invocation instead, so its missing replacement report remains an error.
-    openQuestionAtEnd: questionsOf(task.meta.log).some(({ asked, closing }) => {
-      if (Date.parse(asked.at) > end) return false;
-      if (!closing || Date.parse(closing.at) > end) return true;
-      if (asked.id !== lastDecision?.id || closing.kind !== 'question_withdrawn' || !closing.originCauseId) return false;
-      const request = read.tx.runs.getRequest(closing.originCauseId);
-      const receiver = request?.runId ? read.tx.runs.get(request.runId) : null;
-      return request?.purpose === 'instruction' && request.taskId === task.id && receiver?.role === 'owner' &&
-        receiver.id !== run.id && receiver.into !== run.id;
-    }),
-    awaitingAtEnd: read.returns.awaiting(task.id, run.id, endedAt),
-    responsibleAtEnd: placement !== null && placement.responsible &&
-      (placement.endedAt === null || Date.parse(placement.endedAt) > end),
-    baseState };
+  return ownerRunEndBoundary({
+    getRun: id => read.tx.runs.get(id),
+    getPlacement: id => read.tx.runs.getPlacement(id),
+    getRequest: id => read.tx.runs.getRequest(id),
+    awaiting: (taskId, id, endedAt) => read.returns.awaiting(taskId, id, endedAt),
+  }, task, { id: run.id, placementId: run.placementId, state: run.state, started_at: run.started_at, ended_at: run.ended_at });
 }
 /** How a record changed its Task for the ancestors above it (the change facts), or null when it did not. */
 function recordChange(task: ControlTask, meta: ControlMetadata, change: DocumentChange | undefined): BelowChange | null {

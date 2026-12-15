@@ -200,7 +200,7 @@ export const bundleCommands = {
     run: (_root, input, context) => {
       const source = caller(context);
       if (source.kind !== 'program') throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires an automation credential');
-      return runtime(context).operate(source, context.opId!, input.operation, input.input);
+      return runtime(context).operate(source, context.opId!, input.operation, input.input, input.timeoutMs);
     },
   },
   'automation/types': {
