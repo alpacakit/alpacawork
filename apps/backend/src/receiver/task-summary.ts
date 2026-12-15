@@ -1,6 +1,23 @@
 import { isRunEnded, valuesText, type RunId } from '@alpacawork/contract';
+import { DELIVERY_STATE } from '@alpacawork/contract/control';
+import { speaksForUser } from '@alpacawork/raw';
 import { taskEnd } from '../analysis/rules.js';
 import type { ProjectedSummaryReader, TaskBundle, TaskDerived, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
+
+/**
+ * The Requests whose order the automatic limit reads: by submission time, then ID, compared as SQLite compares text
+ * (the order the Run snapshot reads them in, `ORDER BY submitted_at, id`).
+ */
+export const byRequestPosition = (a: { submittedAt: string; id: string }, b: { submittedAt: string; id: string }) =>
+  a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+/** The latest user reset Request position on one Task (`${submittedAt}|${id}`), or empty when none exists. */
+export function resetPosition(bundle: TaskBundle | undefined): string {
+  const resets = (bundle?.requests ?? []).filter(request => request.deliveryState !== DELIVERY_STATE.aborted &&
+    request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed && speaksForUser(request.author)).sort(byRequestPosition);
+  const last = resets.at(-1);
+  return last ? `${last.submittedAt}|${last.id}` : '';
+}
 
 export function summarizeTask(bundle: Pick<TaskBundle, 'task' | 'fileVersion'>): TaskSummary {
   const { path, meta, settings } = bundle.task;
@@ -16,6 +33,7 @@ const taskFacts: { [K in keyof TaskSummaryFacts]: (bundle: TaskBundle) => TaskSu
   watchedRuns: bundle => bundle.runs.flatMap(({ id, state }) => state === 'running' || state === 'failed' ? [{ id, state }] : []),
   searchText: bundle => valuesText(bundle.task.values),
   finishedAt: ({ task }) => taskEnd(task.meta.log, task.meta.baseState).finishedAt,
+  reset: bundle => resetPosition(bundle),
 };
 
 export function taskFactOf<K extends keyof TaskSummaryFacts>(bundle: TaskBundle | undefined, fact: K): TaskSummaryFacts[K] | undefined {

@@ -38,7 +38,7 @@ import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
 import { recordVersionOf } from './projection-contract.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
@@ -49,7 +49,7 @@ import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
 import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
-import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
+import { responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
 
 
@@ -436,8 +436,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   resolvedSeq(): number { return this.resolvedChangeSeq; }
   hasC9Mark(id: TaskId): boolean { return this.c9Marks.has(id); }
-  partTag(id: TaskId, part: TaskRecordPart | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions'): unknown {
+  partTag(id: TaskId, part: ProofPartName): unknown {
     if (part === 'schema') return recordVersionOf(this.schemas.get(id));
+    if (part === 'summary') return recordVersionOf(this.frozen.get(id)?.summary ?? this.tasks.get(id)?.summary);
+    if (part === 'reset' || part === 'unfinished') return this.taskFact(id, part);
     const frozen = this.frozen.get(id);
     if (frozen) return recordVersionOf(frozen);
     const resident = this.tasks.get(id);
@@ -684,7 +686,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }
     }
     this.tasks = value ? this.tasks.set(id, Object.freeze({
-      bundle: deepFreeze(value), summary: Object.freeze(held(previous?.summary, summarizeTask(value))),
+      bundle: deepFreeze(value), summary: Object.freeze(held(previous?.summary ?? frozen?.summary, summarizeTask(value))),
     })) : this.tasks.delete(id);
     if (before?.task.meta.kind === 'project') this.projects = this.projects.delete(id);
     if (value?.task.meta.kind === 'project') this.projects = this.projects.set(id, value.task);
@@ -785,8 +787,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   private frozenRecordFacts(bundle: TaskBundle, summary: TaskSummary, retainedEdges: readonly EdgeContribution[],
     reader: RecordsReader = this): FrozenTaskRecords {
-    return deepFreeze({ summary, facts: frozenFacts(bundle), logLength: bundle.task.meta.log.length, responsible: responsibleOf(bundle)?.id ?? null,
-      reset: resetPosition(bundle), historyNames: historyNames(reader, bundle), retainedEdges });
+    const facts = frozenFacts(bundle);
+    return deepFreeze({ summary, facts, logLength: bundle.task.meta.log.length, responsible: responsibleOf(bundle)?.id ?? null,
+      reset: facts.reset, historyNames: historyNames(reader, bundle), retainedEdges });
   }
   /** Audit reconstructs exactly the facts used by freeze, without touching the published Task's stored rows. */
   frozenAuditFacts(id: TaskId, reader: RecordsReader = this): FrozenTaskRecords | undefined {
@@ -1221,7 +1224,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /** Read `record_changes` rows committed after this snapshot's high-water mark, inside the caller's read transaction. */
   readUnseenRecordChanges(db: DatabaseSync): readonly RecordChangeRow[] {
-    return db.prepare('SELECT seq, tbl, pk, op, old_link, new_link FROM record_changes WHERE seq > ? ORDER BY seq')
+    return db.prepare('SELECT seq, tbl, op, old_pk, new_pk, old_link, new_link FROM record_changes WHERE seq > ? ORDER BY seq')
       .all(this.resolvedChangeSeq) as unknown as RecordChangeRow[];
   }
   /** Resolve a `record_changes` row against the current DB plus this snapshot's retained identities. */
@@ -1264,7 +1267,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           const reported = normalized.some(key => writtenSet.has(JSON.stringify(key)));
           if (!reported && !reload.length) {
             console.error('Projection recovered undeclared database change', {
-              table: row.tbl, pk: row.pk, op: row.op, keys: normalized, owners: decoded.extraOwners,
+              table: row.tbl, oldPk: row.old_pk, newPk: row.new_pk, op: row.op, keys: normalized, owners: decoded.extraOwners,
             });
           }
           for (const key of normalized) {
@@ -1472,7 +1475,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   returnOwner(id: string): TaskId | undefined { return this.reverseOwner('returnOwner', id); }
   dependents(task: TaskId): readonly TaskId[] { return this.values('dependents', task); }
   runByRequest(request: string): RunId | undefined {
-    return this.latestRun(this.values('runByRequest', request));
+    // `runByRequest` retains all edges (`retainEdge: true`), so resident lookup is exact and allocation-free.
+    return this.residentRunByRequest(request);
   }
   coordinatorRunByRequest(request: string): RunId | undefined {
     return this.latestRun(this.residentValues('runByRequest', request).filter(id => this.runs.get(id)?.record.role === 'coordinator'));
@@ -1483,7 +1487,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   runReferrers(run: RunId): readonly RunId[] { return this.values('runReferrers', run) as readonly RunId[]; }
   closedRequest(request: string): boolean {
-    return this.unassembled.size ? this.readAtFrame(db => closedRequestIds(db, [request]).has(request)) : this.values('closedRequests', request).length > 0;
+    if (this.unassembled.size) return this.readAtFrame(db => closedRequestIds(db, [request]).has(request));
+    if (this.residentClosedRequest(request)) return true;
+    if (!this.frozen.size) return false;
+    const held = this.identities.get(`request:${request}`)?.primary;
+    if (held?.task !== undefined && (!held.task || !this.isFrozen(held.task))) return false;
+    return this.reverseValues('closedRequests', request).length > 0;
   }
   /** The stored identities let a bounded audit remove a missing closing return without scanning other bundles. */
   closingReturnIds(request: string): readonly string[] { return this.values('closedRequests', request); }

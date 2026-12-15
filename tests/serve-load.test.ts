@@ -17,7 +17,7 @@ import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { receiverClock } from './helpers/receiver-clock.ts';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -174,7 +174,7 @@ test('bounded audit discovers an unannounced hand edit without changing unrelate
   const unchanged = before.records.bundle(unrelated.id);
   const unchangedVersion = before.requiredPv.view[unrelated.id];
   // Deliberately bypass the application's writes to exercise missing-change recovery.
-  const db = new DatabaseSync(controlDatabasePath(root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root)));
   try { db.prepare("UPDATE tasks SET title='Edited by hand' WHERE external_id=?").run(edited.id); } finally { db.close(); }
   assert.equal((await live(server.url)).tasks.find(task => task.id === edited.id)?.title, 'Default work');
   await server.feed()!.audit(16);

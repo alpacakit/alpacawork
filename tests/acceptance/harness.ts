@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { grantFixtureRequest, initializeControlFixture } from '../helpers/control-fixture.ts';
 import { commandFetch } from '../helpers/command-fetch.ts';
 import { stringify } from 'yaml';
@@ -231,7 +231,7 @@ export async function setup(t: TestContext, parallel = 8, initialize = true, pro
   const continuations = (parent: RunRecord) => records().filter(r => r.resumes !== null && r.caller?.run === parent.id && r.role === parent.role);
   const server = () => serverOf(root);
   function sql(callback: (db: DatabaseSync) => void) {
-    const db = new DatabaseSync(controlDatabasePath(root)); db.exec('PRAGMA busy_timeout=10000');
+    const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root))); db.exec('PRAGMA busy_timeout=10000');
     try { callback(db); } finally { db.close(); }
   }
   function integrity() {

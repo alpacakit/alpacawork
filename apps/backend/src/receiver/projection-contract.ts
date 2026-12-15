@@ -19,7 +19,7 @@ import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
 
-export type ProofPartName = TaskRecordPart | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
+export type ProofPartName = TaskRecordPart | 'summary' | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
 export type ProofOwnerIndex = 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner';
 export type ProofInput =
   | { readonly kind: 'part'; readonly task: TaskId; readonly part: ProofPartName; readonly tag: unknown }
@@ -106,6 +106,7 @@ export interface TaskSummaryFacts {
   watchedRuns: readonly { id: RunId; state: 'running' | 'failed' }[];
   searchText: string;
   finishedAt: string | null;
+  reset: string;
 }
 
 export interface TaskSummaryReader {
@@ -117,7 +118,7 @@ export interface TaskSummaryReader {
 
 /** The ball and seat rules read their inputs directly from the records at one projection point. */
 export type BallRecordsReader = Pick<RecordsReader,
-  'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  'summary' | 'parent' | 'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
   | 'seatSettings' | 'logOwner' | 'sentRequests' | 'taskFact'>;
 
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */

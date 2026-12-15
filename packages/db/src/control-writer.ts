@@ -44,6 +44,12 @@ export function holdControlWriter(root: string, lifetime = true): () => void {
 /** Connections also take ownership in maintenance/library composition, before SQLite opens any file. */
 export function controlConnectionLease(root: string): () => void { return holdControlWriter(root, false); }
 
+/** Single Owner of SQLite connection pragmas required for control database writes. */
+export function prepareControlConnection(db: DatabaseSync): DatabaseSync {
+  db.exec('PRAGMA recursive_triggers=ON');
+  return db;
+}
+
 /** The connection owns its borrowed writer until close, and releases it on every failed open. */
 export function connectControlDatabase(root: string, options: { busyTimeoutMs: number }, readOnly = false): DatabaseSync {
   const releaseWriter = readOnly ? undefined : controlConnectionLease(root);
@@ -56,7 +62,10 @@ export function connectControlDatabase(root: string, options: { busyTimeoutMs: n
   catch (error) { releaseWriter?.(); throw error; }
   const sqliteClose = db.close.bind(db);
   db.close = () => { try { sqliteClose(); } finally { releaseWriter?.(); } };
-  reuseStatements(db);
+  try {
+    if (!readOnly) prepareControlConnection(db);
+    reuseStatements(db);
+  } catch (error) { db.close(); throw error; }
   return db;
 }
 /** Stopped maintenance must not borrow a still-open managed connection in its own process. */

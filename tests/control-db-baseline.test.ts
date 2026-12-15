@@ -137,8 +137,9 @@ test('migrating a pre-record_changes baseline database preserves all existing ro
 
     // Subsequent writes fire the newly installed triggers.
     migrated.prepare("UPDATE tasks SET title='Post-migration title', revision=revision+1 WHERE external_id='T2'").run();
-    const recorded = migrated.prepare("SELECT tbl, pk, op FROM record_changes WHERE tbl='tasks' AND pk='T2'").all();
+    const recorded = migrated.prepare("SELECT tbl, old_pk, new_pk, op FROM record_changes WHERE tbl='tasks' AND new_pk='T2'").all();
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0]!.op, 'U');
+    assert.equal(recorded[0]!.old_pk, 'T2');
   } finally { migrated.close(); }
 });

@@ -17,11 +17,12 @@ export type ProofVerdict = 'ok' | 'held-mismatch' | 'input-mismatch';
 
 /** Single table mapping `taskFact` names to the bundle part they read. */
 const taskFactPart: { readonly [K in keyof TaskSummaryFacts]: ProofPartName } = {
-  unfinished: 'runs',
+  unfinished: 'unfinished',
   menuRunning: 'runs',
   watchedRuns: 'runs',
   searchText: 'task',
   finishedAt: 'task',
+  reset: 'reset',
 };
 
 /** Single table expanding composite `recordParts` selections to every sub-part read with them. */
@@ -108,36 +109,36 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             };
           case 'summary':
             return (task: TaskId) => {
-              // Parent/ancestor summaries are tracked via `task`, avoiding false mismatches on `fileVersion`.
-              addPart(task, 'task');
+              // Track summaries by `summary` (held by value), avoiding false mismatches on log or value edits.
+              addPart(task, 'summary');
               return target.summary(task);
             };
           case 'parent':
             return (task: TaskId) => {
-              addPart(task, 'task');
+              addPart(task, 'summary');
               return target.parent(task);
             };
           case 'ancestors':
             return (task: TaskId) => {
-              addPart(task, 'task');
+              addPart(task, 'summary');
               const chain = target.ancestors(task);
-              for (const ancestor of chain) addPart(ancestor, 'task');
+              for (const ancestor of chain) addPart(ancestor, 'summary');
               return chain;
             };
           case 'projectOf':
             return (task: TaskId) => {
-              addPart(task, 'task');
+              addPart(task, 'summary');
               const project = target.projectOf(task);
               for (const ancestor of target.ancestors(task)) {
-                addPart(ancestor, 'task');
+                addPart(ancestor, 'summary');
                 if (ancestor === project) break;
               }
               return project;
             };
           case 'scopes':
             return (task: TaskId) => {
-              addPart(task, 'task');
-              for (const ancestor of target.ancestors(task)) addPart(ancestor, 'task');
+              addPart(task, 'summary');
+              for (const ancestor of target.ancestors(task)) addPart(ancestor, 'summary');
               return target.scopes(task);
             };
           case 'taskFact':
@@ -190,7 +191,7 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             return (project: TaskId) => {
               addPart(project, 'schema');
               for (const ancestor of target.ancestors(project)) {
-                addPart(ancestor, 'task');
+                addPart(ancestor, 'summary');
                 addPart(ancestor, 'schema');
               }
               return target.schemaOf(project);

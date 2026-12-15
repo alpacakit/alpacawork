@@ -94,7 +94,7 @@ const keySpecValue = (spec: KeySpec, row: Record<string, SQLOutputValue>): strin
 };
 
 type TableChangeSpec = {
-  /** Key identity stored in `record_changes.pk` and shared with row-to-key audit helpers. */
+  /** Key identity stored in `record_changes.old_pk`/`new_pk` and shared with row-to-key audit helpers. */
   readonly pk: KeySpec;
   /** ChangeKey kind emitted directly from a committed row (omitted when resolution needs a join). */
   readonly keyKind?: ChangeKey['kind'];
@@ -344,6 +344,21 @@ export interface RecordChangeTriggerSpec {
   readonly sql: string;
 }
 
+const buildRecordChangeTrigger = (
+  table: string,
+  suffix: 'i' | 'u' | 'd',
+  event: string,
+  op: 'I' | 'U' | 'D',
+  oldPk: string,
+  newPk: string,
+  oldLink: string,
+  newLink: string,
+): RecordChangeTriggerSpec => ({
+  name: `record_changes_${table}_${suffix}`,
+  table,
+  sql: `CREATE TRIGGER record_changes_${table}_${suffix} ${event} BEGIN INSERT INTO record_changes(tbl, op, old_pk, new_pk, old_link, new_link) VALUES ('${table}', '${op}', ${oldPk}, ${newPk}, ${oldLink}, ${newLink}); END`,
+});
+
 /** Generate the exact SQLite trigger definitions for `record_changes` from the single `recordTableLedger`. */
 export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
   const specs: RecordChangeTriggerSpec[] = [];
@@ -352,24 +367,26 @@ export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
     const oldPk = keySpecSql(spec.pk, 'OLD');
     const newLink = spec.link ? keySpecSql(spec.link, 'NEW') : 'NULL';
     const oldLink = spec.link ? keySpecSql(spec.link, 'OLD') : 'NULL';
-    const updateCols = [...new Set(spec.rules.flatMap(rule => rule.columns.split(' ')).filter(col => col !== 'ROWID'))];
+    const updateCols = [...new Set(spec.rules.flatMap(rule => rule.columns.split(' ')).map(col => col === 'ROWID' ? 'rowid' : col))];
     const whenChanged = updateCols.map(col => `OLD.${col} IS NOT NEW.${col}`).join(' OR ');
-    const insertSql = `CREATE TRIGGER record_changes_${table}_i AFTER INSERT ON ${table} BEGIN INSERT INTO record_changes(tbl, pk, op, old_link, new_link) VALUES ('${table}', ${newPk}, 'I', NULL, ${newLink}); END`;
-    const updateSql = `CREATE TRIGGER record_changes_${table}_u AFTER UPDATE OF ${updateCols.join(', ')} ON ${table} WHEN ${whenChanged} BEGIN INSERT INTO record_changes(tbl, pk, op, old_link, new_link) VALUES ('${table}', ${newPk}, 'U', ${oldLink}, ${newLink}); END`;
-    const deleteSql = `CREATE TRIGGER record_changes_${table}_d AFTER DELETE ON ${table} BEGIN INSERT INTO record_changes(tbl, pk, op, old_link, new_link) VALUES ('${table}', ${oldPk}, 'D', ${oldLink}, NULL); END`;
     specs.push(
-      { name: `record_changes_${table}_i`, table, sql: insertSql },
-      { name: `record_changes_${table}_u`, table, sql: updateSql },
-      { name: `record_changes_${table}_d`, table, sql: deleteSql },
+      buildRecordChangeTrigger(table, 'i', `AFTER INSERT ON ${table}`, 'I', 'NULL', newPk, 'NULL', newLink),
+      buildRecordChangeTrigger(table, 'u', `AFTER UPDATE ON ${table} WHEN ${whenChanged}`, 'U', oldPk, newPk, oldLink, newLink),
+      buildRecordChangeTrigger(table, 'd', `AFTER DELETE ON ${table}`, 'D', oldPk, 'NULL', oldLink, 'NULL'),
     );
   }
+  specs.push({
+    name: 'record_changes_require_recursive_triggers',
+    table: 'record_changes',
+    sql: "CREATE TRIGGER record_changes_require_recursive_triggers BEFORE INSERT ON record_changes WHEN (SELECT recursive_triggers FROM pragma_recursive_triggers) = 0 BEGIN SELECT RAISE(ABORT, 'control writes need PRAGMA recursive_triggers=ON'); END",
+  });
   return specs;
 }
 
 /** Format the complete DDL for the `record_changes` table and all ledger-derived triggers. */
 export function recordChangeTriggersSql(): string {
   const statements = [
-    'CREATE TABLE `record_changes` (\n\t`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`tbl` text NOT NULL,\n\t`pk` text NOT NULL,\n\t`op` text NOT NULL,\n\t`old_link` text,\n\t`new_link` text\n) STRICT;',
+    'CREATE TABLE `record_changes` (\n\t`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`tbl` text NOT NULL,\n\t`op` text NOT NULL,\n\t`old_pk` text,\n\t`new_pk` text,\n\t`old_link` text,\n\t`new_link` text\n) STRICT;',
     ...recordChangeTriggerSpecs().map(spec => `${spec.sql};`),
   ];
   return statements.join('\n--> statement-breakpoint\n') + '\n';
@@ -378,8 +395,9 @@ export function recordChangeTriggersSql(): string {
 export interface RecordChangeRow {
   readonly seq: number;
   readonly tbl: string;
-  readonly pk: string;
   readonly op: string;
+  readonly old_pk: string | null;
+  readonly new_pk: string | null;
   readonly old_link: string | null;
   readonly new_link: string | null;
 }
@@ -404,6 +422,11 @@ const parseJsonPair = (value: string | null): readonly [string | null, string | 
 export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   knownOwner?: (kind: 'run' | 'attempt' | 'return', id: string) => TaskId | null | undefined): DecodedRecordChange {
   const keys: ChangeKey[] = [];
+  const seenKeys = new Set<string>();
+  const addKey = (key: ChangeKey) => {
+    const token = `${key.kind}:${key.id}`;
+    if (!seenKeys.has(token)) { seenKeys.add(token); keys.push(key); }
+  };
   const extraOwners = new Set<TaskId>();
   const closedRequests = new Set<string>();
   const conversations = new Set<string>();
@@ -415,53 +438,107 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   const addUuidOwner = (uuid: string | null) => { const ext = uuidToExternal(uuid); if (ext) extraOwners.add(ext); };
   const addExtOwner = (ext: string | null) => { if (ext) extraOwners.add(ext); };
   const links = [row.old_link, row.new_link].filter((value): value is string => value !== null);
+  const pks: string[] = [];
+  if (row.old_pk !== null) pks.push(row.old_pk);
+  if (row.new_pk !== null && row.new_pk !== row.old_pk) pks.push(row.new_pk);
+
+  const decodePk = (pk: string) => {
+    switch (row.tbl) {
+      case 'tasks':
+        addKey({ kind: 'task', id: pk });
+        addExtOwner(pk);
+        break;
+      case 'task_values':
+        addKey({ kind: 'task_value', id: pk });
+        break;
+      case 'task_dependencies':
+        addKey({ kind: 'dependency', id: pk });
+        break;
+      case 'task_log':
+        addKey({ kind: 'log', id: pk });
+        break;
+      case 'log_texts':
+        addKey({ kind: 'log', id: pk });
+        break;
+      case 'result_decisions':
+        addKey({ kind: 'decision', id: pk });
+        break;
+      case 'placements':
+        addKey({ kind: 'placement', id: pk });
+        break;
+      case 'wait_cycles':
+        addKey({ kind: 'wait_cycle', id: pk });
+        break;
+      case 'requests':
+        addKey({ kind: 'request', id: pk });
+        break;
+      case 'runs':
+        addKey({ kind: 'run', id: pk });
+        break;
+      case 'run_usage_observations':
+        addKey({ kind: 'run', id: pk });
+        break;
+      case 'run_attempts':
+        addKey({ kind: 'attempt', id: pk });
+        break;
+      case 'run_inputs':
+        addKey({ kind: 'input', id: pk });
+        break;
+      case 'returns':
+        addKey({ kind: 'return', id: pk });
+        break;
+      case 'return_deliveries':
+        addKey({ kind: 'delivery', id: pk });
+        break;
+      case 'return_resolutions':
+        addKey({ kind: 'resolution', id: pk });
+        break;
+      case 'task_dialogues':
+        addKey({ kind: 'dialogue', id: pk });
+        break;
+      case 'coordinator_refusals':
+        addKey({ kind: 'refusal', id: pk });
+        break;
+      case 'coordinator_conversations':
+        addKey({ kind: 'conversation', id: pk });
+        conversations.add(pk);
+        break;
+      case 'checklist_events':
+        addKey({ kind: 'checklist', id: pk });
+        break;
+      case 'deliverables':
+        addKey({ kind: 'deliverable', id: pk });
+        break;
+      case 'project_fields':
+        addKey({ kind: 'project_field', id: pk });
+        break;
+    }
+  };
+  for (const pk of pks) decodePk(pk);
 
   switch (row.tbl) {
-    case 'tasks':
-      keys.push({ kind: 'task', id: row.pk });
-      addExtOwner(row.pk);
-      break;
     case 'task_values':
-      keys.push({ kind: 'task_value', id: row.pk });
       for (const linkVal of links) {
         const ext = uuidToExternal(linkVal);
-        if (ext) { extraOwners.add(ext); keys.push({ kind: 'task_value', id: ext }); }
+        if (ext) { extraOwners.add(ext); addKey({ kind: 'task_value', id: ext }); }
       }
       break;
     case 'task_dependencies':
-      keys.push({ kind: 'dependency', id: row.pk });
-      for (const linkVal of links) { addExtOwner(linkVal); keys.push({ kind: 'dependency', id: linkVal }); }
+      for (const linkVal of links) { addExtOwner(linkVal); addKey({ kind: 'dependency', id: linkVal }); }
       break;
     case 'task_log':
-      keys.push({ kind: 'log', id: row.pk });
+    case 'task_dialogues':
+    case 'coordinator_refusals':
+    case 'deliverables':
       for (const linkVal of links) addUuidOwner(linkVal);
       break;
-    case 'log_texts':
-      keys.push({ kind: 'log', id: row.pk });
-      break;
     case 'result_decisions':
-      keys.push({ kind: 'decision', id: row.pk });
-      for (const linkVal of links) addExtOwner(linkVal);
-      break;
     case 'placements':
-      keys.push({ kind: 'placement', id: row.pk });
-      for (const linkVal of links) addExtOwner(linkVal);
-      break;
     case 'wait_cycles':
-      keys.push({ kind: 'wait_cycle', id: row.pk });
       for (const linkVal of links) addExtOwner(linkVal);
       break;
     case 'requests':
-      keys.push({ kind: 'request', id: row.pk });
-      for (const linkVal of links) {
-        const pair = parseJsonPair(linkVal);
-        if (!pair) continue;
-        addExtOwner(pair[0]);
-        if (pair[0] === null && pair[1] !== null) conversations.add(pair[1]);
-      }
-      break;
     case 'runs':
-      keys.push({ kind: 'run', id: row.pk });
       for (const linkVal of links) {
         const pair = parseJsonPair(linkVal);
         if (!pair) continue;
@@ -470,28 +547,19 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       }
       break;
     case 'run_usage_observations':
-      keys.push({ kind: 'run', id: row.pk });
-      for (const linkVal of links) {
-        const owner = ownerLookup.run(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('run', linkVal);
-        if (owner) extraOwners.add(owner);
-      }
-      break;
     case 'run_attempts':
-      keys.push({ kind: 'attempt', id: row.pk });
       for (const linkVal of links) {
         const owner = ownerLookup.run(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('run', linkVal);
         if (owner) extraOwners.add(owner);
       }
       break;
     case 'run_inputs':
-      keys.push({ kind: 'input', id: row.pk });
       for (const linkVal of links) {
         const owner = ownerLookup.attempt(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('attempt', linkVal);
         if (owner) extraOwners.add(owner);
       }
       break;
     case 'returns':
-      keys.push({ kind: 'return', id: row.pk });
       for (const linkVal of links) {
         const pair = parseJsonPair(linkVal);
         if (!pair) continue;
@@ -500,36 +568,16 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       }
       break;
     case 'return_deliveries':
-      keys.push({ kind: 'delivery', id: row.pk });
-      for (const linkVal of links) {
-        const owner = ownerLookup.return(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('return', linkVal);
-        if (owner) extraOwners.add(owner);
-      }
-      break;
     case 'return_resolutions':
-      keys.push({ kind: 'resolution', id: row.pk });
       for (const linkVal of links) {
         const owner = ownerLookup.return(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('return', linkVal);
         if (owner) extraOwners.add(owner);
       }
-      break;
-    case 'task_dialogues':
-      keys.push({ kind: 'dialogue', id: row.pk });
-      for (const linkVal of links) addUuidOwner(linkVal);
-      break;
-    case 'coordinator_refusals':
-      keys.push({ kind: 'refusal', id: row.pk });
-      for (const linkVal of links) addUuidOwner(linkVal);
-      break;
-    case 'coordinator_conversations':
-      keys.push({ kind: 'conversation', id: row.pk });
-      conversations.add(row.pk);
       break;
     case 'checklist_events':
-      keys.push({ kind: 'checklist', id: row.pk });
       for (const linkVal of links) {
         const ext = uuidToExternal(linkVal);
-        if (ext) { extraOwners.add(ext); keys.push({ kind: 'checklist', id: ext }); }
+        if (ext) { extraOwners.add(ext); addKey({ kind: 'checklist', id: ext }); }
       }
       break;
     case 'verdict_versions':
@@ -537,23 +585,18 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
         const eventRow = db.prepare('SELECT t.external_id FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE e.seq=?').get(Number(linkVal));
         if (eventRow) {
           const ext = String(eventRow.external_id);
-          keys.push({ kind: 'checklist', id: ext });
+          addKey({ kind: 'checklist', id: ext });
           extraOwners.add(ext);
         }
       }
       break;
     case 'deliverable_versions':
-      for (const linkVal of links) keys.push({ kind: 'deliverable', id: linkVal });
-      break;
-    case 'deliverables':
-      keys.push({ kind: 'deliverable', id: row.pk });
-      for (const linkVal of links) addUuidOwner(linkVal);
+      for (const linkVal of links) addKey({ kind: 'deliverable', id: linkVal });
       break;
     case 'project_fields':
-      keys.push({ kind: 'project_field', id: row.pk });
       for (const linkVal of links) {
         const ext = uuidToExternal(linkVal);
-        if (ext) { extraOwners.add(ext); keys.push({ kind: 'project_field', id: ext }); }
+        if (ext) { extraOwners.add(ext); addKey({ kind: 'project_field', id: ext }); }
       }
       break;
   }

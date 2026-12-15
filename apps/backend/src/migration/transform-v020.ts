@@ -20,7 +20,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { fieldCatalog, fieldDefSchema, type FieldDef } from '@alpacawork/contract';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { migrateDatabaseConnection, validateControlMigrations } from '@alpacawork/db';
+import { migrateDatabaseConnection, prepareControlConnection, validateControlMigrations } from '@alpacawork/db';
 import { copyFileStreamingWithSha256, hasTable, sha256FileStream } from './state.js';
 import {
   emptyTransformSummary,
@@ -735,7 +735,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
   }
 
   const source = new DatabaseSync(stagedBackupDbPath, { readOnly: true, timeout: 5_000 });
-  const target = new DatabaseSync(tempTargetDbPath, { timeout: 5_000 });
+  const target = prepareControlConnection(new DatabaseSync(tempTargetDbPath, { timeout: 5_000 }));
   let succeeded = false;
 
   try {

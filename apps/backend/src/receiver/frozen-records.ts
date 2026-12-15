@@ -30,6 +30,7 @@ export function frozenFacts(bundle: TaskBundle): TaskSummaryFacts {
   return {
     unfinished: false, menuRunning: false, watchedRuns: taskFactOf(bundle, 'watchedRuns')!,
     searchText: taskFactOf(bundle, 'searchText')!, finishedAt: taskFactOf(bundle, 'finishedAt')!,
+    reset: taskFactOf(bundle, 'reset')!,
   };
 }
 

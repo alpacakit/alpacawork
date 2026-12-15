@@ -1,5 +1,4 @@
 /** A bounded audit between catch-ups. Its read candidate is evidence; only a later catch-up may publish a repair. */
-import { isDeepStrictEqual as same } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import { fieldCatalog, fieldDefSchema } from '@alpacawork/contract';
@@ -50,6 +49,51 @@ type AuditStats = {
 };
 const skipped = (): ProjectionAuditResult => ({ skipped: true, tasks: [], repairs: [], reloadTasks: [], reloadKeys: [] });
 const canonical = (keys: readonly ChangeKey[]) => [...new Map(keys.map(key => [JSON.stringify(key), key])).values()];
+
+/** Allocation-free deep strict equality for acyclic projection values (avoids `Object.keys` arrays per object). */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (Array.isArray(a)) {
+    const arrB = b as unknown[];
+    if (a.length !== arrB.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], arrB[i])) return false;
+    return true;
+  }
+  if (a instanceof Map) {
+    const mapB = b as Map<unknown, unknown>;
+    if (a.size !== mapB.size) return false;
+    for (const [k, v] of a) if (!mapB.has(k) || !same(v, mapB.get(k))) return false;
+    return true;
+  }
+  if (a instanceof Set) {
+    const setB = b as Set<unknown>;
+    if (a.size !== setB.size) return false;
+    for (const v of a) if (!setB.has(v)) return false;
+    return true;
+  }
+  if (a instanceof Date) return Object.is(a.getTime(), (b as Date).getTime());
+  if (a instanceof RegExp) return a.source === (b as RegExp).source && a.flags === (b as RegExp).flags;
+  if (ArrayBuffer.isView(a)) {
+    const viewB = b as ArrayBufferView;
+    if (a.byteLength !== viewB.byteLength) return false;
+    const bytesA = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+    const bytesB = new Uint8Array(viewB.buffer, viewB.byteOffset, viewB.byteLength);
+    for (let i = 0; i < bytesA.length; i++) if (bytesA[i] !== bytesB[i]) return false;
+    return true;
+  }
+  const objA = a as Record<string, unknown>, objB = b as Record<string, unknown>;
+  let countA = 0;
+  for (const key in objA) {
+    if (!Object.hasOwn(objA, key)) continue;
+    countA++;
+    if (!Object.hasOwn(objB, key) || !same(objA[key], objB[key])) return false;
+  }
+  let countB = 0;
+  for (const key in objB) if (Object.hasOwn(objB, key)) countB++;
+  return countA === countB;
+}
 
 function* relationSteps(records: RecordsReader, id: string): RecordWork<unknown> {
   const bundle = records.bundle(id);

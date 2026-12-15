@@ -8,6 +8,7 @@ import { mkdtempSync, realpathSync, rmSync, readFileSync, readdirSync, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { prepareControlConnection } from '@alpacawork/db';
 import { stringify } from 'yaml';
 import { RunStore, depth } from '@alpacawork/runs';
 import { requestReceiptSchema } from '@alpacawork/contract/control';
@@ -240,7 +241,7 @@ test('scheduler rechecks placement before launching an accepted request', async 
   const receipt = await h.service.request({ taskId: h.task.id, mode: 'new', body: 'Draft', requestId: 'Q1',
     expectedTaskHash: currentTaskHash(h.root, h.task.id), expectedPlacementRevision: 1 }, human);
   // Simulate recovery from a conflicting database state that bypassed PlacementCommands.
-  const db = new DatabaseSync(join(h.root, '.alpacawork', 'alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork', 'alpacawork.sqlite')));
   try { db.prepare('UPDATE placements SET responsible=0, revision=2, ended_at=? WHERE id=?')
     .run(new Date().toISOString(), h.placement.id); }
   finally { db.close(); }

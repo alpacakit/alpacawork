@@ -7,8 +7,8 @@ import { runFolder } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeKey } from '@alpacawork/db';
-import { constants, type DatabaseSync } from 'node:sqlite';
+import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -792,7 +792,7 @@ test('record_changes triggers in SQLite match recordChangeTriggerSpecs exactly',
     table: String(row.tbl),
     sql: String(row.sql).replace(/\s+/g, ' ').trim(),
   }));
-  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3);
+  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3 + 1);
   assert.deepEqual(actual, expected);
 });
 
@@ -884,7 +884,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     for (const id of allTasks) {
       const beforeBundle = beforeLoad.bundle(id), afterBundle = freshLoad.bundle(id);
       if (!beforeBundle || !afterBundle) {
-        assert.ok(resolvedParts.has(id) || unseen.some(row => row.tbl === 'tasks' && row.pk === id),
+        assert.ok(resolvedParts.has(id) || unseen.some(row => row.tbl === 'tasks' && (row.old_pk === id || row.new_pk === id)),
           `${label}: created/deleted task ${id} missing from decoded resolution`);
         continue;
       }
@@ -945,6 +945,14 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('tasks UPDATE project settings', 'tasks', ['settings', 'revision'], () => {
     h.db.prepare(`UPDATE tasks SET settings='{"color":"#112233"}', revision=revision+1 WHERE id=?`).run(p1Uuid);
   });
+  // Identifier change: changing tasks.number rewrites external_id (T90 -> T91); both old_pk and new_pk must be recorded and decoded.
+  const renameRows = verifyStep('tasks UPDATE number (identifier change)', 'tasks', ['number', 'external_id'], () => {
+    h.db.prepare('UPDATE tasks SET number=91, revision=revision+1 WHERE id=?').run(tempTaskUuid);
+  });
+  assert.ok(renameRows.some(row => row.tbl === 'tasks' && row.op === 'U' && row.old_pk === 'T90' && row.new_pk === 'T91'),
+    'identifier change must record both old_pk and new_pk');
+  assert.equal(held.summary('T90'), undefined, 'old external_id must be removed after catch-up');
+  assert.ok(held.summary('T91'), 'new external_id must exist after catch-up');
   verifyStep('tasks DELETE', 'tasks', ['external_id'], () => {
     h.db.prepare('DELETE FROM tasks WHERE id=?').run(tempTaskUuid);
   });
@@ -1006,11 +1014,53 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     h.db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
       VALUES ('cov-pl-1','T5',?,'default',0,3,?,NULL)`).run(agentId, at);
   });
-  // With recursive_triggers off, INSERT OR REPLACE emits only 'I' (no 'D'); retained identity resolves the old owner.
-  assert.equal(replaceRows.some(row => row.op === 'D'), false);
+  // With PRAGMA recursive_triggers=ON, INSERT OR REPLACE emits both the deleted row ('D' with old_link) and the inserted row ('I').
+  assert.ok(replaceRows.some(row => row.tbl === 'placements' && row.op === 'D' && row.old_pk === 'cov-pl-1' && row.old_link === 'T6'),
+    'INSERT OR REPLACE must emit a DELETE row naming the prior owner');
+  assert.ok(replaceRows.some(row => row.tbl === 'placements' && row.op === 'I' && row.new_pk === 'cov-pl-1' && row.new_link === 'T5'),
+    'INSERT OR REPLACE must emit an INSERT row naming the new owner');
   verifyStep('placements DELETE', 'placements', ['id', 'task_id'], () => {
     h.db.prepare("DELETE FROM placements WHERE id='cov-pl-1'").run();
   });
+
+  // Frozen owner + INSERT OR REPLACE: frozen Tasks drop non-retained identities, so the DELETE trigger's old_link
+  // is required to evict the replaced placement from the frozen owner's bundle.
+  {
+    const frozenUuid = randomUUID();
+    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',92,?,?,'Frozen owner','active','done',0,0,NULL,NULL,1,?,?)`).run(frozenUuid, p1Uuid, p1Uuid, at, at);
+    h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+      VALUES ('cov-frozen-pl','T92',?,'default',0,1,?,?)`).run(agentId, at, at);
+    held = held.advance(h.db, [], pv(++version)).next;
+    assert.equal(withFrozenReads(() => held.freezeTask('T92')), true, 'T92 should freeze cleanly');
+    assert.equal(held.isFrozen('T92'), true);
+
+    const frozenReplaceRows = verifyStep('placements INSERT OR REPLACE from frozen owner', 'placements', ['id', 'task_id', 'revision'], () => {
+      h.db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+        VALUES ('cov-frozen-pl','T5',?,'default',0,2,?,NULL)`).run(agentId, at);
+    });
+    assert.ok(frozenReplaceRows.some(row => row.tbl === 'placements' && row.op === 'D' && row.old_pk === 'cov-frozen-pl' && row.old_link === 'T92'));
+    assert.equal(withFrozenReads(() => held.bundle('T92')!.placements.some(pl => pl.id === 'cov-frozen-pl')), false,
+      'replaced placement must be removed from the frozen prior owner');
+    assert.equal(held.bundle('T5')!.placements.some(pl => pl.id === 'cov-frozen-pl'), true);
+
+    // Guard trigger: a raw connection without PRAGMA recursive_triggers=ON must abort writes to ledger tables.
+    const rawNoRecursive = new DatabaseSync(controlDatabasePath(h.root));
+    try {
+      assert.equal(rawNoRecursive.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
+      assert.throws(
+        () => rawNoRecursive.prepare("UPDATE tasks SET title='Blocked write', revision=revision+1 WHERE external_id='T5'").run(),
+        /control writes need PRAGMA recursive_triggers=ON/,
+      );
+    } finally { rawNoRecursive.close(); }
+
+    verifyStep('placements DELETE frozen replacement cleanup', 'placements', ['id', 'task_id'], () => {
+      h.db.prepare("DELETE FROM placements WHERE id='cov-frozen-pl'").run();
+    });
+    verifyStep('tasks DELETE frozen owner cleanup', 'tasks', ['external_id'], () => {
+      h.db.prepare('DELETE FROM tasks WHERE id=?').run(frozenUuid);
+    });
+  }
 
   // 8. wait_cycles: INSERT, UPDATE closed_at, DELETE
   verifyStep('wait_cycles INSERT', 'wait_cycles', ['id', 'task_id', 'opened_at', 'closed_at'], () => {
@@ -1097,13 +1147,42 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('run_inputs DELETE', 'run_inputs', ['input_id', 'attempt_id'], () => {
     h.db.prepare("DELETE FROM run_inputs WHERE input_id='cov-inp-1'").run();
   });
-  verifyStep('run_attempts DELETE', 'run_attempts', ['attempt_id', 'run_no'], () => {
-    h.db.prepare("DELETE FROM run_attempts WHERE attempt_id='cov-att-1'").run();
-  });
-  // Cascading DELETE: deleting runs(id=90) cascades ON DELETE CASCADE into run_usage_observations(run_no=90)!
-  verifyStep('runs cascading DELETE into run_usage_observations', 'run_usage_observations', ['run_no'], () => {
-    h.db.prepare('DELETE FROM runs WHERE id=90').run();
-  });
+  // Rowid-alias UPDATEs: run_attempts.run_no and run_usage_observations.run_no are INTEGER PRIMARY KEY aliases for rowid.
+  // Updating via `SET rowid=...` must fire the table's UPDATE trigger and resolve both the old and new Run owners.
+  {
+    verifyStep('placements + requests + runs INSERT second run on T6 for rowid alias moves', 'runs', ['id', 'task_id', 'record'], () => {
+      h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+        VALUES ('cov-pl-t6','T6',?,'default',0,1,?,NULL)`).run(agentId, at);
+      h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+        VALUES ('cov-req-t6','T6','cov-pl-t6',1,'h6','new','Coverage req T6','instruction','{"kind":"human"}',?,'queued')`).run(at);
+      h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (92,?,'Synthetic second run')")
+        .run(JSON.stringify({ ...baseRun, id: 'R92', task: 'T6', placementId: 'cov-pl-t6', requestId: 'cov-req-t6', caller: null }));
+    });
+    const attemptMoveRows = verifyStep('run_attempts UPDATE rowid alias', 'run_attempts', ['run_no', 'attempt_id'], () => {
+      h.db.prepare('UPDATE run_attempts SET rowid=92 WHERE rowid=90').run();
+    });
+    assert.ok(attemptMoveRows.some(row => row.tbl === 'run_attempts' && row.op === 'U' && row.old_link === 'R90' && row.new_link === 'R92'),
+      'UPDATE run_attempts SET rowid must emit an update row with old and new run_no links');
+    const usageMoveRows = verifyStep('run_usage_observations UPDATE rowid alias', 'run_usage_observations', ['run_no'], () => {
+      h.db.prepare('UPDATE run_usage_observations SET rowid=92 WHERE rowid=90').run();
+    });
+    assert.ok(usageMoveRows.some(row => row.tbl === 'run_usage_observations' && row.op === 'U' && row.old_pk === 'R90' && row.new_pk === 'R92'),
+      'UPDATE run_usage_observations SET rowid must emit an update row with old and new run_no pks');
+    verifyStep('run_attempts DELETE after rowid move', 'run_attempts', ['attempt_id', 'run_no'], () => {
+      h.db.prepare("DELETE FROM run_attempts WHERE attempt_id='cov-att-1'").run();
+    });
+    // Cascading DELETE: deleting runs(id=92) cascades ON DELETE CASCADE into run_usage_observations(run_no=92)!
+    verifyStep('runs cascading DELETE into run_usage_observations', 'run_usage_observations', ['run_no'], () => {
+      h.db.prepare('DELETE FROM runs WHERE id=92').run();
+    });
+    verifyStep('runs DELETE original run', 'runs', ['id'], () => {
+      h.db.prepare('DELETE FROM runs WHERE id=90').run();
+    });
+    verifyStep('cleanup second run request and placement', 'placements', ['id', 'task_id'], () => {
+      h.db.prepare("DELETE FROM requests WHERE id='cov-req-t6'").run();
+      h.db.prepare("DELETE FROM placements WHERE id='cov-pl-t6'").run();
+    });
+  }
 
   // Coordinator Run: INSERT, UPDATE (record + result + result_state), run_usage_observations, cascading DELETE
   verifyStep('runs INSERT coordinator run', 'runs', ['id', 'conversation_id', 'request_id', 'record', 'state'], () => {

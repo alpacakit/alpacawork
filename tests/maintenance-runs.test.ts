@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath, databaseState, openDatabase, holdControlWriter } from '@alpacawork/db';
+import { controlDatabasePath, databaseState, openDatabase, holdControlWriter, prepareControlConnection } from '@alpacawork/db';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { releaseFixture } from './helpers/release-fixture.ts';
@@ -19,9 +19,9 @@ function fixture(t: {after(fn:()=>void):unknown}, live = true) {
   const original=createOriginal({tasks:14,logs:19,runs:7,seed:'maintenance-current'},join(base,'originals'));
   copyWorkspace(original.root,root); t.after(()=>{removeWorkspace(root);removeWorkspace(original.root);rmSync(base,{recursive:true,force:true});});
   const host=join(root,'.alpacawork/host.sqlite'); openDatabase(host,'host',options).$client.close();
-  const raw=new DatabaseSync(controlDatabasePath(root));
+  const raw=prepareControlConnection(new DatabaseSync(controlDatabasePath(root)));
   raw.exec(`UPDATE runs SET record=json_set(record,'$.state','${live?'running':'succeeded'}') WHERE id=1`); raw.close();
-  const finish=()=>{const raw=new DatabaseSync(controlDatabasePath(root));try{raw.exec("UPDATE runs SET record=json_set(record,'$.state','succeeded') WHERE id=1");}finally{raw.close();}};
+  const finish=()=>{const raw=prepareControlConnection(new DatabaseSync(controlDatabasePath(root)));try{raw.exec("UPDATE runs SET record=json_set(record,'$.state','succeeded') WHERE id=1");}finally{raw.close();}};
   return {base,root,host,finish};
 }
 function state(root:string) {

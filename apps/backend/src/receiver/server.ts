@@ -1390,6 +1390,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (!migrationVerifying) activateWritableServices();
     let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now(), lastPrunedRecordChangeSeq = 0;
     let auditing: Promise<void> | undefined;
+    const pruneRecordChanges = () => {
+      if (auditing) return;
+      const prunedThrough = projection.resolvedRecordChangeSeq;
+      if (prunedThrough <= lastPrunedRecordChangeSeq) return;
+      const control = new ControlStore(root);
+      try { control.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); }); }
+      finally { control.close(); }
+      lastPrunedRecordChangeSeq = prunedThrough;
+    };
     loopDelay?.enable();
     timer = setInterval(() => {
       const now = Date.now();
@@ -1409,13 +1418,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             if (settleDue) {
               lastPeriodicSettle = Date.now();
               coordinator.sweepAttachments(lastPeriodicSettle);
-              const prunedThrough = !auditing ? projection.resolvedRecordChangeSeq : 0;
-              if (prunedThrough > lastPrunedRecordChangeSeq) {
-                const control = new ControlStore(root);
-                try { control.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); }); }
-                finally { control.close(); }
-                lastPrunedRecordChangeSeq = prunedThrough;
-              }
+              pruneRecordChanges();
             }
             timing?.({ step: 'settle', settleMs: performance.now() - started });
           });
@@ -1428,7 +1431,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!auditing && now - lastAudit >= projection.auditInterval) {
         lastAudit = now;
         auditing = lifecycle.run(() => projection.audit(16)).catch(error => console.error('Projection audit failed', error))
-          .finally(() => { auditing = undefined; });
+          .finally(() => {
+            auditing = undefined;
+            if (lifecycle.state === 'accepting' && projection.resolvedRecordChangeSeq > lastPrunedRecordChangeSeq) {
+              void lifecycle.run(() => ordered(async () => { pruneRecordChanges(); }))
+                .catch(error => console.error('Record changes prune failed', error));
+            }
+          });
       }
       if (now - lastCheck >= 10_000) {
         lastCheck = now;

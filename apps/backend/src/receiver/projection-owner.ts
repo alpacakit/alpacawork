@@ -318,7 +318,8 @@ export class ProjectionOwner {
     const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
       ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, { clearC9Marks: before!.clearedC9Marks })
       : before!.records.advanceSteps(db, changeKeys, pv, [], { clearC9Marks: before!.clearedC9Marks }));
-    const reused = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size
+    const reused = !full && change!.keys.length > 0 && change!.keys.every(key => key.kind === 'config')
+      && !repairing.size && !retrying.size && !reloadTasks.size
       ? new Set<string>() : undefined;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
@@ -357,10 +358,12 @@ export class ProjectionOwner {
     // while computing affected resources must not turn independent healthy Tasks into a global acquisition failure.
     const deriveAt = (records: DatabaseWorkspaceRecords, id: string): TaskDerived | undefined => {
       if (derived.has(id)) return derived.get(id);
-      // Settings affect the seat through wake rules. W01 closes the seat before profile and limit checks
-      // for the terminal or inactive Tasks that freeze. Changes to Run availability still need assembly.
-      const frozen = records.frozenBefore(id);
-      if (reused && frozen && frozen === before?.records.frozenBefore(id)
+      // On config-only changes, reuse any Task whose prior proof did not read `settings`, provided its own
+      // held records and Run availability are unchanged. Tasks whose proof includes `settings` re-derive.
+      const priorProof = before && (before.rebuiltProofs.get(id) ?? before.proofs.get(id));
+      if (reused && priorProof
+        && !priorProof.inputs.some(input => input.kind === 'settings')
+        && records.heldRecordTag(id) === priorProof.heldRecords
         && runRecordsAvailable(records) === runRecordsAvailable(before.records)) {
         const value = before.values.get(id);
         reused.add(id);

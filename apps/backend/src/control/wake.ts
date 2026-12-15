@@ -59,6 +59,8 @@ export type SeatFacts = {
 export interface SeatSource {
   /** A Task of the read point (a snapshot's may come without its body), or undefined when it holds none. */
   task(taskId: string): TaskDecisionFacts | undefined;
+  /** The Task and the Tasks above it, nearest first, as far as the source holds them. */
+  ancestry(taskId: string): readonly string[];
   /** The Task's active responsible placement, or null. */
   responsible(taskId: string): StoredPlacement | null;
   /** The latest owner Run of a placement's conversation (ownerHead), or null before its first. */
@@ -205,20 +207,18 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
   return {
     ...runReads,
     task: id => byTask.get(id),
+    ancestry: taskId => {
+      const ids: string[] = [];
+      for (let task = byTask.get(taskId); task; task = task.meta.parentId === null ? undefined : byTask.get(task.meta.parentId))
+        ids.push(task.id);
+      return ids;
+    },
     responsible: id => responsible.get(id) ?? null,
     returnsTo: id => returnsTo.get(id) ?? [],
     requests, automatic: automaticIndex(requests), facts,
     openSent: taskId => (sent ??= openRequestsBySeat(requests, facts)).get(taskId) ?? [],
     profiles: settings.profiles, automaticLimit: settings.automaticLimit,
   };
-}
-
-/** The Task and the Tasks above it, nearest first, as far as the source holds them. */
-function ancestry(source: SeatSource, taskId: string): string[] {
-  const ids: string[] = [];
-  for (let task = source.task(taskId); task; task = task.meta.parentId === null ? undefined : source.task(task.meta.parentId))
-    ids.push(task.id);
-  return ids;
 }
 
 /**
@@ -256,7 +256,7 @@ export function seatFactsOf(source: SeatSource, taskId: string): SeatFacts {
     head: head ? headOf(source, head) : null,
     profileAvailable: !placement || source.profiles.has(head?.agent ?? placement.profileKey),
     automaticLimitReached: !!placement &&
-      source.automatic.reached(placement.id, ancestry(source, taskId), source.automaticLimit),
+      source.automatic.reached(placement.id, source.ancestry(taskId), source.automaticLimit),
     uncertain: rows.filter(row => returnDisposition(row) === 'in_flight' && unknown(row)),
     openRequests: source.openSent(taskId).length,
     pending: rows.filter(row => returnDisposition(row) === 'pending'),

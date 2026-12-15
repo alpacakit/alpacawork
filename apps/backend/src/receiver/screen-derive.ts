@@ -8,14 +8,14 @@
  */
 import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
-import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
+import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type DeliveryState, type PlacementDTO, type RequestPurpose, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
 import { FACETS } from './projection-contract.js';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
+import { openQuestions, type ControlTask, type TaskActor } from '@alpacawork/raw';
 import { automaticIndex, type AutomaticIndex, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
@@ -31,6 +31,8 @@ import { projectRowFacts, rowPresentation } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
+import { byRequestPosition, resetPosition } from './task-summary.js';
+export { resetPosition };
 import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, ProjectedTaskSummary, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId, TaskSummary } from './projection-contract.js';
 
@@ -86,18 +88,9 @@ function refuse(what: string): never {
 
 export const responsibleOf = (bundle: Pick<TaskBundle, 'placements'> | undefined) =>
   bundle?.placements.find(placement => placement.active && placement.responsible) ?? null;
-const questionNode = (task: ControlTask): QuestionNode =>
-  ({ id: task.id, parentId: task.meta.parentId, kind: task.meta.kind, lifecycle: task.meta.lifecycle, log: task.meta.log });
-/**
- * The Requests whose order the automatic limit reads: by submission time, then ID, compared as SQLite compares text
- * (the order the Run snapshot reads them in, `ORDER BY submitted_at, id`).
- */
-const byPosition = (a: StoredRequestFacts, b: StoredRequestFacts) =>
-  a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 const seatLog = new Set(['taskLog'] as const);
 const seatPlacements = new Set(['placements'] as const);
-const seatRequester = new Set(['taskLog', 'placements'] as const);
 const seatRequests = new Set(['requests'] as const);
 const seatRuns = new Set(['runs'] as const);
 const seatHeads = new Set(['runs', 'requests'] as const);
@@ -126,8 +119,15 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     return found.get(id) ?? null;
   };
   const questions = lookupMap<string, QuestionNode>(id => {
-    const found = task(id);
-    return found && questionNode(found);
+    const summary = records.summary(id);
+    if (!summary) return undefined;
+    return {
+      id: summary.id,
+      parentId: summary.parentId,
+      kind: summary.kind,
+      lifecycle: summary.lifecycle,
+      get log() { return records.recordParts(id, seatLog)?.task.meta.log ?? []; },
+    };
   });
   const facts: ReturnFacts = {
     runs: lookupMap<string, RunFacts>(id => records.run(id as RunId)),
@@ -136,20 +136,54 @@ export function recordsSource(records: BallRecordsReader): BallSource {
       return id === undefined ? undefined : records.run(id);
     }),
     tasks: lookupMap<string, TaskFacts>(id => {
-      const parts = records.recordParts(id, seatRequester);
-      return parts && { ...parts.task.meta, id: parts.task.id, responsible: responsibleOf(parts) !== null };
+      const summary = records.summary(id);
+      if (!summary) return undefined;
+      return {
+        id: summary.id,
+        kind: summary.kind,
+        parentId: summary.parentId,
+        lifecycle: summary.lifecycle,
+        userRequested: summary.userRequested,
+        get log() { return records.recordParts(id, seatLog)?.task.meta.log ?? []; },
+        get responsible() { return responsibleOf(records.recordParts(id, seatPlacements)) !== null; },
+      };
     }),
     closedRequests: lookupSet<string>(request => records.closedRequest(request)),
   };
   const automatic: AutomaticIndex = {
-    count: (placementId, ancestry) => automaticIndex([...new Set([...ancestry, records.placementOwner(placementId)])]
-      .flatMap(id => id === undefined ? [] : records.recordParts(id, seatRequests)?.requests ?? []).sort(byPosition)).count(placementId, ancestry),
+    count: (placementId, ancestry) => {
+      const owner = records.placementOwner(placementId);
+      const combined: { id: string; taskId: string; placementId: string; purpose: RequestPurpose; author: TaskActor; deliveryState: DeliveryState; submittedAt: string }[] =
+        owner === undefined ? [] : [...(records.recordParts(owner, seatRequests)?.requests ?? [])];
+      const seen = new Set<string>(owner === undefined ? [] : [owner]);
+      for (const id of ancestry) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const reset = records.taskFact(id, 'reset');
+        if (!reset) continue;
+        const sep = reset.indexOf('|');
+        if (sep < 0) continue;
+        combined.push({
+          id: reset.slice(sep + 1), taskId: id, placementId: '', purpose: 'instruction',
+          author: { kind: 'human' }, deliveryState: DELIVERY_STATE.queued, submittedAt: reset.slice(0, sep),
+        });
+      }
+      return automaticIndex(combined.sort(byRequestPosition)).count(placementId, ancestry);
+    },
     reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
-  const settings = records.seatSettings();
   return {
     task,
+    ancestry: id => {
+      const ids: string[] = [];
+      for (let current: string | null = records.summary(id) ? id : null; current !== null;) {
+        ids.push(current);
+        const parent = records.parent(current);
+        current = parent !== null && !ids.includes(parent) && records.summary(parent) ? parent : null;
+      }
+      return ids;
+    },
     responsible: id => responsibleOf(records.recordParts(id, seatPlacements)),
     head,
     run: id => records.run(id) ?? null,
@@ -166,7 +200,8 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
-    profiles: settings.profiles, automaticLimit: settings.automaticLimit,
+    get profiles() { return records.seatSettings().profiles; },
+    get automaticLimit() { return records.seatSettings().automaticLimit; },
     get tasks(): readonly Pick<ControlTask, 'id' | 'meta'>[] { return refuse('the Tasks'); },
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
     questions: questions as Map<string, QuestionNode>,
@@ -330,13 +365,6 @@ function durableRecords(bundle: TaskBundle | undefined) {
 }
 
 /** What changed in one Task's records between two points, as the ledger's conditions ask. */
-export function resetPosition(bundle: TaskBundle | undefined) {
-  const resets = (bundle?.requests ?? []).filter(request => request.deliveryState !== DELIVERY_STATE.aborted &&
-    request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed && speaksForUser(request.author)).sort(byPosition);
-  const last = resets.at(-1);
-  return last ? `${last.submittedAt}|${last.id}` : '';
-}
-
 export type FrozenBefore = { summary: TaskSummary; logLength: number; responsible: string | null; reset: string };
 function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined, frozen?: FrozenBefore) {
   const a = before?.task.meta, b = after?.task.meta;

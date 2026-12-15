@@ -535,7 +535,7 @@ test('missed change keys are detected by record_changes in audit and recovered w
   await h.owner.catchUp();
   assert.equal(h.owner.current!.records.summary('T5')?.title, 'Undeclared write');
   assert.ok(logged.some(args => args[0] === 'Projection recovered undeclared database change'
-    && (args[1] as { table?: string; pk?: string })?.table === 'tasks'));
+    && (args[1] as { table?: string; oldPk?: string | null; newPk?: string | null })?.table === 'tasks'));
 });
 
 test('C9 mark verifies full bundle on partial update, clears when clean, and catches a partial-read discrepancy', async t => {
@@ -586,12 +586,33 @@ test('C9 mark verifies full bundle on partial update, clears when clean, and cat
   assert.equal(result.clearedC9Marks?.has(target) ?? false, false);
 });
 
-test('proof tracks seatSettings changes while ignoring environment-only config updates', async t => {
+test('proof tracks seatSettings only for derivations that read it, reuses unaffected Tasks, and ignores environment-only updates', async t => {
   const h = await ownerFixture(t, { finished: 'T14' });
+  // Ensure all cases exist:
+  // (1) resident Task with responsible placement (reads seatSettings),
+  // (2) resident Task without placement (T88, does not read seatSettings),
+  // (3) frozen Task without placement (T89, does not read seatSettings),
+  // (4) frozen Task whose responsible placement remained (T14, reads seatSettings -> re-derives cleanly on config change).
+  const p1Uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
+  h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+    VALUES (?,'task',88,?,?,'Unplaced resident','active','todo',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
+  h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+    VALUES (?,'task',89,?,?,'Unplaced frozen','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
+  h.log.append([{ kind: 'task', id: 'T88' }, { kind: 'task', id: 'T89' }]);
+  await h.owner.catchUp();
+
   const initialFrame = h.owner.current!;
-  const trackedTask = [...initialFrame.records.taskIds()].find(id =>
-    initialFrame.proof?.(id)?.inputs.some(input => input.kind === 'settings'));
-  assert.ok(trackedTask, 'expected at least one Task derivation to read seatSettings');
+  const initialRecords = initialFrame.records as DatabaseWorkspaceRecords;
+  const residentWithPlacement = [...initialRecords.taskIds()].find(id =>
+    !initialRecords.isFrozen(id) && initialFrame.proof?.(id)?.inputs.some(input => input.kind === 'settings'));
+  assert.ok(residentWithPlacement, 'expected a resident Task with placement to read seatSettings');
+  assert.equal(initialRecords.isFrozen('T88'), false);
+  assert.equal(initialFrame.proof?.('T88')?.inputs.some(input => input.kind === 'settings'), false,
+    'resident Task without placement must not record a settings input');
+  assert.equal(initialRecords.isFrozen('T89'), true);
+  assert.equal(initialFrame.proof?.('T89')?.inputs.some(input => input.kind === 'settings'), false,
+    'frozen Task without placement must not record a settings input');
+  assert.equal(initialRecords.isFrozen('T14'), true);
 
   // Changing environment alone keeps the held settings object identity -> 0 proof mismatches.
   h.bumpEnvironment();
@@ -600,26 +621,51 @@ test('proof tracks seatSettings changes while ignoring environment-only config u
   const envFrame = h.owner.current!;
   assert.equal(
     (envFrame.records as DatabaseWorkspaceRecords).settingsTag(),
-    (initialFrame.records as DatabaseWorkspaceRecords).settingsTag(),
+    initialRecords.settingsTag(),
   );
   const envAudit = h.tickWith(envFrame, 30);
   assert.equal(envAudit.result.repairs.length, 0);
   assert.equal(envAudit.timing.rederivedTasks, 0);
   assert.equal(envAudit.timing.fallbackTasks, 0);
 
-  // Changing seatSettings invalidates the proof's settings input -> re-derives and rebuilds proof.
+  // Changing seatSettings re-derives only Tasks whose proof included `settings` and reuses all others.
+  const beforeUnplacedResident = envFrame.projectedSummary('T88');
+  const beforeUnplacedFrozen = envFrame.projectedSummary('T89');
   h.bumpConfig();
   h.log.append([{ kind: 'config', id: 'agents' }]);
   await h.owner.catchUp();
   const settingsFrame = h.owner.current!;
-  assert.notEqual(
-    (settingsFrame.records as DatabaseWorkspaceRecords).settingsTag(),
-    (envFrame.records as DatabaseWorkspaceRecords).settingsTag(),
-  );
-  // Keep the old proof on the new frame to verify `verifyTaskProof` detects the settings change directly.
+  const settingsRecords = settingsFrame.records as DatabaseWorkspaceRecords;
+  assert.notEqual(settingsRecords.settingsTag(), (envFrame.records as DatabaseWorkspaceRecords).settingsTag());
+  for (const id of settingsRecords.taskIds()) {
+    const proof = settingsFrame.proof?.(id);
+    assert.ok(proof, `expected proof on ${id}`);
+    assert.equal(verifyTaskProof(settingsRecords, id, settingsFrame.projectedSummary(id), proof), 'ok',
+      `expected proof ok on ${id} after settings change`);
+  }
+  assert.equal(settingsFrame.projectedSummary('T88'), beforeUnplacedResident,
+    'resident Task without settings input must reuse its prior derived object');
+  assert.equal(settingsFrame.projectedSummary('T89'), beforeUnplacedFrozen,
+    'frozen Task without settings input must reuse its prior derived object');
+  const updatedSettingsInput = settingsFrame.proof?.(residentWithPlacement)?.inputs.find(input => input.kind === 'settings');
+  assert.ok(updatedSettingsInput && updatedSettingsInput.kind === 'settings');
+  assert.equal(updatedSettingsInput.tag, settingsRecords.settingsTag(),
+    'Task with placement must hold the new settings tag after catch-up');
+
+  // Audit on the published frame needs 0 re-derivations; keeping the old proof on the placed Task catches the stale tag.
+  const cleanSettingsAudit = h.tickWith(settingsFrame, 30);
+  assert.equal(cleanSettingsAudit.result.repairs.length, 0);
+  assert.equal(cleanSettingsAudit.timing.rederivedTasks, 0);
+  assert.equal(cleanSettingsAudit.timing.fallbackTasks, 0);
+
+  const staleSettingsProof = {
+    ...envFrame.proof!(residentWithPlacement)!,
+    heldDerived: settingsFrame.proof!(residentWithPlacement)!.heldDerived,
+    heldRecords: settingsFrame.proof!(residentWithPlacement)!.heldRecords,
+  };
   const staleSettingsFrame: PublishedFrame = {
     ...settingsFrame,
-    proof: id => id === trackedTask ? envFrame.proof?.(id) : settingsFrame.proof?.(id),
+    proof: id => id === residentWithPlacement ? staleSettingsProof : settingsFrame.proof?.(id),
   };
   const settingsAudit = h.tickWith(staleSettingsFrame, 30);
   assert.equal(settingsAudit.timing.fallbackTasks, 0);
@@ -741,4 +787,122 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(audit.timing.fallbackTasks, 0);
   assert.ok(Number(audit.timing.rederivedTasks) >= 1);
   assert.ok(Number(audit.timing.rebuiltProofs) >= 1);
+});
+
+test('ordinary writes keep every Task proof ok without triggering audit re-derivations', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  const p1Uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
+  const t5Uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='T5'").get()!.id);
+  const assertAllProofsOk = (step: string) => {
+    const frame = h.owner.current!;
+    const records = frame.records as DatabaseWorkspaceRecords;
+    for (const id of records.taskIds()) {
+      const proof = frame.proof?.(id);
+      assert.ok(proof, `${step}: missing proof for ${id}`);
+      const verdict = verifyTaskProof(records, id, frame.projectedSummary(id), proof);
+      if (verdict !== 'ok') {
+        const mismatches = proof.inputs.filter(inp => {
+          if (inp.kind === 'part') return records.partTag(inp.task, inp.part) !== inp.tag;
+          if (inp.kind === 'run') return records.runTag(inp.run) !== inp.tag;
+          if (inp.kind === 'settings') return records.settingsTag() !== inp.tag;
+          return true;
+        });
+        assert.equal(verdict, 'ok', `${step}: Task ${id} proof verdict was ${verdict}; inputs=${JSON.stringify(mismatches.map(i => i.kind === 'part' ? [i.kind, i.task, i.part] : i))}`);
+      }
+    }
+  };
+  const step = async (label: string, keys: readonly ChangeKey[], mutate: () => void) => {
+    mutate();
+    h.log.append(keys);
+    await h.owner.catchUp();
+    assertAllProofsOk(label);
+  };
+
+  assertAllProofsOk('initial');
+
+  // 1. Add parent Task T80 and child Task T81 under P1.
+  const t80Uuid = randomUUID(), t81Uuid = randomUUID();
+  await step('add parent T80', [{ kind: 'task', id: 'T80' }], () => {
+    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',80,?,?,'Parent work','active','todo',0,0,NULL,NULL,1,?,?)`).run(t80Uuid, p1Uuid, p1Uuid, at, at);
+  });
+  await step('add child T81', [{ kind: 'task', id: 'T81' }], () => {
+    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',81,?,?,'Child work','active','todo',0,0,NULL,NULL,1,?,?)`).run(t81Uuid, t80Uuid, p1Uuid, at, at);
+  });
+
+  // 2. State transitions + facts-only update (task_values).
+  await step('start T80 and T81', [{ kind: 'task', id: 'T80' }, { kind: 'task', id: 'T81' }], () => {
+    h.db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id IN (?,?)").run(t80Uuid, t81Uuid);
+  });
+  await step('update facts only (task_values)', [{ kind: 'task_value', id: 'T80' }], () => {
+    h.db.prepare(`INSERT OR REPLACE INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Parent facts"')`).run(t80Uuid);
+  });
+
+  // 3. Child starts and stops a Run (parent lists/unlists working child).
+  const agentId = 'proof-agent-1';
+  h.db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(agentId, at);
+  await step('assign placement + start Run on child T81', [
+    { kind: 'placement', id: 'proof-pl-81' },
+    { kind: 'request', id: 'proof-req-81' },
+    { kind: 'run', id: 'R81' },
+  ], () => {
+    h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
+      VALUES ('proof-pl-81','T81',?,'default',1,1,?)`).run(agentId, at);
+    h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+      VALUES ('proof-req-81','T81','proof-pl-81',1,'h1','new','Work','instruction','{"kind":"human"}',?,'queued')`).run(at);
+    const { resultHead: _, ...sampleRun } = (h.owner.current!.records as DatabaseWorkspaceRecords).run('R4')!;
+    h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (81,?,'Child run')")
+      .run(JSON.stringify({ ...sampleRun, id: 'R81', task: 'T81', placementId: 'proof-pl-81', requestId: 'proof-req-81', state: 'running', ended_at: null, exit: null, caller: null }));
+  });
+  await step('finish Run on child T81', [{ kind: 'run', id: 'R81' }], () => {
+    h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',json('{\"code\":0,\"signal\":null}')), result='Done', result_state='present' WHERE id=81").run(at);
+  });
+
+  // 4. Add a log entry to the parent Task T80 (children read parent summary, not parent log).
+  await step('append log entry on parent T80', [{ kind: 'log', id: 'proof-parent-log' }], () => {
+    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)').run(
+      'proof-parent-log', t80Uuid,
+      JSON.stringify({ id: 'proof-parent-log', kind: 'reported', at, actor: { kind: 'human' }, title: 'Parent log', description: 'Parent note', fromState: null, toState: null }),
+    );
+  });
+
+  // 5. Reference another Task (T81 asks parent T80 and depends on T5) and append unrelated log entries to T80 and T5.
+  await step('add question on T81 to T80 and dependency on T5', [{ kind: 'log', id: 'proof-q-log' }, { kind: 'task', id: 'T81' }], () => {
+    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)').run(
+      'proof-q-log', t81Uuid,
+      JSON.stringify({ id: 'proof-q-log', kind: 'asked', at, actor: { kind: 'placement', placementId: 'proof-pl-81' }, askedTo: 'T80', decide: [{ title: 'Option A' }], title: 'Need input', description: 'Details', fromState: null, toState: null }),
+    );
+    h.db.prepare('INSERT INTO task_dependencies(task_id,after_task_id) VALUES (?,?)').run('T81', 'T5');
+  });
+  await step('append unrelated log entry on referenced Task T5', [{ kind: 'log', id: 'proof-ref-log' }], () => {
+    const nextOrdinal = Number(h.db.prepare('SELECT coalesce(max(ordinal), -1) + 1 AS n FROM task_log WHERE task_id=?').get(t5Uuid)!.n);
+    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run(
+      'proof-ref-log', t5Uuid, nextOrdinal,
+      JSON.stringify({ id: 'proof-ref-log', kind: 'reported', at, actor: { kind: 'human' }, title: 'Ref log', description: 'Unrelated entry', fromState: null, toState: null }),
+    );
+  });
+  await step('append another unrelated log entry on question destination T80', [{ kind: 'log', id: 'proof-parent-log-2' }], () => {
+    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,1,?)').run(
+      'proof-parent-log-2', t80Uuid,
+      JSON.stringify({ id: 'proof-parent-log-2', kind: 'reported', at, actor: { kind: 'human' }, title: 'Parent log 2', description: 'More notes', fromState: null, toState: null }),
+    );
+  });
+
+  // 6. Reparent T81 under P1, transition to done, then delete T81 and T80.
+  await step('reparent T81 under P1', [{ kind: 'task', id: 'T81' }], () => {
+    h.db.prepare('UPDATE tasks SET parent_id=?, revision=revision+1 WHERE id=?').run(p1Uuid, t81Uuid);
+  });
+  await step('complete T81 and T80', [{ kind: 'task', id: 'T81' }, { kind: 'task', id: 'T80' }], () => {
+    h.db.prepare("UPDATE tasks SET base_state='done', revision=revision+1 WHERE id IN (?,?)").run(t81Uuid, t80Uuid);
+  });
+  await step('delete T81 and T80 (lifecycle=deleted)', [{ kind: 'task', id: 'T81' }, { kind: 'task', id: 'T80' }], () => {
+    h.db.prepare("UPDATE tasks SET lifecycle='deleted', revision=revision+1 WHERE id IN (?,?)").run(t81Uuid, t80Uuid);
+  });
+
+  // Confirm a full audit sweep sees 0 re-derivations and 0 repairs.
+  const sweepAudit = h.tickWith(h.owner.current!, 50);
+  assert.equal(sweepAudit.result.repairs.length, 0);
+  assert.equal(sweepAudit.timing.rederivedTasks, 0);
+  assert.equal(sweepAudit.timing.fallbackTasks, 0);
 });
