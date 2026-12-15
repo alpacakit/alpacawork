@@ -154,13 +154,13 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     closedRequests: lookupSet<string>(request => records.closedRequest(request)),
   };
   const automatic: AutomaticIndex = {
-    count: (placementId, ancestry, resetOf) => {
+    count: (placementId, ancestry) => {
       const owner = records.placementOwner(placementId);
       const requests = owner === undefined ? [] : records.recordParts(owner, seatRequests)?.requests ?? [];
-      const lookup: ResetLookup = id => (id === owner ? null : resetOf?.(id) ?? records.taskFact(id, 'reset'));
-      return automaticIndex(requests).count(placementId, ancestry, lookup);
+      const lookup: ResetLookup = id => (id === owner ? null : records.taskFact(id, 'reset'));
+      return automaticIndex(requests, lookup).count(placementId, ancestry);
     },
-    reached: (placementId, ancestry, limit, resetOf) => automatic.count(placementId, ancestry, resetOf) >= limit,
+    reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
   return {

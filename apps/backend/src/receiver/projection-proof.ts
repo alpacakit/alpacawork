@@ -119,6 +119,7 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             };
           case 'summary':
             return (task: TaskId) => {
+              // Contract: every TaskSummary carries all fields (via summarizeTask), and callers never embed this Proxy in derived output.
               // Record existence via `id`, and record only the specific fields the caller actually reads.
               addSummaryField(task, 'id');
               const summary = target.summary(task);
@@ -133,47 +134,13 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
               });
             };
           case 'parent':
-            return (task: TaskId) => {
-              addSummaryField(task, 'id');
-              addSummaryField(task, 'parentId');
-              return target.parent(task);
-            };
           case 'ancestors':
-            return (task: TaskId) => {
-              addSummaryField(task, 'id');
-              addSummaryField(task, 'parentId');
-              const chain = target.ancestors(task);
-              for (const ancestor of chain) {
-                addSummaryField(ancestor, 'id');
-                addSummaryField(ancestor, 'parentId');
-              }
-              return chain;
-            };
           case 'projectOf':
-            return (task: TaskId) => {
-              addSummaryField(task, 'id');
-              addSummaryField(task, 'parentId');
-              addSummaryField(task, 'kind');
-              const project = target.projectOf(task);
-              for (const ancestor of target.ancestors(task)) {
-                addSummaryField(ancestor, 'id');
-                addSummaryField(ancestor, 'parentId');
-                addSummaryField(ancestor, 'kind');
-                if (ancestor === project) break;
-              }
-              return project;
-            };
           case 'scopes':
-            return (task: TaskId) => {
-              addSummaryField(task, 'id');
-              addSummaryField(task, 'parentId');
-              addSummaryField(task, 'kind');
-              for (const ancestor of target.ancestors(task)) {
-                addSummaryField(ancestor, 'id');
-                addSummaryField(ancestor, 'parentId');
-                addSummaryField(ancestor, 'kind');
-              }
-              return target.scopes(task);
+            return (...args: unknown[]) => {
+              // Invoke with the proof Proxy as `this` so internal `this.summary()` reads record their own fields.
+              const method = Reflect.get(target, property, proxy) as (...values: unknown[]) => unknown;
+              return Reflect.apply(method, proxy, args);
             };
           case 'taskFact':
             return <K extends keyof TaskSummaryFacts>(task: TaskId, fact: K) => {
@@ -223,13 +190,17 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             };
           case 'schemaOf':
             return (project: TaskId) => {
+              const method = Reflect.get(target, property, proxy) as RecordsReader['schemaOf'];
+              const result = Reflect.apply(method, proxy, [project]);
+              // `schemaOf` checks `project` and each ancestor until `result.from` (or all ancestors when `from` is null).
               addPart(project, 'schema');
-              for (const ancestor of target.ancestors(project)) {
-                addSummaryField(ancestor, 'id');
-                addSummaryField(ancestor, 'parentId');
-                addPart(ancestor, 'schema');
+              if (result.from !== project) {
+                for (const ancestor of target.ancestors(project)) {
+                  addPart(ancestor, 'schema');
+                  if (ancestor === result.from) break;
+                }
               }
-              return target.schemaOf(project);
+              return result;
             };
           case 'seatSettings':
             return () => {

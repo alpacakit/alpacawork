@@ -3,9 +3,9 @@ import { isRunEnded, type RunId } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import type { ChangeSeq } from '@alpacawork/db';
 import { openQuestions } from '@alpacawork/raw';
-import { sameResetPosition, type ResetPosition } from '@alpacawork/runs';
+import type { ResetPosition } from '@alpacawork/runs';
 import type { TaskBundle, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
-import { taskFactOf } from './task-summary.js';
+import { heldResetPosition, taskFactOf } from './task-summary.js';
 
 type Status = Pick<TaskSummary, 'kind' | 'state' | 'lifecycle' | 'hold'>;
 const ended = (task: Status) => !task.hold &&
@@ -28,8 +28,7 @@ export function freezeObstacle(bundle: TaskBundle, status: (id: TaskId) => Statu
 }
 
 export function frozenFacts(bundle: TaskBundle, previousReset?: ResetPosition | null): TaskSummaryFacts {
-  const nextReset = taskFactOf(bundle, 'reset')!;
-  const reset = sameResetPosition(previousReset, nextReset) ? (previousReset ?? null) : (nextReset && Object.freeze(nextReset));
+  const reset = heldResetPosition(previousReset, taskFactOf(bundle, 'reset')!);
   return {
     unfinished: false, menuRunning: false, watchedRuns: taskFactOf(bundle, 'watchedRuns')!,
     searchText: taskFactOf(bundle, 'searchText')!, finishedAt: taskFactOf(bundle, 'finishedAt')!,

@@ -24,7 +24,7 @@ import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type 
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ChangeLog, ChangeSeq, RecordSeqRange } from '@alpacawork/db';
-import { RunStore, closedRequestIds, parseStoredPlacement, sameResetPosition, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
 import { readControlDatabase, recordSequence } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
@@ -40,14 +40,14 @@ import { seatSettings } from '../control/wake.js';
 import { recordVersionOf } from './projection-contract.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
-import { runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
+import { heldResetPosition, runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
+import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, recordWatchIntact, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
 import { responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
@@ -85,8 +85,7 @@ export function heldTaskFact<K extends keyof TaskSummaryFacts>(record: HeldTaskR
   return taskFactOf(record.bundle, fact)!;
 }
 function holdTaskRecords(bundle: TaskBundle, previousSummary?: TaskSummary, previousReset?: ResetPosition | null): HeldTaskRecords {
-  const nextReset = taskFactOf(bundle, 'reset')!;
-  const reset = sameResetPosition(previousReset, nextReset) ? (previousReset ?? null) : (nextReset && Object.freeze(nextReset));
+  const reset = heldResetPosition(previousReset, taskFactOf(bundle, 'reset')!);
   return Object.freeze({
     bundle: deepFreeze(bundle),
     // Keep summary object identity across updates, freeze, and thaw; dropping it moves object-identity proof tags for unchanged fields.
@@ -419,9 +418,22 @@ const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 const readSchemaVersion = (db: DatabaseSync): number =>
   Number((db.prepare('PRAGMA schema_version').get() as { schema_version?: number } | undefined)?.schema_version ?? 0);
 
+export type DeltaFallbackReason =
+  | 'record-triggers-missing'
+  | 'schema-changed'
+  | 'sequence-rewound'
+  | 'undeclared-changes'
+  | 'rows-missing'
+  | 'fixed-column-changed';
+
 export type DeltaDecision =
   | { readonly delta: true }
-  | { readonly delta: false; readonly reason: 'schema-changed' | 'sequence-rewound' | 'undeclared-changes' | 'fixed-column-changed' };
+  | {
+      readonly delta: false;
+      readonly reason: DeltaFallbackReason;
+      readonly tables: Readonly<Record<string, number>>;
+      readonly missing?: number;
+    };
 
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
@@ -446,7 +458,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private listedProjects: ReadonlySet<string> = new Set();
   private config!: { environment: Environment; settings: Settings };
   private resolvedChangeSeq = 0;
-  private schemaVersion = 0;
+  private readPointFacts: { readonly schemaVersion: number; readonly watching: boolean } = { schemaVersion: 0, watching: false };
   private c9Marks = new RecordsMap<true>();
   constructor(private readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion): DatabaseWorkspaceRecords {
@@ -461,7 +473,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     next.relations = { ...this.relations }; next.definitions = this.definitions; next.schemas = this.schemas;
     next.inputEdges = this.inputEdges; next.schemaEdges = this.schemaEdges;
     next.projects = this.projects; next.fields = this.fields; next.projectShelf = this.projectShelf; next.listedProjects = this.listedProjects; next.config = this.config;
-    next.resolvedChangeSeq = this.resolvedChangeSeq; next.schemaVersion = this.schemaVersion; next.c9Marks = this.c9Marks;
+    next.resolvedChangeSeq = this.resolvedChangeSeq; next.readPointFacts = this.readPointFacts; next.c9Marks = this.c9Marks;
     return next;
   }
   resolvedSeq(): number { return this.resolvedChangeSeq; }
@@ -774,7 +786,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.useAssemblySnapshot(db);
     next.resolvedChangeSeq = recordSequence(db);
-    next.schemaVersion = readSchemaVersion(db);
+    next.readPointFacts = { schemaVersion: readSchemaVersion(db), watching: recordWatchIntact(db) };
     next.config = next.configuration();
     for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
@@ -1274,38 +1286,66 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /**
    * Single Owner of the delta-vs-full decision at a SQLite read point.
-   * Delta resolution is valid only when (1) schema_version is unchanged, (2) every `record_changes` sequence
-   * emitted since this snapshot falls inside `declared` product-write ranges, and (3) no fixed column changed (`op='X'`).
+   * Delta resolution is valid only when (1) schema_version is unchanged and the record watch matched the ledger at the
+   * previous read point, (2) every `record_changes` sequence emitted since this snapshot falls inside `declared`
+   * product-write ranges, (3) every sequence in that range is still present in `record_changes`, and (4) no row carries
+   * `op='X'`.
    */
   readsAsDelta(db: DatabaseSync, declared: readonly RecordSeqRange[]): DeltaDecision {
-    if (readSchemaVersion(db) !== this.schemaVersion) return { delta: false, reason: 'schema-changed' };
+    if (!this.readPointFacts.watching) {
+      return { delta: false, reason: 'record-triggers-missing', tables: {} };
+    }
+    if (readSchemaVersion(db) !== this.readPointFacts.schemaVersion) {
+      if (!recordWatchIntact(db)) {
+        return { delta: false, reason: 'record-triggers-missing', tables: {} };
+      }
+      return { delta: false, reason: 'schema-changed', tables: {} };
+    }
     const currentSeq = recordSequence(db);
-    if (currentSeq < this.resolvedChangeSeq) return { delta: false, reason: 'sequence-rewound' };
+    if (currentSeq < this.resolvedChangeSeq) {
+      return { delta: false, reason: 'sequence-rewound', tables: {} };
+    }
+    const ranges = declared
+      .filter(([after, through]) => through > after && through > this.resolvedChangeSeq)
+      .sort((a, b) => a[0] - b[0]);
+    const inDeclared = (seq: number) => ranges.some(([after, through]) => seq > after && seq <= through);
+    const tableCounts = (predicate: (row: RecordChangeRow) => boolean): Readonly<Record<string, number>> => {
+      const counts: Record<string, number> = {};
+      for (const row of this.readUnseenRecordChanges(db)) {
+        if (predicate(row)) counts[row.tbl] = (counts[row.tbl] ?? 0) + 1;
+      }
+      return counts;
+    };
     if (currentSeq > this.resolvedChangeSeq) {
       let covered = this.resolvedChangeSeq;
-      const ranges = declared
-        .filter(([after, through]) => through > after && through > this.resolvedChangeSeq)
-        .sort((a, b) => a[0] - b[0]);
       for (const [after, through] of ranges) {
-        if (after > covered) return { delta: false, reason: 'undeclared-changes' };
+        if (after > covered) {
+          return { delta: false, reason: 'undeclared-changes', tables: tableCounts(row => row.op === 'X' || !inDeclared(row.seq)) };
+        }
         if (through > covered) covered = through;
         if (covered >= currentSeq) break;
       }
-      if (covered < currentSeq) return { delta: false, reason: 'undeclared-changes' };
+      if (covered < currentSeq) {
+        return { delta: false, reason: 'undeclared-changes', tables: tableCounts(row => row.op === 'X' || !inDeclared(row.seq)) };
+      }
     }
-    if (db.prepare("SELECT 1 FROM record_changes WHERE seq > ? AND op='X' LIMIT 1").get(this.resolvedChangeSeq)) {
-      return { delta: false, reason: 'fixed-column-changed' };
+    const stats = db.prepare(
+      "SELECT count(*) AS n, coalesce(max(op='X'), 0) AS x FROM record_changes WHERE seq > ?",
+    ).get(this.resolvedChangeSeq) as { n?: number; x?: number } | undefined;
+    const expected = currentSeq - this.resolvedChangeSeq;
+    const count = Number(stats?.n ?? 0);
+    if (count !== expected) {
+      return {
+        delta: false,
+        reason: 'rows-missing',
+        tables: tableCounts(() => true),
+        missing: expected - count,
+      };
+    }
+    if (Number(stats?.x ?? 0) !== 0) {
+      return { delta: false, reason: 'fixed-column-changed', tables: tableCounts(row => row.op === 'X') };
     }
     return { delta: true };
-  }
-  /** Per-table counts of unseen `record_changes` rows outside `declared` (or carrying `op='X'`), for rebuild logs. */
-  undeclaredChangeCounts(db: DatabaseSync, declared: readonly RecordSeqRange[]): Readonly<Record<string, number>> {
-    const inDeclared = (seq: number) => declared.some(([after, through]) => seq > after && seq <= through);
-    const counts: Record<string, number> = {};
-    for (const row of this.readUnseenRecordChanges(db)) {
-      if (row.op === 'X' || !inDeclared(row.seq)) counts[row.tbl] = (counts[row.tbl] ?? 0) + 1;
-    }
-    return counts;
   }
   /** Read `record_changes` rows committed after this snapshot's high-water mark, inside the caller's read transaction. */
   readUnseenRecordChanges(db: DatabaseSync): readonly RecordChangeRow[] {

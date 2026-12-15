@@ -151,3 +151,7 @@ CREATE TRIGGER record_changes_project_fields_i AFTER INSERT ON project_fields BE
 CREATE TRIGGER record_changes_project_fields_u AFTER UPDATE ON project_fields WHEN OLD.rowid IS NOT NEW.rowid OR OLD.project_task_id IS NOT NEW.project_task_id OR OLD.position IS NOT NEW.position OR OLD.field_id IS NOT NEW.field_id BEGIN INSERT INTO record_changes(tbl, op, old_pk, new_pk, old_link, new_link) VALUES ('project_fields', 'U', json_array(OLD.project_task_id, OLD.position), json_array(NEW.project_task_id, NEW.position), OLD.project_task_id, NEW.project_task_id); END;
 --> statement-breakpoint
 CREATE TRIGGER record_changes_project_fields_d AFTER DELETE ON project_fields BEGIN INSERT INTO record_changes(tbl, op, old_pk, new_pk, old_link, new_link) VALUES ('project_fields', 'D', json_array(OLD.project_task_id, OLD.position), NULL, OLD.project_task_id, NULL); END;
+--> statement-breakpoint
+CREATE TRIGGER record_changes_record_changes_u AFTER UPDATE ON record_changes BEGIN INSERT INTO record_changes(tbl, op) VALUES ('record_changes', 'X'); END;
+--> statement-breakpoint
+CREATE TRIGGER record_changes_record_changes_i AFTER INSERT ON record_changes WHEN NEW.seq < (SELECT max(seq) FROM record_changes) BEGIN INSERT INTO record_changes(tbl, op) VALUES ('record_changes', 'X'); END;

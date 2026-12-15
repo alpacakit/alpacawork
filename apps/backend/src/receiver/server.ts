@@ -524,7 +524,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
     observations: { fileVersion, tallies: () => newTallies },
-    run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
+    run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
       pruneKeptTasks(root);

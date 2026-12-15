@@ -558,7 +558,7 @@ test('missed change keys are detected by record_changes in audit and recovered w
   const outsideTiming = h.timings.find(entry => entry.step === 'catchUp')!;
   assert.equal(outsideTiming.full, true, 'outside-server write must fall back to full rebuild');
   assert.equal(h.owner.current!.records.summary('T6')?.title, 'Outside write');
-  assert.ok(logged.some(args => args[0] === 'Projection rebuilt after database changes outside the server'));
+  assert.ok(logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'));
 });
 
 test('C9 mark verifies full bundle on partial update, clears when clean, and catches a partial-read discrepancy', async t => {

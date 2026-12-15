@@ -807,7 +807,8 @@ test('record_changes triggers in SQLite match recordChangeTriggerSpecs and watch
     table: String(row.tbl),
     sql: String(row.sql).replace(/\s+/g, ' ').trim(),
   }));
-  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3);
+  // 3 triggers (i/u/d) per ledger table plus 2 self-guard triggers on record_changes itself.
+  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3 + 2);
   assert.deepEqual(actual, expected);
   for (const trigger of actual) {
     assert.ok(!/\bpragma_/i.test(trigger.sql), `${trigger.name}: trigger must not use pragma table-valued functions`);

@@ -10,6 +10,7 @@ import { recordVersionOf, runPresentationParts } from './projection-contract.js'
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
 import { createProofCollector, verifyTaskProof, type ProofCollector, type TaskProof } from './projection-proof.js';
 import { emptyWorkspaceRecords, heldTaskFact, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
+import { recordWatchIntact, repairRecordWatch } from './workspace-records-sql.js';
 import { RecordsMap } from './records-map.js';
 import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
@@ -43,6 +44,7 @@ export interface ProjectionOptions {
   derive?: typeof deriveTask;
   history?: ProjectedHistory;
   accepting?(): boolean;
+  readOnly?(): boolean;
 }
 const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, search: {} });
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
@@ -88,7 +90,7 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: str
   };
   const summary = (id: string) => { evaluate?.(id); return lastFrozen(id)?.summary ?? successful(id)?.summary ?? records.summary(id); };
   const reader: RecordsReader = new Proxy(records, {
-    get(target, property) {
+    get(target, property, receiver) {
       if (property === 'bundle') return bundle;
       if (property === 'summary') return summary;
       if (property === 'taskFact') return <K extends keyof TaskSummaryFacts>(id: string, fact: K) => {
@@ -131,8 +133,8 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: str
         if (!runs) { runs = new Map(bundle.runs.map(run => [run.id, run])); retainedRuns.set(bundle.runs, runs); }
         return runs.get(id);
       };
-      const value = Reflect.get(target, property);
-      return typeof value === 'function' ? value.bind(reader) : value;
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(receiver) : value;
     },
   });
   return reader;
@@ -159,6 +161,7 @@ export class ProjectionOwner {
   private locations: Readonly<Record<string, string>> = {};
   private readonly repairs = new Map<string, Set<ProjectionRepairKind>>();
   private readonly repairKeys = new Map<string, ChangeKey>();
+  private outsideChanges = false;
   private readonly auditor = new ProjectionAudit();
   private readonly history: ProjectedHistory;
   private auditAbort?: AbortController;
@@ -200,10 +203,18 @@ export class ProjectionOwner {
   checkCalendar(now: number) {
     if (this.calendarChanged(now)) this.schedule();
   }
+  private pendingWork(now: number): boolean {
+    return this.options.log.latest > (this.frame?.applied ?? -1)
+      || this.repairs.size > 0
+      || this.repairKeys.size > 0
+      || this.globalFailure !== undefined
+      || this.calendarChanged(now)
+      || this.outsideChanges;
+  }
   private schedule() {
     if (this.closed || this.paused || !this.accepting() || this.running) return;
     const now = Date.now();
-    const changed = this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size || this.globalFailure || this.calendarChanged(now);
+    const changed = this.pendingWork(now);
     const due = Math.max(now + 25, this.retryAt, changed ? now : Math.min(...[...this.taskFailures.values()].map(failure => failure.at)));
     if (!Number.isFinite(due) || this.timer && this.timerAt <= due) return;
     if (this.timer) clearTimeout(this.timer);
@@ -258,8 +269,7 @@ export class ProjectionOwner {
         throw error;
       }).finally(() => {
         this.running = undefined;
-        if (!this.closed && (this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size
-          || this.taskFailures.size || this.globalFailure || this.calendarChanged(Date.now()))) this.schedule();
+        if (!this.closed && (this.pendingWork(Date.now()) || this.taskFailures.size)) this.schedule();
       });
     this.running = promise;
     return promise;
@@ -289,6 +299,11 @@ export class ProjectionOwner {
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
       { upsert: [], remove: [] }); } catch (error) { this.options.fault?.(error); }
   }
+  private repairWatch(): void {
+    const store = new ControlStore(this.options.root);
+    try { store.write(db => repairRecordWatch(db)); }
+    finally { store.close(); }
+  }
   private async build(force: boolean, retain?: ReadonlySet<string>): Promise<void> {
     const started = performance.now(), before = this.frame;
     let personal: PersonalProjection, boundary: ChangeSeq;
@@ -296,29 +311,49 @@ export class ProjectionOwner {
     while (!this.closed && boundary !== this.options.log.latest);
     if (this.closed) return;
     // No yield between capturing the journal range and establishing the SQLite snapshot.
-    const publish = await this.assemblyReader.readAsync(() => this.assemble(force, before, personal, started, retain));
-    publish?.();
+    let outcome = await this.assemblyReader.readAsync(() => this.assemble(force, before, personal, started, retain, false));
+    if (outcome.kind === 'repair-watch') {
+      if (this.closed) return;
+      // Recreate the watch outside the read transaction, then read everything from a fresh snapshot.
+      this.repairWatch();
+      do { boundary = this.options.log.latest; personal = await this.options.personal(); }
+      while (!this.closed && boundary !== this.options.log.latest);
+      if (this.closed) return;
+      outcome = await this.assemblyReader.readAsync(() => this.assemble(true, before, personal, started, retain, true));
+    }
+    if (outcome.kind === 'publish') outcome.publish();
   }
   private async assemble(force: boolean, before: HeldFrame | undefined, personal: PersonalProjection,
-    started: number, retain?: ReadonlySet<string>): Promise<(() => void) | undefined> {
+    started: number, retain: ReadonlySet<string> | undefined, watchRepaired: boolean):
+    Promise<{ readonly kind: 'noop' } | { readonly kind: 'repair-watch' } | { readonly kind: 'publish'; readonly publish: () => void }> {
+    const now = Date.now();
     const range = this.options.log.read('projection');
-    const through = range.through, marksDay = this.marksCalendar(Date.now());
+    const through = range.through, marksDay = this.marksCalendar(now);
     const marksDayChanged = before?.marksDay !== marksDay;
     const declared = range.kind === 'changes'
       ? range.batches.flatMap(batch => batch.records ? [batch.records] : [])
       : [];
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
-    const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= Date.now()).map(([id]) => id));
+    const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= now).map(([id]) => id));
     const db = this.assemblyReader.connection;
     db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
     const deltaCheck = !force && before && range.kind !== 'overflow' ? before.records.readsAsDelta(db, declared) : undefined;
+    const watchMissing = !watchRepaired && (deltaCheck ? !deltaCheck.delta && deltaCheck.reason === 'record-triggers-missing' : !recordWatchIntact(db));
+    if (watchMissing) {
+      console.error('Projection rebuilt because delta preconditions were not met', {
+        reason: 'record-triggers-missing',
+        tables: {},
+      });
+      if (!this.options.readOnly?.()) return { kind: 'repair-watch' };
+    }
     const full = force || !before || range.kind === 'overflow' || !deltaCheck!.delta;
-    if (!full && !this.needsResident(retain) && !marksDayChanged && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
-    if (deltaCheck && !deltaCheck.delta) {
-      console.error('Projection rebuilt after database changes outside the server', {
+    if (!full && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) return { kind: 'noop' };
+    if (deltaCheck && !deltaCheck.delta && !watchMissing) {
+      console.error('Projection rebuilt because delta preconditions were not met', {
         reason: deltaCheck.reason,
-        tables: before!.records.undeclaredChangeCounts(db, declared),
+        tables: deltaCheck.tables,
+        ...(deltaCheck.missing !== undefined ? { missing: deltaCheck.missing } : {}),
       });
     }
     const pv = ((before?.pv ?? 0) + 1) as ProjectionVersion;
@@ -529,7 +564,8 @@ export class ProjectionOwner {
     if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
       && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
       this.taskFailures = taskFailures;
-      return;
+      this.outsideChanges = false;
+      return { kind: 'noop' };
     }
     let aggregate: AggregateSnapshot, changed: ReturnType<typeof updateScreenAggregate>['changed'];
     if (full) {
@@ -587,7 +623,7 @@ export class ProjectionOwner {
     const readFrame = this.forRead(next);
     next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
     // Publish only after the assembly transaction has ended.
-    return () => {
+    return { kind: 'publish', publish: () => {
       records.seal(this.options.log, through, this.reader.connection);
       // Patch and initial index use the same already assembled answers. The patcher changes only at publication.
       const source = this.source(next, candidates, required.patch, changed.counts || full);
@@ -597,6 +633,7 @@ export class ProjectionOwner {
       this.frame = next;
       this.history.published(readFrame);
       this.globalFailure = undefined;
+      this.outsideChanges = false;
       this.taskFailures = taskFailures;
       for (const [id, kinds] of repairing) if (this.repairs.get(id) === kinds) this.repairs.delete(id);
       this.options.log.acknowledge('projection', through);
@@ -607,7 +644,7 @@ export class ProjectionOwner {
       try { this.options.published(this.forRead(next), before && this.forRead(before), work, full, fileRuns); } catch (error) { this.options.fault?.(error); }
       this.options.timing?.({ step: 'catchUp', through, pv, full, keys: keys.length, tasks: effects.tasks.size,
         catchUpMs: performance.now() - started, requiredResources: Object.values(required.patch).reduce((n, part) => n + Object.keys(part.upsert).length, 0) });
-    };
+    } };
   }
   /** An audit candidate is never published: repairs reread the latest database at the next catch-up. */
   async audit(limit = 16): Promise<void> {
@@ -625,7 +662,8 @@ export class ProjectionOwner {
     if (result.clearedC9Marks) for (const id of result.clearedC9Marks) frame.clearedC9Marks.add(id);
     for (const { task, kinds } of result.repairs) this.repairs.set(task, new Set([...this.repairs.get(task) ?? [], ...kinds]));
     for (const key of result.reloadKeys) this.repairKeys.set(JSON.stringify(key), key);
-    if (result.rebuild || this.repairs.size || this.repairKeys.size) this.schedule();
+    if (result.rebuild) this.outsideChanges = true;
+    if (this.pendingWork(Date.now())) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
   private *liveTurnSteps(frame: HeldFrame, readFrame: PublishedFrame, candidates: Iterable<string>): RecordWork<HeldFrame['liveTurns']> {

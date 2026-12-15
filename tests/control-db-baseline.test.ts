@@ -1,7 +1,7 @@
 /** Only the current control database version opens, and rejected databases remain unchanged. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { recordChangeTriggerSpecs } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import { recordChangeTriggerSpecs, recordWatchIntact, repairRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase } from '@alpacawork/db';
 
 function fresh(t: import('node:test').TestContext, name: string) {
@@ -142,4 +142,75 @@ test('migrating a pre-record_changes baseline database preserves all existing ro
     assert.equal(recorded[0]!.op, 'U');
     assert.equal(recorded[0]!.old_pk, 'T2');
   } finally { migrated.close(); }
+});
+
+test('recordWatchIntact detects dropped/altered triggers and altered record_changes while allowing unrelated triggers', t => {
+  const root = fresh(t, 'watch-intact');
+  const db = openControlDatabase(root, { busyTimeoutMs: 1000 }, false, true);
+  try {
+    assert.equal(recordWatchIntact(db), true, 'fresh migrated database watch must be intact');
+
+    // H24: an extra non-ledger trigger does not break watch integrity.
+    db.exec('CREATE TRIGGER user_extra_note AFTER INSERT ON agents BEGIN SELECT 1; END');
+    assert.equal(recordWatchIntact(db), true, 'unrelated extra trigger must keep watch intact');
+    db.exec('DROP TRIGGER user_extra_note');
+
+    // H22a: dropping a ledger trigger breaks watch integrity; repair restores it.
+    db.exec('DROP TRIGGER record_changes_tasks_u');
+    assert.equal(recordWatchIntact(db), false, 'dropped ledger trigger must fail integrity check');
+    repairRecordWatch(db);
+    assert.equal(recordWatchIntact(db), true, 'repairRecordWatch must restore dropped trigger');
+
+    // H22b: altering a ledger trigger body breaks watch integrity; repair restores it.
+    db.exec('DROP TRIGGER record_changes_tasks_u');
+    db.exec('CREATE TRIGGER record_changes_tasks_u AFTER UPDATE ON tasks BEGIN SELECT 1; END');
+    assert.equal(recordWatchIntact(db), false, 'altered ledger trigger must fail integrity check');
+    repairRecordWatch(db);
+    assert.equal(recordWatchIntact(db), true, 'repairRecordWatch must restore altered trigger');
+
+    // H23: recreating record_changes without AUTOINCREMENT breaks watch integrity; repair restores it.
+    db.exec('DROP TABLE record_changes');
+    db.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY, tbl TEXT NOT NULL, op TEXT NOT NULL, old_pk TEXT, new_pk TEXT, old_link TEXT, new_link TEXT) STRICT');
+    assert.equal(recordWatchIntact(db), false, 'recreated record_changes table must fail integrity check');
+    repairRecordWatch(db);
+    assert.equal(recordWatchIntact(db), true, 'repairRecordWatch must restore recreated table and triggers');
+  } finally { db.close(); }
+});
+
+test('product code, migrations, and migrated control schema never use SQLite REPLACE syntax', t => {
+  const replacePattern = /\b(?:(?:INSERT|UPDATE)\s+OR\s+REPLACE|REPLACE\s+INTO|ON\s+CONFLICT\s+REPLACE)\b/i;
+  const repoRoot = new URL('..', import.meta.url).pathname;
+  const collectFiles = (dir: string, suffix: string, out: string[]) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) collectFiles(full, suffix, out);
+      else if (full.endsWith(suffix)) out.push(full);
+    }
+  };
+  const files: string[] = [];
+  for (const area of ['apps', 'packages']) {
+    for (const pkg of readdirSync(join(repoRoot, area))) {
+      const src = join(repoRoot, area, pkg, 'src');
+      try { if (statSync(src).isDirectory()) collectFiles(src, '.ts', files); } catch { /* no src */ }
+    }
+  }
+  collectFiles(join(repoRoot, 'packages/db/drizzle'), 'migration.sql', files);
+  assert.ok(files.length > 0, 'must scan product source and migration files');
+  const violations: string[] = [];
+  for (const file of files) {
+    const content = readFileSync(file, 'utf8');
+    if (replacePattern.test(content)) violations.push(file.slice(repoRoot.length));
+  }
+  assert.deepEqual(violations, [],
+    `SQLite REPLACE syntax is forbidden in product code and migrations (reusing identifiers via REPLACE causes delta catch-up to miss child rows): ${violations.join(', ')}`);
+
+  const root = fresh(t, 'no-replace-schema');
+  const db = openControlDatabase(root, { busyTimeoutMs: 1000 }, false, true);
+  try {
+    const tables = db.prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND sql IS NOT NULL").all() as Array<{ name: string; sql: string }>;
+    const badTables = tables.filter(row => /\bON\s+CONFLICT\s+REPLACE\b/i.test(row.sql)).map(row => row.name);
+    assert.deepEqual(badTables, [],
+      `Migrated control schema tables must not declare ON CONFLICT REPLACE (reusing identifiers via REPLACE causes delta catch-up to miss child rows): ${badTables.join(', ')}`);
+  } finally { db.close(); }
 });
