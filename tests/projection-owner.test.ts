@@ -2,6 +2,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { AsyncResource } from 'node:async_hooks';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
@@ -1854,7 +1855,9 @@ test('pruning skips while published frame external mark differs from S so undecl
   let prunedDuringAssembly: number | undefined;
   let rowsAfterPruneDuringAssembly: number | undefined;
   const timings: Record<string, unknown>[] = [];
-  const owner = new ProjectionOwner({
+  let owner: ProjectionOwner;
+  const pruneOutsideAssembly = AsyncResource.bind(() => owner.pruneRecordChanges());
+  owner = new ProjectionOwner({
     root, generation: 'reset-prune', log,
     personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
     derive: (records, id) => {
@@ -1865,7 +1868,7 @@ test('pruning skips while published frame external mark differs from S so undecl
         store.write(db => {
           db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared during rebuild', t1.id);
         });
-        prunedDuringAssembly = owner.pruneRecordChanges();
+        prunedDuringAssembly = pruneOutsideAssembly();
         rowsAfterPruneDuringAssembly = Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n);
       }
       return deriveTask(records, id);

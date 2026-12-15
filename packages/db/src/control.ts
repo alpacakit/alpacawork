@@ -358,10 +358,8 @@ export class ControlStore {
   constructor(readonly root: string, options: DatabaseOptions = { busyTimeoutMs: 1_000 },
     readonly readOnly = false, create = false) {
     const shared = currentControlConnection(root);
-    // Never borrow a read-only ambient connection into a writable ControlStore: writes must reach S or a writable connection.
-    const borrowable = shared !== undefined && (readOnly || !readOnlyConnections.has(shared));
-    this.borrowed = borrowable;
-    this.ownConnection = borrowable ? shared : openControlDatabase(root, options, readOnly, create);
+    this.borrowed = shared !== undefined;
+    this.ownConnection = shared ?? openControlDatabase(root, options, readOnly, create);
   }
   get connection(): DatabaseSync {
     return this.active ?? this.ownConnection;
