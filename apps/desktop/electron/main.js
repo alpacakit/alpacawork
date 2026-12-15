@@ -334,10 +334,7 @@ function wireCommands() {
   onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, firstRun) => showSettings({ firstRun }));
   onboardingCommand(onboardingChannels.checkConnection, waitingPage, checkConnection);
   onboardingCommand(onboardingChannels.readServer, settingsPage, () => preference?.href);
-  onboardingCommand(onboardingChannels.closeSettings, settingsPage, window => {
-    window.close();
-    if (current?.server && !settings) current.window.focus();
-  });
+  onboardingCommand(onboardingChannels.closeSettings, settingsPage, window => window.close());
   onboardingCommand(onboardingChannels.connect, settingsPage, (window, address) => changeConnection(async () => {
     const signal = windows.signalFor(window);
     const result = await verifyAddress(address, signal);

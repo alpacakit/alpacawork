@@ -4,6 +4,7 @@ const params = new URLSearchParams(location.search);
 const { text, locale } = pageSettings(params);
 const byId = (id) => document.getElementById(id);
 const address = byId('address');
+const addressMessage = byId('address-message');
 const form = byId('remote');
 const connect = byId('connect');
 const progress = byId('progress');
@@ -18,11 +19,10 @@ function show(id, focus = true) {
   if (focus) byId(id).querySelector('h1').focus();
 }
 
-function showAddressError(reason) {
-  const message = reason ? text[reason] : '';
+function showAddressError(message = '') {
   if (message) address.setAttribute('aria-invalid', 'true');
   else address.removeAttribute('aria-invalid');
-  byId('address-message').textContent = message;
+  addressMessage.textContent = message;
 }
 
 function showRemote() {
@@ -35,7 +35,7 @@ async function closeSettings() {
   try {
     await shell.closeSettings();
   } catch {
-    if (current === 'remote') showAddressError('unreachable');
+    if (current === 'remote') showAddressError(text.unreachable);
     else showFailure('other');
   }
 }
@@ -108,20 +108,22 @@ form.addEventListener('submit', async (event) => {
   if (connect.disabled) return;
   const url = address.value.trim();
   if (!url) {
-    showAddressError('invalid');
+    showAddressError(text.invalid);
     address.focus();
     return;
   }
+  const previousMessage = addressMessage.textContent;
   showAddressError();
   const controls = form.querySelectorAll('button, input');
   for (const control of controls) control.disabled = true;
   connect.setAttribute('aria-busy', 'true');
   try {
     const result = await shell.connectServerUrl(url);
-    if (result.issue) showAddressError(result.issue);
+    if (result === 'busy') showAddressError(previousMessage);
+    else if (result.issue) showAddressError(text[result.issue]);
     else if (result.connected) await closeSettings();
   } catch {
-    showAddressError('unreachable');
+    showAddressError(text.unreachable);
   } finally {
     for (const control of controls) control.disabled = false;
     connect.removeAttribute('aria-busy');
