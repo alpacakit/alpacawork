@@ -18,7 +18,7 @@ const buildAtomicReasonOptions = () => {
       dest: z.string().optional(), diagnostic: z.string() }).strict(),
     z.object({ kind: z.literal('unexpected_error'), name: z.string(), diagnostic: z.string() }).strict(),
     z.object({ kind: z.enum(['database_busy', 'database_migration_required', 'scope_lookup_unavailable', 'task_lookup_unavailable', 'history_past_unavailable',
-      'history_revalidation_unavailable']) }).strict(),
+      'history_revalidation_unavailable', 'task_publication_unavailable']) }).strict(),
     z.object({ kind: z.literal('voice_key_missing'), env: z.string().min(1) }).strict(),
     z.object({ kind: z.literal('voice_token_request_failed'), provider: z.enum(['soniox', 'deepgram']),
       status: z.number().int().min(100).max(599) }).strict(),

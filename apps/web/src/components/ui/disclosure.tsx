@@ -5,6 +5,7 @@ import {
   currentFoldHeight,
   foldMoves,
   isDisclosureMoving,
+  isFolding,
   onArrival,
   onFoldSettled,
   registerFoldAnchor,
@@ -76,14 +77,18 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
   // out only once in sight (rows drawn as they are seen, words measured for where they are cut) or comes in on the way
   // changes it, and the move then goes on from where it is to the new height rather than stopping short and jumping.
+  // Only its own move is sent on: a disclosure it holds that unfolds on its own grows it, as laid out, by itself.
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!open || !box || !innerClip || !inside || typeof ResizeObserver === "undefined") return;
     const follow = () => {
-      if (!shown.current || !isDisclosureMoving(box)) return;
+      if (!shown.current || !isFolding(box)) return;
       const to = whole();
       if (target.current !== null && Math.abs(to - target.current) < 1) return;
-      const from = currentFoldHeight(box, innerClip);
+      // The clip is as tall as what it holds, so growing has already drawn that much more of it: the move goes on from
+      // where it was drawn before, or the new rows would show at once ahead of the move.
+      const grown = target.current === null ? 0 : Math.max(0, to - target.current);
+      const from = Math.max(0, currentFoldHeight(box, innerClip) - grown);
       target.current = to;
       // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
       if (to <= from + 1) {

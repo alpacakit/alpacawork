@@ -14,6 +14,7 @@ import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
+import { deliverableViewOf } from "@/domain/viewer-target";
 import { HeadTakes, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab } from "@/features/reader/files/FilesTab";
@@ -29,6 +30,8 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
+import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
+import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 
 function orderedCheckItems(list: TaskChecklistView) {
   return checkFolders(list, (item) => ({ item, status: item.status }))
@@ -48,7 +51,7 @@ export function countOpenTabs(tabs: readonly InboxTab[], activeTab: InboxTab | n
 
 /** Tabs whose body the phone's sheet draws itself; the reader draws History, Files and the pages. */
 export function showsInlineItemBody(tab: InboxTab | null): boolean {
-  return tab?.kind === "file" || tab?.kind === "deliverable" || tab?.kind === "checklist";
+  return tab?.kind === "file" || tab?.kind === "deliverable" || tab?.kind === "automation" || tab?.kind === "checklist";
 }
 
 /** Return from any non-History tab back to History on Escape, below the coordinator sheet and ignoring the composer. */
@@ -143,6 +146,15 @@ export function OpenItemTabs({
     return map;
   }, [deliverableEntities]);
 
+  const cachedAutomations = useCachedAutomationList().data?.automations;
+  const activeAutomation = useAutomation(activeTab?.kind === "automation" ? activeTab.automationId : null).data;
+  const automationNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of cachedAutomations ?? []) map.set(item.id, item.name);
+    if (activeAutomation) map.set(activeAutomation.id, activeAutomation.name);
+    return map;
+  }, [cachedAutomations, activeAutomation]);
+
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
   const shownTabs = useMemo(
     () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
@@ -168,6 +180,10 @@ export function OpenItemTabs({
           icon = entity?.thumbnail ? "image" : "file";
           break;
         }
+        case "automation":
+          name = automationNames.get(shown.automationId) ?? shown.automationId;
+          icon = "reload";
+          break;
         case "page":
           name = shown.page === "stats" ? t("inbox.page.stats") : t("inbox.page.context");
           icon = shown.page === "stats" ? "activity" : "file";
@@ -277,14 +293,19 @@ export function OpenTaskTabBody({
     return (
       <DeliverableStage
         key={activeTab.deliverableId}
-        target={{
-          kind: "deliverable",
-          id: activeTab.deliverableId,
-          version: activeTab.version,
-          mode: activeTab.mode,
-          history: activeTab.history,
-        }}
+        target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
+      />
+    );
+  }
+
+  if (activeTab.kind === "automation") {
+    return (
+      <AutomationRunStage
+        key={`${activeTab.automationId}:${activeTab.runNumber ?? ""}`}
+        taskId={task.id}
+        automationId={activeTab.automationId}
+        runNumber={activeTab.runNumber}
       />
     );
   }

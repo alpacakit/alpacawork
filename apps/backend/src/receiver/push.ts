@@ -1,3 +1,4 @@
+import type { RecordsReader } from './projection-contract.js';
 import { deliveryRetryDelay } from './delivery-retry.js';
 /**
  * Web Push from serve: the VAPID keys, the subscribed devices, and the events
@@ -105,7 +106,7 @@ type Task = Pick<ControlTaskDTO, 'id' | 'kind' | 'parentId' | 'title' | 'state' 
 type Tasks = readonly Task[];
 export type Derived = { key: string; payload: PushPayload; urgency: 'normal' | 'high'; occurredAt: string; logCount?: number };
 const clip = (text: string, max: number) => text.length > max ? text.slice(0, max - 1) + '…' : text;
-const titleOf = (task: Task) => clip(`${task.id} ${task.title}`, 80);
+const titleOf = (task: Pick<Task, 'id' | 'title'>) => clip(`${task.id} ${task.title}`, 80);
 const taskUrl = (task: string) => `/?task=${encodeURIComponent(task)}`;
 const INITIALIZED = 'tasks:initialized';
 /** Host episode events are keyed by their start, so each episode is recorded once. */
@@ -114,7 +115,8 @@ export const hostPushKey = (start: number) => `${HOST_PUSH_PREFIX}${start}`;
 type Balls = ControlTreeDTO['balls'];
 type NoticeState = 'error' | 'review' | 'question' | 'followup' | 'done' | 'stopped';
 type NoticeReason = Extract<Ball, { holder: 'user' }>['reason'] | 'done' | 'stopped';
-export type HeldNotice = { task: Task; state: NoticeState; reason: NoticeReason; at: string };
+export type HeldNotice = { task: Pick<Task, 'id' | 'title' | 'state'>; state: NoticeState; reason: NoticeReason; at: string;
+  logCount: number; reportTitle?: string };
 /** The one table from why the user holds the ball to the notice it is. */
 const TURN_NOTICES: Record<Extract<Ball, { holder: 'user' }>['reason'], NoticeState> = {
   review: 'review', question: 'question', limit: 'followup', unconfirmed: 'followup', blocked: 'followup', failed: 'error',
@@ -129,6 +131,21 @@ function transition(task: Task): Task['log'][number] | null {
   }
   return began;
 }
+type PushRecords = Pick<RecordsReader, 'summary' | 'children'>;
+
+/** A change to the parent's notice inputs can change the notices its children qualify for. */
+export function pushReevaluationTasks(ids: Iterable<string>, records: PushRecords, previous?: PushRecords): Set<string> {
+  const tasks = new Set<string>();
+  for (const id of ids) {
+    tasks.add(id);
+    if (!previous) continue;
+    const before = previous.summary(id), after = records.summary(id);
+    if (before?.kind !== after?.kind || before?.lifecycle !== after?.lifecycle)
+      for (const child of [...previous.children(id), ...records.children(id)]) tasks.add(child);
+  }
+  return tasks;
+}
+
 /**
  * The notices each Task holds now, by key: the user's turn, under its ball's key (a hold keeps the ball's key and time,
  * so holding and returning never notify again), and the end (done or stopped) of a Task the home list shows, under the
@@ -140,11 +157,16 @@ export function holdingKeys(tasks: Tasks, balls: Balls, parentLookup?: (id: stri
   const keys = new Map<string, HeldNotice>();
   for (const task of tasks) {
     if (task.lifecycle !== 'active' || task.kind !== 'task') continue;
+    const hold = (key: string, state: NoticeState, reason: NoticeReason, at: string) =>
+      keys.set(`${task.id}:${key}`, { task: { id: task.id, title: task.title, state: task.state }, state, reason, at,
+        logCount: task.log.length, reportTitle: task.log.find(entry => entry.id === key)?.title ?? undefined });
     const turn = userTurn(balls[task.id] ?? null);
-    if (turn) keys.set(`${task.id}:${turn.key}`, { task, state: TURN_NOTICES[turn.reason], reason: turn.reason, at: turn.at });
-    else if (isFinished(task.state) && (!task.parentId || parent(task.parentId)?.kind !== 'task' || parent(task.parentId)?.lifecycle !== 'active')) {
+    if (turn) hold(turn.key, TURN_NOTICES[turn.reason], turn.reason, turn.at);
+    else if (isFinished(task.state)) {
+      const parentTask = task.parentId ? parent(task.parentId) : undefined;
+      if (parentTask?.kind === 'task' && parentTask.lifecycle === 'active') continue;
       const ended = transition(task);
-      if (ended) keys.set(`${task.id}:${ended.id}`, { task, state: task.state, reason: task.state, at: ended.at });
+      if (ended) hold(ended.id, task.state, task.state, ended.at);
     }
   }
   return keys;
@@ -167,11 +189,10 @@ export function deriveEvents(seen: ReadonlySet<string>, current: Tasks, balls: B
 function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly [string, HeldNotice]>, settings: SettingValues): Derived[] {
   const events: Derived[] = [];
   const t = serverText(uiLocaleOrDefault(settings.language));
-  for (const [key, { task, state, reason, at: occurredAt }] of holding) {
+  for (const [key, { task, state, reason, at: occurredAt, reportTitle, logCount }] of holding) {
     if (seen.has(key) || settings[state === 'error' ? 'push.followup' : `push.${state}`] !== true) continue;
-    const reportTitle = task.log.find(entry => entry.id === key.slice(task.id.length + 1))?.title;
     const label = noticeWords(t)[reason].body;
-    events.push({ key, urgency: state === 'done' ? 'normal' : 'high', occurredAt, logCount: task.log.length,
+    events.push({ key, urgency: state === 'done' ? 'normal' : 'high', occurredAt, logCount,
       payload: { title: titleOf(task), body: reportTitle ? t('server:push.withReport', { label, reportTitle }) : label,
         url: taskUrl(task.id), tag: key } });
   }

@@ -58,12 +58,12 @@ import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
-import { historyReads } from './task-read-entries.js';
+import { historyReads, requireListedTask } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
@@ -81,7 +81,6 @@ import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
 import { ProjectionOwner } from './projection-owner.js';
 import { RoutingOwner } from './routing-owner.js';
-import { controlTaskView } from '../control/task-dto.js';
 import type { PublishedFrame } from './projection-contract.js';
 import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
 import { ServeLifecycle } from './lifecycle.js';
@@ -92,7 +91,7 @@ import { createPerformanceReceiver } from '../edition.js';
 import { createWebAssets } from './web-assets.js';
 import { installVoiceRoutes, readVoiceSettings } from '../voice.js';
 import { unreadEnvironmentFile } from '../environment-file.js';
-import { hostPushKey, holdingKeys, PushStore, type PushSender, type HeldNotice } from './push.js';
+import { hostPushKey, pushReevaluationTasks, PushStore, type PushSender, type HeldNotice } from './push.js';
 import { HostMonitor } from '../host/monitor.js';
 import { AgentLimitsMonitor } from '../agents/limits.js';
 import type { HostSource } from '../host/measure.js';
@@ -276,7 +275,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const changes = keepControlChanges(root);
   // Keep the journal's bounded history available for automation list cursors.
   const releaseAutomationListReplay = changes.log.register('automation-list-replay');
-  const releaseRecords = keepControlTables(root);
+  let projection: ProjectionOwner;
+  const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
   let migrationVerifying = isMigrationVerifying(root);
@@ -420,7 +420,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
   };
   const fileFaults = new Map<string, ControlTreeDTO['errors'][number]>();
   const watchedRuns = new Map<string, Map<string, { id: import('@alpacawork/contract').RunId; task: string; state: string }>>();
-  let projection: ProjectionOwner;
   let routing: RoutingOwner;
   let executionPrompt = true, coordinatorDirty = true;
   let lastDemand = changes.log.latest;
@@ -512,12 +511,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const frame = projection.current;
       if (!frame || frame.records.environment().errors.length) return;
       const pending = [...pushPending], ids = pending.map(([id]) => id), changed = new Map<string, Map<string, HeldNotice>>();
-      for (const id of ids) {
-        const bundle = frame.records.bundle(id), value = frame.derived(id);
-        const listed = bundle && frame.records.shelf().listed.has(frame.records.projectOf(id));
-        changed.set(id, listed && value ? holdingKeys([controlTaskView(bundle.task)], value.ball ? { [id]: value.ball } : {},
-          parent => frame.records.bundle(parent)?.task.meta) : new Map());
-      }
+      for (const id of ids) changed.set(id, projection.notices(id));
       await push.observeChanged(changed, latestSettings, Date.now());
       for (const [id, version] of pending) if (pushPending.get(id) === version) pushPending.delete(id);
       pushObservationError = false;
@@ -533,18 +527,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
+      pruneKeptTasks(root);
       if (!migrationVerifying && (full || work.through > work.after || work.tasks.size)) routing.enqueue(work, full);
       const ids = full ? new Set([...frame.records.taskIds(), ...previous?.records.taskIds() ?? []])
         : new Set([...(frame.patch?.tasks.upsert.map(row => row.id) ?? []), ...(frame.patch?.tasks.remove ?? []), ...work.tasks]);
-      for (const id of ids) {
-        pushPending.set(id, frame.pv);
-        if (previous && previous.records.bundle(id)?.task.meta !== frame.records.bundle(id)?.task.meta)
-          for (const child of new Set([...previous.records.children(id), ...frame.records.children(id)])) pushPending.set(child, frame.pv);
-      }
+      for (const id of pushReevaluationTasks(ids, frame.records, previous?.records)) pushPending.set(id, frame.pv);
       const runUpserts: WatchedRun[] = [...fileRuns.upsert], runRemovals: import('@alpacawork/contract').RunId[] = [...fileRuns.remove];
       for (const id of ids) {
         const old = watchedRuns.get(id) ?? new Map(), next = new Map();
-        for (const run of frame.records.bundle(id)?.runs ?? []) if (run.state === 'running' || run.state === 'failed') {
+        for (const run of frame.records.taskFact(id, 'watchedRuns') ?? []) {
           const fact = { id: run.id, task: id, state: run.state };
           next.set(run.id, fact);
           if (old.get(run.id)?.state !== run.state) runUpserts.push(fact);
@@ -569,7 +560,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = () => projection.read(arrival.getStore()?.floor ?? changes.log.latest, readAbort.signal);
+  context.readFrame = (floor, retain) => projection.read(
+    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain);
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;
@@ -592,8 +584,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
         fileVersions.get(task)?.observed ?? 0) as ChangeSeq;
       try {
         const frame = await projection.read(floor, readAbort.signal);
-        const bundle = frame.records.bundle(task);
-        if (queue.publication !== publication || bundle && bundle.fileVersion !== listing.version)
+        requireListedTask(frame, task);
+        const summary = frame.records.summary(task);
+        if (queue.publication !== publication || summary && summary.fileVersion !== listing.version)
           throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
         return { frame, listing };
       } finally {
@@ -625,7 +618,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const runningRoots = (): RunRoot[] => {
     const records = projection.current?.records;
     return readUnfinishedRunRecords(root).flatMap(run => run.state === 'running' && run.pids.agent !== null ? [{
-      runId: run.id, taskId: run.task, title: run.task === null ? '' : records?.bundle(run.task)?.task.meta.title ?? '', role: run.role,
+      runId: run.id, taskId: run.task, title: run.task === null ? '' : records?.summary(run.task)?.title ?? '', role: run.role,
       model: launchModelAndEffort(run.launch).modelId, pid: run.pids.agent }] : []);
   };
   const host = new HostMonitor({ root, runs: runningRoots, source: options.hostSource,

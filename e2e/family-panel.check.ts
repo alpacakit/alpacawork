@@ -81,3 +81,33 @@ test.describe('pc', () => {
     await keepShot(page, 'family-panel-pc-5-back');
   });
 });
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('the folded tree unfolds from any point of its card, and unfolded its heading leaves the first row whole', async ({ page, runtime }) => {
+    await open(page, runtime, '?task=T1142');
+    await shown(page, 'T1142');
+    await reader(page).locator('[data-phone-switch]').tap();
+    const tree = page.locator('[data-phone-details] [data-inbox-widget="family"]');
+    const head = tree.locator('[data-widget-fold-head]');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await tree.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await settleMotion(page);
+    // Folded, the card's very edges are the heading's: a finger there unfolds it as anywhere else on it.
+    const edges = await tree.evaluate((section) => {
+      const box = section.getBoundingClientRect(), x = box.left + box.width / 2, button = section.querySelector('[data-widget-fold-head]')!;
+      return [box.top + 1, box.bottom - 1].map((y) => button.contains(document.elementFromPoint(x, y)));
+    });
+    expect(edges).toEqual([true, true]);
+    await head.tap();
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await settleMotion(page);
+    // Unfolded, the heading answers only over its own box: the first row's top is that row's.
+    const firstRowTop = await tree.evaluate((section) => {
+      const go = section.querySelector('[data-family-go]')!, box = go.getBoundingClientRect();
+      return go.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 1));
+    });
+    expect(firstRowTop).toBe(true);
+  });
+});

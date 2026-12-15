@@ -358,7 +358,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   const decide = (decision: Decision) => mark(verdictOf(decision, after(index, decision, key, dependencies)));
   // A server started again may have read more of what a Run used than one that held the same records.
   mark([generation, boundary.from, turn.to, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
-    event.id, event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
+    event.id, event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.summary(event.author.taskId)?.title ?? null : null,
   ])]);
   for (const run of turn.coordinator) observe(run);
   for (const job of linesFirst(index, id, turn.jobs)) {
@@ -406,7 +406,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
         const parent = placementTask(index, request);
         const role = parent && workerRole(index, id, parent, false);
         if (parent && role && index.bundles.has(parent)) { if (!seated(role, parent).length) addSeat(role, parent); }
-        else if (parent) mark(index.records.bundle(parent)?.task.meta.title ?? null);
+        else if (parent) mark(index.records.summary(parent)?.title ?? null);
       }
     }
   }
@@ -451,7 +451,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const { boundary } = turn;
   const facts = turnFacts(index, id, turn);
   const bodies = index.records.requestBodies(turn.jobs.flatMap(job => job.requests.map(request => request.id)));
-  const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
+  const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.summary(task)?.title ?? null;
   const seat = (role: Lane, task: string | null, run?: TurnRun, profile?: string): Seat => {
     if (role === 'inside') { const child = childOf(index, id, task!)!; return laneAt('child', child) ?? seat('child', child); }
     const model = role === 'child' || !run ? noLaunchModel : launchModelAndEffort(run.launch);

@@ -54,12 +54,14 @@ export const operationSchema = z.object({
   /** It was asked and did not go through (refused, or failed on the way). */
   failed: z.boolean().optional(),
   usage: z.object({ model: z.string(), costUsd: z.number().nullable() }).nullable(),
+  at: at.optional(),
 });
 export type Operation = z.infer<typeof operationSchema>;
 
 /** The event a run or a preview went by. `title` is its line in words; `fields` what arrived, as names and values. */
 export const eventSchema = automationEventReferenceSchema.extend({ at: at.optional(),
-  title: z.string().nullable().optional(), fields: z.array(z.tuple([z.string(), z.string()])).optional() });
+  title: z.string().nullable().optional(), fields: z.array(z.tuple([z.string(), z.string()])).optional(),
+  description: z.string().optional() });
 export type RunEvent = z.infer<typeof eventSchema>;
 
 export type Preview = Omit<AutomationTrialPreview, "intents"> & {
@@ -94,6 +96,7 @@ export const runSchema = z.object({
   reasonKind: z.string().nullable(), reasonText: z.string().nullable(),
   error: automationProgramErrorSchema.nullable(),
   startedAt: at.nullable(), endedAt: at.nullable(),
+  runStartedAt: at.nullable().optional(),
   /** The tasks it made (from their origin), each with its state as the run last read it. */
   tasks: z.array(z.object({ id: z.string(), title: z.string(), state: z.string().nullable() })),
   /** The status a destination answered with when a send or a read did not go through. */

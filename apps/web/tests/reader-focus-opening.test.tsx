@@ -143,7 +143,7 @@ test('toggling a History event after the body is shown does not redraw the surro
   for (const mode of ['embedded', 'sheet'] as const) {
     const narrow = narrowScreen(mode === 'sheet');
     let surfaceRenders = 0;
-    const inline = { place: null, handlesUrlView: false, reading: false, render: () => { surfaceRenders++; return null; } };
+    const inline = { place: null, handlesUrlView: false, render: () => { surfaceRenders++; return null; } };
     localStorage.removeItem('alpacawork.navigation.v2');
     history.replaceState(null, '', '/?agent=1'); sessionHistory(); fakeNavigation();
     const view = render(<TestWorkspace data={data}><Bootstrap />

@@ -7,19 +7,28 @@ import { runFolder } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, openControlDatabase, type ChangeKey } from '@alpacawork/db';
-import type { DatabaseSync } from 'node:sqlite';
-import { RunStore } from '@alpacawork/runs';
+import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { constants, type DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
-import { emptyWorkspaceRecords, ownerLookup, resultHeadOf, type DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
+import { emptyWorkspaceRecords, ownerLookup, recordRelationNames, resultHeadOf, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
+import { recordColumnRules } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { answerOnFrame } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { coordinatorRecord } from './runs-fixtures.ts';
+import { RunStore } from '@alpacawork/runs';
 import type { PublishedFrame, RunFileRecord } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { FrozenReadOutsideOperation, FrozenRecordsMoved, withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
+
+const projectedView = (...args: Parameters<typeof buildView>) => withFrozenReads(() => buildView(...args));
+const columnRules: Readonly<Record<string, readonly { columns: string; fixedBy?: string; ownerLink?: true }[]>> = recordColumnRules;
 const pv = (n: number) => n as ProjectionVersion;
 const at = '2026-11-16T00:00:00.000Z';
 function fixture(t: TestContext) {
@@ -28,8 +37,242 @@ function fixture(t: TestContext) {
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
   t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
-  return { root, db, load: () => emptyWorkspaceRecords(root).load(db, pv(1)) };
+  const load = () => emptyWorkspaceRecords(root).load(db, pv(1));
+  const loadFrozen = () => {
+    const records = load();
+    for (const id of records.taskIds()) withFrozenReads(() => records.freezeTask(id));
+    return records;
+  };
+  return { root, db, load, loadFrozen };
 }
+test('record reads declare their SQLite column dependencies', t => {
+  const h = fixture(t);
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T14'").run();
+  h.db.prepare(`INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at)
+    SELECT 'fixture-record-dependencies','T5','work_changed',l.id,?
+    FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE t.external_id='T14' LIMIT 1`).run(at);
+  const live = h.load(), frozen = h.loadFrozen();
+  assert.ok(frozen.isFrozen('T14'));
+  const journal = new ChangeLog();
+  frozen.seal(journal, journal.latest, h.db);
+  const store = new RunStore(h.root, { busyTimeoutMs: 0 }, true, h.db);
+  const columns = new Set<string>(), declared = new Set(Object.entries(columnRules).flatMap(([table, rules]) =>
+    rules.flatMap(rule => rule.columns.split(' ').map(column => `${table}.${column}`))));
+  h.db.setAuthorizer((action, table, column) => {
+    if (action === constants.SQLITE_READ && table && column && table !== 'json_each') columns.add(`${table}.${column}`);
+    return constants.SQLITE_OK;
+  });
+  try {
+    for (const id of live.taskIds()) {
+      const bundle = live.bundle(id)!;
+      live['readBundle'](h.db, store, bundle, new Set(Object.keys(bundle) as (keyof typeof bundle)[]));
+    }
+    withFrozenReads(() => {
+      const bundle = frozen.bundle('T14')!;
+      for (const log of bundle.task.meta.log) {
+        frozen.reverseValues('logOwner', log.id);
+        frozen.reverseOwner('logOwner', log.id);
+      }
+    });
+    const lookups: Record<string, (db: DatabaseSync, ids: readonly string[]) => unknown> = ownerLookup;
+    for (const [kind, lookup] of Object.entries(lookups)) lookup(h.db, [kind === 'run' ? 'R1' : 'T14']);
+  } finally {
+    h.db.setAuthorizer(null);
+    store.close();
+  }
+  assert.ok(columns.has('tasks.title') && columns.has('run_inputs.attempt_id') && columns.has('task_log.entry'));
+  assert.deepEqual([...columns].filter(column => !declared.has(column)).sort(), []);
+});
+
+test('record owner columns are protected by SQLite or explicitly owned by an insertion path', t => {
+  const h = fixture(t);
+  const applicationOwners = new Set(['placements.task_id', 'returns.to_task_id', 'run_attempts.run_no',
+    'run_inputs.attempt_id', 'runs.task_id']);
+  const unguarded = new Set<string>();
+  for (const [table, rules] of Object.entries(columnRules)) for (const rule of rules) {
+    if (!rule.ownerLink) continue;
+    const triggers = h.db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND tbl_name=?").all(table);
+    for (const column of rule.columns.split(' ')) {
+      const guarded = triggers.some(trigger => String(rule.fixedBy).includes(String(trigger.name)) &&
+        /BEFORE UPDATE/i.test(String(trigger.sql)) && /RAISE\(ABORT/i.test(String(trigger.sql)) &&
+        (new RegExp(`\\bNEW\\.${column}\\s+IS NOT\\s+OLD\\.${column}\\b`, 'i').test(String(trigger.sql)) ||
+          /BEFORE UPDATE ON \w+(?: WHEN OLD\.event_sequence IS NOT NULL)?\s+BEGIN\s+SELECT RAISE\(ABORT/i.test(String(trigger.sql)) ||
+          new RegExp(`BEFORE UPDATE OF[^\\n]*\\b${column}\\b`, 'i').test(String(trigger.sql))));
+      if (!guarded) unguarded.add(`${table}.${column}`);
+    }
+  }
+  // Run ownership is derived from record and additionally checked by RunStore. Keep it in the approved
+  // list of application-owned columns so it cannot silently lose the existing SQL constraint either.
+  assert.ok(!unguarded.has('runs.task_id'));
+  assert.deepEqual(unguarded, new Set([...applicationOwners].filter(column => column !== 'runs.task_id')));
+});
+
+test('reverse relations agree with complete records through each thaw', t => {
+  const h = fixture(t);
+  h.db.exec(`UPDATE tasks SET base_state='done',hold=0 WHERE kind='task';
+    INSERT INTO return_resolutions(return_id,reason,at) SELECT id,'migrated_handled',created_at FROM returns;
+    INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (1,'fixture-attempt-1','{}'),(2,'fixture-attempt-2','{}');
+    INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES
+      ('fixture-input-self','fixture-attempt-2',2,'synthetic','taken',1),
+      ('fixture-input-other','fixture-attempt-2',1,'synthetic','taken',0)`);
+  log(h.db, 'T6', 'fixture-edge-question', { kind: 'asked', askedTo: 'T5', runId: 'R4',
+    decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-2' } });
+  log(h.db, 'T6', 'fixture-edge-withdrawal', { kind: 'question_withdrawn', questionId: 'fixture-edge-question' });
+  const conversationId = '00000000-0000-4000-8000-000000000148';
+  h.db.exec(`
+    INSERT INTO task_dependencies(task_id,after_task_id) VALUES ('T6','T5');
+    INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at)
+      VALUES ('fixture-edge-return','T5','question','fixture-edge-question','${at}');
+    INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at)
+      VALUES ('fixture-edge-return','fixture-request-4','${at}','${at}','${at}');
+    INSERT INTO coordinator_conversations(id,started_at) VALUES ('${conversationId}','${at}');
+    INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state) VALUES
+      ('fixture-edge-message','${conversationId}','new','Synthetic message','instruction','{"kind":"human"}','${at}','queued'),
+      ('fixture-edge-joined','${conversationId}','new','Synthetic joined message','instruction','{"kind":"human"}','${at}','queued');
+    INSERT INTO task_dialogues(task_uuid,request_id)
+      SELECT id,'fixture-edge-joined' FROM tasks WHERE external_id='T6';
+    INSERT INTO project_fields(project_task_id,position,field_id)
+      SELECT id,0,'notes' FROM tasks WHERE external_id='P1';
+    INSERT INTO tasks(id,kind,number,parent_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
+      SELECT 'fixture-nested-project','project',15,id,'Fixture project','active','todo',0,settings,1,'${at}','${at}'
+      FROM tasks WHERE external_id='P1';
+  `);
+  const receiving = coordinatorRecord('R8', { conversationId, requestId: 'fixture-edge-message', state: 'succeeded', ended_at: at });
+  const joined = coordinatorRecord('R9', { conversationId, requestId: 'fixture-edge-joined', state: 'joined', into: 'R8', ended_at: at });
+  const addRun = h.db.prepare('INSERT INTO runs(id,record) VALUES (?,?)');
+  addRun.run(8, JSON.stringify(receiving)); addRun.run(9, JSON.stringify(joined));
+  const full = h.load();
+  let frozen = h.loadFrozen(), version = 1;
+  const ids = [...frozen.taskIds()].filter(id => frozen.isFrozen(id));
+  assert.ok(['T2', 'T3', 'T4', 'T5', 'T6'].every(id => ids.includes(id)));
+  const compare = (left: DatabaseWorkspaceRecords, right: DatabaseWorkspaceRecords) => withFrozenReads(() => {
+    const expected = left['relations'], actual = right['relations'];
+    const owners = ['logOwner', 'requestOwner', 'placementOwner', 'returnOwner'] as const;
+    for (const index of recordRelationNames) {
+      const keys = new Set([...expected[index]?.['rows'].keys() ?? [], ...actual[index]?.['rows'].keys() ?? []]);
+      assert.ok(keys.size > 0, `fixture has no key in ${index}`);
+      for (const id of keys)
+        assert.deepEqual([...right.reverseValues(index, id)].sort(), [...left.reverseValues(index, id)].sort(), `${index}[${id}]`);
+    }
+    for (const index of owners) for (const id of expected[index]!['rows'].keys())
+      assert.equal(right.reverseOwner(index, id), left.reverseOwner(index, id), `${index}[${id}] owner`);
+  });
+  let resident = full;
+  compare(resident, frozen);
+  for (const id of ids) {
+    h.db.prepare("UPDATE tasks SET base_state='doing',revision=revision+1 WHERE external_id=?").run(id);
+    const keys = [{ kind: 'task', id }] as const;
+    resident = resident.advance(h.db, keys, pv(++version)).next;
+    frozen = frozen.advance(h.db, keys, pv(version)).next;
+    assert.ok(!frozen.isFrozen(id));
+    compare(resident, frozen);
+  }
+});
+
+test('a Run tally publishes without closing the record read fence', t => {
+  const h = fixture(t);
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();
+  const records = h.loadFrozen(), journal = new ChangeLog();
+  assert.ok(records.isFrozen('T5'));
+  records.seal(journal, journal.latest, h.db);
+  const tally = { kind: 'tally', id: 'R4' } as const;
+  const before = withFrozenReads(() => records.bundle('T5'));
+  journal.append([tally]);
+  assert.deepEqual(withFrozenReads(() => records.bundle('T5')), before);
+  const after = records.advance(h.db, [tally], pv(2));
+  assert.equal(after.next.tallyReady('R4'), true);
+  assert.ok(after.next.isFrozen('T5'));
+});
+test('a finished Task opens from frozen records and a write publishes its new view and History', async t => {
+  const h = fixture(t), journal = new ChangeLog(), history = new ProjectedHistory();
+  const change = (state: string, title: string) => h.db.prepare(
+    "UPDATE tasks SET base_state=?,title=?,hold=0,revision=revision+1 WHERE external_id='T14'").run(state, title);
+  change('done', 'Frozen fixture');
+  const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal,
+    locations: () => ({}), published: () => {}, personal: async () => ({
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+  try {
+    await owner.start();
+    const before = owner.current!;
+    assert.equal((before.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
+    assert.equal(projectedView(before, 'T14').task.title, 'Frozen fixture');
+    assert.throws(() => before.records.bundle('T14'), FrozenReadOutsideOperation);
+    assert.throws(() => before.derived('T14'), FrozenReadOutsideOperation);
+    assert.equal(withFrozenReads(() => history.read(before, 'T14')).sourcePv, before.pv);
+    assert.equal(projectedView(before, 'T14').deliverableCount, 0);
+    const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
+    try { await writeDeliverable(writer, { kind: 'human' }, randomUUID(), { kind: 'declare', task: 'T14', name: 'Report' }); }
+    finally { changes.close(); writer.close(); }
+    assert.throws(() => projectedView(before, 'T14'), /newer publication/);
+    const deliverable = await owner.read(journal.latest);
+    assert.equal(projectedView(deliverable, 'T14').deliverableCount, 1);
+    const field = { ...deliverable.records.catalog().get('notes')!, id: 'frozen_field', title: 'Frozen field', required: false };
+    h.db.prepare('INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?)').run(field.id, JSON.stringify(field), at);
+    for (const [position, name] of [...DEFAULT_SCHEMA, field.id].entries())
+      h.db.prepare("INSERT INTO project_fields(project_task_id,position,field_id) VALUES ((SELECT id FROM tasks WHERE external_id='P1'),?,?)")
+        .run(position, name);
+    const schemaFloor = journal.append([{ kind: 'field_def', id: field.id }, { kind: 'project_field', id: 'P1' }]);
+    assert.throws(() => projectedView(deliverable, 'T14'), /newer publication/);
+    const schema = await owner.read(schemaFloor);
+    assert.equal((schema.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
+    assert.ok(schema.requiredPv.view.T14 > before.requiredPv.view.T14);
+    assert.ok(projectedView(schema, 'T14').values.fields.includes(field.id));
+
+    h.db.prepare('UPDATE field_defs SET definition=? WHERE id=?').run(JSON.stringify({ ...field, title: 'Updated field' }), field.id);
+    const fieldFloor = journal.append([{ kind: 'field_def', id: field.id }]);
+    assert.throws(() => projectedView(schema, 'T14'), /newer publication/);
+    const definition = await owner.read(fieldFloor);
+    assert.equal((definition.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
+    assert.ok(definition.requiredPv.view.T14 > schema.requiredPv.view.T14);
+    assert.equal(definition.records.catalog().get(field.id)?.title, 'Updated field');
+
+    change('doing', 'Reopened fixture');
+    const floor = journal.append([{ kind: 'task', id: 'T14' }]);
+    assert.throws(() => projectedView(definition, 'T14'), /newer publication/);
+    const after = await owner.read(floor);
+    assert.equal(projectedView(after, 'T14').task.title, 'Reopened fixture');
+    assert.equal((after.records as DatabaseWorkspaceRecords).isFrozen('T14'), false);
+    assert.ok(after.requiredPv.view.T14 > before.requiredPv.view.T14);
+    assert.ok(after.requiredPv.history.T14 > before.requiredPv.history.T14);
+  } finally { await owner.close(); }
+});
+test('the last response retry keeps visited Tasks available and the next publication releases their records', async t => {
+  const h = fixture(t), journal = new ChangeLog();
+  const visit = 'T9', racing = 'T14', untouched = 'T10';
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id IN (?,?,?)").run(visit, racing, untouched);
+  const owner = new ProjectionOwner({ root: h.root, generation: 'retry-release', log: journal, locations: () => ({}),
+    published: () => {}, personal: async () => ({
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+  t.after(() => owner.close());
+  await owner.start();
+  const first = owner.current!;
+  for (const id of [visit, racing, untouched]) assert.ok(first.records.frozenVersion(id));
+  const rewrite = (id: string, title: string) => {
+    h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
+    return journal.append([{ kind: 'task', id }]);
+  };
+  let attempts = 0;
+  const answer = await answerOnFrame({ readFrame: (floor, retain) => owner.read(floor, undefined, retain) }, async frame => {
+    const view = buildView(frame, visit);
+    if (++attempts <= 3) {
+      await nextTurn().then(() => rewrite(racing, `Changed on retry ${attempts}`));
+    }
+    return { view, other: buildView(frame, racing) };
+  });
+  assert.equal(attempts, 4);
+  assert.equal(answer.view.task.id, visit);
+  assert.equal(answer.other.task.title, 'Changed on retry 3');
+  const last = owner.current!;
+  assert.equal(last.records.frozenVersion(visit), undefined);
+  assert.ok(last.records.frozenVersion(untouched));
+  assert.throws(() => projectedView(first, racing), FrozenRecordsMoved);
+
+  const next = await owner.read(rewrite('T8', 'Unrelated publication'));
+  assert.ok(next.records.frozenVersion(visit));
+  assert.equal(next.requiredPv.view[visit], last.requiredPv.view[visit]);
+  assert.equal(projectedView(next, visit).task.title, answer.view.task.title);
+});
+
 function normalize(value: unknown): unknown {
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Map) return [...value].sort(([a], [b]) => String(a).localeCompare(String(b))).map(([key, value]) => [key, normalize(value)]);
@@ -218,21 +461,30 @@ test('key advances preserve old publications and agree with full reads across Ta
 test('joined coordinator messages and every key owner retain their Task links across later coordinator completion', t => {
   const h = fixture(t), conversation = randomUUID(), message = randomUUID(), joined = randomUUID();
   const uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='T3'").get()!.id);
+  const direct = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='T14'").get()!.id);
   let records = h.load();
   h.db.exec('BEGIN');
   h.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversation, at);
   for (const request of [message, joined]) h.db.prepare("INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state) VALUES (?,?,'new','Synthetic message','instruction','{\"kind\":\"human\"}',?,'queued')").run(request, conversation, at);
-  const actual = coordinatorRecord('R8', { requestId: message, conversationId: conversation });
+  const actual = coordinatorRecord('R8', { requestId: message, conversationId: conversation, state: 'running', started_at: at });
   const proxy = coordinatorRecord('R9', { requestId: joined, conversationId: conversation, state: 'joined', into: 'R8', ended_at: at });
   h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (8,?,\'Synthetic\')').run(JSON.stringify(actual));
   h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (9,?,\'Synthetic\')').run(JSON.stringify(proxy));
   h.db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)').run(uuid, joined);
+  h.db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)').run(direct, message);
   h.db.exec('COMMIT');
   records = records.advance(h.db, [{ kind: 'conversation', id: conversation }, { kind: 'run', id: 'R8' }, { kind: 'run', id: 'R9' },
-    { kind: 'dialogue', id: `${uuid}:${joined}` }], pv(2)).next;
+    { kind: 'dialogue', id: `${uuid}:${joined}` }, { kind: 'dialogue', id: `${direct}:${message}` }], pv(2)).next;
   assert.deepEqual(records.joinedMessages('R8'), [joined]); assert.deepEqual(records.dialogueTasks(joined), ['T3']);
+  for (const key of [{ kind: 'activity', id: 'R8' }, { kind: 'config', id: 'settings' }] as const) {
+    const refreshed = records.advance(h.db, [key], pv(3));
+    assert.ok(refreshed.owners.has('T14'), `${key.kind} must follow the running coordinator's own Request`);
+    assert.ok(refreshed.owners.has('T3'), `${key.kind} must also follow the joined Request`);
+  }
   const before = records;
-  h.db.prepare("UPDATE runs SET record=?,result='Synthetic answer',result_state='present' WHERE id=8").run(JSON.stringify({ ...actual, state: 'succeeded', ended_at: at }));
+  const answerFiles = [{ state: 'ready', href: './result.txt', name: 'result.txt', size: 12 }];
+  h.db.prepare("UPDATE runs SET record=?,result='Synthetic answer',result_state='present' WHERE id=8")
+    .run(JSON.stringify({ ...actual, state: 'succeeded', ended_at: at, answerFiles }));
   records = records.advance(h.db, [{ kind: 'run', id: 'R8' }], pv(3)).next;
   assert.equal(before.bundle('T3')!.dialogues[0]!.answer, null);
   assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'Synthetic answer');
@@ -240,6 +492,15 @@ test('joined coordinator messages and every key owner retain their Task links ac
   const { execution, ...shown } = records.coordinatorRun(joined)!;
   assert.deepEqual(shown, { agent: proxy.agent, modelId: null, effort: null });
   assert.equal(execution?.id, 'R8');
+
+  const links = (frame: DatabaseWorkspaceRecords) => frame.bundle('T3')!.dialogues[0]!.answerFiles;
+  assert.deepEqual(links(records), { requestId: message, files: answerFiles });
+  h.db.prepare('UPDATE requests SET coordinator_files_expired_at=? WHERE id=?').run(at, message);
+  const afterExpiry = records.advance(h.db, [{ kind: 'request', id: message }], pv(4)).next;
+  assert.equal(links(afterExpiry), undefined);
+  assert.deepEqual(links(records), { requestId: message, files: answerFiles });
+  assert.deepEqual(snapshot(afterExpiry), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(4))));
+
   const checks: [keyof typeof ownerLookup, string, string | null][] = [
     ['task', 'T3', 'T3'], ['task_value', 'T3', 'T3'], ['dependency', 'T3', 'T3'], ['stop_epoch', 'T3', 'T3'],
     ['log', 'fixture-log-2', 'T3'], ['placement', 'fixture-placement-3', 'T3'], ['wait_cycle', 'fixture-cycle', 'T2'],
@@ -345,6 +606,122 @@ test('History reverse references cover exactly the Tasks named across all own an
     }
   }
   for (const id of records.taskIds()) assert.deepEqual(records.historyReferrers(id), [...expected.get(id) ?? []].sort(), id);
+});
+
+test('frozen History reopens previously read windows without loading unchanged records', async t => {
+  const h = fixture(t), history = new ProjectedHistory(), journal = new ChangeLog();
+  const task = 'T3', child = 'T7', parent = 'P1', cause = 'T6';
+  log(h.db, task, 'history-parent', { kind: 'dependencies_changed', dependencies: { after: [parent], previous: [] } });
+  log(h.db, 'T6', 'history-source', { kind: 'asked', askedTo: 'T7',
+    decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-6' } });
+  log(h.db, 'T7', 'history-follow-up', { kind: 'asked', askedTo: 'T3', runId: 'R6',
+    decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-7' } });
+  log(h.db, 'T7', 'history-follow-up-withdrawn', { kind: 'question_withdrawn', questionId: 'history-follow-up' });
+  h.db.exec(`UPDATE tasks SET base_state='done',hold=0 WHERE kind='task';
+    INSERT INTO return_resolutions(return_id,reason,at) SELECT id,'migrated_handled',created_at FROM returns;
+    INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES ('history-delivery','T7','question','history-source','${at}');
+    INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at)
+      VALUES ('history-delivery','fixture-request-6','${at}','${at}','${at}')`);
+  const owner = new ProjectionOwner({ root: h.root, log: journal, history, generation: 'history-reopen',
+    locations: () => ({}), published: () => {}, personal: async () => ({
+      person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+  t.after(() => owner.close());
+  await owner.start();
+  const first = owner.current!;
+  assert.ok(first.records.frozenVersion(task));
+  assert.ok(first.records.frozenVersion(child));
+  const read = (frame: PublishedFrame) => withFrozenReads(() => history.read(frame, task));
+  const opened = read(first);
+  assert.ok(opened.events.some(event => event.causes?.some(item => item.taskId === cause)));
+  const older = { mode: 'older', before: historyCursor(opened.events[0]!), limit: 1 } as const;
+  const firstOlder = withFrozenReads(() => history.read(first, task, older));
+  assert.ok(firstOlder.events.length);
+  const publish = async (id: string, title: string) => {
+    h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
+    return owner.read(journal.append([{ kind: 'task', id }]));
+  };
+  const unrelated = await publish('T11', 'Unrelated title');
+  const reads = t.mock.method(Object.getPrototypeOf(unrelated.records), 'readFrozenBundle');
+  const withCurrentPv = { ...opened, sourcePv: unrelated.pv };
+  assert.deepEqual(read(unrelated), withCurrentPv);
+  const previousWindow = withFrozenReads(() => history.read(unrelated, task, older));
+  assert.deepEqual(previousWindow, { ...firstOlder, sourcePv: unrelated.pv });
+  assert.equal(reads.mock.callCount(), 0);
+
+  const updated = await publish(cause, 'Renamed cause task');
+  assert.equal(read(updated).tasks?.[cause]?.title, 'Renamed cause task');
+  for (const [id, title] of [[child, 'Renamed child task'], [parent, 'Renamed parent project']] as const) {
+    assert.notEqual(opened.tasks?.[id]?.title, undefined);
+    assert.equal(read(await publish(id, title)).tasks?.[id]?.title, title);
+  }
+  const lifecycle = async (state: 'doing' | 'done') => {
+    h.db.prepare('UPDATE tasks SET base_state=?,revision=revision+1 WHERE external_id=?').run(state, task);
+    return owner.read(journal.append([{ kind: 'task', id: task }]));
+  };
+  const resident = await lifecycle('doing');
+  assert.equal(resident.records.frozenVersion(task), undefined);
+  read(resident);
+  const frozen = await lifecycle('done');
+  assert.ok(frozen.records.frozenVersion(task));
+  const fresh = new ProjectedHistory();
+  const windows = [{ mode: 'latest' } as const, older];
+  const expected = windows.map(window => withFrozenReads(() => fresh.read(frozen, task, window)));
+  const simultaneous = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(frozen, task, window))));
+  assert.deepEqual(simultaneous, expected);
+  const next = await publish('T11', 'Another unrelated title');
+  reads.mock.resetCalls();
+  const reopened = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(next, task, window))));
+  assert.deepEqual(reopened, expected.map(value => ({ ...value, sourcePv: next.pv })));
+  assert.equal(reads.mock.callCount(), 0);
+});
+
+test('a frozen Task only reloads when activity changes its Run file facts', async t => {
+  const h = fixture(t), journal = new ChangeLog();
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id IN ('T5','T14')").run();
+  let files: RunFileRecord = { activity: null, errorCause: undefined };
+  const options = {
+    root: h.root, generation: 'activity-while-frozen', log: journal, locations: () => ({}), published: () => {},
+    observations: { runFiles: (run: { id: string }) => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
+    personal: async () => ({
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away' as const }, host: null, coordinatorWork: null,
+    }),
+  };
+  const owner = new ProjectionOwner(options);
+  t.after(() => owner.close());
+  await owner.start();
+  const before = owner.current!;
+  const beforeVersions = new Map([...before.records.taskIds()].map(id => [id, before.records.frozenVersion(id)]));
+  assert.ok(beforeVersions.get('T5'));
+  assert.ok(beforeVersions.get('T14'));
+
+  const frozenReads = t.mock.method(Object.getPrototypeOf(before.records), 'readFrozenBundle');
+  const taskReads = t.mock.method(RunStore.prototype, 'readReturnPage');
+  const publish = () => owner.read(journal.append([{ kind: 'activity', id: 'R4' }]));
+  const unchanged = await publish();
+  assert.equal(frozenReads.mock.callCount(), 0);
+  assert.equal(taskReads.mock.callCount(), 0);
+  assert.equal(unchanged.records.frozenVersion('T5'), beforeVersions.get('T5'));
+  assert.deepEqual(unchanged.requiredPv, before.requiredPv);
+  taskReads.mock.restore();
+  frozenReads.mock.restore();
+
+  files = { activity: null, errorCause: 'weekly_limit' };
+  const after = await publish();
+  assert.notEqual(after.records.frozenVersion('T5'), beforeVersions.get('T5'));
+  assert.equal(after.records.runErrorCause('T5', 'R4'), 'weekly_limit');
+  for (const [id, version] of beforeVersions)
+    if (id !== 'T5' && version) assert.equal(after.records.frozenVersion(id), version, id);
+
+  const full = new ProjectionOwner({ ...options, log: new ChangeLog() });
+  t.after(() => full.close());
+  const freeze = t.mock.method(DatabaseWorkspaceRecords.prototype, 'freezeTask', () => false);
+  try { await full.start(); } finally { freeze.mock.restore(); }
+  const compare = (frame: PublishedFrame) => withFrozenReads(() => {
+    const { sourcePv: _viewVersion, ...view } = buildView(frame, 'T5');
+    const history = new ProjectedHistory().read(frame, 'T5');
+    return { view, events: history.events };
+  });
+  assert.deepEqual(compare(after), compare(full.current!));
 });
 
 test('a context window written in the settings reaches every working Run\'s ring on the settings change alone', t => {

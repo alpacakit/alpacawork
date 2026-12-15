@@ -10,7 +10,7 @@ export const InboxReader = memo(function InboxReader({ keepTabs = false, showUrl
   const open = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
 
-  const hasContent = open || (keepTabs && automationOpen);
+  const hasContent = open || automationOpen;
   const chrome: ReaderChrome = keepTabs ? "full" : showUrlViewer ? "history" : "background";
 
   return (

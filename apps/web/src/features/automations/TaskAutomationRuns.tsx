@@ -3,16 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { formatLogTime } from "@/domain/time";
-import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
+import { openInboxAutomationRun } from "@/features/inbox/state";
 import { outcomeWord, useCachedAutomationList, useTaskAutomationRuns } from "./home-data";
-import { automationWindowSurface } from "./lazy";
-import { openAutomation } from "./open";
 
 /**
  * Compact strip at the top of a task's History when live automations ran in response to events on this task, where no
  * task details stand beside the reader (there the details list the same runs: RightPanel's automations part).
- * Skipped runs are excluded to avoid noise; clicking any row jumps straight to that run in the automation window.
+ * Skipped runs are excluded to avoid noise; clicking any row opens that run in the task's center tab.
  */
 export function TaskAutomationRuns({ taskId }: { taskId: string }) {
   const { t, i18n } = useTranslation("automations");
@@ -31,8 +29,7 @@ export function TaskAutomationRuns({ taskId }: { taskId: string }) {
         const failed = run.state === "failed";
         return <li key={`${run.automationId}:${run.number}`}>
           <button type="button" data-task-automation-run={`${run.automationId}:${run.number}`}
-            {...preloadOnIntent(automationWindowSurface)}
-            onClick={() => openAutomation(run.automationId, "log", run.number)}
+            onClick={() => openInboxAutomationRun(taskId, run.automationId, run.number)}
             className="flex w-full items-baseline gap-2 rounded-sm py-1 text-start text-xs hover:bg-row-hover">
             <span className="flex-none rounded-sm px-1 text-xs text-muted ring-1 ring-line">{t("origin.chip")}</span>
             <span className="min-w-0 flex-1 truncate text-ink">

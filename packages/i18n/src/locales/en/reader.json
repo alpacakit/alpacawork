@@ -6,6 +6,8 @@
     "person": "Added manually",
     "change": "Changes",
     "compare": "Compare",
+    "readFailed": "Couldn't load the deliverable",
+    "compareFailed": "Couldn't load the comparison with version {{n}}",
     "compareWith": "Compare with v{{n}}",
     "production": "Creation info",
     "open": "Open",
@@ -68,7 +70,9 @@
     "sources": "Source tasks",
     "title": "List of checks",
     "unread": "Could not load the checks",
-    "when": "Applies when"
+    "when": "Applies when",
+    "howHere": "In this project: {{how}}",
+    "howHereCommand": "In this project, checked with this command"
   },
   "delimited": {
     "empty": "This file is empty.",

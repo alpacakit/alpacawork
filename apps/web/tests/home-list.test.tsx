@@ -1,6 +1,6 @@
 import { Profiler } from "react";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { cleanup,fireEvent,render } from "@testing-library/react";
+import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
@@ -78,6 +78,23 @@ test("the In progress heading counts agents by logo when open and by marks when 
   fireEvent.click(container.querySelector('[data-section="doing"] button')!);
   expect(rowsIn(container, "doing")).toEqual([]);
   expect(container.querySelectorAll("[data-inbox-running-mark]")).toHaveLength(5);
+});
+
+test("the folded In progress heading marks only the agents working on the shown project's rows", () => {
+  const data = screenData(tree({ tasks: [project({ id: "P300", title: "Other" }),
+    dto({ id: "T1", state: "doing", userRequested: true }),
+    taskFixture({ id: "T7", parentId: "P300", projectId: "P300", state: "doing", userRequested: true }),
+    taskFixture({ id: "T8", parentId: "T7", projectId: "P300", state: "doing" })],
+  home: homeFixture(["T1", "T7"].map((taskId) => ({ taskId, section: "doing" as const }))),
+  runningRuns: { T7: 2 },
+  runs: [run("R1", { taskId: "T7", state: "running", endedAt: null }), run("R2", { taskId: "T8", state: "running", endedAt: null })] }));
+  useViewStore.setState({ project: "P300" });
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+  fireEvent.click(container.querySelector('[data-section="doing"] button')!);
+  const marks = () => container.querySelectorAll("[data-inbox-running-mark]").length;
+  expect(marks()).toBe(2);
+  act(() => useViewStore.setState({ project: "P100" }));
+  expect(marks()).toBe(0);
 });
 
 test("home rows omit the request caption on phone and computer", () => {

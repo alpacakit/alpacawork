@@ -6,6 +6,8 @@
     "person": "Añadida manualmente",
     "change": "Cambios",
     "compare": "Comparar",
+    "readFailed": "No se pudo cargar el entregable",
+    "compareFailed": "No se pudo cargar la comparación con la versión {{n}}",
     "compareWith": "Comparar con v{{n}}",
     "production": "Datos de creación",
     "open": "Abrir",
@@ -69,7 +71,9 @@
     "sources": "Tareas de origen",
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
-    "when": "Cuándo aplica"
+    "when": "Cuándo aplica",
+    "howHere": "En este proyecto: {{how}}",
+    "howHereCommand": "En este proyecto se comprueba con este comando"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",

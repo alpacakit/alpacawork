@@ -62,6 +62,7 @@ function phrases(parts: string[]): string {
 export function problemReasonText(reason: ProblemReason, issues: readonly Issue[] = []): string {
   const technical = (diagnostic: string) => i18n.t('problem.technical', { diagnostic });
   switch (reason.kind) {
+    case 'task_publication_unavailable': return problemCodeText('unavailable');
     case 'update_refused': return [i18n.t('problem.reason.update_refused', { reason: reason.reason }),
       ...(reason.cause ? [problemReasonText(reason.cause)] : [])].join(': ');
     case 'installation_record_unavailable': return i18n.t('problem.reason.installation_record_unavailable',

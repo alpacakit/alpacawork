@@ -6,13 +6,14 @@ import { request } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { deriveEvents, endpointAllowed, holdingKeys, PushStore, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
+import { deriveEvents, endpointAllowed, holdingKeys, pushReevaluationTasks, PushStore, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
 import { defaultSettings, type Ball, type PushPayload } from '@alpacawork/contract';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { ControlStore } from '@alpacawork/db';
 import type { Problem } from '@alpacawork/core';
+import { bundle, records, task as recordTask } from './helpers/fake-records.ts';
 
 const FCM = 'https://fcm.googleapis.com/fcm/send/device-one';
 const APNS = 'https://web.push.apple.com/QWxhZGRpbjpvcGVu';
@@ -104,6 +105,18 @@ describe('Task notices', () => {
     // Finished again after more work: the entry that finished it this time.
     const again = task('T2', 'done', [record('L3', at, 'done'), record('L5', at, 'doing'), record('L6', at, 'done')]);
     assert.deepEqual([...holdingKeys([again], {}).keys()], ['T2:L6']);
+  });
+  test('a finished child can notify when its parent is archived', () => {
+    const parent = recordTask('T1'), child = recordTask('T2', { parentId: parent.id, state: 'done' });
+    const before = records([bundle(parent), bundle(child)]);
+    const after = records([bundle(recordTask(parent.id, { lifecycle: 'archived' })), bundle(child)]);
+    const finished = task(child.id, 'done', [record('L3', at, 'done')], { parentId: parent.id });
+    const notices = (candidate: typeof before) => [
+      ...holdingKeys(pushReevaluationTasks([parent.id], candidate, before).has(child.id) ? [finished] : [], {},
+        id => candidate.summary(id)).keys(),
+    ];
+    assert.deepEqual(notices(before), []);
+    assert.deepEqual(notices(after), ['T2:L3']);
   });
 });
 

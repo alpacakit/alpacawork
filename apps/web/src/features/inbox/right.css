@@ -238,6 +238,10 @@
 [data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
 [data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
 [data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
+/* A child task's part of the tree's bar says its look, in the colours the tree's own icons take. */
+[data-inbox] [data-widget-share] [data-part="working"] { background: var(--working); }
+[data-inbox] [data-widget-share] [data-part="turn"] { background: var(--turn); }
+[data-inbox] [data-widget-share] [data-part="error"] { background: var(--error); }
 
 /* Extend each side of the wash while keeping the row contents on the caption's line. */
 [data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-more]) {

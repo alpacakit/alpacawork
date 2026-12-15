@@ -182,6 +182,35 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(two.container.querySelector("[data-lane-names]")).toBeNull();
 });
 
+test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
+  // The list sits at 100 and Now's words take 100..130, so Now is 15 down the drawing.
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const box = (top: number, height: number, width = 400) => ({ top, bottom: top + height, left: 0, right: width, width, height, x: 0, y: top, toJSON() {} });
+    if (this.tagName === "OL") return box(100, 300);
+    if (this.parentElement?.hasAttribute("data-flow-now")) return box(100, 30, 40);
+    if (this.hasAttribute("data-flow-row")) return box(140, 60);
+    if (this.hasAttribute("data-turn-flow")) return box(0, 800, 600);
+    return box(0, 0, 0);
+  });
+  try {
+    const live = (seat: string, run: string) => ({ seat, run, from: at(1), to: null });
+    const ui = (value: Work) => page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
+    const links = (root: HTMLElement) => [...root.querySelectorAll("[data-flow-head-link]")].map(line => [line.getAttribute("y1"), line.getAttribute("y2")]);
+    const both = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "o" }, job("3", 3), job("4", 4)]), working: [live("o", "R1"), live("m", "R2")] }));
+    expect(both.container.querySelectorAll(".flow-head-bar")).toHaveLength(2);
+    expect(links(both.container)).toEqual([["0", "15"], ["0", "15"]]);
+    fireEvent.click(both.container.querySelector("[data-flow-order]")!);
+    await waitFor(() => expect(both.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toNew"));
+    expect(links(both.container)).toEqual([]);
+    both.unmount();
+    const alone = render(ui({ ...work([{ ...job("1", 1), seat: "o" }]), seats: [seat("o", "owner")], working: [live("o", "R1")] }));
+    expect(alone.container.querySelector("[data-flow-now]")).not.toBeNull();
+    expect(links(alone.container)).toEqual([]);
+  } finally {
+    rectSpy.mockRestore();
+  }
+});
+
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
   const used = { ...job("u", 2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
@@ -339,6 +368,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toContain("turns.untilResult");
   // Folded, its head says how the reports were taken, all of them together.
   expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
+  expect(container.querySelector("[data-turn-tally]")?.closest("[inert]")).toBeNull();
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenCalledWith("t", "@all");
   rerender(ui("@all"));
@@ -352,10 +382,8 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   // its result, that record says it. The tally stays in the head folded, so its lines stay where they were.
   const tally = container.querySelector<HTMLElement>("[data-turn-tally]")!;
   expect(tally).not.toBeNull();
-  const tallyBody = tally.closest<HTMLElement>("[data-disclosure-body]")!;
-  expect(tallyBody.getAttribute("data-open")).toBe("false");
-  expect(tallyBody.getAttribute("aria-hidden")).toBe("true");
-  expect(tallyBody.hasAttribute("inert")).toBe(true);
+  expect(tally.closest("[data-disclosure-body]")).toBeNull();
+  expect(tally.closest("[inert]")).not.toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m1")!.querySelector("[data-turn-seat-tally]")?.textContent).toBe("turns.tally.backturns.tally.adopted");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toMatch(/turns\.(untilResult|untilLast|total)/);
   // Its seats' tokens together end the list: the head no longer says them.

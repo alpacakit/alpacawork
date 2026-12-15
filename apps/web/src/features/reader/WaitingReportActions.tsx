@@ -144,7 +144,9 @@ function QuestionPanel({ mode, questions, task, onFollow, choices, under, after 
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
-      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className="mt-type-block flex flex-wrap gap-1.5">{choices(question)}</div>}
+      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("mt-type-block flex flex-wrap gap-1.5",
+        // Choices that carry their own words stand one under another: a line between them keeps each choice's words with it.
+        question.choices.some(choice => choice.text) && "gap-y-type-section")}>{choices(question)}</div>}
       {under?.(question)}
       {question.note && <div className="mt-type-block"><MarkdownBody text={question.note} task={task} onFollow={onFollow} /></div>}
     </section>)}

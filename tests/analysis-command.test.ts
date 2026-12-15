@@ -263,8 +263,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal(detail.workers, 1);
       assert.ok(detail.children > 0);
       await t.test('the finished row and analysis detail include a deleted child’s elapsed time and tokens', async () => {
-        const projection = await readWorkspaceProjection(root);
-        const row = projection.finished(null, project).rows.find(candidate => candidate.id === detail.unit.id);
+        const row = await readWorkspaceProjection(root, projection =>
+          projection.finished(null, project).rows.find(candidate => candidate.id === detail.unit.id));
         assert.ok(row?.usage?.tokens && row.usageBelow);
         const { usage: own, usageBelow: below } = row;
         assert.equal(detail.usage.launches, 3);

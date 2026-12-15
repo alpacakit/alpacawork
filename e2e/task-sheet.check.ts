@@ -94,6 +94,18 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
 });
 
+test("every tab of the sheet runs its text on under the buttons over the input, as History does", async ({ page, runtime }) => {
+  await openList(page, runtime);
+  await row(page, "T111").tap();
+  await expect(shown(page)).toHaveText("T111");
+  const content = reader(page).locator("[data-reader-content]");
+  const bottom = async () => { await settleMotion(page); const box = (await content.boundingBox())!; return box.y + box.height; };
+  const history = await bottom();
+  await openAbout(reader(page));
+  await expect(reader(page).locator("[data-task-about]")).toBeVisible();
+  expect(await bottom()).toBeCloseTo(history, 0);
+});
+
 test("a task named in the sheet's text is the sheet's next step: the URL names it, Back shows the first, Forward the second", async ({ page, runtime }) => {
   await openList(page, runtime);
   await row(page, "T111").tap();

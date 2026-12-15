@@ -222,14 +222,15 @@
 .flow-seat > span:last-child { display: flex; align-items: center; justify-content: center; }
 .flow-seat [data-icon] { width: 0.75rem; height: 0.75rem; }
 .flow-seat[data-live] { color: var(--flow-working); }
+/* Over the heading's bottom border, so a live lane reads as one bar from its mark down to Now. */
 .flow-head-bar {
   position: absolute;
-  inset-block-end: 0;
+  inset-block-end: -1px;
   left: 50%;
   translate: -50% 0;
   border-radius: 2px 2px 0 0;
   width: var(--flow-bar);
-  height: 6px;
+  height: 7px;
   background: var(--flow-working);
 }
 button.flow-seat:hover, .flow-participants:hover, .flow-participant:hover { background: var(--row-hover); }

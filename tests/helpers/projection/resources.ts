@@ -23,7 +23,8 @@ export class ReadResources {
       let value: T;
       if (traces) {
         const recorded = trace(frame.records, frame.aggregate, (records, aggregate) => read({ ...frame, records, aggregate: aggregate!,
-          derived: id => { derivedReads.push({ from: 'derived', method: 'derived', args: [id] }); return frame.derived(id); } }, this));
+          derived: id => { derivedReads.push({ from: 'derived', method: 'derived', args: [id] }); return frame.derived(id); },
+          projectedSummary: id => { derivedReads.push({ from: 'derived', method: 'projectedSummary', args: [id] }); return frame.projectedSummary(id); } }, this));
         value = recorded.value;
         traces.set(`${kind}:${id}`, { target: proof, facet: kind, value, read: point => read(point, new ReadResources()), reads: [...recorded.reads, ...derivedReads],
           ...((kind === 'page' || kind === 'search') ? { scope: { kind, id: proof } } : {}) });

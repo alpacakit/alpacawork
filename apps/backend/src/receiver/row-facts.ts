@@ -4,32 +4,33 @@ import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { userTurn } from '@alpacawork/contract';
 import { currentTransition, type ControlRunDTO, type PlacementDTO, type RowFacts, type TaskRowDTO } from '@alpacawork/contract/control';
 import { isRunInTrouble, isRunStopped } from '@alpacawork/contract/run';
-import type { ScreenAggregate, TaskDerived } from './projection-contract.js';
+import type { ProjectedTaskSummary, ScreenAggregate } from './projection-contract.js';
 
 type RowTask = Pick<TaskRowDTO, 'id' | 'state' | 'stateLog' | 'ball' | 'question'>;
 type StateEntry = RowTask['stateLog'][number] | null;
 
 const earliest = (times: (string | null)[]) => times.filter((at): at is string => !!at).map(Date.parse).sort((a, b) => a - b)[0] ?? null;
 
-function statusOf(task: RowTask, own: readonly PlacementDTO[], runs: readonly ControlRunDTO[], warning: RowFacts['warning'], kind: RowFacts['kind'], error: StateEntry, runningBelow: number, workingBelow: number): Omit<RowFacts, 'kind' | 'runningRuns' | 'position'> {
-  const facts = (status: RowFacts['status']): Omit<RowFacts, 'kind' | 'runningRuns' | 'position'> =>
-    ({ status, childrenRunning: runningBelow, warning });
-  // Runtime's attention can coexist with a running Run; its counts retain that fact.
-  const running = own.some(placement => placement.runtime.runningCount > 0);
-  const moving = runs.filter(run => run.state === 'running' && own.some(placement => placement.id === run.placementId));
-  const transition = currentTransition(task);
-  const reasonAt = kind?.kind === 'stopped' ? error?.causeAt ?? error?.at
-    : kind?.kind === 'followup' ? userTurn(task.ball)?.at : null;
-  const since = reasonAt ?? transition?.causeAt ?? transition?.at ?? null;
-  const result = evaluate(TASK_POLICY.rowStatus, { state: task.state, running, troubled: warning !== null,
-    queued: own.some(placement => placement.runtime.queuedCount > 0), below: workingBelow, since: since !== null, reason: !!reasonAt });
+export interface RowPresentation {
+  readonly running: boolean;
+  readonly queued: boolean;
+  readonly runningSince: number | null;
+  readonly warning: RowFacts['warning'];
+  readonly kind: RowFacts['kind'];
+  readonly since: number | null;
+  readonly hasReason: boolean;
+}
+
+function statusOf(task: RowTask, present: RowPresentation, workingBelow: number): RowFacts['status'] {
+  const result = evaluate(TASK_POLICY.rowStatus, { state: task.state, running: present.running, troubled: present.warning !== null,
+    queued: present.queued, below: workingBelow, since: present.since !== null, reason: present.hasReason });
   switch (result.code) {
-    case 'own_running': return facts({ kind: 'running', since: earliest(moving.map(run => run.startedAt)) });
-    case 'runtime_unclear': return facts({ kind: 'unclear' });
-    case 'queued': return facts({ kind: 'queued' });
-    case 'not_started': return facts(null);
-    case 'state_since': return facts({ kind: 'since', at: Date.parse(since!) });
-    case 'no_status': return facts(null);
+    case 'own_running': return { kind: 'running', since: present.runningSince };
+    case 'runtime_unclear': return { kind: 'unclear' };
+    case 'queued': return { kind: 'queued' };
+    case 'state_since': return { kind: 'since', at: present.since! };
+    case 'not_started':
+    case 'no_status': return null;
     default: throw new Error('Unlisted row status');
   }
 }
@@ -70,19 +71,33 @@ export function historyRunKind(run: Pick<ControlRunDTO, 'state' | 'reason'> | un
 export const historyRunReason = (run: Pick<ControlRunDTO, 'state' | 'reason' | 'startedAt'>): string =>
   isRunStopped(run) && !run.startedAt ? 'stopped_before_start' : run.reason ?? run.state;
 
-/** A row's facts as the index sends them: its own (projectRowFacts) with what the aggregate decides, its descendants' work and its position. */
-export const aggregateRowFacts = ({ id, row, placements, runs }: TaskDerived, aggregate: ScreenAggregate): RowFacts =>
-  ({ ...projectRowFacts(row, placements, runs, aggregate.children(id)?.runningBelow ?? 0, aggregate.workingBelow(id), aggregate.runningRuns(id)),
-    position: aggregate.position(id) });
-
-/** The one projection of a row's operational facts; no work prose determines its status. */
-export function projectRowFacts(task: RowTask, placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[], runningBelow: number, workingBelow: number, runningRuns: number): Omit<RowFacts, 'position'> {
+/** A row's own display facts, independent of the descendant aggregates. */
+export function rowPresentation(task: RowTask, placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[]): RowPresentation {
   const own = placements.filter(placement => placement.taskId === task.id && placement.active);
+  const running = own.some(placement => placement.runtime.runningCount > 0);
   const reviewing = runs.find(run => run.state === 'needs_review' && own.some(placement => placement.id === run.placementId));
   const result = evaluate(TASK_POLICY.rowWarning, { unknown: own.some(placement => placement.runtime.displayState === 'unknown'),
     reviewing: !!reviewing, reason: reviewing?.reason ?? null });
   const warning = result.code === 'none' ? null : result.code as NonNullable<RowFacts['warning']>;
   const error = currentTransition({ state: 'error', stateLog: task.stateLog });
   const kind = kindOf(task, runs, error);
-  return { ...statusOf(task, own, runs, warning, kind, error, runningBelow, workingBelow), runningRuns, kind };
+  const transition = currentTransition(task);
+  const reasonAt = kind?.kind === 'stopped' ? error?.causeAt ?? error?.at
+    : kind?.kind === 'followup' ? userTurn(task.ball)?.at : null;
+  const since = reasonAt ?? transition?.causeAt ?? transition?.at ?? null;
+  const runningSince = running ? earliest(runs.filter(run => run.state === 'running' && own.some(p => p.id === run.placementId))
+    .map(run => run.startedAt)) : null;
+  return { running, queued: own.some(p => p.runtime.queuedCount > 0), runningSince, warning, kind,
+    since: since === null ? null : Date.parse(since), hasReason: !!reasonAt };
+}
+
+export function projectRowFacts(row: RowTask, present: RowPresentation, runningBelow: number, workingBelow: number, runningRuns: number): Omit<RowFacts, 'position'> {
+  return { status: statusOf(row, present, workingBelow), childrenRunning: runningBelow, warning: present.warning,
+    runningRuns, kind: present.kind };
+}
+
+export function aggregateRowFacts({ row, rowPresentation }: ProjectedTaskSummary, aggregate: ScreenAggregate): RowFacts {
+  const { id } = row;
+  return { ...projectRowFacts(row, rowPresentation, aggregate.children(id)?.runningBelow ?? 0, aggregate.workingBelow(id), aggregate.runningRuns(id)),
+    position: aggregate.position(id) };
 }

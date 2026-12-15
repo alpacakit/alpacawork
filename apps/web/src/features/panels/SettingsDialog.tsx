@@ -15,8 +15,8 @@ import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab } from "@/features/snippets/SnippetsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
+import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
-import { useScrollMore } from "@/lib/scroll-more";
 import { useNarrow } from "@/state/view-store";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
 
@@ -80,11 +80,9 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   useEffect(() => {
     const row = list, active = row?.querySelector('[data-state="active"]');
     if (!row || !active) return;
-    const bounds = row.getBoundingClientRect(), chosen = active.getBoundingClientRect();
     const fade = parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0;
-    const edge = Math.min(fade, Math.max(0, (bounds.width - chosen.width) / 2));
-    if (chosen.left < bounds.left + edge) row.scrollLeft -= bounds.left + edge - chosen.left;
-    else if (chosen.right > bounds.right - edge) row.scrollLeft += chosen.right - (bounds.right - edge);
+    const clear = Math.min(fade, Math.max(0, (row.clientWidth - active.getBoundingClientRect().width) / 2));
+    bringIntoRow(row, active, clear);
   }, [list, tab]);
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>

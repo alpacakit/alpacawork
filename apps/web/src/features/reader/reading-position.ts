@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
-import type { Held } from "@/lib/motion";
+import { settleFolds } from "@/components/ui/fold-motion";
+import { glideReading, type Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
 import { observeSubtree } from "./observe-subtree";
@@ -287,9 +288,10 @@ export function noteExplicitScroll(area: HTMLElement): void {
  * row the person last pressed, until they move the column themselves, otherwise the first visible report (History's). Where the column's
  * end is too near to keep it (the oldest rows), room is lent under the end and taken back once it is out of view.
  * Explicit Back restoration remains the owner until it finishes. At the top a new report is allowed to appear normally.
+ * An inline fold flow moves only where it is seen and glides into the available scroll range after a fold.
  */
 export function useReaderReportPosition(content: RefObject<HTMLElement | null>, place: string | null,
-  placing: RefObject<string | null>, rebaseDirection: () => void) {
+  placing: RefObject<string | null>, rebaseDirection: () => void, foldFlow?: RefObject<HTMLElement | null>) {
   const rebaseRef = useRef(rebaseDirection);
   rebaseRef.current = rebaseDirection;
   // Snapshot of the live anchored position captured when `<Activity>` suspends this place, restored before paint on return.
@@ -323,6 +325,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // held, so the column still keeps what is read where it stands.
     let anchors: Anchor[] = [];
     let pressed: HTMLElement | null = null;
+    // The view's layout boundary keeps its drawn glide out of the scroll range the anchor uses.
+    const flow = foldFlow?.current;
+    let foldGlide: Animation | undefined;
     // A sudden scrollTop drop seen in settle() before any scroll event: kept through the current frame in case a
     // sibling MutationObserver (useListMotion) runs right after and braces the shrunken content back to its prior height.
     let dropped: { top: number; to: number; anchors: Anchor[] } | null = null;
@@ -364,7 +369,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return cachedReadingAnchors;
     };
     const keepScrollRange = (top: number) => {
-      const next = Math.ceil(Math.max(0, top));
+      const next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
       if (next === scrollFloor) return;
       scrollFloor = next;
       if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
@@ -635,10 +640,17 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
       const shift = topIn(anchor.row) - top - anchor.offset;
       if (Math.abs(shift) >= 1 || top !== col.top) {
-        const want = Math.max(0, top + shift);
-        keepScrollRange(want);
-        area.scrollTop = want;
+        const target = top + shift;
+        keepScrollRange(target);
+        area.scrollTop = Math.max(0, target);
         col.top = area.scrollTop;
+        // Draw any shift the scroll range cannot absorb from the held position to its landing.
+        const remaining = col.top - target;
+        if (flow && pressed === anchor.row && Math.abs(remaining) >= 1) {
+          // Settle the layout anchor now so observers do not add the same shift to the running glide.
+          anchor.offset -= remaining;
+          foldGlide = glideReading(flow, remaining, "out");
+        }
         // This is layout compensation, not a person's reading movement that hides the phone's header.
         rebaseRef.current();
       }
@@ -737,7 +749,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     });
     const pressArrivalKey = {};
     const letGo = () => { clearPressArrival(col); settle(); pressed = null; remember(area.scrollTop); };
-    pressedIn.set(area, row => {
+    const press = (row: HTMLElement) => {
       if (placing.current || !area.contains(row)) return;
       cancelDeferredReads();
       const cancelledShift = syncFoldsToPinnedRow(area, row);
@@ -767,7 +779,15 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           if (!cancelled && pressed === row) letGo();
         });
       });
-    });
+    };
+    pressedIn.set(area, press);
+    // A fold pressed during a glide starts with a fresh anchor, even after the previous disclosure has settled.
+    const pressWhileGliding = (event: MouseEvent) => {
+      if (foldGlide?.playState !== "running" || !(event.target instanceof Element)) return;
+      const row = event.target.closest<HTMLElement>("button[aria-expanded]");
+      if (row) press(row);
+    };
+    flow?.addEventListener("click", pressWhileGliding, true);
     // Title/reason changes above the feed and folding within it both move the report. Only this reader's
     // reading layout is observed; transform animations deliberately do not establish new layout positions.
     const sizes = new ResizeObserver(settle);
@@ -784,7 +804,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     col.stopFoldAnchor?.();
     col.stopFoldAnchor = registerFoldAnchor(area, {
       pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
+      keepRow: press,
       onHeightCommit: settle,
+      foldsWhereSeen: !!foldFlow,
     });
     const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();
@@ -862,11 +884,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       col.stopFoldAnchor?.();
       col.stopFoldAnchor = null;
       stopMutations(); sizes.disconnect(); unwatchScroll();
+      flow?.removeEventListener("click", pressWhileGliding, true);
+      foldGlide?.cancel();
+      if (flow) settleFolds(flow);
       col.active = false;
       col.resumedPlace = null;
       col.clearState = null;
       queueMicrotask(() => retireColumn(area, col));
       pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
-  }, [content, place, placing]);
+  }, [content, place, placing, foldFlow]);
 }

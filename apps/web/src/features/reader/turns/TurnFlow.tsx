@@ -91,6 +91,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   );
   const width = count ? 2 * size.inset + (count - 1) * pitch : 0;
   const active = visibleColumns.filter(column => column.since).length;
+  const seatMarks = visibleColumns.length > 1 || !!filter;
   const tallies = { adopted: 0, sentBack: 0, dropped: 0 };
   for (const row of rows) if (row.kind === "report" && row.result && row.result.kind !== "held") tallies[row.result.kind]++;
   const orders = allRows.length > 3;
@@ -142,7 +143,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
           {active > 0 && <span className="flow-working-label text-xs"><span aria-hidden className="flow-working-bar" />{t("turns.head.working")} {active}</span>}
           {Object.entries(tallies).map(([kind, total]) => total > 0 && <ResultTag key={kind} kind={kind as keyof typeof tallies} count={total} />)}
         </div>}
-        <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose, marks }} setAttention={setAttention} />
+        {seatMarks && <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose, marks }} setAttention={setAttention} />}
         <span data-lane-controls className="col-start-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-2">
           {orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAll(false); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
             className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
@@ -158,7 +159,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
       <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans, requiredCount }} rows={ordered} columns={visibleColumns}
-        all={mountAll} later={oldFirst ? 1 : -1} resetKey={`${oldFirst ? 1 : -1}:${filter}`} nowLabel={active > 0 ? t("turns.flow.now") : null}
+        all={mountAll} later={oldFirst ? 1 : -1} resetKey={`${oldFirst ? 1 : -1}:${filter}`} nowLabel={active > 0 ? t("turns.flow.now") : null} seatMarks={seatMarks}
         onAttention={row => setAttention(current => row ? current && "row" in current && current.row === row ? current : { row } : null)}
         renderRow={(row, index) => {
           const before = ordered[index - 1];
@@ -211,7 +212,6 @@ function Heads({ columns, all, narrow, filter, focus, choose, setAttention, mark
 }) {
   const { t, clock } = useTurnWords();
   const [opened, setOpened] = useState(false);
-  if (columns.length < 2 && !filter) return null;
   const mark = ({ seat, number }: FlowColumn) => number === undefined ? <SeatMark role={seat.role} /> : <span>{number}</span>;
   const strip = columns.map((column, index) => {
     const { seat, label, since, last } = column, model = seatModel(seat);

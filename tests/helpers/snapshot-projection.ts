@@ -11,6 +11,7 @@ import { composeRow, liveRow } from '@alpacawork/backend/test-dist/receiver/inde
 import { ProjectedPages } from '@alpacawork/backend/test-dist/receiver/index-pages.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { seatSettings } from '@alpacawork/backend/test-dist/control/wake.js';
+import { projectedSummaryOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import type { PublishedFrame, TaskBundle } from '../../apps/backend/src/receiver/projection-contract.js';
 
 export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): PublishedFrame {
@@ -58,7 +59,7 @@ export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): Publ
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution),
     new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)])));
-  return { generation: 'snapshot', pv, applied: 0 as PublishedFrame['applied'], records, derived: id => values.get(id), aggregate,
+  return { generation: 'snapshot', pv, applied: 0 as PublishedFrame['applied'], records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values), aggregate,
     requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, patch: null };
 }
 

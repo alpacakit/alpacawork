@@ -125,6 +125,10 @@ export { parseMarkdown } from "@/domain/markdown";
  * screenshot from the panel, in dark the ground does. An image written inside a sentence (`inlineFigure`) stands
  * on its own lines too: the words before it end above it and the words after it start under it, rather than the
  * picture sitting in one line with the sentence split to its sides.
+ * A deliverable's frame is a box among the words: written inside a paragraph it starts half a line under the words
+ * before it (`frameInText`; alone, it takes the block's own space), and the words after it start a full line under
+ * it (`frameAfter`), so a bold line written over the next frame reads as heading that frame, not as the end of this one;
+ * a frame the body ends on keeps none.
  * The time note (`note`) is the same in small.
  */
 const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
@@ -143,6 +147,8 @@ const FLOW = {
     caption: "mt-type-close text-xs text-muted",
     figure: "w-fit max-w-full rounded-sm border border-line bg-bg p-2",
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
+    frameInText: "mt-type-block",
+    frameAfter: "mb-type-section",
     imageButton: "block w-fit max-w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
@@ -163,6 +169,8 @@ const FLOW = {
     caption: "mt-type-close text-xs text-muted",
     figure: "",
     inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
+    frameInText: "mt-type-block",
+    frameAfter: "mb-type-section",
     imageButton: "block w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-40 max-w-full rounded-sm border border-line object-contain object-left",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
@@ -231,7 +239,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
     return true;
   }, [gallery, bodyImages, openUrl, openViewer]);
   const galleryValue = useMemo(() => ({ open }), [open]);
-  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
+  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
     const Tag = block.ordered ? "ol" : "ul";
@@ -293,10 +301,10 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
             return <Heading key={i} data-anchor={anchors.get(i)} className={cn(space, flow.heading(block.level))}>{inline(block.text)}</Heading>;
           }
           case "p":
-            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <Fragment key={i}>{inline(block.text, space)}</Fragment>;
+            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <Fragment key={i}>{inline(block.text, space, undefined, i === shown.length - 1)}</Fragment>;
             return (
               <p key={i} className={cn(space, flow.prose)}>
-                {inline(block.text)}
+                {inline(block.text, undefined, undefined, i === shown.length - 1)}
               </p>
             );
           case "quote":
@@ -425,12 +433,17 @@ const TASK_ID = new RegExp(
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
-const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey }: {
+const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
   content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  /** These words close the body: a frame they end with keeps no space after it. */
+  endsBody?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const { task, files, origin } = scope;
+  const tree = block ? htmlNodes(content.text) : inlineNodes(content.text, { markdown: true });
+  // The node the body ends on, when it does: no words follow a frame drawn for it, so it keeps no space after it.
+  const closing = endsBody ? [...tree].reverse().find(node => node.kind !== "text" || node.text.trim()) : undefined;
   const view = useSurfaceDocument().defaultView ?? window;
   const reference = (id: string, label: ReactNode = id) => {
     const target = resolveReference(id);
@@ -528,7 +541,10 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     const ref = deliverableReference(href);
     if (ref) {
       const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
-      return image ? <DeliverableFrame key={href} {...props} size="inline" /> : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
+      const flow = FLOW[variant ?? "page"];
+      return image
+        ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline" className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />
+        : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
     }
     const medium = content.media.find(item => item.at === node.at)?.medium;
     const mediaId = medium && markdownMediumId(mediaKey, medium);
@@ -589,8 +605,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     });
     return nodes(tree, "", { asWritten: plain, inLink: false });
   };
-  if (block) return <>{draw(htmlNodes(content.text), { plain: true, inners: block.inners })}</>;
-  return <>{draw(inlineNodes(content.text, { markdown: true }), { plain: false })}</>;
+  return <>{draw(tree, block ? { plain: true, inners: block.inners } : { plain: false })}</>;
 });
 
 const safeDecode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };

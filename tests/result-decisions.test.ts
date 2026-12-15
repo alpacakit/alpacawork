@@ -117,16 +117,17 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   const parentView = await readTaskView(f.root, parent.id, {}, null);
   assert.ok(parentView.decisionsMade?.some(decision => decision.origin === 'own_done'));
 
-  const { frame } = await readWorkspaceProjection(f.root);
-  const history = new ProjectedHistory();
-  const task = use!.id;
-  const keys = Object.keys(history.read(frame, task).turns);
-  const work = taskTurnsSchema.parse(await history.work(frame, task, keys, new RunTallyCache(f.root)));
-  const adoption = Object.values(work.turns).flatMap(turn => turn.verdicts).find(verdict => verdict.origin === 'own_done');
-  assert.deepEqual([adoption?.code, adoption?.actorTask, adoption?.source], ['adopted', parent.id, done.outcome.opId]);
-  const continuedTurns = taskTurnsSchema.parse(await history.work(frame, continued!.id,
-    Object.keys(history.read(frame, continued!.id).turns), new RunTallyCache(f.root)));
-  assert.ok(Object.values(continuedTurns.turns).some(turn => turn.verdicts.some(verdict => verdict.code === 'continue')));
+  await readWorkspaceProjection(f.root, async ({ frame }) => {
+    const history = new ProjectedHistory();
+    const task = use!.id;
+    const keys = Object.keys(history.read(frame, task).turns);
+    const work = taskTurnsSchema.parse(await history.work(frame, task, keys, new RunTallyCache(f.root)));
+    const adoption = Object.values(work.turns).flatMap(turn => turn.verdicts).find(verdict => verdict.origin === 'own_done');
+    assert.deepEqual([adoption?.code, adoption?.actorTask, adoption?.source], ['adopted', parent.id, done.outcome.opId]);
+    const continuedTurns = taskTurnsSchema.parse(await history.work(frame, continued!.id,
+      Object.keys(history.read(frame, continued!.id).turns), new RunTallyCache(f.root)));
+    assert.ok(Object.values(continuedTurns.turns).some(turn => turn.verdicts.some(verdict => verdict.code === 'continue')));
+  });
 });
 
 test('the parent can decline the result of a child that must retain a responsible', async t => {

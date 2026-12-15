@@ -1,7 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { DisclosureBody, unfoldTime } from "@/components/ui/disclosure";
+import { DisclosureBody, registerFoldAnchor, unfoldTime } from "@/components/ui/disclosure";
 import { useHandOver } from "@/features/reader/hand-over";
 
 type RecordedAnimation = {
@@ -127,7 +127,8 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   expect(clipMoves()).toHaveLength(1);
   expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
 
-  visible = 60;
+  // Drawn 60px down as the body grows by 160: the clip, as tall as the body, now ends that much lower.
+  visible = 60 + 160;
   height = 260;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
@@ -174,9 +175,10 @@ test("a disclosure unfolds to the height of what it holds, margins included", ()
   expect(verticalSpan(clipMove)).toEqual({ startY: -58, endY: 0, distance: 58 });
 });
 
-// Its body growing just after the press (rows laid out once in sight), the move goes on at the speed it had: starting
-// again from rest stalled it for a frame between two faster ones.
-test("a disclosure sent on to a taller body goes on at the speed it had", () => {
+// Its body growing just after the press (rows laid out once in sight), the move goes on from where it was drawn, at the
+// speed it had: the clip is as tall as the body, so the rows that came would show at once ahead of the move, and
+// starting again from rest stalled it for a frame between two faster ones.
+test("a disclosure sent on to a taller body goes on from where it was drawn, at the speed it had", () => {
   let now = 0, height = 600;
   const { recorded } = installWaapiHarness(() => now);
   let resized = () => {};
@@ -185,7 +187,8 @@ test("a disclosure sent on to a taller body goes on at the speed it had", () => 
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: now ? 60 : 0, height: now ? 60 : 0 } as DOMRect;
+    // Drawn 60px down when the body grows: the clip's foot stands lower by what the body grew.
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: now ? 60 + height - 600 : 0, height: now ? 60 + height - 600 : 0 } as DOMRect;
     return { top: 0, bottom: now ? height : 0, height: now ? height : 0 } as DOMRect;
   });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
@@ -226,6 +229,82 @@ test("a disclosure whose body shrinks to where its move has got stops there", ()
   act(() => resized());
   expect(body.style.height).toBe("");
   expect(body.getAnimations({ subtree: true })).toHaveLength(0);
+});
+
+// One standing open and still, a disclosure inside it unfolding on its own: only the inner one moves. The outer one
+// grows as laid out, and does not move its own clip again from the height it last went to.
+test("a disclosure standing open does not move when one it holds unfolds", async () => {
+  const { recorded } = installWaapiHarness();
+  const told: (() => void)[] = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { told.push(tell); } observe() {} unobserve() {} disconnect() {} });
+  let height = 100;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+  const shown = (outer: boolean, inner: boolean) => <DisclosureBody open={outer}><p>rows</p><DisclosureBody open={inner}><p>more rows</p></DisclosureBody></DisclosureBody>;
+  const view = render(shown(false, false));
+  view.rerender(shown(true, false));
+  const [outerClip, innerClip] = view.container.querySelectorAll<HTMLElement>("[data-disclosure-clip]");
+  const moves = (clip: HTMLElement | undefined) => recorded.filter(entry => entry.target === clip);
+  expect(moves(outerClip)).toHaveLength(1);
+  await act(async () => { moves(outerClip)[0]!.finish(); await Promise.resolve(); });
+
+  height = 260;
+  view.rerender(shown(true, true));
+  act(() => { for (const tell of told) tell(); });
+  expect(moves(innerClip)).toHaveLength(1);
+  expect(moves(outerClip)).toHaveLength(1);
+});
+
+// A tall list folded from its foot ran most of its move out of sight: the screen emptied as what followed it went up
+// and away, then jumped once it ended. Folded from its head, nothing came up under it until the end. Where the scroller's
+// owner does not ask for that (History, a computer's side column), a fold still moves its whole height.
+test("a tall disclosure closes only where it is seen where its scroller's owner asks, handing the row under it to the owner when it closes above the screen", () => {
+  const { recorded } = installWaapiHarness();
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  let top = 100;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 1500);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const body = this.closest("section")!.querySelector<HTMLElement>("[data-disclosure-body]")!;
+    const h = body.style.height ? Number.parseFloat(body.style.height) || 0 : 1500;
+    const at = this.matches("button") ? top + h : top;
+    const height = this.matches("button") ? 40 : this.matches("section") ? h + 40 : h;
+    return { top: at, bottom: at + height, height } as DOMRect;
+  });
+  const shown = (open: boolean) => <section><DisclosureBody open={open}><p>rows</p></DisclosureBody><button type="button">close</button></section>;
+  const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  const kept: HTMLElement[] = [];
+  const owned = (open: boolean) => {
+    const view = render(shown(open));
+    registerFoldAnchor(view.container.querySelector("section")!, {
+      pinnedRow: () => null, keepRow: row => kept.push(row), onHeightCommit: () => {}, foldsWhereSeen: true,
+    });
+    return view;
+  };
+
+  // Head in sight, foot 832px under the screen (768 high): the edge starts at the screen's foot.
+  const view = owned(true);
+  view.rerender(shown(false));
+  expect(clipMoves()).toHaveLength(1);
+  expect(verticalSpan(clipMoves()[0]!)).toMatchObject({ startY: -832, endY: -1500 });
+  view.unmount();
+
+  // Scrolled down to its foot, its head 1200px above the screen: it folds at once, the row under it given to the owner.
+  top = -1200;
+  const deep = owned(true);
+  deep.rerender(shown(false));
+  expect(clipMoves()).toHaveLength(1);
+  expect(kept).toEqual([deep.container.querySelector("button")]);
+  deep.unmount();
+
+  // No owner asking: the whole height moves.
+  top = 100;
+  const plain = render(shown(true));
+  plain.rerender(shown(false));
+  expect(clipMoves()).toHaveLength(2);
+  expect(verticalSpan(clipMoves()[1]!)).toMatchObject({ startY: 0, endY: -1500 });
 });
 
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {

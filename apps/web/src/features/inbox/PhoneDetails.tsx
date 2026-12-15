@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -27,6 +27,7 @@ export function usePhoneReaderInline(): ReaderInline {
   const pane = useViewStore(state => state.reader.pane);
   const target = useViewStore(state => state.view);
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
+  const foldFlow = useRef<HTMLDivElement>(null);
   const activeTab = useMemo(() => tabFromView(selected ?? undefined, pane, target), [selected, pane, target]);
   useEffect(() => {
     if (detailsFor && (!open || selected !== detailsFor || activeTab || pane !== "task")) setDetailsFor(null);
@@ -34,7 +35,6 @@ export function usePhoneReaderInline(): ReaderInline {
   const detailsOpen = open && !!detailsFor && detailsFor === selected && !activeTab && pane === "task";
   const handlesUrlView = showsInlineItemBody(activeTab);
   const place = detailsOpen ? "details" : handlesUrlView ? target : null;
-  const reading = readingNonHistory(detailsOpen, activeTab, pane);
   const onChange = useCallback((taskId: string, show: boolean) => {
     setDetailsFor(show ? taskId : null);
     const { reader, view } = useViewStore.getState();
@@ -45,21 +45,23 @@ export function usePhoneReaderInline(): ReaderInline {
   return useMemo(() => ({
     place,
     handlesUrlView,
-    reading,
+    foldFlow: detailsOpen ? foldFlow : undefined,
     render: (task, currentPane) => (
       <PhoneDetails
         task={task}
         pane={currentPane}
         open={detailsOpen && detailsFor === task.id}
+        foldFlow={foldFlow}
         activeTab={task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target)}
         onChange={show => onChange(task.id, show)}
       />
     ),
-  }), [place, handlesUrlView, reading, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
+  }), [place, handlesUrlView, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
 }
 
-export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
+export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }: {
   task: Task; pane: ReaderPane; open: boolean; activeTab: InboxTab | null; onChange: (open: boolean) => void;
+  foldFlow: RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
@@ -79,7 +81,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   useEffect(() => {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
-  const stageId = activeTab?.kind === "deliverable" || activeTab?.kind === "checklist" ? activeTab.id : null;
+  const stageId = activeTab?.kind === "deliverable" || activeTab?.kind === "automation" || activeTab?.kind === "checklist" ? activeTab.id : null;
   useEffect(() => {
     if (stageId) expandMobileSheetIfNarrow();
   }, [stageId]);
@@ -225,24 +227,27 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
       </div>
     )}
     {visited && <TurnWordsScope>
-      <div data-widget-right hidden={!open} aria-busy={loading}>
-        {loading && widgets.length === 0 ? (
-          <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
-        ) : !hasRightContent(widgets, data.detail) ? (
-          <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
-        ) : (
-          <Widgets
-            task={data.task}
-            detail={data.detail}
-            shelves={data.shelves}
-            index={data.index}
-            lists={data.lists}
-            widgets={widgets}
-            checklist={checklist}
-            arrived={neverArrived}
-            phone
-          />
-        )}
+      <div data-phone-fold-view hidden={!open}>
+        <div ref={foldFlow} data-widget-right aria-busy={loading}>
+          {loading && widgets.length === 0 ? (
+            <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
+          ) : !hasRightContent(widgets, data.detail) ? (
+            <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
+          ) : (
+            <Widgets
+              key={data.task.id}
+              task={data.task}
+              detail={data.detail}
+              shelves={data.shelves}
+              index={data.index}
+              lists={data.lists}
+              widgets={widgets}
+              checklist={checklist}
+              arrived={neverArrived}
+              phone
+            />
+          )}
+        </div>
       </div>
     </TurnWordsScope>}
   </div>;

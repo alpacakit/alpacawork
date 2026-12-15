@@ -33,7 +33,7 @@ import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, seedAutomations } from "./automation-fixture";
+import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
 import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
@@ -130,6 +130,73 @@ test("the task tree's children figure is the server's count, and absent for a ta
 
   // A task alone has no tree card.
   expect(widgetsOf(baseFacts()).some((w) => w.key === "family")).toBe(false);
+});
+
+test("a folded card names what needs attention first, two at most, or its newest record quietly when nothing does", () => {
+  const gistOf = (facts: Partial<WidgetFacts>, key: string) => widgetsOf(baseFacts(facts)).find((w) => w.key === key)!.gist!;
+  const named = (gist: ReturnType<typeof gistOf>) => gist.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`);
+
+  // Checks: how they divide, and the failed ones; with none failed the bar says it all.
+  const checks = gistOf({ checklist: checklistView(["ok", "ng", "unchecked", "ng", "ng", "excluded"]) }, "checklist");
+  expect(checks.tally).toEqual({ ok: "1/5", ng: 3 });
+  expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "unchecked", share: 1 }]);
+  expect(named(checks)).toEqual(["c2", "c4"]);
+  expect(gistOf({ checklist: checklistView(["ok", "unchecked"]) }, "checklist").lines).toEqual([]);
+
+  // Deliverables: one with a failed verdict comes before a newer one; a dropped one's verdict asks for nothing.
+  const deliverable = (id: string, updated_at: string, extra: Partial<NonNullable<WidgetFacts["deliverableEntities"]>[number]> = {}) => ({
+    id, name: id, note: "", updated_at, latest: 1, change: null, thumbnail: null, for_item: null, dropped_at: null, drop_reason: null, labels: [], parts: [], ...extra,
+  }) as NonNullable<WidgetFacts["deliverableEntities"]>[number];
+  const sentBack = deliverable("D1", "2026-12-01T00:00:00Z", { verdict_summary: { ok: 0, ng: 2 } });
+  const newest = deliverable("D2", "2026-12-03T00:00:00Z");
+  const dropped = deliverable("D3", "2026-12-02T00:00:00Z", { verdict_summary: { ok: 0, ng: 1 }, dropped_at: "2026-12-02T01:00:00Z" });
+  expect(named(gistOf({ deliverableEntities: [newest, sentBack, dropped] }, "artifacts"))).toEqual(["D1"]);
+  expect(named(gistOf({ deliverableEntities: [newest, dropped] }, "artifacts"))).toEqual(["D2 quiet"]);
+
+  // Automations: a failed run is named before the latest one, and each run is one mark, oldest first.
+  const runs = [
+    automationRun(1, { at: "2026-12-01T00:00:00Z" }),
+    automationRun(2, { at: "2026-12-02T00:00:00Z", state: "failed" }),
+    automationRun(3, { at: "2026-12-03T00:00:00Z" }),
+  ];
+  const failedOnce = gistOf({ automationRuns: runs }, "automations");
+  expect(named(failedOnce)).toEqual(["A2:2"]);
+  expect(failedOnce.marks?.map((mark) => mark.failed)).toEqual([false, true, false]);
+  const calm = gistOf({ automationRuns: [runs[0]!] }, "automations");
+  expect(named(calm)).toEqual(["A2:1 quiet"]);
+  expect(calm.marks).toBeUndefined();
+});
+
+test("the folded task tree draws its children as one bar and names the ones that need attention, failed first", () => {
+  const at = "2026-12-01T00:00:00.000Z";
+  const count = (live: number, done: number) => ({ live, finished: done, below: live + done, states: { done } }) as NonNullable<TaskIndex["childCounts"]>[string];
+  const gistOf = (given: Parameters<typeof tree>[0], id: string, counts: TaskIndex["childCounts"]) => {
+    const index = indexTasks(screenData(tree(given)).tasks, counts);
+    const task = index.byId.get(id)!;
+    return widgetsOf(baseFacts({ task, index, lists: relatedListsOf(task, index) })).find((w) => w.key === "family")!.gist!;
+  };
+  const child = (id: string, state: ReturnType<typeof dto>["state"]) => dto({ id, parentId: "T1", state });
+
+  // Two finished (the server's count), then the ones going by their look (one that waits or has not started stays
+  // neutral); a stopped child is neither drawn nor named.
+  const mixed = gistOf({
+    tasks: [dto({ id: "T1" }), child("T2", "doing"), child("T3", "todo"), child("T4", "doing"), child("T5", "error"), child("T6", "stopped")],
+    balls: { T4: userBall("question", "L4", at, { questionId: "11111111-1111-4111-8111-111111111111" }) },
+  }, "T1", { T1: count(4, 2) });
+  expect(mixed.bar).toEqual([
+    { tone: "ok", share: 1 }, { tone: "ok", share: 1 },
+    { tone: "turn", share: 1 }, { tone: "error", share: 1 }, { tone: "unchecked", share: 1 }, { tone: "unchecked", share: 1 },
+  ]);
+  expect(mixed.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`)).toEqual(["T5", "T4"]);
+
+  // Past 24 children the bar has one part for each look, so no part gets too thin to see.
+  const many = gistOf({ tasks: [dto({ id: "T1" }), child("T2", "doing"), child("T3", "error")] }, "T1", { T1: count(2, 28) });
+  expect(many.bar).toEqual([{ tone: "ok", share: 28 }, { tone: "error", share: 1 }, { tone: "unchecked", share: 1 }]);
+
+  // A task without children says where it sits: its parent, quietly.
+  const leaf = gistOf({ tasks: [dto({ id: "T1" }), child("T2", "doing")] }, "T2", { T1: count(1, 0) });
+  expect(leaf.bar).toBeUndefined();
+  expect(leaf.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`)).toEqual(["T1 quiet"]);
 });
 
 test("stripButtonLabel reads figures from brief and words from i18n", () => {

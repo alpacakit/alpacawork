@@ -6,6 +6,8 @@
     "person": "Adicionada manualmente",
     "change": "Alterações",
     "compare": "Comparar",
+    "readFailed": "Não foi possível carregar o entregável",
+    "compareFailed": "Não foi possível carregar a comparação com a versão {{n}}",
     "compareWith": "Comparar com v{{n}}",
     "production": "Dados de criação",
     "open": "Abrir",
@@ -69,7 +71,9 @@
     "sources": "Tarefas de origem",
     "title": "Lista de verificações",
     "unread": "Não foi possível carregar as verificações",
-    "when": "Quando se aplica"
+    "when": "Quando se aplica",
+    "howHere": "Neste projeto: {{how}}",
+    "howHereCommand": "Neste projeto, verificado com este comando"
   },
   "delimited": {
     "empty": "Este arquivo está vazio.",
