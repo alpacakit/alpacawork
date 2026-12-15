@@ -65,7 +65,7 @@ export class TaskRequestService {
 
   async request(input: TaskRequestInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
     const { expectedTaskHash, expectedPlacementRevision } = input;
-    const { ignoredDecision, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
+    const { ignoredDecision, warnings, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
       targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
@@ -75,6 +75,7 @@ export class TaskRequestService {
         placedAs: input.placedAs, placedNote: input.placedNote } });
     const task = await new ControlTaskStore(this.root).get(input.task);
     return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),
+      ...(warnings?.length ? { warnings } : {}),
       outcome: { kind: 'request_accepted', opId: input.opId, request } };
   }
 }

@@ -58,11 +58,12 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | Way to verify | Who sends OK | How |
 |---|---|---|
 | `test` | owner or member | Wrap the command: `task checklist test C3 -- pnpm test:quick`. It sends OK on exit code 0 and NG otherwise, and records the command and the commit. `task checklist ok` is refused for a test item. |
-| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
+| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner adds a new deliverable version and names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `task checklist ok C3` after checking the real thing. |
 
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
 - On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked (`--saw`) and any targeted check evidence such as a cropped screenshot (`--evidence`) when applicable. When adding a deliverable version that fixes an NG, cite the item or NG event with `--addresses` on `deliverable add` (formats in `-h`).
+- After fixing an NG, add a new deliverable version with `deliverable add --based-on ... --addresses ...` before asking for another check or sending OK, even when the fix is in code or somewhere the pictures do not show. Name the new version in `--saw`. A reviewer or self-check that finds a fix has no new version sends NG asking for the new version instead of OK. Only a mistaken NG corrected without changing the result may receive OK on the same version.
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
 
 ## After a send-back or a fault the user found

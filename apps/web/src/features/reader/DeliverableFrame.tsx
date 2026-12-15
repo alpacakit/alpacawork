@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { expandMobileSheetIfNarrow, openInboxCheck, openInboxDeliverable } from "../inbox/state";
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
+import { hasActiveNg } from "./deliverable-evidence";
 import { VerdictSquare } from "./VerdictSquare";
 
 type Props = {
@@ -66,7 +67,7 @@ export function DeliverableFrame(props: Props) {
     useDeliverableFrameState({ id, version: props.version, against: props.against, comparing, label: props.part });
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     base: isComparing ? base : undefined,
-    enabled: isComparing || !!data?.verdicts.some(v => v.kind === "ng"),
+    enabled: isComparing || hasActiveNg(data?.verdicts ?? []),
   });
 
   const caption = props.caption?.trim();

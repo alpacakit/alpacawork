@@ -14,6 +14,7 @@ import type { ControlStore } from '@alpacawork/db';
 import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
+import { checklistVersionResultsForTask } from './checklist-events.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
@@ -51,16 +52,21 @@ function versionOf(db: DatabaseSync, id: number, number?: number) {
 
 const eventFields = 'e.seq,t.external_id AS task,e.item,e.kind,e.at,e.run_id,e.because,e.detail';
 function verdicts(db: DatabaseSync, versions: number[]) {
-  const byVersion = new Map<number, Record<string, SQLOutputValue>[]>();
+  const byVersion = new Map<number, Record<string, unknown>[]>();
   if (!versions.length) return byVersion;
-  const rows = db.prepare(`SELECT v.version_id,v.role,${eventFields} FROM verdict_versions v
+  const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,${eventFields} FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq JOIN tasks t ON t.id=e.task_id
     WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+  const resultsByTask = new Map([...new Set(rows.map(row => String(row.task_uuid)))]
+    .map(taskId => [taskId, checklistVersionResultsForTask(db, taskId)] as const));
   for (const row of rows) {
     const id = Number(row.version_id);
     const group = byVersion.get(id) ?? [];
-    const { version_id, ...event } = row;
-    group.push(event);
+    const { version_id, task_uuid, ...event } = row;
+    const seq = Number(event.seq);
+    const result = resultsByTask.get(String(task_uuid))?.get(`${Number(event.item)}:${id}`);
+    const final = result?.seq === seq;
+    group.push({ ...event, final, inEffect: final && result!.inEffect });
     byVersion.set(id, group);
   }
   return byVersion;

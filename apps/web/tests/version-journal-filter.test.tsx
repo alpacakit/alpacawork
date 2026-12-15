@@ -78,7 +78,10 @@ const HISTORY = [
     change: "Checked version",
     created_at: "2026-12-13T14:10:00Z",
     thumbnail: "screen",
-    verdicts: [{ kind: "ok", item: "C1" }, { kind: "ok", item: "C2" }],
+    verdicts: [
+      { seq: 1, kind: "ok", item: "C1", role: "subject", final: true, inEffect: false },
+      { seq: 2, kind: "ok", item: "C2", role: "subject", final: true, inEffect: false },
+    ],
   },
   {
     number: 52,
@@ -86,7 +89,7 @@ const HISTORY = [
     change: "Needs spacing fix",
     created_at: "2026-12-13T13:40:00Z",
     thumbnail: "screen",
-    verdicts: [{ kind: "ng", item: "C1" }],
+    verdicts: [{ seq: 1, kind: "ng", item: "C1", role: "subject", final: true, inEffect: false }],
   },
 ];
 

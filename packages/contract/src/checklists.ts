@@ -155,9 +155,17 @@ export const checklistSubmissionSchema = z.strictObject({
   tasks: z.array(z.strictObject({ task: taskIdSchema, through: revision })), summary: checklistSummarySchema,
 });
 
+export const checklistWarningSchema = z.strictObject({
+  kind: z.literal('newer_version_after_ng'),
+  deliverable: deliverableId,
+  version,
+  message: z.string().min(1),
+});
+export type ChecklistWarning = z.output<typeof checklistWarningSchema>;
 export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: checklistItemSchema,
   deliverables: z.array(deliverableId), verdictVersions: z.array(z.strictObject({ seq: version, role: z.enum(['subject', 'evidence']), version: versionRef })),
-  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable() });
+  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable(),
+  warnings: z.array(checklistWarningSchema).optional() });
 const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),
   similar: z.array(z.strictObject({ task: taskIdSchema, item: checklistIdSchema, text: z.string() })).optional(),

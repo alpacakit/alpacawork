@@ -99,10 +99,31 @@ export function findTextEvidence(
   return null;
 }
 
-/** A verdict belongs to the version that was checked, even after a newer version passes. */
-export function versionEvidence(checks: z.infer<typeof deliverableChecks> | undefined, id: string, version?: number) {
+export function finalVerdictKind(v: { role?: unknown; kind?: unknown; final?: unknown }): "ok" | "ng" | null {
+  if (v.role !== "subject" || v.final !== true) return null;
+  return v.kind === "ok" || v.kind === "ng" ? v.kind : null;
+}
+
+export function hasActiveNg(
+  verdicts: readonly { role?: unknown; kind?: unknown; final?: unknown; inEffect?: unknown }[],
+): boolean {
+  return verdicts.some(v => finalVerdictKind(v) === "ng" && v.inEffect === true);
+}
+
+/**
+ * Each checklist item has one final result per subject deliverable version. The red band and area marks use only
+ * results that still decide the item's current state; the previous side of a comparison shows every final NG result
+ * for that version. Evidence versions carry no results.
+ */
+export function versionEvidence(
+  checks: z.infer<typeof deliverableChecks> | undefined,
+  id: string,
+  version?: number,
+  scope: "active" | "final" = "active",
+) {
   const ngVerdicts = version && checks ? checks.items.flatMap(({ task, item, text, verdicts }) =>
-    verdicts.filter(v => v.version === version && v.kind === "ng").map(v => ({ task, item, text, ...v })),
+    verdicts.filter(v => v.version === version && v.kind === "ng" && v.final &&
+      (scope === "final" || v.inEffect)).map(v => ({ task, item, text, ...v })),
   ) : [];
   return {
     ngVerdicts,
