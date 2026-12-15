@@ -102,9 +102,8 @@ test("compactions keep their order, clear an expanded panel and group when space
   }
 });
 
-test("wait dots sit whole on one grid in either direction, and a short wait keeps one dot", () => {
-  expect(waitDots([[7, 26], [40, 31]], 6)).toEqual([12, 18, 24, 36]);
-  expect(waitDots([[13, 17]], 6)).toEqual([15]);
+test("wait dots sit whole on one grid in either direction, and a wait between grid points draws none", () => {
+  expect(waitDots([[7, 26], [40, 31], [13, 17]], 6)).toEqual([[12, 24], [36, 36]]);
 });
 
 test("a compaction leaves extra space for the live dot in either order", () => {

@@ -170,17 +170,21 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
   /** The heading's working marks sit right above the track's top edge, with Now as the first line. */
   fromHead: boolean;
 }) {
-  const clip = useId();
+  const clip = useId(), dots = useId();
   const waits = new Map(columns.map(({ seat }) => [seat.key, seat.role === "user" ? [] : geometry.get(seat.key)!.waits]));
   const visibleY = focus ? [...focus.rows].flatMap(key => positions.get(key)?.y ?? []) : [];
   const from = visibleY.length ? Math.min(...visibleY) - size.roundGap : 0;
   const to = visibleY.length ? Math.max(...visibleY) + size.roundGap : height;
   const focusLane = (column: FlowColumn) => !focus || focus.seats.has(column.seat.key) || column.seat.role === "owner";
   return <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
-      {focus && <defs>
-        <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>
-      </defs>}
-      {columns.map(column => {
+      <defs>
+        {focus && <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>}
+        {columns.map(({ seat }, index) => <pattern key={seat.key} id={`${dots}-${index}`} patternUnits="userSpaceOnUse"
+          x={coords.get(seat.key)! - 1} y={-size.dotStep / 2} width={2} height={size.dotStep}>
+          <circle cx={1} cy={size.dotStep / 2} r={1} fill="var(--flow-idle)" />
+        </pattern>)}
+      </defs>
+      {columns.map((column, index) => {
         const { seat } = column, lane = geometry.get(seat.key)!, x = coords.get(seat.key)!;
         const lit = focusLane(column);
         const limit = !!focus && lit && seat.role !== "owner";
@@ -188,10 +192,9 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
           ? <><g className="flow-dim">{stroke}</g><g clipPath={`url(#${clip})`}>{stroke}</g></>
           : stroke;
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
-          {/* Dots as plain shapes, not a dashed stroke: phone GPUs draw dash patterns with too little precision on a tall
-              timeline, leaving stray slivers where dots should be. */}
-          {waits.get(seat.key)!.length > 0 && paths(<path data-flow-wait fill="var(--flow-idle)"
-            d={waitDots(waits.get(seat.key)!, size.dotStep).map(y => `M${x - 1} ${y}a1 1 0 0 0 2 0a1 1 0 0 0-2 0`).join("")} />)}
+          {/* A dot pattern, not a dashed stroke: phone GPUs draw a long zero-length dash pattern unevenly and drop dots. */}
+          {paths(waitDots(waits.get(seat.key)!, size.dotStep).map(([first, last]) => <rect key={first} data-flow-wait
+            x={x - 1} y={first - size.dotStep / 2} width={2} height={last - first + size.dotStep} fill={`url(#${dots}-${index})`} />))}
           {lane.bars.map((bar, index) => {
             const pinches = [...bar.pinches].sort((a, b) => later * (a.y - b.y));
             const points = [bar.from, ...pinches.flatMap(mark => [mark.y - later * PINCH_HALF, mark.y + later * PINCH_HALF]), bar.to];

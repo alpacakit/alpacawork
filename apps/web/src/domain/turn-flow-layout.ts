@@ -71,15 +71,13 @@ export function placePinches(events: readonly ConversationMark[], from: number, 
 }
 
 /**
- * The dots of a lane's waits, on one grid shared by every lane so neighbouring dots line up, and whole dots only.
- * A wait too short for a grid point keeps one dot at its middle.
+ * Where a wait's dots go: the first and last of them on one grid of `step` shared by every lane, so neighbouring dots
+ * line up and none is cut in half. A wait with no grid point inside draws no dots.
  */
-export function waitDots(waits: readonly Range[], step: number): number[] {
-  return waits.flatMap(([a, b]) => {
-    const low = Math.min(a, b), high = Math.max(a, b);
-    const dots: number[] = [];
-    for (let y = Math.ceil(low / step) * step; y <= high; y += step) dots.push(y);
-    return dots.length ? dots : [(low + high) / 2];
+export function waitDots(waits: readonly Range[], step: number): Range[] {
+  return waits.flatMap(([a, b]): Range[] => {
+    const first = Math.ceil(Math.min(a, b) / step) * step, last = Math.floor(Math.max(a, b) / step) * step;
+    return first <= last ? [[first, last]] : [];
   });
 }
 
