@@ -17,7 +17,7 @@ import { stringify } from 'yaml';
 import { ChangeLog, ControlStore, keepControlChanges, touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, digestBytes } from '@alpacawork/core';
 import { DEFAULT_SCHEMA, DEFAULT_LIMITS } from '@alpacawork/contract';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, computeAutomationDeadline } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -41,6 +41,7 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { EventJournal, executionFolder, identityOf, messageName } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { claimCompaction, latestCompactions, requestCompaction, settleCompaction } from '@alpacawork/backend/test-dist/runs/compactions.js';
+import { closeUnrecoverableAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { changeFixture } from './helpers/change-fixture.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
@@ -515,6 +516,31 @@ export async function run(event, context) {
   });
   assert.equal(latest(), 'dropped', 'Copilot cannot compact on its automatic choice of model');
 
+  // Unrecoverable automation Run closure clears attempt diagnostic and releases reserved inputs with journal touches.
+  const brokenAuto = await step('queue automation Run for unrecoverable close', () => runs.write(tx =>
+    tx.createAutomationRun({
+      agent: 'fake',
+      session: null,
+      launch: { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} },
+      automation: {
+        automationId: 'A1',
+        runNumber: 1,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: 'P1',
+        ...computeAutomationDeadline(Date.now(), { timeoutMs: 60_000 }),
+      },
+    }, 'Automation audit'),
+  ));
+  const brokenAutoAttempt = await step('reserve and enter needs_review for automation Run', () => runs.write(tx => {
+    const reserved = reserveAttempt(runs, tx, brokenAuto, managerScript, DEFAULT_LIMITS);
+    tx.update({ ...brokenAuto, state: 'running', started_at: at() });
+    tx.update({ ...tx.runtimeGet(brokenAuto.id)!, state: 'needs_review', reason: null });
+    return reserved;
+  }));
+  await step('close unrecoverable automation Run', () =>
+    assert.equal(closeUnrecoverableAutomationRun(runs, brokenAuto.id, brokenAutoAttempt.attemptId, 'output', 'audit_fault'), true),
+  ['input']);
 
   const missing = inventory.filter(site => trackedSite(site) && !observed.seen.has(siteId(site)));
   assert.deepEqual(missing.map(site => `${site.file}:${site.line} ${site.sql}`), [], 'every write site classified for exercise executes at least once');

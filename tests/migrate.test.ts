@@ -1207,7 +1207,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
       task: taskExt,
       placementId: 'pl-1',
       requestId: 'req-0',
-      role: 'responsible',
+      role: 'owner',
       state: 'succeeded',
       started_at: now,
       ended_at: now,
