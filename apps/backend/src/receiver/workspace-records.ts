@@ -208,7 +208,9 @@ const edgeRows: readonly EdgeRows[] = [
     'runsByTask', 'requestsByReceiver', 'questionsByDestination', 'requesterTasks', 'returnsByCauseTask'] },
   { kind: 'log', keys: bundle => bundle.task.meta.log.map(row => row.id), indexes: ['logOwner', 'returnsByCauseLog'] },
   { kind: 'request', keys: bundle => bundle.requests.map(row => row.id), indexes: [
-    'runByRequest', 'closedRequests', 'deliveriesByWakeRequest', 'requestOwner'] },
+    'closedRequests', 'deliveriesByWakeRequest', 'requestOwner'] },
+  // A Run and its Request share an owner. History checks this relation across publications without reading the owner.
+  { kind: 'request', indexes: ['runByRequest'], retainEdge: true },
   { kind: 'run', keys: bundle => bundle.runs.map(row => row.id), indexes: ['runReferrers', 'requestsByCaller', 'runWritesTo'],
     inputIndexes: ['inputsByInstruction'] },
   { kind: 'placement', keys: bundle => bundle.placements.map(row => row.id), indexes: [

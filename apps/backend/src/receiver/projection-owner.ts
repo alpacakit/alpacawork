@@ -5,12 +5,12 @@ import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { livePlacementOf, liveRunOf, type IndexPatchDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
-import { recordVersionOf } from './projection-contract.js';
+import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
+import { recordVersionOf, runPresentationParts } from './projection-contract.js';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
-import { affected, keptProjection, deriveTask, rescope, searchScopes, taskRunPresentation } from './screen-derive.js';
+import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
 import { createScreenAggregate, updateScreenAggregate, repairScreenAggregate, type AggregateSnapshot, type AggregateFacts, type AggregateRepair } from './screen-aggregate.js';
 import { aggregateResources, composeRow, IndexPatcher, liveRow, patchCandidates, raiseRequiredPv, type PatchSource } from './index-rows.js';
@@ -26,7 +26,7 @@ import { projectedSummaryOf, taskFactOf } from './task-summary.js';
 import { rowPresentation } from './row-facts.js';
 import { atFrozenReadPoint, FrozenReadOutsideOperation, FrozenRecordsMoved } from './frozen-records.js';
 import { holdingKeys, type HeldNotice } from './push.js';
-import { finishRecordsAsync } from './record-work.js';
+import { finishRecordsAsync, type RecordWork } from './record-work.js';
 import { controlTaskView } from '../control/task-dto.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
@@ -46,8 +46,9 @@ export interface ProjectionOptions {
 const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, search: {} });
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
+type HeldTurnStart = { readonly pv: number; readonly value: LiveTurnStartDTO | undefined };
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
+  readonly values: RecordsMap<TaskDerived>; readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
   readonly lastFrozen: RecordsMap<FrozenTaskRecords>; readonly failedTasks: ReadonlyMap<string, TaskFailure>; readonly notices: RecordsMap<Map<string, HeldNotice>>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 /** A Task can still have a listed row when its last successful records cannot be read. */
 export function hasPublishedTaskRecords(frame: PublishedFrame, id: string): boolean {
@@ -59,7 +60,6 @@ type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly 
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 /** Built outside `build` on purpose: a closure made there shares its scope, which holds the previous frame, so every
  * published frame would keep all earlier frames reachable and the heap would grow with each publication. */
-const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'runFiles', 'headRunIds', 'requests'] as const);
 const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRecords) => (id: string) => {
   const value = values.get(id);
   if (!value || !records.isFrozen(id)) return value;
@@ -269,7 +269,7 @@ export class ProjectionOwner {
     let next: HeldFrame = { ...before, rev: before.rev + 1,
       meta: { ...before.meta, staleIds: [...new Set([...before.meta.staleIds, ...before.values.keys()])],
         errors: [...before.meta.errors.filter(error => error !== previousError), error] } };
-    const patch = this.patcher.patch(this.source(next, [], emptyPatch(), false, this.forRead(next)));
+    const patch = this.patcher.patch(this.source(next, [], emptyPatch(), false));
     next = { ...next, patch, rev: patch ? next.rev : before.rev };
     this.frame = next;
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
@@ -297,6 +297,7 @@ export class ProjectionOwner {
     const change = full ? undefined : reloadTasks.size || reloadKeys.size
       ? before!.records.reloadBundles(this.reader.connection, [...reloadTasks], pv, changeKeys)
       : before!.records.advance(this.reader.connection, changeKeys, pv);
+    const settingsOnly = changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
     const freshNotices = new Map<string, Map<string, HeldNotice>>();
@@ -332,6 +333,11 @@ export class ProjectionOwner {
     // while computing affected resources must not turn independent healthy Tasks into a global acquisition failure.
     const deriveAt = (records: DatabaseWorkspaceRecords, id: string): TaskDerived | undefined => {
       if (derived.has(id)) return derived.get(id);
+      // Settings affect the seat through wake rules. W01 closes the seat before profile and limit checks
+      // for the terminal or inactive Tasks that freeze. Changes to Run availability still need assembly.
+      const frozen = records.frozenBefore(id);
+      if (settingsOnly && frozen && frozen === before?.records.frozenBefore(id)
+        && runRecordsAvailable(records) === runRecordsAvailable(before.records)) return before.values.get(id);
       let value: TaskDerived | undefined;
       const waiting = taskFailures.get(id);
       if (!full && waiting && waiting.at > Date.now() && !changedOwners.has(id) && !repairing.has(id)) {
@@ -399,8 +405,9 @@ export class ProjectionOwner {
     let effects: AffectedSet = full ? { tasks: new Map([...records.taskIds()].map(id => [id, new Set<Facet>(FACETS)])),
       scopes: { page: new Set(), search: new Set(['root', ...records.shelf().listed]) }, meta: true }
       // A repaired or retried Task is a changed owner: what reads it follows the same relations as for a write.
-      : affected({ ...change!, owners: new Set([...change!.owners, ...repairing.keys(), ...retrying]), before: previous!, after: readable },
-        rows, id => before!.records.frozenBefore(id), recordFailure);
+      : await finishRecordsAsync(affectedSteps(
+        { ...change!, owners: new Set([...change!.owners, ...repairing.keys(), ...retrying]), before: previous!, after: readable },
+        rows, id => before!.records.frozenBefore(id), recordFailure));
     // The Tasks this publication gives facets of its own (the one way to): their scopes follow from the same rule (rescope).
     const forced = new Set<string>();
     const mark = (id: string, facets: readonly Facet[] = FACETS) => {
@@ -480,7 +487,7 @@ export class ProjectionOwner {
       aggregate = result.next; changed = result.changed;
     }
     const resources = aggregateResources(changed, id => [...new Set([...(previous?.summary(id) ? searchScopes(previous, id) : []), ...(readable.summary(id) ? searchScopes(readable, id) : [])])]);
-    if (!full && forced.size) effects = rescope(effects, forced, previous!, readable, rows);
+    if (!full && forced.size) effects = await finishRecordsAsync(rescopeSteps(effects, forced, previous!, readable, rows));
     const required = raiseRequiredPv(full ? emptyRequired() : before!.requiredPv, effects, pv, resources);
     if (full && before) for (const kind of Object.keys(required.next) as (keyof RequiredPvDTO)[])
       for (const id of Object.keys(before.requiredPv[kind])) { required.next[kind][id] = pv; required.patch[kind].upsert[id] = pv; }
@@ -507,10 +514,13 @@ export class ProjectionOwner {
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     for (const id of notices.keys()) if (!records.summary(id)) notices = notices.delete(id);
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, lastFrozen, failedTasks: taskFailures, notices, aggregate,
+      liveTurns: full ? new RecordsMap<HeldTurnStart>() : before!.liveTurns,
       derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
-    // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
+    const candidates = patchCandidates(effects, changed);
     const readFrame = this.forRead(next);
-    const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full, readFrame);
+    next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
+    // Patch and initial index use the same already assembled answers. The patcher changes only at publication.
+    const source = this.source(next, candidates, required.patch, changed.counts || full);
     if (full) this.patcher = new IndexPatcher();
     const patch = this.patcher.patch(source);
     next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
@@ -545,35 +555,43 @@ export class ProjectionOwner {
     if (this.repairs.size || this.repairKeys.size) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
-  private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean, readFrame: PublishedFrame): PatchSource {
+  private *liveTurnSteps(frame: HeldFrame, readFrame: PublishedFrame, candidates: Iterable<string>): RecordWork<HeldFrame['liveTurns']> {
+    const history = new ProjectedHistory();
+    let starts = frame.liveTurns;
+    for (const id of candidates) {
+      yield;
+      const row = frame.projectedSummary(id);
+      const working = row && row.row.lifecycle === 'active' && row.row.kind !== 'project'
+        && frame.records.shelf().listed.has(row.row.projectId)
+        && (row.movingRun || (frame.aggregate.children(id)?.runningBelow ?? 0) > 0 || frame.aggregate.runsBelow(id).length > 0);
+      if (!working || !hasPublishedTaskRecords(frame, id)) {
+        starts = starts.delete(id);
+        continue;
+      }
+      const pv = frame.requiredPv.history[id] ?? 0;
+      if (starts.get(id)?.pv === pv) continue;
+      const value = yield* history.liveTurnStartSteps(readFrame, id);
+      starts = starts.set(id, { pv, value });
+    }
+    return starts;
+  }
+  private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean): PatchSource {
     const { aggregate, records, projectedSummary, values } = frame;
     const visible = (id: string) => aggregate.live(id) && values.has(id)
       && records.shelf().listed.has(projectedSummary(id)!.row.projectId);
-    const readableTask = (id: string) => {
-      const value = projectedSummary(id);
-      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && values.has(id)
-        && records.shelf().listed.has(value.row.projectId);
-    };
-    const working = (id: string) => {
-      if (!readableTask(id)) return false;
-      const value = projectedSummary(id)!;
-      return value.movingRun
-        || (aggregate.children(id)?.runningBelow ?? 0) > 0
-        || aggregate.runsBelow(id).length > 0;
-    };
     const row = (id: string) => { const value = projectedSummary(id); return value && visible(id) ? liveRow(composeRow(value, aggregate)) : undefined; };
     return { rev: frame.rev, generation: frame.generation, pv: frame.pv, candidates, requiredPv, meta: frame.meta,
       row, placements: id => { const value = frame.values.get(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf) : []; },
       runs: id => { const value = frame.values.get(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },
       home: id => { const value = frame.aggregate.home(id), after = frame.aggregate.homeAfter(id); return value && value.section !== 'done' && after !== undefined && visible(id) ? { row: value, after } : undefined; },
       children: id => frame.aggregate.children(id),
-      liveTurnStart: id => working(id) && hasPublishedTaskRecords(frame, id) ? this.history.liveTurnStart(readFrame, id) : undefined,
+      liveTurnStart: id => frame.liveTurns.get(id)?.value,
       counts: counts ? frame.aggregate.counts() : null };
   }
   index(): string {
     const frame = this.frame;
     if (!frame) throw new Error('Projection has not started');
-    const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true, this.forRead(frame));
+    const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true);
     const ids = [...frame.records.taskIds()];
     const liveTurnStarts = Object.fromEntries(ids.flatMap(id => { const turn = source.liveTurnStart(id); return turn ? [[id, turn]] : []; }));
     const value: ProjectedIndexDTO = { restoreId: restoreId(this.options.root), generation: frame.generation, sourcePv: frame.pv, rev: frame.rev,

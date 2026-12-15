@@ -614,6 +614,7 @@ test('frozen History reopens previously read windows without loading unchanged r
     decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-6' } });
   log(h.db, 'T7', 'history-follow-up', { kind: 'asked', askedTo: 'T3', runId: 'R6',
     decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-7' } });
+  log(h.db, 'T7', 'history-follow-up-withdrawn', { kind: 'question_withdrawn', questionId: 'history-follow-up' });
   h.db.exec(`UPDATE tasks SET base_state='done',hold=0 WHERE kind='task';
     INSERT INTO return_resolutions(return_id,reason,at) SELECT id,'migrated_handled',created_at FROM returns;
     INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES ('history-delivery','T7','question','history-source','${at}');
@@ -626,6 +627,7 @@ test('frozen History reopens previously read windows without loading unchanged r
   await owner.start();
   const task = 'T3', cause = 'T6', first = owner.current!;
   assert.ok(first.records.frozenVersion(task));
+  assert.ok(first.records.frozenVersion('T7'));
   const read = (frame: PublishedFrame) => withFrozenReads(() => history.read(frame, task));
   const opened = read(first);
   assert.ok(opened.events.some(event => event.causes?.some(item => item.taskId === cause)));

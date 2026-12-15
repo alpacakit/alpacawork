@@ -113,6 +113,7 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
 export type TaskRecordPart = keyof TaskBundle | 'taskLog';
+export const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'runFiles', 'headRunIds', 'requests'] as const);
 export type TaskRecordParts<K extends TaskRecordPart> =
   Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)>;
 

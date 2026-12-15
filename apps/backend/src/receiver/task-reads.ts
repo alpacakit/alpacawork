@@ -12,7 +12,7 @@ import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import { historyBundle, type HistoryBundle } from './workspace-records.js';
-import { recordVersionOf } from './projection-contract.js';
+import { recordVersionOf, runPresentationParts } from './projection-contract.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
@@ -21,7 +21,7 @@ import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { turnCauseSteps, turnRunChangeSteps, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, turnRecordSteps, type HistoryTurnRecords } from './history-turn-records.js';
 import { rememberRequestRun, requestRecipient } from './history-request-run.js';
-import { runStatsVersions } from './history-run-stats.js';
+import { runStatsVersionSteps } from './history-run-stats.js';
 import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, finishRecordsAsync, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
@@ -328,23 +328,34 @@ const historyDialogues = new Set(['dialogues'] as const);
 const historyChecklist = new Set(['checklist', 'runs'] as const);
 const historyCrewParts = new Set(['placements', 'runs'] as const);
 
+const viewParts = new Set([...runPresentationParts, 'task', 'resultStates', 'deliverableCount', 'requestedByUser'] as const);
+
 /** The small question tree this Task reads: itself, its ancestors, and fixed destinations. */
-function questionNodes(records: RecordsReader, id: string, selected: ReturnType<typeof questionsOf>) {
+function* questionNodeSteps(records: RecordsReader, id: string, selected: ReturnType<typeof questionsOf>) {
   const ids = new Set([id, ...records.ancestors(id), ...selected.flatMap(({ asked }) => asked.askedTo ? [asked.askedTo] : [])]);
-  return questionSnapshot([...ids].flatMap(key => {
+  const tasks: TaskBundle['task'][] = [];
+  for (const key of ids) {
+    yield;
     const bundle = records.recordParts(key, historyLog);
-    return bundle ? [bundle.task] : [];
-  }));
+    if (bundle) tasks.push(bundle.task);
+  }
+  return questionSnapshot(tasks);
 }
 
 /** The opened row reads no descendant aggregate. Its ancestor names do not require their list rows. */
 export function projectedView(frame: PublishedFrame, id: string): TaskProjectedViewDTO {
-  const records = frame.records, bundle = requireBundle(records, id, (records, id) => records.bundle(id)), derived = frame.derived(id);
+  return finishRecords(projectedViewSteps(frame, id));
+}
+
+export function* projectedViewSteps(frame: PublishedFrame, id: string): RecordWork<TaskProjectedViewDTO> {
+  const records = frame.records;
+  const bundle = requireBundle(records, id, (records, id) => records.recordParts(id, viewParts));
+  const derived = frame.derived(id);
   const row = frame.projectedSummary(id)?.row;
   if (!derived || !row) throw new Error(`Published Task has no derived row: ${id}`);
   const task = controlTaskView(bundle.task);
   const selected = questionsOf(task.log);
-  const ownQuestions = selected.length ? questionViews(task, selected, questionNodes(records, id, selected)) : [];
+  const ownQuestions = selected.length ? questionViews(task, selected, yield* questionNodeSteps(records, id, selected)) : [];
   const decisionsAvailable = records.environment().errors.length === 0;
   const mark = task.kind === 'task' && task.lifecycle === 'active'
     ? currentReview(task, bundle.runs.some(run => !isRunEnded(run.state))) : null;
@@ -363,7 +374,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
         kind: ancestor.kind, lifecycle: ancestor.lifecycle }] : [];
     }),
     placements, runs: derived.runs.filter(run => ids.has(run.id)).map(taskViewRun),
-    requestHeads: recordedRequests(records, id).map(({ body, ...request }) => ({ ...request,
+    requestHeads: recordedRequests(records, id, bundle.requests).map(({ body, ...request }) => ({ ...request,
       headline: requestHeading(body).words, bodyBytes: Buffer.byteLength(body, 'utf8') })),
     values: { values: task.values, fields: [...schema.fields], from: schema.from,
       context: renderContext(schema.fields, task.values as TaskValues, records.catalog()) },
@@ -396,7 +407,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
     placementRoles[key] = placement.responsible ? 'owner' : 'member';
     placements.set(key, placement);
   };
-  const addRun = (key: string) => {
+  function* addRun(key: string): RecordWork<void> {
     if (runs.has(key)) return;
     const raw = records.run(key);
     if (!raw) return;
@@ -405,18 +416,19 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
     runs.set(key, { ...recordedRun(raw), ...errorCause ? { errorCause } : {} });
     runRoles[key] = raw.role === 'owner' ? 'owner' : 'member';
     addPlacement(raw.placementId);
-    if (raw.into) addRun(raw.into);
-    if (raw.supersededBy) addRun(raw.supersededBy);
-    if (raw.caller) addRun(raw.caller.run);
-  };
+    yield;
+    if (raw.into) yield* addRun(raw.into);
+    if (raw.supersededBy) yield* addRun(raw.supersededBy);
+    if (raw.caller) yield* addRun(raw.caller.run);
+  }
   const requests = new Map(recordedRequests(records, id, own.requests).map(request => [request.id, request]));
-  for (const run of own.runs) { addRun(run.id); yield; }
+  for (const run of own.runs) yield* addRun(run.id);
   for (const placement of own.placements) { addPlacement(placement.id); yield; }
   for (const request of own.requests) {
     yield;
     addPlacement(request.placementId);
     const run = request.runId ?? records.runByRequest(request.id);
-    if (run) addRun(run);
+    if (run) yield* addRun(run);
   }
   const deliveries: HistoryTree['historyFacts']['deliveries'] = [];
   const causes = new Map<string, Set<string>>();
@@ -433,7 +445,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
         deliveries.push({ logId: row.causeLogId, toTaskId: row.toTaskId, requestId: delivery.wakeRequestId,
           outcome: row.outcome, received: delivery.receivedAt !== null, consumed: delivery.consumedAt !== null });
         const run = records.runByRequest(delivery.wakeRequestId);
-        if (run) addRun(run);
+        if (run) yield* addRun(run);
       }
     }
   }
@@ -443,25 +455,27 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
     const run = message ? records.coordinatorRun(message) : undefined;
     if (message && run) coordinatorRuns[message] = run;
   };
-  const author = (actor: TaskActor) => {
+  for (const actor of [...own.task.meta.log.map(log => log.actor), ...own.requests.map(request => request.author)]) {
+    yield;
     if (actor.kind === 'placement') addPlacement(actor.placementId);
     else if (actor.kind === 'main') rememberMessage(actor.message);
-  };
-  for (const log of own.task.meta.log) author(log.actor);
-  for (const request of own.requests) author(request.author);
+  }
   for (const dialogue of own.dialogues) rememberMessage(dialogue.messageId);
+  const tasks = [task];
+  for (const [key, logs] of causes) {
+    yield;
+    const bundle = records.recordParts(key, historyLog);
+    if (bundle) tasks.push({ ...controlTaskView(bundle.task), log: bundle.task.meta.log.filter(log => logs.has(log.id)) });
+  }
   const tree: HistoryTree = {
-    tasks: [task, ...[...causes].flatMap(([key, logs]) => {
-      const bundle = records.recordParts(key, historyLog);
-      return bundle ? [{ ...controlTaskView(bundle.task), log: bundle.task.meta.log.filter(log => logs.has(log.id)) }] : [];
-    })],
+    tasks,
     placements: [...placements.values()], runs: [...runs.values()], requests: [...requests.values()],
     dialogues: [...own.dialogues],
     historyFacts: { answerTexts: { ...own.answerTexts }, placementRoles, runRoles, deliveries, coordinatorRuns },
   };
   const selected = questionsOf(own.task.meta.log);
   const applicable = !selected.length || records.environment().errors.length ? []
-    : questionViews(task, selected, questionNodes(records, id, selected))
+    : questionViews(task, selected, yield* questionNodeSteps(records, id, selected))
     .filter(question => question.state === 'open' && question.destination.kind === 'user' && question.applicable)
     .map(question => ({ ...question, destination: { kind: 'user' as const }, taskTitle: own.task.meta.title }));
   return prepareHistory(tree, new Map([[id, applicable]]));
@@ -680,9 +694,6 @@ export class ProjectedHistory {
     return next;
   }
 
-  private turnOrder(frame: PublishedFrame, id: string): TurnOrder {
-    return finishRecords(this.turnSteps(frame, id));
-  }
   private *turnSteps(frame: PublishedFrame, id: string, order?: HistoryOrder, observation = observeRecords(frame.records)): RecordWork<TurnOrder> {
     order ??= yield* this.eventSteps(frame, id);
     const { events } = order;
@@ -714,8 +725,8 @@ export class ProjectedHistory {
     return value;
   }
 
-  turnRecords(frame: PublishedFrame, id: string) {
-    return this.turnOrder(frame, id).records;
+  async turnRecords(frame: PublishedFrame, id: string) {
+    return (await finishRecordsAsync(this.turnSteps(frame, id))).records;
   }
 
   /**
@@ -745,14 +756,14 @@ export class ProjectedHistory {
    * The active turn's key and start time for a working Task, cached per History version so stdout-only activity
    * updates return without recomputing History or turn work.
    */
-  liveTurnStart(frame: PublishedFrame, id: string): LiveTurnStartDTO | undefined {
+  *liveTurnStartSteps(frame: PublishedFrame, id: string): RecordWork<LiveTurnStartDTO | undefined> {
     if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
     if (isProject(frame, id)) return undefined;
     const pv = frame.requiredPv.history[id] ?? 0;
     const cached = this.orders.get(id)?.liveStart;
     if (cached?.pv === pv) return cached.answer;
-    const history = finishRecords(this.eventSteps(frame, id));
-    const active = history.events.length ? this.activeLiveTurn(finishRecords(this.turnSteps(frame, id, history)), id) : null;
+    const history = yield* this.eventSteps(frame, id);
+    const active = history.events.length ? this.activeLiveTurn(yield* this.turnSteps(frame, id, history), id) : null;
     const answer = active ? { key: active.key, from: active.head.from } : undefined;
     history.liveStart = { pv, answer };
     return answer;
@@ -826,7 +837,7 @@ export class ProjectedHistory {
     }
     const observation = observeRecords(frame.records, valid?.reads);
     const order = yield* this.turnSteps(frame, id, history, observation);
-    const figures = order.display.figures ??= runStatsVersions(observation.reader, id, frame.generation);
+    const figures = order.display.figures ??= yield* runStatsVersionSteps(observation.reader, id, frame.generation);
     const live = this.liveTurn(order, id);
     const parts = order.boundaries.parts, window = slice(parts);
     if (!observation.released) return { window, part: event => parts.get(event), head: key => this.turn(order, id, key)?.head, live, figures };

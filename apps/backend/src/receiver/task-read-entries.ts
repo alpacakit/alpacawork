@@ -11,7 +11,8 @@ import { jsonHeaders } from './request-scope.js';
 import type { TaskFileListing } from './workspace-file-thread.js';
 import { hasPublishedTaskRecords } from './projection-owner.js';
 import type { PublishedFrame } from './projection-contract.js';
-import { ProjectedHistory, projectedView } from './task-reads.js';
+import { ProjectedHistory, projectedViewSteps } from './task-reads.js';
+import { finishRecordsAsync } from './record-work.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
 import { askText, requestText } from './history-request-words.js';
@@ -80,7 +81,7 @@ export const view = withAct(defineEntryEndpoint(viewEntry, {
       if (!task || address !== id && address !== task.path)
         throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: address }, { reason: { kind: 'task_does_not_exist' } });
       requireListedTask(frame, id);
-      return projectedView(frame, id);
+      return finishRecordsAsync(projectedViewSteps(frame, id));
     });
   },
   channels: [bindHttpEntry({ method: 'GET' })],
@@ -154,7 +155,7 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
       if (requested === undefined) return historyReads.work(frame, task, keys, tallyCache(context, frame.generation));
       if (keys.length !== 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Select one History turn to read a request');
       const job = parseInput(historyJob, requested), turn = keys[0]!;
-      const index = historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
+      const index = await historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
       const instruction = work?.requests.find(request => request.id === job);
       if (work?.turn === turn && instruction) return requestText(instruction.author.kind, frame.records.requestBodies([job]).get(job)!);
       const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
@@ -164,13 +165,14 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 
+const checklistParts = new Set(['runs', 'checklist', 'checklistVerdictVersions'] as const);
 const checklistEntry = defineEntry({ name: 'checklist', parameters: [query('task', 'Task ID')], project: ({ values }) => values });
 export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
   handler: async (input: ReturnType<typeof checklistEntry.project>, context: Context) => {
     const task = parseInput(z.object({ task: taskIdSchema }).strict(), input).task;
     return answerOnFrame(context, async frame => {
       requireListedTask(frame, task);
-      const bundle = frame.records.bundle(task);
+      const bundle = frame.records.recordParts(task, checklistParts);
       return checklistView(bundle?.checklist ?? [], bundle?.runs ?? [], bundle?.checklistVerdictVersions);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],

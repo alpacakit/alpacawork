@@ -6,6 +6,7 @@
  * which Tasks and surfaces a batch of changed records reaches. Nothing here reads the database or files; the aggregates
  * (counts, movedAt, the home list's order) are screen-aggregate's.
  */
+import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
 import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
@@ -265,7 +266,7 @@ export function taskViewRun({ activity: _activity, errorCause: _errorCause, ...r
 }
 
 /** The Task's reply: its last owner Run that ended its own work, and that Run's result state. */
-export function replyOf(bundle: TaskBundle) {
+export function replyOf(bundle: Pick<TaskBundle, 'runs' | 'resultStates'>) {
   const run = [...bundle.runs].sort(compareRunIds).filter(item => item.role === 'owner' && item.supersededBy === undefined && endedOwnWork(item.state)).at(-1);
   if (!run) return null;
   const state = bundle.resultStates.get(run.id) ?? 'missing';
@@ -406,19 +407,26 @@ export interface DerivedRows {
   after(task: TaskId): TaskDerived | undefined;
 }
 export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined,
-  fault?: (task: TaskId, cause: unknown) => void): AffectedSet => {
+  fault?: (task: TaskId, cause: unknown) => void): AffectedSet => finishRecords(affectedSteps(change, rows, frozenBefore, fault));
+
+export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined,
+  fault?: (task: TaskId, cause: unknown) => void): RecordWork<AffectedSet> {
   const { before, after } = change;
   const gather = new Gather([before, after]);
   if (change.deliverableOwners) gather.addAll(change.deliverableOwners, ['view']);
   const owners = new Set<TaskId>(change.owners);
   const coordinatorRequests = new Set<string>(), coordinatorRuns = new Set<RunId>();
-  for (const key of change.keys) keyRelations(key, change, gather, owners, coordinatorRequests, coordinatorRuns);
+  for (const key of change.keys) {
+    yield;
+    keyRelations(key, change, gather, owners, coordinatorRequests, coordinatorRuns);
+  }
 
   // A coordinator's Request or Run belongs to no Task, and the records hold no Run of it (run() names Tasks' Runs): the
   // Tasks whose records name its message are among the owners (RecordsChange.owners). Each shows the coordinator in its
   // History (H5: the coordinator end of a record, the dialogue's answer), whether or not its own records moved.
   const coordinator = coordinatorRequests.size > 0 || coordinatorRuns.size > 0 || change.keys.some(key => key.kind === 'conversation');
   for (const y of owners) {
+    yield;
     try {
       const frozen = frozenBefore?.(y);
       const was = frozen ? undefined : before.bundle(y), is = after.bundle(y);
@@ -494,8 +502,8 @@ export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore
       for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
     }
   }
-  return finish(gather, before, after, rows ?? derivedRows(before, after));
-};
+  return yield* finish(gather, before, after, rows ?? derivedRows(before, after));
+}
 /** The rows affected compares when its caller holds none: each derived once per point, only when asked. */
 function derivedRows(before: RecordsReader, after: RecordsReader): DerivedRows {
   const at = (records: RecordsReader) => {
@@ -627,11 +635,14 @@ const viewFacts = (derived: TaskDerived | undefined) => JSON.stringify(derived ?
  * Task's own row (what activity alone never moves) differs between the two points, every scope it is listed in at
  * either point changes. The aggregate owns what descendants decide (counts, movedAt and the order).
  */
-function finish(gather: Gather, before: RecordsReader, after: RecordsReader, rows: DerivedRows): AffectedSet {
+function* finish(gather: Gather, before: RecordsReader, after: RecordsReader, rows: DerivedRows): RecordWork<AffectedSet> {
   // A view shows its Task's derived facts: whatever reached them made the view old when they moved.
-  for (const [task, facets] of gather.tasks)
-    if (facets.has('row') && !facets.has('view') && viewFacts(rows.before(task)) !== viewFacts(rows.after(task))) gather.add(task, ['view']);
-  return rescope({ tasks: gather.tasks, scopes: { page: new Set(), search: new Set() }, meta: gather.meta },
+  for (const [task, facets] of gather.tasks) {
+    if (!facets.has('row') || facets.has('view')) continue;
+    yield;
+    if (viewFacts(rows.before(task)) !== viewFacts(rows.after(task))) gather.add(task, ['view']);
+  }
+  return yield* rescopeSteps({ tasks: gather.tasks, scopes: { page: new Set(), search: new Set() }, meta: gather.meta },
     gather.tasks.keys(), before, after, rows);
 }
 
@@ -646,10 +657,12 @@ interface ProjectedRows {
  * its own after `affected` (a records repair, a retried or failed derivation, run records becoming readable or not)
  * reaches their scopes through it too.
  */
-export function rescope(set: AffectedSet, tasks: Iterable<TaskId>, before: ListScopesReader, after: ListScopesReader, rows: ProjectedRows): AffectedSet {
+export function* rescopeSteps(set: AffectedSet, tasks: Iterable<TaskId>, before: ListScopesReader, after: ListScopesReader,
+  rows: ProjectedRows): RecordWork<AffectedSet> {
   const page = new Set(set.scopes.page), search = new Set(set.scopes.search);
   for (const task of tasks) {
     if (!set.tasks.get(task)?.has('row')) continue;
+    yield;
     const beforeRow = rows.before(task), afterRow = rows.after(task);
     if (listedRow(beforeRow) === listedRow(afterRow)) continue;
     for (const [reader, derived] of [[before, beforeRow], [after, afterRow]] as const) {
