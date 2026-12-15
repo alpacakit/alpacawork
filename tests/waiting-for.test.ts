@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { readWaitingForPoint, waitingForFromFacts, waitingForOf, type WaitingForFacts } from '@alpacawork/backend/test-dist/control/waiting-for.js';
+import { withWaitingForPoint, waitingForFromFacts, waitingForOf, type WaitingForFacts } from '@alpacawork/backend/test-dist/control/waiting-for.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { readControl } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -62,13 +62,10 @@ test('waitingForFromFacts implements all 13 rows and top-down priority order', (
   assert.equal(waitingForFromFacts({ ...baseFacts, ball: 'owner' }), null);
 });
 
-test('readWaitingForPoint computes waitingFor accurately across real task/run states', async t => {
+test('withWaitingForPoint computes waitingFor accurately across real task/run states', async t => {
   const flow = await taskFlow(t);
   const readWf = (taskId: string) =>
-    readControl(flow.root, db => {
-      const point = readWaitingForPoint(flow.root, db, [taskId]);
-      return waitingForOf(point.source, taskId);
-    });
+    readControl(flow.root, db => withWaitingForPoint(flow.root, db, [taskId], point => waitingForOf(point.source, taskId)));
 
   // Row 4: todo task -> null
   const todoId = await flow.plan('Todo task', { userRequested: true });

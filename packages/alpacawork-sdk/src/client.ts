@@ -195,80 +195,67 @@ function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', o
   }
 }
 
+type SharedWriteRoute = 'taskCreate' | 'taskRequest' | 'taskCreateAndRequest' | 'taskStop' | 'taskComment';
+type SharedReadRoute = 'taskGet' | 'taskList' | 'runGetById' | 'coordinatorGetContext';
+
+async function callSharedWrite<T>(
+  base: TransportOptions,
+  operation: string,
+  route: SharedWriteRoute,
+  input: unknown,
+  options: WriteOptions | undefined,
+  checkAi = false,
+): Promise<T> {
+  const body = { ...requireInputObject(input, operation) };
+  const call = budgetForOperation(base, operation, options);
+  const opId = resolveOpId(options, operation);
+  const auth = resolveCallerAuth(operation, opId);
+  if (checkAi) validateTaskAiForAuth(body.ai, auth.mode, operation, opId);
+  const shape = automationResponseShapes[route];
+  if (auth.mode === 'program') {
+    return operateProgram<T>(base, operation, body, call, shape, auth, { write: true, opId });
+  }
+  return writeCommand<T>(base, automationRoutes[route].path, body, call, opId, shape, operation, auth);
+}
+
+async function callSharedRead<T>(
+  base: TransportOptions,
+  operation: string,
+  route: SharedReadRoute,
+  query: Record<string, unknown>,
+  options: RequestOptions | undefined,
+): Promise<T> {
+  const call = budgetForOperation(base, operation, options);
+  const auth = resolveCallerAuth(operation);
+  const shape = automationResponseShapes[route];
+  if (auth.mode === 'program') {
+    return operateProgram<T>(base, operation, query, call, shape, auth, { write: false });
+  }
+  return readJson<T>(base, automationRoutes[route].path, query, call, shape, operation, auth);
+}
+
 class TasksClient implements Tasks {
   readonly #base: TransportOptions;
   constructor(base: TransportOptions) { this.#base = base; }
 
-  async create(input: TaskCreateInput, options?: WriteOptions): Promise<TaskCreateResult> {
-    const operation = 'tasks.create';
-    const body = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskCreateResult>(this.#base, operation, body, call,
-        automationResponseShapes.taskCreate, auth, { write: true, opId });
-    }
-    return writeCommand<TaskCreateResult>(this.#base, automationRoutes.taskCreate.path, body, call, opId,
-      automationResponseShapes.taskCreate, operation, auth);
+  create(input: TaskCreateInput, options?: WriteOptions): Promise<TaskCreateResult> {
+    return callSharedWrite(this.#base, 'tasks.create', 'taskCreate', input, options);
   }
 
-  async request(input: TaskRequestInput, options?: WriteOptions): Promise<TaskRequestResult> {
-    const operation = 'tasks.request';
-    const body = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
-    validateTaskAiForAuth(body.ai, auth.mode, operation, opId);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskRequestResult>(this.#base, operation, body, call,
-        automationResponseShapes.taskRequest, auth, { write: true, opId });
-    }
-    return writeCommand<TaskRequestResult>(this.#base, automationRoutes.taskRequest.path, body, call, opId,
-      automationResponseShapes.taskRequest, operation, auth);
+  request(input: TaskRequestInput, options?: WriteOptions): Promise<TaskRequestResult> {
+    return callSharedWrite(this.#base, 'tasks.request', 'taskRequest', input, options, true);
   }
 
-  async createAndRequest(input: TaskCreateAndRequestInput, options?: WriteOptions): Promise<TaskCreateAndRequestResult> {
-    const operation = 'tasks.createAndRequest';
-    const body = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
-    validateTaskAiForAuth(body.ai, auth.mode, operation, opId);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskCreateAndRequestResult>(this.#base, operation, body, call,
-        automationResponseShapes.taskCreateAndRequest, auth, { write: true, opId });
-    }
-    return writeCommand<TaskCreateAndRequestResult>(this.#base, automationRoutes.taskCreateAndRequest.path, body, call,
-      opId, automationResponseShapes.taskCreateAndRequest, operation, auth);
+  createAndRequest(input: TaskCreateAndRequestInput, options?: WriteOptions): Promise<TaskCreateAndRequestResult> {
+    return callSharedWrite(this.#base, 'tasks.createAndRequest', 'taskCreateAndRequest', input, options, true);
   }
 
-  async stop(input: TaskStopInput, options?: WriteOptions): Promise<TaskStopResult> {
-    const operation = 'tasks.stop';
-    const body = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskStopResult>(this.#base, operation, body, call,
-        automationResponseShapes.taskStop, auth, { write: true, opId });
-    }
-    return writeCommand<TaskStopResult>(this.#base, automationRoutes.taskStop.path, body, call, opId,
-      automationResponseShapes.taskStop, operation, auth);
+  stop(input: TaskStopInput, options?: WriteOptions): Promise<TaskStopResult> {
+    return callSharedWrite(this.#base, 'tasks.stop', 'taskStop', input, options);
   }
 
-  async comment(input: TaskCommentInput, options?: WriteOptions): Promise<TaskCommentResult> {
-    const operation = 'tasks.comment';
-    const body = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskCommentResult>(this.#base, operation, body, call,
-        automationResponseShapes.taskComment, auth, { write: true, opId });
-    }
-    return writeCommand<TaskCommentResult>(this.#base, automationRoutes.taskComment.path, body, call, opId,
-      automationResponseShapes.taskComment, operation, auth);
+  comment(input: TaskCommentInput, options?: WriteOptions): Promise<TaskCommentResult> {
+    return callSharedWrite(this.#base, 'tasks.comment', 'taskComment', input, options);
   }
 
   async answer(input: TaskAnswerInput, options?: WriteOptions): Promise<TaskAnswerResult> {
@@ -283,15 +270,7 @@ class TasksClient implements Tasks {
 
   async get(input: TaskGetInput, options?: RequestOptions): Promise<TaskGetResult> {
     const operation = 'tasks.get';
-    const query = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const auth = resolveCallerAuth(operation);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskGetResult>(this.#base, operation, query, call,
-        automationResponseShapes.taskGet, auth, { write: false });
-    }
-    return readJson<TaskGetResult>(this.#base, automationRoutes.taskGet.path, query, call,
-      automationResponseShapes.taskGet, operation, auth);
+    return callSharedRead(this.#base, operation, 'taskGet', { ...requireInputObject(input, operation) }, options);
   }
 
   async list(input?: TaskListInput, options?: RequestOptions): Promise<TaskListResult> {
@@ -300,14 +279,7 @@ class TasksClient implements Tasks {
     if (Array.isArray(query.state) && query.state.length === 0) {
       throw new AlpacaworkError('invalid', operation, 'state must contain at least one task state.');
     }
-    const call = budgetForOperation(this.#base, operation, options);
-    const auth = resolveCallerAuth(operation);
-    if (auth.mode === 'program') {
-      return operateProgram<TaskListResult>(this.#base, operation, query, call,
-        automationResponseShapes.taskList, auth, { write: false });
-    }
-    return readJson<TaskListResult>(this.#base, automationRoutes.taskList.path, query, call,
-      automationResponseShapes.taskList, operation, auth);
+    return callSharedRead(this.#base, operation, 'taskList', query, options);
   }
 
   async wait(input: TaskWaitInput, options: WaitOptions): Promise<TaskWaitResult> {
@@ -333,8 +305,11 @@ class TasksClient implements Tasks {
         if (result.task.waitingFor !== 'ai') return result;
         lastTransient = undefined;
       } catch (error) {
-        if (!(error instanceof AlpacaworkError) ||
-            (error.code !== 'temporary' && !(error.code === 'timeout' && Date.now() < call.deadline))) {
+        const retryable = error instanceof AlpacaworkError && (
+          error.code === 'temporary' ||
+          (auth.mode !== 'program' && error.code === 'timeout' && Date.now() < call.deadline)
+        );
+        if (!retryable) {
           throw error;
         }
         lastTransient = error;
@@ -365,15 +340,7 @@ class RunsClient implements Runs {
 
   async get(input: RunGetInput, options?: RequestOptions): Promise<RunGetResult> {
     const operation = 'runs.get';
-    const query = { ...requireInputObject(input, operation) };
-    const call = budgetForOperation(this.#base, operation, options);
-    const auth = resolveCallerAuth(operation);
-    if (auth.mode === 'program') {
-      return operateProgram<RunGetResult>(this.#base, operation, query, call,
-        automationResponseShapes.runGetById, auth, { write: false });
-    }
-    return readJson<RunGetResult>(this.#base, automationRoutes.runGetById.path, query, call,
-      automationResponseShapes.runGetById, operation, auth);
+    return callSharedRead(this.#base, operation, 'runGetById', { ...requireInputObject(input, operation) }, options);
   }
 }
 
@@ -381,16 +348,8 @@ class CoordinatorClient implements Coordinator {
   readonly #base: TransportOptions;
   constructor(base: TransportOptions) { this.#base = base; }
 
-  async getContext(options?: RequestOptions): Promise<CoordinatorContext> {
-    const operation = 'coordinator.getContext';
-    const call = budgetForOperation(this.#base, operation, options);
-    const auth = resolveCallerAuth(operation);
-    if (auth.mode === 'program') {
-      return operateProgram<CoordinatorContext>(this.#base, operation, {}, call,
-        automationResponseShapes.coordinatorGetContext, auth, { write: false });
-    }
-    return readJson<CoordinatorContext>(this.#base, automationRoutes.coordinatorGetContext.path, {}, call,
-      automationResponseShapes.coordinatorGetContext, operation, auth);
+  getContext(options?: RequestOptions): Promise<CoordinatorContext> {
+    return callSharedRead(this.#base, 'coordinator.getContext', 'coordinatorGetContext', {}, options);
   }
 }
 

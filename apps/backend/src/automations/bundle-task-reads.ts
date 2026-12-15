@@ -22,7 +22,7 @@ import type { Caller } from '../control/authorize.js';
 import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { questionApplicable } from '../control/question-rules.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
-import { readWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
+import { withWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
 import {
   automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest, publicOrigin,
@@ -399,9 +399,10 @@ export function readSdkTaskWaitingFor(
   const simulated = readPreviewTask(root, db, ctx, taskId);
   if (simulated) return { preview: true, waitingFor: null, task: simulated };
   const row = readScopedTaskRow(db, ctx, operation, taskId);
-  const readPoint = readWaitingForPoint(root, db, [taskId]);
-  if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
-  return { preview: false, waitingFor: waitingForOf(readPoint.source, taskId), row, readPoint };
+  return withWaitingForPoint(root, db, [taskId], readPoint => {
+    if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
+    return { preview: false, waitingFor: waitingForOf(readPoint.source, taskId), row, readPoint };
+  });
 }
 
 function assembleSdkTaskDetail(
@@ -513,17 +514,18 @@ export function readExternalSdkTask(
   if (readScope !== null && String(row.project_external_id) !== readScope) {
     throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
   }
-  const readPoint = readWaitingForPoint(root, db, [taskId]);
-  if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
-  const waitingFor = waitingForOf(readPoint.source, taskId);
-  const responsible = readPoint.responsibleByTask.get(taskId);
-  const head = responsible ? readPoint.source.head(responsible.id) : null;
-  const canRequest = externalTaskCanRequest({
-    callerKind: caller.kind,
-    lifecycle: String(row.lifecycle),
-    head,
+  return withWaitingForPoint(root, db, [taskId], readPoint => {
+    if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
+    const waitingFor = waitingForOf(readPoint.source, taskId);
+    const responsible = readPoint.responsibleByTask.get(taskId);
+    const head = responsible ? readPoint.source.head(responsible.id) : null;
+    const canRequest = externalTaskCanRequest({
+      callerKind: caller.kind,
+      lifecycle: String(row.lifecycle),
+      head,
+    });
+    return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
   });
-  return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
 }
 
 function decodeTaskListCursor(cursor: string): readonly [string, number] {
@@ -591,8 +593,8 @@ function querySdkTaskPage(
   if (!page.length) return { tasks: [], nextCursor: null };
 
   const taskIds = page.map(row => String(row.external_id));
-  const readPoint = readWaitingForPoint(root, db, taskIds);
-  const tasks = page.map(row => toSdkTaskSummary(row, waitingForOf(readPoint.source, String(row.external_id))));
+  const tasks = withWaitingForPoint(root, db, taskIds, readPoint =>
+    page.map(row => toSdkTaskSummary(row, waitingForOf(readPoint.source, String(row.external_id)))));
   const last = page.at(-1)!;
   const nextCursor = hasMore ? encodeTaskListCursor(String(last.created_at), Number(last.number)) : null;
   return { tasks, nextCursor };

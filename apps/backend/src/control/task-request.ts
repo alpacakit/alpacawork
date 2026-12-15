@@ -6,7 +6,7 @@ import { controlTaskHead } from './task-dto.js';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { RequestReceipt, taskRequestResultSchema } from '@alpacawork/contract/control';
 import type { taskAnswerInput, taskRequestInput } from '@alpacawork/contract/inputs';
-import { hasOpenUserQuestion, questionsOf, type TaskActor, type TaskBaseState } from '@alpacawork/raw';
+import { hasOpenUserQuestion, questionsOf, type TaskActor } from '@alpacawork/raw';
 import { questionSnapshot, replyQuestion, assertQuestionReplyApplicable } from './question-rules.js';
 import type { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
@@ -66,25 +66,49 @@ export class TaskRequestService {
   }
 
   async request(input: TaskRequestInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
-    const { expectedTaskHash, expectedPlacementRevision } = input;
-    if (caller.kind === 'automation_coordinator_run') {
-      const outcome = withCoordinatorTaskBudget(this.root, caller, {
+    const requestInput = {
+      taskId: input.task,
+      body: input.body,
+      requestId: input.opId,
+      expectedTaskHash: input.expectedTaskHash,
+      expectedPlacementRevision: input.expectedPlacementRevision,
+      expectedHeadRunId: input.expectedHeadRun,
+      targetPlacementId: input.agent,
+      review: input.review,
+      mode: input.newConversation ? 'new' as const : undefined,
+      ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
+      selected: input.selected,
+      aiStack: input.aiStack,
+      cwd: input.cwd,
+    };
+    const requestOptions = {
+      purpose: 'instruction' as const,
+      actor,
+      actorRunId: caller.kind === 'run' ? caller.runId : undefined,
+      reasons: {
+        decision: input.decision,
+        result: input.result,
+        cause: input.cause,
+        aspects: input.aspects,
+        note: input.note,
+        placedAs: input.placedAs,
+        placedNote: input.placedNote,
+      },
+    };
+    const service = new RequestService(this.root);
+    const { task, ignoredDecision, warnings, ...request } = caller.kind === 'automation_coordinator_run'
+      ? withCoordinatorTaskBudget(this.root, caller, {
         existingTaskId: input.task,
         task: input.task,
         beforeBudget: (_tx, db) => {
           // Direct-creation ownership is already enforced by `authorize` (`automation_direct`); check state conflicts here.
-          const row = db.prepare(`SELECT lifecycle, base_state, hold, user_requested
-            FROM tasks WHERE external_id = ?`).get(input.task);
-          if (!row) {
-            throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: input.task },
-              { reason: { kind: 'task_does_not_exist' } });
-          }
+          const current = readTask(db, input.task, 'none');
           const conflict = automationTaskWriteConflict({
-            lifecycle: String(row.lifecycle),
-            baseState: String(row.base_state) as TaskBaseState,
-            hold: Boolean(row.hold),
-            userRequested: Boolean(row.user_requested),
-            openUserQuestion: hasOpenUserQuestion(readTask(db, input.task, 'none').meta.log),
+            lifecycle: current.meta.lifecycle,
+            baseState: current.meta.baseState,
+            hold: current.meta.hold,
+            userRequested: current.meta.userRequested,
+            openUserQuestion: hasOpenUserQuestion(current.meta.log),
           }, 'instruction');
           if (conflict !== null) {
             throw new Problem(PROBLEM_CODE.conflict, 'This task cannot accept an automation request in its current state',
@@ -92,35 +116,19 @@ export class TaskRequestService {
           }
         },
       }, (_tx, db) => {
-        const { ignoredDecision, warnings, ...request } = new RequestService(this.root).requestIn({
-          taskId: input.task, body: input.body, requestId: input.opId,
-          expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
-          targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
-          ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
-          selected: input.selected, aiStack: input.aiStack, cwd: input.cwd,
-        }, {
-          purpose: 'instruction', actor,
-          reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
-            placedAs: input.placedAs, placedNote: input.placedNote },
-        }, db);
-        return { ignoredDecision, warnings, request, task: controlTaskHead(new TaskRepository(this.root, db).get(input.task)) };
-      });
-      return { task: outcome.task, ...(outcome.ignoredDecision && { ignoredDecision: true }),
-        ...(outcome.warnings?.length ? { warnings: outcome.warnings } : {}),
-        outcome: { kind: 'request_accepted', opId: input.opId, request: outcome.request } };
-    }
-    const { ignoredDecision, warnings, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
-      expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
-      targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
-      ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
-      selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
-    { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-      reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
-        placedAs: input.placedAs, placedNote: input.placedNote } });
-    const task = await new ControlTaskStore(this.root).get(input.task);
-    return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),
+        const receipt = service.requestIn(requestInput, requestOptions, db);
+        return { ...receipt, task: controlTaskHead(new TaskRepository(this.root, db).get(input.task)) };
+      })
+      : {
+        ...(await service.request(requestInput, requestOptions)),
+        task: controlTaskHead(await new ControlTaskStore(this.root).get(input.task)),
+      };
+    return {
+      task,
+      ...(ignoredDecision && { ignoredDecision: true }),
       ...(warnings?.length ? { warnings } : {}),
-      outcome: { kind: 'request_accepted', opId: input.opId, request } };
+      outcome: { kind: 'request_accepted', opId: input.opId, request },
+    };
   }
 }
 

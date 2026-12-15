@@ -1,6 +1,6 @@
 /** Access is a view of real authorization decisions, never a second permission table. */
 import { Problem } from '@alpacawork/core';
-import { commandAction, decide, actsOf, SEAT_TEXT, CONDITION_TEXT, type AccessCommand, type Action,
+import { commandAction, decide, actsOf, isAutomationAiCaller, SEAT_TEXT, CONDITION_TEXT, type AccessCommand, type Action,
   type Caller, type CommandFacts, type TaskFacts, type Act } from './command-access.js';
 import { operationReadActions, operationReadHelp, replyAccess, reportCallerRules, urgentRecipient, localCaller } from './access-boundaries.js';
 import { localStopCaller } from './local-stop.js';
@@ -196,7 +196,7 @@ function permits(item: Example, person: Person, ownHeld: boolean): boolean {
   const caller = callers[person], task = taskFor(item);
   const runProject = caller.kind === 'run'
     ? (person === 'foreign' ? 'T10' : 'T1')
-    : caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run' ? caller.projectId : null;
+    : isAutomationAiCaller(caller) ? caller.projectId : null;
   const runProjectsAbove = (caller.kind === 'run' && person !== 'foreign') || person === 'automationAgent' || person === 'automationCoordinator' ? ['P0'] : [];
   const result = decide(caller, item.action, { task: item.action.name === 'task.list' ? null : task,
     quote: null, isInstalledAddon: name => name === 'example-addon',

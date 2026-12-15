@@ -282,9 +282,23 @@ function readProblem(body: unknown): ProblemBody | undefined {
   return body as unknown as ProblemBody;
 }
 
+function isOperateProblemDetail(
+  rawDetail: unknown,
+): rawDetail is { code: AlpacaworkErrorCode; operation: string; detail?: Json } {
+  if (!isRecord(rawDetail)) return false;
+  if (!isAlpacaworkErrorCode(rawDetail.code) || typeof rawDetail.operation !== 'string') return false;
+  for (const key of Object.keys(rawDetail)) {
+    if (key !== 'code' && key !== 'operation' && key !== 'detail') return false;
+  }
+  return true;
+}
+
 function problemDetail(problem: ProblemBody): Json | null {
   const error = problem.error;
   const rawDetail = error.detail;
+  if (isOperateProblemDetail(rawDetail)) {
+    return rawDetail.detail === undefined ? null : rawDetail.detail;
+  }
   if (rawDetail !== undefined && rawDetail !== null && !isRecord(rawDetail)) {
     return rawDetail as Json;
   }
@@ -341,6 +355,47 @@ interface AttemptRequest {
   body?: string;
 }
 
+function classifyAttemptFault(
+  error: unknown,
+  call: Budget,
+  timeout: AbortSignal,
+  operation: string,
+  opId: string | null,
+  checkUnreachable: boolean,
+): RawAnswer {
+  if (call.abortSignal?.aborted) {
+    return {
+      state: 'lost',
+      reason: 'aborted',
+      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
+        { cause: call.abortSignal.reason }),
+    };
+  }
+  if (timeout.aborted) {
+    return {
+      state: 'lost',
+      reason: 'timeout',
+      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
+    };
+  }
+  if (checkUnreachable) {
+    const code = (error as { cause?: { code?: string } }).cause?.code;
+    if (code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
+      return {
+        state: 'unreachable',
+        error: new AlpacaworkError('temporary', operation, 'The server was not reached.', opId,
+          { reason: 'unreachable' }, { cause: error }),
+      };
+    }
+  }
+  return {
+    state: 'lost',
+    reason: 'no_answer',
+    error: new AlpacaworkError('temporary', operation, 'No whole answer came back.', opId,
+      { reason: 'no_answer' }, { cause: error }),
+  };
+}
+
 async function attempt(
   base: TransportOptions,
   request: AttemptRequest,
@@ -373,35 +428,7 @@ async function attempt(
   try {
     response = await base.fetch(request.url, init);
   } catch (error) {
-    if (call.abortSignal?.aborted) {
-      return {
-        state: 'lost',
-        reason: 'aborted',
-        error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
-          { cause: call.abortSignal.reason }),
-      };
-    }
-    if (timeout.aborted) {
-      return {
-        state: 'lost',
-        reason: 'timeout',
-        error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
-      };
-    }
-    const code = (error as { cause?: { code?: string } }).cause?.code;
-    if (code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
-      return {
-        state: 'unreachable',
-        error: new AlpacaworkError('temporary', operation, 'The server was not reached.', opId,
-          { reason: 'unreachable' }, { cause: error }),
-      };
-    }
-    return {
-      state: 'lost',
-      reason: 'no_answer',
-      error: new AlpacaworkError('temporary', operation, 'No whole answer came back.', opId,
-        { reason: 'no_answer' }, { cause: error }),
-    };
+    return classifyAttemptFault(error, call, timeout, operation, opId, true);
   }
   if (response.status >= 300 && response.status < 400) {
     return {
@@ -414,27 +441,7 @@ async function attempt(
   let text: string;
   try { text = await response.text(); }
   catch (error) {
-    if (call.abortSignal?.aborted) {
-      return {
-        state: 'lost',
-        reason: 'aborted',
-        error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
-          { cause: call.abortSignal.reason }),
-      };
-    }
-    if (timeout.aborted) {
-      return {
-        state: 'lost',
-        reason: 'timeout',
-        error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
-      };
-    }
-    return {
-      state: 'lost',
-      reason: 'no_answer',
-      error: new AlpacaworkError('temporary', operation, 'No whole answer came back.', opId,
-        { reason: 'no_answer' }, { cause: error }),
-    };
+    return classifyAttemptFault(error, call, timeout, operation, opId, false);
   }
   if (text.length === 0) {
     return { state: 'response', status: response.status, body: undefined, empty: true };
@@ -523,17 +530,11 @@ async function resolveRestoreId(
   return raw.body.restoreId;
 }
 
-function settleCommandWrite(raw: RawAnswer, operation: string, opId: string | null, shapeName: string): Settled<unknown> {
-  if (raw.state === 'response') {
-    if (!hasAnswerShape(shapeName, raw.body)) {
-      return {
-        kind: 'unknown',
-        reason: 'invalid_answer',
-        error: invalidAnswer(operation, opId, 'The answer did not have the fields this call returns.'),
-      };
-    }
-    return { kind: 'done', value: raw.body };
-  }
+function settleNonResponse<T>(
+  raw: Exclude<RawAnswer, { state: 'response' }>,
+  operation: string,
+  opId: string | null,
+): Settled<T> {
   if (raw.state === 'problem') {
     const error = problemToError(raw.problem, operation, opId);
     if (raw.problem.error.retry === 'check' || error.code === 'unknown_result') {
@@ -545,6 +546,20 @@ function settleCommandWrite(raw: RawAnswer, operation: string, opId: string | nu
     return { kind: 'refused', error: raw.error };
   }
   return { kind: 'unknown', reason: raw.reason, error: raw.error };
+}
+
+function settleCommandWrite(raw: RawAnswer, operation: string, opId: string | null, shapeName: string): Settled<unknown> {
+  if (raw.state === 'response') {
+    if (!hasAnswerShape(shapeName, raw.body)) {
+      return {
+        kind: 'unknown',
+        reason: 'invalid_answer',
+        error: invalidAnswer(operation, opId, 'The answer did not have the fields this call returns.'),
+      };
+    }
+    return { kind: 'done', value: raw.body };
+  }
+  return settleNonResponse(raw, operation, opId);
 }
 
 function settleHook(raw: RawAnswer, operation: string, _opId: string | null, shapeName: string): Settled<SendHookResult> {
@@ -592,18 +607,7 @@ function settleHook(raw: RawAnswer, operation: string, _opId: string | null, sha
       error: invalidAnswer(operation, null, 'The hook answered with an unexpected status.'),
     };
   }
-  if (raw.state === 'problem') {
-    const error = problemToError(raw.problem, operation, null);
-    if (raw.problem.error.retry === 'check' || error.code === 'unknown_result') {
-      return { kind: 'unknown', reason: raw.problem.error.code, error };
-    }
-    return { kind: 'refused', error };
-  }
-  if (raw.state === 'invalid') return { kind: 'unknown', reason: raw.reason, error: raw.error };
-  if (raw.state === 'not_sent' || raw.state === 'unreachable' || raw.state === 'redirected') {
-    return { kind: 'refused', error: raw.error };
-  }
-  return { kind: 'unknown', reason: raw.reason, error: raw.error };
+  return settleNonResponse(raw, operation, null);
 }
 
 export function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {

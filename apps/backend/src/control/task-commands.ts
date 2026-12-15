@@ -107,53 +107,67 @@ export class ControlTaskCommands {
   }
 
   private creation(input: CreateTasks, automationOrigin?: AutomationOrigin) {
+    const prepared = this.prepareCreate(input);
+    return (writer: TaskRepository, tx: ControlTx) => {
+      const parent = input.parentId === null ? null : checkedTask(writer.get(input.parentId), input.expectedParentHash);
+      return this.createUnder(writer, tx, parent, input, prepared, automationOrigin);
+    };
+  }
+
+  private prepareCreate(input: CreateTasks) {
     const kind = input.kind ?? 'task';
     if (input.color !== undefined) validateTaskSettings(kind, { color: input.color });
     if (kind === 'task' && input.parentId === null)
       throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined,
         { reason: { kind: 'task_needs_parent_project_or_task_project' }, issues: [{ path: 'parent', code: 'required', message: '--parent is required' }] });
-    const userRequested = kind === 'task' && (input.userRequested ?? this.actor.kind === 'human');
-    return (writer: TaskRepository, tx: ControlTx) => {
-      const parent = input.parentId === null ? null : checkedTask(writer.get(input.parentId), input.expectedParentHash);
-      if (parent) assertActive(parent);
-      if (automationOrigin && parent?.meta.kind !== 'project')
-        throw new Problem(PROBLEM_CODE.invalidInput, 'An automation creates tasks directly below its project');
-      if (kind === 'project' && parent && parent.meta.kind !== 'project')
-        throw new Problem(PROBLEM_CODE.invalidInput, `A project's parent is a project; ${parent.id} is a task`, undefined,
-          { reason: { kind: 'project_s_parent_project_task', parent: String(parent.id) } });
-      const depth = parent ? new TaskTree(writer.branch(writer.projectFor(parent.id))).depth(parent.id) + 1 : 1;
-      if (depth > 32) throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
-      if (kind === 'task') markFits(parent!.meta.kind, userRequested);
-      // A new task takes its parent's schema; a project has a fixed schema for its own values.
-      const fields = readTaskFields(tx.store.connection);
-      const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
-      const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
-      const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
-      const ids = input.tasks.map(draft => writer.create(kind, id => {
-        const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
-        const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
-        return { meta, values, ...(settings === null ? {} : { settings }) };
-      }));
-      if (parent?.meta.kind === 'task') assertCovered(tx, [parent.id]);
-      // Also refuses a new Task below a finished one (the finished-branch rule).
-      for (const id of ids) this.transition.reopenAncestors(tx, { taskId: id, kind: 'created' });
-      return { tasks: ids.map(id => controlTaskHead(writer.get(id))) };
-    };
+    return { kind, userRequested: kind === 'task' && (input.userRequested ?? this.actor.kind === 'human') };
+  }
+
+  private createUnder(
+    writer: TaskRepository,
+    tx: ControlTx,
+    parent: ControlTask | null,
+    input: CreateTasks,
+    prepared: { kind: TaskKind; userRequested: boolean },
+    automationOrigin?: AutomationOrigin,
+  ) {
+    const { kind, userRequested } = prepared;
+    if (parent) assertActive(parent);
+    if (automationOrigin && parent?.meta.kind !== 'project')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'An automation creates tasks directly below its project');
+    if (kind === 'project' && parent && parent.meta.kind !== 'project')
+      throw new Problem(PROBLEM_CODE.invalidInput, `A project's parent is a project; ${parent.id} is a task`, undefined,
+        { reason: { kind: 'project_s_parent_project_task', parent: String(parent.id) } });
+    const depth = parent ? new TaskTree(writer.branch(writer.projectFor(parent.id))).depth(parent.id) + 1 : 1;
+    if (depth > 32) throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
+    if (kind === 'task') markFits(parent!.meta.kind, userRequested);
+    // A new task takes its parent's schema; a project has a fixed schema for its own values.
+    const fields = readTaskFields(tx.store.connection);
+    const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
+    const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
+    const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
+    const ids = input.tasks.map(draft => writer.create(kind, id => {
+      const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
+      const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
+      return { meta, values, ...(settings === null ? {} : { settings }) };
+    }));
+    if (parent?.meta.kind === 'task') assertCovered(tx, [parent.id]);
+    // Also refuses a new Task below a finished one (the finished-branch rule).
+    for (const id of ids) this.transition.reopenAncestors(tx, { taskId: id, kind: 'created' });
+    return { tasks: ids.map(id => controlTaskHead(writer.get(id))) };
   }
   /** Opens no transaction: the runner commits this together with placement, request and outcome. */
   static createAutomationTask(tx: ControlTx, input: { project: string; title: string; origin: AutomationOrigin;
     awaitReview: boolean }) {
     const { automationId, revision, runNumber } = input.origin;
-    const commands = new ControlTaskCommands(tx.store.root, { kind: 'automation', automationId, revision, runNumber });
-    const writer = new TaskRepository(tx.store.root, tx.store.connection);
-    const create = commands.creation({ parentId: input.project, userRequested: input.awaitReview,
-      tasks: [{ title: input.title }] }, input.origin);
-    return create(writer, tx).tasks[0]!;
+    return new ControlTaskCommands(tx.store.root, { kind: 'automation', automationId, revision, runNumber })
+      .createIn(tx, { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] }, input.origin)
+      .tasks[0]!;
   }
   /** Opens no transaction: external SDK callers commit creation directly or atomically with placement and request. */
   static createTaskInTx(tx: ControlTx, actor: TaskActor, input: { project: string; title: string; awaitReview: boolean }) {
     const writer = new TaskRepository(tx.store.root, tx.store.connection);
-    let parent: ReturnType<TaskRepository['get']>;
+    let parent: ControlTask;
     try { parent = writer.get(input.project); }
     catch (error) {
       if (error instanceof Problem && error.code === PROBLEM_CODE.notFound) {
@@ -164,9 +178,8 @@ export class ControlTaskCommands {
     if (parent.meta.kind !== 'project')
       throw new Problem(PROBLEM_CODE.invalidInput, 'Tasks must be created directly below a project');
     const commands = new ControlTaskCommands(tx.store.root, actor);
-    const create = commands.creation({ parentId: input.project, userRequested: input.awaitReview,
-      tasks: [{ title: input.title }] });
-    return create(writer, tx).tasks[0]!;
+    const createInput: CreateTasks = { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] };
+    return commands.createUnder(writer, tx, parent, createInput, commands.prepareCreate(createInput)).tasks[0]!;
   }
   /** A task moves within its project, below a parent that keeps its responsible; a project does not move. */
   move(input: { id: string; parentId: string | null; expectedTaskHash: string }) {
