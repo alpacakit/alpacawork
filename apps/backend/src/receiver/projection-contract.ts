@@ -100,8 +100,8 @@ export interface TaskSummaryReader {
 
 /** The ball and seat rules read their inputs directly from the records at one projection point. */
 export type BallRecordsReader = Pick<RecordsReader,
-  'bundle' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
-  | 'seatSettings' | 'logOwner' | 'sentRequests'>;
+  'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  | 'seatSettings' | 'logOwner' | 'sentRequests' | 'taskFact'>;
 
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {

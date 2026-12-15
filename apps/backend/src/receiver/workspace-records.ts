@@ -526,7 +526,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         yield;
       }
       const inputs = next.readInputSteps(db);
-      while (!atPoint(() => inputs.next()).done) yield;
+      try {
+        while (!atPoint(() => inputs.next()).done) yield;
+      } finally {
+        inputs.return(undefined);
+      }
       return next;
     } finally { store.close(); }
   }
@@ -739,7 +743,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private *readInputSteps(db: DatabaseSync, ids?: readonly string[]): RecordWork<void> {
     const rows = db.prepare(`SELECT i.input_id,i.attempt_id,i.instruction_run_no,r.task_id FROM run_inputs i
       JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no
-      ${ids === undefined ? '' : 'WHERE i.input_id IN (SELECT value FROM json_each(?))'}`).all(...ids === undefined ? [] : [JSON.stringify(ids)]);
+      ${ids === undefined ? '' : 'WHERE i.input_id IN (SELECT value FROM json_each(?))'}`).iterate(...ids === undefined ? [] : [JSON.stringify(ids)]);
     const missing = new Set(ids);
     for (const row of rows) {
       yield;

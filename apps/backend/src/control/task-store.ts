@@ -288,10 +288,11 @@ export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], 
     yield;
   }
   const causes = returnCauses(db, seats);
-  const logs = taskLogs(db, root, rows.map(row => String(row.id)));
+  const logs = taskLogs(db, root, rows.filter(row => history.has(String(row.external_id)) || causes.has(String(row.id)))
+    .map(row => String(row.id)));
   for (const row of rows) {
-    const uuid = String(row.id), relevant = history.has(String(row.external_id));
-    logs.set(uuid, routingHistory(logs.get(uuid)!, relevant, causes.get(uuid) ?? new Set()));
+    const uuid = String(row.id), log = logs.get(uuid);
+    if (log) logs.set(uuid, routingHistory(log, history.has(String(row.external_id)), causes.get(uuid) ?? new Set()));
     yield;
   }
   const byId = new Map<string, RoutingTask>();

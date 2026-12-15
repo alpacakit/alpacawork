@@ -84,7 +84,7 @@ function refuse(what: string): never {
   throw new Error(`A one-Task source cannot read ${what} of every record`);
 }
 
-export const responsibleOf = (bundle: TaskBundle | undefined) =>
+export const responsibleOf = (bundle: Pick<TaskBundle, 'placements'> | undefined) =>
   bundle?.placements.find(placement => placement.active && placement.responsible) ?? null;
 const questionNode = (task: ControlTask): QuestionNode =>
   ({ id: task.id, parentId: task.meta.parentId, kind: task.meta.kind, lifecycle: task.meta.lifecycle, log: task.meta.log });
@@ -95,29 +95,36 @@ const questionNode = (task: ControlTask): QuestionNode =>
 const byPosition = (a: StoredRequestFacts, b: StoredRequestFacts) =>
   a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
+const seatLog = new Set(['taskLog'] as const);
+const seatPlacements = new Set(['placements'] as const);
+const seatRequester = new Set(['taskLog', 'placements'] as const);
+const seatRequests = new Set(['requests'] as const);
+const seatRuns = new Set(['runs'] as const);
+const seatHeads = new Set(['runs', 'requests'] as const);
+const seatInputs = new Set(['inputs'] as const);
+const seatReturns = new Set(['returns'] as const);
+
 /**
  * The seat and ball source of the records: what ballFactsOf and seatFactsOf read, looked up when they ask. The seat's
  * own Task, its senders and targets, its ancestors and the Tasks its questions came from are read; no other.
  */
 export function recordsSource(records: BallRecordsReader): BallSource {
-  const bundle = (id: string) => records.bundle(id);
-  const ownerBundle = (placementId: string) => {
-    const owner = records.placementOwner(placementId);
-    return owner === undefined ? undefined : bundle(owner);
-  };
-  const runOwnerBundle = (id: RunId) => {
-    const owner = records.runOwner(id);
-    return owner === null ? undefined : bundle(owner);
-  };
+  const task = (id: string) => records.recordParts(id, seatLog)?.task;
   const heads = new Map<string, ReadonlyMap<string, ReadRunRecord>>();
-  const headsOf = (task: TaskBundle) => {
-    let found = heads.get(task.task.id);
-    if (!found) heads.set(task.task.id, found = ownerHeadsOf(task.runs, task.requests));
-    return found;
+  const head = (id: string) => {
+    const owner = records.placementOwner(id);
+    if (owner === undefined) return null;
+    let found = heads.get(owner);
+    if (!found) {
+      const parts = records.recordParts(owner, seatHeads);
+      if (!parts) return null;
+      heads.set(owner, found = ownerHeadsOf(parts.runs, parts.requests));
+    }
+    return found.get(id) ?? null;
   };
   const questions = lookupMap<string, QuestionNode>(id => {
-    const task = bundle(id)?.task;
-    return task && questionNode(task);
+    const found = task(id);
+    return found && questionNode(found);
   });
   const facts: ReturnFacts = {
     runs: lookupMap<string, RunFacts>(id => records.run(id as RunId)),
@@ -126,29 +133,32 @@ export function recordsSource(records: BallRecordsReader): BallSource {
       return id === undefined ? undefined : records.run(id);
     }),
     tasks: lookupMap<string, TaskFacts>(id => {
-      const task = bundle(id);
-      return task && { ...task.task.meta, id: task.task.id, responsible: responsibleOf(task) !== null };
+      const parts = records.recordParts(id, seatRequester);
+      return parts && { ...parts.task.meta, id: parts.task.id, responsible: responsibleOf(parts) !== null };
     }),
     closedRequests: lookupSet<string>(request => records.closedRequest(request)),
   };
   const automatic: AutomaticIndex = {
     count: (placementId, ancestry) => automaticIndex([...new Set([...ancestry, records.placementOwner(placementId)])]
-      .flatMap(id => id === undefined ? [] : bundle(id)?.requests ?? []).sort(byPosition)).count(placementId, ancestry),
+      .flatMap(id => id === undefined ? [] : records.recordParts(id, seatRequests)?.requests ?? []).sort(byPosition)).count(placementId, ancestry),
     reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
   const settings = records.seatSettings();
   return {
-    task: id => bundle(id)?.task,
-    responsible: id => responsibleOf(bundle(id)),
-    head: placementId => {
-      const owner = ownerBundle(placementId);
-      return (owner && headsOf(owner).get(placementId)) ?? null;
-    },
+    task,
+    responsible: id => responsibleOf(records.recordParts(id, seatPlacements)),
+    head,
     run: id => records.run(id) ?? null,
-    uncertain: placementId => ownerBundle(placementId)?.inputs.uncertain.get(placementId) ?? none,
-    inputClosed: id => runOwnerBundle(id)?.inputs.closed.has(id) ?? false,
-    returnsTo: id => (bundle(id)?.returns ?? []).filter(row =>
+    uncertain: placement => {
+      const owner = records.placementOwner(placement);
+      return owner === undefined ? none : records.recordParts(owner, seatInputs)?.inputs.uncertain.get(placement) ?? none;
+    },
+    inputClosed: id => {
+      const owner = records.runOwner(id);
+      return owner !== null && (records.recordParts(owner, seatInputs)?.inputs.closed.has(id) ?? false);
+    },
+    returnsTo: id => (records.recordParts(id, seatReturns)?.returns ?? []).filter(row =>
       questionReturnApplicableBy(row, logId => records.logOwner(logId), questions)),
     get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
@@ -157,9 +167,9 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     get tasks(): readonly Pick<ControlTask, 'id' | 'meta'>[] { return refuse('the Tasks'); },
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
     questions: questions as Map<string, QuestionNode>,
-    moving: id => (bundle(id)?.runs ?? []).some(run => !isRunEnded(run.state)),
-    working: id => (bundle(id)?.runs ?? []).some(run => run.state === 'queued' || run.state === 'running'),
-    requestsTo: id => bundle(id)?.requests ?? [],
+    moving: id => records.taskFact(id, 'unfinished') ?? false,
+    working: id => (records.recordParts(id, seatRuns)?.runs ?? []).some(run => run.state === 'queued' || run.state === 'running'),
+    requestsTo: id => records.recordParts(id, seatRequests)?.requests ?? [],
   };
 }
 

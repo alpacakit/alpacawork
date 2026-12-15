@@ -338,8 +338,6 @@ export class ProjectionOwner {
       const frozen = records.frozenBefore(id);
       if (settingsOnly && frozen && frozen === before?.records.frozenBefore(id)
         && runRecordsAvailable(records) === runRecordsAvailable(before.records)) {
-        const holding = before.notices.get(id);
-        if (holding) freshNotices.set(id, holding);
         const value = before.values.get(id);
         derived.set(id, value);
         return value;
@@ -405,7 +403,7 @@ export class ProjectionOwner {
       after: (id: string) => {
         const value = derive(id);
         // An unchanged frozen version has the same local Runs and placements. Compare the same retained projection.
-        return value && records.isFrozen(id) ? keptProjection(value) : value;
+        return value && records.isFrozen(id) && value !== before?.values.get(id) ? keptProjection(value) : value;
       },
     };
     let effects: AffectedSet = full ? { tasks: new Map([...records.taskIds()].map(id => [id, new Set<Facet>(FACETS)])),
@@ -454,6 +452,7 @@ export class ProjectionOwner {
         }
         continue;
       }
+      if (value && value === old && records.isFrozen(id)) continue;
       if (value && old && !runRecordsAvailable(records)) {
         const row = { ...value.row, ball: old.ball, notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } };
         value = { ...value, ball: old.ball, row, rowPresentation: rowPresentation(row, value.placements, value.runs),

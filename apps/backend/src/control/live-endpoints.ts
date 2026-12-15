@@ -14,7 +14,13 @@ function admissions(db: DatabaseSync, root: string, seats: readonly string[]) {
   return context ? context.many('routing_admissions', seats, load) : load(seats);
 }
 /** Incoming accounting starts at the last user reset; live work and outgoing obligations are retained explicitly. */
-export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly string[], extra: readonly string[] = []): string[] {
+export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly string[], extra: readonly string[] = []): readonly string[] {
+  const load = () => readLiveRequestIds(db, root, seats, extra);
+  const context = controlReadContext(db);
+  return context ? context.get(JSON.stringify(['live_requests', [...seats].sort(), [...extra].sort()]), load) : load();
+}
+
+function readLiveRequestIds(db: DatabaseSync, root: string, seats: readonly string[], extra: readonly string[]): string[] {
   const facts = admissions(db, root, seats), sent = seats.flatMap(seat => facts.get(seat)?.sent ?? []);
   const ancestry = db.prepare(`WITH RECURSIVE up(seed,id,external_id,parent_id) AS (
     SELECT external_id,id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
