@@ -30,6 +30,7 @@ import { automationCommands, type AutomationOperation } from './surface.ts';
 type FieldRule =
   | true
   | { readonly doc: string; readonly rule: FieldRule }
+  | { readonly from: string; readonly doc?: string; readonly rule?: FieldRule }
   | { readonly ref: string }
   | { readonly object: Readonly<Record<string, FieldRule>> }
   | { readonly input: Readonly<Record<string, FieldRule>> }
@@ -73,6 +74,7 @@ const emissionIo = new Map<string, 'input' | 'output'>();
 const emissions: Emission[] = [];
 const resultNames = new Map<AutomationOperation, string>();
 const projectedOperations = new Set<AutomationOperation>();
+const inputRenames = new Map<AutomationOperation, Record<string, string>>();
 
 const registry = new Map(automationDeclarationNamedTypes.map(entry => [entry.name, entry]));
 function registered(name: string): z.ZodType {
@@ -86,9 +88,23 @@ const sharedSchemas: Record<string, z.ZodType> = {
   Issue: issueSchema,
   TaskState: taskStateSchema,
   TaskBaseState: registered('TaskBaseState'),
+  AutomationOrigin: registered('AutomationOrigin'),
+  WaitingFor: registered('WaitingFor'),
+  RunState: registered('RunState'),
+  RunReplyStatus: registered('RunReplyStatus'),
+  RunAutomation: registered('RunAutomation'),
+  Run: registered('Run'),
+  RunDetail: registered('RunDetail'),
+  TaskOwner: registered('TaskOwner'),
+  TaskReport: registered('TaskReport'),
+  TaskQuestion: registered('TaskQuestion'),
+  TaskRecord: registered('TaskRecord'),
+  TaskSkills: registered('TaskSkills'),
+  Task: registered('Task'),
+  TaskDetail: registered('TaskDetail'),
+  Ai: registered('Ai'),
   TaskRunState: registered('TaskRunState'),
   AutomationEventKind: automationEventKindSchema,
-  AutomationOrigin: registered('AutomationOrigin'),
   EventTask: registered('EventTask'),
   HumanMessageType: registered('HumanMessageType'),
   AiMessageType: registered('AiMessageType'),
@@ -101,6 +117,8 @@ const sharedSchemas: Record<string, z.ZodType> = {
   AutomationEventReference: automationEventReferenceSchema,
   AutomationRunError: automationProgramErrorSchema,
 };
+const sharedInputTypes = new Set(['Ai']);
+const bidirectionalSharedTypes = new Set(['Json', 'TaskBaseState']);
 
 type Command = { schema: z.ZodType; output: z.ZodType; path: string; method: 'GET' | 'POST' | 'PUT' };
 const commands = new Map(commandCatalog.commands.map(row => [row.id, row as unknown as Command]));
@@ -216,7 +234,7 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
   const publicName = emittedSources.get(schema) ?? registeredName;
   if (publicName && publicName !== ignoreName && namedSchemas.has(publicName)) {
     const namedIo = emissionIo.get(publicName);
-    if (publicName !== 'Json' && namedIo !== io) {
+    if (!bidirectionalSharedTypes.has(publicName) && namedIo !== io) {
       throw new Error('The public type ' + publicName + ' is generated for ' + namedIo + ' answers but used for ' + io + ' at ' + at);
     }
     const target = namedStructures.get(publicName);
@@ -382,8 +400,10 @@ function select(node: Structure, rule: FieldRule, at: string): Structure {
   switch (base.kind) {
     case 'object': {
       if ('input' in rule) {
+        const covered = new Set(Object.entries(rule.input).map(([key, childRule]) =>
+          typeof childRule === 'object' && 'from' in childRule ? childRule.from : key));
         for (const field of base.fields) {
-          if (field.key in rule.input) continue;
+          if (covered.has(field.key)) continue;
           if (!field.optional) {
             throw new Error('The SDK would omit a required input field: ' + field.key + ' at ' + at);
           }
@@ -393,9 +413,13 @@ function select(node: Structure, rule: FieldRule, at: string): Structure {
       if (!('object' in rule)) throw new Error('The selection at ' + at + ' expects an object');
       const selected: StructureField[] = [];
       for (const [key, childRule] of Object.entries(rule.object)) {
-        const field = base.fields.find(candidate => candidate.key === key);
-        if (!field) throw new Error('The selected definition has no field: ' + key + ' at ' + at);
-        selected.push({ key, optional: field.optional, node: select(field.node, childRule, at + '.' + key) });
+        const sourceKey = typeof childRule === 'object' && 'from' in childRule ? childRule.from : key;
+        const innerRule: FieldRule = typeof childRule === 'object' && 'from' in childRule
+          ? (childRule.doc ? { doc: childRule.doc, rule: childRule.rule ?? true } : (childRule.rule ?? true))
+          : childRule;
+        const field = base.fields.find(candidate => candidate.key === sourceKey);
+        if (!field) throw new Error('The selected definition has no field: ' + sourceKey + ' at ' + at);
+        selected.push({ key, optional: field.optional, node: select(field.node, innerRule, at + '.' + sourceKey) });
       }
       return withDoc({ kind: 'object', fields: selected }, node.doc);
     }
@@ -489,7 +513,17 @@ function emit(name: string, source: Source, rule: FieldRule = true,
   const target = toZod(withDoc(selected, options.description));
   names.set(target, name);
   // A raw source may use this public name at another place only when the selected structure is the whole source.
-  if (structuresEqual(selected, sourceStructure)) emittedSources.set(base, name);
+  if (source.kind === 'command' && source.side === 'input' && source.path.length === 0 &&
+      typeof rule === 'object' && 'input' in rule) {
+    const renames: Record<string, string> = {};
+    for (const [publicKey, fieldRule] of Object.entries(rule.input)) {
+      if (typeof fieldRule === 'object' && 'from' in fieldRule && fieldRule.from !== publicKey) {
+        renames[publicKey] = fieldRule.from;
+      }
+    }
+    if (Object.keys(renames).length > 0) inputRenames.set(source.operation, renames);
+  }
+  if (structuresEqual(selected, sourceStructure) && !emittedSources.has(base)) emittedSources.set(base, name);
   namedStructures.set(name, selected);
   namedRules.set(name, rule);
   namedSchemas.set(name, target);
@@ -534,10 +568,26 @@ const sharedDocs: Record<string, string> = {
   TaskState: 'Task state including `held` (a task\'s current state as recorded on a run).',
 };
 for (const name of Object.keys(sharedSchemas)) {
-  emit(name, sharedSource(name), true, { shape: name !== 'Issue', ...(sharedDocs[name] ? { description: sharedDocs[name] } : {}) });
+  const io = sharedInputTypes.has(name) ? 'input' : 'output';
+  emit(name, sharedSource(name), true, {
+    io,
+    shape: name !== 'Issue' && io === 'output',
+    ...(sharedDocs[name] ? { description: sharedDocs[name] } : {}),
+  });
 }
 emitResult('signal', 'AutomationSignalResult');
 emitResult('coordinatorGetContext', 'CoordinatorContext');
+sameType(structureAt(commandSource('automationOperate', 'output')), namedStructures.get('Json')!, 'automation/operate result and Json');
+resultNames.set('automationOperate', 'Json');
+emitResult('taskCreate', 'TaskCreateResult');
+emitResult('taskRequest', 'TaskRequestResult');
+emitResult('taskCreateAndRequest', 'TaskCreateAndRequestResult');
+emitResult('taskStop', 'TaskStopResult');
+emitResult('taskComment', 'TaskCommentResult');
+emitResult('taskAnswer', 'TaskAnswerResult');
+emitResult('taskGet', 'TaskGetResult');
+emitResult('taskList', 'TaskListResult');
+emitResult('runGetById', 'RunGetResult');
 
 const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
 emit('AutomationRunState', runStateGet);
@@ -640,32 +690,41 @@ emit('Automation', automationSource, automationRule);
 // ---- inputs (each operation's own command input) ----
 const inputRule = (fields: Readonly<Record<string, FieldRule>>): FieldRule => ({ input: fields });
 emit('AutomationListInput', commandSource('list', 'input'), inputRule({
-  under: { doc: 'Project ID (for example, P1). Omit to list every automation.', rule: true },
+  projectId: { from: 'under', doc: 'Project ID (for example, P1). Omit to list every automation.' },
 }), { io: 'input', shape: false });
 emit('AutomationGetInput', commandSource('get', 'input'), inputRule({
-  automation: { doc: 'Automation ID (for example, A1).', rule: true },
+  automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
 }), { io: 'input', shape: false });
 emit('AutomationSignalInput', commandSource('signal', 'input'), inputRule({
-  automation: { doc: 'Automation ID (for example, A1).', rule: true },
+  automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
   data: { doc: 'JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`.', rule: true },
   key: { doc: 'Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`.', rule: true },
 }), { io: 'input', shape: false });
 emit('AutomationRunListInput', commandSource('runList', 'input'), inputRule({
-  automation: { doc: 'Only runs of this automation.', rule: true },
-  task: { doc: 'Only runs that created this task.', rule: true },
-  under: { doc: 'Only runs in this project.', rule: true },
+  automationId: { from: 'automation', doc: 'Only runs of this automation.' },
+  taskId: { from: 'task', doc: 'Only runs that created this task.' },
+  projectId: { from: 'under', doc: 'Only runs in this project.' },
   limit: { doc: 'Maximum runs (1 to 200). Defaults to 50.', rule: true },
   cursor: { doc: '`nextCursor` of the previous page.', rule: true },
 }), { io: 'input', shape: false });
 emit('AutomationRunGetInput', commandSource('runGet', 'input'), inputRule({
-  automation: { doc: 'Automation ID (for example, A1).', rule: true },
-  number: { doc: 'Run number within the automation.', rule: true },
+  automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
+  runNumber: { from: 'number', doc: 'Run number within the automation.' },
 }), { io: 'input', shape: false });
 emit('AutomationRunStopInput', commandSource('runStop', 'input'), inputRule({
-  automation: { doc: 'Automation ID (for example, A1).', rule: true },
-  number: { doc: 'Run number within the automation.', rule: true },
+  automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
+  runNumber: { from: 'number', doc: 'Run number within the automation.' },
   expectedRunVersion: { doc: 'The `version` of the run you read; a run that changed since is refused (`conflict`).', rule: true },
 }), { io: 'input', shape: false });
+emit('TaskCreateInput', commandSource('taskCreate', 'input'), true, { io: 'input', shape: false });
+emit('TaskRequestInput', commandSource('taskRequest', 'input'), true, { io: 'input', shape: false });
+emit('TaskCreateAndRequestInput', commandSource('taskCreateAndRequest', 'input'), true, { io: 'input', shape: false });
+emit('TaskStopInput', commandSource('taskStop', 'input'), true, { io: 'input', shape: false });
+emit('TaskCommentInput', commandSource('taskComment', 'input'), true, { io: 'input', shape: false });
+emit('TaskAnswerInput', commandSource('taskAnswer', 'input'), true, { io: 'input', shape: false });
+emit('TaskGetInput', commandSource('taskGet', 'input'), true, { io: 'input', shape: false });
+emit('TaskListInput', commandSource('taskList', 'input'), true, { io: 'input', shape: false });
+emit('RunGetInput', commandSource('runGetById', 'input'), true, { io: 'input', shape: false });
 
 // ---- selected result wrappers (same command's selected fields) ----
 emitResult('list', 'AutomationListResult', { object: { automations: { array: { ref: 'AutomationListEntry' } } } });
@@ -717,6 +776,9 @@ function render(): string {
   const projections = 'export const automationProjections = {\n' +
     (Object.keys(automationCommands) as AutomationOperation[]).filter(operation => projectedOperations.has(operation))
       .map(operation => '  ' + operation + ': ' + JSON.stringify(resultNames.get(operation))).join(',\n') + '\n} as const;';
+  const renames = 'export const automationInputRenames = {\n' +
+    (Object.keys(automationCommands) as AutomationOperation[]).filter(operation => inputRenames.has(operation))
+      .map(operation => '  ' + operation + ': ' + JSON.stringify(inputRenames.get(operation))).join(',\n') + '\n} as const;';
   const hook = [
     'export const automationHookPath = ' + AUTOMATION_HOOK_PATH.toString() + ';',
     'export const automationHookKeyHeader = ' + JSON.stringify(AUTOMATION_HOOK_KEY_HEADER) + ';',
@@ -729,7 +791,7 @@ function render(): string {
     'export const initialRestoreId = ' + JSON.stringify(INITIAL_RESTORE_ID) + ';',
   ].join('\n');
   return header + types + '\n\n' + manual + '\n\n' + 'export const automationShapes = {\n' + shapes + '\n} as const;' +
-    '\n\n' + responseShapes + '\n\n' + routes + '\n\n' + projections + '\n\n' + hook + '\n\n' + recovery + '\n';
+    '\n\n' + responseShapes + '\n\n' + routes + '\n\n' + projections + '\n\n' + renames + '\n\n' + hook + '\n\n' + recovery + '\n';
 }
 
 const output = fileURLToPath(new URL('../src/contract.generated.ts', import.meta.url));

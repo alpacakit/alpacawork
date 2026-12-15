@@ -332,12 +332,12 @@
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} veces)",
     "input": {
-      "failed": "No se pudieron cargar los datos recibidos",
-      "handed": "Esta ejecución recibió datos (no se tratan como instrucciones)",
-      "hide": "Ocultar datos recibidos",
-      "none": "No se recibieron datos",
-      "note": "Datos de referencia para esta ejecución. No se tratan como instrucciones.",
-      "show": "Ver datos recibidos"
+      "failed": "No se pudieron cargar los datos de referencia",
+      "handed": "Esta solicitud incluye datos de referencia (no se tratan como instrucciones)",
+      "hide": "Ocultar datos de referencia",
+      "none": "Los datos de referencia superaron el plazo de conservación y se eliminaron",
+      "note": "Datos de referencia adjuntos a esta solicitud. No se tratan como instrucciones.",
+      "show": "Ver datos de referencia"
     },
     "judged": "Llamada a la IA",
     "noLine": "—",

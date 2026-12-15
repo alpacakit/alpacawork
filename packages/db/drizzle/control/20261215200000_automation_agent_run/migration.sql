@@ -10,11 +10,12 @@ SET "ai_uses" = json_object(
       SELECT json_group_object(
         e.key,
         json((
-          SELECT json_group_array(
+          SELECT json_group_array(DISTINCT
             CASE v.value
               WHEN 'ai.ask' THEN 'agent.run'
               WHEN 'trigger.ai.ask' THEN 'trigger.agent.run'
               WHEN 'run.ai.ask' THEN 'run.agent.run'
+              WHEN 'tasks.create' THEN 'tasks.createAndRequest'
               ELSE v.value
             END
           )
@@ -42,3 +43,14 @@ CREATE INDEX "task_log_automation_run" ON "task_log"(json_extract("entry",'$.act
 CREATE INDEX "requests_automation_run" ON "requests"(json_extract("author",'$.automationId'),json_extract("author",'$.runNumber'),"task_id") WHERE "task_id" IS NOT NULL AND json_extract("author",'$.kind')='automation';
 --> statement-breakpoint
 CREATE INDEX "requests_automation_actor_run" ON "requests"(json_extract("author",'$.runId'),"task_id") WHERE "task_id" IS NOT NULL AND json_extract("author",'$.kind')='automation' AND json_extract("author",'$.runId') IS NOT NULL;
+--> statement-breakpoint
+UPDATE "automation_run_data"
+SET "event" = json_set("event", '$.descriptionTruncated', json('false'))
+WHERE "event" IS NOT NULL
+  AND json_extract("event", '$.kind') IN ('task.message', 'task.state_changed', 'run.state_changed')
+  AND json_type("event", '$.descriptionTruncated') IS NULL;
+--> statement-breakpoint
+UPDATE "automation_previews"
+SET "event" = json_set("event", '$.descriptionTruncated', json('false'))
+WHERE json_extract("event", '$.kind') IN ('task.message', 'task.state_changed', 'run.state_changed')
+  AND json_type("event", '$.descriptionTruncated') IS NULL;

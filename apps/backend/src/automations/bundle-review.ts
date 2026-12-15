@@ -68,7 +68,7 @@ export class BundleReviews {
         const candidates = availableBundleAiCandidates(
           settings.config,
           configured ? [{ agent: 'review', values: {} }] : undefined,
-        );
+        ).filter(candidate => !candidate.launch.unavailableCommand);
         const timeoutMs = this.options.timeoutMs ?? REVIEW_TIMEOUT_MS;
         for (const candidate of candidates) {
           if (signal.aborted) break;

@@ -54,10 +54,18 @@ export const automationBundleDigest = (files: AutomationBundle, version = AUTOMA
 export function frozenBundleAiFromSettings(config: AgentsSettings, selection: AutomationAi) {
   const { agent, model, effort } = selection;
   const snap = launchSnapshot(config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
-  if (!snap.ok || (model !== null && (snap.launch.values.model ?? null) !== model) ||
-    (effort !== null && (snap.launch.values.effort ?? null) !== effort))
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an available agent, model and effort', undefined,
-      { reason: { kind: 'agent_unavailable' } });
+  if (!snap.ok) {
+    throw new Problem(PROBLEM_CODE.invalidInput, `Unknown agent "${agent}"`, undefined,
+      { reason: { kind: 'agent_not_configured', agent } });
+  }
+  if (model !== null && (snap.launch.values.model ?? null) !== model) {
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a valid model and effort for this agent', undefined,
+      { reason: { kind: 'invalid_selection', name: 'model', value: model } });
+  }
+  if (effort !== null && (snap.launch.values.effort ?? null) !== effort) {
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a valid model and effort for this agent', undefined,
+      { reason: { kind: 'invalid_selection', name: 'effort', value: effort } });
+  }
   return snap.launch;
 }
 
@@ -74,7 +82,7 @@ export type ResolvedBundleAi = {
   launch: ReturnType<typeof frozenBundleAi>;
 };
 
-/** Single owner resolving launchable AI candidates from settings (workspace default stack or caller-preferred stack). */
+/** Single owner resolving configured AI candidates from settings (workspace default stack or caller-preferred stack). */
 export function availableBundleAiCandidates(
   config: AgentsSettings,
   stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
@@ -86,7 +94,7 @@ export function availableBundleAiCandidates(
   for (const row of stack) {
     try {
       const snap = snapshot(config, row.agent, 'start', pathEnv, row.values);
-      if (!snap.ok || snap.launch.unavailableCommand) continue;
+      if (!snap.ok) continue;
       resolved.push({
         agent: row.agent,
         model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
@@ -102,7 +110,7 @@ export function availableBundleAiCandidates(
 export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
   const settings = readAgentsSettings(root);
   if (!settings.ok) return null;
-  return availableBundleAiCandidates(settings.config)[0] ?? null;
+  return availableBundleAiCandidates(settings.config).find(candidate => !candidate.launch.unavailableCommand) ?? null;
 }
 
 /**
@@ -121,7 +129,8 @@ export function resolveCoordinatorBundleAiStack(
   if (!settings.ok) return [];
   if (selections === null) {
     const rows = rowsToTry(distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config)), aiHolds(db, now));
-    return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot);
+    return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)
+      .filter(candidate => !candidate.launch.unavailableCommand);
   }
   const resolved: ResolvedBundleAi[] = [];
   for (const selection of selections) {
@@ -131,7 +140,7 @@ export function resolveCoordinatorBundleAiStack(
       [{ agent, values: { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) } }],
       coordinatorLaunchSnapshot,
     )[0];
-    if (!candidate) continue;
+    if (!candidate || candidate.launch.unavailableCommand) continue;
     if ((model !== null && candidate.model !== model) || (effort !== null && candidate.effort !== effort)) continue;
     resolved.push(candidate);
   }
@@ -139,13 +148,9 @@ export function resolveCoordinatorBundleAiStack(
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
-  const choices = config.uses?.ai;
+  const selections = Object.values(config.uses?.ai ?? {});
   try {
-    if (choices?.worker && choices.judge) {
-      const judge = frozenBundleAi(root, choices.judge);
-      const worker = frozenBundleAi(root, choices.worker);
-      if (!judge.unavailableCommand && !worker.unavailableCommand) return;
-    }
+    if (selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand)) return;
   } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
   throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
     undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
