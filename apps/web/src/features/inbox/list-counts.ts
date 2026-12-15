@@ -7,8 +7,9 @@ export type ListCount = "working" | "waiting";
 const COUNTS: readonly ListCount[] = ["working", "waiting"];
 
 /**
- * Where a count is read. Each has one place at a time: its heading while that can be read in the list, the controls of
- * what stands over the list (the open conversation) while that is there, and otherwise the list's entry in the header.
+ * Where a count is read. Each has one place at a time: its heading while the list draws it and nothing stands over it,
+ * the controls of what stands over the list (the open conversation) while that is there, and otherwise the list's
+ * entry in the header.
  */
 export type CountPlace = "heading" | "cover" | "elsewhere";
 
@@ -17,8 +18,8 @@ type Sight = {
   headings: Record<ListCount, HTMLElement | null>;
   /** What stands over the list and shows the counts it hides, while it does. */
   cover: HTMLElement | null;
-  /** Whether each heading's line can be read in the list. A heading just drawn is taken as read until it is looked at,
-   *  so its count never shows twice; one that is not drawn is never read. */
+  /** Whether each heading's count is read there: it is drawn and nothing stands over its line (headingRead). A heading
+   *  just drawn is taken as read until it is looked at, so its count never shows twice; one not drawn is never read. */
   read: Record<ListCount, boolean>;
 };
 const useSight = create<Sight>(() => ({ headings: { working: null, waiting: null }, cover: null, read: { working: false, waiting: false } }));
@@ -34,6 +35,24 @@ export const COUNT_HEADING: Record<ListCount, (element: HTMLElement | null) => (
 const READ = 0.5;
 
 /**
+ * Whether a drawn heading's count is read at the heading. Only what stands over the list's foot (the cover, a phone's
+ * task sheet) takes the count from it, while it hides the heading's line. Scrolling the list never moves the count:
+ * a heading scrolled out of the list's box, above it or below it, is still where its count is read, as it is for the
+ * list's other headings, so nothing elsewhere appears or goes as the list scrolls.
+ */
+export function headingRead({ shown, top, listTop, overlaid }: {
+  /** The share of the heading's line that shows in the list's box in sight. */
+  shown: number;
+  /** The heading's top edge and the box's top edge, in the window. */
+  top: number;
+  listTop: number;
+  /** Whether what stands over the list's foot bounds the box in sight from below. */
+  overlaid: boolean;
+}) {
+  return shown >= READ || !overlaid || top < listTop;
+}
+
+/**
  * Where a cover's top edge is laid out in the window, whatever move it is drawn with (its entrance): from what holds it
  * (the conversation in its column), or from the window itself for one fixed there (a phone's sheet).
  */
@@ -43,9 +62,8 @@ function laidOutTop(cover: HTMLElement) {
 }
 
 /**
- * The list's watch over its own count headings, kept by the list that draws them: a heading is read while its line
- * shows in the list's box, not scrolled out of it and not under what stands over the list's foot (the cover, a phone's
- * task sheet). Watched without a scroll listener.
+ * The list's watch over its own count headings, kept by the list that draws them: whether what stands over the list's
+ * foot (the cover, a phone's task sheet) hides a heading's line (headingRead). Watched without a scroll listener.
  */
 export function useCountHeadingsWatch() {
   const headings = useSight(state => state.headings);
@@ -61,14 +79,16 @@ export function useCountHeadingsWatch() {
     const watch = () => {
       const box = list.getBoundingClientRect();
       const top = Math.round(box.top + (Number.parseFloat(getComputedStyle(list).scrollPaddingTop) || 0));
-      const bottom = Math.round(Math.min(box.bottom, cover ? laidOutTop(cover) : Infinity, innerHeight - sheet));
-      const now = `${top}|${bottom}|${innerHeight}`;
+      const foot = Math.round(Math.min(cover ? laidOutTop(cover) : Infinity, innerHeight - sheet));
+      const bottom = Math.min(Math.round(box.bottom), foot), overlaid = foot < box.bottom;
+      const now = `${top}|${bottom}|${innerHeight}|${overlaid}`;
       if (now === placed) return;
       placed = now;
       watcher?.disconnect();
       watcher = new IntersectionObserver(entries => useSight.setState(state => {
         const read = { ...state.read };
-        for (const entry of entries) for (const count of COUNTS) if (state.headings[count] === entry.target) read[count] = entry.intersectionRatio >= READ;
+        for (const entry of entries) for (const count of COUNTS) if (state.headings[count] === entry.target)
+          read[count] = headingRead({ shown: entry.intersectionRatio, top: entry.boundingClientRect.top, listTop: top, overlaid });
         return read.working === state.read.working && read.waiting === state.read.waiting ? state : { read };
       }), { rootMargin: `${-top}px 0px ${-Math.max(0, innerHeight - bottom)}px 0px`, threshold: READ });
       for (const count of drawn) watcher.observe(headings[count]!);
