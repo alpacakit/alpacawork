@@ -28,7 +28,7 @@ export type BundleCallbacks = {
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
   operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, number: number,
-    options?: OperationCallOptions, clock?: PhaseClockHandle): Awaitable<unknown>;
+    options?: OperationCallOptions): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
 export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
@@ -114,7 +114,7 @@ export async function recoverAutomationBundle(identity: BundleIdentity): Promise
 
 /** The callback records the child's identity before any user module can be imported. */
 export async function runAutomationBundle(launch: BundleLaunch, callbacks: BundleCallbacks, signal?: AbortSignal,
-  runner = backendEntry('automation-bundle')): Promise<BundleCompletion> {
+  runner = backendEntry('automation-bundle'), clock = new PhaseClock()): Promise<BundleCompletion> {
   if (signal?.aborted) return {
     stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'trigger', exitCode: null, signal: null, outputTail: [], outcome: null,
   };
@@ -158,22 +158,13 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   const abort = () => { send(child, { type: 'abort' }); done(); };
   const expire = () => { if (completedAt === null) { timedOut = true; abort(); } };
   const cancel = () => { if (completedAt === null) { abortedBySignal = true; abort(); } };
-  const clock = new PhaseClock(expire);
-  clock.reset(launch.triggerMs ?? BUNDLE_TRIGGER_MS);
-  const clockHandle: PhaseClockHandle = {
-    hold: () => {
-      let released = false;
-      const paused = clock.hold();
-      if (paused && admitted && completedAt === null) send(child, { type: 'clock', ...paused });
-      return () => {
-        if (released) return;
-        released = true;
-        const resumed = clock.release();
-        if (resumed && admitted && completedAt === null) send(child, { type: 'clock', ...resumed });
-      };
+  clock.attach({
+    onExpire: expire,
+    onSync: snapshot => {
+      if (admitted && completedAt === null) send(child, { type: 'clock', ...snapshot });
     },
-    remainingMs: () => clock.remainingMs(),
-  };
+  });
+  clock.reset(launch.triggerMs ?? BUNDLE_TRIGGER_MS);
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
 
@@ -211,6 +202,8 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         else {
           admitted = true;
           send(child, { type: 'launch', launch });
+          const currentClock = clock.snapshot();
+          if (currentClock.state === 'paused') send(child, { type: 'clock', ...currentClock });
         }
         return;
       }
@@ -221,9 +214,12 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         if (completedAt !== null) return;
         if (permission.allowed) {
           phase = 'run';
-          clock.reset(launch.timeoutMinutes * 60_000);
+          const nextClock = clock.reset(launch.timeoutMinutes * 60_000);
+          send(child, { type: 'run-permission', permission });
+          if (nextClock.state === 'paused') send(child, { type: 'clock', ...nextClock });
+        } else {
+          send(child, { type: 'run-permission', permission });
         }
-        send(child, { type: 'run-permission', permission });
         return;
       }
       case 'operate': {
@@ -237,7 +233,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
           const callSignal = AbortSignal.any([operations.signal, callAbort.signal]);
           const options = message.timeoutMs === undefined ? undefined : { timeoutMs: message.timeoutMs };
-          const value = await callbacks.operate(phase, name, message.input, callSignal, id, options, clockHandle);
+          const value = await callbacks.operate(phase, name, message.input, callSignal, id, options);
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {
           if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, error) });

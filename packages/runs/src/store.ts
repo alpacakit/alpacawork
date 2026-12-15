@@ -8,7 +8,7 @@ import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, touch, type TransactionBegin, openControlDatabase,
   type DatabaseOptions } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, automationRunCwd, automationRunRecordSchema, coordinatorRunRecordSchema,
-  isAutomationRun, isCoordinatorRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
+  isAutomationRun, isCoordinatorRun, isTaskRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
   type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE, actorSchema, requestPurposeSchema, type DeliveryState, type RequestMode } from '@alpacawork/contract/control';
@@ -174,12 +174,21 @@ export class RunStore {
   coordinatorHead(conversationId: string): CoordinatorRunRecord | null {
     return this.at(() => this.reads.coordinatorHead(conversationId));
   }
-  /** A Task's Run and its placement: the server reads a Run credential with it. A coordinator Run has no credential. */
-  credentialOf(id: RunId): { run: RunRecord; placement: StoredPlacement | null } | null {
+  /** A Task Run (with its placement) or an automation Run: the server reads a Run credential with it. A coordinator Run has no credential. */
+  credentialOf(id: RunId):
+    | { kind: 'task'; run: RunRecord; placement: StoredPlacement | null }
+    | { kind: 'automation'; run: AutomationRunRecord }
+    | null {
     return this.at(() => {
-      const run = this.reads.get(id);
+      const run = this.reads.runtimeGet(id);
       if (!run) return null;
-      return { run, placement: run.placementId ? this.reads.getPlacement(run.placementId) : null };
+      if (isTaskRun(run)) {
+        return { kind: 'task', run, placement: run.placementId ? this.reads.getPlacement(run.placementId) : null };
+      }
+      if (isAutomationRun(run)) {
+        return { kind: 'automation', run };
+      }
+      return null;
     });
   }
   sessionOwner(sessionIds: readonly string[]) { return this.at(() => this.storeReads.sessionOwner(sessionIds)); }

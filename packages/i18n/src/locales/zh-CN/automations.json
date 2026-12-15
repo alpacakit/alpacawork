@@ -19,6 +19,7 @@
     "disable": "关闭"
   },
   "ai": {
+    "default": "默认 AI：{{ai}}",
     "judge": "条件 AI：{{ai}}",
     "named": "{{name}}：{{ai}}",
     "task": "任务委托：{{ai}}"

@@ -21,6 +21,7 @@
     "disable": "Turn off"
   },
   "ai": {
+    "default": "Default AI: {{ai}}",
     "judge": "Condition AI: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Assigns tasks to {{ai}}"

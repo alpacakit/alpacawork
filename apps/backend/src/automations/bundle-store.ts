@@ -12,8 +12,9 @@ import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
 import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
+import { defaultAiStack } from '../ai-stack.js';
 import { restoreId } from '../release/journal.js';
-import { analyzeAutomationBundle } from './bundle-source.js';
+import { analyzeAutomationBundle, DEFAULT_AI_USE_KEY } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
@@ -57,6 +58,27 @@ export function frozenBundleAi(root: string, selection: AutomationAi) {
     (effort !== null && (snap.launch.values.effort ?? null) !== effort))
     throw new Error('Choose an available agent, model and effort');
   return snap.launch;
+}
+
+/** Single owner resolving the workspace default AI launch when `agent.run` omits `ai`. */
+export function resolveDefaultBundleAi(root: string): {
+  agent: string; model: string | null; effort: string | null; launch: ReturnType<typeof frozenBundleAi>;
+} | null {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) return null;
+  for (const row of defaultAiStack(settings.config)) {
+    try {
+      const snap = launchSnapshot(settings.config, row.agent, 'start', process.env.PATH ?? '', row.values);
+      if (!snap.ok || snap.launch.unavailableCommand) continue;
+      return {
+        agent: row.agent,
+        model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
+        effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
+        launch: snap.launch,
+      };
+    } catch { continue; }
+  }
+  return null;
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
@@ -341,7 +363,8 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
   const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
-    json_type(v.docs,'$.trigger')='object' AS has_condition
+    json_type(v.docs,'$.trigger')='object' AS has_condition,
+    json_type(v.ai_uses,'$.""')='array' AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
       ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
   for (const row of rows) {
@@ -351,7 +374,8 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
       when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
       hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
+      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
+      hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
     } });
     versions.set(uuid, byDigest);
   }
@@ -398,6 +422,24 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
+  const defaultUses = Object.hasOwn(saved.aiUses, DEFAULT_AI_USE_KEY) ? saved.aiUses[DEFAULT_AI_USE_KEY]! : null;
+  const aiFacts: AutomationVersion['facts']['ai'] = choices.map(([name, row]) => {
+    const mean = meanByAlias.get(name);
+    const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
+    return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
+  });
+  if (defaultUses?.length) {
+    const resolved = resolveDefaultBundleAi(root);
+    aiFacts.push({
+      name: 'default',
+      agent: resolved?.agent ?? 'default',
+      model: resolved?.model ?? null,
+      effort: resolved?.effort ?? null,
+      uses: defaultUses,
+      costHint: null,
+      default: true,
+    });
+  }
   return {
     digest, contractVersion: saved.contractVersion, savedAt: saved.savedAt, savedBy: saved.savedBy,
     files: saved.files.map(({ path, source }) => ({ path, bytes: Buffer.byteLength(source) })), docs: saved.docs, parts: saved.parts,
@@ -409,11 +451,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
         until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
-      ai: choices.map(([name, row]) => {
-        const mean = meanByAlias.get(name);
-        const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
-        return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
-      }),
+      ai: aiFacts,
       outside,
       directNetwork: findings.some(finding => finding.outsideEffect === 'network') || effects.some(effect => effect.kind === 'network'),
     },

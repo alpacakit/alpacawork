@@ -20,8 +20,8 @@ import {
   failRunningOperations,
 } from './bundle-runs.js';
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
-import { bundleError, type BundleError } from './bundle-ipc.js';
-import { createBundleOperator, type BundleOperationContext } from './bundle-operations.js';
+import { BUNDLE_TRIGGER_MS, PhaseClock, bundleError, type BundleError, type OperationCallOptions } from './bundle-ipc.js';
+import { createBundleOperator, type BundleOperationContext, type OperatorDependencies } from './bundle-operations.js';
 import { bundleTaskProject } from './bundle-run-scope.js';
 
 const START_MS = 60_000;
@@ -154,7 +154,11 @@ export class BundleRuntime {
   private closing: Promise<void> | undefined;
 
   constructor(readonly root: string, readonly server: string, private readonly orderedWrite: OrderedWrite,
-    private readonly operations: Parameters<typeof createBundleOperator>[2] = {}) {}
+    private readonly operations: Omit<OperatorDependencies, 'clock'> = {}) {}
+
+  private triggerMs(): number {
+    return this.operations?.timing?.triggerMs ?? BUNDLE_TRIGGER_MS;
+  }
 
   private write<T>(work: (db: DatabaseSync) => T) { return this.orderedWrite(() => bundleNowWrite(this.root, work)); }
 
@@ -318,11 +322,14 @@ export class BundleRuntime {
     let result: BundleCompletion;
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
+    const scopeProject = run.automation.project !== null && run.automation.projectUuid !== null
+      ? { id: run.automation.project, uuid: run.automation.projectUuid } : null;
+    const clock = new PhaseClock();
     const operate = createBundleOperator(this.root, {
-      project: run.project, automation: run.automation, config: run.version.config,
+      project: run.project, scopeProject, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
-    }, this.operations);
+    }, { ...this.operations, clock: clock.handle() });
     this.openGrant(run.identity.id, operate, stop);
     const saveCompletion = async (observed: ObservedBundleResult, stopped: boolean) => {
       await this.write(db => {
@@ -352,10 +359,9 @@ export class BundleRuntime {
     try {
       cwd = await mkdtemp(join(this.root, '.automation-run-'));
       const entry = await materializeBundle(this.root, run.version);
-      const triggerMs = this.operations?.timing?.triggerMs;
       result = await runAutomationBundle({ entry, cwd, event: run.event, preview: false,
         timeoutMinutes: run.version.config.limits.timeoutMinutes ?? 10,
-        ...(triggerMs !== undefined ? { triggerMs } : {}),
+        triggerMs: this.triggerMs(),
         token: run.token, server: this.server, restoreId: run.identity.generation }, {
         recordIdentity: identity => this.write(db => {
           const current = bundleRunRow(db, run.key);
@@ -378,7 +384,7 @@ export class BundleRuntime {
           return { allowed: true };
         }),
         operate, beforeStopping: outcome => saveCompletion(outcome, false),
-      }, stop);
+      }, stop, undefined, clock);
     } catch {
       result = { stopped: true, abortedBySignal: stop.aborted, completedAt: Date.now(), timedOut: false, phase: 'trigger', exitCode: null, signal: null, outputTail: [],
         outcome: { state: 'failed', trigger: null, result: null, error: bundleError('program_start_failed') } };
@@ -403,10 +409,11 @@ export class BundleRuntime {
     await Promise.allSettled([...grant.receipts.values()].map(receipt => receipt.result));
   }
 
-  operate(caller: ProgramCaller, operationId: string, operation: Parameters<BundleCallbacks['operate']>[1], input: unknown) {
+  operate(caller: ProgramCaller, operationId: string, operation: Parameters<BundleCallbacks['operate']>[1], input: unknown,
+    options?: OperationCallOptions) {
     const grant = this.grants.get(caller.attemptId);
     if (!grant || grant.stop.aborted) throw new Problem(PROBLEM_CODE.forbidden, 'Automation credential is not active');
-    const fingerprint = digest(JSON.stringify([operation, input]));
+    const fingerprint = digest(JSON.stringify([operation, input, options?.timeoutMs ?? null]));
     const previous = grant.receipts.get(operationId);
     if (previous) {
       if (previous.fingerprint !== fingerprint) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different operation');
@@ -414,7 +421,7 @@ export class BundleRuntime {
     }
     if (grant.receipts.size >= 1000) throw new Problem(PROBLEM_CODE.conflict, 'The run reached its CLI operation limit');
     const result = Promise.resolve().then(() => grant.operate(
-      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0));
+      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0, options));
     grant.receipts.set(operationId, { fingerprint, result });
     return result;
   }
@@ -466,14 +473,15 @@ export class BundleRuntime {
       const permit: BundleOperationContext['permit'] = (db, phase) => !stop.signal.aborted && generation === restoreId(this.root) &&
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
+      const scopeProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid } : null;
+      const clock = new PhaseClock();
       const operate = createBundleOperator(this.root, {
-        project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
-      }, this.operations);
+        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
+      }, { ...this.operations, clock: clock.handle() });
       this.openGrant(uuid, operate, stop.signal);
-      const triggerMs = this.operations?.timing?.triggerMs;
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
         timeoutMinutes: version.config.limits.timeoutMinutes ?? 10,
-        ...(triggerMs !== undefined ? { triggerMs } : {}),
+        triggerMs: this.triggerMs(),
         token, server: this.server, restoreId: generation }, {
         recordIdentity: identity => this.write(db => {
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.identity',json(?)) WHERE id=?").run(JSON.stringify(identity), uuid);
@@ -485,7 +493,7 @@ export class BundleRuntime {
           return { allowed: true };
         }),
         operate,
-      }, stop.signal);
+      }, stop.signal, undefined, clock);
       await this.closeGrant(uuid);
       if (!result.stopped) throw new Problem(PROBLEM_CODE.conflict, 'Waiting to confirm the preview stopped');
       const preview = await this.write(db => {

@@ -678,7 +678,12 @@ export const automationProgramLimitsSchema = z.strictObject({
 export const automationProgramFactsSchema = z.strictObject({
   when: z.strictObject({ event: automationEventKindSchema, where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
   limits: automationProgramLimitsSchema,
-  ai: z.array(ai.extend({ name, uses: z.array(automationAiUseSchema).min(1).nullable(), costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable() })),
+  ai: z.array(ai.extend({
+    name,
+    uses: z.array(automationAiUseSchema).min(1).nullable(),
+    costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable(),
+    default: z.literal(true).optional(),
+  })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),
 });
@@ -861,7 +866,11 @@ export const automationProgramInputs = {
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
       'Use before only with one automation and without a cursor'),
-  operate: z.strictObject({ operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]), input: automationJson }),
+  operate: z.strictObject({
+    operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
+    input: automationJson,
+    timeoutMs: z.number().finite().positive().optional(),
+  }),
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
   save: expected.extend({ files: automationBundleSchema, sourceRequest }),
   pull: selection.extend({ version: digestSchema.optional() }),

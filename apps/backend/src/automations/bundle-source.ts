@@ -406,6 +406,9 @@ function callsGlobalFetch(program: Script['program']): boolean {
   return calls.some(isGlobal);
 }
 
+/** Sentinel key in `aiUses` for `agent.run` calls that omit `ai` and use the workspace default AI. */
+export const DEFAULT_AI_USE_KEY = '';
+
 function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, AiUse][] {
   const param = fn.params[1];
   if (param?.type !== 'Identifier') return [];
@@ -439,6 +442,8 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
         if (ai?.type === 'StringLiteral' && typeof ai.value === 'string' &&
             (operation === 'agent.run' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
           uses.push([ai.value, operation === 'agent.run' ? `${phase}.agent.run` : operation]);
+        else if (operation === 'agent.run' && (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined'))
+          uses.push([DEFAULT_AI_USE_KEY, `${phase}.agent.run`]);
       }
     }
     for (const child of Object.values(node)) visit(child);

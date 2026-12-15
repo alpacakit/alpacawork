@@ -23,6 +23,7 @@
     "disable": "Desligar"
   },
   "ai": {
+    "default": "IA padrão: {{ai}}",
     "judge": "IA de condição: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Atribui tarefas a {{ai}}"

@@ -163,15 +163,16 @@ export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.fil
   const run: string[] = [];
   const other: string[] = [];
   for (const row of facts.ai) {
+    const label = row.default ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
     if (row.stage === "condition" || row.stage === "both") {
       condition.push(t("ai.judge", { ai: aiName(row) }));
     }
     if (row.stage === "run" || row.stage === "both") {
       if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-      else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+      else run.push(label);
     }
     if (!row.stage) {
-      other.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+      other.push(label);
     }
   }
   return { condition, run, other };

@@ -5,6 +5,8 @@ import { installAgentStub } from './agent-stub.ts';
 export type AutomationAiStubOptions = {
   reply?: string;
   review?: { state: 'ok' | 'fix'; summary: string; findings?: unknown[] };
+  reviewProbeFile?: string;
+  reviewProbePaths?: Array<{ name: string; method?: 'GET' | 'POST'; path: string; body?: unknown }>;
   logPrompts?: boolean;
   includeCodex?: boolean;
 };
@@ -53,12 +55,44 @@ if (mode === 'codex') {
   emit({ type: 'system', subtype: 'init', session_id: session });
   emit({ type: 'command_lifecycle', state: 'started', command_uuid: instruction.uuid });
 }
-let isReview = false;
-try {
-  const parsed = JSON.parse(prompt);
-  if (parsed && typeof parsed === 'object' && Array.isArray(parsed.files)) isReview = true;
-} catch {}
+let isReview = prompt.startsWith('Review the saved automation program without running it.');
+if (!isReview) {
+  try {
+    const parsed = JSON.parse(prompt);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.files)) isReview = true;
+  } catch {}
+}
+const runApiProbes = async probes => {
+  const server = process.env.ALPACAWORK_SERVER;
+  const run = process.env.ALPACAWORK_RUN;
+  const token = process.env.ALPACAWORK_RUN_TOKEN;
+  const call = async (probe, headers) => {
+    const method = probe.method ?? 'POST';
+    const reqHeaders = { ...headers };
+    if (method !== 'GET') {
+      reqHeaders['content-type'] = 'application/json';
+      reqHeaders['x-alpacawork-op-id'] = 'probe-' + Math.random().toString(36).slice(2);
+    }
+    const res = await fetch(new URL(probe.path, server), {
+      method,
+      headers: reqHeaders,
+      ...(method !== 'GET' ? { body: JSON.stringify(probe.body ?? {}) } : {}),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const results = {};
+  for (const probe of probes) {
+    const withRun = await call(probe, run && token ? { authorization: 'Alpacawork-Run ' + run + ':' + token } : {});
+    const stripped = await call(probe, { 'x-alpacawork-provider': mode, 'x-alpacawork-conversation': session });
+    results[probe.name] = { withRun, stripped };
+  }
+  return { hasRunEnv: Boolean(run && token && server), mode, session, results };
+};
 let reply = isReview ? ${JSON.stringify(review)} : ${JSON.stringify(defaultReply)};
+if (isReview && ${JSON.stringify(Boolean(options.reviewProbeFile && options.reviewProbePaths?.length))}) {
+  const probed = await runApiProbes(${JSON.stringify(options.reviewProbePaths ?? [])});
+  writeFileSync(${JSON.stringify(options.reviewProbeFile ?? '')}, JSON.stringify(probed));
+}
 if (!isReview) {
   if (${JSON.stringify(Boolean(options.logPrompts))}) {
     appendFileSync(${JSON.stringify(promptLog)}, JSON.stringify(prompt) + '\\n');
@@ -84,25 +118,11 @@ if (!isReview) {
       if (plan.delayMs) await delay(plan.delayMs);
       if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
     }
+    if (typeof plan.exitCode === 'number') {
+      process.exit(plan.exitCode);
+    }
     if (plan.probeWrite) {
-      const server = process.env.ALPACAWORK_SERVER;
-      const run = process.env.ALPACAWORK_RUN;
-      const token = process.env.ALPACAWORK_RUN_TOKEN;
-      const call = async (path, body, headers) => {
-        const res = await fetch(new URL(path, server), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': 'probe-' + Math.random().toString(36).slice(2), ...headers },
-          body: JSON.stringify(body),
-        });
-        return { status: res.status, body: await res.json().catch(() => null) };
-      };
-      const results = {};
-      for (const probe of plan.probeWrite) {
-        const withRun = await call(probe.path, probe.body, run && token ? { authorization: 'Alpacawork-Run ' + run + ':' + token } : {});
-        const stripped = await call(probe.path, probe.body, { 'x-alpacawork-provider': mode, 'x-alpacawork-conversation': session });
-        results[probe.name] = { withRun, stripped };
-      }
-      reply = JSON.stringify({ hasRunEnv: Boolean(run && token && server), mode, session, results });
+      reply = JSON.stringify(await runApiProbes(plan.probeWrite));
     } else if (typeof plan.reply === 'string') {
       reply = plan.reply;
     }

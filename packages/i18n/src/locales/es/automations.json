@@ -23,6 +23,7 @@
     "disable": "Desactivar"
   },
   "ai": {
+    "default": "IA predeterminada: {{ai}}",
     "judge": "IA de condición: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Asigna tareas a {{ai}}"

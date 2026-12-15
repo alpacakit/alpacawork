@@ -108,7 +108,7 @@ export async function run(event, context) {
 ` }];
   const ordered = async <T>(work: () => T | Promise<T>) => work();
   const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered);
-  const reviews = new BundleReviews(root);
+  const reviews = new BundleReviews(root, { timeoutMs: 150 });
   const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, bundleReviews: reviews, opId: randomUUID() });
   const date = () => new Date();
   const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,
@@ -211,6 +211,7 @@ export async function run(event, context) {
       write(db => pruneBundleHistory(db, new Date(Date.now() + 100 * 86_400_000))));
   } finally {
     engine.close();
+    await reviews.close();
     await runtime.close();
   }
   const field = { id: 'audit_item', title: 'Audit item', type: 'text', many: false,

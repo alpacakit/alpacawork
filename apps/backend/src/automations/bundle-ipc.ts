@@ -35,8 +35,17 @@ export class PhaseClock {
   private startedAt: number | null = null;
   private active = false;
   private holds = 0;
+  private onExpire: (() => void) | undefined;
+  private onSync: ((snapshot: ClockSnapshot) => void) | undefined;
 
-  constructor(private readonly onExpire: () => void, private readonly now: () => number = Date.now) {}
+  constructor(onExpire?: () => void, private readonly now: () => number = Date.now) {
+    this.onExpire = onExpire;
+  }
+
+  attach(handlers: { onExpire: () => void; onSync?: (snapshot: ClockSnapshot) => void }): void {
+    this.onExpire = handlers.onExpire;
+    this.onSync = handlers.onSync;
+  }
 
   private clearTimer(): void {
     if (this.timer !== undefined) {
@@ -54,7 +63,7 @@ export class PhaseClock {
       this.remaining = 0;
       this.startedAt = null;
       this.active = false;
-      this.onExpire();
+      this.onExpire?.();
     }, this.remaining);
   }
 
@@ -80,6 +89,10 @@ export class PhaseClock {
     return this.remaining;
   }
 
+  snapshot(): ClockSnapshot {
+    return { state: this.state, remainingMs: this.remainingMs() };
+  }
+
   hold(): ClockSnapshot | null {
     this.holds++;
     if (!this.active || this.state === 'paused') return null;
@@ -87,7 +100,9 @@ export class PhaseClock {
     this.clearTimer();
     this.startedAt = null;
     this.state = 'paused';
-    return { state: 'paused', remainingMs: this.remaining };
+    const next: ClockSnapshot = { state: 'paused', remainingMs: this.remaining };
+    this.onSync?.(next);
+    return next;
   }
 
   release(): ClockSnapshot | null {
@@ -96,7 +111,24 @@ export class PhaseClock {
     if (this.holds > 0 || !this.active || this.state === 'running') return null;
     this.state = 'running';
     this.arm(this.remaining);
-    return { state: 'running', remainingMs: this.remaining };
+    const next: ClockSnapshot = { state: 'running', remainingMs: this.remaining };
+    this.onSync?.(next);
+    return next;
+  }
+
+  handle(): PhaseClockHandle {
+    return {
+      hold: () => {
+        let released = false;
+        this.hold();
+        return () => {
+          if (released) return;
+          released = true;
+          this.release();
+        };
+      },
+      remainingMs: () => this.remainingMs(),
+    };
   }
 
   sync(state: ClockState, remainingMs: number): void {
@@ -112,6 +144,7 @@ export class PhaseClock {
     this.clearTimer();
     this.active = false;
     this.startedAt = null;
+    this.onSync = undefined;
   }
 }
 

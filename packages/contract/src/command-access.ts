@@ -17,6 +17,7 @@ export type Quote = NonNullable<Extract<TaskActor, { kind: 'main' }>['quote']>;
  */
 export type Caller =
   | { kind: 'run'; runId: string; placementId: string; taskId: string; role: 'owner' | 'worker'; responsible: boolean }
+  | { kind: 'automation_agent_run'; runId: string; projectId: string | null }
   | ({ kind: 'coordinator'; conversation: string } &
     ({ source: 'screen'; provider: Provider; runId: string } | { source: CoordinatorSource }))
   | { kind: 'program'; attemptId: string; automationUuid: string; automationId: string; revision: number; runNumber: number;
@@ -260,8 +261,8 @@ export type Act = keyof typeof ACTIONS;
 export const runMayDo = (act: Act): boolean =>
   (ACTIONS[act].grants as readonly Grant[]).some(([seat]) => seat !== 'user' && seat !== 'human' && seat !== 'screen_coordinator');
 
-/** Who the history and a Request record as acting, and where a Run reads. */
-export type Decision = { actor: TaskActor; readScope: string | null };
+/** Who the history and a Request record as acting (null for read-only callers), and where a Run reads. */
+export type Decision = { actor: TaskActor | null; readScope: string | null };
 
 /** Shared report meaning for authorization and execution. A Run manages other Tasks, reports on its own. */
 export function reportIntent(task: Pick<TaskFacts, 'id' | 'baseState' | 'hold' | 'openUserQuestion'>, state: TaskState,
@@ -299,7 +300,25 @@ export function actsOf(action: Action, task: TaskFacts | null, caller: Caller): 
   }
 }
 
-function recordedActor(caller: Caller, quote: Quote | null, message?: string): TaskActor {
+/** Read-only acts permitted to an `agent.run` automation Run within its bound project. */
+const AUTOMATION_AGENT_READ_ACTS: ReadonlySet<Act> = new Set([
+  'task.read',
+  'task.list',
+  'field.list',
+  'automation.types',
+  'automation.get',
+  'automation.list',
+  'automation.calendar',
+  'automation.run.list',
+  'automation.run.get',
+  'automation.pull',
+  'automation.versions',
+  'automation.destination.list',
+  'automation.input',
+  'snippet.list',
+]);
+
+function recordedActor(caller: Exclude<Caller, { kind: 'automation_agent_run' }>, quote: Quote | null, message?: string): TaskActor {
   switch (caller.kind) {
     case 'run': return { kind: 'placement', placementId: caller.placementId };
     case 'program': return 'previewActor' in caller ? caller.previewActor : { kind: 'automation', automationId: caller.automationId,
@@ -389,6 +408,22 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
     return { actor: recordedActor(caller, facts.quote, facts.message), readScope: caller.project };
   if (caller.kind === 'program' || action.name === 'automation.operate')
     return new Problem(PROBLEM_CODE.forbidden, 'This operation requires the current automation run credential', { action: action.name });
+  if (caller.kind === 'automation_agent_run') {
+    if (facts.runProject === null)
+      return new Problem(PROBLEM_CODE.forbidden, 'An automation agent Run cannot access alpacawork without a bound project', { action: action.name },
+        { reason: { kind: 'run_acts_only_own_project_and_run_s_project_was_not_read' } });
+    const acts = actsOf(action, facts.task, caller);
+    for (const act of acts) {
+      const row: Row = ACTIONS[act];
+      const allowed = AUTOMATION_AGENT_READ_ACTS.has(act) &&
+        (row.grants as readonly Grant[]).some(([seat, ...conditions]) =>
+          seat === 'run' && conditions.every(condition => meets(condition, caller, action, facts)));
+      if (!allowed)
+        return new Problem(PROBLEM_CODE.forbidden, `${act} is for ${row.grants.map(describeGrant).join('; or ')}`, { action: act },
+          { reason: { kind: 'authorization_required', action: act, grants: row.grants } });
+    }
+    return { actor: null, readScope: facts.runProject };
+  }
   // A Run read without its project would read every project.
   if (caller.kind === 'run' && facts.runProject === null)
     return new Problem(PROBLEM_CODE.forbidden, "A Run acts only in its own project, and the Run's project was not read", undefined,

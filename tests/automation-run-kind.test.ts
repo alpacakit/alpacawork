@@ -404,16 +404,29 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
     { code: 'forbidden', reason: { kind: 'conversation_belongs_alpacawork_run' } },
   );
 
-  // Presenting the automation Run credential directly is also refused (fail-closed until PR 4c wires stage: 'ai').
+  // Presenting the running agent automation Run credential resolves to a read-only project-scoped caller.
+  assert.deepEqual(
+    resolveCaller(h.root, { run: { runId: autoRun.id, token: receipt.env.ALPACAWORK_RUN_TOKEN! } }, h.store, true),
+    { kind: 'automation_agent_run', runId: autoRun.id, projectId: 'P2' },
+  );
+
+  // Coordinator automation Runs do NOT receive the agent-only read caller (fail-closed until coordinator auth lands).
+  const coordRun = createAutomation(h, { gate: h.gate('coord-security-hold') }, { agent: 'plain', kind: 'coordinator' });
+  await h.tick();
+  const coordReceipt = await until(
+    () => receipts(h.root).find(item => item.cwd === coordRun.cwd),
+    'fake coordinator automation agent ready',
+  );
   assert.throws(
-    () => resolveCaller(h.root, { run: { runId: autoRun.id, token: receipt.env.ALPACAWORK_RUN_TOKEN! } }, h.store, true),
+    () => resolveCaller(h.root, { run: { runId: coordRun.id, token: coordReceipt.env.ALPACAWORK_RUN_TOKEN! } }, h.store, true),
     { code: 'forbidden', reason: { kind: 'run_not_current_placement' } },
   );
 
   // Clean shutdown.
   h.release('security-hold');
+  h.release('coord-security-hold');
   await until(() => {
-    // Projection is paused, so drive a manual import + wait until the Run ends cleanly.
-    return !alive(receipt.pid);
-  }, 'fake automation agent exits after gate release');
+    // Projection is paused, so drive a manual import + wait until the Runs exit cleanly.
+    return !alive(receipt.pid) && !alive(coordReceipt.pid);
+  }, 'fake automation agents exit after gate release');
 });

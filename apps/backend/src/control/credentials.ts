@@ -135,6 +135,13 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential is missing or invalid', undefined, { reason: { kind: 'run_credential_missing_or_invalid' } });
   const found = store?.credentialOf(credential.runId);
   if (!store || !found) throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+  if (found.kind === 'automation') {
+    const { run } = found;
+    // Only running `agent` automation Runs receive read-only project-scoped access; `coordinator` Runs remain refused until wired.
+    if (run.automation.kind !== 'agent' || run.state !== 'running')
+      throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+    return { kind: 'automation_agent_run', runId: run.id, projectId: run.automation.projectId };
+  }
   const { run, placement } = found;
   const current = run.state === 'running' && placement !== null && placement.active && placement.taskId === run.task &&
     (run.role !== 'owner' || placement.responsible);

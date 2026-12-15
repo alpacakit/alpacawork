@@ -6,17 +6,21 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
-  automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramSaveResultSchema,
-  automationProgramViewResultSchema, type AutomationConfig,
+  automationProgramListResultSchema, automationProgramPreviewSchema, automationProgramRunReceiptSchema,
+  automationProgramRunViewSchema, automationProgramSaveResultSchema, automationProgramViewResultSchema,
+  type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
+import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
+import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { isAutomationRun, isRunEnded } from '@alpacawork/contract/run';
 import { migrateExistingDatabase, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
+import { executeAutomationAiRun } from '@alpacawork/backend/test-dist/automations/automation-ai-run.js';
+import { PhaseClock, type AutomationTimingOptions } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { AUTOMATION_AI_PARALLEL } from '@alpacawork/backend/test-dist/runs/scheduler.js';
-import type { AutomationTimingOptions } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
+import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -32,7 +36,10 @@ async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, de
   }
 }
 
-async function agentRunFixture(t: TestContext, options: { automationTiming?: AutomationTimingOptions } = {}) {
+async function agentRunFixture(
+  t: TestContext,
+  options: { automationTiming?: AutomationTimingOptions; stub?: AutomationAiStubOptions } = {},
+) {
   const savedEnv = new Map(['PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
     .map(key => [key, process.env[key]]));
   const cleanups: (() => void)[] = [];
@@ -60,7 +67,9 @@ async function agentRunFixture(t: TestContext, options: { automationTiming?: Aut
   process.env.XDG_STATE_HOME = join(flow.root, 'state');
   process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
   delete process.env.ALPACAWORK_MANAGED_RELEASES;
-  const stub = installAutomationAiStub(flow.root, { reply: 'Default stub reply', logPrompts: true, includeCodex: true });
+  const stub = installAutomationAiStub(flow.root, {
+    reply: 'Default stub reply', logPrompts: true, includeCodex: true, ...options.stub,
+  });
   process.env.PATH = stub.path;
   writeFileSync(join(flow.root, 'config.yaml'), stringify({
     agents: {
@@ -113,7 +122,13 @@ async function agentRunFixture(t: TestContext, options: { automationTiming?: Aut
     return parsed.run.finishedAt ? parsed : undefined;
   }, `automation ${automation} run ${number} to settle`);
 
-  return { ...flow, server, stub, enable, runNow, finished };
+  const get = async (command: string, query: Record<string, string> = {}) => {
+    const res = await commandFetch(url(command, query));
+    const text = await res.text();
+    assert.equal(res.status, 200, text);
+    return JSON.parse(text);
+  };
+  return { ...flow, server, stub, url, get, post, enable, runNow, finished };
 }
 
 test('agent.run returns reply and runId, reports detail.phase on schema errors, queues in the 2-slot pool, and stops on timeout/abort', { timeout: 30_000 }, async t => {
@@ -273,36 +288,76 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
   assert.deepEqual(JSON.parse(readFileSync(globalErrorFile, 'utf8')), { code: 'invalid', detail: { phase: 'input' } });
 });
 
-test('agent.run AI is refused when attempting alpacawork write operations', { timeout: 25_000 }, async t => {
-  const f = await agentRunFixture(t);
-  const existing = await f.plan('Existing task for write-refusal test');
-  const beforeTaskCount = f.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM tasks').get()!.count));
-  const beforeLogCount = f.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM task_log').get()!.count));
-  const resultFile = join(f.root, 'security-result.json');
+test('agent.run AI can read within its project, is refused outside its project and on writes, and pre-enable review Run cannot read or write', { timeout: 30_000 }, async t => {
+  const flowProbe = await agentRunFixture(t);
+  const ownTask = await flowProbe.plan('Own project task for read/write probe');
+  const ownTaskGetRes = await commandFetch(new URL(`/api/commands/task/get?task=${ownTask}`, flowProbe.server.url));
+  assert.equal(ownTaskGetRes.status, 200);
+  const ownTaskHash = ((await ownTaskGetRes.json()) as { task: { hash: string } }).task.hash;
+  // Create a second active project with its own task to verify cross-project read isolation.
+  const otherProjectRes = await commandFetch(new URL('/api/commands/task/new', flowProbe.server.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ parent: 'none', kind: 'project', color: '#39659b', title: 'Other project' }),
+  });
+  assert.equal(otherProjectRes.status, 200, await otherProjectRes.clone().text());
+  const otherProject = ((await otherProjectRes.json()) as { task: { id: string } }).task.id;
+  const otherTaskRes = await commandFetch(new URL('/api/commands/task/new', flowProbe.server.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ parent: otherProject, title: 'Other project secret task' }),
+  });
+  assert.equal(otherTaskRes.status, 200, await otherTaskRes.clone().text());
+  const otherTask = ((await otherTaskRes.json()) as { task: { id: string } }).task.id;
 
-  const automationId = await f.enable('Write refusal probe', { on: scheduled, limits: { perDay: 5 } }, `
+  const beforeTaskCount = flowProbe.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM tasks').get()!.count));
+  const beforeLogCount = flowProbe.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM task_log').get()!.count));
+  const resultFile = join(flowProbe.root, 'security-result.json');
+
+  const automationId = await flowProbe.enable('Read/write scope probe', { on: scheduled, limits: { perDay: 5 } }, `
     import { writeFileSync } from 'node:fs';
-    /** Probe that agent.run AI cannot create or comment on tasks. */
+    /** Probe read and write boundaries for agent.run AI. */
     export async function run(_event, context) {
       const { reply, runId } = await context.agent.run({
         prompt: 'STUB_PLAN:' + JSON.stringify({
           probeWrite: [
-            { name: 'taskNew', path: '/api/commands/task/new', body: { parent: ${JSON.stringify(f.project)}, title: 'Unauthorized task' } },
-            { name: 'taskComment', path: '/api/commands/task/comment', body: { task: ${JSON.stringify(existing)}, title: 'Note', description: 'Unauthorized comment' } },
+            { name: 'readOwnTask', method: 'GET', path: '/api/commands/task/get?task=' + ${JSON.stringify(ownTask)} },
+            { name: 'listOwnTasks', method: 'GET', path: '/api/commands/task/list' },
+            { name: 'readOtherProjectTask', method: 'GET', path: '/api/commands/task/get?task=' + ${JSON.stringify(otherTask)} },
+            { name: 'taskNew', method: 'POST', path: '/api/commands/task/new', body: { parent: ${JSON.stringify(flowProbe.project)}, title: 'Unauthorized task' } },
+            { name: 'taskComment', method: 'POST', path: '/api/commands/task/comment', body: { task: ${JSON.stringify(ownTask)}, expectedTaskHash: ${JSON.stringify(ownTaskHash)}, title: 'Note', description: 'Unauthorized comment' } },
           ],
         }),
       });
       writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ runId, probe: JSON.parse(reply) }));
-      return { summary: 'Probed write refusal' };
+      return { summary: 'Probed read and write scope' };
     }
   `);
 
-  const settled = await f.finished(automationId, await f.runNow(automationId, 'security-probe'));
+  const settled = await flowProbe.finished(automationId, await flowProbe.runNow(automationId, 'security-probe'));
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
 
   const { runId, probe } = JSON.parse(readFileSync(resultFile, 'utf8'));
   assert.match(runId, /^R\d+$/);
   assert.equal(probe.hasRunEnv, true, 'automation AI Run should receive ALPACAWORK_SERVER, ALPACAWORK_RUN, ALPACAWORK_RUN_TOKEN');
+
+  // Reads within the agent.run project succeed with the Run credential and are refused when stripped.
+  assert.equal(probe.results.readOwnTask.withRun.status, 200, JSON.stringify(probe.results.readOwnTask.withRun));
+  assert.equal(probe.results.readOwnTask.withRun.body?.task?.id, ownTask);
+  assert.equal(probe.results.readOwnTask.stripped.status, 403);
+
+  assert.equal(probe.results.listOwnTasks.withRun.status, 200, JSON.stringify(probe.results.listOwnTasks.withRun));
+  const listedIds = (probe.results.listOwnTasks.withRun.body?.tasks ?? []).map((item: { id: string }) => item.id);
+  assert.ok(listedIds.includes(ownTask), 'own project task must appear in scoped task/list');
+  assert.ok(!listedIds.includes(otherTask), 'other project task must not leak into scoped task/list');
+  assert.equal(probe.results.listOwnTasks.stripped.status, 403);
+
+  // Reading a task in another project is refused.
+  assert.equal(probe.results.readOtherProjectTask.withRun.status, 403, JSON.stringify(probe.results.readOtherProjectTask.withRun));
+  assert.equal(probe.results.readOtherProjectTask.withRun.body?.error?.code, 'forbidden');
+  assert.equal(probe.results.readOtherProjectTask.stripped.status, 403);
+
+  // Write operations are refused with both Run credential and stripped conversation claim.
   for (const name of ['taskNew', 'taskComment'] as const) {
     assert.equal(probe.results[name].withRun.status, 403, `${name} with Run credential must be refused`);
     assert.equal(probe.results[name].withRun.body?.error?.code, 'forbidden');
@@ -310,10 +365,45 @@ test('agent.run AI is refused when attempting alpacawork write operations', { ti
     assert.equal(probe.results[name].stripped.body?.code ?? probe.results[name].stripped.body?.error?.code, 'forbidden');
   }
 
-  const afterTaskCount = f.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM tasks').get()!.count));
-  const afterLogCount = f.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM task_log').get()!.count));
+  const afterTaskCount = flowProbe.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM tasks').get()!.count));
+  const afterLogCount = flowProbe.store(runs => Number(runs.connection.prepare('SELECT count(*) AS count FROM task_log').get()!.count));
   assert.equal(afterTaskCount, beforeTaskCount, 'no task may be created by agent.run AI');
   assert.equal(afterLogCount, beforeLogCount, 'no comment may be added by agent.run AI');
+
+  // Verify pre-enable review runs through the standard automation Run path with projectId: null (refusing all reads & writes).
+  const reviewProbeOutput = join(flowProbe.root, 'review-probe-result.json');
+  const reviewFixture = await agentRunFixture(t, {
+    stub: {
+      reviewProbeFile: reviewProbeOutput,
+      reviewProbePaths: [
+        { name: 'readTaskList', method: 'GET', path: '/api/commands/task/list' },
+        { name: 'writeTask', method: 'POST', path: '/api/commands/task/new', body: { parent: 'P1', title: 'Review write' } },
+      ],
+    },
+  });
+  const saved = automationProgramSaveResultSchema.parse(await reviewFixture.post('new', {
+    under: reviewFixture.project,
+    name: 'Review Run probe',
+    files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};\n/** Do nothing. */\nexport function run() { return { summary: 'ok' }; }\n` }],
+  }));
+  await waitFor(async () => {
+    const view = automationProgramViewResultSchema.parse(await reviewFixture.get('get', { automation: saved.automation.id }));
+    return view.automation.latest.review.state === 'ok' ? view : undefined;
+  }, 'pre-enable review Run to finish');
+  const reviewProbe = JSON.parse(readFileSync(reviewProbeOutput, 'utf8'));
+  assert.equal(reviewProbe.hasRunEnv, true);
+  assert.equal(reviewProbe.results.readTaskList.withRun.status, 403, 'pre-enable review Run must not read alpacawork');
+  assert.equal(reviewProbe.results.writeTask.withRun.status, 403, 'pre-enable review Run must not write alpacawork');
+
+  const reviewStore = new RunStore(reviewFixture.root, { busyTimeoutMs: 1_000 }, true);
+  try {
+    const reviewRuns = reviewStore.connection.prepare(`SELECT id FROM runs WHERE json_extract(record,'$.role')='automation'`).all() as Array<{ id: number }>;
+    const matched = reviewRuns
+      .map(row => reviewStore.runtimeGet(`R${row.id}`))
+      .find(run => run && isAutomationRun(run) && run.automation.automationId === saved.automation.id && run.automation.projectId === null);
+    assert.ok(matched, 'pre-enable review must be recorded as an automation Run with projectId: null');
+    assert.equal(matched.state, 'succeeded');
+  } finally { reviewStore.close(); }
 });
 
 test('migration 20261215200000_automation_agent_run renames ai.ask records and recreates partial indexes', async t => {
@@ -402,10 +492,12 @@ async function fillAutomationAiPool(
     const number = await f.runNow(id, `block-${i + 1}`);
     blockerRuns.push({ id, number });
   }
+  const blockerIds = new Set(blockerRuns.map(b => b.id));
   await waitFor(() => {
     const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
     try {
-      const running = store.readUnfinished().filter(run => isAutomationRun(run) && run.state === 'running');
+      const running = store.readUnfinished().filter(run =>
+        isAutomationRun(run) && blockerIds.has(run.automation.automationId) && run.automation.projectId !== null && run.state === 'running');
       return running.length >= AUTOMATION_AI_PARALLEL ? running.length : undefined;
     } finally { store.close(); }
   }, `all ${AUTOMATION_AI_PARALLEL} automation AI slots to become running`);
@@ -419,8 +511,7 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
     automationTiming: { triggerMs, queueWaitMs: 8_000, remainingGraceMs: 250 },
   });
   const gateFile = join(f.root, 'pool-release-gate');
-  const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
-
+  // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
   const waiterId = await f.enable('Trigger waiter', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10 },
@@ -437,6 +528,7 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
       return { summary: 'Completed after queued trigger AI call' };
     }
   `);
+  const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
 
   const waiterNumber = await f.runNow(waiterId, 'wait-while-full');
   // Confirm the trigger's automation AI Run is actually queued behind the saturated pool.
@@ -471,7 +563,6 @@ test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, an
   const hangGate = join(f.root, 'hang-after-start-gate');
   const waitResultsFile = join(f.root, 'wait-timeout-results.json');
   const graceResultFile = join(f.root, 'grace-timeout-result.json');
-  const { blockerRuns } = await fillAutomationAiPool(f, poolGate);
 
   // 1. While pool is saturated, queueWaitMs (500ms) and shorter timeoutMs (200ms) both fail with timeout and no runId.
   const queueTimeoutId = await f.enable('Queue wait timeouts', {
@@ -498,6 +589,7 @@ test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, an
       return { summary: 'Checked queue wait timeouts' };
     }
   `);
+  const { blockerRuns } = await fillAutomationAiPool(f, poolGate);
 
   const queueRun = await f.finished(queueTimeoutId, await f.runNow(queueTimeoutId, 'queue-timeout-check'));
   assert.equal(queueRun.run.state, 'done', JSON.stringify(queueRun.run));
@@ -545,4 +637,228 @@ test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, an
   const graceResult = JSON.parse(readFileSync(graceResultFile, 'utf8'));
   assert.equal(graceResult.code, 'timeout');
   assert.match(graceResult.detail.runId, /^R\d+$/);
+});
+
+test('agent.run through HTTP automation/operate shares the same PhaseClock and enforces timeoutMs', { timeout: 30_000 }, async t => {
+  const triggerMs = 1_200;
+  const holdFullMs = 1_800; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
+  const f = await agentRunFixture(t, {
+    automationTiming: { triggerMs, queueWaitMs: 8_000, remainingGraceMs: 250 },
+  });
+  const gateFile = join(f.root, 'http-operate-pool-gate');
+  const resultFile = join(f.root, 'http-operate-result.json');
+
+  const waiterId = await f.enable('HTTP operate clock waiter', {
+    on: scheduled,
+    limits: { perDay: 10, aiCallsPerDay: 10 },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    const callOperate = async (input, timeoutMs) => {
+      const res = await fetch(new URL('/api/commands/automation/operate', process.env.ALPACAWORK_SERVER), {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Alpacawork-Program ' + process.env.ALPACAWORK_PROGRAM_TOKEN,
+          'x-alpacawork-client': 'cli',
+          ${JSON.stringify(CONTRACT_HEADER)}: ${JSON.stringify(String(CLI_CONTRACT))},
+          ${JSON.stringify(RESTORE_HEADER)}: process.env.ALPACAWORK_PROGRAM_RESTORE_ID,
+          'x-alpacawork-op-id': 'http-op-' + Math.random().toString(36).slice(2),
+        },
+        body: JSON.stringify({ operation: 'agent.run', input, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    /** Call agent.run via HTTP automation/operate while the pool is saturated. */
+    export async function trigger() {
+      const timedOut = await callOperate({ prompt: 'Short timeout via HTTP operate' }, 180);
+      const ok = await callOperate({ prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'http-ok' }) });
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ timedOut, ok }));
+      return { run: true, reason: 'HTTP operate got: ' + (ok.body?.reply ?? 'none') };
+    }
+    /** Finish once trigger succeeds. */
+    export async function run() {
+      return { summary: 'HTTP operate passed' };
+    }
+  `);
+  const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
+
+  const waiterNumber = await f.runNow(waiterId, 'http-operate-wait');
+  // Wait for the second (non-timed-out) HTTP agent.run to enter queued state after the 180ms timeout completes.
+  await waitFor(() => {
+    const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+    try {
+      const queued = store.readUnfinished().find(run =>
+        isAutomationRun(run) && run.automation.automationId === waiterId && run.automation.projectId !== null && run.state === 'queued');
+      return queued?.id;
+    } finally { store.close(); }
+  }, 'HTTP automation/operate agent.run to enter queued state');
+
+  await delay(holdFullMs);
+  writeFileSync(gateFile, 'go');
+
+  const settled = await f.finished(waiterId, waiterNumber);
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+  assert.equal(settled.run.trigger?.reason, 'HTTP operate got: http-ok');
+
+  const out = JSON.parse(readFileSync(resultFile, 'utf8'));
+  assert.notEqual(out.timedOut.status, 200, 'explicit timeoutMs via HTTP automation/operate must time out');
+  assert.equal(out.ok.status, 200, JSON.stringify(out.ok));
+  assert.equal(out.ok.body?.reply, 'http-ok');
+
+  for (const blocker of blockerRuns) {
+    assert.equal((await f.finished(blocker.id, blocker.number)).run.state, 'done');
+  }
+});
+
+test('per-run 2-slot gate does not impose the 60s workspace queue-wait cap on the 3rd parallel call', { timeout: 25_000 }, async t => {
+  // queueWaitMs is deliberately much shorter than the first two calls' execution duration, yet > scheduler tick.
+  const f = await agentRunFixture(t, {
+    automationTiming: { queueWaitMs: 900, remainingGraceMs: 250 },
+  });
+  const resultFile = join(f.root, 'per-run-gate-result.json');
+
+  const id = await f.enable('Per-run gate queue', { on: scheduled, limits: { perDay: 5, aiCallsPerDay: 10 } }, `
+    import { writeFileSync } from 'node:fs';
+    /** Launch 3 parallel calls exceeding queueWaitMs; all 3 must succeed. */
+    export async function run(_event, context) {
+      const replies = await Promise.all([1, 2, 3].map(n => context.agent.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({ delayMs: n <= 2 ? 1_400 : 50, reply: 'item-' + n }),
+      })));
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(replies));
+      return { summary: 'All 3 succeeded' };
+    }
+  `);
+
+  const settled = await f.finished(id, await f.runNow(id, 'per-run-gate'));
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+  const replies = JSON.parse(readFileSync(resultFile, 'utf8')) as Array<{ reply: string; runId: string }>;
+  assert.deepEqual(replies.map(r => r.reply), ['item-1', 'item-2', 'item-3']);
+});
+
+test('unsaved preview refuses agent.run targeting another project', { timeout: 25_000 }, async t => {
+  const f = await agentRunFixture(t);
+  const otherProjectRes = await commandFetch(new URL('/api/commands/task/new', f.server.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ parent: 'none', kind: 'project', color: '#39659b', title: 'Preview other project' }),
+  });
+  assert.equal(otherProjectRes.status, 200, await otherProjectRes.clone().text());
+  const otherProject = ((await otherProjectRes.json()) as { task: { id: string } }).task.id;
+  const errorFile = join(f.root, 'preview-cross-project.json');
+  const at = new Date().toISOString();
+
+  const rawPreview = await f.post('preview', {
+    under: f.project,
+    run: true,
+    files: [{
+      path: 'main.ts',
+      source: `
+        import { writeFileSync } from 'node:fs';
+        export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};
+        /** Attempt cross-project agent.run in an unsaved preview. */
+        export async function run(_event, context) {
+          try {
+            await context.agent.run({ projectId: ${JSON.stringify(otherProject)}, prompt: 'Cross-project' });
+            writeFileSync(${JSON.stringify(errorFile)}, JSON.stringify({ ok: true }));
+          } catch (error) {
+            writeFileSync(${JSON.stringify(errorFile)}, JSON.stringify({ code: error.code }));
+          }
+          return { summary: 'Checked preview scope' };
+        }
+      `,
+    }],
+    syntheticEvent: { kind: 'schedule', ref: 'preview-scope', at, manual: true, scheduledAt: at },
+  });
+  const preview = automationProgramPreviewSchema.parse(rawPreview.preview);
+
+  assert.equal(preview.outcome.state, 'done', JSON.stringify(preview));
+  assert.deepEqual(JSON.parse(readFileSync(errorFile, 'utf8')), { code: 'forbidden' });
+});
+
+test('agent.run reports detail.reason on failed Run, exposes default AI in facts.ai, stops Run on post-create throw, and preserves paused PhaseClock on reset', { timeout: 25_000 }, async t => {
+  const f = await agentRunFixture(t);
+  const errorFile = join(f.root, 'failed-run-reason.json');
+
+  // 1. Default-AI automation (no config.uses.ai) surfaces default AI in facts.ai and hasAi: true, and failed Run includes detail.reason.
+  const created = automationProgramSaveResultSchema.parse(await f.post('new', {
+    under: f.project,
+    name: 'Default AI and failure reason',
+    files: [{
+      path: 'main.ts',
+      source: `
+        import { writeFileSync } from 'node:fs';
+        export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};
+        /** Run default AI and capture temporary failure reason. */
+        export async function run(_event, context) {
+          try {
+            await context.agent.run({ prompt: 'STUB_PLAN:' + JSON.stringify({ exitCode: 1 }) });
+          } catch (error) {
+            writeFileSync(${JSON.stringify(errorFile)}, JSON.stringify({ code: error.code, detail: error.detail }));
+          }
+          return { summary: 'Captured failure' };
+        }
+      `,
+    }],
+  }));
+  const defaultAiRow = created.automation.latest.facts.ai.find(row => row.default === true);
+  assert.ok(defaultAiRow, `expected default AI row in facts.ai, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
+  assert.equal(defaultAiRow.agent, 'claude');
+  assert.equal(defaultAiRow.model, 'haiku');
+  assert.equal(defaultAiRow.effort, 'low');
+  assert.deepEqual(defaultAiRow.uses, ['run.agent.run']);
+
+  const listed = automationProgramListResultSchema.parse(await f.get('list', { under: f.project }));
+  const listedRow = listed.automations.find(item => item.id === created.automation.id);
+  assert.equal(listedRow?.latest.hasAi, true);
+
+  await f.post('enable', {
+    automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true,
+  });
+  const settled = await f.finished(created.automation.id, await f.runNow(created.automation.id, 'fail-reason'));
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+  const failOut = JSON.parse(readFileSync(errorFile, 'utf8'));
+  assert.equal(failOut.code, 'temporary');
+  assert.match(failOut.detail.runId, /^R\d+$/);
+  assert.equal(typeof failOut.detail.reason, 'string');
+  assert.ok(failOut.detail.reason.length > 0);
+
+  // 2. executeAutomationAiRun stops its created Run if an exception occurs after creation.
+  let createdRunId: string | null = null;
+  await assert.rejects(
+    executeAutomationAiRun(f.root, {
+      agent: 'claude',
+      launch: { adapter: 'claude', argv: ['claude'], path: process.env.PATH ?? '', values: { model: 'haiku', effort: 'low' }, env: [] },
+      automation: { automationId: created.automation.id, runNumber: 1, operationId: 'post-create-throw', kind: 'agent', projectId: f.project },
+      prompt: 'STUB_PLAN:' + JSON.stringify({ delayMs: 200, reply: 'never' }),
+      signal: new AbortController().signal,
+      waitDeadlineMs: Date.now() + 5_000,
+      onStarted: () => { throw new Error('boom-after-create'); },
+      computeRunDeadlineMs: () => Date.now() + 5_000,
+    }),
+    /boom-after-create/,
+  );
+  const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+  try {
+    const row = store.connection.prepare(
+      `SELECT id FROM runs WHERE json_extract(record,'$.role')='automation' AND json_extract(record,'$.automation.operationId')='post-create-throw'`,
+    ).get() as { id: number } | undefined;
+    assert.ok(row, 'expected automation Run to be created before throw');
+    createdRunId = `R${row.id}`;
+    const run = store.runtimeGet(createdRunId);
+    assert.ok(run && isRunEnded(run.state), `expected Run ${createdRunId} to be stopped on post-create throw, saw ${run?.state}`);
+  } finally { store.close(); }
+
+  // 3. PhaseClock keeps paused state across reset() and emits the paused snapshot.
+  const clock = new PhaseClock();
+  clock.attach({ onExpire: () => {} });
+  clock.reset(5_000);
+  const release = clock.handle().hold();
+  const next = clock.reset(60_000);
+  assert.equal(next.state, 'paused');
+  assert.equal(next.remainingMs, 60_000);
+  assert.equal(clock.snapshot().state, 'paused');
+  assert.equal(clock.snapshot().remainingMs, 60_000);
+  release();
+  assert.equal(clock.snapshot().state, 'running');
+  clock.stop();
 });
