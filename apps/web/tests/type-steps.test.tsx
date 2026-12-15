@@ -44,7 +44,6 @@ const SHEET = [
   "font: var(--text-base) / var(--text-base--line-height) var(--font-sans)",
   "letter-spacing: var(--text-base--letter-spacing)",
   "font-size: 0.85em",
-  "font-size: var(--label-text-size)",
   "line-height: normal",
 ];
 
