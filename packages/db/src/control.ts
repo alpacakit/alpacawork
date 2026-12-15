@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { connectControlDatabase } from './control-writer.js';
+import { connectControlDatabase, recordSequence } from './control-writer.js';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrateDatabase, databaseMigrationHistory } from './migrate.js';
 import { validateControlMigrations } from './control-migrations.js';
@@ -258,16 +258,26 @@ function controlTransaction(store: TransactionBoundary, begin: TransactionBegin)
   const savepoint = !own && write ? `${store.savepoint}_${randomUUID().replaceAll('-', '')}` : null;
   if (own) exec(begin);
   else if (savepoint) exec(`SAVEPOINT ${savepoint}`);
+  let after: number | null = null;
+  if (own && write) {
+    try { after = recordSequence(db); }
+    catch (error) {
+      try { exec('ROLLBACK'); } catch { /* Preserve the original failure. */ }
+      throw error;
+    }
+  }
   const scope = write ? new ChangeScope(root, db, parent) : undefined;
   let ended = false;
   return {
     run<T>(work: () => T): T { return scope ? scope.run(work) : work(); },
     commit() {
+      const through = after !== null ? recordSequence(db) : null;
       if (own) exec('COMMIT');
       else if (savepoint) exec(`RELEASE ${savepoint}`);
       // The committed journal is published synchronously, before a callback/response can observe success.
       ended = true;
-      scope?.finish(true);
+      const records = after !== null && through !== null && through > after ? [after, through] as const : null;
+      scope?.finish(true, records);
     },
     rollback() {
       if (ended) return;

@@ -44,8 +44,15 @@ export function holdControlWriter(root: string, lifetime = true): () => void {
 /** Connections also take ownership in maintenance/library composition, before SQLite opens any file. */
 export function controlConnectionLease(root: string): () => void { return holdControlWriter(root, false); }
 
+/** Single Owner of reading the monotonic `record_changes` sequence from `sqlite_sequence`. */
+export function recordSequence(db: DatabaseSync): number {
+  const row = db.prepare("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='record_changes'), 0) AS seq").get();
+  return Number(row?.seq ?? 0);
+}
+
 /** Single Owner of SQLite connection pragmas required for control database writes. */
 export function prepareControlConnection(db: DatabaseSync): DatabaseSync {
+  // Enable recursive triggers so REPLACE statements inside product writes also emit DELETE rows into record_changes.
   db.exec('PRAGMA recursive_triggers=ON');
   return db;
 }

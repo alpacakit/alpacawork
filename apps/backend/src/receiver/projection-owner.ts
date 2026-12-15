@@ -301,20 +301,31 @@ export class ProjectionOwner {
   }
   private async assemble(force: boolean, before: HeldFrame | undefined, personal: PersonalProjection,
     started: number, retain?: ReadonlySet<string>): Promise<(() => void) | undefined> {
-    const range = this.options.log.read('projection'), full = force || !before || range.kind === 'overflow';
+    const range = this.options.log.read('projection');
     const through = range.through, marksDay = this.marksCalendar(Date.now());
     const marksDayChanged = before?.marksDay !== marksDay;
+    const declared = range.kind === 'changes'
+      ? range.batches.flatMap(batch => batch.records ? [batch.records] : [])
+      : [];
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
     const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= Date.now()).map(([id]) => id));
+    const db = this.assemblyReader.connection;
+    db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+    const deltaCheck = !force && before && range.kind !== 'overflow' ? before.records.readsAsDelta(db, declared) : undefined;
+    const full = force || !before || range.kind === 'overflow' || !deltaCheck!.delta;
     if (!full && !this.needsResident(retain) && !marksDayChanged && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
+    if (deltaCheck && !deltaCheck.delta) {
+      console.error('Projection rebuilt after database changes outside the server', {
+        reason: deltaCheck.reason,
+        tables: before!.records.undeclaredChangeCounts(db, declared),
+      });
+    }
     const pv = ((before?.pv ?? 0) + 1) as ProjectionVersion;
     const reloadKeys = new Map(this.repairKeys);
     const changeKeys = [...keys, ...reloadKeys.values()];
     const reloadTasks = new Set([...repairing].filter(([, kinds]) => kinds.has('records')).map(([id]) => id));
     for (const id of retain ?? []) if (before?.records.isFrozen(id)) reloadTasks.add(id);
-    const db = this.assemblyReader.connection;
-    db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
     const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
       ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, { clearC9Marks: before!.clearedC9Marks })
       : before!.records.advanceSteps(db, changeKeys, pv, [], { clearC9Marks: before!.clearedC9Marks }));
@@ -614,7 +625,7 @@ export class ProjectionOwner {
     if (result.clearedC9Marks) for (const id of result.clearedC9Marks) frame.clearedC9Marks.add(id);
     for (const { task, kinds } of result.repairs) this.repairs.set(task, new Set([...this.repairs.get(task) ?? [], ...kinds]));
     for (const key of result.reloadKeys) this.repairKeys.set(JSON.stringify(key), key);
-    if (this.repairs.size || this.repairKeys.size) this.schedule();
+    if (result.rebuild || this.repairs.size || this.repairKeys.size) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
   private *liveTurnSteps(frame: HeldFrame, readFrame: PublishedFrame, candidates: Iterable<string>): RecordWork<HeldFrame['liveTurns']> {

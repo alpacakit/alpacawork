@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
-import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
+import { DatabaseSync } from 'node:sqlite';
+import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, prepareControlConnection, touch, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { productWrite } from './helpers/product-write.ts';
+import { coordinatorRecord } from './runs-fixtures.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-events.js';
@@ -37,7 +40,8 @@ test('reads bypass batching, preserve old frames and recover every resource afte
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-owner-')));
   const original = createOriginal({ tasks: 160, logs: 320, runs: 7, seed: 'projection-owner' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
-  const db = openControlDatabase(root, { busyTimeoutMs: 1000 }), log = new ChangeLog(2);
+  const store = new ControlStore(root), log = new ChangeLog(2);
+  const journal = keepControlChanges(root, log);
   const frames: PublishedFrame[] = [];
   let failPersonal = false, changeDuringPersonal = false, personalRevision: string | null = null;
   const owner = new ProjectionOwner({ root, generation: 'synthetic-generation', log, locations: () => ({}),
@@ -47,12 +51,14 @@ test('reads bypass batching, preserve old frames and recover every resource afte
       return {
       person: { settings: heldRevision, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     }; }, published: frame => { frames.push(frame); } });
-  t.after(async () => { await owner.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  t.after(async () => { await owner.close(); journal.close(); store.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   await owner.start();
   const first = owner.current!, other = readBundle(first, 'T14'), originalTitle = readBundle(first, 'T5')!.task.meta.title;
   function title(value: string) {
-    db.prepare("UPDATE tasks SET title=?,revision=revision+1 WHERE external_id='T5'").run(value);
-    return log.append([{ kind: 'task', id: 'T5' }]);
+    productWrite(store, [{ kind: 'task', id: 'T5' }], db => {
+      db.prepare("UPDATE tasks SET title=?,revision=revision+1 WHERE external_id='T5'").run(value);
+    });
+    return log.latest;
   }
   const floor = title('Synthetic newer title');
   const updated = await owner.read(floor);
@@ -113,19 +119,26 @@ function workspace(t: TestContext, seed: string) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-failure-')));
   const original = createOriginal({ tasks: 16, logs: 32, runs: 2, seed }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
-  const db = openControlDatabase(root, { busyTimeoutMs: 1000 }), log = new ChangeLog(100);
+  const db = new DatabaseSync(controlDatabasePath(root));
+  prepareControlConnection(db);
+  db.exec('PRAGMA busy_timeout = 1000');
+  const store = new ControlStore(root), log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
   const owners: ProjectionOwner[] = [];
   t.after(async () => {
     const closed = await Promise.allSettled(owners.map(owner => owner.close()));
-    db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true });
+    journal.close(); store.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true });
     const failed = closed.find(result => result.status === 'rejected');
     if (failed?.status === 'rejected') throw failed.reason;
   });
+  const write = <T = void>(keys: readonly ChangeKey[], mutate: (conn: DatabaseSync) => T) => productWrite(store, keys, mutate);
   const title = (id: string, value: string) => {
-    db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(value, id);
-    return log.append([{ kind: 'task', id }]);
+    write([{ kind: 'task', id }], conn => {
+      conn.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(value, id);
+    });
+    return log.latest;
   };
-  return { root, db, log, title, personal, own: (owner: ProjectionOwner) => { owners.push(owner); return owner; } };
+  return { root, db, store, log, title, productWrite: write, personal, own: (owner: ProjectionOwner) => { owners.push(owner); return owner; } };
 }
 
 test('a replaced frame is released, so memory does not grow with every publication', async t => {
@@ -143,9 +156,7 @@ test('a replaced frame is released, so memory does not grow with every publicati
 
 test('deliverable writes refresh only the owning view even in a mixed batch', async t => {
   const h = workspace(t, 'projection-deliverable');
-  const store = new ControlStore(h.root);
-  t.after(() => store.close());
-  t.after(keepControlChanges(h.root, h.log).close);
+  const store = h.store;
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'deliverables', locations: () => ({}), published: () => {} }));
   await owner.start();
   const first = owner.current!;
@@ -376,8 +387,10 @@ test('a Task the index cannot send never precedes a shown home row, at startup o
   const now = Date.now(); t.mock.method(Date, 'now', () => now + 250);
   await owner.catchUp();
   fail = true;
-  h.db.prepare("UPDATE tasks SET lifecycle='archived',revision=revision+1 WHERE external_id=?").run(nested.id);
-  await owner.read(h.log.append([{ kind: 'task', id: nested.id }]));
+  h.productWrite([{ kind: 'task', id: nested.id }], db => {
+    db.prepare("UPDATE tasks SET lifecycle='archived',revision=revision+1 WHERE external_id=?").run(nested.id);
+  });
+  await owner.read(h.log.latest);
   shownFollowShown('project left the list while the Task kept its last read');
 });
 
@@ -500,14 +513,20 @@ test('a queued child below a parent in review gets its own home row when its dep
   assert.equal(section('T3'), undefined, 'a dependency-blocked child has no separate home row');
   assert.equal(owner.current!.aggregate.position('T3'), 'todo');
 
-  h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id='T4'").run();
-  await owner.read(h.log.append([{ kind: 'task', id: 'T4' }]));
+  h.productWrite([{ kind: 'task', id: 'T4' }], db => {
+    db.prepare("UPDATE tasks SET base_state='done' WHERE external_id='T4'").run();
+  });
+  await owner.read(h.log.latest);
   assert.equal(section('T2'), 'review');
   assert.equal(section('T3'), 'doing', 'the queued child becomes visible when its dependency is satisfied');
 
-  h.db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id='T3'").run();
-  updateRun.run('running', at);
-  await owner.read(h.log.append([{ kind: 'task', id: 'T4' }, { kind: 'task', id: 'T3' }, { kind: 'run', id: 'R2' }]));
+  h.productWrite([{ kind: 'task', id: 'T4' }, { kind: 'task', id: 'T3' }, { kind: 'run', id: 'R2' }], db => {
+    db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id='T3'").run();
+    db.prepare(`UPDATE runs
+      SET record=json_set(record,'$.state',?,'$.started_at',?,'$.ended_at',NULL,'$.exit',NULL),result=NULL,result_state='pending'
+      WHERE id=2`).run('running', at);
+  });
+  await owner.read(h.log.latest);
   assert.equal(section('T2'), 'review');
   assert.equal(section('T3'), 'doing');
 });
@@ -549,8 +568,9 @@ test('a missing parent retains the last usable Task across publications while in
   index = JSON.parse(owner.index());
   assert.ok(index.staleIds.includes('T5'));
 
-  h.db.prepare("UPDATE tasks SET parent_id=?,revision=revision+1 WHERE external_id='T5'").run(parent);
-  h.log.append([{ kind: 'task', id: 'T5' }]);
+  h.productWrite([{ kind: 'task', id: 'T5' }], db => {
+    db.prepare("UPDATE tasks SET parent_id=?,revision=revision+1 WHERE external_id='T5'").run(parent);
+  });
   await owner.catchUp(true);
   assert.equal(readDerived(owner.current!, 'T5')!.row.title, 'Temporarily orphaned Task');
   assert.deepEqual(JSON.parse(owner.index()).staleIds, []);
@@ -590,16 +610,19 @@ test('Run readability changes preserve reconciliation for Tasks whose own facts 
     published: (_frame, _previous, next) => { work = next; } }));
   await owner.start();
   const row = h.db.prepare('SELECT record FROM runs WHERE id=1').get()!;
-  h.db.prepare("UPDATE runs SET record=json_set(record,'$.agent','Not An Agent') WHERE id=1").run();
-  h.log.append([{ kind: 'run', id: 'R1' }]);
+  h.productWrite([{ kind: 'run', id: 'R1' }], db => {
+    db.prepare("UPDATE runs SET record=json_set(record,'$.agent','Not An Agent') WHERE id=1").run();
+  });
   const floor = h.title('T5', 'Fresh facts during degraded execution');
   const degraded = await owner.read(floor);
   assert.equal(readDerived(degraded, 'T5')!.row.title, 'Fresh facts during degraded execution');
   assert.ok(JSON.parse(owner.index()).errors.some((error: { code: string }) => error.code === 'runs_unavailable'));
   assert.ok(work!.tasks.has('T5'), 'degraded execution does not discard the Task mutation from reconciliation');
   // Every Task's Runs leave its strip while they cannot be read, not only the written Task's.
-  h.db.prepare('UPDATE runs SET record=? WHERE id=1').run(row.record);
-  const recovered = await owner.read(h.log.append([{ kind: 'run', id: 'R1' }]));
+  h.productWrite([{ kind: 'run', id: 'R1' }], db => {
+    db.prepare('UPDATE runs SET record=? WHERE id=1').run(row.record);
+  });
+  const recovered = await owner.read(h.log.latest);
   assert.equal(recovered.applied, h.log.latest);
   assert.deepEqual(JSON.parse(owner.index()).errors, []);
   assert.ok(work!.tasks.has('T2'), 'the recovered Run owner remains eligible for reconciliation');
@@ -768,11 +791,13 @@ test('a child starting and finishing invalidates the live turn in both History w
   const initial = owner.current!;
   for (const task of [parent, child]) assert.equal(readHistory(history, initial, task).live, null);
 
-  h.db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(child);
-  h.db.prepare(`UPDATE runs
-    SET record=json_set(record,'$.state','running','$.started_at',?,'$.ended_at',NULL,'$.exit',NULL),result=NULL,result_state='pending'
-    WHERE id=?`).run('2026-11-16T00:00:00.000Z', runRow.id);
-  const running = await owner.read(h.log.append([{ kind: 'task', id: child }, { kind: 'run', id: runId }]));
+  h.productWrite([{ kind: 'task', id: child }, { kind: 'run', id: runId }], db => {
+    db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(child);
+    db.prepare(`UPDATE runs
+      SET record=json_set(record,'$.state','running','$.started_at',?,'$.ended_at',NULL,'$.exit',NULL),result=NULL,result_state='pending'
+      WHERE id=?`).run('2026-11-16T00:00:00.000Z', runRow.id);
+  });
+  const running = await owner.read(h.log.latest);
   const runningIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((running.requiredPv.history[task] ?? 0) > (initial.requiredPv.history[task] ?? 0));
@@ -785,11 +810,13 @@ test('a child starting and finishing invalidates the live turn in both History w
   }
   assert.ok(!('workingTurns' in runningIndex));
 
-  h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(child);
-  h.db.prepare(`UPDATE runs
-    SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Final output',result_state='present'
-    WHERE id=?`).run('2026-11-16T00:01:00.000Z', runRow.id);
-  const finished = await owner.read(h.log.append([{ kind: 'task', id: child }, { kind: 'run', id: runId }]));
+  h.productWrite([{ kind: 'task', id: child }, { kind: 'run', id: runId }], db => {
+    db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(child);
+    db.prepare(`UPDATE runs
+      SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Final output',result_state='present'
+      WHERE id=?`).run('2026-11-16T00:01:00.000Z', runRow.id);
+  });
+  const finished = await owner.read(h.log.latest);
   const finishedIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((finished.requiredPv.history[task] ?? 0) > (running.requiredPv.history[task] ?? 0));
@@ -842,11 +869,413 @@ test('liveTurnStarts matches History live turn when a newer instruction arrives 
     'SSE liveTurnStarts agrees with History live.head.from under the disagreement scenario');
 
   // Finishing the Run clears liveTurnStarts via incremental patch.
-  h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(task);
-  h.db.prepare(`UPDATE runs
-    SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Done',result_state='present'
-    WHERE id=?`).run(t4, runRow.id);
-  const finished = await owner.read(h.log.append([{ kind: 'task', id: task }, { kind: 'run', id: runId }]));
+  h.productWrite([{ kind: 'task', id: task }, { kind: 'run', id: runId }], db => {
+    db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(task);
+    db.prepare(`UPDATE runs
+      SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Done',result_state='present'
+      WHERE id=?`).run(t4, runRow.id);
+  });
+  const finished = await owner.read(h.log.latest);
   assert.ok(finished.patch?.liveTurnStarts.remove.includes(task));
   assert.equal(JSON.parse(owner.index()).liveTurnStarts[task], undefined);
+});
+
+test('catchUp delta-vs-full matrix matches fresh full load across every product write and manual write case (P1-P7, H1-H17)', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-matrix-')));
+  const original = createOriginal({ tasks: 12, logs: 20, runs: 5, seed: 'projection-matrix' }, join(area, 'originals'));
+  t.after(() => { removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  const at = '2026-11-16T00:00:00.000Z';
+
+  type Verdict = 'delta' | 'full' | 'noop';
+  type MatrixContext = {
+    root: string;
+    store: ControlStore;
+    log: ChangeLog;
+    owner: ProjectionOwner;
+    timings: Record<string, unknown>[];
+    logged: unknown[][];
+    p1Uuid: string;
+    t96Uuid: string;
+    t97Uuid: string;
+    convId: string;
+    agentId: string;
+    replaceAgentId: string;
+    sampleRun: Record<string, unknown>;
+    detachJournal: () => () => void;
+    product: (keys: readonly ChangeKey[], fn: (db: DatabaseSync) => void) => void;
+    manual: (fkOn: boolean, fn: (db: DatabaseSync) => void) => void;
+  };
+
+  function seedWorkspace(root: string) {
+    const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
+    try {
+      const p1Uuid = String(db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
+      const t95Uuid = randomUUID(), t96Uuid = randomUUID(), t97Uuid = randomUUID(), convId = randomUUID(), agentId = 'matrix-agent', replaceAgentId = 'matrix-replace-agent';
+      const baseRun = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=4').get()!.record)) as Record<string, unknown>;
+      db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(agentId, at);
+      db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(replaceAgentId, at);
+      db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+        VALUES (?,'task',95,?,?,'Matrix peer','active','doing',0,0,NULL,NULL,1,?,?)`).run(t95Uuid, p1Uuid, p1Uuid, at, at);
+      db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+        VALUES (?,'task',96,?,?,'Matrix parent','active','doing',0,0,NULL,NULL,1,?,?)`).run(t96Uuid, p1Uuid, p1Uuid, at, at);
+      db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+        VALUES (?,'task',97,?,?,'Matrix child','active','todo',0,0,NULL,NULL,1,?,?)`).run(t97Uuid, t96Uuid, p1Uuid, at, at);
+      db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Initial note"')`).run(t96Uuid);
+      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry) VALUES ('m-log-95',?,0,?)`).run(
+        t95Uuid, JSON.stringify({ id: 'm-log-95', kind: 'reported', at, actor: { kind: 'human' }, title: 'Initial log', description: 'Seed', fromState: null, toState: null }),
+      );
+      db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-95','T95',?,'default',1,1,?)`).run(agentId, at);
+      db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-97','T97',?,'default',0,1,?)`).run(agentId, at);
+      db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-replace','T95',?,'default',0,1,?)`).run(replaceAgentId, at);
+      db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+        VALUES ('req-95','T95','pl-95',1,'h95','new','Peer work','instruction','{"kind":"human"}',?,'queued')`).run(at);
+      db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+        VALUES ('req-97','T97','pl-97',1,'h97','new','Child work','instruction','{"kind":"human"}',?,'queued')`).run(at);
+      db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES (95,?,'Seed 95','Done 95','present')")
+        .run(JSON.stringify({ ...baseRun, id: 'R95', task: 'T95', placementId: 'pl-95', requestId: 'req-95', state: 'succeeded', caller: null }));
+      db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES (97,?,'Seed 97','Done 97','present')")
+        .run(JSON.stringify({ ...baseRun, id: 'R97', task: 'T97', placementId: 'pl-97', requestId: 'req-97', state: 'succeeded', caller: null }));
+      db.prepare("INSERT INTO run_usage_observations(run_no,evidence) VALUES (95,'{\"tokens\":95}')").run();
+      db.prepare("INSERT INTO run_usage_observations(run_no,evidence) VALUES (97,'{\"tokens\":97}')").run();
+      db.prepare("INSERT INTO coordinator_conversations(id,started_at,memo_text) VALUES (?,?,'Matrix memo')").run(convId, at);
+      db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+        VALUES ('creq-96',?,'new','Hello','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
+      db.prepare("INSERT INTO runs(id,record,prompt) VALUES (98,?,'Seed conv')")
+        .run(JSON.stringify(coordinatorRecord('R98', { requestId: 'creq-96', conversationId: convId })));
+      return { p1Uuid, t96Uuid, t97Uuid, convId, agentId, replaceAgentId, sampleRun: baseRun };
+    } finally { db.close(); }
+  }
+
+  function snapshotFrame(frame: PublishedFrame, db: DatabaseSync) {
+    const records = frame.records;
+    const taskIds = [...records.taskIds()].sort();
+    const convIds = [...records.conversationIds()].sort();
+    return {
+      taskIds,
+      summaries: Object.fromEntries(taskIds.map(id => [id, records.summary(id)])),
+      projected: Object.fromEntries(taskIds.map(id => [id, frame.projectedSummary(id)])),
+      convIds,
+      conversations: Object.fromEntries(convIds.map(cid => [cid, {
+        row: records.conversation(cid),
+        verified: records.verifyConversation(db, cid),
+      }])),
+    };
+  }
+
+  async function runCase(
+    label: string,
+    expected: Verdict,
+    run: (ctx: MatrixContext) => Promise<void> | void,
+    options: { checkLog?: (logged: unknown[][]) => void; offline?: boolean } = {},
+  ) {
+    const root = copyWorkspace(original.root, join(area, `case-${randomUUID()}`)).root;
+    const seed = seedWorkspace(root);
+    const logged: unknown[][] = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => { logged.push(args); };
+    const log = new ChangeLog(100);
+    let journal = keepControlChanges(root, log);
+    const store = new ControlStore(root);
+    const timings: Record<string, unknown>[] = [];
+    const owner = new ProjectionOwner({
+      root, generation: `matrix-${label}`, log, personal,
+      locations: () => ({}), published: () => {},
+      timing: facts => { timings.push(facts); },
+    });
+    const manual = (fkOn: boolean, fn: (db: DatabaseSync) => void) => {
+      const raw = new DatabaseSync(controlDatabasePath(root));
+      try {
+        raw.exec(`PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=${fkOn ? 'ON' : 'OFF'};`);
+        assert.equal(raw.prepare('PRAGMA trusted_schema').get()!.trusted_schema, 0, `${label}: trusted_schema must be OFF`);
+        fn(raw);
+      } finally { raw.close(); }
+    };
+    const ctx: MatrixContext = {
+      root, store, log, owner, timings, logged, ...seed,
+      detachJournal: () => {
+        journal.close();
+        return () => { journal = keepControlChanges(root, log); };
+      },
+      product: (keys, fn) => productWrite(store, keys, fn),
+      manual,
+    };
+    try {
+      await owner.start();
+      timings.length = 0;
+      logged.length = 0;
+
+      await run(ctx);
+
+      if (options.offline) {
+        await owner.close();
+        const restartedTimings: Record<string, unknown>[] = [];
+        const restarted = new ProjectionOwner({
+          root, generation: `matrix-restarted-${label}`, log: new ChangeLog(100), personal,
+          locations: () => ({}), published: () => {},
+          timing: facts => { restartedTimings.push(facts); },
+        });
+        try {
+          await restarted.start();
+          const startTiming = restartedTimings.find(entry => entry.step === 'catchUp');
+          assert.ok(startTiming, `${label}: expected startup catchUp timing`);
+          assert.equal(startTiming.full, true, `${label}: offline edit must rebuild full on startup`);
+          const fresh = new ProjectionOwner({ root, generation: `fresh-${label}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {} });
+          try {
+            await fresh.start();
+            assert.deepEqual(snapshotFrame(restarted.current!, store.connection), snapshotFrame(fresh.current!, store.connection),
+              `${label}: restarted frame must match fresh full load`);
+          } finally { await fresh.close(); }
+        } finally { await restarted.close(); }
+        return;
+      }
+
+      await owner.catchUp();
+      const catchUp = timings.filter(entry => entry.step === 'catchUp');
+      if (expected === 'noop') {
+        assert.equal(catchUp.length, 0, `${label}: expected noop catchUp, got ${JSON.stringify(catchUp)}`);
+      } else {
+        assert.equal(catchUp.length, 1, `${label}: expected 1 catchUp timing, got ${JSON.stringify(catchUp)}`);
+        assert.equal(catchUp[0]!.full, expected === 'full', `${label}: expected full=${expected === 'full'}, got ${JSON.stringify(catchUp[0])}`);
+      }
+      options.checkLog?.(logged);
+
+      const fresh = new ProjectionOwner({ root, generation: `fresh-${label}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {} });
+      try {
+        await fresh.start();
+        await fresh.catchUp(true);
+        assert.deepEqual(snapshotFrame(owner.current!, store.connection), snapshotFrame(fresh.current!, store.connection),
+          `${label}: catchUp() frame must deeply match fresh full load`);
+      } finally { await fresh.close(); }
+    } finally {
+      console.error = origError;
+      await owner.close();
+      journal.close();
+      store.close();
+      removeWorkspace(root);
+    }
+  }
+
+  // P1-P7: Product writes
+  await runCase('P1 product INSERT/UPDATE/DELETE', 'delta', ctx => {
+    ctx.product([{ kind: 'task', id: 'T96' }, { kind: 'task', id: 'T99' }, { kind: 'task_value', id: 'T96' }], db => {
+      db.prepare("UPDATE tasks SET title='P1 updated', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+        VALUES (?,'task',99,?,?,'P1 inserted','active','todo',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
+      db.prepare("DELETE FROM task_values WHERE task_id=? AND field_id='notes'").run(ctx.t96Uuid);
+    });
+  });
+
+  await runCase('P2 product upsert', 'delta', ctx => {
+    ctx.product([{ kind: 'task_value', id: 'T96' }], db => {
+      db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"P2 upserted"')
+        ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value`).run(ctx.t96Uuid);
+    });
+  });
+
+  await runCase('P3 product FK cascade DELETE', 'delta', ctx => {
+    ctx.product([{ kind: 'run', id: 'R97' }], db => {
+      db.prepare('DELETE FROM runs WHERE id=97').run();
+    });
+  });
+
+  await runCase('P4 product trigger writes another ledger table', 'delta', ctx => {
+    ctx.product([{ kind: 'log', id: 'p4-log' }, { kind: 'request', id: 'p4-creq' }], db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,1,?)').run(
+        'p4-log', ctx.t96Uuid,
+        JSON.stringify({ id: 'p4-log', kind: 'reported', at, actor: { kind: 'human' }, title: 'P4', description: 'Trigger', fromState: null, toState: null }),
+      );
+      db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+        VALUES ('p4-creq',?,'new','Second msg','instruction','{"kind":"human"}',?,'queued',2)`).run(ctx.convId, at);
+    });
+  });
+
+  await runCase('P5 product INSERT OR REPLACE with recursive_triggers=ON', 'delta', ctx => {
+    ctx.product([{ kind: 'placement', id: 'pl-replace' }], db => {
+      db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
+        VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
+    });
+  });
+
+  await runCase('P6 product updates fixed column (op=X -> full + log)', 'full', ctx => {
+    ctx.product([{ kind: 'task', id: 'T96' }, { kind: 'task', id: 'T98' }], db => {
+      db.prepare('UPDATE tasks SET number=98, revision=revision+1 WHERE id=?').run(ctx.t96Uuid);
+    });
+  }, {
+    checkLog: logged => assert.ok(
+      logged.some(args => args[0] === 'Projection rebuilt after database changes outside the server'
+        && (args[1] as { reason?: string })?.reason === 'fixed-column-changed'),
+      'P6 must log fixed-column-changed rebuild',
+    ),
+  });
+
+  await runCase('P7 product forgets touch() (delta + undeclared log)', 'delta', ctx => {
+    ctx.product([], db => {
+      db.prepare("UPDATE tasks SET title='P7 forgot touch', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+    });
+  }, {
+    checkLog: logged => assert.ok(
+      logged.some(args => args[0] === 'Projection recovered undeclared database change'),
+      'P7 must log undeclared database change',
+    ),
+  });
+
+  // H1-H17: Manual writes with PRAGMA trusted_schema=OFF (both FK ON and FK OFF where applicable)
+  for (const fkOn of [true, false]) {
+    const fk = fkOn ? 'FK=ON' : 'FK=OFF';
+
+    await runCase(`H1 manual normal UPDATE/INSERT/DELETE (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare("UPDATE tasks SET title='H1 edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"H1 goal"')`).run(ctx.t96Uuid);
+      });
+    });
+
+    await runCase(`H2 manual parent number change T96->T98 with child T97 (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare('UPDATE tasks SET number=98, revision=revision+1 WHERE id=?').run(ctx.t96Uuid);
+      });
+    });
+
+    await runCase(`H3 manual delete-and-recreate same task number T97 (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare('DELETE FROM run_usage_observations WHERE run_no=97').run();
+        db.prepare('DELETE FROM runs WHERE id=97').run();
+        db.prepare("DELETE FROM requests WHERE id='req-97'").run();
+        db.prepare("DELETE FROM placements WHERE id='pl-97'").run();
+        db.prepare('DELETE FROM tasks WHERE id=?').run(ctx.t97Uuid);
+        db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+          VALUES (?,'task',97,?,?,'Reused number 97','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
+      });
+    });
+
+    await runCase(`H4 manual INSERT OR REPLACE with recursive_triggers=OFF (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
+        db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
+          VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
+      });
+    });
+
+    await runCase(`H5 manual INSERT OR REPLACE with recursive_triggers=ON (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.exec('PRAGMA recursive_triggers=ON');
+        db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
+          VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
+      });
+    });
+
+    await runCase(`H6 manual UPDATE OR REPLACE colliding rowid with recursive_triggers=OFF (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
+        db.prepare('UPDATE OR REPLACE run_usage_observations SET rowid=95 WHERE rowid=97').run();
+      });
+    });
+
+    await runCase(`H7 manual upsert (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"H7 upserted"')
+          ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value`).run(ctx.t96Uuid);
+      });
+    });
+
+    await runCase(`H10 manual rowid-only UPDATE without replacement (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare("UPDATE placements SET rowid=rowid+1000 WHERE id='pl-95'").run();
+      });
+    });
+
+    await runCase(`H11 manual non-ledger column visible_turns UPDATE (${fk})`, 'noop', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare('UPDATE coordinator_conversations SET visible_turns=visible_turns+1 WHERE id=?').run(ctx.convId);
+      });
+    });
+
+    await runCase(`H13 mixed product write + manual write in same window (${fk})`, 'full', ctx => {
+      ctx.product([{ kind: 'task', id: 'T97' }], db => {
+        db.prepare("UPDATE tasks SET title='H13 product before', revision=revision+1 WHERE id=?").run(ctx.t97Uuid);
+      });
+      ctx.manual(fkOn, db => {
+        db.prepare("UPDATE tasks SET title='H13 manual middle', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      });
+      ctx.product([{ kind: 'task', id: 'T97' }], db => {
+        db.prepare("UPDATE tasks SET title='H13 product after', revision=revision+1 WHERE id=?").run(ctx.t97Uuid);
+      });
+    });
+
+    await runCase(`H14 manual write followed by DELETE FROM record_changes (${fk})`, 'full', ctx => {
+      ctx.manual(fkOn, db => {
+        db.prepare("UPDATE tasks SET title='H14 wiped log', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+        db.exec('DELETE FROM record_changes');
+      });
+    });
+
+    await runCase(`H17 rolled-back manual write (${fk})`, 'noop', ctx => {
+      ctx.manual(fkOn, db => {
+        db.exec('BEGIN');
+        db.prepare("UPDATE tasks SET title='H17 rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+        db.exec('ROLLBACK');
+      });
+    });
+  }
+
+  // H2b: tasks.id UUID change (FK=OFF)
+  await runCase('H2b manual tasks.id UUID change (FK=OFF)', 'full', ctx => {
+    ctx.manual(false, db => {
+      const nextUuid = randomUUID();
+      db.prepare('UPDATE tasks SET id=? WHERE id=?').run(nextUuid, ctx.t96Uuid);
+      db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(nextUuid, ctx.t97Uuid);
+      db.prepare('UPDATE task_values SET task_id=? WHERE task_id=?').run(nextUuid, ctx.t96Uuid);
+    });
+  });
+
+  // H8 (FK=OFF delete leaving orphan) & H9 (FK=ON cascading delete)
+  await runCase('H8 manual DELETE with foreign_keys=OFF leaving orphan', 'full', ctx => {
+    ctx.manual(false, db => {
+      db.prepare('DELETE FROM runs WHERE id=97').run();
+      assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 1);
+    });
+  });
+
+  await runCase('H9 manual DELETE with foreign_keys=ON cascading', 'full', ctx => {
+    ctx.manual(true, db => {
+      db.prepare('DELETE FROM runs WHERE id=97').run();
+      assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 0);
+    });
+  });
+
+  // H12: separate ControlStore whose range does not reach this server's ChangeLog
+  await runCase('H12 separate ControlStore write outside server ChangeLog', 'full', ctx => {
+    const restore = ctx.detachJournal();
+    try {
+      ctx.store.write(db => {
+        db.prepare("UPDATE tasks SET title='H12 external store', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+        touch(db, { kind: 'task', id: 'T96' });
+      });
+    } finally { restore(); }
+  });
+
+  // H15: schema changes (DROP TRIGGER + write, VACUUM, ALTER TABLE)
+  await runCase('H15a manual DROP TRIGGER + write + recreate', 'full', ctx => {
+    ctx.manual(true, db => {
+      const triggerSql = String(db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='record_changes_tasks_u'").get()!.sql);
+      db.exec('DROP TRIGGER record_changes_tasks_u');
+      db.prepare("UPDATE tasks SET title='H15 dropped trigger', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.exec(triggerSql);
+    });
+  });
+
+  await runCase('H15b manual VACUUM while server runs', 'full', ctx => {
+    ctx.manual(true, db => { db.exec('VACUUM'); });
+  });
+
+  await runCase('H15c manual ALTER TABLE while server runs', 'full', ctx => {
+    ctx.manual(true, db => { db.exec('ALTER TABLE agents ADD COLUMN scratch_note TEXT'); });
+  });
+
+  // H16: offline edit -> full rebuild on startup
+  await runCase('H16 offline manual edit before startup', 'full', ctx => {
+    ctx.manual(true, db => {
+      db.prepare("UPDATE tasks SET title='H16 offline edit', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+    });
+  }, { offline: true });
 });

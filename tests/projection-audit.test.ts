@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { ChangeLog, openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import type { DatabaseSync } from 'node:sqlite';
+import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -287,10 +289,12 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-owner-')));
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'projection-audit-owner' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
-  const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
-  if (options.finished) db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(options.finished);
+  const store = new ControlStore(root);
+  const db = store.connection;
+  if (options.finished) store.write(conn => conn.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(options.finished));
   if (options.suppressConsole !== false) t.mock.method(console, 'error', () => {});
   const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
   const timings: Record<string, unknown>[] = [];
   let settingsVersion = 0, envVersion = 0;
   const fileVersions = new Map<string, string>();
@@ -311,15 +315,17 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     published: () => {},
     timing: facts => { timings.push(facts); },
   });
-  t.after(() => { owner.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  t.after(async () => { await owner.close(); journal.close(); store.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   await owner.start();
   const tickWith = (frame = owner.current!, limit = 30) => {
     const stats: Record<string, unknown>[] = [];
     const result = new ProjectionAudit().tick(db, frame, () => log.latest, { limit, timing: facts => stats.push(facts) });
     return { result, timing: stats.at(-1) ?? {} };
   };
+  const write = <T = void>(keys: readonly ChangeKey[], mutate: (conn: DatabaseSync) => T) => productWrite(store, keys, mutate);
+  const rawWrite = (mutate: (conn: DatabaseSync) => void) => rawControlWrite(root, mutate);
   return {
-    root, db, log, owner, timings, tickWith,
+    root, store, db, log, owner, timings, tickWith, productWrite: write, rawWrite,
     bumpConfig: () => { settingsVersion++; },
     bumpEnvironment: () => { envVersion++; },
     bumpFileVersion: (id: string) => {
@@ -360,7 +366,7 @@ test('proof-backed audit detects all 12 mismatch classes without falling back on
     const h = await ownerFixture(t, { finished: 'T14' });
     const records = h.owner.current!.records;
     const residentId = [...records.taskIds()].find(id => !records.isFrozen(id) && records.summary(id)?.kind === 'task')!;
-    h.db.prepare("UPDATE tasks SET title='Silent resident edit',revision=revision+1 WHERE external_id=?").run(residentId);
+    h.rawWrite(db => db.prepare("UPDATE tasks SET title='Silent resident edit',revision=revision+1 WHERE external_id=?").run(residentId));
     const { result, timing } = h.tickWith();
     assert.ok(result.repairs.some(r => r.task === residentId && r.kinds.has('records')));
     assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === residentId));
@@ -370,7 +376,7 @@ test('proof-backed audit detects all 12 mismatch classes without falling back on
   // 2. Frozen DB record change (detected via record_changes, 0 fallbackTasks)
   {
     const h = await ownerFixture(t, { finished: 'T14' });
-    h.db.prepare("UPDATE tasks SET title='Silent frozen edit',revision=revision+1 WHERE external_id='T14'").run();
+    h.rawWrite(db => db.prepare("UPDATE tasks SET title='Silent frozen edit',revision=revision+1 WHERE external_id='T14'").run());
     const { result, timing } = h.tickWith();
     assert.ok(result.repairs.some(r => r.task === 'T14' && r.kinds.has('records')));
     assert.equal(timing.fallbackTasks, 0);
@@ -399,8 +405,8 @@ test('proof-backed audit detects all 12 mismatch classes without falling back on
   {
     const h = await ownerFixture(t, { finished: 'T14' });
     const project = h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get() as { id: string };
-    h.db.prepare(`INSERT INTO tasks(id,number,kind,parent_id,project_task_id,title,base_state,hold,lifecycle,revision,created_at,updated_at)
-      VALUES (?,99,'task',?,?,'Unannounced task','todo',0,'active',1,?,?)`).run(randomUUID(), project.id, project.id, at, at);
+    h.rawWrite(db => db.prepare(`INSERT INTO tasks(id,number,kind,parent_id,project_task_id,title,base_state,hold,lifecycle,revision,created_at,updated_at)
+      VALUES (?,99,'task',?,?,'Unannounced task','todo',0,'active',1,?,?)`).run(randomUUID(), project.id, project.id, at, at));
     const { result } = h.tickWith();
     assert.ok(result.repairs.some(r => r.task === 'T99' && r.kinds.has('records')));
   }
@@ -526,29 +532,42 @@ test('missed change keys are detected by record_changes in audit and recovered w
   const h = await ownerFixture(t, { suppressConsole: false });
   const logged: unknown[][] = [];
   t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args); });
-  // Direct SQLite write without appending any ChangeKey to the journal.
-  h.db.prepare("UPDATE tasks SET title='Undeclared write',revision=revision+1 WHERE external_id='T5'").run();
+  // P7: product write inside controlTransaction that forgot to call touch() -> range declared, delta recovery logs undeclared change.
+  h.productWrite([], db => {
+    db.prepare("UPDATE tasks SET title='Undeclared product write',revision=revision+1 WHERE external_id='T5'").run();
+  });
+  h.timings.length = 0;
+  await h.owner.catchUp();
+  const p7Timing = h.timings.find(entry => entry.step === 'catchUp')!;
+  assert.equal(p7Timing.full, false, 'product write with missed touch must recover via delta');
+  assert.equal(h.owner.current!.records.summary('T5')?.title, 'Undeclared product write');
+  assert.ok(logged.some(args => args[0] === 'Projection recovered undeclared database change'
+    && (args[1] as { table?: string; oldPk?: string | null; newPk?: string | null })?.table === 'tasks'));
+
+  // Outside-server direct SQLite write without any declared range -> audit detects it and catch-up triggers a full rebuild.
+  h.rawWrite(db => db.prepare("UPDATE tasks SET title='Outside write',revision=revision+1 WHERE external_id='T6'").run());
   const { result, timing } = h.tickWith();
   assert.ok(Number(timing.recordChanges) > 0);
   assert.equal(timing.fallbackTasks, 0);
-  assert.ok(result.repairs.some(r => r.task === 'T5' && r.kinds.has('records')));
-  assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === 'T5'));
+  assert.equal(result.rebuild, true);
+  assert.ok(result.repairs.some(r => r.task === 'T6' && r.kinds.has('records')));
+  assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === 'T6'));
 
-  // An unrelated catch-up decodes the unseen record_changes row, heals T5, and logs the undeclared change.
-  h.db.prepare("UPDATE tasks SET title='Declared T6',revision=revision+1 WHERE external_id='T6'").run();
-  h.log.append([{ kind: 'task', id: 'T6' }]);
+  h.timings.length = 0;
   await h.owner.catchUp();
-  assert.equal(h.owner.current!.records.summary('T5')?.title, 'Undeclared write');
-  assert.ok(logged.some(args => args[0] === 'Projection recovered undeclared database change'
-    && (args[1] as { table?: string; oldPk?: string | null; newPk?: string | null })?.table === 'tasks'));
+  const outsideTiming = h.timings.find(entry => entry.step === 'catchUp')!;
+  assert.equal(outsideTiming.full, true, 'outside-server write must fall back to full rebuild');
+  assert.equal(h.owner.current!.records.summary('T6')?.title, 'Outside write');
+  assert.ok(logged.some(args => args[0] === 'Projection rebuilt after database changes outside the server'));
 });
 
 test('C9 mark verifies full bundle on partial update, clears when clean, and catches a partial-read discrepancy', async t => {
   const h = await ownerFixture(t);
   const target = [...h.owner.current!.records.taskIds()].find(id => !h.owner.current!.records.isFrozen(id) && h.owner.current!.records.summary(id)?.kind === 'task')!;
   // Partial update on a resident Task sets its C9 mark.
-  h.db.prepare("UPDATE tasks SET title='Partial edit',revision=revision+1 WHERE external_id=?").run(target);
-  h.log.append([{ kind: 'task', id: target }]);
+  h.productWrite([{ kind: 'task', id: target }], db => {
+    db.prepare("UPDATE tasks SET title='Partial edit',revision=revision+1 WHERE external_id=?").run(target);
+  });
   await h.owner.catchUp();
   assert.equal(h.owner.current!.hasC9Mark?.(target), true);
 
@@ -571,8 +590,9 @@ test('C9 mark verifies full bundle on partial update, clears when clean, and cat
 
   // Inject a partial-read discrepancy while C9 mark is set and proof tags still match the mutated bundle,
   // proving that the C9 full-bundle check itself (not proof or record_changes) catches it.
-  h.db.prepare("UPDATE tasks SET title='Partial edit 2',revision=revision+1 WHERE external_id=?").run(target);
-  h.log.append([{ kind: 'task', id: target }]);
+  h.productWrite([{ kind: 'task', id: target }], db => {
+    db.prepare("UPDATE tasks SET title='Partial edit 2',revision=revision+1 WHERE external_id=?").run(target);
+  });
   await h.owner.catchUp();
   assert.equal(h.owner.current!.hasC9Mark?.(target), true);
   const frame = h.owner.current!;
@@ -599,11 +619,12 @@ test('proof tracks seatSettings only for derivations that read it, reuses unaffe
   // (3) frozen Task without placement (T89, does not read seatSettings),
   // (4) frozen Task whose responsible placement remained (T14, reads seatSettings -> re-derives cleanly on config change).
   const p1Uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
-  h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
-    VALUES (?,'task',88,?,?,'Unplaced resident','active','todo',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
-  h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
-    VALUES (?,'task',89,?,?,'Unplaced frozen','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
-  h.log.append([{ kind: 'task', id: 'T88' }, { kind: 'task', id: 'T89' }]);
+  h.productWrite([{ kind: 'task', id: 'T88' }, { kind: 'task', id: 'T89' }], db => {
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',88,?,?,'Unplaced resident','active','todo',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',89,?,?,'Unplaced frozen','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
+  });
   await h.owner.catchUp();
 
   const initialFrame = h.owner.current!;
@@ -683,12 +704,13 @@ test('proof tracks seatSettings only for derivations that read it, reuses unaffe
 test('verifyConversation passes when healthy and flags DB-only Request, missing held Run, and stale conversation row', async t => {
   const h = await ownerFixture(t);
   const convId = randomUUID(), msgId = randomUUID();
-  h.db.prepare('INSERT INTO coordinator_conversations(id,started_at,memo_text) VALUES (?,?,\'Initial memo\')').run(convId, at);
-  h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
-    VALUES (?,?,'new','Hello','instruction','{"kind":"human"}',?,'queued',1)`).run(msgId, convId, at);
-  h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (95,?,\'Synthetic\')')
-    .run(JSON.stringify(coordinatorRecord('R95', { requestId: msgId, conversationId: convId })));
-  h.log.append([{ kind: 'conversation', id: convId }, { kind: 'request', id: msgId }, { kind: 'run', id: 'R95' }]);
+  h.productWrite([{ kind: 'conversation', id: convId }, { kind: 'request', id: msgId }, { kind: 'run', id: 'R95' }], db => {
+    db.prepare('INSERT INTO coordinator_conversations(id,started_at,memo_text) VALUES (?,?,\'Initial memo\')').run(convId, at);
+    db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+      VALUES (?,?,'new','Hello','instruction','{"kind":"human"}',?,'queued',1)`).run(msgId, convId, at);
+    db.prepare('INSERT INTO runs(id,record,prompt) VALUES (95,?,\'Synthetic\')')
+      .run(JSON.stringify(coordinatorRecord('R95', { requestId: msgId, conversationId: convId })));
+  });
   await h.owner.catchUp();
 
   const healthyFrame = h.owner.current!;
@@ -721,8 +743,8 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
   // 3. New Request added directly to DB without catch-up (detected by verifyConversation count check too).
   {
     const extraReq = randomUUID();
-    h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
-      VALUES (?,?,'new','Unseen','instruction','{"kind":"human"}',?,'queued',2)`).run(extraReq, convId, at);
+    h.rawWrite(db => db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+      VALUES (?,?,'new','Unseen','instruction','{"kind":"human"}',?,'queued',2)`).run(extraReq, convId, at));
     assert.equal(healthyRecords.verifyConversation(h.db, convId), false);
     // Advance resolvedChangeSeq past the direct insert so ONLY verifyConversation catches it in tickWith.
     const maxSeq = Number(h.db.prepare('SELECT coalesce(max(seq), 0) AS s FROM record_changes').get()!.s);
@@ -735,9 +757,10 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
 
   // 4. Unreadable coordinator Run (present in runErrors, absent from runs) keeps verifyConversation healthy.
   {
-    h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (96,?,\'Synthetic\')')
-      .run(JSON.stringify({ id: 'R96', role: 'coordinator', task: null, conversationId: convId, requestId: msgId, placementId: null, caller: null, attempt: 1, state: 'corrupted_state' }));
-    h.log.append([{ kind: 'run', id: 'R96' }]);
+    h.productWrite([{ kind: 'run', id: 'R96' }], db => {
+      db.prepare('INSERT INTO runs(id,record,prompt) VALUES (96,?,\'Synthetic\')')
+        .run(JSON.stringify({ id: 'R96', role: 'coordinator', task: null, conversationId: convId, requestId: msgId, placementId: null, caller: null, attempt: 1, state: 'corrupted_state' }));
+    });
     await h.owner.catchUp();
     const frameWithBadRun = h.owner.current!;
     const recordsWithBadRun = frameWithBadRun.records as DatabaseWorkspaceRecords;
@@ -777,8 +800,9 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   const unrelated = [...residentFrame.records.taskIds()].find(id =>
     id !== 'T14' && !ancestors.has(id) && residentFrame.records.summary(id)?.kind === 'task')!;
   assert.ok(unrelated, 'expected an unrelated task');
-  h.db.prepare("UPDATE tasks SET title='Unrelated update' WHERE external_id=?").run(unrelated);
-  h.log.append([{ kind: 'task', id: unrelated }]);
+  h.productWrite([{ kind: 'task', id: unrelated }], db => {
+    db.prepare("UPDATE tasks SET title='Unrelated update' WHERE external_id=?").run(unrelated);
+  });
   await h.owner.catchUp();
 
   const frozenFrame = h.owner.current!;
@@ -825,10 +849,13 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
     assert.equal(sweep.timing.rederivedTasks, 0, `${step}: expected 0 audit re-derivations`);
     assert.equal(sweep.timing.fallbackTasks, 0, `${step}: expected 0 audit fallbacks`);
   };
-  const step = async (label: string, keys: readonly ChangeKey[], mutate: () => void) => {
-    mutate();
-    h.log.append(keys);
+  const step = async (label: string, keys: readonly ChangeKey[], mutate: (db: DatabaseSync) => void) => {
+    h.timings.length = 0;
+    h.productWrite(keys, mutate);
     await h.owner.catchUp();
+    const catchUpTiming = h.timings.find(entry => entry.step === 'catchUp');
+    assert.ok(catchUpTiming, `${label}: expected catchUp timing`);
+    assert.equal(catchUpTiming.full, false, `${label}: ordinary write must stay in delta mode (full=false)`);
     assertAllProofsOk(label);
   };
 
@@ -836,32 +863,32 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
 
   // 1. Add parent Task T80, resident child T81, frozen child T82, and frozen grandchild T83 under P1.
   const t80Uuid = randomUUID(), t81Uuid = randomUUID(), t82Uuid = randomUUID(), t83Uuid = randomUUID();
-  await step('add parent T80', [{ kind: 'task', id: 'T80' }], () => {
-    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+  await step('add parent T80', [{ kind: 'task', id: 'T80' }], db => {
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
       VALUES (?,'task',80,?,?,'Parent work','active','todo',0,0,NULL,NULL,1,?,?)`).run(t80Uuid, p1Uuid, p1Uuid, at, at);
   });
-  await step('add child T81', [{ kind: 'task', id: 'T81' }], () => {
-    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+  await step('add child T81', [{ kind: 'task', id: 'T81' }], db => {
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
       VALUES (?,'task',81,?,?,'Child work','active','todo',0,0,NULL,NULL,1,?,?)`).run(t81Uuid, t80Uuid, p1Uuid, at, at);
   });
-  await step('add frozen child T82 and frozen grandchild T83', [{ kind: 'task', id: 'T82' }, { kind: 'task', id: 'T83' }], () => {
-    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+  await step('add frozen child T82 and frozen grandchild T83', [{ kind: 'task', id: 'T82' }, { kind: 'task', id: 'T83' }], db => {
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
       VALUES (?,'task',82,?,?,'Frozen child','active','done',0,0,NULL,NULL,1,?,?)`).run(t82Uuid, t80Uuid, p1Uuid, at, at);
-    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
       VALUES (?,'task',83,?,?,'Frozen grandchild','active','done',0,0,NULL,NULL,1,?,?)`).run(t83Uuid, t81Uuid, p1Uuid, at, at);
   });
   assert.equal(h.owner.current!.records.isFrozen('T82'), true);
   assert.equal(h.owner.current!.records.isFrozen('T83'), true);
 
   // 2. Parent-only and project-only field changes that do not alter descendant derivations.
-  await step('parent T80 state only', [{ kind: 'task', id: 'T80' }], () => {
-    h.db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id=?").run(t80Uuid);
+  await step('parent T80 state only', [{ kind: 'task', id: 'T80' }], db => {
+    db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id=?").run(t80Uuid);
   });
-  await step('parent T80 hold on', [{ kind: 'task', id: 'T80' }], () => {
-    h.db.prepare('UPDATE tasks SET hold=1, revision=revision+1 WHERE id=?').run(t80Uuid);
+  await step('parent T80 hold on', [{ kind: 'task', id: 'T80' }], db => {
+    db.prepare('UPDATE tasks SET hold=1, revision=revision+1 WHERE id=?').run(t80Uuid);
   });
-  await step('parent T80 hold off', [{ kind: 'task', id: 'T80' }], () => {
-    h.db.prepare('UPDATE tasks SET hold=0, revision=revision+1 WHERE id=?').run(t80Uuid);
+  await step('parent T80 hold off', [{ kind: 'task', id: 'T80' }], db => {
+    db.prepare('UPDATE tasks SET hold=0, revision=revision+1 WHERE id=?').run(t80Uuid);
   });
   await step('parent T80 file observation only', [{ kind: 'files', id: 'T80' }], () => {
     h.bumpFileVersion('T80');
@@ -869,79 +896,81 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
   await step('project P1 file observation only', [{ kind: 'files', id: 'P1' }], () => {
     h.bumpFileVersion('P1');
   });
-  await step('project P1 color only', [{ kind: 'task', id: 'P1' }], () => {
+  await step('project P1 color only', [{ kind: 'task', id: 'P1' }], db => {
     const currentColor = h.owner.current!.records.summary('P1')?.color;
     const nextColor = currentColor === '#f59e0b' ? '#3b82f6' : '#f59e0b';
-    h.db.prepare(`UPDATE tasks SET settings=json(?), revision=revision+1 WHERE id=?`).run(JSON.stringify({ color: nextColor }), p1Uuid);
+    db.prepare(`UPDATE tasks SET settings=json(?), revision=revision+1 WHERE id=?`).run(JSON.stringify({ color: nextColor }), p1Uuid);
   });
 
   // 3. State transitions + facts-only update (task_values).
-  await step('start T81', [{ kind: 'task', id: 'T81' }], () => {
-    h.db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id=?").run(t81Uuid);
+  await step('start T81', [{ kind: 'task', id: 'T81' }], db => {
+    db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id=?").run(t81Uuid);
   });
-  await step('update facts only (task_values)', [{ kind: 'task_value', id: 'T80' }], () => {
-    h.db.prepare(`INSERT OR REPLACE INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Parent facts"')`).run(t80Uuid);
+  await step('update facts only (task_values)', [{ kind: 'task_value', id: 'T80' }], db => {
+    db.prepare(`INSERT OR REPLACE INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Parent facts"')`).run(t80Uuid);
   });
 
   // 3. Child starts and stops a Run (parent lists/unlists working child).
   const agentId = 'proof-agent-1';
-  h.db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(agentId, at);
+  h.productWrite([], db => {
+    db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(agentId, at);
+  });
   await step('assign placement + start Run on child T81', [
     { kind: 'placement', id: 'proof-pl-81' },
     { kind: 'request', id: 'proof-req-81' },
     { kind: 'run', id: 'R81' },
-  ], () => {
-    h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
+  ], db => {
+    db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
       VALUES ('proof-pl-81','T81',?,'default',1,1,?)`).run(agentId, at);
-    h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
       VALUES ('proof-req-81','T81','proof-pl-81',1,'h1','new','Work','instruction','{"kind":"human"}',?,'queued')`).run(at);
     const { resultHead: _, ...sampleRun } = (h.owner.current!.records as DatabaseWorkspaceRecords).run('R4')!;
-    h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (81,?,'Child run')")
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (81,?,'Child run')")
       .run(JSON.stringify({ ...sampleRun, id: 'R81', task: 'T81', placementId: 'proof-pl-81', requestId: 'proof-req-81', state: 'running', ended_at: null, exit: null, caller: null }));
   });
-  await step('finish Run on child T81', [{ kind: 'run', id: 'R81' }], () => {
-    h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',json('{\"code\":0,\"signal\":null}')), result='Done', result_state='present' WHERE id=81").run(at);
+  await step('finish Run on child T81', [{ kind: 'run', id: 'R81' }], db => {
+    db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',json('{\"code\":0,\"signal\":null}')), result='Done', result_state='present' WHERE id=81").run(at);
   });
 
   // 4. Add a log entry to the parent Task T80 (children read parent summary, not parent log).
-  await step('append log entry on parent T80', [{ kind: 'log', id: 'proof-parent-log' }], () => {
-    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)').run(
+  await step('append log entry on parent T80', [{ kind: 'log', id: 'proof-parent-log' }], db => {
+    db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)').run(
       'proof-parent-log', t80Uuid,
       JSON.stringify({ id: 'proof-parent-log', kind: 'reported', at, actor: { kind: 'human' }, title: 'Parent log', description: 'Parent note', fromState: null, toState: null }),
     );
   });
 
   // 5. Reference another Task (T81 asks parent T80 and depends on T5) and append unrelated log entries to T80 and T5.
-  await step('add question on T81 to T80 and dependency on T5', [{ kind: 'log', id: 'proof-q-log' }, { kind: 'task', id: 'T81' }], () => {
-    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)').run(
+  await step('add question on T81 to T80 and dependency on T5', [{ kind: 'log', id: 'proof-q-log' }, { kind: 'task', id: 'T81' }], db => {
+    db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)').run(
       'proof-q-log', t81Uuid,
       JSON.stringify({ id: 'proof-q-log', kind: 'asked', at, actor: { kind: 'placement', placementId: 'proof-pl-81' }, askedTo: 'T80', decide: [{ title: 'Option A' }], title: 'Need input', description: 'Details', fromState: null, toState: null }),
     );
-    h.db.prepare('INSERT INTO task_dependencies(task_id,after_task_id) VALUES (?,?)').run('T81', 'T5');
+    db.prepare('INSERT INTO task_dependencies(task_id,after_task_id) VALUES (?,?)').run('T81', 'T5');
   });
-  await step('append unrelated log entry on referenced Task T5', [{ kind: 'log', id: 'proof-ref-log' }], () => {
-    const nextOrdinal = Number(h.db.prepare('SELECT coalesce(max(ordinal), -1) + 1 AS n FROM task_log WHERE task_id=?').get(t5Uuid)!.n);
-    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run(
+  await step('append unrelated log entry on referenced Task T5', [{ kind: 'log', id: 'proof-ref-log' }], db => {
+    const nextOrdinal = Number(db.prepare('SELECT coalesce(max(ordinal), -1) + 1 AS n FROM task_log WHERE task_id=?').get(t5Uuid)!.n);
+    db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run(
       'proof-ref-log', t5Uuid, nextOrdinal,
       JSON.stringify({ id: 'proof-ref-log', kind: 'reported', at, actor: { kind: 'human' }, title: 'Ref log', description: 'Unrelated entry', fromState: null, toState: null }),
     );
   });
-  await step('append another unrelated log entry on question destination T80', [{ kind: 'log', id: 'proof-parent-log-2' }], () => {
-    h.db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,1,?)').run(
+  await step('append another unrelated log entry on question destination T80', [{ kind: 'log', id: 'proof-parent-log-2' }], db => {
+    db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,1,?)').run(
       'proof-parent-log-2', t80Uuid,
       JSON.stringify({ id: 'proof-parent-log-2', kind: 'reported', at, actor: { kind: 'human' }, title: 'Parent log 2', description: 'More notes', fromState: null, toState: null }),
     );
   });
 
   // 6. Reparent T81 under P1, transition to done, then delete T81 and T80.
-  await step('reparent T81 under P1', [{ kind: 'task', id: 'T81' }], () => {
-    h.db.prepare('UPDATE tasks SET parent_id=?, revision=revision+1 WHERE id=?').run(p1Uuid, t81Uuid);
+  await step('reparent T81 under P1', [{ kind: 'task', id: 'T81' }], db => {
+    db.prepare('UPDATE tasks SET parent_id=?, revision=revision+1 WHERE id=?').run(p1Uuid, t81Uuid);
   });
-  await step('complete T81 and T80', [{ kind: 'task', id: 'T81' }, { kind: 'task', id: 'T80' }], () => {
-    h.db.prepare("UPDATE tasks SET base_state='done', revision=revision+1 WHERE id IN (?,?)").run(t81Uuid, t80Uuid);
+  await step('complete T81 and T80', [{ kind: 'task', id: 'T81' }, { kind: 'task', id: 'T80' }], db => {
+    db.prepare("UPDATE tasks SET base_state='done', revision=revision+1 WHERE id IN (?,?)").run(t81Uuid, t80Uuid);
   });
-  await step('delete T81 and T80 (lifecycle=deleted)', [{ kind: 'task', id: 'T81' }, { kind: 'task', id: 'T80' }], () => {
-    h.db.prepare("UPDATE tasks SET lifecycle='deleted', revision=revision+1 WHERE id IN (?,?)").run(t81Uuid, t80Uuid);
+  await step('delete T81 and T80 (lifecycle=deleted)', [{ kind: 'task', id: 'T81' }, { kind: 'task', id: 'T80' }], db => {
+    db.prepare("UPDATE tasks SET lifecycle='deleted', revision=revision+1 WHERE id IN (?,?)").run(t81Uuid, t80Uuid);
   });
 
   // Confirm a full audit sweep sees 0 re-derivations and 0 repairs.

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { productWrite } from './helpers/product-write.ts';
 import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
@@ -222,9 +223,8 @@ test('a Run tally publishes without closing the record read fence', t => {
 });
 test('a finished Task opens from frozen records and a write publishes its new view and History', async t => {
   const h = fixture(t), journal = new ChangeLog(), history = new ProjectedHistory();
-  const change = (state: string, title: string) => h.db.prepare(
-    "UPDATE tasks SET base_state=?,title=?,hold=0,revision=revision+1 WHERE external_id='T14'").run(state, title);
-  change('done', 'Frozen fixture');
+  h.db.prepare("UPDATE tasks SET base_state='done',title='Frozen fixture',hold=0,revision=revision+1 WHERE external_id='T14'").run();
+  const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal,
     locations: () => ({}), published: () => {}, personal: async () => ({
       person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
@@ -237,56 +237,63 @@ test('a finished Task opens from frozen records and a write publishes its new vi
     assert.throws(() => before.derived('T14'), FrozenReadOutsideOperation);
     assert.equal(withFrozenReads(() => history.read(before, 'T14')).sourcePv, before.pv);
     assert.equal(projectedView(before, 'T14').deliverableCount, 0);
-    const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
-    try { await writeDeliverable(writer, { kind: 'human' }, randomUUID(), { kind: 'declare', task: 'T14', name: 'Report' }); }
-    finally { changes.close(); writer.close(); }
+    await writeDeliverable(writer, { kind: 'human' }, randomUUID(), { kind: 'declare', task: 'T14', name: 'Report' });
     assert.throws(() => projectedView(before, 'T14'), /newer publication/);
     const deliverable = await owner.read(journal.latest);
     assert.equal(projectedView(deliverable, 'T14').deliverableCount, 1);
     const field = { ...deliverable.records.catalog().get('notes')!, id: 'frozen_field', title: 'Frozen field', required: false };
-    h.db.prepare('INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?)').run(field.id, JSON.stringify(field), at);
-    for (const [position, name] of [...DEFAULT_SCHEMA, field.id].entries())
-      h.db.prepare("INSERT INTO project_fields(project_task_id,position,field_id) VALUES ((SELECT id FROM tasks WHERE external_id='P1'),?,?)")
-        .run(position, name);
-    const schemaFloor = journal.append([{ kind: 'field_def', id: field.id }, { kind: 'project_field', id: 'P1' }]);
+    productWrite(writer, [{ kind: 'field_def', id: field.id }, { kind: 'project_field', id: 'P1' }], db => {
+      db.prepare('INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?)').run(field.id, JSON.stringify(field), at);
+      for (const [position, name] of [...DEFAULT_SCHEMA, field.id].entries())
+        db.prepare("INSERT INTO project_fields(project_task_id,position,field_id) VALUES ((SELECT id FROM tasks WHERE external_id='P1'),?,?)")
+          .run(position, name);
+    });
+    const schemaFloor = journal.latest;
     assert.throws(() => projectedView(deliverable, 'T14'), /newer publication/);
     const schema = await owner.read(schemaFloor);
     assert.equal((schema.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
     assert.ok(schema.requiredPv.view.T14 > before.requiredPv.view.T14);
     assert.ok(projectedView(schema, 'T14').values.fields.includes(field.id));
 
-    h.db.prepare('UPDATE field_defs SET definition=? WHERE id=?').run(JSON.stringify({ ...field, title: 'Updated field' }), field.id);
-    const fieldFloor = journal.append([{ kind: 'field_def', id: field.id }]);
+    productWrite(writer, [{ kind: 'field_def', id: field.id }], db => {
+      db.prepare('UPDATE field_defs SET definition=? WHERE id=?').run(JSON.stringify({ ...field, title: 'Updated field' }), field.id);
+    });
+    const fieldFloor = journal.latest;
     assert.throws(() => projectedView(schema, 'T14'), /newer publication/);
     const definition = await owner.read(fieldFloor);
     assert.equal((definition.records as DatabaseWorkspaceRecords).isFrozen('T14'), true);
     assert.ok(definition.requiredPv.view.T14 > schema.requiredPv.view.T14);
     assert.equal(definition.records.catalog().get(field.id)?.title, 'Updated field');
 
-    change('doing', 'Reopened fixture');
-    const floor = journal.append([{ kind: 'task', id: 'T14' }]);
+    productWrite(writer, [{ kind: 'task', id: 'T14' }], db => {
+      db.prepare("UPDATE tasks SET base_state='doing',title='Reopened fixture',hold=0,revision=revision+1 WHERE external_id='T14'").run();
+    });
+    const floor = journal.latest;
     assert.throws(() => projectedView(definition, 'T14'), /newer publication/);
     const after = await owner.read(floor);
     assert.equal(projectedView(after, 'T14').task.title, 'Reopened fixture');
     assert.equal((after.records as DatabaseWorkspaceRecords).isFrozen('T14'), false);
     assert.ok(after.requiredPv.view.T14 > before.requiredPv.view.T14);
     assert.ok(after.requiredPv.history.T14 > before.requiredPv.history.T14);
-  } finally { await owner.close(); }
+  } finally { await owner.close(); changes.close(); writer.close(); }
 });
 test('the last response retry keeps visited Tasks available and the next publication releases their records', async t => {
   const h = fixture(t), journal = new ChangeLog();
   const visit = 'T9', racing = 'T14', untouched = 'T10';
   h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id IN (?,?,?)").run(visit, racing, untouched);
+  const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'retry-release', log: journal, locations: () => ({}),
     published: () => {}, personal: async () => ({
       person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
-  t.after(() => owner.close());
+  t.after(async () => { await owner.close(); changes.close(); store.close(); });
   await owner.start();
   const first = owner.current!;
   for (const id of [visit, racing, untouched]) assert.ok(first.records.frozenVersion(id));
   const rewrite = (id: string, title: string) => {
-    h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
-    return journal.append([{ kind: 'task', id }]);
+    productWrite(store, [{ kind: 'task', id }], db => {
+      db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
+    });
+    return journal.latest;
   };
   let attempts = 0;
   const answer = await answerOnFrame({ readFrame: (floor, retain) => owner.read(floor, undefined, retain) }, async frame => {
@@ -348,6 +355,7 @@ test('activity updates list patches without aging the opened view, while batched
   h.db.prepare("UPDATE tasks SET base_state='doing',revision=revision+1 WHERE external_id='T5'").run();
   h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','running','$.ended_at',NULL,'$.exit',NULL,'$.reason',NULL) WHERE id=4").run();
   let files: RunFileRecord = { activity: null, errorCause: undefined };
+  const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'activity-regression', log: journal,
     observations: { runFiles: run => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
     locations: () => ({}), published: () => {}, personal: async () => ({
@@ -392,19 +400,21 @@ test('activity updates list patches without aging the opened view, while batched
     for (const kind of ['log', 'run'] as const) {
       const keys: ChangeKey[] = [{ kind: 'activity', id: 'R4' }];
       if (kind === 'log') {
-        log(h.db, task, 'synthetic-activity-report');
         keys.push({ kind: 'log', id: 'synthetic-activity-report' });
+        productWrite(store, keys, db => { log(db, task, 'synthetic-activity-report'); });
       } else {
-        h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?) WHERE id=4").run(at);
         keys.push({ kind: 'run', id: 'R4' });
+        productWrite(store, keys, db => {
+          db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?) WHERE id=4").run(at);
+        });
       }
-      const after = await owner.read(journal.append(keys));
+      const after = await owner.read(journal.latest);
       const impact = affected({ before: before.records, after: after.records, keys, owners: new Set([task]) });
       for (const facet of ['view', 'seat', 'push', 'membership'] as const) assert.ok(impact.tasks.get(task)?.has(facet));
       assert.ok(after.requiredPv.view[task]! > before.requiredPv.view[task]!);
       before = after;
     }
-  } finally { await owner.close(); }
+  } finally { await owner.close(); changes.close(); store.close(); }
 });
 
 test('key advances preserve old publications and agree with full reads across Task, Run, return, input and schema changes', t => {
@@ -659,10 +669,11 @@ test('frozen History reopens previously read windows without loading unchanged r
     INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES ('history-delivery','T7','question','history-source','${at}');
     INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at)
       VALUES ('history-delivery','fixture-request-6','${at}','${at}','${at}')`);
+  const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, log: journal, history, generation: 'history-reopen',
     locations: () => ({}), published: () => {}, personal: async () => ({
       person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
-  t.after(() => owner.close());
+  t.after(async () => { await owner.close(); changes.close(); store.close(); });
   await owner.start();
   const first = owner.current!;
   assert.ok(first.records.frozenVersion(task));
@@ -674,8 +685,10 @@ test('frozen History reopens previously read windows without loading unchanged r
   const firstOlder = withFrozenReads(() => history.read(first, task, older));
   assert.ok(firstOlder.events.length);
   const publish = async (id: string, title: string) => {
-    h.db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
-    return owner.read(journal.append([{ kind: 'task', id }]));
+    productWrite(store, [{ kind: 'task', id }], db => {
+      db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(title, id);
+    });
+    return owner.read(journal.latest);
   };
   const unrelated = await publish('T11', 'Unrelated title');
   const reads = t.mock.method(Object.getPrototypeOf(unrelated.records), 'readFrozenBundle');
@@ -692,8 +705,10 @@ test('frozen History reopens previously read windows without loading unchanged r
     assert.equal(read(await publish(id, title)).tasks?.[id]?.title, title);
   }
   const lifecycle = async (state: 'doing' | 'done') => {
-    h.db.prepare('UPDATE tasks SET base_state=?,revision=revision+1 WHERE external_id=?').run(state, task);
-    return owner.read(journal.append([{ kind: 'task', id: task }]));
+    productWrite(store, [{ kind: 'task', id: task }], db => {
+      db.prepare('UPDATE tasks SET base_state=?,revision=revision+1 WHERE external_id=?').run(state, task);
+    });
+    return owner.read(journal.latest);
   };
   const resident = await lifecycle('doing');
   assert.equal(resident.records.frozenVersion(task), undefined);
@@ -778,7 +793,7 @@ test('a context window written in the settings reaches every working Run\'s ring
   assert.deepEqual([window(after)!.windowTokens, window(after)!.windowFrom], [300_000, 'setting']);
 });
 
-test('record_changes triggers in SQLite match recordChangeTriggerSpecs exactly', t => {
+test('record_changes triggers in SQLite match recordChangeTriggerSpecs and watch rowid, ledger columns, and unique columns without table functions or WITHOUT ROWID', t => {
   const h = fixture(t);
   const expected = recordChangeTriggerSpecs().map(spec => ({
     name: spec.name,
@@ -792,8 +807,47 @@ test('record_changes triggers in SQLite match recordChangeTriggerSpecs exactly',
     table: String(row.tbl),
     sql: String(row.sql).replace(/\s+/g, ' ').trim(),
   }));
-  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3 + 1);
+  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3);
   assert.deepEqual(actual, expected);
+  for (const trigger of actual) {
+    assert.ok(!/\bpragma_/i.test(trigger.sql), `${trigger.name}: trigger must not use pragma table-valued functions`);
+  }
+  const byName = new Map(actual.map(item => [item.name, item]));
+  for (const [table, rules] of Object.entries(columnRules)) {
+    const tableSql = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name=?").get(table)!.sql);
+    assert.ok(!/\bwithout\s+rowid\b/i.test(tableSql), `${table}: ledger tables must not be WITHOUT ROWID`);
+    assert.doesNotThrow(() => h.db.prepare(`SELECT rowid FROM "${table}" LIMIT 0`).all(), `${table}: rowid must be selectable`);
+
+    const updateTrigger = byName.get(`record_changes_${table}_u`);
+    assert.ok(updateTrigger, `${table}: missing UPDATE trigger`);
+    const whenMatch = /\bWHEN\s+([\s\S]+?)\s+BEGIN\b/i.exec(updateTrigger.sql);
+    assert.ok(whenMatch, `${table}: UPDATE trigger missing WHEN clause`);
+    const whenClause = whenMatch[1]!;
+    const watches = (col: string) => whenClause.includes(`OLD.${col} IS NOT NEW.${col}`);
+    assert.ok(watches('rowid'), `${table}: UPDATE trigger must watch rowid`);
+    for (const col of rules.flatMap(rule => rule.columns.split(' ')).map(c => c === 'ROWID' ? 'rowid' : c)) {
+      assert.ok(watches(col), `${table}: UPDATE trigger must watch ledger column ${col}`);
+    }
+    const tableCols = (h.db.prepare(`PRAGMA table_xinfo("${table}")`).all() as { name: string }[]).map(c => c.name);
+    const indexes = h.db.prepare(`PRAGMA index_list("${table}")`).all() as { name: string; unique: number }[];
+    for (const idx of indexes) {
+      if (idx.unique !== 1) continue;
+      const idxCols = h.db.prepare(`PRAGMA index_info("${idx.name}")`).all() as { cid: number; name: string | null }[];
+      for (const info of idxCols) {
+        if (info.name !== null) {
+          assert.ok(watches(info.name), `${table}: UPDATE trigger must watch unique index column ${idx.name}.${info.name}`);
+        } else {
+          const idxSql = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND name=?").get(idx.name)?.sql ?? '');
+          const exprPart = idxSql.slice(idxSql.indexOf('('));
+          for (const col of tableCols) {
+            if (new RegExp(`\\b${col}\\b`).test(exprPart)) {
+              assert.ok(watches(col), `${table}: UPDATE trigger must watch expression unique index column ${idx.name}.${col}`);
+            }
+          }
+        }
+      }
+    }
+  }
 });
 
 test('no-op UPDATEs emit zero record_changes rows', t => {
@@ -945,12 +999,12 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('tasks UPDATE project settings', 'tasks', ['settings', 'revision'], () => {
     h.db.prepare(`UPDATE tasks SET settings='{"color":"#112233"}', revision=revision+1 WHERE id=?`).run(p1Uuid);
   });
-  // Identifier change: changing tasks.number rewrites external_id (T90 -> T91); both old_pk and new_pk must be recorded and decoded.
+  // Identifier change: changing tasks.number rewrites external_id (T90 -> T91); fixed column emits op='X' with both old_pk and new_pk.
   const renameRows = verifyStep('tasks UPDATE number (identifier change)', 'tasks', ['number', 'external_id'], () => {
     h.db.prepare('UPDATE tasks SET number=91, revision=revision+1 WHERE id=?').run(tempTaskUuid);
   });
-  assert.ok(renameRows.some(row => row.tbl === 'tasks' && row.op === 'U' && row.old_pk === 'T90' && row.new_pk === 'T91'),
-    'identifier change must record both old_pk and new_pk');
+  assert.ok(renameRows.some(row => row.tbl === 'tasks' && row.op === 'X' && row.old_pk === 'T90' && row.new_pk === 'T91'),
+    'fixed-column identifier change must record op=X with both old_pk and new_pk');
   assert.equal(held.summary('T90'), undefined, 'old external_id must be removed after catch-up');
   assert.ok(held.summary('T91'), 'new external_id must exist after catch-up');
   verifyStep('tasks DELETE', 'tasks', ['external_id'], () => {
@@ -987,7 +1041,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   });
 
   // 4. task_log & 5. log_texts: INSERT
-  verifyStep('task_log INSERT', 'task_log', ['ROWID', 'id', 'task_id', 'ordinal', 'entry', 'request_id', 'note_title', 'note_description'], () => {
+  verifyStep('task_log INSERT', 'task_log', ['ROWID', 'id', 'task_id', 'ordinal', 'entry', 'request_id', 'note_title', 'note_description', 'event_sequence'], () => {
     log(h.db, 'T5', 'cov-log-1', { kind: 'answered', questionId: 'cov-q-1' });
   });
   verifyStep('log_texts INSERT', 'log_texts', ['log_id', 'text'], () => {
@@ -1043,16 +1097,6 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     assert.equal(withFrozenReads(() => held.bundle('T92')!.placements.some(pl => pl.id === 'cov-frozen-pl')), false,
       'replaced placement must be removed from the frozen prior owner');
     assert.equal(held.bundle('T5')!.placements.some(pl => pl.id === 'cov-frozen-pl'), true);
-
-    // Guard trigger: a raw connection without PRAGMA recursive_triggers=ON must abort writes to ledger tables.
-    const rawNoRecursive = new DatabaseSync(controlDatabasePath(h.root));
-    try {
-      assert.equal(rawNoRecursive.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
-      assert.throws(
-        () => rawNoRecursive.prepare("UPDATE tasks SET title='Blocked write', revision=revision+1 WHERE external_id='T5'").run(),
-        /control writes need PRAGMA recursive_triggers=ON/,
-      );
-    } finally { rawNoRecursive.close(); }
 
     verifyStep('placements DELETE frozen replacement cleanup', 'placements', ['id', 'task_id'], () => {
       h.db.prepare("DELETE FROM placements WHERE id='cov-frozen-pl'").run();

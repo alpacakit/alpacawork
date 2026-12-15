@@ -23,6 +23,8 @@ export interface ProjectionAuditResult {
   /** Re-discover and reload these bundles at the latest catch-up read point, never reuse the audit candidate. */
   readonly reloadTasks: readonly string[];
   readonly reloadKeys: readonly ChangeKey[];
+  /** True when `readsAsDelta(db, [])` failed (e.g. outside-server edits, schema change, or sequence gap). */
+  readonly rebuild?: boolean;
   /** Proofs rebuilt after an input-tag mismatch passed re-derivation against the published records. */
   readonly rebuiltProofs?: ReadonlyMap<string, TaskProof>;
   /** Tasks whose C9 full-bundle check passed and whose mark can be cleared. */
@@ -238,7 +240,8 @@ export class ProjectionAudit {
     const stats: AuditStats = { recordChanges: 0, fallbackTasks: 0, rederivedTasks: 0, c9Checks: 0, rebuiltProofs: 0, clearedC9Marks: 0, aggregateFallbacks: 0 };
     yield;
 
-    // Stage 1: unresolved `record_changes` rows indicate writes committed without catch-up.
+    // Stage 1: check delta preconditions and resolve any unseen `record_changes` rows committed without catch-up.
+    const rebuild = !original.readsAsDelta(db, []).delta;
     const unseen = original.readUnseenRecordChanges(db);
     stats.recordChanges = unseen.length;
     if (unseen.length) {
@@ -445,6 +448,7 @@ export class ProjectionAudit {
         repairs: [...repairs].map(([task, kinds]) => ({ task, kinds })),
         reloadTasks: [...repairs].filter(([, kinds]) => kinds.has('records')).map(([id]) => id),
         reloadKeys: canonical(repairKeys),
+        ...(rebuild ? { rebuild: true } : {}),
         rebuiltProofs,
         clearedC9Marks,
       },
@@ -454,8 +458,8 @@ export class ProjectionAudit {
   private complete(frame: PublishedFrame, latest: () => ChangeSeq, result: ProjectionAuditResult, started: number,
     options: ProjectionAuditOptions, scheduling: Record<string, number> = {}): ProjectionAuditResult {
     if (frame.applied !== latest()) return skipped();
-    if (result.repairs.length || result.reloadKeys.length) console.error('Projection audit found stale values',
-      { repairs: result.repairs.map(repair => ({ task: repair.task, kinds: [...repair.kinds] })), keys: result.reloadKeys });
+    if (result.rebuild || result.repairs.length || result.reloadKeys.length) console.error('Projection audit found stale values',
+      { ...(result.rebuild ? { rebuild: true } : {}), repairs: result.repairs.map(repair => ({ task: repair.task, kinds: [...repair.kinds] })), keys: result.reloadKeys });
     options.timing?.({ step: 'projection-audit', tasks: result.tasks.length, repairs: result.repairs.length,
       keys: result.reloadKeys.length, auditMs: performance.now() - started, ...scheduling });
     return result;

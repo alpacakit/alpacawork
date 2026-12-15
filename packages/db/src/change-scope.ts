@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChangeKey } from './change-key.js';
-import { ChangeLog } from './change-log.js';
+import { ChangeLog, type RecordSeqRange } from './change-log.js';
 
 const journals = new Map<string, ChangeLog>();
 const connections = new WeakMap<DatabaseSync, string>();
@@ -36,13 +36,13 @@ export class ChangeScope {
     this.mutations.revision++;
     this.keys.set(JSON.stringify([key.kind, key.id]), Object.freeze({ ...key }));
   }
-  finish(committed: boolean): void {
+  finish(committed: boolean, records: RecordSeqRange | null = null): void {
     if (!this.live) throw new Error('Change scope has ended');
     this.live = false;
     if (this.parent) active.set(this.db, this.parent); else active.delete(this.db);
     if (!committed) { this.mutations.revision++; return; }
     if (this.parent) for (const key of this.keys.values()) this.parent.touch(key);
-    else controlChanges(this.root)?.append(this.keys.values());
+    else controlChanges(this.root)?.append(this.keys.values(), records);
   }
 }
 export function currentChangeScope(db: DatabaseSync): ChangeScope | undefined {

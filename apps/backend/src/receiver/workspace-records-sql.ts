@@ -152,6 +152,8 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
     rules: [
       link('task_id', 'task_log_update', [logs]),
       fixed('ROWID id ordinal entry request_id note_title note_description', 'task_log_update and task_log_delete', [logs]),
+      // Unique-indexed and populated by task_log_event_sequence_assign, so UPDATE must watch it without marking it fixed.
+      mutable('event_sequence'),
     ],
   },
   log_texts: {
@@ -348,7 +350,7 @@ const buildRecordChangeTrigger = (
   table: string,
   suffix: 'i' | 'u' | 'd',
   event: string,
-  op: 'I' | 'U' | 'D',
+  opSql: string,
   oldPk: string,
   newPk: string,
   oldLink: string,
@@ -356,7 +358,7 @@ const buildRecordChangeTrigger = (
 ): RecordChangeTriggerSpec => ({
   name: `record_changes_${table}_${suffix}`,
   table,
-  sql: `CREATE TRIGGER record_changes_${table}_${suffix} ${event} BEGIN INSERT INTO record_changes(tbl, op, old_pk, new_pk, old_link, new_link) VALUES ('${table}', '${op}', ${oldPk}, ${newPk}, ${oldLink}, ${newLink}); END`,
+  sql: `CREATE TRIGGER record_changes_${table}_${suffix} ${event} BEGIN INSERT INTO record_changes(tbl, op, old_pk, new_pk, old_link, new_link) VALUES ('${table}', ${opSql}, ${oldPk}, ${newPk}, ${oldLink}, ${newLink}); END`,
 });
 
 /** Generate the exact SQLite trigger definitions for `record_changes` from the single `recordTableLedger`. */
@@ -367,19 +369,21 @@ export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
     const oldPk = keySpecSql(spec.pk, 'OLD');
     const newLink = spec.link ? keySpecSql(spec.link, 'NEW') : 'NULL';
     const oldLink = spec.link ? keySpecSql(spec.link, 'OLD') : 'NULL';
-    const updateCols = [...new Set(spec.rules.flatMap(rule => rule.columns.split(' ')).map(col => col === 'ROWID' ? 'rowid' : col))];
+    const updateCols = [...new Set(['rowid', ...spec.rules.flatMap(rule => rule.columns.split(' ')).map(col => col === 'ROWID' ? 'rowid' : col)])];
     const whenChanged = updateCols.map(col => `OLD.${col} IS NOT NEW.${col}`).join(' OR ');
+    const fixedCols = [...new Set(spec.rules
+      .filter(rule => rule.fixedBy !== undefined && !rule.ownerLink)
+      .flatMap(rule => rule.columns.split(' '))
+      .map(col => col === 'ROWID' ? 'rowid' : col))];
+    const updateOp = fixedCols.length
+      ? `CASE WHEN ${fixedCols.map(col => `OLD.${col} IS NOT NEW.${col}`).join(' OR ')} THEN 'X' ELSE 'U' END`
+      : `'U'`;
     specs.push(
-      buildRecordChangeTrigger(table, 'i', `AFTER INSERT ON ${table}`, 'I', 'NULL', newPk, 'NULL', newLink),
-      buildRecordChangeTrigger(table, 'u', `AFTER UPDATE ON ${table} WHEN ${whenChanged}`, 'U', oldPk, newPk, oldLink, newLink),
-      buildRecordChangeTrigger(table, 'd', `AFTER DELETE ON ${table}`, 'D', oldPk, 'NULL', oldLink, 'NULL'),
+      buildRecordChangeTrigger(table, 'i', `AFTER INSERT ON ${table}`, `'I'`, 'NULL', newPk, 'NULL', newLink),
+      buildRecordChangeTrigger(table, 'u', `AFTER UPDATE ON ${table} WHEN ${whenChanged}`, updateOp, oldPk, newPk, oldLink, newLink),
+      buildRecordChangeTrigger(table, 'd', `AFTER DELETE ON ${table}`, `'D'`, oldPk, 'NULL', oldLink, 'NULL'),
     );
   }
-  specs.push({
-    name: 'record_changes_require_recursive_triggers',
-    table: 'record_changes',
-    sql: "CREATE TRIGGER record_changes_require_recursive_triggers BEFORE INSERT ON record_changes WHEN (SELECT recursive_triggers FROM pragma_recursive_triggers) = 0 BEGIN SELECT RAISE(ABORT, 'control writes need PRAGMA recursive_triggers=ON'); END",
-  });
   return specs;
 }
 
@@ -442,77 +446,12 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   if (row.old_pk !== null) pks.push(row.old_pk);
   if (row.new_pk !== null && row.new_pk !== row.old_pk) pks.push(row.new_pk);
 
+  const spec = recordTableLedger[row.tbl];
   const decodePk = (pk: string) => {
-    switch (row.tbl) {
-      case 'tasks':
-        addKey({ kind: 'task', id: pk });
-        addExtOwner(pk);
-        break;
-      case 'task_values':
-        addKey({ kind: 'task_value', id: pk });
-        break;
-      case 'task_dependencies':
-        addKey({ kind: 'dependency', id: pk });
-        break;
-      case 'task_log':
-        addKey({ kind: 'log', id: pk });
-        break;
-      case 'log_texts':
-        addKey({ kind: 'log', id: pk });
-        break;
-      case 'result_decisions':
-        addKey({ kind: 'decision', id: pk });
-        break;
-      case 'placements':
-        addKey({ kind: 'placement', id: pk });
-        break;
-      case 'wait_cycles':
-        addKey({ kind: 'wait_cycle', id: pk });
-        break;
-      case 'requests':
-        addKey({ kind: 'request', id: pk });
-        break;
-      case 'runs':
-        addKey({ kind: 'run', id: pk });
-        break;
-      case 'run_usage_observations':
-        addKey({ kind: 'run', id: pk });
-        break;
-      case 'run_attempts':
-        addKey({ kind: 'attempt', id: pk });
-        break;
-      case 'run_inputs':
-        addKey({ kind: 'input', id: pk });
-        break;
-      case 'returns':
-        addKey({ kind: 'return', id: pk });
-        break;
-      case 'return_deliveries':
-        addKey({ kind: 'delivery', id: pk });
-        break;
-      case 'return_resolutions':
-        addKey({ kind: 'resolution', id: pk });
-        break;
-      case 'task_dialogues':
-        addKey({ kind: 'dialogue', id: pk });
-        break;
-      case 'coordinator_refusals':
-        addKey({ kind: 'refusal', id: pk });
-        break;
-      case 'coordinator_conversations':
-        addKey({ kind: 'conversation', id: pk });
-        conversations.add(pk);
-        break;
-      case 'checklist_events':
-        addKey({ kind: 'checklist', id: pk });
-        break;
-      case 'deliverables':
-        addKey({ kind: 'deliverable', id: pk });
-        break;
-      case 'project_fields':
-        addKey({ kind: 'project_field', id: pk });
-        break;
-    }
+    if (!spec?.keyKind || spec.rowKeySpec) return;
+    addKey({ kind: spec.keyKind, id: pk });
+    if (row.tbl === 'tasks') addExtOwner(pk);
+    if (row.tbl === 'coordinator_conversations') conversations.add(pk);
   };
   for (const pk of pks) decodePk(pk);
 

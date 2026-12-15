@@ -11,7 +11,7 @@ export * from './change-key.js';
 export * from './change-log.js';
 export * from './change-scope.js';
 export * from './control-image.js';
-export { holdControlWriter, assertControlWriterAvailable, controlConnectionLease, assertControlQuiescent, prepareControlConnection } from './control-writer.js';
+export { holdControlWriter, assertControlWriterAvailable, controlConnectionLease, assertControlQuiescent, prepareControlConnection, recordSequence } from './control-writer.js';
 export * from './control-migrations.js';
 export * from './control-maintenance-schema.js';
 export { databaseState, rawSchemaShape, rowsDigest } from './database-evidence.js';

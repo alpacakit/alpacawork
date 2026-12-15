@@ -23,9 +23,9 @@ import { DEFAULT_SCHEMA, fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatC
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
-import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
+import type { ChangeKey, ChangeLog, ChangeSeq, RecordSeqRange } from '@alpacawork/db';
 import { RunStore, closedRequestIds, parseStoredPlacement, sameResetPosition, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { readControlDatabase } from '@alpacawork/db';
+import { readControlDatabase, recordSequence } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -416,6 +416,13 @@ const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
+const readSchemaVersion = (db: DatabaseSync): number =>
+  Number((db.prepare('PRAGMA schema_version').get() as { schema_version?: number } | undefined)?.schema_version ?? 0);
+
+export type DeltaDecision =
+  | { readonly delta: true }
+  | { readonly delta: false; readonly reason: 'schema-changed' | 'sequence-rewound' | 'undeclared-changes' | 'fixed-column-changed' };
+
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
   private tasks = new RecordsMap<HeldTaskRecords>();
@@ -439,6 +446,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private listedProjects: ReadonlySet<string> = new Set();
   private config!: { environment: Environment; settings: Settings };
   private resolvedChangeSeq = 0;
+  private schemaVersion = 0;
   private c9Marks = new RecordsMap<true>();
   constructor(private readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion): DatabaseWorkspaceRecords {
@@ -453,7 +461,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     next.relations = { ...this.relations }; next.definitions = this.definitions; next.schemas = this.schemas;
     next.inputEdges = this.inputEdges; next.schemaEdges = this.schemaEdges;
     next.projects = this.projects; next.fields = this.fields; next.projectShelf = this.projectShelf; next.listedProjects = this.listedProjects; next.config = this.config;
-    next.resolvedChangeSeq = this.resolvedChangeSeq; next.c9Marks = this.c9Marks;
+    next.resolvedChangeSeq = this.resolvedChangeSeq; next.schemaVersion = this.schemaVersion; next.c9Marks = this.c9Marks;
     return next;
   }
   resolvedSeq(): number { return this.resolvedChangeSeq; }
@@ -765,7 +773,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     assemble?: (records: DatabaseWorkspaceRecords, id: TaskId) => void): RecordWork<DatabaseWorkspaceRecords> {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.useAssemblySnapshot(db);
-    next.resolvedChangeSeq = Number(db.prepare('SELECT coalesce(max(seq), 0) AS seq FROM record_changes').get()!.seq);
+    next.resolvedChangeSeq = recordSequence(db);
+    next.schemaVersion = readSchemaVersion(db);
     next.config = next.configuration();
     for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
@@ -1263,6 +1272,41 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return { owners, reads: [...reads], runs: run ? [run] : [], identity,
       fence: before || after || extraOwners.length ? 'targets' as const : 'all' as const };
   }
+  /**
+   * Single Owner of the delta-vs-full decision at a SQLite read point.
+   * Delta resolution is valid only when (1) schema_version is unchanged, (2) every `record_changes` sequence
+   * emitted since this snapshot falls inside `declared` product-write ranges, and (3) no fixed column changed (`op='X'`).
+   */
+  readsAsDelta(db: DatabaseSync, declared: readonly RecordSeqRange[]): DeltaDecision {
+    if (readSchemaVersion(db) !== this.schemaVersion) return { delta: false, reason: 'schema-changed' };
+    const currentSeq = recordSequence(db);
+    if (currentSeq < this.resolvedChangeSeq) return { delta: false, reason: 'sequence-rewound' };
+    if (currentSeq > this.resolvedChangeSeq) {
+      let covered = this.resolvedChangeSeq;
+      const ranges = declared
+        .filter(([after, through]) => through > after && through > this.resolvedChangeSeq)
+        .sort((a, b) => a[0] - b[0]);
+      for (const [after, through] of ranges) {
+        if (after > covered) return { delta: false, reason: 'undeclared-changes' };
+        if (through > covered) covered = through;
+        if (covered >= currentSeq) break;
+      }
+      if (covered < currentSeq) return { delta: false, reason: 'undeclared-changes' };
+    }
+    if (db.prepare("SELECT 1 FROM record_changes WHERE seq > ? AND op='X' LIMIT 1").get(this.resolvedChangeSeq)) {
+      return { delta: false, reason: 'fixed-column-changed' };
+    }
+    return { delta: true };
+  }
+  /** Per-table counts of unseen `record_changes` rows outside `declared` (or carrying `op='X'`), for rebuild logs. */
+  undeclaredChangeCounts(db: DatabaseSync, declared: readonly RecordSeqRange[]): Readonly<Record<string, number>> {
+    const inDeclared = (seq: number) => declared.some(([after, through]) => seq > after && seq <= through);
+    const counts: Record<string, number> = {};
+    for (const row of this.readUnseenRecordChanges(db)) {
+      if (row.op === 'X' || !inDeclared(row.seq)) counts[row.tbl] = (counts[row.tbl] ?? 0) + 1;
+    }
+    return counts;
+  }
   /** Read `record_changes` rows committed after this snapshot's high-water mark, inside the caller's read transaction. */
   readUnseenRecordChanges(db: DatabaseSync): readonly RecordChangeRow[] {
     return db.prepare('SELECT seq, tbl, op, old_pk, new_pk, old_link, new_link FROM record_changes WHERE seq > ? ORDER BY seq')
@@ -1299,8 +1343,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const key of normalizedWritten) addKey(key);
     if (options.includeRecordChanges !== false) {
       const unseen = this.readUnseenRecordChanges(db);
+      next.resolvedChangeSeq = recordSequence(db);
       if (unseen.length) {
-        next.resolvedChangeSeq = Number(unseen.at(-1)!.seq);
         for (const row of unseen) {
           yield;
           const decoded = this.decodeRecordChange(db, row);
