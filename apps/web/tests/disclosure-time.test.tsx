@@ -258,6 +258,39 @@ test("a disclosure standing open does not move when one it holds unfolds", async
   expect(moves(outerClip)).toHaveLength(1);
 });
 
+// A tall list folded from its foot ran most of its move out of sight: the screen emptied as what followed it went up
+// and away, then jumped once it ended. Folded from its head, nothing came up under it until the end.
+test("a tall disclosure closes only where it is seen, and one closing above the screen leaves the row under it where it stands", () => {
+  const { recorded } = installWaapiHarness();
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const scrolled = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  let top = 100;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 1500);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const body = this.closest("section")!.querySelector<HTMLElement>("[data-disclosure-body]")!;
+    const h = body.style.height ? Number.parseFloat(body.style.height) || 0 : 1500;
+    const at = this.matches("button") ? top + h : top;
+    const height = this.matches("button") ? 40 : h;
+    return { top: at, bottom: at + height, height } as DOMRect;
+  });
+  const shown = (open: boolean) => <section><DisclosureBody open={open}><p>rows</p></DisclosureBody><button type="button">close</button></section>;
+  const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+
+  // Head in sight, foot 832px under the screen (768 high): the edge starts at the screen's foot.
+  const view = render(shown(true));
+  view.rerender(shown(false));
+  expect(clipMoves()).toHaveLength(1);
+  expect(verticalSpan(clipMoves()[0]!)).toMatchObject({ startY: -832, endY: -1500 });
+  view.unmount();
+
+  // Scrolled down to its foot, its head 1200px above the screen: it folds at once, the row under it held where it stood.
+  top = -1200;
+  const deep = render(shown(true));
+  deep.rerender(shown(false));
+  expect(clipMoves()).toHaveLength(1);
+  expect(scrolled).toHaveBeenCalledWith(0, -1500);
+});
+
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {
   vi.useFakeTimers();
   try {

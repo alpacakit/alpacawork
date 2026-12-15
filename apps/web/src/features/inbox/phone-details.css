@@ -334,6 +334,15 @@
   background: var(--inbox-press);
 }
 
+/* The keyboard's focus rings what a press washes, not the heading's own box. */
+:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] > [data-widget-fold-head]:focus-visible {
+  outline: none;
+}
+:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] > [data-widget-fold-head]:focus-visible::before {
+  outline: var(--inbox-ring) solid var(--inbox-accent);
+  outline-offset: calc(-1 * var(--inbox-ring));
+}
+
 /* Unfolded, the rows say the heading's figure in full, so it leaves by fading: its room stays and nothing moves. */
 [data-phone-details] [data-widget-gist-figure] {
   transition: opacity var(--motion-base) var(--ease-out);

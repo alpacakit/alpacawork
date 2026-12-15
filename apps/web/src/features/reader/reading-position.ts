@@ -737,7 +737,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     });
     const pressArrivalKey = {};
     const letGo = () => { clearPressArrival(col); settle(); pressed = null; remember(area.scrollTop); };
-    pressedIn.set(area, row => {
+    const press = (row: HTMLElement) => {
       if (placing.current || !area.contains(row)) return;
       cancelDeferredReads();
       const cancelledShift = syncFoldsToPinnedRow(area, row);
@@ -767,7 +767,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           if (!cancelled && pressed === row) letGo();
         });
       });
-    });
+    };
+    pressedIn.set(area, press);
     // Title/reason changes above the feed and folding within it both move the report. Only this reader's
     // reading layout is observed; transform animations deliberately do not establish new layout positions.
     const sizes = new ResizeObserver(settle);
@@ -784,6 +785,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     col.stopFoldAnchor?.();
     col.stopFoldAnchor = registerFoldAnchor(area, {
       pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
+      keepRow: press,
       onHeightCommit: settle,
     });
     const stopMutations = observeSubtree(area, records => {

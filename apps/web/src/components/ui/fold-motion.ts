@@ -1,9 +1,12 @@
 import {
   duration,
   easing,
+  firstFlowInView,
+  flowView,
   FOLD_CLIP_ID,
   glideFlowAround,
   reducedMotion,
+  scrollHostOf,
   syncStartTimes,
   trackOwnHeight,
   type FlowSiblingGlide,
@@ -20,6 +23,8 @@ const LONG = 640;
 export type FoldAnchorHost = {
   /** The row currently held stationary in this scrollport, if any. */
   pinnedRow: () => HTMLElement | null;
+  /** Holds `row` where it stands on the screen through the next height commits, as a row a person pressed. */
+  keepRow: (row: HTMLElement) => void;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
   onHeightCommit: () => void;
 };
@@ -187,6 +192,8 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
 /**
  * Runs a single compositor-only fold/unfold transition on `body` (`[data-disclosure-body]`) using:
  * - Two-layer pure `translate3d` clipping (`clip` + counter-translated `held`) so text stays stationary and never distorts.
+ * - A close moves only where it is seen: its edge starts no lower than the scroller's bottom, and a close whose edge
+ *   would end above its top lands at once, holding the first row seen below it where it stands.
  * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout,
  *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
  *   and the owner compensates `scrollTop` symmetrically when height commits).
@@ -233,21 +240,23 @@ export function startFold({
   prevSession?.cancel();
 
   const anchor = findFoldAnchor(body);
-  const distance = Math.abs(to - from);
-  if (distance < 1 || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
+  const opening = to > from;
+  const view = flowView(body, anchor?.scope);
+  // A close whose edge ends above the screen would carry what is seen out of sight: it lands at once instead, and the
+  // first row seen below it stays where it stands.
+  const landsOutOfView = !opening && body.getBoundingClientRect().top + to < view.top;
+  const kept = landsOutOfView ? firstFlowInView(body, view, anchor?.scope) : null;
+  // The scroller's reading-position owner holds it; a scroller without one (such as a phone's details shown in place of
+  // History, whose owner rests meanwhile) is held here.
+  let holdKept = () => {};
+  if (kept && anchor) anchor.host.keepRow(kept);
+  else if (kept) holdKept = holdWhereItStands(kept);
+  if (Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
     body.style.height = finalHeight;
     anchor?.host.onHeightCommit();
+    holdKept();
     return null;
   }
-
-  const opening = to > from;
-  const time = unfoldTime(distance, duration("base"), duration("slow"));
-  const unfold = easing("unfold");
-  const [x1, , x2, y2] = bezier(unfold) ?? [];
-  const startSlope = Math.max(0, speed * Math.sign(to - from)) * time / distance;
-  const curve = startSlope > 0 && x1 !== undefined
-    ? `cubic-bezier(${x1}, ${Math.min(1, x1 * startSlope).toFixed(3)}, ${x2}, ${y2})`
-    : unfold;
 
   const pinned = anchor?.host.pinnedRow() ?? null;
   const pinnedBelow = !!pinned && isBelow(body, pinned);
@@ -258,21 +267,35 @@ export function startFold({
   trackOwnHeight(body, from);
   if (opening) anchor?.host.onHeightCommit();
 
-  const delta = distance;
-  const clipFrames: Keyframe[] = opening
-    ? [{ transform: `translate3d(0px, ${-delta}px, 0px)` }, { transform: "translate3d(0px, 0px, 0px)" }]
-    : [{ transform: "translate3d(0px, 0px, 0px)" }, { transform: `translate3d(0px, ${-delta}px, 0px)` }];
-  const heldFrames: Keyframe[] = opening
-    ? [{ transform: `translate3d(0px, ${delta}px, 0px)` }, { transform: "translate3d(0px, 0px, 0px)" }]
-    : [{ transform: `translate3d(0px, ${-contentShift}px, 0px)` }, { transform: `translate3d(0px, ${delta - contentShift}px, 0px)` }];
+  // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close starts where it is
+  // seen: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
+  const edge = opening
+    ? { from: from - to, to: 0 }
+    : { from: Math.max(to - from, Math.min(0, view.bottom - body.getBoundingClientRect().bottom)), to: to - from };
+  const distance = Math.abs(edge.to - edge.from);
+  if (distance < 1) {
+    trackOwnHeight(body, null);
+    body.style.height = finalHeight;
+    anchor?.host.onHeightCommit();
+    return null;
+  }
+  const time = unfoldTime(distance, duration("base"), duration("slow"));
+  const unfold = easing("unfold");
+  const [x1, , x2, y2] = bezier(unfold) ?? [];
+  const startSlope = Math.max(0, speed * Math.sign(to - from)) * time / distance;
+  const curve = startSlope > 0 && x1 !== undefined
+    ? `cubic-bezier(${x1}, ${Math.min(1, x1 * startSlope).toFixed(3)}, ${x2}, ${y2})`
+    : unfold;
+
+  const clipFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${y}px, 0px)` }));
+  const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
 
   const fill: FillMode = opening ? "none" : "forwards";
   const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill };
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
-  const flow = glideFlowAround(body, delta, {
-    opening,
+  const flow = glideFlowAround(body, edge, {
     duration: time,
     easing: curve,
     fill,
@@ -287,7 +310,8 @@ export function startFold({
   const siblingGlides = flow.siblingGlides;
   syncStartTimes(animations, clipAnimation.startTime);
 
-  lastRecord.set(body, { from, to, at: performance.now(), time, curve });
+  const laidOut = opening ? to : from;
+  lastRecord.set(body, { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve });
 
   const session: FoldSession = {
     body,
@@ -368,6 +392,15 @@ export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, 
   }
   const nextFrom = Math.max(to, from - previewHeight);
   startFold({ body, clip, held, from: nextFrom, to, contentShift: previewHeight, finalHeight, preserveVelocity: false, onFinish });
+}
+
+/** Returns what scrolls `row` back to where it stands now on the screen, after a height above it changed. */
+function holdWhereItStands(row: HTMLElement): () => void {
+  const top = row.getBoundingClientRect().top;
+  return () => {
+    const moved = row.getBoundingClientRect().top - top;
+    if (Math.abs(moved) >= 1) scrollHostOf(row).scrollBy(0, moved);
+  };
 }
 
 function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {
