@@ -71,7 +71,7 @@ export function DeliverableFrame(props: Props) {
         {caption && <p data-frame-caption="" className={CAPTION}>{caption}</p>}
         {read.isPending
           ? <RegionSkeleton shape="picture" />
-          : <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} />}
+          : <ReadFailure error={read.error} what={t("deliverable.readFailed")} retry={() => read.refetch()} />}
       </section>
     );
   }

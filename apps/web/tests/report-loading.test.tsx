@@ -160,6 +160,16 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
 });
 
+test("an embed that cannot be read says so under its caption", async () => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} caption="Phone layout" size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500));
+  await view.findByText("Couldn't load the deliverable");
+  expect(view.getByText("Phone layout")).toBeTruthy();
+  expect(view.getByRole("button")).toBeTruthy();
+});
+
 test("a comparison that cannot be read keeps the cited version in view", async () => {
   const calls = transport();
   const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
