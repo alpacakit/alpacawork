@@ -1,7 +1,7 @@
 import type {
   AutomationGetInput, AutomationGetResult, AutomationListInput, AutomationListResult,
   AutomationRunGetInput, AutomationRunGetResult, AutomationRunListInput, AutomationRunListResult, AutomationRunStopInput,
-  AutomationRunStopResult, AutomationSignalInput, AutomationSignalResult,
+  AutomationRunStopResult, AutomationSignalInput, AutomationSignalResult, CoordinatorContext,
 } from './contract.generated.ts';
 import { automationProjections, automationResponseShapes, automationRoutes } from './contract.generated.ts';
 import { project } from './project.ts';
@@ -57,7 +57,23 @@ export interface AutomationRuns {
   stop(input: AutomationRunStopInput, options?: RequestOptions): Promise<AutomationRunStopResult>;
 }
 
+/** The coordinator context of one server. */
+export interface Coordinator {
+  /** Reads the open coordinator conversation's memo and subsequent user messages (up to 8 messages and 8 KiB). */
+  getContext(options?: RequestOptions): Promise<CoordinatorContext>;
+}
+
 const DEFAULT_TIMEOUT_MS = 65_000;
+
+class CoordinatorClient implements Coordinator {
+  readonly #base: TransportOptions;
+  constructor(base: TransportOptions) { this.#base = base; }
+
+  async getContext(options: RequestOptions = {}): Promise<CoordinatorContext> {
+    return readJson<CoordinatorContext>(this.#base, automationRoutes.coordinatorGetContext.path, {},
+      budget(this.#base, options), automationResponseShapes.coordinatorGetContext);
+  }
+}
 
 class AutomationRunsClient implements AutomationRuns {
   readonly #base: TransportOptions;
@@ -113,6 +129,7 @@ export class AlpacaworkClient {
   /** The validated server origin, for example `https://work.example.ts.net`. */
   readonly server: string;
   readonly automations: Automations;
+  readonly coordinator: Coordinator;
   readonly #base: TransportOptions;
 
   constructor(options: AlpacaworkClientOptions) {
@@ -123,5 +140,6 @@ export class AlpacaworkClient {
       timeoutMs: resolveTimeoutMs(options.timeoutMs, DEFAULT_TIMEOUT_MS),
     };
     this.automations = new AutomationsClient(this.#base);
+    this.coordinator = new CoordinatorClient(this.#base);
   }
 }

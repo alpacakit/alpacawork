@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { coordinatorResetReasonSchema, type CoordinatorReset, type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
 import { runNumber, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { coordinatorMemoFromRow } from './memo.js';
 import { touch } from '@alpacawork/db';
 
 function resetView(row: Record<string, unknown>): CoordinatorReset {
@@ -30,7 +31,7 @@ export function coordinatorResetsFor(db: DatabaseSync, conversation: string, ids
 export function coordinatorResetMemo(db: DatabaseSync, conversation: string, reset: string) {
   const row = db.prepare('SELECT memo_text,memo_updated_at FROM coordinator_resets WHERE id=? AND conversation_id=?').get(reset, conversation);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Reset is not in this conversation');
-  return row.memo_text === null ? null : { text: String(row.memo_text), updatedAt: String(row.memo_updated_at) };
+  return coordinatorMemoFromRow(row);
 }
 
 /** A new request joins the existing reservation. Record each operation ID so its replay stays attached to that reset. */

@@ -9,6 +9,7 @@ export const automationCommands = {
   runList: 'automation/run/list',
   runGet: 'automation/run/get',
   runStop: 'automation/run/stop',
+  coordinatorGetContext: 'coordinator/context/get',
 } as const;
 
 export type AutomationOperation = keyof typeof automationCommands;

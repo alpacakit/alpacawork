@@ -537,6 +537,7 @@ for (const name of Object.keys(sharedSchemas)) {
   emit(name, sharedSource(name), true, { shape: name !== 'Issue', ...(sharedDocs[name] ? { description: sharedDocs[name] } : {}) });
 }
 emitResult('signal', 'AutomationSignalResult');
+emitResult('coordinatorGetContext', 'CoordinatorContext');
 
 const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
 emit('AutomationRunState', runStateGet);

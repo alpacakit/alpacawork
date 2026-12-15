@@ -42,6 +42,8 @@
     "checkDestination": "Verifique as configurações do destino e se ele está respondendo antes de tentar novamente.",
     "checkProgram": "Veja a etapa que falhou no Histórico e peça ao coordenador para corrigir, se necessário.",
     "checkTimeout": "Peça ao coordenador para encurtar o processo ou aumentar o limite de tempo.",
+    "coordinator": "Coordenador",
+    "coordinatorNote": "Lê as notas e mensagens do coordenador e cria e solicita tarefas como coordenador (escolhendo entre os agentes de IA habilitados).",
     "destinationsMissing": "Configure o destino para poder ligar.",
     "diff": "Ver alterações",
     "direct": "Direto",

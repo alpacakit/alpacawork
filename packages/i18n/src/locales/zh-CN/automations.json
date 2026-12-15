@@ -38,6 +38,8 @@
     "checkDestination": "请先确认发送目标的设置及对方状态，再试一次。",
     "checkProgram": "请在历史中查看失败经过，必要时让协调员修正。",
     "checkTimeout": "请让协调员缩短处理内容或提高时间上限。",
+    "coordinator": "协调员",
+    "coordinatorNote": "读取协调员的备忘与发言，并以协调员身份创建和委托任务（从已启用的 AI 代理中选择）。",
     "destinationsMissing": "设置发送目标后即可开启",
     "diff": "查看差异",
     "direct": "直接操作",

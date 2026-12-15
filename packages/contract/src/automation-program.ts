@@ -398,14 +398,16 @@ const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
   ai: z.record(name, ai).optional().describe('Named AI configurations available to ai.ask and tasks.create (defaults to none).'),
   destinations: z.array(declaredName).refine(names => new Set(names).size === names.length, 'Use each destination once')
     .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none; can be saved in drafts before configuring destinations, required before enabling).'),
-}).describe('External AI models and HTTP destinations declared for the automation.'), 'input');
+  coordinator: z.boolean().optional()
+    .describe('Allow reading coordinator context (memo and subsequent user messages) and running as the coordinator (defaults to false).'),
+}).describe('External AI models, HTTP destinations, and coordinator access declared for the automation.'), 'input');
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema.describe('Trigger event and filter conditions.'),
   timezone: text(128).optional()
     .describe('IANA timezone for cron, limits.until, and daily counts (defaults to the host timezone).'),
   limits: automationLimitsSchema.describe('Daily run cap, cooldown, timeout, and creation limits.'),
   uses: automationUsesSchema.optional()
-    .describe('AI models and HTTP destinations declared for this automation (defaults to none).'),
+    .describe('AI models, HTTP destinations, and coordinator access declared for this automation (defaults to none).'),
 }).describe('Top-level configuration exported as config from main.ts.')
   .refine(({ on, limits }) => !(on.where && 'includeAutomated' in on.where && on.where.includeAutomated && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
@@ -434,6 +436,18 @@ const sdkTask = z.strictObject({
   skills: taskSkillsSchema.nullable().describe('Observed skills on runs of the task, or null if no runs have been tallied yet.'),
   preview: z.boolean().describe('True if this is a simulated task created in the current preview; false for a real task.'),
 }).describe('Task details and recent history returned by tasks.get.');
+export const coordinatorContextSchema = namedSchema('CoordinatorContext', z.strictObject({
+  memo: z.strictObject({
+    text: z.string().describe('Current coordinator memo text.'),
+    updatedAt: date.describe('ISO 8601 UTC timestamp when the memo was last updated.'),
+  }).nullable().describe('Current coordinator memo, or null if none is set or no conversation is open.'),
+  messages: z.array(z.strictObject({
+    at: date.describe('ISO 8601 UTC timestamp when the user sent this message.'),
+    text: z.string().describe('User message text.'),
+  })).describe('User messages sent after the memo, ordered oldest first (up to 8 messages and 8 KiB total).'),
+  truncated: z.boolean().describe('True if older user messages were omitted to stay within the 8-message or 8 KiB limit.'),
+}).describe('Coordinator memo and subsequent user messages.'), 'output');
+export type CoordinatorContext = z.infer<typeof coordinatorContextSchema>;
 const destination = {
   to: name.describe('Name of an HTTP destination declared in config.uses.destinations.'),
   path: z.string().max(8192).optional()
@@ -589,6 +603,13 @@ export const automationOperations = {
     description: 'Read from a declared destination with an optional relative path. ' +
       'Throws "invalid" if path violates relative path rules, and "temporary" if the destination is unconfigured, being updated, or fails after retries (60s total).',
   },
+  'coordinator.getContext': {
+    input: z.strictObject({}),
+    output: coordinatorContextSchema, phase: 'both', write: false, grant: 'coordinator',
+    record: recordInput,
+    description: 'Read the coordinator memo and subsequent user messages (up to 8 messages and 8 KiB). ' +
+      'Requires config.uses.coordinator: true; throws "forbidden" otherwise.',
+  },
   'tasks.create': {
     input: taskCreateInput,
     output: z.strictObject({
@@ -676,6 +697,7 @@ export const automationDeclarationDocs = {
         ai: 'AI judgment operations.',
         folder: 'Read and write this automation’s project folder.',
         destinations: 'Read-only HTTP destination operations.',
+        coordinator: 'Read-only coordinator context operations.',
         automation: 'Read this automation’s usage.',
       },
       run: {
@@ -683,6 +705,7 @@ export const automationDeclarationDocs = {
         ai: 'AI judgment operations.',
         folder: 'Read and write this automation’s project folder.',
         destinations: 'HTTP destination read and write operations.',
+        coordinator: 'Coordinator operations.',
         automation: 'Operations on this automation itself.',
       },
     },
@@ -730,6 +753,7 @@ export const automationProgramFactsSchema = z.strictObject({
   ai: z.array(ai.extend({ name, uses: z.array(automationAiUseSchema).min(1).nullable(), costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable() })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),
+  coordinator: z.boolean(),
 });
 const operationUsage = z.strictObject({ model: z.string().nullable(), costUsd: z.number().nonnegative().nullable() });
 export const automationPreviewOperationSchema = z.strictObject({
