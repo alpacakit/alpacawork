@@ -20,7 +20,6 @@ import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
-import { openAutomation } from "@/features/automations/open";
 import { outcomeWord } from "@/features/automations/home-data";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { Worked } from "@/features/reader/turns/TaskStats";
@@ -40,6 +39,7 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import {
+  openInboxAutomationRun,
   openInboxCheck,
   openInboxDeliverable,
   openInboxFile,
@@ -63,7 +63,7 @@ type Item =
   | { kind: "check"; key: string; item: CheckItem; path: string | null }
   | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
-  | { kind: "made"; key: string; automationId: string; name: string }
+  | { kind: "made"; key: string; automationId: string; runNumber?: number; name: string }
   | { kind: "run"; key: string; run: AutomationRun; name: string }
   | { kind: "task"; key: string; task: RelatedTask; role: DependencyRole }
   | { kind: "relative"; key: string; task: RelatedTask };
@@ -266,7 +266,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     .sort((a, b) => Number(b.state === "failed") - Number(a.state === "failed") || b.at.localeCompare(a.at));
   if (task.madeBy || runs.length) {
     const made: Item[] = task.madeBy
-      ? [{ kind: "made", key: `made:${task.madeBy.automationId}`, automationId: task.madeBy.automationId, name: task.madeBy.name || automationNames.get(task.madeBy.automationId) || task.madeBy.automationId }]
+      ? [{ kind: "made", key: `made:${task.madeBy.automationId}`, automationId: task.madeBy.automationId, runNumber: task.madeBy.runNumber, name: task.madeBy.name || automationNames.get(task.madeBy.automationId) || task.madeBy.automationId }]
       : [];
     const runItems = runs.map((run): Item => ({
       kind: "run",
@@ -733,11 +733,14 @@ function useActivePage(taskId: string, page: InboxPage): boolean {
   });
 }
 
-function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checklist"): string | null {
+function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checklist" | "automation"): string | null {
   return useViewStore((state) => {
     const tab = tabFromView(taskId, state.reader.pane, state.view);
     if (!tab || tab.kind !== kind) return null;
-    return tab.kind === "file" ? tab.path : tab.kind === "deliverable" ? tab.deliverableId : tab.itemId;
+    if (tab.kind === "file") return tab.path;
+    if (tab.kind === "deliverable") return tab.deliverableId;
+    if (tab.kind === "automation") return `${tab.automationId}:${tab.runNumber ?? ""}`;
+    return tab.itemId;
   });
 }
 
@@ -843,7 +846,7 @@ export const Widgets = memo(function Widgets({
             />
           );
         }
-        return <ListWidgetCard key={card.key} card={card} label={label} arrived={arrived} phone={phone} />;
+        return <ListWidgetCard key={card.key} taskId={task.id} card={card} label={label} arrived={arrived} phone={phone} />;
       })}
       {/* A task whose only files are work files gets a way to them, in place of the artifacts card. */}
       {showsFilesEntry(widgets, detail) && <FilesEntryButton taskId={task.id} phone={phone} />}
@@ -1152,17 +1155,21 @@ function ArtifactsWidgetCard({
   );
 }
 
-function ListWidgetCard({ card, label, arrived, phone }: { card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
+function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
+  const activeAutomation = useActiveTabKey(taskId, "automation");
 
   const row = (_widget: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
       case "made":
-        return <MadeRow key={item.key} name={item.name} onOpen={() => openAutomation(item.automationId)} />;
+        return <MadeRow key={item.key} name={item.name} active={activeAutomation === `${item.automationId}:${item.runNumber ?? ""}`}
+          onOpen={() => openInboxAutomationRun(taskId, item.automationId, item.runNumber)} />;
       case "run":
-        return <AutomationRunRow key={item.key} run={item.run} name={item.name} fresh={isFresh} />;
+        return <AutomationRunRow key={item.key} run={item.run} name={item.name} fresh={isFresh}
+          active={activeAutomation === `${item.run.automationId}:${item.run.number}`}
+          onOpen={() => openInboxAutomationRun(taskId, item.run.automationId, item.run.number)} />;
       case "task":
         return <RelatedRow key={item.key} task={item.task} role={item.role} />;
       default:
@@ -1773,11 +1780,12 @@ function MoreLine({ label, open, fresh, onClick }: { label: string; open: boolea
   );
 }
 
-function MadeRow({ name, onOpen }: { name: string; onOpen: () => void }) {
+function MadeRow({ name, active, onOpen }: { name: string; active: boolean; onOpen: () => void }) {
   const { t: ta } = useTranslation("automations");
   return (
     <li>
-      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left">
+      <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
+        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left">
         <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>
         <span data-widget-row-title className="min-w-0 flex-1 truncate text-ink">{name}</span>
       </button>
@@ -1785,7 +1793,9 @@ function MadeRow({ name, onOpen }: { name: string; onOpen: () => void }) {
   );
 }
 
-function AutomationRunRow({ run, name, fresh }: { run: AutomationRun; name: string; fresh: boolean }) {
+function AutomationRunRow({ run, name, fresh, active, onOpen }: {
+  run: AutomationRun; name: string; fresh: boolean; active: boolean; onOpen: () => void;
+}) {
   const { i18n } = useTranslation("ui");
   const { t: ta } = useTranslation("automations");
   const failed = run.state === "failed";
@@ -1794,10 +1804,12 @@ function AutomationRunRow({ run, name, fresh }: { run: AutomationRun; name: stri
       <button
         type="button"
         data-inbox-scan-row
-        onClick={() => openAutomation(run.automationId, "log", run.number)}
+        data-active={active || undefined}
+        aria-current={active ? "true" : undefined}
+        onClick={onOpen}
         className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
       >
-        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", fresh && "font-(--inbox-fw-medium)")}>{name}</span>
+        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{name}</span>
         {fresh && <FreshMark />}
         <span data-widget-meta data-widget-ng={failed || undefined} className="flex-none">
           {outcomeWord(ta, run)}

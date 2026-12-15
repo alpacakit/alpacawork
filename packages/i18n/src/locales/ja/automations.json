@@ -608,5 +608,18 @@
     "duration": "総実行時間",
     "tokens": "総トークン数",
     "underSecond": "1秒未満"
+  },
+  "runTab": {
+    "inTask": "{{task}} での実行",
+    "totalTime": "合計 {{time}}",
+    "runMissing": "この実行が見つかりません",
+    "otherRuns_other": "{{task}} でのこの自動化の実行（{{count}}件）",
+    "tune": "{{id}} を調整",
+    "openDetails": "{{id}} の詳細を開く ↗",
+    "summary": "概要",
+    "noRun": "{{task}} ではまだ実行されていません。",
+    "stepEvent": "1. きっかけ（受信内容）",
+    "stepTrigger": "2. Trigger（条件の判定）",
+    "stepRun": "3. Run（実行した内容）"
   }
 }

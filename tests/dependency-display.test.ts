@@ -65,8 +65,7 @@ test('new changes persist after/previous IDs, clear, and no-op without a report 
   const stored = (await f.get(b.id)).meta.log.filter(entry => entry.kind === 'dependencies_changed');
   assert.deepEqual(stored.map(entry => entry.dependencies), expected);
   assert.ok(stored.every(entry => entry.title === null && entry.description === null));
-  const feed = await projection(f);
-  const history = taskHistoryWindowSchema.parse(feed.history(b.id));
+  const history = taskHistoryWindowSchema.parse(await readWorkspaceProjection(f.root, feed => feed.history(b.id)));
   assert.deepEqual(history.events.filter(event => event.dependencies).reverse().map(event => event.dependencies), expected);
   assert.ok(history.events.filter(event => event.dependencies).every(event => event.kind === 'changed' && event.state === null));
   assert.equal(history.tasks![a.id]!.title, 'First', 'cleared/finished references have names even off the live index');

@@ -608,5 +608,18 @@
     "duration": "总运行时间",
     "tokens": "总 Token 数",
     "underSecond": "不足 1 秒"
+  },
+  "runTab": {
+    "inTask": "在 {{task}} 上的执行",
+    "totalTime": "总计 {{time}}",
+    "runMissing": "未找到此执行",
+    "otherRuns_other": "此自动化在 {{task}} 上的执行（{{count}}）",
+    "tune": "调整 {{id}}",
+    "openDetails": "打开 {{id}} 详情 ↗",
+    "summary": "概览",
+    "noRun": "此自动化尚未在 {{task}} 上运行。",
+    "stepEvent": "1. 触发事件",
+    "stepTrigger": "2. 条件判定",
+    "stepRun": "3. 执行内容"
   }
 }

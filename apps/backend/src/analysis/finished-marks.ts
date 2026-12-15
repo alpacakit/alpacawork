@@ -1,16 +1,18 @@
-import type { ControlMetadata } from '@alpacawork/raw';
-import type { RecordsReader } from '../receiver/projection-contract.js';
+import type { RecordsReader, TaskSummary } from '../receiver/projection-contract.js';
+import { FrozenRecordsMoved } from '../receiver/frozen-records.js';
 import { analysisLineage } from './facts.js';
 import { taskEnd, taskOutcome, userQuestions } from './rules.js';
 
-type Mark = { project: string; title: string; finishedAt: string; outcome: ReturnType<typeof taskOutcome>['outcome'] };
-const metadata = (records: RecordsReader, id: string | null) => id === null ? undefined : records.bundle(id)?.task.meta;
+const logPart = new Set(['taskLog'] as const);
 
-function lineage(records: RecordsReader, id: string) {
+type Mark = { project: string; title: string; finishedAt: string; outcome: ReturnType<typeof taskOutcome>['outcome'] };
+const metadata = (records: Pick<RecordsReader, 'summary'>, id: string | null) => id === null ? undefined : records.summary(id);
+
+function lineage(records: Pick<RecordsReader, 'summary'>, id: string) {
   return analysisLineage(metadata(records, id), task => metadata(records, task.parentId));
 }
 
-function* unitMembers(records: RecordsReader, task: ControlMetadata): Generator<ControlMetadata> {
+function* unitMembers(records: Pick<RecordsReader, 'summary' | 'children'>, task: TaskSummary): Generator<TaskSummary> {
   yield task;
   for (const child of records.children(task.id)) {
     const next = metadata(records, child);
@@ -23,11 +25,13 @@ function mark(records: RecordsReader, id: string, today: string, dayOf: (time: n
   if (!unit || unit.top.id !== id) return;
   const { top, project } = unit;
   if (!top.userRequested) return;
-  const end = taskEnd(top.log, top.baseState);
-  if (!end.finishedAt || dayOf(Date.parse(end.finishedAt)) !== today) return;
-  const questions = end.acceptedAt ? [...unitMembers(records, top)].flatMap(task => userQuestions(task.log)) : [];
-  const outcome = taskOutcome(top.log, top.baseState, end.finishedAt, questions).outcome;
-  return { project: project.id, title: top.title, finishedAt: end.finishedAt, outcome };
+  const finishedAt = records.taskFact(top.id, 'finishedAt');
+  if (!finishedAt || dayOf(Date.parse(finishedAt)) !== today) return;
+  const { log } = records.recordParts(top.id, logPart)!.task.meta;
+  const { acceptedAt } = taskEnd(log, top.baseState);
+  const questions = acceptedAt ? [...unitMembers(records, top)].flatMap(task => userQuestions(records.recordParts(task.id, logPart)!.task.meta.log)) : [];
+  const outcome = taskOutcome(log, top.baseState, finishedAt, questions).outcome;
+  return { project: project.id, title: top.title, finishedAt, outcome };
 }
 
 /** Only changed task records can affect the plain finished rows. Compare their old and new analysis units. */
@@ -45,7 +49,14 @@ export function finishedMarksChanged(before: RecordsReader, after: RecordsReader
     }
   }
   for (const id of units) {
-    const old = mark(before, id, today, dayOf), next = mark(after, id, today, dayOf);
+    let old: Mark | undefined;
+    try { old = mark(before, id, today, dayOf); }
+    catch (error) {
+      // A changed frozen record cannot reconstruct the old mark. Invalidate it for the new frame.
+      if (error instanceof FrozenRecordsMoved) return true;
+      throw error;
+    }
+    const next = mark(after, id, today, dayOf);
     if (old?.project !== next?.project || old?.title !== next?.title ||
       old?.finishedAt !== next?.finishedAt || old?.outcome !== next?.outcome) return true;
   }

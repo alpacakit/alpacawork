@@ -20,7 +20,7 @@ export function coordinatorFileRunChanges(previous: DatabaseWorkspaceRecords | u
   for (const key of keys) {
     if (key.kind === 'run' || key.kind === 'activity') candidates.add((key.id.startsWith('R') ? key.id : `R${key.id}`) as RunId);
     else if (key.kind === 'request') {
-      const before = previous?.runByRequest(key.id), after = current.runByRequest(key.id);
+      const before = previous?.coordinatorRunByRequest(key.id), after = current.coordinatorRunByRequest(key.id);
       if (before) candidates.add(before);
       if (after) candidates.add(after);
     }

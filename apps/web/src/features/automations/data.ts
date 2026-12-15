@@ -109,11 +109,12 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
 }
 
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
-export function useRunDetail(automation: string, run: Pick<Run, "number" | "version">) {
+export function useRunDetail(automation: string, run: { number: number; version: number | string } | null) {
   const root = useWorkspaceInfo(info => info.root);
+  const number = run?.number ?? 0, version = run?.version ?? 0;
   // Keyed by the run's version, which moves with every write to it.
-  return useQuery({ queryKey: ["automation-run", root, automation, run.number, run.version], enabled: !!root, staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/get")}?automation=${encodeURIComponent(automation)}&number=${run.number}`,
+  return useQuery({ queryKey: ["automation-run", root, automation, number, version], enabled: !!root && !!run, staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/get")}?automation=${encodeURIComponent(automation)}&number=${run!.number}`,
       automationProgramRunViewSchema, signal).then(answer => toRunDetail(automation, answer.run, answer.event)) });
 }
 
