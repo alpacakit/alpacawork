@@ -240,7 +240,7 @@
 [data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
 
 /* Extend each side of the wash while keeping the row contents on the caption's line. */
-[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
+[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-more]) {
   box-sizing: border-box;
   width: calc(100% + var(--inbox-row-inset) * 2);
   min-height: var(--inbox-row-h);

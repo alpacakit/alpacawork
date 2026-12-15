@@ -194,12 +194,18 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  /* Where safe alignment is known, a first figure wider than the row keeps its start and loses its end. */
-  justify-content: safe flex-end;
   column-gap: var(--inbox-sp-1);
   min-width: 0;
   height: var(--inbox-lh-meta);
   overflow: hidden;
+}
+
+/* A line always keeps its first item, so an empty one, as tall as the row, opens the first line: the first figure, too,
+   wraps out of view whole when it does not fit, instead of being cut. Its margin takes back the gap after it. */
+[data-phone-figures]::before {
+  content: "";
+  height: 100%;
+  margin-inline-end: calc(-1 * var(--inbox-sp-1));
 }
 
 [data-phone-figure-entry],
@@ -272,10 +278,6 @@
 [data-phone-details] [data-inbox-widget="stats"] [data-widget-caption],
 [data-phone-details] [data-inbox-widget="checklist"] [data-widget-caption] {
   margin-bottom: 0;
-}
-
-[data-phone-details] [data-widget-right] [data-widget-static-row] {
-  padding-block: var(--inbox-sp-2);
 }
 
 /* Inline task tree: no nested scroll container, full 44px touch rows; horizontal inset inherits right.css (-8px) to match other rows. */
