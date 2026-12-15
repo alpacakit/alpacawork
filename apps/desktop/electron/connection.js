@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { get as getHttp } from 'node:http';
 import { get as getHttps } from 'node:https';
-import { connectionPath, readConnection } from '@alpacawork/contract/connection';
+import { probeLocalConnection } from '@alpacawork/contract/connection';
 import { installationPath } from '@alpacawork/core/installation-path';
 
 export function webAddress(input) {
@@ -13,14 +13,14 @@ export function webAddress(input) {
   return url;
 }
 
-async function identity(url, timeout, signal) {
+async function identity(endpoint, timeout, signal) {
   try {
-    const request = url.protocol === 'https:' ? getHttps : getHttp;
+    const request = endpoint.protocol === 'https:' ? getHttps : getHttp;
     const deadline = AbortSignal.timeout(timeout);
     const requestSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
     const response = await new Promise((resolve, reject) => {
       // A direct, one-shot agent keeps local discovery independent of system proxies.
-      request(new URL('/api/identity', url), { agent: false, signal: requestSignal }, resolve)
+      request(endpoint, { agent: false, signal: requestSignal }, resolve)
         .once('error', reject);
     });
     if (response.statusCode !== 200) {
@@ -61,14 +61,14 @@ export async function verifyAddress(input, signal) {
     if (signal?.aborted) return { issue: 'unreachable' };
     const url = webAddress(candidate);
     if (!url) return { issue: 'invalid' };
-    const result = await identity(url, 5000, signal);
+    const result = await identity(new URL('/api/identity', url), 5000, signal);
     if (!result.issue) return { url };
     if (result.issue === 'notAlpacawork') issue = result.issue;
   }
   return { issue };
 }
 
-async function readLocalRecord(env) {
+async function readInstalledWorkspace(env) {
   let installation;
   try {
     installation = await readFile(installationPath(env), 'utf8');
@@ -78,27 +78,21 @@ async function readLocalRecord(env) {
   try {
     const { workspace } = JSON.parse(installation);
     if (typeof workspace !== 'string' || !isAbsolute(workspace)) return { state: 'stopped' };
-    const { url, generation } = readConnection(connectionPath(workspace));
-    return { workspace, url, generation };
+    return { workspace };
   } catch {
     return { state: 'stopped' };
   }
 }
 
 export async function discoverLocal(env = process.env) {
-  const record = await readLocalRecord(env);
+  const record = await readInstalledWorkspace(env);
   if (record.state) return record;
-  const live = await identity(record.url, 1500);
-  if (live.generation !== record.generation || live.root !== record.workspace) {
-    return { state: 'stopped' };
-  }
-  // The listener can republish its address while the identity request is in flight.
-  const current = await readLocalRecord(env);
-  if (current.workspace !== record.workspace || current.url?.href !== record.url.href ||
-      current.generation !== record.generation) {
-    return { state: 'stopped' };
-  }
-  return { state: 'serving', ...record };
+  const live = await probeLocalConnection(record.workspace, endpoint => identity(endpoint, 1500));
+  if (live.status !== 'serving') return { state: 'stopped' };
+  // Installation can select a different workspace while the published listener is being checked.
+  const current = await readInstalledWorkspace(env);
+  if (current.workspace !== record.workspace) return { state: 'stopped' };
+  return { state: 'serving', url: new URL(live.localUrl) };
 }
 
 export async function readPreference(file) {
