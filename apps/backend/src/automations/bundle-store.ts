@@ -20,7 +20,7 @@ import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
-import { bundleProject, bundleRunScope } from './bundle-run-scope.js';
+import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
@@ -470,7 +470,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       AND json_extract(o.target,'$.agent')=json_extract(i.value,'$.agent')
       AND coalesce(json_extract(o.target,'$.model'),'')=coalesce(json_extract(i.value,'$.model'),'')
       AND coalesce(json_extract(o.target,'$.effort'),'')=coalesce(json_extract(i.value,'$.effort'),'')
-    WHERE o.name IN ('agent.run','coordinator.run') AND o.at>=? AND o.cost_usd IS NOT NULL
+    WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND o.at>=? AND o.cost_usd IS NOT NULL
       ${project === null ? '' : 'AND o.project_task_id=?'} AND ${read.operation('o')} GROUP BY alias`)
     .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));

@@ -1,3 +1,4 @@
+-- task_id and saved_at intentionally copy immutable requests facts (written in one tx) for indexed latest-read and purge RETURNING task_id.
 CREATE TABLE automation_task_inputs_next (
   request_id TEXT PRIMARY KEY REFERENCES requests(id),
   task_id TEXT NOT NULL REFERENCES tasks(external_id),

@@ -4,8 +4,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import {
-  automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
-  type ProgramAutomationEvent,
+  AUTOMATION_AI_CALL_OPERATIONS, automationOperations, isAutomationAiCallOperation, type AutomationAiCallOperation,
+  type AutomationConfig, type AutomationOperation, type AutomationOperationInput, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { isTaskCommentableByAutomation } from '@alpacawork/contract/command-access';
 import { isAutomationRun, type AutomationRunMeta, type RunRecord } from '@alpacawork/contract/run';
@@ -30,7 +30,7 @@ import {
   automationRunTouchedTaskIds, coordinatorCallTaskIds, coordinatorRunHasWrites,
   hasAutomationTaskBudget, readCoordinatorLimitRefusals,
 } from './automation-task-records.js';
-import { authorizePreviewRead, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
+import { AUTOMATION_AI_CALL_OPERATIONS_SQL, authorizePreviewRead, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 import { parseAnswerJson } from './answer-json.js';
 import { isFolderWrite, type BundleFolder, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import {
@@ -172,14 +172,14 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
     record.id);
   db.prepare('UPDATE automation_operation_data SET data=? WHERE operation_id=?')
     .run(operationData(record, result && ('evidence' in result ? result.evidence : result.value)), record.id);
-  if ((record.name === 'agent.run' || record.name === 'coordinator.run') && !isTrial(ctx) && ctx.automation && 'runNumber' in ctx.target && usage) {
+  if (isAutomationAiCallOperation(record.name) && !isTrial(ctx) && ctx.automation && 'runNumber' in ctx.target && usage) {
     const tokens = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
     if (tokens > 0) addAutomationStats(db, { uuid: ctx.automation.uuid }, { tokens });
   }
   operationTouch(db, ctx);
 }
 
-const PHASE_MARGIN_OPERATIONS: ReadonlySet<string> = new Set(['tasks.wait', 'agent.run', 'coordinator.run']);
+const PHASE_MARGIN_OPERATIONS: ReadonlySet<string> = new Set(['tasks.wait', ...AUTOMATION_AI_CALL_OPERATIONS]);
 
 /**
  * Single authoritative calculation of an operation's remaining budget in milliseconds.
@@ -303,7 +303,7 @@ function allowedComment(root: string, db: DatabaseSync, ctx: BundleOperationCont
     throw new AlpacaworkError('forbidden', 'tasks.comment', 'Only the trigger task or a task created by this automation can be commented on');
 }
 
-function aiUnavailable(operation: 'agent.run' | 'coordinator.run'): AlpacaworkError {
+function aiUnavailable(operation: AutomationAiCallOperation): AlpacaworkError {
   return new AlpacaworkError('temporary', operation, 'The configured AI is currently unavailable', 'ai_unavailable', { reason: 'no_ai' });
 }
 
@@ -573,12 +573,12 @@ function today(db: DatabaseSync, ctx: BundleOperationContext, at: Date) {
   return bundleDailyUsage(db, ctx.automation?.uuid ?? null, ctx.project?.uuid ?? null, ctx.config.timezone, at, readScope);
 }
 
-function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date, operation: 'agent.run' | 'coordinator.run' = 'agent.run'): void {
+function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date, operation: AutomationAiCallOperation = 'agent.run'): void {
   if (isTrial(ctx)) return;
   const workspaceDay = automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
   const { all, preview } = db.prepare(`SELECT count(call_id) AS "all",
     count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN call_id END) AS preview
-    FROM automation_operations WHERE workspace_day=? AND name IN ('agent.run','coordinator.run') AND trial=0`)
+    FROM automation_operations WHERE workspace_day=? AND name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND trial=0`)
     .get(ctx.project?.uuid ?? null, workspaceDay)!;
   if (Number(all) >= assistantLimit || hasPreview(ctx) && Number(preview) >= previewAssistantLimit ||
       !hasPreview(ctx) && today(db, ctx, at).aiCalls >= (ctx.config.limits.aiCallsPerDay ?? 20))
@@ -771,7 +771,7 @@ function preStartTimeoutMessage(label: string, startedAt: number, options: Opera
 type DetailObject = Record<string, string | number | boolean | null | string[]>;
 
 function mapAutomationAiOutcomeError(params: {
-  operation: 'agent.run' | 'coordinator.run';
+  operation: AutomationAiCallOperation;
   label: string;
   status: 'timeout' | 'aborted' | 'failed';
   ended: AutomationAiRunOutcome['ended'];
@@ -802,7 +802,7 @@ type AiCandidateLaunch = { agent: string; model: string | null; launch: RunRecor
  */
 export async function executeAutomationAiCandidates<T>(params: {
   root: string;
-  operation: 'agent.run' | 'coordinator.run';
+  operation: AutomationAiCallOperation;
   label: string;
   candidates: readonly AiCandidateLaunch[];
   promptText: string;

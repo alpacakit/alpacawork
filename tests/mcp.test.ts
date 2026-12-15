@@ -145,10 +145,14 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.match(init.result.instructions, /user’s coordinator/);
   const listedTools = (await call(rpc('tools/list'))).result.tools as Array<{ name: string; description?: string }>;
   assert.deepEqual(listedTools.map(tool => tool.name), [mcpReadTool, mcpWriteTool]);
-  for (const tool of listedTools) assert.doesNotMatch(tool.description ?? '', /\bsdk\s+(task|run)\b/);
+  for (const tool of listedTools) {
+    assert.doesNotMatch(tool.description ?? '', /\bsdk\s+(task|run)\b/);
+    assert.doesNotMatch(tool.description ?? '', /\bcoordinator\s+context\s+get\b/);
+  }
   const sdkCommands = commandCatalog.commands.filter(command => command.id.startsWith('sdk/'));
   assert.equal(sdkCommands.length, 9);
   assert.deepEqual(commandCatalog.mcpCommands.filter(command => command.id.startsWith('sdk/')), []);
+  assert.equal(commandCatalog.mcpCommands.some(command => command.id === 'coordinator/context/get'), false);
 
   const get = (log?: number) => read('task get', { task: task!.id, log });
   const viewed = text(await call(rpc('tools/call', {
@@ -161,6 +165,8 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
     await call(read('sdk task get', { taskId: task!.id })),
     await call(write('sdk task create', identity, { projectId: project, title: 'Denied via MCP' }, randomUUID())),
     await call(read('help', { commands: ['sdk task get'] })),
+    await call(read('coordinator context get', {})),
+    await call(read('help', { commands: ['coordinator context get'] })),
   ]) {
     assert.equal(deniedSdk.result.isError, true, JSON.stringify(deniedSdk));
     assert.equal(text(deniedSdk).error.code, PROBLEM_CODE.invalidInput);
