@@ -291,7 +291,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   if (options.suppressConsole !== false) t.mock.method(console, 'error', () => {});
   const log = new ChangeLog(100);
   const timings: Record<string, unknown>[] = [];
-  let configVersion = 0;
+  let settingsVersion = 0, envVersion = 0;
   const baseConfig = emptyWorkspaceRecords(root).load(db, pv);
   const environment = baseConfig.environment();
   const settings = baseConfig.seatSettings();
@@ -299,8 +299,8 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     root, generation: 'synthetic-owner', log,
     observations: {
       configuration: () => ({
-        environment: { ...environment },
-        settings: { ...settings, contextWindows: { ...settings.contextWindows, [`probe-${configVersion}`]: 1000 + configVersion } },
+        environment: { ...environment, writable: envVersion % 2 === 0 },
+        settings: { ...settings, contextWindows: { ...settings.contextWindows, [`probe-${settingsVersion}`]: 1000 + settingsVersion } },
       }),
     },
     personal: async () => emptyPersonal,
@@ -315,7 +315,11 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     const result = new ProjectionAudit().tick(db, frame, () => log.latest, { limit, timing: facts => stats.push(facts) });
     return { result, timing: stats.at(-1) ?? {} };
   };
-  return { root, db, log, owner, timings, tickWith, bumpConfig: () => { configVersion++; } };
+  return {
+    root, db, log, owner, timings, tickWith,
+    bumpConfig: () => { settingsVersion++; },
+    bumpEnvironment: () => { envVersion++; },
+  };
 }
 
 test('proof-backed audit sweeps cleanly with zero fallbacks and freezes published derived and frozen records', async t => {
@@ -486,10 +490,10 @@ test('proof rebuild refreshes stale input tags without auditCandidate fallback a
   h.log.append([{ kind: 'config', id: 'agents' }]);
   await h.owner.catchUp();
   const frame = h.owner.current!;
-  // Manually give T5 a stale proof.config so it must hit input-mismatch -> re-derive -> rebuild proof.
+  // Manually give T5 a stale proof.shelf so it must hit input-mismatch -> re-derive -> rebuild proof.
   const stale = frame.proof!('T5')!;
   const rebuiltMap = (frame as unknown as { rebuiltProofs: Map<string, typeof stale> }).rebuiltProofs;
-  rebuiltMap.set('T5', { ...stale, config: {} });
+  rebuiltMap.set('T5', { ...stale, shelf: {} });
 
   h.timings.length = 0;
   await h.owner.audit(30);
@@ -579,4 +583,99 @@ test('C9 mark verifies full bundle on partial update, clears when clean, and cat
   assert.equal(timing.fallbackTasks, 0);
   assert.ok(result.repairs.some(r => r.task === target && r.kinds.has('records')));
   assert.equal(result.clearedC9Marks?.has(target) ?? false, false);
+});
+
+test('proof tracks seatSettings changes while ignoring environment-only config updates', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  const initialFrame = h.owner.current!;
+  const trackedTask = [...initialFrame.records.taskIds()].find(id =>
+    initialFrame.proof?.(id)?.inputs.some(input => input.kind === 'settings'));
+  assert.ok(trackedTask, 'expected at least one Task derivation to read seatSettings');
+
+  // Changing environment alone keeps the held settings object identity -> 0 proof mismatches.
+  h.bumpEnvironment();
+  h.log.append([{ kind: 'config', id: 'agents' }]);
+  await h.owner.catchUp();
+  const envFrame = h.owner.current!;
+  assert.equal(
+    (envFrame.records as DatabaseWorkspaceRecords).settingsTag(),
+    (initialFrame.records as DatabaseWorkspaceRecords).settingsTag(),
+  );
+  const envAudit = h.tickWith(envFrame, 30);
+  assert.equal(envAudit.result.repairs.length, 0);
+  assert.equal(envAudit.timing.rederivedTasks, 0);
+  assert.equal(envAudit.timing.fallbackTasks, 0);
+
+  // Changing seatSettings invalidates the proof's settings input -> re-derives and rebuilds proof.
+  h.bumpConfig();
+  h.log.append([{ kind: 'config', id: 'agents' }]);
+  await h.owner.catchUp();
+  const settingsFrame = h.owner.current!;
+  assert.notEqual(
+    (settingsFrame.records as DatabaseWorkspaceRecords).settingsTag(),
+    (envFrame.records as DatabaseWorkspaceRecords).settingsTag(),
+  );
+  // Keep the old proof on the new frame to verify `verifyTaskProof` detects the settings change directly.
+  const staleSettingsFrame: PublishedFrame = {
+    ...settingsFrame,
+    proof: id => id === trackedTask ? envFrame.proof?.(id) : settingsFrame.proof?.(id),
+  };
+  const settingsAudit = h.tickWith(staleSettingsFrame, 30);
+  assert.equal(settingsAudit.timing.fallbackTasks, 0);
+  assert.ok(Number(settingsAudit.timing.rederivedTasks) >= 1);
+  assert.ok(Number(settingsAudit.timing.rebuiltProofs) >= 1);
+});
+
+test('verifyConversation passes when healthy and flags DB-only Request, missing held Run, and stale conversation row', async t => {
+  const h = await ownerFixture(t);
+  const convId = randomUUID(), msgId = randomUUID();
+  h.db.prepare('INSERT INTO coordinator_conversations(id,started_at,memo_text) VALUES (?,?,\'Initial memo\')').run(convId, at);
+  h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+    VALUES (?,?,'new','Hello','instruction','{"kind":"human"}',?,'queued',1)`).run(msgId, convId, at);
+  h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (95,?,\'Synthetic\')')
+    .run(JSON.stringify(coordinatorRecord('R95', { requestId: msgId, conversationId: convId })));
+  h.log.append([{ kind: 'conversation', id: convId }, { kind: 'request', id: msgId }, { kind: 'run', id: 'R95' }]);
+  await h.owner.catchUp();
+
+  const healthyFrame = h.owner.current!;
+  const healthyRecords = healthyFrame.records as DatabaseWorkspaceRecords;
+  assert.equal(healthyRecords.verifyConversation(h.db, convId), true);
+  const clean = h.tickWith(healthyFrame, 30);
+  assert.deepEqual(clean.result.repairs, []);
+  assert.deepEqual(clean.result.reloadKeys, []);
+
+  // 1. Stale conversation row in memory (triggers conversation repair without record_changes).
+  {
+    const records = healthyRecords['fork'](pv);
+    records['conversations'] = records['conversations'].set(convId, Object.freeze({ ...records.conversation(convId)!, memo_text: 'Stale memo' }));
+    assert.equal(records.verifyConversation(h.db, convId), false);
+    const { result } = h.tickWith({ ...healthyFrame, records }, 30);
+    assert.ok(result.reloadKeys.some(k => k.kind === 'conversation' && k.id === convId));
+    assert.ok(result.reloadKeys.some(k => k.kind === 'person' && k.id === 'coordinator'));
+  }
+
+  // 2. Run dropped from held conversationIdentities group (triggers conversation repair).
+  {
+    const records = healthyRecords['fork'](pv);
+    records['conversationIdentities'] = records['conversationIdentities'].change(convId, 'run:R95', 'run:R95', false);
+    assert.equal(records.verifyConversation(h.db, convId), false);
+    const { result } = h.tickWith({ ...healthyFrame, records }, 30);
+    assert.ok(result.reloadKeys.some(k => k.kind === 'conversation' && k.id === convId));
+    assert.ok(result.reloadKeys.some(k => k.kind === 'person' && k.id === 'coordinator'));
+  }
+
+  // 3. New Request added directly to DB without catch-up (detected by verifyConversation count check too).
+  {
+    const extraReq = randomUUID();
+    h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+      VALUES (?,?,'new','Unseen','instruction','{"kind":"human"}',?,'queued',2)`).run(extraReq, convId, at);
+    assert.equal(healthyRecords.verifyConversation(h.db, convId), false);
+    // Advance resolvedChangeSeq past the direct insert so ONLY verifyConversation catches it in tickWith.
+    const maxSeq = Number(h.db.prepare('SELECT coalesce(max(seq), 0) AS s FROM record_changes').get()!.s);
+    const records = healthyRecords['fork'](pv);
+    records['resolvedChangeSeq'] = maxSeq;
+    const { result } = h.tickWith({ ...healthyFrame, records }, 30);
+    assert.ok(result.reloadKeys.some(k => k.kind === 'conversation' && k.id === convId));
+    assert.ok(result.reloadKeys.some(k => k.kind === 'person' && k.id === 'coordinator'));
+  }
 });

@@ -47,7 +47,7 @@ import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
+import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
@@ -290,7 +290,7 @@ export function visitRunEdges(run: RuntimeRunRecord, visit: EdgeVisitor): boolea
     && visit('joinedMessages', run.into, run.requestId, 'run', rid) === false) return false;
   return true;
 }
-function visitSenderEdges(run: RuntimeRunRecord | undefined, runs: RecordsMap<RunFact>, visit: EdgeVisitor): boolean {
+export function visitSenderEdges(run: RuntimeRunRecord | undefined, runs: RecordsMap<RunFact>, visit: EdgeVisitor): boolean {
   const sender = run?.caller ? runs.get(run.caller.run)?.record.task : undefined;
   if (sender && run?.task && visit('requesterTasks', sender, run.task, 'sender', run.id) === false) return false;
   return true;
@@ -448,19 +448,26 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const value = bundle[part];
     return typeof value === 'object' && value !== null ? recordVersionOf(value) : value;
   }
-  configTag(): object | undefined { return recordVersionOf(this.config); }
+  settingsTag(): object | undefined { return recordVersionOf(this.config.settings); }
   runErrorsTag(): object | undefined { return recordVersionOf(this.runErrors); }
   shelfTag(): object | undefined { return recordVersionOf(this.projectShelf); }
   runTag(id: RunId): object | undefined { return recordVersionOf(this.runs.get(id)); }
   heldRecordTag(id: TaskId): object | undefined { return recordVersionOf(this.frozen.get(id) ?? this.tasks.get(id)?.bundle); }
   residentOwner(index: 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner', id: string): string | undefined {
-    return this.residentValues(index, id)[0];
+    return this.relations[index]?.first(id);
   }
   residentRunByRequest(requestId: string): RunId | undefined {
-    return this.latestRun(this.residentValues('runByRequest', requestId));
+    let latest: RunId | undefined;
+    let latestNo = -1;
+    this.relations.runByRequest?.someValue(requestId, value => {
+      const number = runNumber(value as RunId);
+      if (number > latestNo) { latestNo = number; latest = value as RunId; }
+      return false;
+    });
+    return latest;
   }
   residentClosedRequest(requestId: string): boolean {
-    return this.residentValues('closedRequests', requestId).length > 0;
+    return this.relations.closedRequests?.hasKey(requestId) ?? false;
   }
   closingReturnOwners(requestId: string): readonly TaskId[] {
     const owners: TaskId[] = [];
@@ -702,9 +709,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
   }
   private configuration() {
-    if (this.observations.configuration) return deepFreeze(structuredClone(this.observations.configuration()));
+    if (this.observations.configuration) {
+      const observed = structuredClone(this.observations.configuration());
+      return deepFreeze({ environment: observed.environment, settings: held(this.config?.settings, observed.settings) });
+    }
     const settings = readAgentsSettings(this.root);
-    return deepFreeze({ environment: readControlEnvironment(this.root, settings), settings: seatSettings(settings) });
+    return deepFreeze({ environment: readControlEnvironment(this.root, settings), settings: held(this.config?.settings, seatSettings(settings)) });
   }
   private readonly unassembled = new Set<TaskId>();
   // A related task may be read before its assembly. Consume that read when its turn comes.
@@ -1078,7 +1088,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         ? this.coordinatorRequests.set(key.id, held(this.coordinatorRequests.get(key.id), deepFreeze({ ...row }))) : this.coordinatorRequests.delete(key.id);
     }
     if (key.kind === 'conversation') {
-      const row = db.prepare('SELECT * FROM coordinator_conversations WHERE id=?').get(key.id);
+      const row = db.prepare(`SELECT ${conversationColumns} FROM coordinator_conversations WHERE id=?`).get(key.id);
       this.conversations = row ? this.conversations.set(key.id, held(this.conversations.get(key.id), deepFreeze({ ...row }))) : this.conversations.delete(key.id);
     }
   }
@@ -1131,34 +1141,42 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const identity of this.conversationIdentities.values(id)) yield keyOfIdentity(identity);
     yield* conversationReloadKeys(db, id);
   }
-  /** Read the conversation's own rows at this read point. Task bundles that consume them are a separate read. */
-  *readConversationFactsSteps(db: DatabaseSync, ids: readonly string[]): RecordWork<ReadonlyMap<string, unknown>> {
-    if (!db.isTransaction) throw new Error('Conversation assembly requires a SQLite read transaction');
-    const next = this.fork(this.pv), store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
-    try {
-      const keys = new Map<string, ChangeKey>();
-      for (const id of ids) for (const key of this.conversationKeys(db, id)) {
-        keys.set(`${key.kind}:${key.id}`, key);
-        yield;
-      }
-      for (const key of keys.values()) {
-        next.readIdentity(db, key, this.resolveIdentity(db, key));
-        if (key.kind === 'run') {
-          const id = asRunId(key.id);
-          yield* next.setRunSteps(id, next.readRunFact(db, store, id));
-        }
-        yield;
-      }
-      return new Map(ids.map(id => [id, next.conversationFacts(id)]));
-    } finally { store.close(); }
-  }
   conversationIds(): Iterable<string> { return this.conversations.keys(); }
   conversation(id: string): Readonly<Record<string, unknown>> | undefined { return this.conversations.get(id); }
-  conversationFacts(id: string): unknown {
-    return { conversation: this.conversation(id), records: this.conversationIdentities.values(id).map(key => {
-      const colon = key.indexOf(':'), kind = key.slice(0, colon), identity = key.slice(colon + 1);
-      return [key, kind === 'request' ? this.coordinatorRequests.get(identity) : this.runs.get(identity)];
-    }) };
+  /**
+   * Verify one conversation without reloading its Requests or Runs from SQLite:
+   * check the conversation row, walk the held group forward without allocations, and compare DB counts.
+   */
+  verifyConversation(db: DatabaseSync, id: string): boolean {
+    const dbRow = db.prepare(`SELECT ${conversationColumns} FROM coordinator_conversations WHERE id=?`).get(id) as Record<string, unknown> | undefined;
+    const heldRow = this.conversations.get(id);
+    if (!heldRow || !dbRow) {
+      if (heldRow !== dbRow) return false;
+    } else {
+      for (const column in dbRow) if (heldRow[column] !== dbRow[column]) return false;
+      for (const column in heldRow) if (!(column in dbRow)) return false;
+    }
+    let nRequests = 0;
+    let nRuns = 0;
+    const bad = this.conversationIdentities.someValue(id, key => {
+      if (this.identityConversations.get(key) !== id) return true;
+      if (key.startsWith('request:')) {
+        nRequests++;
+        const row = this.coordinatorRequests.getFrom(key, 8);
+        return !row || row.task_id !== null || row.conversation_id !== id;
+      }
+      if (key.startsWith('run:')) {
+        nRuns++;
+        const fact = this.runs.getFrom(key, 4);
+        return !fact || fact.record.task !== null || fact.record.conversationId !== id;
+      }
+      return true;
+    });
+    if (bad) return false;
+    const reqCount = Number(db.prepare('SELECT count(*) AS n FROM requests WHERE conversation_id=? AND task_id IS NULL').get(id)!.n);
+    if (reqCount !== nRequests) return false;
+    const runCount = Number(db.prepare('SELECT count(*) AS n FROM runs WHERE conversation_id=? AND task_id IS NULL').get(id)!.n);
+    return runCount === nRuns;
   }
   /** Resolve readers at a SQLite read point, retaining links from this frame when a row was removed. */
   private bundleReadTargets(db: DatabaseSync, key: ChangeKey, joined: ReturnType<typeof joinedMessagesAt>,
@@ -1210,7 +1228,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return decodeRecordChangeRow(db, row, (kind, id) =>
       kind === 'run' ? this.runOwner(id as RunId)
       : kind === 'attempt' ? this.identities.get(`attempt:${id}`)?.primary.task
-      : this.residentValues('returnOwner', id)[0]);
+      : this.relations.returnOwner?.first(id));
   }
   advance(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = [],
     options: { includeRecordChanges?: boolean; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
@@ -1237,25 +1255,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (options.includeRecordChanges !== false) {
       const unseen = this.readUnseenRecordChanges(db);
       if (unseen.length) {
-        const writtenConversations = new Set<string>();
-        for (const key of normalizedWritten) {
-          if (key.kind === 'conversation') writtenConversations.add(key.id);
-          else if (key.kind === 'request' || key.kind === 'run') {
-            const conv = this.identityConversations.get(`${key.kind}:${key.id}`);
-            if (conv) writtenConversations.add(conv);
-            else if (key.kind === 'request') {
-              const row = db.prepare('SELECT conversation_id FROM requests WHERE id=? AND task_id IS NULL').get(key.id);
-              if (row?.conversation_id != null) writtenConversations.add(String(row.conversation_id));
-            }
-          }
-        }
         next.resolvedChangeSeq = Number(unseen.at(-1)!.seq);
         for (const row of unseen) {
           yield;
           const decoded = this.decodeRecordChange(db, row);
           const normalized = recordKeys(db, decoded.keys);
-          const reported = normalized.some(key => writtenSet.has(JSON.stringify(key)))
-            || (row.tbl === 'coordinator_conversations' && row.op === 'U' && writtenConversations.has(row.pk));
+          const reported = normalized.some(key => writtenSet.has(JSON.stringify(key)));
           if (!reported && !reload.length) {
             console.error('Projection recovered undeclared database change', {
               table: row.tbl, pk: row.pk, op: row.op, keys: normalized, owners: decoded.extraOwners,

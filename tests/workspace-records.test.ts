@@ -14,9 +14,10 @@ import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import {
   bundleContributions, emptyWorkspaceRecords, isSource, ownerLookup, recordRelationNames, resultHeadOf,
-  runEdges, sourceOf, visitBundleEdges, visitRunEdges, DatabaseWorkspaceRecords,
+  runEdges, sourceOf, visitBundleEdges, visitRunEdges, visitSenderEdges, DatabaseWorkspaceRecords,
 } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { bundleReadsForKey, joinedMessagesAt, readPoint, recordChangeTriggerSpecs, recordColumnRules, recordKeys } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import { unobservedColumns } from './helpers/control-write-inventory.ts';
 import { finishRecords } from '@alpacawork/backend/test-dist/receiver/record-work.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -62,6 +63,9 @@ test('record reads declare their SQLite column dependencies', t => {
   h.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(convId, at);
   h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
     VALUES ('fixture-conv-req',?,'new','Synthetic coordinator message','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
+  h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (99,?,\'Synthetic coordinator\')')
+    .run(JSON.stringify(coordinatorRecord('R99', { requestId: 'fixture-conv-req', conversationId: convId })));
+  h.db.prepare("INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (99,'fixture-coord-att','{}')").run();
   h.db.prepare("INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,'fixture-conv-req')").run(taskUuid);
   h.db.prepare(`INSERT INTO coordinator_refusals(request_id,task_uuid,problem_json,refused_at)
     VALUES ('fixture-conv-req',?,'{"code":"denied"}',?)`).run(taskUuid, at);
@@ -86,7 +90,11 @@ test('record reads declare their SQLite column dependencies', t => {
     }
     live['readSchema'](h.db, 'P1');
     live['readRunFact'](h.db, store, 'R4');
-    readPoint(h.db, () => finishRecords(live.readConversationFactsSteps(h.db, [convId])));
+    live['readRunFact'](h.db, store, 'R99');
+    live['readIdentity'](h.db, { kind: 'conversation', id: convId });
+    live['readIdentity'](h.db, { kind: 'request', id: 'fixture-conv-req' });
+    live['readIdentity'](h.db, { kind: 'run', id: 'R99' });
+    assert.equal(live.verifyConversation(h.db, convId), true);
     withFrozenReads(() => {
       const bundle = frozen.bundle('T14')!;
       for (const log of bundle.task.meta.log) {
@@ -102,8 +110,15 @@ test('record reads declare their SQLite column dependencies', t => {
   }
   assert.ok(columns.has('tasks.title') && columns.has('run_inputs.attempt_id') && columns.has('task_log.entry'));
   assert.ok(columns.has('project_fields.field_id'), 'project_fields.field_id');
-  assert.ok(columns.has('coordinator_conversations.visible_turns'), 'coordinator_conversations.visible_turns');
+  assert.ok(!columns.has('coordinator_conversations.visible_turns'), 'coordinator_conversations.visible_turns must not be read by projection');
   assert.deepEqual([...columns].filter(column => !declared.has(column)).sort(), []);
+  // Ledger columns and unobservedColumns must be strictly disjoint.
+  const overlap: string[] = [];
+  for (const [table, hidden] of Object.entries(unobservedColumns)) {
+    const ledgerCols = new Set((columnRules[table] ?? []).flatMap(rule => rule.columns.split(' ')));
+    for (const column of hidden) if (ledgerCols.has(column)) overlap.push(`${table}.${column}`);
+  }
+  assert.deepEqual(overlap, []);
 });
 
 test('record owner columns are protected by SQLite or explicitly owned by an insertion path', t => {
@@ -892,9 +907,16 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
         assert.ok(resolvedSchemas.has(id), `${label}: changed project schema ${id} missing from decoded resolution`);
       }
     }
+    const convSnap = (records: DatabaseWorkspaceRecords, cid: string) => ({
+      conversation: records.conversation(cid),
+      records: records['conversationIdentities'].values(cid).map(key => {
+        const colon = key.indexOf(':'), kind = key.slice(0, colon), identity = key.slice(colon + 1);
+        return [key, kind === 'request' ? records['coordinatorRequests'].get(identity) : records['runs'].get(identity)];
+      }),
+    });
     const allConvs = new Set([...beforeLoad.conversationIds(), ...freshLoad.conversationIds()]);
     for (const cid of allConvs) {
-      if (JSON.stringify(normalize(beforeLoad.conversationFacts(cid))) !== JSON.stringify(normalize(freshLoad.conversationFacts(cid)))) {
+      if (JSON.stringify(normalize(convSnap(beforeLoad, cid))) !== JSON.stringify(normalize(convSnap(freshLoad, cid)))) {
         assert.ok(resolvedConversations.has(cid), `${label}: changed conversation ${cid} missing from decoded resolution`);
       }
     }
@@ -903,9 +925,11 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     held = held.advance(h.db, [], pv(++version)).next;
     assert.deepEqual(snapshot(held), snapshot(freshLoad), `${label}: advance([], record_changes) snapshot mismatch`);
     for (const cid of allConvs) {
-      assert.deepEqual(normalize(held.conversationFacts(cid)), normalize(freshLoad.conversationFacts(cid)),
+      assert.deepEqual(normalize(convSnap(held, cid)), normalize(convSnap(freshLoad, cid)),
         `${label}: conversation ${cid} mismatch`);
+      assert.equal(held.verifyConversation(h.db, cid), true, `${label}: verifyConversation(${cid})`);
     }
+    return unseen;
   };
 
   // 1. tasks: INSERT, UPDATE every mutable column, owner/parent move, DELETE
@@ -978,10 +1002,12 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('placements UPDATE mutable + owner move', 'placements', ['task_id', 'agent_id', 'ai_prefix', 'ended_at', 'profile_key', 'responsible', 'revision'], () => {
     h.db.prepare(`UPDATE placements SET task_id='T6', ai_prefix='["p"]', ended_at=?, profile_key='alt', revision=2 WHERE id='cov-pl-1'`).run(at);
   });
-  verifyStep('placements INSERT OR REPLACE', 'placements', ['id', 'task_id', 'revision'], () => {
+  const replaceRows = verifyStep('placements INSERT OR REPLACE', 'placements', ['id', 'task_id', 'revision'], () => {
     h.db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
       VALUES ('cov-pl-1','T5',?,'default',0,3,?,NULL)`).run(agentId, at);
   });
+  // With recursive_triggers off, INSERT OR REPLACE emits only 'I' (no 'D'); retained identity resolves the old owner.
+  assert.equal(replaceRows.some(row => row.op === 'D'), false);
   verifyStep('placements DELETE', 'placements', ['id', 'task_id'], () => {
     h.db.prepare("DELETE FROM placements WHERE id='cov-pl-1'").run();
   });
@@ -997,13 +1023,19 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     h.db.prepare("DELETE FROM wait_cycles WHERE id='cov-wc-1'").run();
   });
 
-  // 9. coordinator_conversations: INSERT, UPDATE all mutable cols
-  verifyStep('coordinator_conversations INSERT', 'coordinator_conversations', ['id', 'started_at', 'cleared_at', 'memo_text', 'memo_updated_at', 'memo_through_turn_no', 'visible_turns'], () => {
+  // 9. coordinator_conversations: INSERT, UPDATE all ledger cols, and verify visible_turns emits 0 rows
+  verifyStep('coordinator_conversations INSERT', 'coordinator_conversations', ['id', 'started_at', 'cleared_at', 'memo_text', 'memo_updated_at', 'memo_through_turn_no'], () => {
     h.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(convId, at);
   });
-  verifyStep('coordinator_conversations UPDATE', 'coordinator_conversations', ['cleared_at', 'memo_text', 'memo_updated_at', 'memo_through_turn_no', 'visible_turns'], () => {
-    h.db.prepare(`UPDATE coordinator_conversations SET cleared_at=?, memo_text='Memo', memo_updated_at=?, memo_through_turn_no=1, visible_turns=1 WHERE id=?`).run(at, at, convId);
+  verifyStep('coordinator_conversations UPDATE', 'coordinator_conversations', ['cleared_at', 'memo_text', 'memo_updated_at', 'memo_through_turn_no'], () => {
+    h.db.prepare(`UPDATE coordinator_conversations SET cleared_at=?, memo_text='Memo', memo_updated_at=?, memo_through_turn_no=1 WHERE id=?`).run(at, at, convId);
   });
+  {
+    const beforeSeq = held.resolvedSeq();
+    h.db.prepare('UPDATE coordinator_conversations SET visible_turns=99 WHERE id=?').run(convId);
+    const rows = h.db.prepare('SELECT * FROM record_changes WHERE seq > ?').all(beforeSeq);
+    assert.deepEqual(rows, [], 'updating only visible_turns must emit zero record_changes rows');
+  }
 
   // 10. requests: INSERT task + coordinator, UPDATE mutable cols, DELETE
   verifyStep('requests INSERT task request', 'requests', ['ROWID', 'id', 'task_id', 'conversation_id', 'about_run_id', 'answers_question', 'author', 'body', 'head_run_id', 'mode', 'placement_id', 'placement_revision', 'purpose', 'reason', 'reply_to', 'submitted_at', 'task_hash', 'wait_cycle_id', 'delivery_state'], () => {
@@ -1011,10 +1043,12 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
       SELECT 'cov-req-1',task_id,placement_id,placement_revision,task_hash,mode,'Coverage req',purpose,'{"kind":"human"}',submitted_at,'queued'
       FROM requests WHERE id='fixture-request-4'`).run();
   });
-  verifyStep('requests INSERT coordinator request', 'requests', ['conversation_id', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
+  const convReqRows = verifyStep('requests INSERT coordinator request', 'requests', ['conversation_id', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
     h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
       VALUES ('cov-creq-1',?,'new','Coordinator msg','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
   });
+  assert.deepEqual([...new Set(convReqRows.map(row => row.tbl))], ['requests'],
+    'adding a coordinator Request must emit only requests rows (visible_turns trigger must not emit coordinator_conversations)');
   verifyStep('requests UPDATE mutable columns', 'requests', ['delivery_state', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
     h.db.prepare(`UPDATE requests SET delivery_state='aborted', coordinator_files_expired_at=?, coordinator_tasks_set=1, coordinator_input='{}', coordinator_turn_no=2, ai_stack='["claude"]', ai_explicit=1, ai_prefix='["c"]' WHERE id='cov-creq-1'`).run(at);
   });
@@ -1209,6 +1243,7 @@ test('visitor edge rules match bundleContributions, runEdges, and resident rever
     ],
     returns: [
       { id: 'RET1', requestId: 'REQ1', causeLogId: 'L1', deliveries: [{ wakeRequestId: 'REQ2' }] },
+      { id: 'RET2', requestId: 'REQ2', causeLogId: 'L2', deliveries: [] },
     ],
     returnCauseTasks: new Map([['RET1', 'T8']]),
     dialogues: [{ messageId: 'M3' }],
@@ -1243,6 +1278,10 @@ test('visitor edge rules match bundleContributions, runEdges, and resident rever
     ['T9:returns:RET1', ['returnCauseLog', 'RET1', 'L1']],
     ['T9:returns:RET1', ['returnsByCauseTask', 'T8', 'RET1']],
     ['T9:returns:RET1', ['deliveriesByWakeRequest', 'REQ2', 'RET1']],
+    ['T9:returns:RET2', ['returnOwner', 'RET2', 'T9']],
+    ['T9:returns:RET2', ['closedRequests', 'REQ2', 'RET2']],
+    ['T9:returns:RET2', ['returnsByCauseLog', 'L2', 'RET2']],
+    ['T9:returns:RET2', ['returnCauseLog', 'RET2', 'L2']],
     ['T9:after', ['dependents', 'T3', 'T9']],
     ['T9:dialogues', ['dialogueTasks', 'M3', 'T9']],
     ['T9:dialogues', ['messageTasks', 'M3', 'T9']],
@@ -1281,6 +1320,20 @@ test('visitor edge rules match bundleContributions, runEdges, and resident rever
 
   const h = fixture(t);
   const loaded = h.load();
+  // Sender edge rule: a Run with a caller emits ('sender', run.id) -> ['requesterTasks', callerTask, run.task].
+  const callerTask = loaded.runOwner('R2');
+  assert.ok(callerTask);
+  const visitedSender: [string, readonly [string, string, string]][] = [];
+  visitSenderEdges(taskRun, loaded['runs'], (index, key, value, a, b, c) => {
+    visitedSender.push([sourceOf(a, b, c), [index, key, value]]);
+  });
+  assert.deepEqual(visitedSender, [['sender:R10', ['requesterTasks', callerTask, 'T9']]]);
+  assert.deepEqual(loaded['senderEdges'](taskRun), visitedSender.map(([, edge]) => edge));
+  const noSender: [string, readonly [string, string, string]][] = [];
+  visitSenderEdges(coordRun, loaded['runs'], (index, key, value, a, b, c) => {
+    noSender.push([sourceOf(a, b, c), [index, key, value]]);
+  });
+  assert.deepEqual(noSender, []);
   for (const id of loaded.taskIds()) {
     assert.equal(loaded.verifyReverseIndexes(id), true, `verifyReverseIndexes(${id}) on fresh load`);
   }

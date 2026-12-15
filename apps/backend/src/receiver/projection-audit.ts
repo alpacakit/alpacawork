@@ -362,9 +362,9 @@ export class ProjectionAudit {
         }
       }
     }
-    if (conversations.length) {
-      const conversationFacts = yield* original.readConversationFactsSteps(db, conversations);
-      for (const conversation of conversations) if (!same(original.conversationFacts(conversation), conversationFacts.get(conversation))) {
+    for (const conversation of conversations) {
+      yield;
+      if (!original.verifyConversation(db, conversation)) {
         repairKeys.push({ kind: 'conversation', id: conversation }, { kind: 'person', id: 'coordinator' });
       }
     }

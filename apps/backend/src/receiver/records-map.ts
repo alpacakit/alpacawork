@@ -47,6 +47,18 @@ function* entries<V>(root: Node<V> | undefined): Generator<[string, V]> {
   if (!root) return;
   yield* entries(root.left); yield [root.key, root.value]; yield* entries(root.right);
 }
+function someNode<V>(root: Node<V> | undefined, test: (key: string, value: V) => boolean): boolean {
+  return root !== undefined && (someNode(root.left, test) || test(root.key, root.value) || someNode(root.right, test));
+}
+function compareFrom(text: string, offset: number, key: string): number {
+  const n = text.length - offset;
+  const limit = n < key.length ? n : key.length;
+  for (let i = 0; i < limit; i++) {
+    const diff = text.charCodeAt(offset + i) - key.charCodeAt(i);
+    if (diff !== 0) return diff;
+  }
+  return n - key.length;
+}
 export class RecordsMap<V> implements Iterable<[string, V]> {
   constructor(private readonly root?: Node<V>) {}
   get size() { return size(this.root); }
@@ -58,6 +70,23 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
     }
     return undefined;
   }
+  /** Look up `text.slice(offset)` without allocating a substring. */
+  getFrom(text: string, offset: number): V | undefined {
+    let current = this.root;
+    while (current) {
+      const diff = compareFrom(text, offset, current.key);
+      if (diff === 0) return current.value;
+      current = diff < 0 ? current.left : current.right;
+    }
+    return undefined;
+  }
+  firstKey(): string | undefined {
+    let current = this.root;
+    if (!current) return undefined;
+    while (current.left) current = current.left;
+    return current.key;
+  }
+  some(test: (key: string, value: V) => boolean): boolean { return someNode(this.root, test); }
   has(key: string) { return this.get(key) !== undefined; }
   /** Setting the value a key already holds returns this map, so an unchanged read shares the whole tree. */
   set(key: string, value: V): RecordsMap<V> {
@@ -77,7 +106,13 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
 export class RecordsIndex {
   constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
   values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
+  first(key: string): string | undefined { return this.rows.get(key)?.firstKey(); }
+  count(key: string): number { return this.rows.get(key)?.size ?? 0; }
   hasKey(key: string): boolean { return (this.rows.get(key)?.size ?? 0) > 0; }
+  someValue(key: string, test: (value: string) => boolean): boolean {
+    const group = this.rows.get(key);
+    return group !== undefined && group.some(value => test(value));
+  }
   sources(key: string, value: string): readonly string[] | undefined { return this.rows.get(key)?.get(value); }
   hasSource(key: string, value: string, source: string): boolean {
     const sources = this.rows.get(key)?.get(value);

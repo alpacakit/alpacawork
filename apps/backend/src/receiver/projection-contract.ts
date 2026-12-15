@@ -26,10 +26,10 @@ export type ProofInput =
   | { readonly kind: 'run'; readonly run: RunId; readonly tag: object | undefined }
   | { readonly kind: 'runByRequest'; readonly request: string; readonly run: RunId | undefined }
   | { readonly kind: 'closedRequest'; readonly request: string; readonly closed: boolean; readonly frozenOwners: readonly (readonly [TaskId, object | undefined])[] }
-  | { readonly kind: 'owner'; readonly index: ProofOwnerIndex; readonly id: string; readonly owner: TaskId | undefined; readonly frozenTag: object | undefined };
+  | { readonly kind: 'owner'; readonly index: ProofOwnerIndex; readonly id: string; readonly owner: TaskId | undefined; readonly frozenTag: object | undefined }
+  | { readonly kind: 'settings'; readonly tag: object | undefined };
 export interface TaskProof {
   readonly inputs: readonly ProofInput[];
-  readonly config: object | undefined;
   readonly runErrors: object | undefined;
   readonly shelf: object | undefined;
   readonly heldDerived: object | undefined;

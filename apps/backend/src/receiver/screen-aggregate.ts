@@ -283,12 +283,11 @@ export function closedPagesOf(own: Pick<AggregateContribution, 'lifecycle' | 'st
   return [...(closed === 'finished' && own.parentId !== null && own.parentId !== own.projectId ? [closedPageScope(closed, own.parentId, null)] : []),
     ...(closed === 'shelved' || homeSection === 'done' ? scopes.map(scope => closedPageScope(closed, null, scope === 'root' ? null : scope)) : [])];
 }
-function membership(frame: Frame, id: string): Membership | undefined {
+function membership(frame: Frame, id: string, facts: AggregateFacts | undefined): Membership | undefined {
   const node = frame.nodes.get(id), own = node?.own; if (!own) return undefined;
   // A node already holds the result of propagating work through its children.
   const { row: home, position, listsWork } = homePlaceOf(own, ancestorsOf(frame.nodes, own), node.homeWork,
     childWorkProgress(node.direct));
-  const facts = frame.facts.get(id);
   // Explicit scopes are authoritative (including shelves and unlisted project boundaries).
   const scopes = [...new Set(facts?.scopes ?? defaultScopes(frame, own.projectId))];
   const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
@@ -351,13 +350,13 @@ export function verifyScreenAggregate(
   facts: ReadonlyMap<TaskId, AggregateFacts | undefined>,
 ): boolean {
   const frame = asFrame(previous);
+  const targetSet = new Set<string>(targets);
   const forced = new Set<string>();
   for (let i = 0; i < targets.length; i++) {
     const id = targets[i]!;
     const node = frame.nodes.get(id);
     const expectedOwn = contributions.get(id);
     if (!isDeepStrictEqual(node?.own, expectedOwn)) return false;
-    if (!isDeepStrictEqual(frame.facts.get(id), facts.get(id))) return false;
     if (!expectedOwn) {
       if (frame.members.get(id) !== undefined || frame.facts.get(id) !== undefined) return false;
       if (node !== undefined) forced.add(id);
@@ -414,38 +413,42 @@ export function verifyScreenAggregate(
     if (recalc.active !== node.active || recalc.running !== node.running || recalc.working !== node.working
       || recalc.live !== node.live || recalc.homeWork !== node.homeWork || recalc.moved !== node.moved
       || !sameUsage(recalc.usage, node.usage)) return false;
-    // 3. Open run key set equality (own.openRuns union children's runs)
+    // 3. Open run counts equality: every stored count equals own + children, and every own/child key is stored
     const ownRuns = node.own?.openRuns;
     if (ownRuns) {
       for (let i = 0; i < ownRuns.length; i++) {
         probe.id = ownRuns[i]![0]; probe.at = ownRuns[i]![1];
-        if ((node.runs.get(probe) ?? 0) <= 0) return false;
+        if (node.runs.get(probe) === undefined) return false;
       }
     }
     const missingChildRun = node.children.some(childId => {
       const childRuns = frame.nodes.get(childId)!.runs;
-      return childRuns.size > 0 && childRuns.some(key => (node.runs.get(key) ?? 0) <= 0);
+      return childRuns.size > 0 && childRuns.some(key => node.runs.get(key) === undefined);
     });
     if (missingChildRun) return false;
     if (node.runs.size > 0) {
-      const extraRun = node.runs.some((key, count) => {
+      const badRunCount = node.runs.some((key, count) => {
         if (count <= 0) return true;
+        let expected = 0;
         if (ownRuns) {
           for (let i = 0; i < ownRuns.length; i++) {
-            if (ownRuns[i]![0] === key.id && ownRuns[i]![1] === key.at) return false;
+            if (ownRuns[i]![0] === key.id && ownRuns[i]![1] === key.at) expected++;
           }
         }
-        return !node.children.some(childId => {
-          const childRuns = frame.nodes.get(childId)!.runs;
-          return childRuns.size > 0 && childRuns.get(key) !== undefined;
+        node.children.forEach(childId => {
+          const childCount = frame.nodes.get(childId)!.runs.get(key);
+          if (childCount !== undefined) expected += childCount;
         });
+        return expected !== count;
       });
-      if (extraRun) return false;
+      if (badRunCount) return false;
     }
-    // 4. Membership (ignoring listsWork, matching update)
+    // 4. Membership with the facts the rebuild would install (facts themselves are not compared)
     const storedMember = frame.members.get(id);
-    const expectedMember = membership(frame, id);
+    const expectedMember = membership(frame, id, targetSet.has(id) ? facts.get(id) : frame.facts.get(id));
     if (!sameMembership(storedMember, expectedMember)) return false;
+    if ((storedMember?.listsWork ?? false) !== (expectedMember?.listsWork ?? false)
+      && node.children.some(childId => frame.nodes.get(childId)?.homeWork === true)) return false;
     // 5. Order indexes (homeOrder and closed pages) + 6. Scope count trie paths
     if (storedMember) {
       if (storedMember.order && frame.homeOrder.get(storedMember.order) !== id) return false;
@@ -548,7 +551,7 @@ function update(previous: Frame, changes: ReadonlyMap<string, Change>, factChang
     for (const scope of member.scopes) scopes = scopes.set(scope, (scopes.get(scope) ?? new AggregateTotals()).set(id, remove ? undefined : countContribution(member)));
   };
   for (const id of candidates) {
-    const old = previous.members.get(id), next = membership(frame, id), repair = forced.has(id);
+    const old = previous.members.get(id), next = membership(frame, id, frame.facts.get(id)), repair = forced.has(id);
     // A working child's row reads whether a row above lists its work; only a change to that reaches the children (the
     // Set's iteration visits them), and work propagates upward, so the ones it reaches are the working children.
     if ((old?.listsWork ?? false) !== (next?.listsWork ?? false))

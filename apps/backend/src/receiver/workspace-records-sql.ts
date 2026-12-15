@@ -274,7 +274,7 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
   coordinator_conversations: {
     pk: colKey('id'),
     keyKind: 'conversation',
-    rules: [mutable('id started_at cleared_at memo_text memo_updated_at memo_through_turn_no visible_turns', sharedMessage('conversation'))],
+    rules: [mutable('id started_at cleared_at memo_text memo_updated_at memo_through_turn_no', sharedMessage('conversation'))],
   },
   checklist_events: {
     pk: pairKey('task_id', 'seq'),
@@ -320,6 +320,11 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
 export const recordColumnRules: Readonly<Record<string, readonly ColumnRule[]>> = Object.fromEntries(
   Object.entries(recordTableLedger).map(([table, spec]) => [table, spec.rules]),
 );
+
+/** Ledger-selected columns for `coordinator_conversations`, shared by trigger generation and projection reads. */
+export const conversationColumns: string = [
+  ...new Set(recordColumnRules.coordinator_conversations!.flatMap(rule => rule.columns.split(' '))),
+].join(', ');
 
 /** Tables whose committed-row ChangeKey is defined directly by `recordTableLedger` (shared with audit helpers). */
 export const recordKeyTables: readonly string[] = Object.entries(recordTableLedger)

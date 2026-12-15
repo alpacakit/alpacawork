@@ -36,7 +36,8 @@ type RecordedRead =
   | { readonly kind: 'run'; readonly run: RunId }
   | { readonly kind: 'runByRequest'; readonly request: string; readonly run: RunId | undefined }
   | { readonly kind: 'closedRequest'; readonly request: string; readonly closed: boolean; readonly frozenOwnerTasks: readonly TaskId[] }
-  | { readonly kind: 'owner'; readonly index: ProofOwnerIndex; readonly id: string; readonly owner: TaskId | undefined };
+  | { readonly kind: 'owner'; readonly index: ProofOwnerIndex; readonly id: string; readonly owner: TaskId | undefined }
+  | { readonly kind: 'settings' };
 
 export interface ProofCollector {
   wrap(reader: RecordsReader): RecordsReader;
@@ -64,6 +65,9 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
   };
   const addOwner = (index: ProofOwnerIndex, id: string, owner: TaskId | undefined) => {
     reads.set(`o:${index}:${id}`, { kind: 'owner', index, id, owner });
+  };
+  const addSettings = () => {
+    if (!reads.has('s')) reads.set('s', { kind: 'settings' });
   };
 
   const wrap = (reader: RecordsReader): RecordsReader => {
@@ -173,6 +177,11 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
               }
               return target.schemaOf(project);
             };
+          case 'seatSettings':
+            return () => {
+              addSettings();
+              return target.seatSettings();
+            };
           default: {
             const value = Reflect.get(target, property);
             return typeof value === 'function' ? value.bind(target) : value;
@@ -198,6 +207,7 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
           });
           break;
         case 'owner': addOwner(input.index, input.id, input.owner); break;
+        case 'settings': addSettings(); break;
       }
     }
   };
@@ -233,11 +243,13 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             frozenTag: read.owner && records.isFrozen(read.owner) ? records.heldRecordTag(read.owner) : undefined,
           });
           break;
+        case 'settings':
+          inputs.push({ kind: 'settings', tag: records.settingsTag() });
+          break;
       }
     }
     return Object.freeze({
       inputs: Object.freeze(inputs),
-      config: records.configTag(),
       runErrors: records.runErrorsTag(),
       shelf: records.shelfTag(),
       heldDerived: recordVersionOf(heldDerived),
@@ -258,7 +270,7 @@ export function verifyTaskProof(
   if (recordVersionOf(heldDerived) !== proof.heldDerived || records.heldRecordTag(id) !== proof.heldRecords) {
     return 'held-mismatch';
   }
-  if (records.configTag() !== proof.config || records.runErrorsTag() !== proof.runErrors || records.shelfTag() !== proof.shelf) {
+  if (records.runErrorsTag() !== proof.runErrors || records.shelfTag() !== proof.shelf) {
     return 'input-mismatch';
   }
   for (const input of proof.inputs) {
@@ -290,6 +302,9 @@ export function verifyTaskProof(
         }
         break;
       }
+      case 'settings':
+        if (records.settingsTag() !== input.tag) return 'input-mismatch';
+        break;
     }
   }
   return 'ok';
