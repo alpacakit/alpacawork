@@ -16,6 +16,9 @@ import { Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { AUTOMATION_QUEUE_WAIT_MAX_MS, RunStore } from '@alpacawork/runs';
 import {
+  automationRunListTasks, coordinatorCallTaskIds,
+} from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
+import {
   AiWaitTracker, executeAutomationAiCandidates, RunSlotGate,
 } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -147,18 +150,24 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   const otherProject = (await f.post('task/new', { parent: 'none', kind: 'project', color: '#39659b', title: 'Other project' }) as { task: { id: string } }).task.id;
   const metaLogFile = join(f.root, 'coord-meta.jsonl');
   const resultFile = join(f.root, 'coord-happy.json');
+  const priorTaskFile = join(f.root, 'coord-prior-task.json');
 
-  // Pre-create one automation-authored task via a helper automation run? Better: create it in the same automation's run()
-  // before calling coordinator.run, and also test an agent.run so runs.get reads both kinds!
+  // Seed one automation-authored task in a prior run so run #2 creates a newer task first and then requests the
+  // older-ID task afterwards, proving chronological order beats ID order in both taskIds and automation/run/list.
   const automationId = await f.enable('Coordinator flow', {
     on: { event: 'task.state_changed', where: { to: ['done'] } },
     limits: { perDay: 10, tasksPerRun: 5, aiCallsPerDay: 20 },
     uses: { coordinator: true },
   }, `
-    import { writeFileSync } from 'node:fs';
+    import { readFileSync, writeFileSync } from 'node:fs';
     /** Exercise coordinator.run happy path, awaitReview, origin, taskIds, and runs.get. */
     export async function run(event, context) {
-      const preExisting = await context.tasks.create({ title: 'Pre-existing automation task' });
+      if (event.ref === 'seed-prior-task') {
+        const seeded = await context.tasks.create({ title: 'Pre-existing automation task' });
+        writeFileSync(${JSON.stringify(priorTaskFile)}, JSON.stringify(seeded));
+        return { summary: 'Seeded prior task' };
+      }
+      const preExisting = JSON.parse(readFileSync(${JSON.stringify(priorTaskFile)}, 'utf8'));
       const agentRes = await context.agent.run({
         prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'agent-check-reply' }),
       });
@@ -243,6 +252,22 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
     }
   `);
 
+  const seedAt = new Date().toISOString();
+  const seedRunNumber = await f.runNow(automationId, {
+    kind: 'task.state_changed',
+    ref: 'seed-prior-task',
+    at: seedAt,
+    manual: true,
+    from: 'doing',
+    to: 'done',
+    task: { id: triggerTaskId, title: 'Trigger task from human', state: 'done', userRequested: false, origin: null },
+    title: 'Done',
+    description: 'Completed',
+    descriptionTruncated: false,
+  });
+  const seedSettled = await f.finished(automationId, seedRunNumber);
+  assert.equal(seedSettled.run.state, 'done', JSON.stringify(seedSettled.run));
+
   const at = new Date().toISOString();
   const runNumber = await f.runNow(automationId, {
     kind: 'task.state_changed',
@@ -265,10 +290,16 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
     assert.equal(steps1[stepName].status, 200, `step ${stepName} failed: ${JSON.stringify(steps1[stepName])}`);
   }
   const newTaskId = steps1.createTask.body.task.id as string;
+  assert.ok(Number(out.preExistingTaskId.slice(1)) < Number(newTaskId.slice(1)),
+    `Expected prior task ${out.preExistingTaskId} to have lower number than newly created ${newTaskId}`);
   assert.equal(out.coord1.preview, false);
   assert.equal(out.coord1.refusedByLimit, 0);
   assert.match(out.coord1.runId, /^R\d+$/);
-  assert.deepEqual([...out.coord1.taskIds].sort(), [newTaskId, out.preExistingTaskId].sort());
+  assert.deepEqual(
+    out.coord1.taskIds,
+    [newTaskId, out.preExistingTaskId],
+    `Expected chronological order (new task created before prior-run task requested): ${JSON.stringify(out.coord1.taskIds)}`,
+  );
 
   // Verify origin & awaitReview on both newly created tasks.
   const newTaskGet = await f.get('task/get', { task: newTaskId }) as { task: { userRequested: boolean; origin: { automationId: string; runNumber: number } | null } };
@@ -346,9 +377,11 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   const listedTaskIds = listedRun.tasks.map(task => task.id);
   assert.deepEqual(
     listedTaskIds,
-    [out.preExistingTaskId, newTaskId, reviewedTaskId, out.afterCoordTaskId],
-    `Expected chronological order across code and coordinator tasks: ${JSON.stringify(listedRun.tasks)}`,
+    [newTaskId, out.preExistingTaskId, reviewedTaskId, out.afterCoordTaskId],
+    `Expected chronological order (prior-run task requested after new task) across code and coordinator tasks: ${JSON.stringify(listedRun.tasks)}`,
   );
+  const listedSeedRun = listedRuns.runs.find(r => r.number === seedRunNumber);
+  assert.deepEqual(listedSeedRun?.tasks.map(task => task.id), [out.preExistingTaskId]);
 
   // Verify pre-enable review Run and other-project automation Run return not_found via runs.get.
   const reviewRunId = f.store(runs => {
@@ -550,24 +583,32 @@ test('coordinator.run refuses every forbidden CLI operation, --quote, and stripp
 test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-checks limit before AI, and waitForPrevious waits on coordinator-requested tasks', { timeout: 30_000 }, async t => {
   const f = await coordinatorRunFixture(t);
   const resultFile = join(f.root, 'limits-result.json');
+  const priorLimitTaskFile = join(f.root, 'limits-prior-task.json');
   const workerGate = join(f.root, 'worker-hold-gate');
 
-  // Pre-create an automation-owned task in run #1 (with a separate run? Better: create 1 task in run #1 without requesting,
-  // wait: let's have 1 run with tasksPerRun: 2:
+  // Seed one untouched task in run #1 (created only, not requested -> waitForPrevious allows run #2).
+  // Then run #2 with tasksPerRun: 2:
   //   - code creates Task A (1/2)
   //   - coordinator.run creates Task B (2/2), assigns & requests Task B (still 2/2!),
-  //     then tries to create Task C (refused #1 -> refusedByLimit=1),
-  //     then tries to create Task D (refused #2 -> refusedByLimit=2).
+  //     then tries to create Task C (refused #1 -> refusedByLimit=1, replayed with same opId -> still 1),
+  //     then tries to create Task D (refused #2 -> refusedByLimit=2),
+  //     then assigns & tries to request the untouched prior-run task (refused #3 -> refusedByLimit=3, detail={ task }).
   //   - second coordinator.run in same run sees remaining === 0 -> throws 'limit' BEFORE launching AI!
-  //   - while Task B's Run is still running (held on workerGate), trigger run #2 -> skipped for waitForPrevious!
+  //   - while Task B's Run is still running (held on workerGate), trigger run #3 -> skipped for waitForPrevious!
   const automationId = await f.enable('Limit & waitForPrevious', {
     on: scheduled,
     limits: { perDay: 10, tasksPerRun: 2, aiCallsPerDay: 20, waitForPrevious: true },
     uses: { coordinator: true },
   }, `
-    import { writeFileSync } from 'node:fs';
+    import { readFileSync, writeFileSync } from 'node:fs';
     /** Verify shared tasksPerRun, refusedByLimit, pre-check limit, and waitForPrevious. */
-    export async function run(_event, context) {
+    export async function run(event, context) {
+      if (event.ref === 'seed-limit-task') {
+        const seeded = await context.tasks.create({ title: 'Prior run untouched task' });
+        writeFileSync(${JSON.stringify(priorLimitTaskFile)}, JSON.stringify(seeded));
+        return { summary: 'Seeded prior limit task' };
+      }
+      const priorTask = JSON.parse(readFileSync(${JSON.stringify(priorLimitTaskFile)}, 'utf8'));
       const codeTask = await context.tasks.create({ title: 'Code created task 1' });
       const coord = await context.coordinator.run({
         prompt: 'STUB_PLAN:' + JSON.stringify({
@@ -589,6 +630,18 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
             { name: 'over1Replay', opId: 'coord-limit-replay-1', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 1' } },
             // Over-limit creation #2
             { name: 'over2', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 2' } },
+            // Over-limit request on untouched prior-run task
+            { name: 'readPrior', method: 'GET', path: '/api/commands/task/get?task=' + priorTask.taskId },
+            { name: 'assignPrior', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: priorTask.taskId, profile: 'codex', role: 'responsible',
+              expectedTaskHash: '{{readPrior.body.task.hash}}',
+            } },
+            { name: 'overRequest', method: 'POST', path: '/api/commands/task/request', body: {
+              task: priorTask.taskId,
+              instruction: 'Must be refused by tasksPerRun',
+              expectedTaskHash: '{{assignPrior.body.task.hash}}',
+              expectedPlacementRevision: '{{assignPrior.body.agent.placement.revision}}',
+            } },
           ],
         }),
       });
@@ -598,12 +651,16 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
       } catch (err) {
         preCheckError = { code: err.code, message: err.message };
       }
-      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ codeTask, coord, preCheckError }));
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ priorTask, codeTask, coord, preCheckError }));
       return { summary: 'Checked limits' };
     }
   `);
 
   try {
+    const seedRun = await f.runNow(automationId, f.scheduleEvent('seed-limit-task'));
+    const seedSettled = await f.finished(automationId, seedRun);
+    assert.equal(seedSettled.run.state, 'done', JSON.stringify(seedSettled.run));
+
     const run1 = await f.runNow(automationId, f.scheduleEvent('limit-1'));
     const settled1 = await f.finished(automationId, run1);
     assert.equal(settled1.run.state, 'done', JSON.stringify(settled1.run));
@@ -613,15 +670,21 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
     assert.equal(steps.create2.status, 200);
     assert.equal(steps.assign2.status, 200);
     assert.equal(steps.request2.status, 200);
-    assert.equal(steps.over1.status, 409, JSON.stringify(steps.over1));
-    assert.deepEqual(steps.over1.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
-    assert.deepEqual(steps.over1.body.error.detail, { limit: 2 });
-    assert.equal(steps.over1Replay.status, 409, JSON.stringify(steps.over1Replay));
-    assert.deepEqual(steps.over1Replay.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
-    assert.equal(steps.over2.status, 409, JSON.stringify(steps.over2));
-    assert.deepEqual(steps.over2.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
+    for (const stepName of ['over1', 'over1Replay', 'over2'] as const) {
+      assert.equal(steps[stepName].status, 409, JSON.stringify(steps[stepName]));
+      assert.equal(steps[stepName].body.error.code, 'automatic_limit');
+      assert.equal(steps[stepName].body.error.retry, 'fix');
+      assert.deepEqual(steps[stepName].body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
+      assert.equal(steps[stepName].body.error.detail, undefined);
+    }
+    assert.equal(steps.assignPrior.status, 200, JSON.stringify(steps.assignPrior));
+    assert.equal(steps.overRequest.status, 409, JSON.stringify(steps.overRequest));
+    assert.equal(steps.overRequest.body.error.code, 'automatic_limit');
+    assert.equal(steps.overRequest.body.error.retry, 'fix');
+    assert.deepEqual(steps.overRequest.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
+    assert.deepEqual(steps.overRequest.body.error.detail, { task: out.priorTask.taskId });
 
-    assert.equal(out.coord.refusedByLimit, 2, `over1=${JSON.stringify(steps.over1)} over1Replay=${JSON.stringify(steps.over1Replay)} over2=${JSON.stringify(steps.over2)}`);
+    assert.equal(out.coord.refusedByLimit, 3, `over1=${JSON.stringify(steps.over1)} over1Replay=${JSON.stringify(steps.over1Replay)} over2=${JSON.stringify(steps.over2)} overRequest=${JSON.stringify(steps.overRequest)}`);
     assert.deepEqual(out.coord.taskIds, [steps.create2.body.task.id]);
     assert.equal(out.preCheckError?.code, 'limit');
 
@@ -1046,4 +1109,61 @@ test('executeAutomationAiCandidates caps cumulative queue wait across fallback c
   assert.equal(refusal.code, 'timeout');
   assert.equal(refusal.message, 'Timed out waiting for an automation AI slot');
   assert.deepEqual(refusal.detail, { runId: 'R2', attempted: ['R1', 'R2'] });
+});
+
+test('automationRunListTasks and coordinatorCallTaskIds break same-millisecond ties by tasks.number across digit boundaries and deleted tasks', async t => {
+  const flow = await taskFlow(t);
+  const control = new ControlStore(flow.root);
+  try {
+    const sameAt = '2026-12-15T12:00:00.000Z';
+    const digest = 'a'.repeat(64);
+    control.write(db => {
+      db.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(digest);
+      db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('auto-tie',1,NULL,'Tie test',?,1)`).run(digest);
+      db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
+        VALUES ('auto-tie',?,?, '{"kind":"human"}','{}','{}','[]','{"named":{},"default":[]}',0,'{}')`).run(digest, sameAt);
+      db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
+        VALUES ('auto-tie',1,?,'live','schedule','r1','done',?,?,?)`).run(digest, sameAt, sameAt, sameAt);
+      db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
+        VALUES ('auto-tie',2,?,'live','schedule','r2','done',?,?,?)`).run(digest, sameAt, sameAt, sameAt);
+
+      const projectRow = db.prepare(`SELECT id FROM tasks WHERE external_id = ?`).get(flow.project) as { id: string };
+      db.prepare(`INSERT INTO agents(id,created_at) VALUES ('agent-tie',?)`).run(sameAt);
+      // Insert T9, T10 (deleted), T11 with identical timestamps: lexicographical order is T10, T11, T9; numeric order is T9, T10, T11.
+      for (const [num, lifecycle] of [[9, 'active'], [10, 'deleted'], [11, 'active']] as const) {
+        const uuid = `task-tie-${num}`;
+        const ext = `T${num}`;
+        db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,revision,created_at,updated_at)
+          VALUES (?,'task',?,?,?, ?,?,'todo',0,0,1,?,?)`)
+          .run(uuid, num, projectRow.id, projectRow.id, `Task ${num}`, lifecycle, sameAt, sameAt);
+        const logId = `log-tie-${num}`;
+        db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,0,?)`).run(logId, uuid, JSON.stringify({
+          id: logId,
+          kind: 'created',
+          at: sameAt,
+          actor: { kind: 'automation', runId: 'R99' },
+          origin: { automationId: 'A1', revision: 1, runNumber: 1, digest, name: 'Tie test' },
+        }));
+        db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES (?,?, 'agent-tie','codex',1,1,?)`)
+          .run(`pl-tie-${num}`, ext, sameAt);
+        db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+          VALUES (?,?,?,1,'h','continue','do work','instruction',?,?,'queued')`)
+          .run(`req-tie-${num}`, ext, `pl-tie-${num}`, JSON.stringify({ kind: 'automation', automationId: 'A1', runNumber: 2, runId: 'R100' }), sameAt);
+      }
+    });
+
+    assert.deepEqual(coordinatorCallTaskIds(control.connection, ['R99']), ['T9', 'T10', 'T11']);
+    assert.deepEqual(coordinatorCallTaskIds(control.connection, ['R100']), ['T9', 'T10', 'T11']);
+
+    const run1Rows = automationRunListTasks(control.connection, [['auto-tie', 1]], true);
+    assert.deepEqual(run1Rows.map(r => ({ id: r.task_id, title: r.title, state: r.base_state, hold: r.hold })), [
+      { id: 'T9', title: 'Task 9', state: 'todo', hold: 0 },
+      { id: 'T10', title: null, state: null, hold: null },
+      { id: 'T11', title: 'Task 11', state: 'todo', hold: 0 },
+    ]);
+    const run2Rows = automationRunListTasks(control.connection, [['auto-tie', 2]], false);
+    assert.deepEqual(run2Rows.map(r => r.task_id), ['T9', 'T10', 'T11']);
+  } finally {
+    control.close();
+  }
 });

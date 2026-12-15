@@ -65,22 +65,26 @@ export function automationRunRequestedTaskIds(db: DatabaseSync, automationId: st
 export function coordinatorCallTaskIds(db: DatabaseSync, runIds: readonly string[]): string[] {
   if (!runIds.length) return [];
   const placeholders = runIds.map(() => '?').join(',');
-  const rows = db.prepare(`SELECT task_id FROM (
-    SELECT t.external_id AS task_id, min(l.at) AS first_at
-    FROM task_log l JOIN tasks t ON t.id = l.task_id
-    WHERE l.ordinal = 0 AND json_extract(l.entry, '$.actor.kind') = 'automation'
-      AND json_extract(l.entry, '$.actor.runId') IS NOT NULL
-      AND json_extract(l.entry, '$.actor.runId') IN (${placeholders})
-    GROUP BY t.external_id
-    UNION ALL
-    SELECT q.task_id, min(q.submitted_at) AS first_at
-    FROM requests q
-    WHERE q.task_id IS NOT NULL
-      AND json_extract(q.author, '$.kind') = 'automation'
-      AND json_extract(q.author, '$.runId') IS NOT NULL
-      AND json_extract(q.author, '$.runId') IN (${placeholders})
-    GROUP BY q.task_id
-  ) GROUP BY task_id ORDER BY min(first_at), task_id`).all(...runIds, ...runIds);
+  const rows = db.prepare(`SELECT r.task_id FROM (
+    SELECT task_id, min(first_at) AS first_at FROM (
+      SELECT t.external_id AS task_id, min(l.at) AS first_at
+      FROM task_log l JOIN tasks t ON t.id = l.task_id
+      WHERE l.ordinal = 0 AND json_extract(l.entry, '$.actor.kind') = 'automation'
+        AND json_extract(l.entry, '$.actor.runId') IS NOT NULL
+        AND json_extract(l.entry, '$.actor.runId') IN (${placeholders})
+      GROUP BY t.external_id
+      UNION ALL
+      SELECT q.task_id, min(q.submitted_at) AS first_at
+      FROM requests q
+      WHERE q.task_id IS NOT NULL
+        AND json_extract(q.author, '$.kind') = 'automation'
+        AND json_extract(q.author, '$.runId') IS NOT NULL
+        AND json_extract(q.author, '$.runId') IN (${placeholders})
+      GROUP BY q.task_id
+    ) GROUP BY task_id
+  ) r
+  LEFT JOIN tasks t ON t.external_id = r.task_id
+  ORDER BY r.first_at, t.number, r.task_id`).all(...runIds, ...runIds);
   return rows.map(row => String(row.task_id));
 }
 
@@ -134,14 +138,17 @@ export function automationRunListTasks(
       CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
     )
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
-      t.title, ${withState ? 't.base_state, t.hold' : 'NULL AS base_state, NULL AS hold'}
+      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title,
+      ${withState
+        ? "CASE WHEN t.lifecycle <> 'deleted' THEN t.base_state END AS base_state, CASE WHEN t.lifecycle <> 'deleted' THEN t.hold END AS hold"
+        : 'NULL AS base_state, NULL AS hold'}
     FROM (
       SELECT automation_uuid, run_number, task_id, min(at) AS first_at
       FROM refs
       GROUP BY automation_uuid, run_number, task_id
     ) r
-    LEFT JOIN tasks t ON t.external_id = r.task_id AND t.lifecycle <> 'deleted'
-    ORDER BY r.automation_uuid, r.run_number, r.first_at, r.task_id`).all(JSON.stringify(page)) as AutomationRunListTaskRow[];
+    LEFT JOIN tasks t ON t.external_id = r.task_id
+    ORDER BY r.automation_uuid, r.run_number, r.first_at, t.number, r.task_id`).all(JSON.stringify(page)) as AutomationRunListTaskRow[];
 }
 
 /**
@@ -234,9 +241,9 @@ export function withCoordinatorTaskBudget<T>(
   });
   if (outcome.refused) {
     throw new CommittedRefusal(
-      PROBLEM_CODE.conflict,
+      PROBLEM_CODE.automaticLimit,
       'Automation run reached its task limit (tasksPerRun)',
-      { limit: outcome.limit, ...(options.task !== undefined ? { task: options.task } : {}) },
+      options.task !== undefined ? { task: options.task } : undefined,
       { reason: { kind: 'automation_tasks_per_run_limit', limit: outcome.limit } },
     );
   }
