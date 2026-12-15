@@ -397,9 +397,9 @@ function RunActionStep({ run, automationId, facts, reportOpen, setReportOpen, ou
             </li>
           ))}
         </ul>
-      ) : run.state === "done" || run.state === "stopped" ? (
+      ) : (run.state === "done" || run.state === "stopped") && !run.summary && run.tasks.length === 0 && !run.report && !errorText ? (
         <p className="m-0 text-sm text-muted">{t("runs.didNothing")}</p>
-      ) : !errorText && line ? (
+      ) : !errorText && !run.summary && line ? (
         <p className="m-0 text-sm text-muted">{line}</p>
       ) : null}
       {run.tasks.length > 0 && (
