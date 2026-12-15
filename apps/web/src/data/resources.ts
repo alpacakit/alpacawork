@@ -164,6 +164,38 @@ export const resources = {
       placeholderData: keepPreviousData,
     });
   },
+  /** Check, category and deliverable statistics (`analysis stats`), kept for offline as the rest of analysis is. */
+  analysisStats: (root: string, input: Record<string, string | null>) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(input)) if (value !== null && value !== '') query.set(key, value);
+    return queryOptions({
+      queryKey: ['analysis-view', root, 'stats', query.toString()] as const,
+      queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
+        () => api.request(
+          `${commandRoute('analysis/stats')}?${queryKey[3]}`,
+          analysisCodecsModule.load().then(mod => mod.analysisStatsViewSchema),
+          signal,
+        )),
+      placeholderData: keepPreviousData,
+    });
+  },
+  /** Paginated rankings or source records of `analysis stats`, read one page at a time. */
+  analysisStatsPages: (root: string, input: Record<string, string | null>) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(input)) if (value !== null && value !== '') query.set(key, value);
+    return infiniteQueryOptions({
+      queryKey: ['analysis-view', root, 'stats-pages', query.toString()] as const,
+      queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey,
+        () => api.request(
+          `${commandRoute('analysis/stats')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+          analysisCodecsModule.load().then(mod => mod.analysisStatsViewSchema),
+          signal,
+        )),
+      initialPageParam: null as string | null,
+      getNextPageParam: page => page.cursor ?? undefined,
+      placeholderData: keepPreviousData,
+    });
+  },
   personalSettings: (root: string) => queryOptions({
     queryKey: ["person-settings", root] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(commandRoute("settings/get"), personalSettingsResponseSchema, signal)),

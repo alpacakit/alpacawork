@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
@@ -28,6 +29,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
   const stageRef = useRef<HTMLDivElement>(null);
   const listTier = useListWidthTier(columnRef, { initialWidth: savedLeftWidth() ?? DEFAULT_LIST_WIDTH });
   const chatHeight = useChatHeightStyle();
+  const statsIndexActive = useViewStore(state => state.analysis?.look === "stats");
 
   return (
     <div
@@ -42,7 +44,10 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
         <ListHeader ready={ready} trailing={LIST_VIEW_BUTTONS} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
-          <ListPane ready={ready} widthTier={listTier} />
+          <div id="stats-index" className={statsIndexActive ? "flex min-h-0 flex-1 flex-col" : "hidden"} />
+          <div className={cn("min-h-0 flex-1 flex-col", statsIndexActive ? "hidden" : "flex")}>
+            <ListPane ready={ready} widthTier={listTier} />
+          </div>
           <div aria-hidden="true" className="h-[calc(var(--inbox-ctrl-h)+var(--inbox-sp-2)*2)] flex-none" />
         </div>
       </div>

@@ -25,7 +25,7 @@ export type ListValue = AnalysisValue;
  * is the reader over the face (the URL's `task`), as on the list of tasks. The span and the layers are what Back undoes
  * one at a time; the look is written over the current step.
  */
-export type Look = "tasks" | "usage";
+export type Look = "tasks" | "usage" | "stats";
 /** A span: one of the named periods ending today, or whole days chosen on a chart or stepped to. */
 export type Span = { period: Period } | { from: string; to: string };
 /**
@@ -69,7 +69,8 @@ type Values = { get: (key: string) => string | null };
 /** The analysis the URL names, or null on the list of tasks. */
 export function readAnalysis(url: Values): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
-  const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
+  const rawLook = url.get("look");
+  const look: Look = rawLook === "usage" || rawLook === "stats" ? rawLook : "tasks";
   const set = oneOf(LIST_SETS, url.get("list"));
   // Every bin supplies its days; snapshot lists use the end of those days.
   const list: ListPlace | null = set ? {

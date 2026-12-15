@@ -247,7 +247,8 @@
   "look": {
     "label": "View",
     "tasks": "Tasks",
-    "usage": "AI usage"
+    "usage": "AI usage",
+    "stats": "Statistics"
   },
   "outcome": {
     "none": "Working",
@@ -469,5 +470,163 @@
     "more_other": "{{count}} more",
     "title": "Investigating or improving",
     "yourTurn": "Your turn"
+  },
+  "stats": {
+    "attemptsShort": "{{value}} tries",
+    "by": {
+      "category": "Categories",
+      "check": "Checks",
+      "deliverable": "Deliverables",
+      "label": "Group by"
+    },
+    "callsShort_one": "{{count}} verdict",
+    "callsShort_other": "{{count}} verdicts",
+    "changesShort_one": "{{count}} changed part",
+    "changesShort_other": "{{count}} changed parts",
+    "cost": {
+      "label": "Cost",
+      "unregistered": "Rates not set"
+    },
+    "coverageNotice": "Records for this item start on {{date}}.",
+    "creators": {
+      "title": "Created in"
+    },
+    "distribution": {
+      "attempt_one": "OK in {{count}} try",
+      "attempt_other": "OK in {{count}} tries",
+      "title": "Tries until first OK"
+    },
+    "emptyDetail": "Select an item from the list to inspect its breakdown and daily trend.",
+    "emptyRanking": "No records in this period.",
+    "fewOkOnly_one": "Only {{count}} OK",
+    "fewOkOnly_other": "Only {{count}} OKs",
+    "fewVerdictsNoRate": "Share hidden under 5 verdicts",
+    "firstOk": {
+      "attempts": "Avg tries",
+      "reached": "Reached OK {{reached}} / {{eligible}}",
+      "retries": "Avg retries",
+      "runMs": "Avg time",
+      "switched_one": "{{count}} switched model",
+      "switched_other": "{{count}} switched models",
+      "title": "Until first OK",
+      "tokens": "Avg tokens"
+    },
+    "itemsShort_one": "{{count}} item",
+    "itemsShort_other": "{{count}} items",
+    "kind": {
+      "all": "All",
+      "evidence": "Check evidence",
+      "label": "Deliverable kind",
+      "task": "Task deliverables"
+    },
+    "linkedCount_one": "{{count}} linked verdict",
+    "linkedCount_other": "{{count}} linked verdicts",
+    "loadMore": "Show more",
+    "loading": "Loading…",
+    "method": {
+      "firstOk": "\"Until first OK\" averages verdicts, retries, time, and tokens up to each item's first OK.",
+      "lowSample": "Shares and bars stay hidden under 5 verdicts; when sorting by retries, rows under 5 OKs appear muted below.",
+      "missing": "Verdicts missing time or tokens are left out of averages, with missing counts shown alongside.",
+      "period": "Periods and daily buckets use {{zone}} calendar dates.",
+      "title": "How these are counted"
+    },
+    "metric": {
+      "changes": "Changed parts",
+      "ngRate": "NG share",
+      "runMs": "Total time",
+      "tasks": "Tasks",
+      "tokens": "Total tokens",
+      "verdicts": "Verdicts",
+      "versions": "Versions"
+    },
+    "missingCount_one": "{{count}} unrecorded",
+    "missingCount_other": "{{count}} unrecorded",
+    "mobile": {
+      "backToDetail": "Back to breakdown",
+      "backToList": "Back to list"
+    },
+    "models": {
+      "count_one": "{{count}} model",
+      "count_other": "{{count}} models",
+      "empty": "No model records in this period.",
+      "firstOkAttempts": "Avg {{value}} tries to OK",
+      "title": "Models & effort"
+    },
+    "ng": "NG",
+    "noComparisonShort": "Initial / no diff",
+    "noFolder": "No folder",
+    "ok": "OK",
+    "openCatalog": "Catalog {{task}}",
+    "openDeliverable": "Open latest version",
+    "openTask": "Task {{task}}",
+    "pathOnlyShort_one": "{{count}} path-only",
+    "pathOnlyShort_other": "{{count}} path-only",
+    "records": {
+      "basedOn": "Based on v{{version}}",
+      "empty": "No matching source records.",
+      "invalid": "Invalid",
+      "kindLabel": "Source record type",
+      "linked": "Linked verdicts",
+      "openTaskHistory": "Open {{task}} history",
+      "sharedWork_one": "Recorded with {{count}} item in one session",
+      "sharedWork_other": "Recorded with {{count}} items in one session",
+      "title": "Source records",
+      "total_one": "{{count}} record",
+      "total_other": "{{count}} records",
+      "verdicts": "Verdicts",
+      "versions": "Versions",
+      "workDetail": "Session output",
+      "workNoOutput": "No output available.",
+      "workOutput": "Output from this session",
+      "workReadFailed": "Could not load session output."
+    },
+    "retriesShort": "{{value}} retries",
+    "smallGroupHeading": "Under 5 OKs (reference)",
+    "smallNoticeCount_one": "Only {{count}} item reached first OK, so retry averages are reference only.",
+    "smallNoticeCount_other": "Only {{count}} items reached first OK, so retry averages are reference only.",
+    "smallNoticeNone": "No item has reached first OK in this period yet.",
+    "sort": {
+      "changes": "Most changed parts",
+      "count": "Most verdicts",
+      "label": "Sort",
+      "retries": "Most retries",
+      "runMs": "Most time",
+      "tasks": "Most tasks",
+      "tokens": "Most tokens",
+      "versions": "Most versions"
+    },
+    "summaryLabel": "Summary",
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "totalRows_one": "{{count}} item",
+    "totalRows_other": "{{count}} items",
+    "trend": {
+      "activeDays_one": "{{count}} active day",
+      "activeDays_other": "{{count}} active days",
+      "empty": "No verdicts recorded in this period.",
+      "fewBase_one": "{{count}} verdict (under 5, reference)",
+      "fewBase_other": "{{count}} verdicts (under 5, reference)",
+      "hollowNote": "Hollow dots mark days with fewer than 5 verdicts (reference only).",
+      "ngRate": "NG share",
+      "ngRateShort": "NG {{value}}",
+      "noVerdictsDay": "No verdicts on this day",
+      "scopeAll": "All",
+      "scopeItem": "Selected item",
+      "scopeLabel": "Trend scope",
+      "subtitle": "Daily OK/NG verdicts and NG share for {{target}}",
+      "title": "Daily ratio trend",
+      "verdictBase_one": "{{count}} verdict",
+      "verdictBase_other": "{{count}} verdicts",
+      "verdicts": "Verdicts"
+    },
+    "unit": {
+      "hr": "h",
+      "min": "m",
+      "sec": "s"
+    },
+    "unreached": "Not reached",
+    "unrecorded": "Unrecorded",
+    "versionsShort_one": "{{count}} version",
+    "versionsShort_other": "{{count}} versions"
   }
 }

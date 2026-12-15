@@ -133,3 +133,72 @@ export function useChanges(project: string | null, span: Span, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...resources.analysisChanges(root, { ...scope(project, span), limit: "100" }), enabled });
 }
+
+export type StatsBy = "check" | "category" | "deliverable";
+export type StatsDeliverableKind = "task" | "evidence" | "all";
+export type StatsSort = "count" | "tasks" | "runMs" | "tokens" | "retries" | "changes";
+export type StatsRecordKind = "verdicts" | "linked" | "versions";
+
+export const STATS_PAGE = 50;
+
+/** Ranking list and overall daily trend for the Statistics look (`analysis stats`, paginated). */
+export function useStatsRanking(
+  project: string | null,
+  span: Span,
+  by: StatsBy,
+  kind: StatsDeliverableKind,
+  sort: StatsSort,
+  enabled = true,
+) {
+  const root = useWorkspaceInfo(info => info.root);
+  const input: Record<string, string | null> = {
+    ...scope(project, span),
+    by,
+    kind: by === "deliverable" ? kind : null,
+    sort: by !== "deliverable" && sort === "changes" ? "count" : sort,
+    limit: String(STATS_PAGE),
+  };
+  return useInfiniteQuery({ ...resources.analysisStatsPages(root, input), enabled });
+}
+
+/** Detail breakdown, models, distribution and selected-row daily trend for one key (`analysis stats --key`). */
+export function useStatsDetail(
+  project: string | null,
+  span: Span,
+  by: StatsBy,
+  kind: StatsDeliverableKind,
+  key: string | null,
+  enabled = true,
+) {
+  const root = useWorkspaceInfo(info => info.root);
+  const input: Record<string, string | null> = {
+    ...scope(project, span),
+    by,
+    kind: by === "deliverable" ? kind : null,
+    key,
+  };
+  return useQuery({ ...resources.analysisStats(root, input), enabled: enabled && !!key });
+}
+
+/** Source records behind one selected check, category, or deliverable (`analysis stats --key --records`), paginated. */
+export function useStatsRecords(
+  project: string | null,
+  span: Span,
+  by: StatsBy,
+  kind: StatsDeliverableKind,
+  key: string | null,
+  records: StatsRecordKind,
+  enabled = true,
+) {
+  const root = useWorkspaceInfo(info => info.root);
+  const safeRecords: StatsRecordKind = by !== "deliverable" && records === "versions" ? "verdicts" : records;
+  const input: Record<string, string | null> = {
+    ...scope(project, span),
+    by,
+    kind: by === "deliverable" ? kind : null,
+    key,
+    records: safeRecords,
+    limit: String(STATS_PAGE),
+  };
+  return useInfiniteQuery({ ...resources.analysisStatsPages(root, input), enabled: enabled && !!key });
+}

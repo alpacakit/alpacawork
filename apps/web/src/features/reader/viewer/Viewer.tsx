@@ -15,7 +15,9 @@ import { useAttachmentBytes, useListedFiles, useWorkspaceInfo } from "@/data/que
 import { ApiError } from "@/data/client";
 import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
-import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
+import { viewerAddress, viewerCopy, viewerTarget, type ChecklistViewerTarget, type DeliverableViewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
+import { CheckStage } from "../CheckStage";
+import { DeliverableStage } from "../DeliverableStage";
 import { textClip } from "@/lib/clipboard";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
@@ -75,8 +77,43 @@ export const openView = (owner: string, path: string) => useViewStore.getState()
 export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: { id: string } }) {
   const address = useViewStore(state => state.view);
   const target = address ? viewerTarget(address) : null;
-  if (!address || target?.kind !== "file") return null;
-  return <OpenViewer key={task.id} target={target} address={address} renderProse={renderProse} onFollow={onFollow} />;
+  if (!address || !target) return null;
+  if (target.kind === "file") {
+    return <OpenViewer key={task.id} target={target} address={address} renderProse={renderProse} onFollow={onFollow} />;
+  }
+  if (target.kind === "checklist" && target.item) {
+    return <StageViewer key={`${task.id}:${address}`} kind="checklist" target={target as ChecklistViewerTarget & { item: string }} onFollow={onFollow} />;
+  }
+  if (target.kind === "deliverable") {
+    return <StageViewer key={`${task.id}:${address}`} kind="deliverable" target={target} onFollow={onFollow} />;
+  }
+  return null;
+}
+
+function StageViewer(
+  props:
+    | { kind: "checklist"; target: ChecklistViewerTarget & { item: string }; onFollow: (id: string) => void }
+    | { kind: "deliverable"; target: DeliverableViewerTarget; onFollow: (id: string) => void },
+) {
+  const at = useSurfaceDocument();
+  const { t } = useTranslation("reader");
+  const [opener] = useState(() => openerChain(at.activeElement));
+  useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
+  const label = props.kind === "checklist" ? t("turns.checklist.heading") : t("deliverable.list");
+  return <ViewerPanel kind={props.kind} label={label}>
+    <div className="flex flex-none items-center justify-between gap-2 border-b border-rule bg-lit px-3 py-1.5">
+      <div className="flex min-w-0 items-center gap-1">
+        <ViewerDesktopBack />
+        <span className="truncate text-xs font-medium text-muted">{label}</span>
+      </div>
+      <ViewerDesktopClose />
+    </div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {props.kind === "checklist"
+        ? <CheckStage target={props.target} />
+        : <DeliverableStage target={props.target} onFollow={props.onFollow} />}
+    </div>
+  </ViewerPanel>;
 }
 
 function OpenViewer({ target, address, renderProse, onFollow }: Reading & {
