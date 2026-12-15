@@ -159,7 +159,7 @@ test("a short request keeps its preview and opens to the assignment details", ()
   }
 });
 
-test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", () => {
+test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", async () => {
   const ui = (value: Work) => page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
   // The owner's own two steps: every choice keeps both, two rows are read in either order, and one lane needs no mark.
   const own = (id: string, minute: number) => ({ ...job(id, minute), seat: "o" });
@@ -173,13 +173,17 @@ test("the band over the work offers only what changes it: no filter that keeps e
   const quiet = render(ui({ ...work([used]), seats: [seat("o", "owner")], notes: [reason] }));
   expect(quiet.container.querySelector("[data-lane-head]")).toBeNull();
   quiet.unmount();
-  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice, the order turns, and both lanes are marked.
+  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice in the single filter menu, the order turns, and both lanes are marked as non-interactive legend marks.
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
-  const options = [...two.container.querySelectorAll("option")].map(option => option.getAttribute("value"));
-  expect(options).toEqual(["", "m", "n"]);
+  expect(two.container.querySelector("[data-flow-summary]")).toBeNull();
   expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
+  expect(two.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
   expect(two.container.querySelector("[data-lane-names]")).toBeNull();
+  fireEvent.click(two.container.querySelector("[data-flow-filter]")!);
+  const popup = await two.findByRole("dialog");
+  const options = [...popup.querySelectorAll("[data-flow-filter-option]")].map(option => option.getAttribute("data-flow-filter-option"));
+  expect(options).toEqual(["", "m", "n"]);
 });
 
 test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
@@ -273,19 +277,25 @@ test("the timeline heading and the seat summary use the mark of the agent that r
   expect(mark("m")?.querySelector("[data-agent-mark]")).toBeNull();
 });
 
-test("a mobile participant can filter the timeline without obscuring the request’s recipient", async () => {
+test("a mobile participant can filter the timeline from the single filter menu without obscuring the request’s recipient", async () => {
   read.narrow = true;
   const value = { ...work([{ ...job("1", 1), placement: "first" }, { ...job("2", 2), placement: "second" }]),
     seats: [seat("o", "owner"), { ...seat("m", "member"), agents: 2 }] };
   const { container, getByRole, findByRole } = render(page(client(), <Flow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const trigger = getByRole("button", { name: "turns.flow.participants" });
+  // Only the filter button opens the menu; the lane legend is not a second filter trigger.
+  expect(container.querySelectorAll("[data-lane-head] button")).toHaveLength(1);
+  const trigger = getByRole("button", { name: "turns.filter.label" });
   fireEvent.click(trigger);
   const popup = await findByRole("dialog");
-  expect(popup.querySelectorAll("button[aria-pressed]")).toHaveLength(3);
-  fireEvent.click(popup.querySelectorAll("button[aria-pressed]")[2]!);
+  const options = popup.querySelectorAll("button[data-flow-filter-option]");
+  expect(options).toHaveLength(3);
+  fireEvent.click(options[2]!);
   expect(container.querySelector('[data-turn-job="1"]')).toBeNull();
   expect(container.querySelector('[data-turn-job="2"] [data-turn-to]')).not.toBeNull();
+  // Clearing the active filter brings all rows back.
+  fireEvent.click(getByRole("button", { name: "turns.filter.clear" }));
+  expect(container.querySelector('[data-turn-job="1"]')).not.toBeNull();
 });
 
 test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {
