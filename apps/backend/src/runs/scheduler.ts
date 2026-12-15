@@ -30,8 +30,12 @@ import { bindUnheldAi } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
 import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
 
-/** Workspace-wide concurrency pool for automation AI Runs (`agent.run` and `coordinator.run`), separate from Task parallel limits. */
-export const AUTOMATION_AI_PARALLEL = 2;
+/**
+ * Workspace-wide concurrency pool for automation AI Runs (`agent.run` and `coordinator.run`), separate from Task
+ * parallel limits. Occupied slots are counted once in `decide()` from unfinished Run state, and waiting Runs stay
+ * `queued` in FIFO order until a slot frees.
+ */
+export const AUTOMATION_AI_PARALLEL = 4;
 
 interface SettleSummary { launched: RunId[]; lost: RunId[]; closed: RunId[]; failed: RunId[]; skipped: { run: RunId; reason: string }[] }
 export interface RunLaunch { id: RunId; lockFd: number; attemptId?: string; releaseLock?: () => void }

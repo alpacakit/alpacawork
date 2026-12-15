@@ -1,7 +1,7 @@
 /**
  * Automation Run kind (`role: 'automation'`):
  * - DB migration from baseline (data preservation, FK/CHECK/indexes/triggers) & CHECK/immutability enforcement
- * - Fake-AI lifecycle (launch + reply, per-Run cwd, stop queued & running, independent concurrency slot = 2)
+ * - Fake-AI lifecycle (launch + reply, per-Run cwd, stop queued & running, independent concurrency slot = 4)
  * - Security: CLI call with Run credential stripped is refused both before and after session import
  * - Run list scoping & read-model exclusion
  */
@@ -371,8 +371,8 @@ test('automation Run launches with fake AI, returns its reply in its own cwd, ig
   await h.waitState(taskRun, 'succeeded');
 });
 
-test('automation Runs share a workspace-wide concurrency pool of 2, independent of Task limits.parallel, and respect run list scopes', async t => {
-  assert.equal(AUTOMATION_AI_PARALLEL, 2);
+test('automation Runs share a workspace-wide concurrency pool of 4, independent of Task limits.parallel, and respect run list scopes', async t => {
+  assert.equal(AUTOMATION_AI_PARALLEL, 4);
   const h = await setup(t, { parallel: 1 });
 
   // Fill Task parallel slot (1/1) first.
@@ -380,17 +380,19 @@ test('automation Runs share a workspace-wide concurrency pool of 2, independent 
   assert.deepEqual((await h.tick()).launched, [taskRun.id]);
   await h.ready(taskRun);
 
-  // Queue 3 automation Runs: 2 start immediately even though Task parallel slot is full; 3rd waits.
+  // Queue 5 automation Runs: 4 start immediately even though Task parallel slot is full; 5th waits.
   const a1 = createAutomation(h, { gate: h.gate('auto-slot-1') }, { automationId: 'A1', runNumber: 1, projectId: 'P2' });
   const a2 = createAutomation(h, { gate: h.gate('auto-slot-2') }, { automationId: 'A2', runNumber: 1, projectId: 'P2' });
-  const a3 = createAutomation(h, { output: 'third automation done' }, { automationId: 'A3', runNumber: 1, projectId: 'P2' });
+  const a3 = createAutomation(h, { gate: h.gate('auto-slot-3') }, { automationId: 'A3', runNumber: 1, projectId: 'P2' });
+  const a4 = createAutomation(h, { gate: h.gate('auto-slot-4') }, { automationId: 'A4', runNumber: 1, projectId: 'P2' });
+  const a5 = createAutomation(h, { output: 'fifth automation done' }, { automationId: 'A5', runNumber: 1, projectId: 'P2' });
   const firstBatch = await h.tick();
-  assert.deepEqual(firstBatch.launched.sort(), [a1.id, a2.id].sort());
-  await Promise.all([h.ready(a1), h.ready(a2)]);
-  assert.equal(h.store.runtimeGet(a3.id)?.state, 'queued', '3rd automation Run waits for the 2-slot pool');
+  assert.deepEqual(firstBatch.launched.sort(), [a1.id, a2.id, a3.id, a4.id].sort());
+  await Promise.all([h.ready(a1), h.ready(a2), h.ready(a3), h.ready(a4)]);
+  assert.equal(h.store.runtimeGet(a5.id)?.state, 'queued', '5th automation Run waits for the 4-slot pool');
 
   // Verify run list visibility while running:
-  // - human sees all unfinished runs (Task + 3 automation Runs)
+  // - human sees all unfinished runs (Task + 5 automation Runs)
   // - project P2 scope sees Task + P2 automation Runs
   // - another project scope sees none of P2's automation Runs
   // - --under <taskId> excludes automation Runs
@@ -406,23 +408,30 @@ test('automation Runs share a workspace-wide concurrency pool of 2, independent 
   assert.equal(readRunList(h.root, {}, otherProject).runs.some(r => r.id === a1.id), false);
   assert.equal(readRunList(h.root, { under: h.taskId }, null).runs.some(r => r.id === a1.id), false);
 
-  // Free Task slot while both automation slots are occupied: a new Task Run starts immediately.
+  // Free Task slot while all 4 automation slots are occupied: a new Task Run starts immediately.
   h.release('task-slot-1');
   await h.waitState(taskRun, 'succeeded');
   const taskRun2 = h.create('plain', { gate: h.gate('task-slot-2') });
-  assert.deepEqual((await h.tick()).launched, [taskRun2.id], 'Task Run starts while automation pool (2/2) is full');
+  assert.deepEqual((await h.tick()).launched, [taskRun2.id], 'Task Run starts while automation pool (4/4) is full');
   await h.ready(taskRun2);
-  assert.equal(h.store.runtimeGet(a3.id)?.state, 'queued');
+  assert.equal(h.store.runtimeGet(a5.id)?.state, 'queued');
 
-  // Finish one automation Run -> 3rd automation Run starts and finishes.
+  // Finish one automation Run -> 5th automation Run starts and finishes.
   h.release('auto-slot-1');
   await h.waitState(a1, 'succeeded');
-  await h.waitState(a3, 'succeeded');
-  assert.equal(h.store.getText(a3.id)?.result, 'third automation done');
+  await h.waitState(a5, 'succeeded');
+  assert.equal(h.store.getText(a5.id)?.result, 'fifth automation done');
 
   h.release('auto-slot-2');
+  h.release('auto-slot-3');
+  h.release('auto-slot-4');
   h.release('task-slot-2');
-  await Promise.all([h.waitState(a2, 'succeeded'), h.waitState(taskRun2, 'succeeded')]);
+  await Promise.all([
+    h.waitState(a2, 'succeeded'),
+    h.waitState(a3, 'succeeded'),
+    h.waitState(a4, 'succeeded'),
+    h.waitState(taskRun2, 'succeeded'),
+  ]);
 });
 
 test('a CLI call from an automation Run conversation with the Run mark stripped is refused both before and after session import', async t => {
@@ -542,12 +551,14 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
   const h = await setup(t, { parallel: 1, run_minutes: 0 });
   const human = { kind: 'human' } as const;
 
-  // --- 1. Human `run stop` frees a slot; Task Runs are refused from stopping automation Runs. ---
+  // --- 1. Human `run stop` frees a slot (4/4 -> 3/4); Task Runs are refused from stopping automation Runs. ---
   const stopA = createAutomation(h, { gate: h.gate('life-stop-a') }, { automationId: 'A1', runNumber: 1 });
-  const stopB = createAutomation(h, { gate: h.gate('life-stop-b') }, { automationId: 'A1', runNumber: 2 });
-  const afterStop = createAutomation(h, { output: 'ran after human stop' }, { automationId: 'A1', runNumber: 3 });
-  assert.deepEqual((await h.tick()).launched.sort(), [stopA.id, stopB.id].sort());
-  const [agentA] = await Promise.all([h.ready(stopA), h.ready(stopB)]);
+  const hold1 = createAutomation(h, { gate: h.gate('life-hold-1') }, { automationId: 'A1', runNumber: 2 });
+  const hold2 = createAutomation(h, { gate: h.gate('life-hold-2') }, { automationId: 'A1', runNumber: 3 });
+  const hold3 = createAutomation(h, { gate: h.gate('life-hold-3') }, { automationId: 'A1', runNumber: 4 });
+  const afterStop = createAutomation(h, { output: 'ran after human stop' }, { automationId: 'A1', runNumber: 5 });
+  assert.deepEqual((await h.tick()).launched.sort(), [stopA.id, hold1.id, hold2.id, hold3.id].sort());
+  const [agentA] = await Promise.all([h.ready(stopA), h.ready(hold1), h.ready(hold2), h.ready(hold3)]);
   assert.equal(h.store.runtimeGet(afterStop.id)?.state, 'queued');
 
   // Verify `run/stop` authorization boundary: Task Run caller is forbidden, human caller is authorized.
@@ -565,7 +576,7 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
   await h.waitState(afterStop, 'succeeded');
   assert.equal(h.store.getText(afterStop.id)?.result, 'ran after human stop');
 
-  // --- 2. Call deadline (`automation.deadlineAt`) stops running & queued automation Runs even with limits.run_minutes=0, freeing the slot. ---
+  // --- 2. Call deadline (`automation.deadlineAt`) stops running & queued automation Runs even with limits.run_minutes=0, freeing the 4th slot. ---
   const expiringRunning = createAutomation(h, { gate: h.gate('life-deadline-run') }, { automationId: 'A2', runNumber: 1, timeoutMs: 1200 });
   const expiringQueued = createAutomation(h, { output: 'must expire in queue' }, { automationId: 'A2', runNumber: 2, timeoutMs: 150 });
   const afterDeadline = createAutomation(h, { output: 'ran after deadline' }, { automationId: 'A2', runNumber: 3, timeoutMs: 30_000 });
@@ -586,19 +597,23 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
   await h.waitState(afterDeadline, 'succeeded');
   assert.equal(h.store.getText(afterDeadline.id)?.result, 'ran after deadline');
 
-  // Release stopB to start section 3 cleanly.
-  h.release('life-stop-b');
-  await h.waitState(stopB, 'succeeded');
+  // Release the 3 held slots to start section 3 cleanly.
+  h.release('life-hold-1');
+  h.release('life-hold-2');
+  h.release('life-hold-3');
+  await Promise.all([h.waitState(hold1, 'succeeded'), h.waitState(hold2, 'succeeded'), h.waitState(hold3, 'succeeded')]);
 
-  // --- 3. Server restart recovery ends all orphaned automation Runs (queued, running, and needs_review with diagnostic) and frees both slots. ---
+  // --- 3. Server restart recovery ends all orphaned automation Runs (queued, running, and needs_review with diagnostic) and frees all 4 slots. ---
   const orphan1 = createAutomation(h, { gate: h.gate('life-orphan-1') }, { automationId: 'A3', runNumber: 1 });
   const orphan2 = createAutomation(h, { gate: h.gate('life-orphan-2') }, { automationId: 'A3', runNumber: 2 });
-  const orphanQueued = createAutomation(h, { output: 'never starts after restart' }, { automationId: 'A3', runNumber: 3 });
-  assert.deepEqual((await h.tick()).launched.sort(), [orphan1.id, orphan2.id].sort());
-  const [orphanAgent1, orphanAgent2] = await Promise.all([h.ready(orphan1), h.ready(orphan2)]);
+  const orphan3 = createAutomation(h, { gate: h.gate('life-orphan-3') }, { automationId: 'A3', runNumber: 3 });
+  const orphan4 = createAutomation(h, { gate: h.gate('life-orphan-4') }, { automationId: 'A3', runNumber: 4 });
+  const orphanQueued = createAutomation(h, { output: 'never starts after restart' }, { automationId: 'A3', runNumber: 5 });
+  assert.deepEqual((await h.tick()).launched.sort(), [orphan1.id, orphan2.id, orphan3.id, orphan4.id].sort());
+  const orphanAgents = await Promise.all([h.ready(orphan1), h.ready(orphan2), h.ready(orphan3), h.ready(orphan4)]);
 
   // Also simulate a faulted automation Run left in needs_review with a blocking diagnostic (e.g. execution_fault).
-  const faulted = createAutomation(h, { output: 'faulted' }, { automationId: 'A3', runNumber: 4 });
+  const faulted = createAutomation(h, { output: 'faulted' }, { automationId: 'A3', runNumber: 6 });
   h.store.write(tx => {
     const nowIso = new Date().toISOString();
     tx.update({ ...faulted, state: 'running', started_at: nowIso });
@@ -614,25 +629,26 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
 
   // Run the exact startup recovery sequence from server.ts: abortOrphanedAutomationRuns -> stopDelivery.gate() -> settle().
   const aborted = abortOrphanedAutomationRuns(h.store);
-  assert.deepEqual(aborted.sort(), [orphan1.id, orphan2.id, orphanQueued.id, faulted.id].sort());
+  assert.deepEqual(aborted.sort(), [orphan1.id, orphan2.id, orphan3.id, orphan4.id, orphanQueued.id, faulted.id].sort());
   new StopDeliveryOwner(h.store).gate();
   await h.tick();
 
   assert.equal(h.store.runtimeGet(orphanQueued.id)?.state, 'cancelled');
   assert.equal(h.store.runtimeGet(orphanQueued.id)?.reason, 'stopped');
-  assert.equal((await h.waitState(orphan1, 'cancelled')).reason, 'stopped');
-  assert.equal((await h.waitState(orphan2, 'cancelled')).reason, 'stopped');
-  await until(() => !alive(orphanAgent1.pid, true) && !alive(orphanAgent2.pid, true), 'orphaned automation agents exited');
+  for (const orphan of [orphan1, orphan2, orphan3, orphan4]) {
+    assert.equal((await h.waitState(orphan, 'cancelled')).reason, 'stopped');
+  }
+  await until(() => orphanAgents.every(agent => !alive(agent.pid, true)), 'orphaned automation agents exited');
   assert.equal(h.store.runtimeGet(faulted.id)?.state, 'cancelled');
   assert.equal(h.store.runtimeGet(faulted.id)?.reason, 'stopped');
   assert.equal(h.store.readUnfinished().filter(isAutomationRun).length, 0, 'no unfinished or needs_review automation Runs remain');
 
-  // Both concurrency slots (2/2) are now free: two fresh automation Runs launch and succeed immediately.
-  const fresh1 = createAutomation(h, { output: 'fresh slot 1' }, { automationId: 'A4', runNumber: 1 });
-  const fresh2 = createAutomation(h, { output: 'fresh slot 2' }, { automationId: 'A4', runNumber: 2 });
-  assert.deepEqual((await h.tick()).launched.sort(), [fresh1.id, fresh2.id].sort());
-  await Promise.all([h.waitState(fresh1, 'succeeded'), h.waitState(fresh2, 'succeeded')]);
-  assert.equal(h.store.getText(fresh1.id)?.result, 'fresh slot 1');
-  assert.equal(h.store.getText(fresh2.id)?.result, 'fresh slot 2');
+  // All 4 concurrency slots (4/4) are now free: 4 fresh automation Runs launch and succeed immediately.
+  const fresh = [1, 2, 3, 4].map(n => createAutomation(h, { output: `fresh slot ${n}` }, { automationId: 'A4', runNumber: n }));
+  assert.deepEqual((await h.tick()).launched.sort(), fresh.map(r => r.id).sort());
+  await Promise.all(fresh.map(r => h.waitState(r, 'succeeded')));
+  for (const [idx, run] of fresh.entries()) {
+    assert.equal(h.store.getText(run.id)?.result, `fresh slot ${idx + 1}`);
+  }
   assert.equal(h.store.readUnfinished().some(r => isAutomationRun(r) && isUnfinished(r)), false);
 });
