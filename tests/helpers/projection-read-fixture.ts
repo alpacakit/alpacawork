@@ -6,6 +6,7 @@ import { ProjectShelf } from '@alpacawork/backend/test-dist/control/project-shel
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
 import { projectedSummaryOf, runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { rowPresentation } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
+import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import type { RecordsReader, TaskBundle, PublishedFrame, ScreenAggregate, TaskDerived, TaskSummaryFacts } from '../../apps/backend/src/receiver/projection-contract.js';
 
 export const at = (n: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, n)).toISOString();
@@ -45,6 +46,9 @@ export class FakeRecords implements RecordsReader {
   taskFact<K extends keyof TaskSummaryFacts>(id: string, fact: K) { return taskFactOf(this.bundle(id), fact); }
   runErrorCause(id: string, run: Parameters<RecordsReader['runErrorCause']>[1]) { return runErrorCauseOfTask(this.bundle(id), run); }
   bundle(id: string) { return this.bundles.get(id); }
+  recordParts(id: string) { return this.bundle(id); }
+  recordVersion(id: string) { return recordVersionOf(this.bundle(id)); }
+  frozenVersion() { return undefined; }
   run(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.id === id); }
   parent(id: string) { return this.bundle(id)?.task.meta.parentId ?? null; }
   children(id: string) { return [...this.bundles.values()].filter(bundle => bundle.task.meta.parentId === id).map(bundle => bundle.task.id); }
@@ -64,6 +68,7 @@ export class FakeRecords implements RecordsReader {
     return new Map(ids.map(id => [id, requests.find(request => request.id === id)!.body]));
   }
   placementOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.placements.some(placement => placement.id === id))?.task.id; }
+  returnCauseLog(id: string) { return this.bundle(this.returnOwner(id) ?? '')?.returns.find(row => row.id === id)?.causeLogId ?? undefined; }
   returnOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.returns.some(row => row.id === id))?.task.id; }
   dependents() { return []; }
   runByRequest(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.requestId === id)?.id; }
@@ -72,8 +77,9 @@ export class FakeRecords implements RecordsReader {
   targetsFromAll() { return []; }
   sentRequests() { return []; }
   closedRequest() { return false; }
-  returnsByCauseTask(id: string) {
-    return [...this.bundles.values()].filter(bundle => bundle.returns.some(row => row.causeLogId && this.logOwner(row.causeLogId) === id)).map(bundle => bundle.task.id);
+  returnsByCauseTask(id: string, otherTasksOnly?: true) {
+    return [...this.bundles.values()].filter(bundle => (!otherTasksOnly || bundle.task.id !== id) &&
+      bundle.returns.some(row => row.causeLogId && this.logOwner(row.causeLogId) === id)).map(bundle => bundle.task.id);
   }
   deliveriesByWakeRequest() { return []; }
   questionsByDestination() { return []; }

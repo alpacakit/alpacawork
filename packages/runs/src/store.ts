@@ -157,7 +157,10 @@ export class RunStore {
     return this.at(() => this.storeReads.unfinished(project, taskIds));
   }
   getRequest(id: string): StoredRequest | null { return this.at(() => this.reads.getRequest(id)); }
-  readRequests(project?: string): StoredRequest[] { return this.at(() => this.reads.requests(project)); }
+  getRequests(ids: readonly string[]): Map<string, StoredRequest> { return this.at(() => this.reads.getRequests(ids)); }
+  readRequests(project?: string, taskIds?: readonly string[]): StoredRequest[] {
+    return this.at(() => this.reads.requests(project, taskIds));
+  }
   conversationRuns(placementId: string): RunRecord[] { return this.at(() => this.reads.conversationRuns(placementId)); }
   conversationHead(placementId: string, exceptRequestId?: string): RunRecord | null {
     return this.at(() => this.reads.conversationHead(placementId, exceptRequestId));

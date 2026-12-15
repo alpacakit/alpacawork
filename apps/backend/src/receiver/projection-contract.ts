@@ -100,8 +100,8 @@ export interface TaskSummaryReader {
 
 /** The ball and seat rules read their inputs directly from the records at one projection point. */
 export type BallRecordsReader = Pick<RecordsReader,
-  'bundle' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
-  | 'seatSettings' | 'logOwner' | 'sentRequests'>;
+  'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  | 'seatSettings' | 'logOwner' | 'sentRequests' | 'taskFact'>;
 
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {
@@ -112,11 +112,31 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
+export type TaskRecordPart = keyof TaskBundle | 'taskLog';
+export const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'runFiles', 'headRunIds', 'requests'] as const);
+export type TaskRecordParts<K extends TaskRecordPart> =
+  Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)>;
+
+const recordVersions = new WeakMap<object, object>();
+export function recordVersionOf(record: object | undefined): object | undefined {
+  if (!record) return undefined;
+  let version = recordVersions.get(record);
+  if (!version) { version = {}; recordVersions.set(record, version); }
+  return version;
+}
+
 export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
   /** The full records of one Task at this projection point. */
+  /** Read inside an operation. A published frozen Task may need its stored rows. */
   bundle(task: TaskId): TaskBundle | undefined;
+  /** Read only the selected parts inside the operation. */
+  recordParts<K extends TaskRecordPart>(task: TaskId, parts: ReadonlySet<K>): TaskRecordParts<K> | undefined;
+  /** An opaque map key for facts from one released record version. */
+  frozenVersion(task: TaskId): object | undefined;
+  /** Version of selected Task records, without a reference back to them. */
+  recordVersion(task: TaskId): object | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
   // The tree.
@@ -141,6 +161,7 @@ export interface RecordsReader extends TaskSummaryReader {
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string>;
   placementOwner(placement: string): TaskId | undefined;
   returnOwner(returnId: string): TaskId | undefined;
+  returnCauseLog(returnId: string): string | undefined;
 
   // The reverse indexes of the dependency ledger (§3).
   /** The Tasks that start after `task`. */
@@ -157,7 +178,7 @@ export interface RecordsReader extends TaskSummaryReader {
   /** Whether a closing return exists for the Request. */
   closedRequest(request: string): boolean;
   /** The Tasks a return caused by one of `task`'s log entries is addressed to. */
-  returnsByCauseTask(task: TaskId): readonly TaskId[];
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[];
   /** The returns a wake Request delivered. */
   deliveriesByWakeRequest(request: string): readonly string[];
   /** The Tasks with a question addressed to `task`. */
@@ -325,6 +346,7 @@ export interface PublishedFrame extends ProjectedSummaryReader {
   readonly pv: ProjectionVersion;
   readonly applied: ChangeSeq;
   readonly records: RecordsReader;
+  /** Read inside an operation. Full placement and Run presentation can require stored rows. */
   derived(task: TaskId): TaskDerived | undefined;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;

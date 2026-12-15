@@ -224,7 +224,7 @@ test('the view carries the context in its project\'s schema order, and what its 
       db.prepare('INSERT INTO project_fields(project_task_id,position,field_id) VALUES (?,?,?)').run(project, position, field);
     touch(db, { kind: 'project_field', id: h.projectId });
   }); } finally { store.close(); }
-  const view = (await readWorkspaceProjection(h.root)).view(h.child.id);
+  const view = await readWorkspaceProjection(h.root, projection => projection.view(h.child.id));
   // A field the schema leaves out keeps its value but is not shown.
   assert.equal(view.values.context, '## Policy\n- Verify first\n\n## Goal\nShip it');
   assert.deepEqual([view.values.fields, view.values.from], [fields, h.projectId]);
@@ -239,9 +239,8 @@ test('a request heading stays small and its full text is read with History', asy
     purpose: 'instruction', author: { kind: 'human' }, recipientRole: null, mode: 'new',
     body: '## Goal —\n> **Heading**. Another sentence.\nFull text', submittedAt: at, deliveryState: 'queued' } as const;
   await h.project({ ...tree, requests: [request] });
-  const feed = await readWorkspaceProjection(h.root);
   const child = h.child.id;
-  const head = feed.view(child).requestHeads[0]!;
+  const head = await readWorkspaceProjection(h.root, feed => feed.view(child).requestHeads[0]!);
   assert.equal(head.headline, 'Heading. Another sentence.');
   assert.equal(head.bodyBytes, Buffer.byteLength(request.body));
   assert.equal('body' in head, false);

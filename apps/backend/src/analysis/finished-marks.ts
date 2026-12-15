@@ -1,6 +1,9 @@
 import type { RecordsReader, TaskSummary } from '../receiver/projection-contract.js';
+import { FrozenRecordsMoved } from '../receiver/frozen-records.js';
 import { analysisLineage } from './facts.js';
 import { taskEnd, taskOutcome, userQuestions } from './rules.js';
+
+const logPart = new Set(['taskLog'] as const);
 
 type Mark = { project: string; title: string; finishedAt: string; outcome: ReturnType<typeof taskOutcome>['outcome'] };
 const metadata = (records: Pick<RecordsReader, 'summary'>, id: string | null) => id === null ? undefined : records.summary(id);
@@ -24,9 +27,9 @@ function mark(records: RecordsReader, id: string, today: string, dayOf: (time: n
   if (!top.userRequested) return;
   const finishedAt = records.taskFact(top.id, 'finishedAt');
   if (!finishedAt || dayOf(Date.parse(finishedAt)) !== today) return;
-  const { log } = records.bundle(top.id)!.task.meta;
+  const { log } = records.recordParts(top.id, logPart)!.task.meta;
   const { acceptedAt } = taskEnd(log, top.baseState);
-  const questions = acceptedAt ? [...unitMembers(records, top)].flatMap(task => userQuestions(records.bundle(task.id)!.task.meta.log)) : [];
+  const questions = acceptedAt ? [...unitMembers(records, top)].flatMap(task => userQuestions(records.recordParts(task.id, logPart)!.task.meta.log)) : [];
   const outcome = taskOutcome(log, top.baseState, finishedAt, questions).outcome;
   return { project: project.id, title: top.title, finishedAt, outcome };
 }
@@ -46,7 +49,14 @@ export function finishedMarksChanged(before: RecordsReader, after: RecordsReader
     }
   }
   for (const id of units) {
-    const old = mark(before, id, today, dayOf), next = mark(after, id, today, dayOf);
+    let old: Mark | undefined;
+    try { old = mark(before, id, today, dayOf); }
+    catch (error) {
+      // A changed frozen record cannot reconstruct the old mark. Invalidate it for the new frame.
+      if (error instanceof FrozenRecordsMoved) return true;
+      throw error;
+    }
+    const next = mark(after, id, today, dayOf);
     if (old?.project !== next?.project || old?.title !== next?.title ||
       old?.finishedAt !== next?.finishedAt || old?.outcome !== next?.outcome) return true;
   }

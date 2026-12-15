@@ -5,33 +5,44 @@ import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsI
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { withReadSession } from '@alpacawork/db';
+import type { ChangeSeq } from '@alpacawork/db';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import { jsonHeaders } from './request-scope.js';
 import type { TaskFileListing } from './workspace-file-thread.js';
-import type { PublishedFrame, RecordsReader } from './projection-contract.js';
-import { ProjectedHistory, projectedView } from './task-reads.js';
+import { hasPublishedTaskRecords } from './projection-owner.js';
+import type { PublishedFrame } from './projection-contract.js';
+import { ProjectedHistory, projectedViewSteps } from './task-reads.js';
+import { finishRecordsAsync } from './record-work.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
 import { askText, requestText } from './history-request-words.js';
 import { historyWindowInput } from './task-read-inputs.js';
 import { checklistView } from '../control/checklist-events.js';
 import { checklistTimeline as readChecklistTimeline } from './checklist-timeline.js';
+import { atFrozenReadPoint, FrozenRecordsMoved } from './frozen-records.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = {
-  readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
+  readFrame?: (floor?: ChangeSeq, retain?: ReadonlySet<string>) => PublishedFrame | Promise<PublishedFrame>;
   readTaskFiles?: (task: string) => Promise<{ frame: PublishedFrame; listing: TaskFileListing }>;
 };
 type Context = TaskContext & ProjectedReadContext;
-export async function requireReadFrame(context: ProjectedReadContext): Promise<PublishedFrame> {
+export async function requireReadFrame(context: ProjectedReadContext, floor?: ChangeSeq, retain?: ReadonlySet<string>): Promise<PublishedFrame> {
   if (!context.readFrame) throw new Problem(PROBLEM_CODE.unavailable, 'Projection is not running', undefined,
     { reason: { kind: 'index_not_running' } });
-  return context.readFrame();
+  return context.readFrame(floor, retain);
 }
 /** A Task read: the published frame, then its answer in one read session, so its body reads share one connection. */
-async function answerOnFrame<T>(context: Context, answer: (frame: PublishedFrame) => T | Promise<T>): Promise<T> {
-  const frame = await requireReadFrame(context);
-  return withReadSession(() => answer(frame));
+export async function answerOnFrame<T>(context: ProjectedReadContext, answer: (frame: PublishedFrame) => T | Promise<T>): Promise<T> {
+  try {
+    return await atFrozenReadPoint(async (floor, retain) => {
+      const frame = await requireReadFrame(context, floor, retain);
+      return withReadSession(() => answer(frame));
+    });
+  } catch (cause) {
+    if (!(cause instanceof FrozenRecordsMoved)) throw cause;
+    throw new Problem(PROBLEM_CODE.unavailable, 'Task records are being published', undefined, { cause });
+  }
 }
 export const historyReads = new ProjectedHistory();
 
@@ -39,13 +50,21 @@ export const query = <Name extends string>(name: Name, description: string) => d
   name, description, requirement: required(), codec: codecs.string(),
 });
 
-function requireListedTask({ records }: { records: Pick<RecordsReader, 'summary' | 'projectOf' | 'shelf'> }, id: string): void {
+export function requireListedTask(frame: PublishedFrame, id: string): void {
+  const { records } = frame;
   const task = records.summary(id);
   if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: id }, { reason: { kind: 'task_does_not_exist' } });
-  const projectId = records.projectOf(id), shelf = records.shelf().of(projectId);
-  if (!shelf.listed) throw new Problem(PROBLEM_CODE.notFound, 'Task belongs to an archived project',
+  const available = hasPublishedTaskRecords(frame, id);
+  let projectId: string | undefined;
+  try { projectId = records.projectOf(id); }
+  catch (error) { if (available || error instanceof FrozenRecordsMoved) throw error; }
+  const shelf = projectId && records.shelf().of(projectId);
+  if (shelf && !shelf.listed) throw new Problem(PROBLEM_CODE.notFound, 'Task belongs to an archived project',
     { task: { id, title: task.title, kind: task.kind, lifecycle: task.lifecycle, projectId }, shelf },
     { reason: { kind: 'task_archived' } });
+  if (!available)
+    throw new Problem(PROBLEM_CODE.unavailable, 'Task records are temporarily unavailable', { task: id },
+      { reason: { kind: 'task_publication_unavailable' } });
 }
 
 const viewEntry = defineEntry({ name: 'view', parameters: [
@@ -62,7 +81,7 @@ export const view = withAct(defineEntryEndpoint(viewEntry, {
       if (!task || address !== id && address !== task.path)
         throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: address }, { reason: { kind: 'task_does_not_exist' } });
       requireListedTask(frame, id);
-      return projectedView(frame, id);
+      return finishRecordsAsync(projectedViewSteps(frame, id));
     });
   },
   channels: [bindHttpEntry({ method: 'GET' })],
@@ -105,7 +124,7 @@ export const history = withAct(defineEntryEndpoint(historyEntry, {
     const values = parseInput(historyWindowInput, input);
     return answerOnFrame(context, frame => {
       requireListedTask(frame, values.task);
-      return historyReads.read(frame, values.task, values.window);
+      return historyReads.readAsync(frame, values.task, values.window);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
@@ -136,7 +155,7 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
       if (requested === undefined) return historyReads.work(frame, task, keys, tallyCache(context, frame.generation));
       if (keys.length !== 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Select one History turn to read a request');
       const job = parseInput(historyJob, requested), turn = keys[0]!;
-      const index = historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
+      const index = await historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
       const instruction = work?.requests.find(request => request.id === job);
       if (work?.turn === turn && instruction) return requestText(instruction.author.kind, frame.records.requestBodies([job]).get(job)!);
       const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
@@ -146,13 +165,14 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 
+const checklistParts = new Set(['runs', 'checklist', 'checklistVerdictVersions'] as const);
 const checklistEntry = defineEntry({ name: 'checklist', parameters: [query('task', 'Task ID')], project: ({ values }) => values });
 export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
   handler: async (input: ReturnType<typeof checklistEntry.project>, context: Context) => {
     const task = parseInput(z.object({ task: taskIdSchema }).strict(), input).task;
     return answerOnFrame(context, async frame => {
       requireListedTask(frame, task);
-      const bundle = frame.records.bundle(task);
+      const bundle = frame.records.recordParts(task, checklistParts);
       return checklistView(bundle?.checklist ?? [], bundle?.runs ?? [], bundle?.checklistVerdictVersions);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],

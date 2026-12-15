@@ -83,13 +83,9 @@ async function fixture(t: Parameters<typeof taskFlow>[0]) {
     assert.equal(response.status, 200);
     return taskTurnsSchema.parse(await response.json()).turns;
   };
-  let projection: Awaited<ReturnType<typeof readWorkspaceProjection>>;
-  const feed = { history: (id: string) => projection.history(id) };
-  const refresh = async () => {
-    projection = await readWorkspaceProjection(f.root);
-    return readControlTree(f.root, { project: f.project });
-  };
-  return { f, top, parent, child, owner, leaf, worker, server, env, current, ask, answer, requestArgs, receive, view, turns, feed, refresh };
+  const history = (id: string) => readWorkspaceProjection(f.root, projection => projection.history(id));
+  const refresh = () => readControlTree(f.root, { project: f.project });
+  return { f, top, parent, child, owner, leaf, worker, server, env, current, ask, answer, requestArgs, receive, view, turns, history, refresh };
 }
 
 test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separate answer authority and W3', async t => {
@@ -334,9 +330,8 @@ test('a result reported in a continuation is judged in the turn its answer opene
 
   const reason = (await h.current(task.id, '--include', 'reasons')).reasons.find((entry: { log: string }) => entry.log === sent.outcome.opId);
   assert.deepEqual(reason?.taken.of, { request: reporterRequest, run: follow.runId, result: revised.meta.log.find(entry => entry.runId === follow.runId && entry.kind === 'reported')?.id });
-  const point = (await readWorkspaceProjection(h.f.root)).frame;
-  const previous = analysisTurnDetailSchema.parse(await new AnalysisTurnReader().read(point,
-    { task: task.id, turn: answer.outcome.opId }, null, 'UTC', new Map(), new Map()));
+  const previous = analysisTurnDetailSchema.parse(await readWorkspaceProjection(h.f.root, ({ frame }) =>
+    new AnalysisTurnReader().read(frame, { task: task.id, turn: answer.outcome.opId }, null, 'UTC', new Map(), new Map())));
   assert.ok(previous.records.some(record => record.type === 'decision' && record.taken.code === 'fix' && record.run === follow.runId));
   assert.equal(previous.resultAt, report.at);
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
@@ -424,7 +419,7 @@ test('open human questions and reviews stay local; a direct parent sees the ques
   const tree=await h.refresh();
   assert.ok(deriveEvents(new Set(),tree.tasks,tree.balls,{...defaultSettings(),'push.question':true})
     .some(e=>e.payload.url===`/?task=${h.leaf.id}`));
-  const history=async(id:string)=>{await h.refresh();return h.feed.history(id).events;};
+  const history = async (id: string) => (await h.history(id)).events;
   assert.ok(!(await history(h.child.id)).some(e=>e.id===q));
   const answer=await h.answer(h.leaf.id,q);
   const parentHistory=await history(h.child.id);
@@ -448,12 +443,12 @@ test('open human questions and reviews stay local; a direct parent sees the ques
 });
 test('ancestor consultations remain in parent History while a newer human question withdraws the consultation', async t => {
   const h=await fixture(t), q=await h.ask(h.worker,h.child.id);
-  await h.refresh(); assert.ok(h.feed.history(h.child.id).events.some(e=>e.id===q));
+  assert.ok((await h.history(h.child.id)).events.some(e=>e.id===q));
   const current=await h.ask(h.worker,'user');
   assert.equal((await h.current(h.leaf.id)).questions.find(q=>q.id===current)?.state,'open');
   const accepted=await h.answer(h.leaf.id,q,h.owner);
   assert.deepEqual([accepted.outcome.kind,accepted.outcome.answers],['request_accepted',q]);
-  await h.refresh(); assert.ok(h.feed.history(h.child.id).events.some(e=>e.id===q));
+  assert.ok((await h.history(h.child.id)).events.some(e=>e.id===q));
 });
 
 test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies all open incoming questions independently of carried notices', async t => {

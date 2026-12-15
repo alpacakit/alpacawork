@@ -6,11 +6,13 @@ import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import { answerReceipts, recordedVerdicts, type Decision } from '../control/recorded-verdicts.js';
 import type { Boundary, HistoryTurnBoundaries } from './history-turn-boundaries.js';
 import type { TurnCauses, TurnRunChanges } from './history-turn-causes.js';
-import type { CoordinatorRunFact, RecordsReader, TaskBundle } from './projection-contract.js';
+import type { CoordinatorRunFact, RecordsReader } from './projection-contract.js';
 import { nameConversationReports } from './projected-records.js';
 import type { HistoryEvent } from './task-reads.js';
 import { requestRecipient } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
+
+import { historyBundle, type HistoryBundle } from './workspace-records.js';
 
 type CoordinatorExecution = NonNullable<CoordinatorRunFact['execution']>;
 export type TurnRun = ReadRunRecord | CoordinatorExecution;
@@ -33,10 +35,10 @@ type Source = {
 type PlacementEnd = 'released' | 'replaced';
 type RecordedNote = { log: TaskLog; action: PlacementEnd | null };
 
-const logFacts = new WeakMap<TaskBundle['task']['meta']['log'], Omit<Source, 'changes'>>();
-const runChanges = new WeakMap<TaskBundle['runs'], { log: TaskBundle['task']['meta']['log']; changes: Source['changes'] }>();
+const logFacts = new WeakMap<HistoryBundle['task']['meta']['log'], Omit<Source, 'changes'>>();
+const runChanges = new WeakMap<HistoryBundle['runs'], { log: HistoryBundle['task']['meta']['log']; changes: Source['changes'] }>();
 
-function sourceOf(bundle: TaskBundle): Source {
+function sourceOf(bundle: HistoryBundle): Source {
   const log = bundle.task.meta.log;
   let facts = logFacts.get(log);
   if (!facts) {
@@ -100,7 +102,7 @@ export function historyTurnRecords(records: RecordsReader, id: string, boundarie
 export function* turnRecordSteps(records: RecordsReader, id: string, { boundaries, parts, turnOf, ofRun, atTime }: HistoryTurnBoundaries, causes: TurnCauses) {
   const { family, requests, runs, creator } = causes;
   const bundles = new Map(family.map(bundle => [bundle.task.id, bundle]));
-  const parent = records.parent(id), upstream = parent ? records.bundle(parent) : undefined;
+  const parent = records.parent(id), upstream = parent ? historyBundle(records, parent) : undefined;
   const subjects = upstream ? [...family, upstream] : family;
   const sources = new Map<string, Source>();
   for (const bundle of subjects) { sources.set(bundle.task.id, sourceOf(bundle)); yield; }
@@ -215,9 +217,9 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
 const coordinatorExecution = (records: RecordsReader, event: Boundary['asks'][number]) =>
   event.kind === 'dialogue' ? records.coordinatorRun(event.id)?.execution : undefined;
 
-const indexedLogs = new WeakMap<TaskBundle['task']['meta']['log'], ReadonlyMap<string, TaskLog>>();
+const indexedLogs = new WeakMap<HistoryBundle['task']['meta']['log'], ReadonlyMap<string, TaskLog>>();
 const emptyLogs = new Map<string, TaskLog>();
-function logIndex(log: TaskBundle['task']['meta']['log'] | undefined) {
+function logIndex(log: HistoryBundle['task']['meta']['log'] | undefined) {
   if (!log) return emptyLogs;
   let entries = indexedLogs.get(log);
   if (!entries) { entries = new Map(log.map(entry => [entry.id, entry])); indexedLogs.set(log, entries); }
@@ -245,7 +247,7 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
     if (previous !== boundary) boundaryChanges.push(boundary);
   }
   const parent = records.parent(id);
-  if ((parent ? records.bundle(parent) : undefined) !== index.parent) return null;
+  if ((parent ? historyBundle(records, parent) : undefined) !== index.parent) return null;
   for (const { runs } of changed.values()) if (runs.some(run => !index.jobOfRun.has(run.id))) return null;
   const coordinatorRuns = new Set([...index.turns.values()].flatMap(turn => turn.coordinator));
   for (const { boundary, coordinator } of index.turns.values()) {

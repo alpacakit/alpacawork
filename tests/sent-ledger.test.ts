@@ -54,3 +54,17 @@ test('sent candidates follow permanent closes without leaking rolled-back closes
     assert(candidates(older.connection).includes(work.requestId), 'an old read still sees the unclosed Request');
   } finally { older.connection.exec('ROLLBACK'); }
 });
+
+test('retrying a delegated Run preserves exactly one sent Request', async t => {
+  const h = await handlingFixture(t);
+  const caller = await h.human(); await h.start(caller.runId);
+  const work = await h.delegate(caller.runId); await h.start(work.runId);
+  const sent = () => h.store.readDecisions(tx => unclosedSent(h.store.connection, h.root, [h.task.id]).get(h.task.id)!);
+  const before = sent();
+  assert.equal(before.filter(id => id === work.requestId).length, 1);
+
+  h.end(work.runId, 'failed');
+  const first = h.store.get(work.runId)!;
+  h.store.write(tx => tx.create({ ...first, attempt: 1, firstRunId: first.id }, 'Retry the same Request'));
+  assert.deepEqual(sent(), before);
+});

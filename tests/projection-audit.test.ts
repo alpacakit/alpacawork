@@ -14,14 +14,14 @@ import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { ProjectionAudit } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
 import { auditCandidate } from '@alpacawork/backend/test-dist/receiver/projection-audit-reader.js';
-import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { deriveTask, keptProjection } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { createScreenAggregate, repairScreenAggregate, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { projectedSummaryOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 
 const pv = 1 as ProjectionVersion, seq = 0 as ChangeSeq, at = '2026-11-16T00:00:00.000Z';
-function fixture(t: TestContext) {
+function fixture(t: TestContext, finished?: string) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-')));
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'projection-audit' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -29,6 +29,7 @@ function fixture(t: TestContext) {
   t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   // A mismatch is expected in these tests; keep the test runner's error output meaningful.
   t.mock.method(console, 'error', () => {});
+  if (finished) db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(finished);
   const records = emptyWorkspaceRecords(root).load(db, pv);
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
@@ -58,6 +59,19 @@ test('unchanged audits stay bounded and do not run the startup loader or mutate 
   }
   assert.deepEqual(seen, new Set(h.records.taskIds()));
   assert.equal(h.records.bundle('T5'), held);
+});
+
+test('audit reports a corrupted frozen summary for repair', t => {
+  const id = 'T14', h = fixture(t, id);
+  h.values.set(id, keptProjection(h.values.get(id)!));
+  assert.ok(h.records.freezeTask(id));
+  assert.deepEqual(sweep(h).flatMap(result => result.repairs), []);
+
+  const frozen = h.records.frozenBefore(id)!;
+  h.records['frozen'] = h.records['frozen'].set(id, { ...frozen, summary: { ...frozen.summary, title: 'Corrupted title' } });
+  const repairs = sweep(h);
+  assert.ok(kinds(repairs, id).has('records'));
+  assert.ok(repairs.some(result => result.reloadTasks.includes(id)));
 });
 
 test('a consistent handoff does not ask the projection audit for repairs', t => {

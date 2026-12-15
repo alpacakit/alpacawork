@@ -185,9 +185,10 @@ test('a deliberately shelved project leaves no live rows or search matches', asy
   const h = await setup(t);
   assert.ok((await readWorkspaceProjection(h.root)).index.tasks.some(row => row.id === h.child.id));
   await h.lifecycle('P1', 'archive');
-  const next = await readWorkspaceProjection(h.root);
-  assert.deepEqual(next.index.tasks, []);
-  assert.equal(next.search('Child').total, 0);
+  await readWorkspaceProjection(h.root, next => {
+    assert.deepEqual(next.index.tasks, []);
+    assert.equal(next.search('Child').total, 0);
+  });
 });
 
 test('a known identity with a missing published row is unavailable, never not found', async t => {
