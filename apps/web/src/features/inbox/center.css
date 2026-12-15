@@ -65,7 +65,6 @@
 [data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] :is(td, th) {
   border: var(--inbox-hair) solid var(--inbox-line);
   padding: var(--inbox-sp-1) var(--inbox-sp-3);
-  overflow-wrap: break-word;
 }
 [data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] thead :is(td, th),
 [data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {

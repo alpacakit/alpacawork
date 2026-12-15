@@ -102,11 +102,13 @@
    lies beyond (`data-more`: start, end or both), so a phone or a Mac, whose scrollbars hide, still shows that it goes
    on. A frame with nothing to scroll has no mark and is drawn as it is. */
 @utility scroll-more-x {
+  --more-edge: --spacing(8);
+  scroll-padding-inline: var(--more-edge);
   &[data-more] {
     mask-image: linear-gradient(to right, transparent, #000 var(--more-start, 0px), #000 calc(100% - var(--more-end, 0px)), transparent);
   }
-  &[data-more~="start"] { --more-start: --spacing(8); }
-  &[data-more~="end"] { --more-end: --spacing(8); }
+  &[data-more~="start"] { --more-start: var(--more-edge); }
+  &[data-more~="end"] { --more-end: var(--more-edge); }
 }
 
 /* The body and any actions outside its scroll area use the same side inset. */

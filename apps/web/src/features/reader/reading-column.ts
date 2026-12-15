@@ -16,6 +16,9 @@ export const COLUMN = {
   title: "px-[max(1rem,calc((100%-var(--reading-column))/2+1rem))]",
 };
 
+/** Desktop split layout shared by deliverable and check stages when their history rail is open. */
+export const STAGE_HISTORY_SPLIT = "grid-cols-[minmax(10.5rem,12.5rem)_minmax(0,1fr)]";
+
 /**
  * Surfaces that lay out for the full available width (HTML pages, and inline images/videos shown directly inside a
  * stage) take the pane's whole width instead of the reading column. Tables (CSV/TSV) stay inside the column and scroll

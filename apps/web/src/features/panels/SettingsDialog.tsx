@@ -75,14 +75,16 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   useEffect(() => {
     if (focusNotifications) document.getElementById("settings-notifications")?.focus();
   }, [focusNotifications]);
-  // On narrow screens the row scrolls sideways and keeps the chosen tab in view.
+  // On narrow screens the row scrolls sideways and keeps the chosen tab clear of the scroll-more-x edge fade.
   // Only the row scrolls, so the dialog keeps the place Notifications was focused at.
   useEffect(() => {
     const row = list, active = row?.querySelector('[data-state="active"]');
     if (!row || !active) return;
     const bounds = row.getBoundingClientRect(), chosen = active.getBoundingClientRect();
-    if (chosen.left < bounds.left) row.scrollLeft -= bounds.left - chosen.left;
-    else if (chosen.right > bounds.right) row.scrollLeft += chosen.right - bounds.right;
+    const fade = parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0;
+    const edge = Math.min(fade, Math.max(0, (bounds.width - chosen.width) / 2));
+    if (chosen.left < bounds.left + edge) row.scrollLeft -= bounds.left + edge - chosen.left;
+    else if (chosen.right > bounds.right - edge) row.scrollLeft += chosen.right - (bounds.right - edge);
   }, [list, tab]);
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>
