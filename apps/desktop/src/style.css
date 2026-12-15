@@ -14,7 +14,6 @@
   --working: light-dark(oklch(48% 0.125 245), oklch(72% 0.11 245));
   --error: light-dark(oklch(50.5% 0.19 27), oklch(70% 0.15 27));
   --track: color-mix(in oklab, var(--working) 16%, var(--lit));
-  --press: color-mix(in oklab, var(--ink) 22%, var(--lit));
   --primary-hover: color-mix(in oklab, var(--ink) 87%, var(--lit));
   --focus: var(--working);
   --font-han: "Hiragino Sans", "Yu Gothic UI", "Noto Sans CJK JP";
@@ -270,9 +269,24 @@ progress::-webkit-progress-value {
 
 .connect-button {
   --spin-size: .75em;
-  --spin-track: var(--press);
+  --spin-track: color-mix(in oklab, currentColor 30%, transparent);
   --spin-arc: currentColor;
+  position: relative;
 }
+
+.connect-button .spin {
+  display: none;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.connect-button[aria-busy="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+.connect-button[aria-busy="true"] .connect-label { opacity: 0; }
+.connect-button[aria-busy="true"] .spin { display: block; }
 
 @keyframes spin { to { transform: rotate(1turn); } }
 

@@ -115,7 +115,7 @@ form.addEventListener('submit', async (event) => {
   showAddressError();
   const controls = form.querySelectorAll('button, input');
   for (const control of controls) control.disabled = true;
-  connect.querySelector('.spin').hidden = false;
+  connect.setAttribute('aria-busy', 'true');
   try {
     const result = await shell.connectServerUrl(url);
     if (result.issue) showAddressError(result.issue);
@@ -124,7 +124,7 @@ form.addEventListener('submit', async (event) => {
     showAddressError('unreachable');
   } finally {
     for (const control of controls) control.disabled = false;
-    connect.querySelector('.spin').hidden = true;
+    connect.removeAttribute('aria-busy');
     if (address.hasAttribute('aria-invalid')) address.focus();
   }
 });
