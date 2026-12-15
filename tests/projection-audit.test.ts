@@ -18,6 +18,7 @@ import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive
 import { createScreenAggregate, repairScreenAggregate, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { projectedSummaryOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 
 const pv = 1 as ProjectionVersion, seq = 0 as ChangeSeq, at = '2026-11-16T00:00:00.000Z';
 function fixture(t: TestContext) {
@@ -32,7 +33,7 @@ function fixture(t: TestContext) {
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution), facts);
-  const frame: PublishedFrame = { generation: 'synthetic-audit', pv, applied: seq, records, derived: id => values.get(id), aggregate,
+  const frame: PublishedFrame = { generation: 'synthetic-audit', pv, applied: seq, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values), aggregate,
     requiredPv: { view: {}, history: {}, page: {}, search: {} }, patch: null };
   return { root, db, records, values, aggregate, frame };
 }
@@ -71,7 +72,7 @@ test('a consistent handoff does not ask the projection audit for repairs', t => 
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution), facts);
   assert.equal(records.runByRequest(first.requestId), 'R8');
-  const results = sweep(h, { ...h.frame, records, derived: id => values.get(id), aggregate });
+  const results = sweep(h, { ...h.frame, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values), aggregate });
   assert.ok(results.some(result => result.tasks.includes(first.task!)));
   assert.deepEqual(results.flatMap(result => result.repairs), []);
 });
@@ -132,7 +133,7 @@ test('derivation of the selected task refreshes a related dependency bundle', t 
   h.db.prepare("INSERT INTO task_dependencies(task_id,after_task_id) VALUES ('T5','T3')").run();
   const records = h.records.reloadBundles(h.db, ['T5'], pv).next;
   const values = new Map(h.values); values.set('T5', deriveTask(records, 'T5'));
-  const frame = { ...h.frame, records, derived: (id: string) => values.get(id) };
+  const frame = { ...h.frame, records, derived: (id: string) => values.get(id), projectedSummary: projectedSummaryOf(values) };
   h.db.prepare("UPDATE tasks SET title='Fresh dependency title',revision=revision+1 WHERE external_id='T3'").run();
   const results = sweep(h, frame);
   assert.ok(kinds(results, 'T5').has('derived'));

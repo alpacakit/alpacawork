@@ -49,7 +49,7 @@ export function historyReferrersOf(records: RecordsReader, named: TaskId, candid
       const placement = bundle.placements.find(value => value.id === request.placementId);
       // Only a project's History shows what was asked of the Tasks under it.
       const above = records.parent(id);
-      add(id, !!above && records.bundle(above)?.task.meta.kind === 'project' && (role ? role !== 'worker' : placement?.responsible !== false));
+      add(id, !!above && records.summary(above)?.kind === 'project' && (role ? role !== 'worker' : placement?.responsible !== false));
     }
     if (named === id) {
       if (bundle.dialogues.length) found.add(id);

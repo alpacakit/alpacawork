@@ -6,7 +6,7 @@ import { captureReadProof,recordReadProof } from '../src/data/read-model';
 import { useConnection } from '../src/data/connection';
 import { taskActionsOf,TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
-import { projectRowFacts } from '../../backend/src/receiver/row-facts';
+import { projectRowFacts, rowPresentation } from '../../backend/src/receiver/row-facts';
 import { useLayoutEffect,useState,type ReactNode } from "react";
 import { act,fireEvent } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -231,8 +231,9 @@ export function rowOf(task: ControlTaskDTO, value: Served = tree()): TaskRowDTO 
       ? requests.some(request => request.id === entry.id && request.recipientRole === "owner") : true } : entry) });
   const ball = value.balls[task.id] ?? null;
   const question = questionsOf(task.id, value)[0]?.title ?? "";
-  const rowFacts = projectRowFacts({ ...fields, ball, question }, value.placements,
-    value.runs.filter(run => run.taskId === task.id), value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
+  const row = { ...fields, ball, question };
+  const rowFacts = projectRowFacts(row, rowPresentation(row, value.placements, value.runs.filter(run => run.taskId === task.id)),
+    value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
   const tasks = [...value.tasks.filter(each => each.id !== task.id), task];
   // Its position, by the server's own rule: work is a queued, running or needs-review Run (screen-derive's homeWorking).
   const homeWorking = new Set(value.runs.filter(run => run.state === "queued" || run.state === "running" || run.state === "needs_review").map(run => run.taskId));

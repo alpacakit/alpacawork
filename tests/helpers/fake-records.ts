@@ -9,6 +9,7 @@ import { hasRequesterSeat, isSeatContinuation } from '@alpacawork/contract';
 import type { StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import type { RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { record } from '../runs-fixtures.ts';
 
 export const time = (minute: number) => `2026-10-19T09:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -67,6 +68,12 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
   return {
     pv: 0 as ProjectionVersion,
     taskIds: () => byId.keys(),
+    summary: id => {
+      const bundle = byId.get(id);
+      return bundle && summarizeTask(bundle);
+    },
+    taskFact: (id, fact) => taskFactOf(byId.get(id), fact),
+    runErrorCause: (id, run) => runErrorCauseOfTask(byId.get(id), run),
     bundle: id => byId.get(id),
     run: id => runs().find(item => item.id === id),
     parent, children, ancestors, subtree,

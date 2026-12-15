@@ -116,6 +116,7 @@ export function oldOwnerRecords(before: RecordsReader, after: RecordsReader, own
 export function oldOwnerFrame(before: PublishedFrame, after: PublishedFrame, owner: string): PublishedFrame {
   return { ...after, records: oldOwnerRecords(before.records, after.records, owner),
     derived: id => id === owner ? before.derived(id) : after.derived(id),
+    projectedSummary: id => id === owner ? before.projectedSummary(id) : after.projectedSummary(id),
     aggregate: new Proxy(after.aggregate, { get(target, key) {
       const value = Reflect.get(target, key);
       if (typeof value !== 'function') return value;

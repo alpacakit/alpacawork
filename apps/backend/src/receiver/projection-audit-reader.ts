@@ -42,15 +42,18 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     requested.set(name, key);
     if (!applied.has(name)) pendingKeys.set(name, key);
   };
-  const bundle = (id: string) => {
+  const taskRecords = (id: string) => {
+    const value = current.taskRecords(id);
     if (!loaded.has(id)) {
       pendingTasks.add(id);
       // Existing bundles let discovery continue across every selected Task in the same round. A newly referenced
       // Task has no safe stand-in: retry its derivation after the pending batch has discovered that bundle.
-      if (!current.bundle(id)) throw awaitingBundle;
+      if (!value) throw awaitingBundle;
     }
-    return current.bundle(id);
+    return value;
   };
+  const bundle = (id: string) => taskRecords(id)?.bundle;
+  const summary = (id: string) => taskRecords(id)?.summary;
   const run = (id: RunId) => {
     need({ kind: 'run', id });
     if (!runs.has(id)) {
@@ -84,6 +87,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
   const reader: RecordsReader = new Proxy(original, {
     get(_target, property) {
       if (property === 'bundle') return bundle;
+      if (property === 'summary') return summary;
       if (property === 'run') return run;
       if (property === 'children') return (id: string) => {
         if (!children.has(id)) {

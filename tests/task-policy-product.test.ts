@@ -1,7 +1,7 @@
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { currentTransition, taskRowFields, type TaskRowDTO } from '@alpacawork/contract/control';
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
-import { projectRowFacts } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
+import { projectRowFacts, rowPresentation } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
 import { handlingFixture } from './return-handling.fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -152,12 +152,12 @@ test('a held failure retains the hold clock and releases to the original failure
   const held = await rowOf();
   assert.equal(currentTransition(await liveRow())?.id, hold.id);
   assert.equal(currentTransition(held)?.id, hold.id);
-  assert.deepEqual(projectRowFacts(held, [], [], 0, 0, 0).status, { kind: 'since', at: Date.parse(hold.at) });
+  assert.deepEqual(projectRowFacts(held, rowPresentation(held, [], []), 0, 0, 0).status, { kind: 'since', at: Date.parse(hold.at) });
   const failure = (await f.get(task.id)).meta.log.find(log => log.id === `LEND${run.runId}`)!;
   await f.person(task.id, 'error'); const released = await rowOf();
   assert.equal(currentTransition(released)?.id, failure.id);
   assert.equal(currentTransition(await liveRow())?.id, failure.id);
-  assert.deepEqual(projectRowFacts(released, [], [], 0, 0, 0).status, { kind: 'since', at: Date.parse(failure.causeAt ?? failure.at) });
+  assert.deepEqual(projectRowFacts(released, rowPresentation(released, [], []), 0, 0, 0).status, { kind: 'since', at: Date.parse(failure.causeAt ?? failure.at) });
 });
 
 

@@ -8,7 +8,7 @@ import { withReadSession } from '@alpacawork/db';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import { jsonHeaders } from './request-scope.js';
 import type { TaskFileListing } from './workspace-file-thread.js';
-import type { PublishedFrame } from './projection-contract.js';
+import type { PublishedFrame, RecordsReader } from './projection-contract.js';
 import { ProjectedHistory, projectedView } from './task-reads.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
@@ -39,12 +39,12 @@ export const query = <Name extends string>(name: Name, description: string) => d
   name, description, requirement: required(), codec: codecs.string(),
 });
 
-function requireListedTask(frame: PublishedFrame, id: string): void {
-  const task = frame.records.bundle(id)?.task;
+function requireListedTask({ records }: { records: Pick<RecordsReader, 'summary' | 'projectOf' | 'shelf'> }, id: string): void {
+  const task = records.summary(id);
   if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: id }, { reason: { kind: 'task_does_not_exist' } });
-  const projectId = frame.records.projectOf(id), shelf = frame.records.shelf().of(projectId);
+  const projectId = records.projectOf(id), shelf = records.shelf().of(projectId);
   if (!shelf.listed) throw new Problem(PROBLEM_CODE.notFound, 'Task belongs to an archived project',
-    { task: { id, title: task.meta.title, kind: task.meta.kind, lifecycle: task.meta.lifecycle, projectId }, shelf },
+    { task: { id, title: task.title, kind: task.kind, lifecycle: task.lifecycle, projectId }, shelf },
     { reason: { kind: 'task_archived' } });
 }
 
@@ -58,7 +58,7 @@ export const view = withAct(defineEntryEndpoint(viewEntry, {
     const values = parseInput(taskViewInput, input);
     const address = 'address' in values ? values.address : values.task;
     return answerOnFrame(context, frame => {
-      const id = address.slice(address.lastIndexOf('/') + 1), task = frame.records.bundle(id)?.task;
+      const id = address.slice(address.lastIndexOf('/') + 1), task = frame.records.summary(id);
       if (!task || address !== id && address !== task.path)
         throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: address }, { reason: { kind: 'task_does_not_exist' } });
       requireListedTask(frame, id);
