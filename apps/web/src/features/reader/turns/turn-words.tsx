@@ -130,19 +130,19 @@ export function useEndingWords() {
 const RESULT_ICONS = { adopted: "check", sentBack: "reply", dropped: "close" } as const;
 export const resultIcon = (kind: Exclude<ResultKind, "held">) => RESULT_ICONS[kind];
 
-export function ResultTag({ kind, judge, count }: { kind: ResultKind; judge?: string; count?: number }) {
+export function ResultTag({ kind, judge }: { kind: ResultKind; judge?: string }) {
   const { t } = useTurnWords();
   const word = kind === "sentBack" ? t("turns.took.fix") : kind === "held" ? t("turns.flow.held")
     : kind === "adopted" ? t("turns.took.adopted") : t("turns.took.dropped");
   return <span data-flow-result={kind} className={`flow-result text-xs flow-result-${kind}`}
     aria-label={judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined}>
-    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}{count !== undefined && <span>{count}</span>}
+    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}
   </span>;
 }
 
 export function WorkingTag({ since }: { since: string }) {
   const { t, length } = useTurnWords();
   const minutes = useClockValue(now => Math.max(0, Math.floor((now - Date.parse(since)) / 60000)));
-  return <span data-flow-working-tag className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
+  return <span className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
     {t("turns.head.working")} <span>{length(minutes * 60000)}</span></span>;
 }

@@ -577,6 +577,16 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await expect(workingRow).toContainText('Full flow report body preserved.');
         await settleMotion(page, workingRow, true);
         const area = page.locator('[data-reader-content]');
+        // The lane heading stays over the exchanges while they pass under it.
+        const heading = await area.evaluate(el => {
+          const flow = el.querySelector<HTMLElement>('li[data-working-row] [data-turn-flow]')!;
+          el.scrollTop += flow.getBoundingClientRect().top - el.getBoundingClientRect().top + 200;
+          const top = el.getBoundingClientRect().top, head = flow.querySelector('[data-lane-head]')!.getBoundingClientRect();
+          return { flowTop: flow.getBoundingClientRect().top - top, flowBottom: flow.getBoundingClientRect().bottom - top, headTop: head.top - top, headBottom: head.bottom - top };
+        });
+        expect(heading.flowTop, `${width}px: the exchanges start above the reader's top`).toBeLessThan(-150);
+        expect(heading.flowBottom, `${width}px: the exchanges go on past the heading`).toBeGreaterThan(heading.headBottom + 100);
+        expect(heading.headBottom, `${width}px: the lane heading stays in sight (${JSON.stringify(heading)})`).toBeGreaterThan(0);
         const scrolledTo = await area.evaluate(el => {
           const target = Math.min(350, Math.max(0, el.scrollHeight - el.clientHeight));
           el.scrollTop = target;

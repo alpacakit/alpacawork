@@ -634,8 +634,7 @@
       "all": "Everything",
       "clear": "Show everything",
       "jobs": "Requests and results only",
-      "label": "What to show",
-      "only": "Show only {{who}}"
+      "label": "What to show"
     },
     "flow": {
       "again": "Re-request",

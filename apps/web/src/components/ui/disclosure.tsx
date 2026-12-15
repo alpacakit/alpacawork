@@ -157,9 +157,11 @@ export function DisclosureBody({ open, least, swap, release, className, children
     }
   }, [open, least, release]);
   // The clip reaches 12px past the body's right edge (the reader's own room there), so a press ending on that edge is whole.
+  // The inner clip clips without becoming a scroll container, so where the body clips too (`overflow-clip`), a sticky
+  // heading inside (a turn's lane heading) still sticks to the reader's scroller.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
     className={cn("-mr-3 overflow-hidden pr-3", className)}>
-    <div ref={clip} data-disclosure-clip className="overflow-hidden">
+    <div ref={clip} data-disclosure-clip className="overflow-clip">
       <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
     </div>
   </div>;
