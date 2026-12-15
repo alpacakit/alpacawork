@@ -40,7 +40,8 @@ const TOOL = "max-w-[40%] flex-none cap-truncate text-muted";
  * An agent at work: three dots go once round, gather into one and part again. It says only that the agent is going,
  * where one agent's work is open to read; under reduced motion the three dots stand still. The dots are boxes of
  * their own moved by transforms alone, so the motion runs on the compositor and lays out or paints nothing while it
- * goes. Drawn the same each time, it is not drawn again with what it stands beside.
+ * goes. It moves on the work beat (lib/work-beat.ts), in step with every other sign of work, and stands between beats.
+ * Drawn the same each time, it is not drawn again with what it stands beside.
  */
 export const WorkMark = memo(function WorkMark({ className }: { className?: string }) {
   // Clipped to its own box (overflow: clip): its turned boxes' corners would otherwise count toward what it stands in
