@@ -14,7 +14,7 @@ import { ControlStore, touch } from '@alpacawork/db';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
-import { coordinatorRunRecordSchema, type CoordinatorRunRecord } from '@alpacawork/contract/run';
+import { coordinatorRunRecordSchema, isCoordinatorRun, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { inputUnsettled } from '@alpacawork/contract/run-protocol';
 import type { coordinatorMessageInputSchema, CoordinatorConversation as ConversationView,
   CoordinatorMessage, CoordinatorReadAck, CoordinatorSnapshot } from '@alpacawork/contract/coordinator';
@@ -75,7 +75,7 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
   if (request.withdrawn) return null;
   const row = db.prepare(currentRequestRun('?')).get(id);
   const run = row ? tx.runtimeGet(`R${row.id}`) : null;
-  if (run?.role !== 'coordinator') throw new Error(`Coordinator message ${id} has no Run`);
+  if (!run || !isCoordinatorRun(run)) throw new Error(`Coordinator message ${id} has no Run`);
   return run;
 }
 /**
@@ -394,7 +394,7 @@ export class CoordinatorConversation {
       if (request?.conversationId !== open.id || request.filesExpired || request.withdrawn) return null;
       const row = db.prepare(currentRequestRun('?')).get(id);
       const runtime = row ? store.runtimeGet(`R${row.id}`) : null;
-      const run = runtime?.role === 'coordinator' ? runtime : null;
+      const run = runtime && isCoordinatorRun(runtime) ? runtime : null;
       return run?.answerFiles?.some(file => file.state === 'ready' && file.name === name) ? open.id : null;
     });
     if (conversation === null) throw new Problem(PROBLEM_CODE.notFound, 'Answer file is not in this conversation', undefined, { reason: { kind: 'answer_file_not_conversation' } });

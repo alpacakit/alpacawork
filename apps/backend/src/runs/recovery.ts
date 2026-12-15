@@ -3,8 +3,8 @@ import { closeSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { platform, processGroupState, tryLock } from '@alpacawork/core';
 import type { RunId } from '@alpacawork/contract/fields';
-import { AWAITING_RECEIPT_SQL, type RunStore } from '@alpacawork/runs';
-import { isCoordinatorRun, RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { AWAITING_RECEIPT_SQL, automationDeadlineExceeded, type RunStore } from '@alpacawork/runs';
+import { isAutomationRun, isCoordinatorRun, RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { terminateRecordedGroup } from './termination.js';
 import { attemptOf } from './execution-control.js';
@@ -16,6 +16,7 @@ import { runtimeAdapter, unavailableRuntimeMessage } from '../agents/registry.js
 import { appendReceipt, endOutcome, publishCompletion, readEnd, runExpired, type EndObservation } from './result-observation.js';
 import { RunReviewState } from './reviews.js';
 import { isProcessUnit } from './launch-agent.js';
+import { finishUnrecoverableAutomationRun } from './automation-lifetime.js';
 /**
  * As every Run's manager does when it ends: once its group is gone, nothing it started outlives it, not even
  * what left the group but stayed in the manager's unit (Linux). Recovery reaches that unit by what the agent's start
@@ -77,15 +78,28 @@ async function recoverAttempt(store: RunStore, run: RuntimeRunRecord, launch: La
   const lock = openRunFile(store.folder(run.id), RUN_FILES.managerLock, constants.O_RDWR | constants.O_CREAT);
   try {
     if (!tryLock(lock)) return false;
+    const automation = isAutomationRun(run);
     // Supervision is independent of import health. Only manager.lock exclusion and
     // recorded incarnation/witnesses authorize signals; uncertainty never does.
-    const groupGone = started !== null &&
-      (processGroupState(started) === 'gone' || (run.stop_requested || timedOut || !runtimeAdapter(launch.invocation.launch.adapter)) && await terminateRecordedGroup(started)) &&
-      await stopRunUnit(store, run, started);
+    // An automation Run always stops when recovered so it never stays alive without its caller or holds a slot.
+    const mustStop = automation || run.stop_requested || timedOut || !runtimeAdapter(launch.invocation.launch.adapter);
+    const groupGone = started === null
+      ? automation
+      : (processGroupState(started) === 'gone' || mustStop && await terminateRecordedGroup(started)) &&
+        await stopRunUnit(store, run, started);
     const row = store.connection.prepare('SELECT next_seq,last_digest,completed_digest,diagnostic FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!;
     const spool = executionFolder(store.root, run.id, launch.attemptId);
-    if (row.completed_digest !== null || row.diagnostic !== null ||
-      names(join(spool, 'events')).length !== Number(row.next_seq) - 1) return false;
+    if (row.completed_digest !== null) return false;
+    if (row.diagnostic !== null || names(join(spool, 'events')).length !== Number(row.next_seq) - 1) {
+      if (!automation || !groupGone) return false;
+      const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
+      store.write(tx => {
+        const current = tx.runtimeGet(run.id);
+        if (current && isAutomationRun(current) && current.state === 'needs_review')
+          finishUnrecoverableAutomationRun(store, tx, current, launch.attemptId, nowIso, nowMs, 'output', 'automation_recovery_fault');
+      });
+      return store.runtimeGet(run.id)?.state !== 'needs_review';
+    }
     const journal = new EventJournal(spool, identityOf(launch), { nextSeq: Number(row.next_seq), lastDigest: row.last_digest as string | null });
     const end = observeLostAttempt(store, run, launch, timedOut, groupGone, journal);
     // Recovery publishes observations; only the Importer commits completion and releases reserved inputs.
@@ -96,17 +110,31 @@ async function recoverAttempt(store: RunStore, run: RuntimeRunRecord, launch: La
 }
 export async function recoverExecution(store: RunStore, reviews = new RunReviewState()): Promise<RunId[]> {
   const closed: RunId[] = [];
-  for (const candidate of store.readUnfinished().filter(r => r.state === 'needs_review' && (r.reason === 'manager_lost' || r.reason === null))) {
+  for (const candidate of store.readUnfinished().filter(r => r.state === 'needs_review' &&
+      (r.reason === 'manager_lost' || r.reason === null || isAutomationRun(r)))) {
     try {
       // A stop may commit after the scan; supervise and settle from the current record.
       const run = store.runtimeGet(candidate.id);
       if (!run || run.state !== 'needs_review') continue;
       const launch = attemptOf(store, run.id);
-      if (!launch) continue;
+      if (!launch) {
+        if (isAutomationRun(run)) {
+          const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
+          store.write(tx => {
+            const current = tx.runtimeGet(run.id);
+            if (current && isAutomationRun(current) && current.state === 'needs_review')
+              finishUnrecoverableAutomationRun(store, tx, current, null, nowIso, nowMs, 'launch', 'automation_missing_attempt');
+          });
+          if (store.runtimeGet(run.id)?.state !== 'needs_review') closed.push(run.id);
+        }
+        continue;
+      }
       const row = store.connection.prepare('SELECT started_json,completed_digest FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!;
       if (row.completed_digest !== null) continue;
       const started = row.started_json ? JSON.parse(String(row.started_json)) : null;
-      const timedOut = run.started_at !== null && runExpired(launch.runMinutes, Date.now() - Date.parse(run.started_at));
+      const timedOut = isAutomationRun(run)
+        ? automationDeadlineExceeded(run, Date.now())
+        : run.started_at !== null && runExpired(launch.runMinutes, Date.now() - Date.parse(run.started_at));
       const ended = await recoverAttempt(store, run, launch, started, timedOut);
       if (ended) closed.push(run.id);
       reviews.observe(run.id, 'recovery', []);

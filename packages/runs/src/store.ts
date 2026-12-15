@@ -75,11 +75,12 @@ function whileLive(reads: TransactionReads, check: () => void): TransactionReads
   return Object.fromEntries(Object.entries(reads).map(([name, read]) =>
     [name, (...args: never[]) => { check(); return (read as (...args: never[]) => unknown)(...args); }])) as TransactionReads;
 }
-const immutable = ['id', 'task', 'agent', 'role', 'placementId', 'requestId', 'resumes', 'continues', 'caller', 'cwd', 'launch', 'created_at', 'attempt', 'firstRunId'] as const;
-/** A non-Task Run's immutable ownership fields beyond the shared keys. */
+const immutable = ['id', 'task', 'agent', 'role', 'placementId', 'requestId', 'resumes', 'continues', 'caller', 'cwd', 'launch', 'created_at'] as const;
+/** A Run's role-specific immutable fields beyond the shared keys. */
 const ownershipFieldsOf = (record: RuntimeRunRecord) =>
-  isCoordinatorRun(record) ? { conversationId: record.conversationId, message: record.message }
-    : isAutomationRun(record) ? { automation: record.automation } : null;
+  isCoordinatorRun(record) ? { conversationId: record.conversationId, message: record.message, attempt: record.attempt, firstRunId: record.firstRunId }
+    : isAutomationRun(record) ? { automation: record.automation }
+    : { attempt: record.attempt, firstRunId: record.firstRunId };
 /** The person who writes every Request to the coordinator conversation. */
 const CONVERSATION_AUTHOR = JSON.stringify({ kind: 'human' } satisfies TaskActor);
 export class RunStore {

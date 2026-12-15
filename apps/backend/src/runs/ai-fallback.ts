@@ -196,27 +196,28 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
  */
 export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: RunTransaction, config: AgentsSettings, run: Run,
   holds: readonly AiHold[]): Run {
-  if (isAutomationRun(run) || run.state !== 'queued' || isCoordinatorRun(run) && (run.attempt ?? 0) === 0 ||
-    !heldAi(holds, { agent: run.agent, values: run.launch.values })) return run;
+  const candidate: RuntimeRunRecord = run;
+  if (isAutomationRun(candidate) || candidate.state !== 'queued' || isCoordinatorRun(candidate) && (candidate.attempt ?? 0) === 0 ||
+    !heldAi(holds, { agent: candidate.agent, values: candidate.launch.values })) return run;
   const db = store.connection;
-  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(run.id));
+  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(candidate.id));
   if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
-    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(run.id))) return run;
-  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = run.attempt ?? 0;
+    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(candidate.id))) return run;
+  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = candidate.attempt ?? 0;
   // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
   // coordinator's replacement already starts anew.
-  const prompt = isTaskRun(run) && run.resumes ? withEarlierConversation(db, run, runNumber(run.id),
+  const prompt = isTaskRun(candidate) && candidate.resumes ? withEarlierConversation(db, candidate, runNumber(candidate.id),
     'This request starts a new conversation on another AI, because the AI of the conversation it continued is at its limit.',
     newConversationText(saved.prompt)) : undefined;
-  if (isTaskRun(run) && run.resumes && prompt === undefined) return run;
-  const lane = isTaskRun(run) ? tx.conversationRuns(run.placementId) : [];
-  for (const { attempt, row, launch, session } of startableAis(config, run, laterRows(rows, own, holds, true))) {
-    const bindings = isTaskRun(run)
-      ? rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) })
+  if (isTaskRun(candidate) && candidate.resumes && prompt === undefined) return run;
+  const lane = isTaskRun(candidate) ? tx.conversationRuns(candidate.placementId) : [];
+  for (const { attempt, row, launch, session } of startableAis(config, candidate, laterRows(rows, own, holds, true))) {
+    const bindings = isTaskRun(candidate)
+      ? rebindPending(db, config, lane, candidate, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) })
       : [];
     if (!bindings) continue;
-    const bound: Run = { ...run, agent: row.agent, launch, session, resumes: null,
-      ...isTaskRun(run) && run.resumes ? { newConversation: { because: 'another_ai' as const } } : {} };
+    const bound = { ...candidate, agent: row.agent, launch, session, resumes: null,
+      ...isTaskRun(candidate) && candidate.resumes ? { newConversation: { because: 'another_ai' as const } } : {} } as Run;
     tx.rebindQueued(bound, { aiStack: [...rows.slice(0, own), ...rows.slice(attempt)], prompt });
     for (const binding of bindings) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
     return bound;

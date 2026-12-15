@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
+import { isCoordinatorRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import { coordinatorMessageInputSchema } from '@alpacawork/contract/coordinator';
 import { markdownHead } from '@alpacawork/contract/markdown';
@@ -112,7 +113,7 @@ test('HTTP admission and CLI continuation authorize only delivered screen reply 
   const newer = f.screenRun({ words: 'Newer without reply', session: randomUUID() });
   const joined = f.screenRun({ words: 'Joined reply', session: null, replyTo: source.requestId, running: false });
   const joinedStore = new RunStore(f.root, { busyTimeoutMs: 1000 });
-  try { joinedStore.write(tx => tx.finish({ ...tx.runtimeGet(joined.id)!, state: 'joined', into: newer.id, ended_at: new Date().toISOString() }, { state: 'missing', text: null })); }
+  try { joinedStore.write(tx => { const current = tx.runtimeGet(joined.id)!; assert.ok(isCoordinatorRun(current)); tx.finish({ ...current, state: 'joined', into: newer.id, ended_at: new Date().toISOString() }, { state: 'missing', text: null }); }); }
   finally { joinedStore.close(); }
   control.write(db => {
     const attempt = db.prepare('SELECT attempt_id FROM run_attempts WHERE run_no=?').get(Number(newer.id.slice(1)))!.attempt_id;

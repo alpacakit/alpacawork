@@ -44,6 +44,8 @@ const TASK_REQUEST_SQL = 'task_id IS NOT NULL';
 const PROJECT_TASKS = 'FROM tasks WHERE project_task_id = (SELECT id FROM tasks WHERE external_id = ?)';
 /** The one SQL form of a project's Runs. */
 const PROJECT_RUNS_SQL = `task_id IN (SELECT external_id ${PROJECT_TASKS})`;
+/** The one SQL form of a project's unfinished Runs: its Tasks' Runs plus automation Runs scoped to that project. */
+const PROJECT_UNFINISHED_RUNS_SQL = `coalesce((SELECT p.external_id FROM tasks t JOIN tasks p ON p.id = t.project_task_id WHERE t.external_id = runs.task_id), json_extract(runs.record,'$.automation.projectId')) = ?`;
 /** The one SQL form of a project's rows that name their Task by its ID: placements, Requests and wait cycles. */
 export const PROJECT_REQUESTS_SQL = `task_id IN (SELECT external_id ${PROJECT_TASKS})`;
 /** A project's returns, which name their Task as the seat they go to (`returns r`). */
@@ -76,8 +78,8 @@ export interface StoredRequest {
 }
 /** A stored Request without its body, the longest text of a Request: every fact the Request rules decide from. */
 export type StoredRequestFacts = Omit<StoredRequest, 'body'>;
-/** Who holds a conversation session: a Task's Run, the coordinator conversation (its latest Run with it), or nobody. */
-type SessionOwner = 'task_run' | { coordinator: string; runId: RunId } | null;
+/** Who holds a conversation session: a Task's Run, an automation Run, the coordinator conversation (its latest Run with it), or nobody. */
+type SessionOwner = 'task_run' | 'automation_run' | { coordinator: string; runId: RunId } | null;
 export interface StoredAgent { id: string; createdAt: string }
 export function parseStoredAgent(row: Record<string, unknown>): StoredAgent {
   return { id: String(row.id), createdAt: String(row.created_at) };
@@ -699,12 +701,7 @@ export function storeReads(db: DatabaseSync, root: string) {
      * project's Task and automation Runs or `taskIds` narrows it to those Tasks' Runs.
      */
     unfinished(project?: string, taskIds?: readonly string[]): RuntimeRunRecord[] {
-      if (project !== undefined && taskIds === undefined) {
-        return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL})
-          AND (${PROJECT_RUNS_SQL} OR json_extract(record,'$.automation.projectId') = ?) ORDER BY id`)
-          .all(project, project).map(parseRuntimeRow));
-      }
-      const [condition, parameters] = scoped(PROJECT_RUNS_SQL, project, taskIds);
+      const [condition, parameters] = scoped(PROJECT_UNFINISHED_RUNS_SQL, project, taskIds);
       return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL}) AND ${condition} ORDER BY id`)
         .all(...parameters).map(parseRuntimeRow));
     },
@@ -718,10 +715,10 @@ export function storeReads(db: DatabaseSync, root: string) {
       return storageOperation(() => {
         let owner: SessionOwner = null;
         for (const id of sessionIds) {
-          const row = db.prepare(`SELECT id, conversation_id FROM runs WHERE session_id = ?
+          const row = db.prepare(`SELECT id, task_id, conversation_id FROM runs WHERE session_id = ?
             ORDER BY conversation_id IS NOT NULL, state='running' DESC, id DESC LIMIT 1`).get(id);
           if (!row) continue;
-          if (row.conversation_id === null) return 'task_run';
+          if (row.conversation_id === null) return row.task_id !== null ? 'task_run' : 'automation_run';
           owner ??= { coordinator: String(row.conversation_id), runId: runIdOf(Number(row.id)) };
         }
         return owner;

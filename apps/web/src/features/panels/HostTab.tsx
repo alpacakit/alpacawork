@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
+import { isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -126,8 +127,10 @@ function GpuTile({ gpu, runs, label }: { gpu: Gpu; runs: Sample["runs"]; label: 
   const { t, i18n } = useTranslation("panels");
   const locale = i18n.language;
   const holders = gpu.users?.map(user => {
-    const run = user.runId !== null ? runs.find(candidate => candidate.runId === user.runId) : undefined;
-    const owner = user.taskId ?? (user.runId !== null ? (run?.role === "automation" ? run.title : t("ui:role.coordinator")) : null);
+    const run = user.taskId === null && user.runId !== null
+      ? runs.find(candidate => candidate.runId === user.runId && candidate.taskId === null)
+      : undefined;
+    const owner = user.taskId ?? (run ? runName(run, t("ui:role.coordinator")) : user.runId !== null ? t("ui:role.coordinator") : null);
     return [owner, user.name, formatGigabytes(user.memoryBytes, locale)].filter(Boolean).join(" ");
   }) ?? [];
   return <Tile label={label} value={formatPercent(gpu.utilization, locale)} tight={false} gpu={gpu.id} note={holders}
@@ -191,17 +194,17 @@ function Spark({ points, window, line, tightBelow, step, height = 30, live = fal
 }
 
 /** A Run's name: the coordinator's in the screen's language, otherwise the title supplied by the server (Task title or automation call). */
-const runName = (run: { taskId: string | null; role: string; title: string }, coordinator: string) =>
-  run.role === "automation" ? run.title : run.taskId === null ? coordinator : run.title;
+const runName = (run: { role: RunRole; title: string }, coordinator: string) =>
+  isCoordinatorRun(run) ? coordinator : run.title;
 /** A Run's second line: who runs it and its heaviest command; a worker is named so two Runs of one Task can be told apart. */
-function runDetail(run: { model: string | null; role: string }, heaviest: string, worker: string, models: readonly string[]) {
+function runDetail(run: { model: string | null; role: RunRole }, heaviest: string, worker: string, models: readonly string[]) {
   const model = modelLabel(run.model ?? "", models);
   const text = (name: string) => [name, heaviest, run.role === "worker" ? worker : ""].filter(Boolean).join(" · ");
   return { short: text(model.short), full: text(model.full), model: run.model };
 }
 
 /** One Run's row: its name, what it takes, and its second line; pressing it opens its Task. */
-function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: string; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
+function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: RunRole; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
   const { t, i18n } = useTranslation("panels");
   const moveTo = useMoveToTask();
   return (

@@ -76,6 +76,7 @@ import { ExplicitMigrationRequired } from '@alpacawork/db';
 import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
 import { publishWorkspaceIdentity, importLocalStops } from '../runs/local-stops.js';
+import { abortOrphanedAutomationRuns, hasDueAutomationRun } from '../runs/automation-lifetime.js';
 import { StopDeliveryOwner, inspectExecution } from '../runs/execution-control.js';
 import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
@@ -1291,6 +1292,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     publishWorkspaceIdentity(runStore());
     if (startupRunsReadable) {
       importLocalStops(runStore());
+      abortOrphanedAutomationRuns(runStore());
       stopDelivery.gate();
       new RunEventImporter(runStore()).pass();
     }
@@ -1400,7 +1402,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       projection.checkCalendar(now);
       if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && new RunEventImporter(runStore()).hasPublishedTail();
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {

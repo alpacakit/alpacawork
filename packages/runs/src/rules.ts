@@ -22,10 +22,37 @@ export const conversationInUse = (runs: readonly Pick<RunRecord, 'session' | 'st
   runs.some(run => run.session?.id === sessionId && usesSlot(run));
 
 type Lane = Pick<RunRecord, 'role' | 'placementId'> | Pick<CoordinatorRunRecord, 'role' | 'conversationId'> | Pick<AutomationRunRecord, 'role' | 'id'>;
-type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session' | 'firstRunId'>>;
-type OrderedRun = Pick<RuntimeRunRecord, 'id' | 'firstRunId'>;
+type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session'>> & { firstRunId?: RunId };
+type OrderedRun = Pick<RuntimeRunRecord, 'id'> & { firstRunId?: RunId };
 export const compareRequestOrder = (a: OrderedRun, b: OrderedRun) =>
   runNumber(a.firstRunId ?? a.id) - runNumber(b.firstRunId ?? b.id);
+/** Default safety margin before an automation caller's own remaining time expires (ms). */
+export const AUTOMATION_DEADLINE_GRACE_MS = 5_000;
+/**
+ * Computes an automation Run's absolute UTC deadline from caller `timeoutMs` and/or remaining caller time.
+ * Always produces a finite deadline; when omitted, defaults to `graceMs` (5s) before the caller's remaining time.
+ */
+export function computeAutomationDeadline(nowMs: number, options: {
+  timeoutMs?: number; callerRemainingMs?: number; graceMs?: number;
+}): string {
+  const graceMs = options.graceMs ?? AUTOMATION_DEADLINE_GRACE_MS;
+  const callerBound = options.callerRemainingMs === undefined ? undefined : Math.max(1, options.callerRemainingMs - graceMs);
+  const effectiveMs = options.timeoutMs !== undefined && callerBound !== undefined
+    ? Math.min(options.timeoutMs, callerBound)
+    : options.timeoutMs ?? callerBound;
+  if (effectiveMs === undefined || !Number.isFinite(effectiveMs) || effectiveMs <= 0)
+    throw new Error('Automation Run requires a finite positive timeoutMs or callerRemainingMs');
+  return new Date(nowMs + effectiveMs).toISOString();
+}
+export const automationRunDeadline = (run: Pick<AutomationRunRecord, 'automation'>): number =>
+  Date.parse(run.automation.deadlineAt);
+export const automationRemainingMs = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): number =>
+  Math.max(0, automationRunDeadline(run) - nowMs);
+export const automationDeadlineExceeded = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): boolean =>
+  nowMs >= automationRunDeadline(run);
+/** Positive launch `runMinutes` derived solely from the automation Run's deadline, independent of `limits.run_minutes`. */
+export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): number =>
+  Math.max(1, automationRemainingMs(run, nowMs)) / 60_000;
 const sameLane = (a: Lane, b: Lane): boolean => isCoordinatorRun(a)
   ? isCoordinatorRun(b) && a.conversationId === b.conversationId
   : isAutomationRun(a)
@@ -40,7 +67,7 @@ export function laneAhead(runs: readonly RuntimeRunRecord[], position: LanePosit
   blocked: ReadonlySet<number>, reservations: ReadonlySet<number>): { kind: 'delivery' | 'turn'; run: RunId } | null {
   if (position.id && reservations.has(runNumber(position.id))) return { kind: 'delivery', run: position.id };
   const held = runs.find(run => blocked.has(runNumber(run.id)) &&
-    !(run.role === 'coordinator' && run.state !== 'succeeded' && run.state !== 'queued' && !usesSlot(run)) &&
+    !(isCoordinatorRun(run) && run.state !== 'succeeded' && run.state !== 'queued' && !usesSlot(run)) &&
     (sameLane(run, position) || run.session && run.session.id === position.session?.id));
   if (held) return { kind: 'delivery', run: held.id };
   const ahead = runs.find(run => sameLane(run, position) &&
@@ -169,7 +196,7 @@ export const stopEffect = (runs: Runs, run: RunRecord): StopEffect | null => rel
 /** A Run still working cannot be found busy by failing; only a Run already waiting for review can (`needs_review`). */
 const WORK_FAILURES = RUN_STATE_REASONS.failed.filter(reason => reason !== 'conversation_busy');
 const RUN_TRANSITIONS = {
-  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, joined: [null] },
+  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, failed: ['launch', 'timeout'], joined: [null] },
   running: { succeeded: [null], failed: WORK_FAILURES, cancelled: ['stopped'], needs_review: RUN_STATE_REASONS.needs_review },
   needs_review: { cancelled: ['stopped'], failed: RUN_STATE_REASONS.failed, succeeded: [null], needs_review: RUN_STATE_REASONS.needs_review },
   succeeded: {}, failed: {}, cancelled: {}, joined: {},

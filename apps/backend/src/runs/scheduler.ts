@@ -8,7 +8,7 @@ import { hasCode, platform, tryLock } from '@alpacawork/core';
 import { isAutomationRun, isCoordinatorRun, isTaskRun, RUN_FILES, runNumber, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { taskBaseStateSchema, type RunId } from '@alpacawork/contract/fields';
-import { RunStore, compareRequestOrder, conversationInUse, isEnded, usesSlot, laneAhead, type RunTransaction } from '@alpacawork/runs';
+import { RunStore, automationDeadlineExceeded, compareRequestOrder, conversationInUse, isEnded, usesSlot, laneAhead, type RunTransaction } from '@alpacawork/runs';
 import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from '../control/wake.js';
 import { agentEnvironment } from './env.js';
@@ -28,6 +28,7 @@ import { settleCompaction } from './compactions.js';
 import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
 import { bindUnheldAi } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
+import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
 
 /** Workspace-wide concurrency pool for automation AI Runs (`agent.run` and `coordinator.run`), separate from Task parallel limits. */
 export const AUTOMATION_AI_PARALLEL = 2;
@@ -111,6 +112,7 @@ function holdLaunchRelease(context: SettleContext, entry: string): (() => void) 
 
 export function decide(tx: RunTransaction, context: SettleContext): SettleSummary {
   const { store, settings, launches } = context, result = summary();
+  const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
   let runs = tx.forSettle();
   const reservations = queuedInputReservations(store), blocked = blockedInvocations(store, runs.map(run => run.id));
   for (const run of runs) if (run.state === 'running' && context.unmanaged.has(run.id)) {
@@ -122,6 +124,12 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     if (fd >= 0 && attempt && !observed?.claimed && !observed?.spawn_intent && !observed?.completed_digest &&
       !existsSync(join(executionFolder(store.root, run.id, attempt.attemptId), 'claim.json')) &&
       names(join(executionFolder(store.root, run.id, attempt.attemptId), 'events')).length === 0) {
+      if (isAutomationRun(run) && (run.stop_requested || automationDeadlineExceeded(run, nowMs))) {
+        finishUnrecoverableAutomationRun(store, tx, run, attempt.attemptId, nowIso, nowMs, 'launch',
+          run.stop_requested ? 'automation_stopped_before_launch' : 'automation_deadline_before_launch');
+        result.closed.push(run.id);
+        continue;
+      }
       // Recovery reuses the saved release; the same release operation lock covers reservation through spawn.
       const releaseLock = holdLaunchRelease(context, attempt.entry);
       if (releaseLock === null) continue;
@@ -167,6 +175,11 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
         continue;
       }
     } else if (isAutomationRun(run)) {
+      if (settleStoppedOrExpiredQueuedAutomation(tx, run, nowIso, nowMs)) {
+        runs = tx.forSettle();
+        result.closed.push(run.id);
+        continue;
+      }
       if (automationOccupied >= AUTOMATION_AI_PARALLEL) continue;
     } else {
       const start = queuedStart(store, tx, run);
@@ -191,7 +204,7 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       // stays queued for the router to abort, so its returns go with that retry. The server's own Request (W0) goes on.
       if (start.request.purpose === 'return_continuation' && failedDeliveryBlocked(seatFailedBefore(store, tx, run), carriedRows(tx, run))) continue;
     }
-    if (run.attempt !== undefined && (!Object.hasOwn(settings.config.agents, run.agent) ||
+    if (!isAutomationRun(run) && run.attempt !== undefined && (!Object.hasOwn(settings.config.agents, run.agent) ||
         settings.config.agents[run.agent]?.enabled === false)) {
       tx.update({ ...run, state: 'cancelled', reason: 'scope_invalidated', ended_at: new Date().toISOString() });
       runs = tx.forSettle();
@@ -214,10 +227,8 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     }
     if (run.session && conversationInUse(runs, run.session.id)) continue;
     // Decided at launch, once the predecessor has ended, so a limit it hit or a success that lifted one is known.
-    if (!isAutomationRun(run)) {
-      const unheld = bindUnheldAi(store, tx, settings.config, run, holds ??= aiHolds(store.connection, Date.now()));
-      if (unheld !== run) { runs = tx.forSettle(); run = unheld; }
-    }
+    const unheld = bindUnheldAi(store, tx, settings.config, run, holds ??= aiHolds(store.connection, Date.now()));
+    if (unheld !== run) { runs = tx.forSettle(); run = unheld; }
     if (!context.prepared.has(run.id)) {
       const reason = context.folderFailures.get(run.id);
       if (reason) result.skipped.push({ run: run.id, reason });
@@ -401,7 +412,16 @@ export async function settle(store: RunStore, write?: Write, canLaunch?: () => b
   publishCommands(store);
   const result = canLaunch?.() === false ? summary()
     : await launch(store, await settleTransaction(store, readAgentsSettings(store.root)), { write, canLaunch });
-  result.closed = [...new Set([...result.closed, ...recovered, ...endedOf(store, imported)])];
+  // A lost automation Run must never sit in `needs_review` holding a slot; recover it right away and launch any waiter.
+  const lostAutomation = result.lost.some(id => { const run = store.runtimeGet(id); return run !== null && isAutomationRun(run); });
+  const recoveredLate = lostAutomation ? await recoverExecution(store, reviews) : [];
+  if (recoveredLate.length && canLaunch?.() !== false) {
+    const followUp = await launch(store, await settleTransaction(store, readAgentsSettings(store.root)), { write, canLaunch });
+    result.launched.push(...followUp.launched);
+    result.failed.push(...followUp.failed);
+    absorb(result, followUp);
+  }
+  result.closed = [...new Set([...result.closed, ...recovered, ...recoveredLate, ...endedOf(store, imported)])];
   // Preflight may have imported a manager's final tail after the first scan; it owns the same file cleanup.
   const lateBlocked = blockedInvocations(store, result.closed);
   for (const id of result.closed) {

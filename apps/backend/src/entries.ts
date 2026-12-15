@@ -42,7 +42,7 @@ import { requestStop } from './runs/entry.js';
 import { readRunFiles } from './runs/view.js';
 import { readRunStepIndex } from './runs/run-steps.js';
 import { readConditionsView } from './runs/conditions.js';
-import { RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
+import { isCoordinatorRun, RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { emptyInput, chooseFolderInput, foldersInput, makeFolderInput } from '@alpacawork/contract/inputs';
 import { deleteField, listFields, readSchema, setField } from './control/field-commands.js';
@@ -255,6 +255,18 @@ function runTask(root: string, db: DatabaseSync, runId: string): string {
     const task = store.get(runId)?.task;
     if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', { run: runId }, { reason: { kind: 'run_does_not_exist' } });
     return task;
+  } finally { store.close(); }
+}
+/**
+ * Target Task for `run/stop`: the Task ID for a Task Run, `null` for an automation Run (so only humans/coordinators
+ * satisfy `run.stop`'s `user` grant and Task Runs are refused), and `not_found` for missing or coordinator Runs.
+ */
+function stoppableRunTask(root: string, db: DatabaseSync, runId: string): string | null {
+  const store = new RunStore(root, { busyTimeoutMs: 0 }, true, db);
+  try {
+    const run = store.runtimeGet(runId);
+    if (!run || isCoordinatorRun(run)) throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', { run: runId }, { reason: { kind: 'run_does_not_exist' } });
+    return run.task;
   } finally { store.close(); }
 }
 function answerTask(db: DatabaseSync, question: string, supplied?: string): string {
@@ -690,7 +702,7 @@ export const taskCommands = {
     readThread: () => true,
   },
   'run/stop': {
-    act: (input, { root, db }) => ({ action: commandAction('run.stop', input), task: runTask(root, db, input.run), quote: input.quote }),
+    act: (input, { root, db }) => ({ action: commandAction('run.stop', input), task: stoppableRunTask(root, db, input.run), quote: input.quote }),
     run: async (root, input, context) => {
       const actor = requireActor(context);
       const { result } = requestStop(root, input, context.opId);

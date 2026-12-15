@@ -12,24 +12,30 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { drizzle } from 'drizzle-orm/node-sqlite';
 import {
+  migrateDatabase,
   migrateExistingDatabase,
   packagedMigrationFiles,
   standardMigrationHistorySQL,
 } from '@alpacawork/db';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, computeAutomationDeadline, isUnfinished } from '@alpacawork/runs';
 import {
   automationRunCwd,
+  automationRunRecordSchema,
   isAutomationRun,
   type AutomationRunRecord,
 } from '@alpacawork/contract/run';
 import { launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { resolveCaller } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { readRunList } from '@alpacawork/backend/test-dist/control/run-list.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { taskCommands } from '@alpacawork/backend/test-dist/entries.js';
+import { abortOrphanedAutomationRuns, hasDueAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { stopAutomationRun } from '@alpacawork/backend/test-dist/runs/entry.js';
-import { publishCommands } from '@alpacawork/backend/test-dist/runs/execution-control.js';
-import { AUTOMATION_AI_PARALLEL } from '@alpacawork/backend/test-dist/runs/scheduler.js';
+import { StopDeliveryOwner, publishCommands, reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
+import { AUTOMATION_AI_PARALLEL, managerScript } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { alive, receipts, setup, until } from './runs-runtime.fixture.ts';
 
@@ -49,6 +55,8 @@ function createAutomation(
     operationId?: string;
     kind?: 'agent' | 'coordinator';
     projectId?: string;
+    timeoutMs?: number;
+    deadlineAt?: string;
   } = {},
 ): AutomationRunRecord {
   const agent = options.agent ?? 'plain';
@@ -58,6 +66,7 @@ function createAutomation(
   const snapshot = launchSnapshot(settings.config, agent, 'start', h.path);
   assert.equal(snapshot.ok, true);
   if (!snapshot.ok) throw new Error(snapshot.code);
+  const deadlineAt = options.deadlineAt ?? computeAutomationDeadline(Date.now(), { timeoutMs: options.timeoutMs ?? 60_000 });
   const run = h.store.write(tx =>
     tx.createAutomationRun(
       {
@@ -70,6 +79,7 @@ function createAutomation(
           operationId: options.operationId ?? randomUUID(),
           kind: options.kind ?? 'agent',
           projectId: options.projectId ?? 'P2',
+          deadlineAt,
         },
       },
       JSON.stringify(plan),
@@ -191,19 +201,23 @@ test('control migration preserves existing Runs and relations, restores indexes 
     ]);
 
     const now = '2026-12-15T00:01:00.000Z';
+    const deadlineAt = '2026-12-15T00:06:00.000Z';
     const launch = { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} };
     const validAutomation = {
       id: 'R3', task: null, placementId: null, requestId: null, agent: 'codex', role: 'automation',
       resumes: null, continues: false, session: null, caller: null, cwd: automationRunCwd(root, 'R3'), launch,
       state: 'queued', reason: null, into: null, stop_requested: false, exit: null, usage: null,
       created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
-      automation: { automationId: 'A1', runNumber: 1, operationId: 'op-1', kind: 'agent', projectId: 'P2' },
+      automation: { automationId: 'A1', runNumber: 1, operationId: 'op-1', kind: 'agent', projectId: 'P2', deadlineAt },
     };
 
     // Valid automation Run succeeds.
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (3, ?, ?)').run(JSON.stringify(validAutomation), 'auto prompt');
 
-    // Forbidden shapes rejected by CHECK constraint.
+    // Forbidden shapes rejected by CHECK constraint (including missing role, missing automation.kind, missing deadlineAt).
+    const { role: _missingRole, ...noRole } = validAutomation;
+    const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
+    const { deadlineAt: _missingDeadline, ...noDeadlineAutomation } = validAutomation.automation;
     const invalidVariants = [
       { ...validAutomation, id: 'R4', task: 'T3' },
       { ...validAutomation, id: 'R5', requestId: 'req-task-1' },
@@ -213,6 +227,17 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R9', automation: { ...validAutomation.automation, kind: 'unknown' } },
       { ...validAutomation, id: 'R10', automation: { ...validAutomation.automation, runNumber: 0 } },
       { ...validAutomation, id: 'R11', automation: { ...validAutomation.automation, operationId: '' } },
+      { ...noRole, id: 'R12' },
+      { ...validAutomation, id: 'R13', automation: noKindAutomation },
+      { ...validAutomation, id: 'R14', automation: noDeadlineAutomation },
+      { ...validAutomation, id: 'R15', automation: { ...validAutomation.automation, deadlineAt: '' } },
+      {
+        id: 'R16', task: 'T3', placementId: 'P-seat-1', requestId: 'req-task-1', agent: 'codex', role: 'owner',
+        resumes: null, continues: false, session: null, caller: null, cwd: root, launch,
+        state: 'queued', reason: null, into: null, stop_requested: false, exit: null, usage: null,
+        created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
+        automation: { kind: 'agent' },
+      },
     ];
     for (const [index, bad] of invalidVariants.entries()) {
       assert.throws(
@@ -222,7 +247,7 @@ test('control migration preserves existing Runs and relations, restores indexes 
       );
     }
 
-    // Immutability trigger rejects changing role or automation ownership fields.
+    // Immutability trigger rejects changing role or automation ownership fields (including deadlineAt).
     assert.throws(
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.operationId', 'op-2') WHERE id = 3").run(),
       /run ownership is immutable/,
@@ -234,6 +259,37 @@ test('control migration preserves existing Runs and relations, restores indexes 
     assert.throws(
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.projectId', 'P1') WHERE id = 3").run(),
       /run ownership is immutable/,
+    );
+    assert.throws(
+      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.deadlineAt', '2026-12-15T01:00:00.000Z') WHERE id = 3").run(),
+      /run ownership is immutable/,
+    );
+
+    // Contract schema rejects Task-only fields, non-null into, and non-A<n> automationId.
+    assert.equal(automationRunRecordSchema.safeParse(validAutomation).success, true);
+    for (const forbidden of [
+      { ...validAutomation, attempt: 1 },
+      { ...validAutomation, firstRunId: 'R1' },
+      { ...validAutomation, supersededBy: 'R4' },
+      { ...validAutomation, context: { tokens: 1 } },
+      { ...validAutomation, newConversation: { because: 'asked' } },
+      { ...validAutomation, compactions: [] },
+      { ...validAutomation, into: 'R1' },
+      { ...validAutomation, automation: { ...validAutomation.automation, automationId: 'not-an-id' } },
+    ]) {
+      assert.equal(automationRunRecordSchema.safeParse(forbidden).success, false);
+    }
+    assert.equal(
+      computeAutomationDeadline(Date.parse('2026-12-15T00:00:00.000Z'), { callerRemainingMs: 30_000 }),
+      '2026-12-15T00:00:25.000Z',
+    );
+    assert.equal(
+      computeAutomationDeadline(Date.parse('2026-12-15T00:00:00.000Z'), { timeoutMs: 10_000, callerRemainingMs: 30_000 }),
+      '2026-12-15T00:00:10.000Z',
+    );
+    assert.equal(
+      computeAutomationDeadline(Date.parse('2026-12-15T00:00:00.000Z'), { timeoutMs: 60_000, callerRemainingMs: 30_000 }),
+      '2026-12-15T00:00:25.000Z',
     );
 
     // Restored task_log_references trigger refuses referencing an automation Run as a Task Run.
@@ -341,7 +397,11 @@ test('automation Runs share a workspace-wide concurrency pool of 2, independent 
   const otherProject = (await new ControlTaskCommands(h.root, { kind: 'human' })
     .create({ parentId: 'P1', userRequested: false, kind: 'project', color: '#39659b', tasks: [{ title: 'Other' }] } as never)).tasks[0]!.id;
   const allList = readRunList(h.root, {}, null);
-  assert.ok(allList.runs.some(r => r.id === a1.id && r.task === null && r.project === 'P2'));
+  const a1Row = allList.runs.find(r => r.id === a1.id);
+  const taskRow = allList.runs.find(r => r.id === taskRun.id);
+  assert.ok(a1Row && a1Row.task === null && a1Row.project === 'P2');
+  assert.deepEqual(a1Row.automation, { automationId: 'A1', runNumber: 1, kind: 'agent' });
+  assert.equal(taskRow?.automation, null);
   assert.ok(readRunList(h.root, {}, 'P2').runs.some(r => r.id === a1.id));
   assert.equal(readRunList(h.root, {}, otherProject).runs.some(r => r.id === a1.id), false);
   assert.equal(readRunList(h.root, { under: h.taskId }, null).runs.some(r => r.id === a1.id), false);
@@ -395,13 +455,19 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
     }
   }, 'resolveCaller imports session and refuses stripped automation conversation before projection pass');
 
-  // Verify the session was imported on demand during the refusal above.
+  // Verify the session was imported on demand during the refusal above and owned specifically as an automation Run.
   assert.equal(h.store.runtimeGet(autoRun.id)?.session?.id, sessionId);
+  assert.equal(h.store.sessionOwner([sessionId]), 'automation_run');
 
-  // After session import, a direct call from the same conversation is still refused with the same reason.
+  // After session import, a direct call from the same conversation is still refused with automation_run detail.
   assert.throws(
     () => resolveCaller(h.root, { direct: { provider: 'codex', conversationId: sessionId } }, h.store, true),
-    { code: 'forbidden', reason: { kind: 'conversation_belongs_alpacawork_run' } },
+    (error: unknown) => {
+      const problem = error as { code?: string; detail?: unknown; reason?: { kind?: string } };
+      return problem.code === 'forbidden'
+        && problem.reason?.kind === 'conversation_belongs_alpacawork_run'
+        && JSON.stringify(problem.detail) === JSON.stringify({ conversation: 'automation_run' });
+    },
   );
 
   // Presenting the automation Run credential directly is also refused (fail-closed until PR 4c wires stage: 'ai').
@@ -416,4 +482,157 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
     // Projection is paused, so drive a manual import + wait until the Run ends cleanly.
     return !alive(receipt.pid);
   }, 'fake automation agent exits after gate release');
+});
+
+test('migrateDatabase verifies PRAGMA foreign_keys=OFF took effect and reports truthfully if post-migration FK check fails', () => {
+  const migrations = packagedMigrationFiles('control');
+  const baseline = migrations[0]!;
+  const seedBaseline = (db: DatabaseSync) => {
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec(standardMigrationHistorySQL('control'));
+    for (const statement of baseline.sql) db.exec(statement);
+    db.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (1, ?, ?, ?)')
+      .run(baseline.hash, baseline.folderMillis, baseline.name);
+  };
+
+  // 1. Inside an active transaction, SQLite silently ignores PRAGMA foreign_keys=OFF; migrateDatabase must abort before migrating.
+  const locked = new DatabaseSync(':memory:');
+  try {
+    seedBaseline(locked);
+    locked.exec('BEGIN');
+    assert.throws(
+      () => migrateDatabase(drizzle({ client: locked }), 'control'),
+      (error: unknown) => {
+        const problem = error as { message?: string; reason?: { kind?: string } };
+        return problem.reason?.kind === 'database_migration_failed_existing_database_preserved'
+          && Boolean(problem.message?.includes('Could not disable foreign keys before migration'));
+      },
+    );
+    assert.equal(Number(locked.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n), 1, 'no migration ran');
+    locked.exec('ROLLBACK');
+  } finally {
+    locked.close();
+  }
+
+  // 2. If a pre-existing FK violation surfaces after migration commits, error must NOT claim existing database is preserved.
+  const broken = new DatabaseSync(':memory:');
+  try {
+    seedBaseline(broken);
+    broken.exec('PRAGMA foreign_keys = OFF');
+    broken.prepare("INSERT INTO agents(id, created_at) VALUES ('A-orphan', '2026-12-15T00:00:00.000Z')").run();
+    broken.prepare(`INSERT INTO placements(id, task_id, agent_id, profile_key, responsible, started_at, revision)
+      VALUES ('P-broken', 'T999', 'A-orphan', 'codex', 1, '2026-12-15T00:00:00.000Z', 1)`).run();
+    broken.exec('PRAGMA foreign_keys = ON');
+    assert.throws(
+      () => migrateDatabase(drizzle({ client: broken }), 'control'),
+      (error: unknown) => {
+        const problem = error as { message?: string; reason?: { kind?: string } };
+        return Boolean(problem.message?.includes('database was modified'))
+          && !problem.message?.includes('existing database is preserved')
+          && problem.reason?.kind !== 'database_migration_failed_existing_database_preserved';
+      },
+    );
+  } finally {
+    broken.close();
+  }
+});
+
+test('automation Run lifetime releases its concurrency slot on human run stop, call deadline (with limits.run_minutes=0), and server restart recovery', async t => {
+  // Explicitly confirm limits.run_minutes = 0 (unlimited for Task Runs) does NOT disable automation deadlines.
+  const h = await setup(t, { parallel: 1, run_minutes: 0 });
+  const human = { kind: 'human' } as const;
+
+  // --- 1. Human `run stop` frees a slot; Task Runs are refused from stopping automation Runs. ---
+  const stopA = createAutomation(h, { gate: h.gate('life-stop-a') }, { automationId: 'A1', runNumber: 1 });
+  const stopB = createAutomation(h, { gate: h.gate('life-stop-b') }, { automationId: 'A1', runNumber: 2 });
+  const afterStop = createAutomation(h, { output: 'ran after human stop' }, { automationId: 'A1', runNumber: 3 });
+  assert.deepEqual((await h.tick()).launched.sort(), [stopA.id, stopB.id].sort());
+  const [agentA] = await Promise.all([h.ready(stopA), h.ready(stopB)]);
+  assert.equal(h.store.runtimeGet(afterStop.id)?.state, 'queued');
+
+  // Verify `run/stop` authorization boundary: Task Run caller is forbidden, human caller is authorized.
+  const taskCaller = { kind: 'run' as const, runId: 'R999', placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner' as const, responsible: true };
+  const stopAct = taskCommands['run/stop'].act!({ run: stopA.id }, { root: h.root, db: h.store.connection, caller: human, cwd: h.root });
+  assert.equal(stopAct.task, null);
+  assert.throws(() => authorize(h.store.connection, taskCaller, stopAct.action, { task: stopAct.task, quote: null }), { code: 'forbidden' });
+  authorize(h.store.connection, human, stopAct.action, { task: stopAct.task, quote: null });
+
+  const stopRes = await taskCommands['run/stop'].run(h.root, { run: stopA.id }, { actor: human, opId: randomUUID() } as never);
+  assert.deepEqual(stopRes, { cancelled: [], stop_requested: [stopA.id] });
+  publishCommands(h.store, true);
+  assert.equal((await h.waitState(stopA, 'cancelled')).reason, 'stopped');
+  await until(() => !alive(agentA.pid, true), 'human-stopped automation agent exited');
+  await h.waitState(afterStop, 'succeeded');
+  assert.equal(h.store.getText(afterStop.id)?.result, 'ran after human stop');
+
+  // --- 2. Call deadline (`automation.deadlineAt`) stops running & queued automation Runs even with limits.run_minutes=0, freeing the slot. ---
+  const expiringRunning = createAutomation(h, { gate: h.gate('life-deadline-run') }, { automationId: 'A2', runNumber: 1, timeoutMs: 1200 });
+  const expiringQueued = createAutomation(h, { output: 'must expire in queue' }, { automationId: 'A2', runNumber: 2, timeoutMs: 150 });
+  const afterDeadline = createAutomation(h, { output: 'ran after deadline' }, { automationId: 'A2', runNumber: 3, timeoutMs: 30_000 });
+  assert.deepEqual((await h.tick()).launched, [expiringRunning.id]);
+  const expiringAgent = await h.ready(expiringRunning);
+
+  // Wait until queued deadline has passed, verify hasDueAutomationRun wakes settle, and tick settles it to failed(timeout).
+  await until(() => hasDueAutomationRun(h.store), 'expired queued automation Run is detected as due');
+  await h.tick();
+  const expiredQ = h.store.runtimeGet(expiringQueued.id);
+  assert.equal(expiredQ?.state, 'failed');
+  assert.equal(expiredQ?.reason, 'timeout');
+
+  // Running Run expires on its own deadlineAt despite limits.run_minutes = 0, freeing the slot for afterDeadline.
+  const timedOut = await h.waitState(expiringRunning, 'failed');
+  assert.equal(timedOut.reason, 'timeout');
+  await until(() => !alive(expiringAgent.pid, true), 'timed-out automation agent exited');
+  await h.waitState(afterDeadline, 'succeeded');
+  assert.equal(h.store.getText(afterDeadline.id)?.result, 'ran after deadline');
+
+  // Release stopB to start section 3 cleanly.
+  h.release('life-stop-b');
+  await h.waitState(stopB, 'succeeded');
+
+  // --- 3. Server restart recovery ends all orphaned automation Runs (queued, running, and needs_review with diagnostic) and frees both slots. ---
+  const orphan1 = createAutomation(h, { gate: h.gate('life-orphan-1') }, { automationId: 'A3', runNumber: 1 });
+  const orphan2 = createAutomation(h, { gate: h.gate('life-orphan-2') }, { automationId: 'A3', runNumber: 2 });
+  const orphanQueued = createAutomation(h, { output: 'never starts after restart' }, { automationId: 'A3', runNumber: 3 });
+  assert.deepEqual((await h.tick()).launched.sort(), [orphan1.id, orphan2.id].sort());
+  const [orphanAgent1, orphanAgent2] = await Promise.all([h.ready(orphan1), h.ready(orphan2)]);
+
+  // Also simulate a faulted automation Run left in needs_review with a blocking diagnostic (e.g. execution_fault).
+  const faulted = createAutomation(h, { output: 'faulted' }, { automationId: 'A3', runNumber: 4 });
+  h.store.write(tx => {
+    const nowIso = new Date().toISOString();
+    tx.update({ ...faulted, state: 'running', started_at: nowIso });
+    const reserved = reserveAttempt(h.store, tx, tx.runtimeGet(faulted.id)!, managerScript, {
+      run_minutes: 0,
+      coordinator_run_minutes: 10,
+      coordinator_command_seconds: 10,
+    });
+    h.store.connection.prepare('UPDATE run_attempts SET diagnostic = ? WHERE attempt_id = ?')
+      .run(JSON.stringify({ kind: 'execution_fault', message: 'corrupt event' }), reserved.attemptId);
+    tx.update({ ...tx.runtimeGet(faulted.id)!, state: 'needs_review', reason: null });
+  });
+
+  // Run the exact startup recovery sequence from server.ts: abortOrphanedAutomationRuns -> stopDelivery.gate() -> settle().
+  const aborted = abortOrphanedAutomationRuns(h.store);
+  assert.deepEqual(aborted.sort(), [orphan1.id, orphan2.id, orphanQueued.id, faulted.id].sort());
+  new StopDeliveryOwner(h.store).gate();
+  await h.tick();
+
+  assert.equal(h.store.runtimeGet(orphanQueued.id)?.state, 'cancelled');
+  assert.equal(h.store.runtimeGet(orphanQueued.id)?.reason, 'stopped');
+  assert.equal((await h.waitState(orphan1, 'cancelled')).reason, 'stopped');
+  assert.equal((await h.waitState(orphan2, 'cancelled')).reason, 'stopped');
+  await until(() => !alive(orphanAgent1.pid, true) && !alive(orphanAgent2.pid, true), 'orphaned automation agents exited');
+  assert.equal(h.store.runtimeGet(faulted.id)?.state, 'cancelled');
+  assert.equal(h.store.runtimeGet(faulted.id)?.reason, 'stopped');
+  assert.equal(h.store.readUnfinished().filter(isAutomationRun).length, 0, 'no unfinished or needs_review automation Runs remain');
+
+  // Both concurrency slots (2/2) are now free: two fresh automation Runs launch and succeed immediately.
+  const fresh1 = createAutomation(h, { output: 'fresh slot 1' }, { automationId: 'A4', runNumber: 1 });
+  const fresh2 = createAutomation(h, { output: 'fresh slot 2' }, { automationId: 'A4', runNumber: 2 });
+  assert.deepEqual((await h.tick()).launched.sort(), [fresh1.id, fresh2.id].sort());
+  await Promise.all([h.waitState(fresh1, 'succeeded'), h.waitState(fresh2, 'succeeded')]);
+  assert.equal(h.store.getText(fresh1.id)?.result, 'fresh slot 1');
+  assert.equal(h.store.getText(fresh2.id)?.result, 'fresh slot 2');
+  assert.equal(h.store.readUnfinished().some(r => isAutomationRun(r) && isUnfinished(r)), false);
 });

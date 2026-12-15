@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
-import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, automationRunMinutes, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { aiStackSchema, type AiRow, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
@@ -64,7 +64,8 @@ function withInstructions(store: RunStore, run: RunRecord, launch: Omit<LaunchSn
  * own directory, for `run_minutes`. A coordinator's Run gets no credential and no callers (its agent is the user's direct
  * caller), works in its empty folder, and runs for at most a coordinator turn and uses the scheduler's bound invocation.
  * An automation Run gets its own Run credential (never speaking as the screen coordinator), works in its per-Run empty
- * directory, has no Task instructions or compaction, and runs for `run_minutes`.
+ * directory, has no Task instructions or compaction, and runs strictly until its call deadline (`automation.deadlineAt`),
+ * never relying on `limits.run_minutes`.
  */
 export function reserveAttempt(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord, entry: string,
   limits: Pick<Limits, 'run_minutes' | 'coordinator_run_minutes' | 'coordinator_command_seconds'>, invocation: AgentInvocation = invocationForRun(run)): LaunchSnapshot {
@@ -81,7 +82,9 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   let server: string | null = null;
   try { server = readConnection(connectionPath(store.root)).url.origin; } catch { /* Offline maintenance does not launch. */ }
   const taskRun = isTaskRun(run), coordinator = isCoordinatorRun(run);
-  const runMinutes = coordinator ? limits.coordinator_run_minutes : limits.run_minutes;
+  const runMinutes = coordinator ? limits.coordinator_run_minutes
+    : isAutomationRun(run) ? automationRunMinutes(run, Date.now())
+    : limits.run_minutes;
   const attemptId = randomUUID();
   const compaction = taskRun ? claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString()) : null;
   // Only Task Runs auto-compact: coordinator turns reset at end of turn, and automation Runs are single-turn.

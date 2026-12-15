@@ -2,7 +2,8 @@
 import type { RunUsage,RuntimeRunRecord,TokenCounters } from '@alpacawork/contract/run';
 import type { RunTransaction } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
-import { isCoordinatorRun, isTaskRun, TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isTaskRun, TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
+import { automationTerminalFailure } from './automation-lifetime.js';
 import { captureAnswerFiles } from '../coordinator/answer-files.js';
 import type { AnswerFile } from '@alpacawork/contract';
 export { terminateAgent } from './termination.js';
@@ -59,8 +60,13 @@ export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunR
   }
   const latest = tx.runtimeGet(run.id);
   if (!latest) throw new Error(`Run disappeared: ${run.id}`);
-  const ended = { ...answer === 'unsaved' ? { state: 'failed' as const, reason: 'attachment_save' as const }
-    : { state: outcome.state, reason: outcome.state === 'succeeded' ? null : outcome.reason },
+  const rawOutcome = answer === 'unsaved' ? { state: 'failed' as const, reason: 'attachment_save' as const }
+    : { state: outcome.state, reason: outcome.state === 'succeeded' ? null : outcome.reason };
+  // Automation Runs never remain in `needs_review`; they terminate so their concurrency slot is always released.
+  const finalOutcome = isAutomationRun(latest) && rawOutcome.state === 'needs_review'
+    ? automationTerminalFailure(latest, Date.parse(occurredAt), 'exit')
+    : rawOutcome;
+  const ended = { ...finalOutcome,
     exit: end.exit, ended_at: occurredAt,
     session: latest.session ?? (session ? { provider: run.agent, id: session } : null),
     usage: measuredUsage ? runUsage(latest, measuredUsage, tx) : null };
@@ -68,7 +74,9 @@ export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunR
   const continuation = supersededBy === undefined ? {} : { supersededBy };
   const settled: RuntimeRunRecord = isCoordinatorRun(latest)
     ? { ...latest, ...ended, ...availability, ...continuation, ...Array.isArray(answer) && answer.length ? { answerFiles: answer } : {} }
-    : { ...latest, ...ended, ...availability, ...continuation };
+    : isAutomationRun(latest)
+      ? { ...latest, ...ended, ...availability }
+      : { ...latest, ...ended, ...availability, ...continuation };
   if (settled.state === 'needs_review') tx.update(settled);
   else tx.finish(settled, end.finalResult);
   if (isTaskRun(run)) db.prepare('UPDATE run_attempts SET dirty=1 WHERE run_no=?').run(runNumber(run.id));
