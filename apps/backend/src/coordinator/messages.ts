@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { TaskRepository } from '../control/task-store.js';
 import { Problem, PROBLEM_CODE, errorBody, PROBLEM_RULE } from '@alpacawork/core';
-import { type TaskLog, type ControlTask } from '@alpacawork/raw';
+import { isRequestLog, type TaskLog, type ControlTask } from '@alpacawork/raw';
 import { runNumber } from '@alpacawork/contract/run';
 import type { CoordinatorResult } from '@alpacawork/contract/coordinator';
 import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
@@ -145,18 +145,35 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id
     LEFT JOIN requests kept ON kept.id=a.request_id
     WHERE k.external_id IN (SELECT value FROM json_each(?))`).all(ids);
-  // An independent Task record may quote an outside conversation. A Request's author is part of that Request,
-  // not an additional Task dialogue with the same identity; its words and provenance remain on the Request.
-  // These events have already been decoded in the same tree read. Request reference events carry the
-  // Request author, not an independent note; only stored events can supply an outside quotation.
-  const outside = tasks.flatMap(task => task.meta.log.flatMap(entry =>
-    entry.kind !== 'request_accepted' && entry.kind !== 'review_sent_back' && entry.actor.kind === 'main'
-      && entry.actor.message == null && typeof entry.actor.quote === 'string'
-      ? [{ taskId: task.id, messageId: entry.id, at: entry.at, words: entry.actor.quote, answer: null }] : []));
   return [...screen.map(row => ({ taskId: String(row.task_id), messageId: String(row.message_id),
     at: String(row.at), words: String(row.words), answer: typeof row.answer === 'string' ? row.answer : null,
-    ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} })), ...outside]
+    ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} })),
+    ...tasks.flatMap(outsideDialogues)]
     .sort((a, b) => a.at.localeCompare(b.at) || a.messageId.localeCompare(b.messageId));
+}
+/**
+ * The user's words an outside conversation quoted on a Task, one Dialogue per thing said. An outside conversation has
+ * no screen message to name what it relays, so it relays one thing said with several quoted writes (create, place,
+ * request) that each carry the same words: those writes, with no other speaker's record and no other words between
+ * them, are one thing said, shown at the first of them. A Request's author is part of that Request, not a Dialogue of
+ * its own: its words and provenance remain on the Request, so a Request alone shows no Dialogue, yet keeps the words it
+ * shares with the writes around it one thing said.
+ */
+export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>): Dialogue[] {
+  const said: Dialogue[] = [];
+  /** The thing said that the latest records relay: who relays it, its words, and whether it is shown yet. */
+  let relayed = null as { conversation: string; words: string | null; shown: boolean } | null;
+  for (const entry of task.meta.log) {
+    const actor = entry.actor;
+    if (actor.kind !== 'main' || actor.message != null) { relayed = null; continue; }
+    const words = actor.quote ?? null;
+    if (relayed?.conversation !== actor.conversationId || words !== null && relayed.words !== words)
+      relayed = { conversation: actor.conversationId, words, shown: false };
+    if (words === null || relayed.shown || isRequestLog(entry.kind)) continue;
+    relayed.shown = true;
+    said.push({ taskId: task.id, messageId: entry.id, at: entry.at, words, answer: null });
+  }
+  return said;
 }
 /**
  * The Coordinator Run that took each of these screen messages (the Run it joined into, when it did), with what it ran
