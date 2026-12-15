@@ -458,31 +458,30 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   ]);
 });
 
-test('instruction-lessons trims oldest unasked rules under 3 counts near the 64 KiB file limit while keeping asked rules', async t => {
+test('instruction-lessons moves counted rules to the end, drops oldest entries from the front near 64 KiB, and clips long rule replies to 240 chars', async t => {
   const { flow, a1, runInstruction, readRules, proposalTasks } = await a1Fixture(t);
   const sourceTask = await flow.plan('Instruction near file limit');
+  const longRuleTask = await flow.plan('Instruction with long rule reply');
 
-  const keptAskedRule = 'Already asked rule must survive trimming near the 64 KiB file limit';
-  const targetRule = 'Target rule reaching three counts near the 64 KiB file limit';
+  const oldestAskedRule = 'Oldest asked rule at index 0 is evicted from the front when full';
+  const targetRule = 'Counted rule near front moves to the end and survives eviction';
   const filler = 'x'.repeat(160);
+  // Place targetRule near the front (index 1) right behind an older asked rule so only moving it to the end preserves it.
   const initialRules: Array<{ rule: string; count: number; tasks: string[]; askedIn: string | null }> = [
-    { rule: keptAskedRule, count: 3, tasks: ['T10', 'T11', 'T12'], askedIn: 'T999' },
+    { rule: oldestAskedRule, count: 3, tasks: ['T10', 'T11', 'T12'], askedIn: 'T999' },
+    { rule: targetRule, count: 2, tasks: ['T20', 'T21'], askedIn: null },
   ];
   // Fill rules.json to ~65 KiB (just under the 64 KiB limit so an untrimmed write would hit `limit`).
   let fillerIndex = 0;
-  while (new TextEncoder().encode(JSON.stringify([
-    ...initialRules,
-    { rule: targetRule, count: 2, tasks: ['T20', 'T21'], askedIn: null },
-  ], null, 2)).length < 65_000) {
+  while (new TextEncoder().encode(JSON.stringify(initialRules, null, 2)).length < 65_000) {
     initialRules.push({
-      rule: `Old unasked rule #${String(fillerIndex).padStart(3, '0')} ${filler}`,
-      count: fillerIndex % 2 === 0 ? 1 : 2,
+      rule: `Filler rule #${String(fillerIndex).padStart(3, '0')} ${filler}`,
+      count: 1,
       tasks: ['T1'],
       askedIn: null,
     });
     fillerIndex += 1;
   }
-  initialRules.push({ rule: targetRule, count: 2, tasks: ['T20', 'T21'], askedIn: null });
   const initialText = JSON.stringify(initialRules, null, 2);
   const initialBytes = new TextEncoder().encode(initialText).length;
   assert.ok(initialBytes > 64_500 && initialBytes < 65_536, `expected seed between 64,500 and 65,536 bytes, got ${initialBytes}`);
@@ -504,11 +503,20 @@ test('instruction-lessons trims oldest unasked rules under 3 counts near the 64 
   assert.ok(afterBytes <= 60_000, `expected rules.json <= 60,000 bytes after trimming, got ${afterBytes}`);
 
   const saved = JSON.parse(after.content) as Array<{ rule: string; count: number; tasks: string[]; askedIn: string | null }>;
-  assert.ok(saved.some(r => r.rule === keptAskedRule && r.askedIn === 'T999'), 'Previously asked rule must remain');
-  assert.ok(saved.some(r => r.rule === targetRule && r.count === 3 && r.askedIn === created[0]!.external_id),
-    'Target rule must reach count 3 and record askedIn after the second folder.put');
-  assert.ok(!saved.some(r => r.rule.startsWith('Old unasked rule #000 ')),
-    'Oldest unasked rule with count < 3 must be dropped first');
+  assert.ok(!saved.some(r => r.rule === oldestAskedRule),
+    'Oldest entry at index 0 must be evicted from the front regardless of askedIn');
+  const last = saved.at(-1);
+  assert.ok(last && last.rule === targetRule && last.count === 3 && last.askedIn === created[0]!.external_id,
+    'Counted rule must move to the end, survive eviction, and record askedIn after the second folder.put');
+
+  // An AI reply longer than 240 chars is clipped in code instead of failing schema validation.
+  const longRule = 'L'.repeat(280);
+  const longRun = await runInstruction(longRuleTask, 'long-rule-1', `Always obey this rule: RULE:${longRule}`);
+  assert.equal(longRun.run.state, 'done', JSON.stringify(longRun.run));
+  const afterLong = JSON.parse(readRules().content!) as Array<{ rule: string; count: number }>;
+  const clipped = afterLong.at(-1);
+  assert.equal(clipped?.rule, 'L'.repeat(240));
+  assert.equal(clipped?.count, 1);
 });
 
 test('a task Run can list and add snippets, always as AI, and cannot change or delete an existing snippet', async t => {
