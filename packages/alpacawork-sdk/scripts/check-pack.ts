@@ -39,31 +39,38 @@ try {
     "import('@alpacakit/alpacawork-sdk').then(module => process.stdout.write(JSON.stringify(Object.keys(module).sort())))",
   ], { cwd: project, encoding: 'utf8' });
   const values = [
-    'AlpacaworkApiError', 'AlpacaworkClient', 'AlpacaworkConnectionError', 'AlpacaworkRequestError',
-    'AlpacaworkUnconfirmedWriteError', 'sendHook',
+    'AlpacaworkClient', 'AlpacaworkError', 'sendHook',
   ];
   if (exported.trim() !== JSON.stringify(values)) fail('Unexpected exports: ' + exported);
 
   writeFileSync(join(project, 'consumer.ts'), `
-import { AlpacaworkClient, AlpacaworkUnconfirmedWriteError, sendHook } from '@alpacakit/alpacawork-sdk';
+import { AlpacaworkClient, AlpacaworkError, sendHook } from '@alpacakit/alpacawork-sdk';
 
 const client = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
 const hook = 'http://127.0.0.1:5499/hooks/' + 'a'.repeat(43);
 async function use() {
-  const sent = await client.automations.signal({ automation: 'A1', key: 'k', data: { status: 'failed' } });
-  const { runs } = await client.automations.runs.list({ automation: 'A1', limit: 20 });
-  const { run } = await client.automations.runs.get({ automation: 'A1', number: runs[0]!.number });
-  await client.automations.runs.stop({ automation: 'A1', number: run.number, expectedRunVersion: run.version });
-  await client.automations.get({ automation: 'A1' });
-  await client.automations.list({ under: 'P1' });
+  const sent = await client.automations.signal({ automationId: 'A1', key: 'k', data: { status: 'failed' } });
+  const { runs } = await client.automations.runs.list({ automationId: 'A1', limit: 20 });
+  const { run } = await client.automations.runs.get({ automationId: 'A1', runNumber: runs[0]!.number });
+  await client.automations.runs.stop({ automationId: 'A1', runNumber: run.number, expectedRunVersion: run.version });
+  await client.automations.get({ automationId: 'A1' });
+  await client.automations.list({ projectId: 'P1' });
+  const created = await client.tasks.createAndRequest(
+    { projectId: 'P1', title: 'Check build', instruction: 'Inspect', ai: { agent: 'claude' } },
+    { opId: 'op-1' },
+  );
+  const waited = await client.tasks.wait({ taskId: created.taskId }, { timeoutMs: 60_000 });
+  if (waited.task.lastRun) await client.runs.get({ runId: waited.task.lastRun.id });
   await sendHook({ url: hook, key: 'k', data: { status: 'failed' } });
   // @ts-expect-error data must be a JSON value
   await sendHook({ url: hook, key: 'k', data: () => 1 });
-  // @ts-expect-error automation is required
+  // @ts-expect-error automationId is required
   await client.automations.get({});
-  try { await client.automations.signal({ automation: 'A1' }); }
+  // @ts-expect-error timeoutMs is required for tasks.wait
+  await client.tasks.wait({ taskId: created.taskId }, {});
+  try { await client.automations.signal({ automationId: 'A1' }); }
   catch (error) {
-    if (error instanceof AlpacaworkUnconfirmedWriteError) console.log(error.operationId, error.cause.retry);
+    if (error instanceof AlpacaworkError) console.log(error.code, error.operation, error.opId, error.detail);
   }
   return sent.receipt.status;
 }

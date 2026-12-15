@@ -18,12 +18,16 @@ import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { readAgentsSettings } from '../agents-settings.js';
 import { defaultAiStack } from '../ai-stack.js';
 import { calendar, endOfDay } from '../analysis/calendar.js';
+import type { Caller } from '../control/authorize.js';
 import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { questionApplicable } from '../control/question-rules.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
 import { readWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
-import { automationTaskWriteConflict, evaluateAutomationTaskWrite, publicOrigin, type AutomationTaskRow } from './automation-task.js';
+import {
+  automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest, publicOrigin,
+  type AutomationTaskRow,
+} from './automation-task.js';
 import { AlpacaworkError, type BundleJson } from './bundle-ipc.js';
 import type { BundleOperationContext } from './bundle-operations.js';
 import { authorizePreviewRead, type BundleProjectRef } from './bundle-run-scope.js';
@@ -396,15 +400,14 @@ export function readSdkTaskWaitingFor(
   return { preview: false, waitingFor: waitingForOf(readPoint.source, taskId), row, readPoint };
 }
 
-export function buildSdkTaskDetail(
-  root: string,
+function assembleSdkTaskDetail(
   db: DatabaseSync,
-  ctx: BundleOperationContext,
-  state: ScopedTaskWaitingFor,
+  row: Record<string, unknown>,
+  readPoint: TaskReadPoint,
+  waitingFor: SdkTask['waitingFor'],
   taskId: string,
+  canRequest: boolean,
 ): SdkTaskDetail {
-  if (state.preview) return state.task;
-  const { row, readPoint, waitingFor } = state;
   const task = readPoint.tasksById.get(taskId)!;
   const summary = toSdkTaskSummary(row, waitingFor);
 
@@ -438,15 +441,6 @@ export function buildSdkTaskDetail(
     }
     : null;
 
-  const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
-  const canRequest = evaluateAutomationTaskWrite(
-    row as AutomationTaskRow,
-    task.meta.log,
-    ctx.automation,
-    'instruction',
-    Boolean(overlay?.stopped),
-  ).ok;
-
   const values: Record<string, BundleJson> = {};
   if (task.values) {
     for (const [key, value] of Object.entries(task.values)) {
@@ -467,6 +461,30 @@ export function buildSdkTaskDetail(
   };
 }
 
+export function buildSdkTaskDetail(
+  root: string,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  state: ScopedTaskWaitingFor,
+  taskId: string,
+): SdkTaskDetail {
+  if (state.preview) return state.task;
+  const { row, readPoint, waitingFor } = state;
+  const task = readPoint.tasksById.get(taskId)!;
+  const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
+  const responsible = readPoint.responsibleByTask.get(taskId);
+  const head = responsible ? readPoint.source.head(responsible.id) : null;
+  const canRequest = evaluateAutomationTaskWrite(
+    row as AutomationTaskRow,
+    task.meta.log,
+    ctx.automation,
+    'instruction',
+    Boolean(overlay?.stopped),
+    head,
+  ).ok;
+  return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
+}
+
 export function readSdkTask(
   root: string,
   db: DatabaseSync,
@@ -476,6 +494,32 @@ export function readSdkTask(
 ): SdkTaskDetail {
   const state = readSdkTaskWaitingFor(root, db, ctx, operation, taskId);
   return buildSdkTaskDetail(root, db, ctx, state, taskId);
+}
+
+export function readExternalSdkTask(
+  root: string,
+  db: DatabaseSync,
+  caller: Caller,
+  readScope: string | null,
+  taskId: string,
+): SdkTaskDetail {
+  const row = db.prepare(`SELECT ${taskRowColumns} FROM tasks t ${taskRowJoins}
+    WHERE t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(taskId);
+  if (!row) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
+  if (readScope !== null && String(row.project_external_id) !== readScope) {
+    throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
+  }
+  const readPoint = readWaitingForPoint(root, db, [taskId]);
+  if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
+  const waitingFor = waitingForOf(readPoint.source, taskId);
+  const responsible = readPoint.responsibleByTask.get(taskId);
+  const head = responsible ? readPoint.source.head(responsible.id) : null;
+  const canRequest = externalTaskCanRequest({
+    callerKind: caller.kind,
+    lifecycle: String(row.lifecycle),
+    head,
+  });
+  return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
 }
 
 function decodeTaskListCursor(cursor: string): readonly [string, number] {
@@ -499,6 +543,55 @@ function resolveProjectRow(
 ): BundleProjectRef | null {
   const row = db.prepare("SELECT id, external_id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(projectId);
   return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
+}
+
+function querySdkTaskPage(
+  root: string,
+  db: DatabaseSync,
+  filter: {
+    projectUuid: string | null;
+    automationId: string | null;
+    title: string | null;
+    state: TaskBaseState | readonly TaskBaseState[] | undefined;
+    since: string | null;
+    until: string | null;
+    cursor: string | undefined;
+    limit: number | undefined;
+  },
+): { tasks: SdkTask[]; nextCursor: string | null } {
+  const cursor = filter.cursor !== undefined ? decodeTaskListCursor(filter.cursor) : null;
+  const states = filter.state === undefined ? null : JSON.stringify(Array.isArray(filter.state) ? filter.state : [filter.state]);
+  const limit = filter.limit ?? 20;
+  const rows = db.prepare(`SELECT ${taskRowColumns} FROM tasks t ${taskRowJoins}
+    WHERE (? IS NULL OR t.project_task_id=?)
+      AND t.kind='task' AND t.lifecycle='active'
+      AND (? IS NULL OR (t.parent_id=t.project_task_id AND json_extract(l.entry,'$.origin.automationId')=?))
+      AND (? IS NULL OR t.title=?)
+      AND (? IS NULL OR t.base_state IN (SELECT value FROM json_each(?)))
+      AND (? IS NULL OR t.created_at>?)
+      AND (? IS NULL OR t.created_at<=?)
+      AND (? IS NULL OR t.created_at<? OR (t.created_at=? AND t.number<?))
+    ORDER BY t.created_at DESC, t.number DESC LIMIT ?`).all(
+    filter.projectUuid, filter.projectUuid,
+    filter.automationId, filter.automationId,
+    filter.title, filter.title,
+    states, states,
+    filter.since, filter.since,
+    filter.until, filter.until,
+    cursor ? cursor[0] : null, cursor ? cursor[0] : null, cursor ? cursor[0] : null, cursor ? cursor[1] : null,
+    limit + 1,
+  );
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  if (!page.length) return { tasks: [], nextCursor: null };
+
+  const taskIds = page.map(row => String(row.external_id));
+  const readPoint = readWaitingForPoint(root, db, taskIds);
+  const tasks = page.map(row => toSdkTaskSummary(row, waitingForOf(readPoint.source, String(row.external_id))));
+  const last = page.at(-1)!;
+  const nextCursor = hasMore ? encodeTaskListCursor(String(last.created_at), Number(last.number)) : null;
+  return { tasks, nextCursor };
 }
 
 export function listSdkTasks(
@@ -539,13 +632,10 @@ export function listSdkTasks(
     }
   }
 
-  const cursor = input.cursor !== undefined ? decodeTaskListCursor(input.cursor) : null;
   if (input.createdByThis && !ctx.automation) {
     return { tasks: [], nextCursor: null };
   }
 
-  const states = input.state === undefined ? null : JSON.stringify(Array.isArray(input.state) ? input.state : [input.state]);
-  const selfId = input.createdByThis ? ctx.automation!.id : null;
   let since = input.since ?? null;
   let until: string | null = null;
   if (input.createdToday) {
@@ -555,47 +645,67 @@ export function listSdkTasks(
     if (since === null || since < cutoff) since = cutoff;
     until = new Date(endOfDay(today, dayInZone)).toISOString();
   }
-  const limit = input.limit ?? 20;
-  const rows = db.prepare(`SELECT ${taskRowColumns} FROM tasks t ${taskRowJoins}
-    WHERE (? IS NULL OR t.project_task_id=?)
-      AND t.kind='task' AND t.lifecycle='active'
-      AND (? IS NULL OR (t.parent_id=t.project_task_id AND json_extract(l.entry,'$.origin.automationId')=?))
-      AND (? IS NULL OR t.title=?)
-      AND (? IS NULL OR t.base_state IN (SELECT value FROM json_each(?)))
-      AND (? IS NULL OR t.created_at>?)
-      AND (? IS NULL OR t.created_at<=?)
-      AND (? IS NULL OR t.created_at<? OR (t.created_at=? AND t.number<?))
-    ORDER BY t.created_at DESC, t.number DESC LIMIT ?`).all(
-    targetProject?.uuid ?? null, targetProject?.uuid ?? null,
-    selfId, selfId,
-    input.title ?? null, input.title ?? null,
-    states, states,
-    since, since,
-    until, until,
-    cursor ? cursor[0] : null, cursor ? cursor[0] : null, cursor ? cursor[0] : null, cursor ? cursor[1] : null,
-    limit + 1,
-  );
-
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
-  if (!page.length) return { tasks: [], nextCursor: null };
-
-  const taskIds = page.map(row => String(row.external_id));
-  const readPoint = readWaitingForPoint(root, db, taskIds);
-  const tasks = page.map(row => toSdkTaskSummary(row, waitingForOf(readPoint.source, String(row.external_id))));
-  const last = page.at(-1)!;
-  const nextCursor = hasMore ? encodeTaskListCursor(String(last.created_at), Number(last.number)) : null;
-  return { tasks, nextCursor };
+  return querySdkTaskPage(root, db, {
+    projectUuid: targetProject?.uuid ?? null,
+    automationId: input.createdByThis ? ctx.automation!.id : null,
+    title: input.title ?? null,
+    state: input.state,
+    since,
+    until,
+    cursor: input.cursor,
+    limit: input.limit,
+  });
 }
 
-export function readSdkRun(
+export function listExternalSdkTasks(
   root: string,
   db: DatabaseSync,
-  ctx: BundleOperationContext,
+  readScope: string | null,
+  input: {
+    projectId?: string;
+    automationId?: string;
+    title?: string;
+    state?: TaskBaseState | readonly TaskBaseState[];
+    since?: string;
+    limit?: number;
+    cursor?: string;
+  },
+): { tasks: SdkTask[]; nextCursor: string | null } {
+  let targetProject: BundleProjectRef | null = null;
+  if (input.projectId !== undefined) {
+    if (readScope !== null && input.projectId !== readScope) {
+      throw new AlpacaworkError('forbidden', 'tasks.list', 'Caller cannot list tasks in this project');
+    }
+    const found = resolveProjectRow(db, input.projectId);
+    if (!found) throw new AlpacaworkError('not_found', 'tasks.list', 'Project does not exist');
+    targetProject = found;
+  } else if (readScope !== null) {
+    const found = resolveProjectRow(db, readScope);
+    if (!found) return { tasks: [], nextCursor: null };
+    targetProject = found;
+  }
+
+  return querySdkTaskPage(root, db, {
+    projectUuid: targetProject?.uuid ?? null,
+    automationId: input.automationId ?? null,
+    title: input.title ?? null,
+    state: input.state,
+    since: input.since ?? null,
+    until: null,
+    cursor: input.cursor,
+    limit: input.limit,
+  });
+}
+
+function readSdkRunCore(
+  root: string,
+  db: DatabaseSync,
   runId: string,
+  scope: {
+    authorizeTask: (taskId: string, projectUuid: string, projectExternalId: string) => void;
+    authorizeProject: (projectExternalId: string | null, projectUuid: string | null) => void;
+  },
 ): SdkRunDetail {
-  const simulated = readPreviewRun(root, db, ctx, runId);
-  if (simulated) return simulated;
   const parsedId = runIdSchema.safeParse(runId);
   if (!parsedId.success) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
 
@@ -605,13 +715,11 @@ export function readSdkRun(
     if (!requested) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
 
     if (isTaskRun(requested)) {
-      const taskRow = db.prepare(`SELECT id, external_id, project_task_id FROM tasks
-        WHERE external_id=? AND kind='task' AND lifecycle<>'deleted'`).get(requested.task);
+      const taskRow = db.prepare(`SELECT t.id, t.external_id, t.project_task_id, proj.external_id AS project_external_id
+        FROM tasks t JOIN tasks proj ON proj.id = t.project_task_id
+        WHERE t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(requested.task);
       if (!taskRow) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-      authorizePreviewRead(db, ctx.target, 'runs.get', requested.task);
-      if (ctx.scopeProject !== null && String(taskRow.project_task_id) !== ctx.scopeProject.uuid) {
-        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-      }
+      scope.authorizeTask(requested.task, String(taskRow.project_task_id), String(taskRow.project_external_id));
 
       const actual = carrierOf(requested, id => store.get(id) ?? undefined) ?? requested;
       const stored = store.getFileText(actual.id, 'result');
@@ -631,16 +739,12 @@ export function readSdkRun(
       }
       const { projectId } = requested.automation;
       if (projectId === null) {
-        if (ctx.scopeProject !== null) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-        authorizePreviewRead(db, ctx.target, 'runs.get', null);
+        scope.authorizeProject(null, null);
       } else {
         const projectRow = db.prepare(`SELECT id FROM tasks
           WHERE external_id=? AND kind='project' AND lifecycle<>'deleted'`).get(projectId);
         if (!projectRow) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-        authorizePreviewRead(db, ctx.target, 'runs.get', projectId);
-        if (ctx.scopeProject !== null && String(projectRow.id) !== ctx.scopeProject.uuid) {
-          throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-        }
+        scope.authorizeProject(projectId, String(projectRow.id));
       }
 
       const stored = store.getFileText(requested.id, 'result');
@@ -661,4 +765,50 @@ export function readSdkRun(
   } finally {
     store.close();
   }
+}
+
+export function readSdkRun(
+  root: string,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  runId: string,
+): SdkRunDetail {
+  const simulated = readPreviewRun(root, db, ctx, runId);
+  if (simulated) return simulated;
+  return readSdkRunCore(root, db, runId, {
+    authorizeTask: (taskId, projectUuid) => {
+      authorizePreviewRead(db, ctx.target, 'runs.get', taskId);
+      if (ctx.scopeProject !== null && projectUuid !== ctx.scopeProject.uuid) {
+        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+      }
+    },
+    authorizeProject: (projectExternalId, projectUuid) => {
+      if (projectExternalId === null) {
+        if (ctx.scopeProject !== null) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+        authorizePreviewRead(db, ctx.target, 'runs.get', null);
+        return;
+      }
+      authorizePreviewRead(db, ctx.target, 'runs.get', projectExternalId);
+      if (ctx.scopeProject !== null && projectUuid !== ctx.scopeProject.uuid) {
+        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+      }
+    },
+  });
+}
+
+export function readExternalSdkRun(
+  root: string,
+  db: DatabaseSync,
+  readScope: string | null,
+  runId: string,
+): SdkRunDetail {
+  const checkScope = (projectExternalId: string | null) => {
+    if (readScope !== null && projectExternalId !== readScope) {
+      throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+    }
+  };
+  return readSdkRunCore(root, db, runId, {
+    authorizeTask: (_taskId, _projectUuid, projectExternalId) => checkScope(projectExternalId),
+    authorizeProject: projectExternalId => checkScope(projectExternalId),
+  });
 }

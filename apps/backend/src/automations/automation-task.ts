@@ -1,22 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import type { AiRow, AiStackPrefix } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
-import type { AutomationConfig } from '@alpacawork/contract/automation-program';
+import type { AutomationConfig, SdkAi } from '@alpacawork/contract/automation-program';
+import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
-import { hasOpenUserQuestion, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
+import { hasOpenUserQuestion, type TaskActor, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
-import { defaultAiStack } from '../ai-stack.js';
-import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
+import { readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import type { Caller } from '../control/authorize.js';
 import { PlacementCommands } from '../control/placement-commands.js';
-import { RequestService } from '../control/requests.js';
+import { conversationRequiresReview, RequestService } from '../control/requests.js';
 import { ControlTaskCommands } from '../control/task-commands.js';
 import { reportState } from '../control/task-reports.js';
 import { tasksIn, type ControlTx } from '../control/task-transition.js';
 import { AlpacaworkError } from './bundle-ipc.js';
-import { frozenBundleAiFromSettings, type BundleAutomation } from './bundle-store.js';
+import { availableBundleAiCandidates, frozenBundleAiFromSettings, type BundleAutomation } from './bundle-store.js';
 
 export type AutomationTaskWritePurpose = 'instruction' | 'stop';
 
@@ -26,7 +27,8 @@ export type AutomationTaskConflictReason =
   | 'task_stopped'
   | 'task_awaiting_review'
   | 'task_open_user_question'
-  | 'task_user_requested_error';
+  | 'task_user_requested_error'
+  | 'conversation_requires_review';
 
 export type AutomationTaskEligibilityFacts = {
   lifecycle: string;
@@ -34,6 +36,7 @@ export type AutomationTaskEligibilityFacts = {
   hold: boolean;
   userRequested: boolean;
   openUserQuestion: boolean;
+  conversationRequiresReview?: boolean;
 };
 
 export type AutomationTaskRow = {
@@ -78,7 +81,17 @@ export function automationTaskWriteConflict(
   if (facts.baseState === 'stopped') return 'task_stopped';
   if (facts.baseState === 'waiting') return 'task_awaiting_review';
   if (facts.openUserQuestion) return 'task_open_user_question';
+  if (facts.conversationRequiresReview) return 'conversation_requires_review';
   return null;
+}
+
+/** Single authoritative check for whether an external SDK caller can currently send tasks.request to a task. */
+export function externalTaskCanRequest(facts: {
+  callerKind: Caller['kind'];
+  lifecycle: string;
+  head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined;
+}): boolean {
+  return facts.callerKind === 'human' && facts.lifecycle === 'active' && !conversationRequiresReview(facts.head);
 }
 
 /** Single authoritative check combining direct-creation ownership and write eligibility facts. */
@@ -88,6 +101,7 @@ export function evaluateAutomationTaskWrite(
   automation: Pick<BundleAutomation, 'id'> | null,
   purpose: AutomationTaskWritePurpose,
   stoppedOverride = false,
+  head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined = null,
 ): AutomationTaskWriteEligibility {
   if (!automation || publicOrigin(row.origin)?.automationId !== automation.id || row.parent_id !== row.project_task_id) {
     return { ok: false, code: 'forbidden' };
@@ -99,11 +113,13 @@ export function evaluateAutomationTaskWrite(
     hold: Boolean(row.hold),
     userRequested: Boolean(row.user_requested),
     openUserQuestion: hasOpenUserQuestion(log),
+    conversationRequiresReview: conversationRequiresReview(head),
   }, purpose);
   return conflict === null ? { ok: true } : { ok: false, code: 'conflict', reason: conflict };
 }
 
 const UNAVAILABLE_AI_REASONS = new Set(['agent_unavailable', 'invalid_selection', 'selection_required', 'agent_not_configured']);
+const INVALID_EXTERNAL_AI_REASONS = new Set(['agent_not_configured', 'invalid_selection', 'selection_required']);
 
 function isUnavailableAiFailure(error: unknown): boolean {
   return error instanceof Problem && error.reason !== undefined && UNAVAILABLE_AI_REASONS.has(error.reason.kind);
@@ -113,6 +129,17 @@ export type ResolvedAutomationTaskAi =
   | { kind: 'keep' }
   | { kind: 'default'; first: AiRow }
   | { kind: 'explicit'; rows: readonly AiRow[] };
+
+function resolveDefaultTaskAi(
+  config: AgentsSettings,
+  operation: 'tasks.request' | 'tasks.createAndRequest',
+): ResolvedAutomationTaskAi {
+  // Task placement owns selection; Run execution checks command availability and can hand off before delivery.
+  const first = availableBundleAiCandidates(config)[0];
+  if (!first)
+    throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
+  return { kind: 'default', first: { agent: first.agent, values: first.launch.values } };
+}
 
 /** Resolve AI selection for tasks.request / tasks.createAndRequest against ownership and declared aliases. */
 export function resolveAutomationTaskAi(
@@ -135,23 +162,7 @@ export function resolveAutomationTaskAi(
   });
   const settings = readAgentsSettings(root);
   if (settings.ok === false) throw settings.error;
-  if (selections === null) {
-    const candidates = defaultAiStack(settings.config);
-    let first: AiRow | undefined;
-    for (const candidate of candidates) {
-      try {
-        if (launchSnapshot(settings.config, candidate.agent, 'start', process.env.PATH ?? '', candidate.values).ok) {
-          first = candidate;
-          break;
-        }
-      } catch (error) {
-        if (!isUnavailableAiFailure(error)) throw error;
-      }
-    }
-    if (!first)
-      throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
-    return { kind: 'default', first };
-  }
+  if (selections === null) return resolveDefaultTaskAi(settings.config, operation);
   const rows: AiRow[] = [];
   for (const selection of selections) {
     try {
@@ -162,6 +173,46 @@ export function resolveAutomationTaskAi(
   }
   if (!rows.length)
     throw new AlpacaworkError('temporary', operation, 'The declared AI is currently unavailable', 'ai_unavailable', { reason: 'no_ai' });
+  return { kind: 'explicit', rows };
+}
+
+/** Resolve AI selection for external SDK tasks.request / tasks.createAndRequest against configured agents. */
+export function resolveExternalTaskAi(
+  root: string,
+  operation: 'tasks.request' | 'tasks.createAndRequest',
+  inputAi: SdkAi | readonly SdkAi[] | undefined,
+  hasOwner: boolean,
+): ResolvedAutomationTaskAi {
+  if (hasOwner) {
+    if (inputAi !== undefined)
+      throw new AlpacaworkError('invalid', operation, 'Omit ai when the task already has an owner');
+    return { kind: 'keep' };
+  }
+  const settings = readAgentsSettings(root);
+  if (settings.ok === false) throw settings.error;
+  if (inputAi === undefined) return resolveDefaultTaskAi(settings.config, operation);
+  const selections = Array.isArray(inputAi) ? inputAi : [inputAi];
+  const rows: AiRow[] = [];
+  for (const selection of selections) {
+    try {
+      const launch = frozenBundleAiFromSettings(settings.config, {
+        agent: selection.agent,
+        model: selection.model ?? null,
+        effort: selection.effort ?? null,
+      });
+      rows.push({ agent: selection.agent, values: launch.values });
+    } catch (error) {
+      if (error instanceof Problem && error.reason !== undefined) {
+        if (INVALID_EXTERNAL_AI_REASONS.has(error.reason.kind)) {
+          throw new AlpacaworkError('invalid', operation, error.message);
+        }
+        if (error.reason.kind === 'agent_unavailable') continue;
+      }
+      throw error;
+    }
+  }
+  if (!rows.length)
+    throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
   return { kind: 'explicit', rows };
 }
 
@@ -200,9 +251,9 @@ export function assertAutomationInstructionSize(
   return body;
 }
 
-export function requestAutomationTask(
+export function requestSdkTask(
   tx: ControlTx,
-  actor: AutomationTaskActor,
+  actor: TaskActor,
   options: {
     operation: 'tasks.request' | 'tasks.createAndRequest';
     taskId: string;
@@ -280,7 +331,7 @@ export function createAutomationTaskAndRequest(
     runNumber: options.number,
   };
   const task = createAutomationTask(tx, automation, options);
-  return requestAutomationTask(tx, actor, {
+  return requestSdkTask(tx, actor, {
     operation: 'tasks.createAndRequest',
     taskId: task.id,
     instruction: options.instruction,
@@ -290,9 +341,9 @@ export function createAutomationTaskAndRequest(
   });
 }
 
-export function stopAutomationTask(
+export function stopSdkTask(
   tx: ControlTx,
-  actor: AutomationTaskActor,
+  actor: TaskActor,
   options: { taskId: string; opId: string },
 ) {
   const task = tasksIn(tx).get(options.taskId);

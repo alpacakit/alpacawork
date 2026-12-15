@@ -174,6 +174,26 @@ function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
   } finally { runs.close(); }
 }
 /** Recorded words are optional; authorization never reads or verifies their content. */
+function authorizeWriteActs(
+  db: DatabaseSync,
+  caller: Caller,
+  acts: import('../entries.js').WriteActs,
+  options?: { withQuote?: boolean; message?: string },
+) {
+  const [first, ...rest] = Array.isArray(acts) ? acts : [acts];
+  const run = (act: import('../entries.js').WriteAct) => {
+    const quote = options?.withQuote ? recordedQuote(caller, act.quote) : null;
+    const decision = authorize(db, caller, act.action, { task: act.task, quote, ...(options?.message !== undefined ? { message: options.message } : {}) });
+    if (decision.readOnly) {
+      throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission');
+    }
+    return decision;
+  };
+  let decision = run(first);
+  for (const act of rest) decision = run(act);
+  return decision;
+}
+
 function recordedQuote(caller: Caller, text: string | undefined): string | null {
   if (text === undefined) return null;
   if (caller.kind !== 'coordinator')
@@ -931,8 +951,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const caller = pinned!;
         const input = checkedValues as Record<string, unknown>;
         readControl(db => {
-          const act = implementation.act!(input, { root, db, caller, cwd });
-          authorize(db, caller, act.action, { task: act.task, quote: null });
+          const acts = implementation.act!(input, { root, db, caller, cwd });
+          authorizeWriteActs(db, caller, acts);
         });
         automationIngress.take(implementation.automationIngress(input));
       }
@@ -943,8 +963,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const values = checkedValues as Record<string, unknown>, caller = pinned!;
         const { actor } = readControl(db => {
           screenRunning(db, caller);
-          const act = implementation.act!(values, { root, db, caller, cwd });
-          return authorize(db, caller, act.action, { task: act.task, quote: null });
+          const acts = implementation.act!(values, { root, db, caller, cwd });
+          return authorizeWriteActs(db, caller, acts);
         });
         // Self-journaled commands compare their prepared input with their own receipt.
         if (implementation.journaled || !operationRecorded(opId)) {
@@ -994,8 +1014,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           if (runs) {
             const caller = callerOf(c.req.raw);
             const { actor } = readControl(db => {
-              const action = implementation!.act!(values as Record<string, unknown>, { root, db, caller, cwd });
-              return authorize(db, caller, action.action, { task: action.task, quote: null });
+              const acts = implementation!.act!(values as Record<string, unknown>, { root, db, caller, cwd });
+              return authorizeWriteActs(db, caller, acts);
             });
             const output = await route.handler(values as never, { ...requestContext, actor } as never);
             return c.json(links(output), 200, jsonHeaders);
@@ -1009,8 +1029,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
               // It keeps its own operation record, so it is authorized on a read of the control database.
               const { actor } = readControl(db => {
                 screenRunning(db, caller);
-                const act = implementation.act!(values as Record<string, unknown>, { root, db, caller, cwd });
-                return authorize(db, caller, act.action, { task: act.task, quote: null });
+                const acts = implementation.act!(values as Record<string, unknown>, { root, db, caller, cwd });
+                return authorizeWriteActs(db, caller, acts);
               });
               if (preparationFault) throw preparationFault.error;
               const saved = await route.handler(values as never, { ...requestContext, actor, opId } as never);
@@ -1036,9 +1056,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const sourceRequest = values && typeof values === 'object' && 'sourceRequest' in values
                   ? values.sourceRequest as string | undefined : undefined;
                 const message = recordMessage(db, current, sourceRequest);
-                const act = implementation!.act!(values as Record<string, unknown>, { root, db, caller: current, cwd }), action = act.action;
-                const quote = recordedQuote(current, act.quote);
-                const decision = authorize(db, current, action, { task: act.task, quote, message });
+                const acts = implementation!.act!(values as Record<string, unknown>, { root, db, caller: current, cwd });
+                const decision = authorizeWriteActs(db, current, acts, { withQuote: true, message });
                 return { current, actor: decision.actor };
               };
               // Operation IDs belong to the program attempt that supplied them.

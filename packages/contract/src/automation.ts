@@ -44,8 +44,8 @@ export const automationSignalResultSchema = z.strictObject({
 });
 export const automationInputInput = z.strictObject({ task: taskIdSchema, request: z.uuid().optional() });
 export const automationInputResultSchema = z.strictObject({
-  automation: automationIdSchema,
-  run: revision,
+  automation: automationIdSchema.nullable(),
+  run: revision.nullable(),
   data: z.json(),
 });
 export type AutomationSignalResult = z.infer<typeof automationSignalResultSchema>;

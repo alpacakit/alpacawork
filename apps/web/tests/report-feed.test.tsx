@@ -27,6 +27,7 @@ import { historyProtection } from "../src/data/history-window";
 import { markdownMediumId } from "../src/domain/markdown";
 import { turnResources } from "../src/data/turns";
 import { historyCursor, type TurnWork } from "@alpacawork/contract";
+import { automationInputNote } from "@alpacawork/contract/automation";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
 /** Steps as the server lists them once the lead's row is opened. */
@@ -1823,4 +1824,38 @@ test("top-of-feed window protection keeps visible rows, opened rows, open repeat
   const imageId = markdownMediumId(`log:T1:${imageEvent.id}`, { kind: "file", occurrence: 0, path: "chart.png", alt: "chart" });
   act(() => useViewStore.getState().setImage(imageId));
   await waitFor(() => expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(imageEvent) }));
+});
+
+test("a request carrying reference data folds its input command for both external and automation requests, but not when quoted", async () => {
+  await inEnglish();
+  const reqId = "11111111-1111-4111-8111-111111111111";
+  const otherId = "22222222-2222-4222-8222-222222222222";
+  const note = automationInputNote("T1", reqId);
+  const data = screenData(tree({
+    tasks: [dto({ state: "doing" })],
+    history: {
+      T1: historyFixture([
+        { id: otherId, kind: "request", at: "2026-09-24T09:20:00Z", by: "human", summary: `Quoted note:${note}` },
+        { id: reqId, kind: "request", at: "2026-09-24T09:10:00Z", by: "human", summary: `Inspect the payload${note}` },
+      ]),
+    },
+  }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+
+  const ownRow = document.querySelector<HTMLElement>(`[data-report-key="request:${reqId}"]`)!;
+  const quotedRow = document.querySelector<HTMLElement>(`[data-report-key="request:${otherId}"]`)!;
+  expect(ownRow).not.toBeNull();
+  expect(quotedRow).not.toBeNull();
+
+  // Expand both rows to inspect their rendered bodies.
+  for (const row of [ownRow, quotedRow]) {
+    const toggle = row.querySelector<HTMLElement>("button[aria-expanded]");
+    if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  }
+  await waitFor(() => expect(ownRow.querySelector("[data-handed-input]")).not.toBeNull());
+  expect(ownRow.textContent).toContain("Inspect the payload");
+  expect(ownRow.textContent).not.toContain("alpacawork automation input --task T1");
+
+  expect(quotedRow.querySelector("[data-handed-input]")).toBeNull();
+  expect(quotedRow.textContent).toContain("alpacawork automation input --task T1");
 });
