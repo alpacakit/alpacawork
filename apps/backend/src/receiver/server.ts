@@ -118,7 +118,7 @@ import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
-import { isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
+import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
@@ -621,7 +621,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const records = projection.current?.records;
     return readUnfinishedRunRecords(root).flatMap(run => run.state === 'running' && run.pids.agent !== null ? [{
       runId: run.id, taskId: run.task,
-      title: isAutomationRun(run) ? `${run.automation.automationId} #${run.automation.runNumber}`
+      title: isAutomationRun(run) ? automationRunTitle(run.automation)
         : run.task === null ? '' : records?.summary(run.task)?.title ?? '',
       role: run.role,
       model: launchModelAndEffort(run.launch).modelId, pid: run.pids.agent }] : []);

@@ -525,6 +525,7 @@ export async function run(event, context) {
       automation: {
         automationId: 'A1',
         runNumber: 1,
+        previewId: null,
         operationId: randomUUID(),
         kind: 'agent',
         projectId: 'P1',

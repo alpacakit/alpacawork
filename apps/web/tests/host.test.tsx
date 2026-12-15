@@ -114,11 +114,13 @@ test("the coordinator's Run is named in the screen's language, not by the title 
   expect(screen.queryByText("Unlocalized coordinator title")).toBeNull();
 });
 
-test("an automation Run renders its automation title instead of being mislabeled as the coordinator", async () => {
+test("an automation Run renders its automation title (or localized preview label when unsaved) instead of being mislabeled as the coordinator", async () => {
   const automation = { ...run(1, 31), taskId: null, role: "automation" as const, title: "A1 #3" };
-  vi.spyOn(api, "request").mockResolvedValue({ ...status, sample: { ...status.sample!, runs: [automation] } });
+  const unsavedPreview = { ...run(2, 12), taskId: null, role: "automation" as const, title: "" };
+  vi.spyOn(api, "request").mockResolvedValue({ ...status, sample: { ...status.sample!, runs: [automation, unsavedPreview] } });
   render(<TestWorkspace data={screenData(tree())}><HostTab /></TestWorkspace>);
   expect(await screen.findByText("A1 #3", { selector: "[data-host-run] span" })).toBeTruthy();
+  expect(screen.getByText(i18n.t("panels:host.automationPreview"), { selector: "[data-host-run] span" })).toBeTruthy();
   expect(screen.queryByText("Coordinator", { selector: "[data-host-run] span" })).toBeNull();
 });
 

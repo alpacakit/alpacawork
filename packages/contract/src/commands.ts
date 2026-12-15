@@ -362,9 +362,14 @@ const runListResultSchema = z.object({
     role: runRoleSchema, agent: agentNameSchema, state: runStateSchema, reason: runReasonSchema.nullable(),
     stopRequested: z.boolean(), createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).nullable(),
     parentRun: runIdSchema.nullable(),
-    automation: z.object({
-      automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), kind: automationRunKindSchema,
-    }).strict().nullable(),
+    automation: z.union([
+      z.object({
+        automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), previewId: z.null(), kind: automationRunKindSchema,
+      }).strict(),
+      z.object({
+        automationId: automationIdSchema.nullable(), runNumber: z.null(), previewId: z.string().min(1), kind: automationRunKindSchema,
+      }).strict(),
+    ]).nullable(),
   }).strict()),
   errors: z.array(errorEntrySchema), omitted: z.number().int().positive().optional(), cursor: z.string().optional(),
 }).strict();

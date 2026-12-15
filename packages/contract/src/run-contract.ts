@@ -191,6 +191,11 @@ export const automationRunKindSchema = z.enum(['agent', 'coordinator']);
 export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
 /**
  * Identity and hard time bounds for an automation AI call (`agent.run` or `coordinator.run`).
+ * Mirrors `automation_operations`'s `(automation_id, run_number, preview_id)` ownership rule with two mutually
+ * exclusive execution targets:
+ * - Saved automation run (`previewId: null`): has both external `automationId` (`A<number>`) and positive `runNumber`.
+ * - Preview (`previewId` non-empty, `runNumber: null`): has `previewId`, with `automationId` set to `A<number>` when
+ *   previewing a saved automation or `null` when previewing an unsaved draft.
  * `automationId` stores the public external ID (`A<number>`) directly: `automations.external_id` is generated from
  * the immutable `number` column, matching how `runs.task_id` and `task_log` `origin.automationId` store external IDs.
  * `deadlineAt` is the call's overall absolute UTC ceiling (when `timeoutMs` is explicit, creation + `timeoutMs`
@@ -200,16 +205,36 @@ export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
  * concurrency slot does not eat into execution time. Both are enforced by the Run layer independently of
  * `limits.run_minutes`.
  */
-export const automationRunMetaSchema = z.object({
-  automationId: automationIdSchema,
-  runNumber: z.number().int().positive().safe(),
+const automationRunMetaCommon = {
   operationId: z.string().min(1),
   kind: automationRunKindSchema,
   projectId: taskIdSchema.nullable(),
   deadlineAt: z.iso.datetime({ offset: true }),
   runLimitMs: z.number().int().positive().safe(),
-}).strict();
+};
+export const automationRunMetaSchema = z.union([
+  z.object({
+    automationId: automationIdSchema,
+    runNumber: z.number().int().positive().safe(),
+    previewId: z.null(),
+    ...automationRunMetaCommon,
+  }).strict(),
+  z.object({
+    automationId: automationIdSchema.nullable(),
+    runNumber: z.null(),
+    previewId: z.string().min(1),
+    ...automationRunMetaCommon,
+  }).strict(),
+]);
 export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
+/**
+ * Short display label for an automation Run in machine/host views: `<automationId> #<runNumber>` for a saved run,
+ * `<automationId>` for a saved automation preview, or `""` for an unsaved preview (named in the reader's language).
+ */
+export function automationRunTitle(meta: Pick<AutomationRunMeta, 'automationId' | 'runNumber' | 'previewId'>): string {
+  if (meta.previewId === null) return `${meta.automationId} #${meta.runNumber}`;
+  return meta.automationId ?? '';
+}
 /** Conversation hosts alpacawork reads: run sessions and agent readers share them. */
 export const sessionProviderSchema = agentNameSchema;
 export const runCallerSchema = z.object({ run: runIdSchema }).strict().nullable();
