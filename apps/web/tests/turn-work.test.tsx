@@ -37,7 +37,7 @@ const job = (id: string, minute: number): TurnJob => {
 };
 const seat = (key: string, role: TurnSeat["role"]): TurnSeat => ({ key, role, task: "T1", title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
 const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdicts: [] });
-const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, version, live: false, reasons: [] });
+const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, tokens: null, version, live: false, reasons: [] });
 const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () => undefined;
 const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const t = ((key: string) => key) as never;

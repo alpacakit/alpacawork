@@ -228,6 +228,7 @@ test("opening the 18th visible row in an idle live turn (no working runs) does n
           from: new Date(Date.UTC(2026, 8, 24, 9, 59, 0)).toISOString(),
           to: null,
           seats: 0,
+          tokens: null,
           version: "v1",
           live: true,
           reasons: [],
@@ -334,7 +335,7 @@ test("working card placed under a waiting question (askedNow) renders liveWorkin
   ]);
   const liveProjection = {
     key: "turn-live-not-in-history",
-    head: { from: "2026-09-25T10:00:00.000Z", to: null, seats: 2, version: "v-live", live: true, reasons: [] },
+    head: { from: "2026-09-25T10:00:00.000Z", to: null, seats: 2, tokens: null, version: "v-live", live: true, reasons: [] },
     work: {
       version: "v-live",
       ms: 5000,

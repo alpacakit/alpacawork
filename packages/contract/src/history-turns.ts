@@ -35,6 +35,8 @@ export const turnHeadSchema = z.object({
   to: instant.nullable(),
   /** The rows its work lists (its seats), so the screen keeps their room before the work is read. 0: nobody worked in it. */
   seats: count,
+  /** The tokens its Runs used in all, as its work says them (null: none recorded): its figures are said with the History. */
+  tokens: count.nullable(),
   /** Changes whenever what `task/turns` answers for it may have: a reader that holds this version reads nothing again. */
   version: z.string().min(1),
   /** A Run of it is still going. */

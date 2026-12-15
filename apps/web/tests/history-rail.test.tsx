@@ -33,7 +33,7 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
     { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
-  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const head = (from: string) => ({ from, to: null, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({ tasks: [dto()], questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [] }));
@@ -85,14 +85,15 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(row("R1")).toBeNull();
 });
 
-test("a record that ended a request keeps the room of its check count and tokens while they are read, and they come into it", async () => {
+test("a record that ended a request keeps the room of its check count while it is read, and says its tokens from the start", async () => {
   // The checklist and the turns' work are read after History, and are not answered until the test gives them.
   vi.stubGlobal("fetch", (url: string) => /task\/(checklist|turns)\?/.test(String(url)) ? new Promise(() => {}) : Promise.reject(new TypeError("no network")));
   const { row, read, work } = await twoTurns({ reading: true });
   const open = row("E1"), closed = row("E0");
   expect(open.querySelector("[data-report-card-open]")).not.toBeNull();
-  // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens keep their room
-  // beside the time. Closed, the count keeps its room beside the figures. The head keeps a held count unseen open too,
+  // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens come with the
+  // turn's head, so they are said already and nothing waits for them. Closed, the count keeps its room beside the
+  // figures. The head keeps a held count unseen open too,
   // so its height is the same either way.
   const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] div[data-turn-check-held]");
   expect(heldFold).not.toBeNull();
@@ -101,9 +102,7 @@ test("a record that ended a request keeps the room of its check count and tokens
   expect(heldHead).not.toBeNull();
   expect(heldHead!.parentElement?.className).toContain("invisible");
   expect(heldHead!.parentElement?.getAttribute("aria-hidden")).toBe("true");
-  const heldTokens = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-figures] [data-held-words]");
-  expect(heldTokens?.textContent).toMatch(/tokens$/);
-  expect(open.querySelector("[data-turn-tokens]")).toBeNull();
+  expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/);
   expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).not.toBeNull();
   const foldParent = heldFold!.parentElement!, foldAt = [...foldParent.children].indexOf(heldFold!);
   // Once read, each takes the place kept for it, and nothing is kept any more.
@@ -121,7 +120,6 @@ test("a record that ended a request keeps the room of its check count and tokens
   const fold = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
   expect(fold.parentElement).toBe(foldParent);
   expect([...foldParent.children].indexOf(fold)).toBe(foldAt);
-  await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
   expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
   // Open, the head keeps its count too, unseen and out of the reading, so its height is the same either way; the body's
@@ -306,7 +304,7 @@ test("one word for one act: your words and what the Coordinator passes on are a 
     { id: "Q1", kind: "question", at: "2026-09-24T05:09:00Z", title: "Which one?", summary: "The first or the second?", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") }] as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
@@ -379,7 +377,7 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
     { id: question, kind: "question", at: `${day}:09:00Z`, title: "Which one?", summary: "The first or the second?", ...part(key, "result") },
     { id: `R${key}`, kind: "request", at: `${day}:00:20Z`, by: "main", message: key, title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part(key, "covered") },
     { id: key, kind: "dialogue", at: `${day}:00:00Z`, title: "An empty search shows everything", summary: "I asked the Task.", ...part(key, "ask") }]) as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
