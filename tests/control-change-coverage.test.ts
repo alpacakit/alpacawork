@@ -2,7 +2,7 @@ import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVers
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
-import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -70,7 +70,7 @@ test('seeded real operations cover writers and every committed row change has it
   after(() => { if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath; });
   const setting = fixtureAgentSetting('claude');
   setting.params = Object.fromEntries(Object.keys(setting.params).map(key => [key, []]));
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} }, aiStack: [{ agent: 'fake', values: {} }] }));
   const journal = keepControlChanges(root, new ChangeLog(1024)); after(journal.close);
   const audit = changeAudit(root, journal.log); after(audit.close);
   const observed = observeWriteSites(inventory); after(observed.close);
@@ -93,7 +93,7 @@ test('seeded real operations cover writers and every committed row change has it
     }
   });
   const files = [{ path: 'main.ts', source: `
-export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1 }, uses: { destinations: ['synthetic'] } };
+export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1, waitForPrevious: false }, uses: { destinations: ['synthetic'] } };
 /** Proceed with a synthetic delivery. */
 export function trigger() { return { run: true, reason: 'Accepted' }; }
 /** Record a synthetic delivery. */
@@ -102,7 +102,8 @@ export async function run(event, context) {
     if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
     return { summary: 'Released' };
   }
-  await context.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
+  await context.folder.put({ path: 'notes.md', content: 'Synthetic note', expectedDigest: null });
+  await context.tasks.createAndRequest({ title: 'Delivery task', instruction: 'Handle delivery.', data: { example: true } });
   return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
 }
 ` }];
@@ -129,7 +130,7 @@ export async function run(event, context) {
   };
   try {
     const prepared = prepareAutomationVersion(root, files);
-    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, true));
+    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, 'run', human));
     const { automation: draft } = await step('save and review an automation bundle', () =>
       bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files }, context()));
     const id = draft.id;
@@ -148,7 +149,7 @@ export async function run(event, context) {
         const automation = readBundleAutomation(db, id);
         return { automation, version: bundleVersion(db, automation.uuid, automation.latest) };
       });
-      return runtime.preview('P1', automation, version, syntheticEvent(), human, true);
+      return runtime.preview('P1', automation, version, syntheticEvent(), human, 'run', human);
     });
     const signal = (data: { n: number } | { hold: true }) =>
       write(db => acceptSignal(db, readBundleAutomation(db, id), data, human, randomUUID(), date(), null));
@@ -201,6 +202,18 @@ export async function run(event, context) {
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);
       const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const nowIso = date().toISOString();
+      const pendingFolderOp = randomUUID();
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,1,'destinations.send',?,'2026-12-15','2026-12-15','running')`)
+        .run(randomUUID(), automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,2,'folder.put',?,'2026-12-15','2026-12-15','running')`)
+        .run(pendingFolderOp, automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO file_operations(id,op_id,kind,task_uuid,destination_path,fingerprint,state)
+        VALUES (?,?,'put',?,'automations/A1/pending.md','fp','prepared')`)
+        .run(randomUUID(), pendingFolderOp, automation.projectUuid);
+      settleFolderWrite(db, pendingFolderOp, 'folder.put', 'conflict');
       closeRehearsalBundleRuns(db, date());
       const run = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0];
       assert.equal(run?.state, 'skipped');

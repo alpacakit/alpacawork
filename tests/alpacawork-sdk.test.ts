@@ -114,6 +114,41 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
     if (resent.automationEnabled) assert.equal(resent.result.duplicate, true);
     await edit('disable', { automation: draft.id });
     assert.deepEqual(await sendHook({ url: hookUrl, key: 'hook-2', data: {} }), { automationEnabled: false, result: null });
+
+    assert.deepEqual(await client.coordinator.getContext(), { memo: null, messages: [], truncated: false });
+    const store = new ControlStore(f.root);
+    const memoAt = '2026-12-15T02:00:00.000Z';
+    const messageAt = '2026-12-15T02:05:00.000Z';
+    try {
+      store.write(db => {
+        const existing = db.prepare('SELECT id FROM coordinator_conversations WHERE cleared_at IS NULL').get();
+        const conversationId = existing ? String(existing.id) : randomUUID();
+        if (existing) {
+          db.prepare('UPDATE coordinator_conversations SET memo_text=?,memo_updated_at=?,memo_through_turn_no=? WHERE id=?')
+            .run('Current focus', memoAt, 0, conversationId);
+        } else {
+          db.prepare('INSERT INTO coordinator_conversations(id,started_at,memo_text,memo_updated_at,memo_through_turn_no) VALUES (?,?,?,?,?)')
+            .run(conversationId, memoAt, 'Current focus', memoAt, 0);
+        }
+        db.prepare(`INSERT INTO requests(id,task_id,placement_id,conversation_id,head_run_id,mode,purpose,author,body,delivery_state,submitted_at,coordinator_turn_no)
+          VALUES (?,NULL,NULL,?,NULL,'new','instruction',?,'Check the queue','queued',?,1)`)
+          .run(randomUUID(), conversationId, JSON.stringify({ kind: 'human' }), messageAt);
+      });
+    } finally { store.close(); }
+    assert.deepEqual(await client.coordinator.getContext(), {
+      memo: { text: 'Current focus', updatedAt: memoAt },
+      messages: [{ at: messageAt, text: 'Check the queue' }],
+      truncated: false,
+    });
+    // Outside an automation, only a person may read coordinator context (outside coordinator and task Runs are refused).
+    const asCoordinator = await fetch(new URL('/api/commands/coordinator/context/get', server.url), {
+      headers: { 'x-alpacawork-provider': 'codex', 'x-alpacawork-conversation': 'outside-conv' },
+    });
+    assert.equal(asCoordinator.status, 403);
+    const asProgram = await fetch(new URL('/api/commands/coordinator/context/get', server.url), {
+      headers: { authorization: `Alpacawork-Program ${'a'.repeat(64)}` },
+    });
+    assert.equal(asProgram.status, 403);
   } finally {
     await server.close();
   }

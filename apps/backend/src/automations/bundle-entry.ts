@@ -101,7 +101,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       if (!reply) return;
       pending.delete(message.id);
       if (message.type === 'operate-result') reply.resolve(message.value);
-      else reply.reject(new AlpacaworkError(message.error.code, message.error.operation, message.error.message, message.error.recordCode));
+      else reply.reject(new AlpacaworkError(message.error.code, message.error.operation, message.error.message, message.error.recordCode, message.error.detail));
     }
   });
   controller.signal.addEventListener('abort', () => {

@@ -123,7 +123,7 @@ export type AutomationEventReference = {
 };
 
 export type AutomationRunError = {
-  code: "limit" | "forbidden" | "invalid" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing" | "interrupted" | "timeout" | "program_start_failed" | "program_no_result" | null;
+  code: "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted" | "ai_unavailable" | "destination_missing" | "interrupted" | "program_start_failed" | "program_no_result" | null;
   message: string | null;
   file: string | null;
   line: number | null;
@@ -141,6 +141,28 @@ export type AutomationSignalResult = {
     reasonKind: string | null;
   };
   duplicate: boolean;
+};
+
+/** Coordinator memo and subsequent user messages. */
+export type CoordinatorContext = {
+  /** Current coordinator memo, or null if none is set or no conversation is open. */
+  memo: 
+    | {
+        /** Current coordinator memo text. */
+        text: string;
+        /** ISO 8601 UTC timestamp when the memo was last updated. */
+        updatedAt: string;
+      }
+    | null;
+  /** User messages sent after the memo, ordered oldest first (up to 8 messages and 8 KiB total). */
+  messages: ({
+    /** ISO 8601 UTC timestamp when the user sent this message. */
+    at: string;
+    /** User message text. */
+    text: string;
+  })[];
+  /** True if older user messages were omitted to stay within the 8-message or 8 KiB limit. */
+  truncated: boolean;
 };
 
 export type AutomationRunState = "waiting" | "running" | "done" | "skipped" | "failed" | "stopped";
@@ -280,7 +302,7 @@ export type SignalEvent = {
 
 export type AutomationEvent = ScheduleEvent | TaskStateChangedEvent | TaskMessageEvent | RunStateChangedEvent | SignalEvent;
 
-export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing";
+export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted" | "ai_unavailable" | "destination_missing";
 
 export type AutomationRunOperation = {
   name: string;
@@ -1018,12 +1040,15 @@ export const automationShapes = {
               "limit",
               "forbidden",
               "invalid",
+              "not_found",
+              "conflict",
               "temporary",
               "unknown_result",
+              "timeout",
+              "aborted",
               "ai_unavailable",
               "destination_missing",
               "interrupted",
-              "timeout",
               "program_start_failed",
               "program_no_result"
             ]
@@ -1136,6 +1161,60 @@ export const automationShapes = {
         }
       },
       "duplicate": {
+        "type": "boolean"
+      }
+    }
+  },
+  "CoordinatorContext": {
+    "type": "object",
+    "required": [
+      "memo",
+      "messages",
+      "truncated"
+    ],
+    "properties": {
+      "memo": {
+        "type": "union",
+        "options": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "updatedAt"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "at",
+            "text"
+          ],
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "truncated": {
         "type": "boolean"
       }
     }
@@ -1455,8 +1534,12 @@ export const automationShapes = {
       "limit",
       "forbidden",
       "invalid",
+      "not_found",
+      "conflict",
       "temporary",
       "unknown_result",
+      "timeout",
+      "aborted",
       "ai_unavailable",
       "destination_missing"
     ]
@@ -2717,7 +2800,8 @@ export const automationResponseShapes = {
   signal: "AutomationSignalResult",
   runList: "AutomationRunListResult",
   runGet: "AutomationRunGetResult",
-  runStop: "AutomationRunStopResult"
+  runStop: "AutomationRunStopResult",
+  coordinatorGetContext: "CoordinatorContext"
 } as const;
 
 export const automationRoutes = {
@@ -2726,7 +2810,8 @@ export const automationRoutes = {
   signal: { method: "POST", path: "/api/commands/automation/signal" },
   runList: { method: "GET", path: "/api/commands/automation/run/list" },
   runGet: { method: "GET", path: "/api/commands/automation/run/get" },
-  runStop: { method: "POST", path: "/api/commands/automation/run/stop" }
+  runStop: { method: "POST", path: "/api/commands/automation/run/stop" },
+  coordinatorGetContext: { method: "GET", path: "/api/commands/coordinator/context/get" }
 } as const;
 
 export const automationProjections = {

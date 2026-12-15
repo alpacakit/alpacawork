@@ -14,11 +14,12 @@ import { readTask } from '../control/task-store.js';
 import { sourceMessage } from '../coordinator/messages.js';
 import type { Context, ServerCommand } from '../entries.js';
 import { restoreId } from '../release/journal.js';
+import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
 import { bundleRunScope } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, bundleRunsPage, readBundleEvent, readBundleRun,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
@@ -195,7 +196,7 @@ function listCheckpoint(log: ChangeLog, cursor: string | undefined, now: Date) {
 
 export const bundleCommands = {
   'automation/operate': {
-    act: () => ({ action: { name: 'automation.operate' }, task: null }), journaled: true,
+    act: () => ({ action: { name: 'automation.operate' }, task: null }), journaled: true, limit: 512 * 1024,
     run: (_root, input, context) => {
       const source = caller(context);
       if (source.kind !== 'program') throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires an automation credential');
@@ -315,7 +316,7 @@ export const bundleCommands = {
           return { automation, project, trial, choice: { event, version } };
         });
         if (!choice) return { trial, preview: null };
-        const preview = await runtime(context).preview(project, automation, choice.version, choice.event, actor(context), 'trial');
+        const preview = await runtime(context).preview(project, automation, choice.version, choice.event, actor(context), 'trial', caller(context));
         bundleNowRead(root, db => {
           if (!db.prepare('SELECT 1 FROM automations WHERE id=? AND latest_digest=? AND deleted=0').get(automation.uuid, choice.version.digest))
             throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
@@ -337,7 +338,7 @@ export const bundleCommands = {
           ? events[0]! : bundleEventChoice(db, root, version.config, project, automation, input, now);
         return { automation, project, version, event, events };
       });
-      const preview = event ? await runtime(context).preview(project, automation, version, event, actor(context), input.run ? 'run' : 'trigger') : null;
+      const preview = event ? await runtime(context).preview(project, automation, version, event, actor(context), input.run ? 'run' : 'trigger', caller(context)) : null;
       return { events, preview };
     },
   },
@@ -351,7 +352,8 @@ export const bundleCommands = {
         : bundleDestinationReadiness(db, root, automation.projectUuid, destinations).missingDestinations;
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.trigger.run') AS should_run
+      const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.trigger.run') AS should_run,
+        json_extract(result,'$.folderSnapshot') AS folder_snapshot
         FROM automation_previews WHERE automation_id=? AND digest=? AND at>=?
         AND json_extract(result,'$.hash')=?`).get(automation.uuid, automation.latest, new Date(now.getTime() - 7 * 86_400_000).toISOString(), input.previewHash);
       if (!selected) throw new Problem(PROBLEM_CODE.conflict, 'Preview changed; run the preview again',
@@ -363,7 +365,17 @@ export const bundleCommands = {
       if (!event || !isDeepStrictEqual(event, stored)) throw new Problem(PROBLEM_CODE.conflict, 'Event changed; run the preview again');
       if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND mode='trial' AND state IN ('waiting','running')").get(automation.uuid))
         throw new Problem(PROBLEM_CODE.conflict, 'An automation trial is already running');
-      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now);
+      const snapshot = selected.folder_snapshot === null ? null : folderSnapshotSchema.parse(JSON.parse(String(selected.folder_snapshot)));
+      if (snapshot) {
+        const projectUuid = runProject(db, automation, event);
+        const project = projectUuid === null ? null : db.prepare('SELECT external_id FROM tasks WHERE id=?').get(projectUuid);
+        try { assertFolderSnapshot(db, root, automation.id, project ? String(project.external_id) : null, automation.project, snapshot); }
+        catch (error) {
+          if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.conflict) throw error;
+          throw new Problem(PROBLEM_CODE.conflict, error.message, automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }));
+        }
+      }
+      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot);
       return input.receipt === 'start' ? { number: admitted.number }
         : { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
@@ -468,8 +480,15 @@ export const bundleCommands = {
       const origin = taskOrigin(readTask(db, input.task, 'none').meta.log);
       if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
       const a = readBundleAutomation(db, origin.automationId, readScope);
-      const row = db.prepare('SELECT data FROM automation_task_inputs WHERE task_id=?').get(input.task);
-      return { automation: a.id, run: origin.runNumber, data: row ? JSON.parse(String(row.data)) : null };
+      const row = input.request !== undefined
+        ? db.prepare(`SELECT i.data, json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
+            JOIN requests r ON r.id=i.request_id
+            WHERE i.task_id=? AND i.request_id=?`).get(input.task, input.request)
+        : db.prepare(`SELECT i.data, json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
+            JOIN requests r ON r.id=i.request_id
+            WHERE i.task_id=? ORDER BY i.saved_at DESC, i.rowid DESC LIMIT 1`).get(input.task);
+      const runNumber = row?.run_number !== null && row?.run_number !== undefined ? Number(row.run_number) : origin.runNumber;
+      return { automation: a.id, run: runNumber, data: row ? JSON.parse(String(row.data)) : null };
     }),
   },
 } satisfies { [N in AutomationCommands]: ServerCommand<CommandInput<N>> };

@@ -5,7 +5,8 @@ import { commandUpload, deliverableFileResponse } from './deliverable-transport.
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
-import { BundleRuntime } from '../automations/bundle-runtime.js';
+import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
+import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';
 import type { AutomationJudgeTransport } from '../agents/adapters/judge-claude.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
@@ -1296,6 +1297,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       stopDelivery.gate();
       new RunEventImporter(runStore()).pass();
     }
+    bundleNowWrite(root, settleRecoveredFolderWrites);
     context.installBuiltins?.();
   }
   function activateWritableServices() {
@@ -1305,7 +1307,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopUpdates = monitorUpdates(root, error => console.error('Update discovery needs attention', error));
     stopTelemetry = monitorTelemetry(telemetry);
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
-      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
+      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge, changed: attachmentChanged,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {

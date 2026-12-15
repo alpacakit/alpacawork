@@ -126,7 +126,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     });
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
-  const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest, automation.live)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative -mx-4 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
@@ -169,8 +169,9 @@ function PaneTabs({ pane }: { pane: AutomationPane }) {
 const reviewToRead = (version: Version) => version.review.state !== "ok" && !version.review.acknowledged;
 /** A destination it sends to that is not entered yet: it cannot be turned on until it is. */
 const missingDestination = (version: Version) => (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
-/** Whether turning a version on waits for what the before-on band shows: an unread review, a missing destination. */
-const needsBefore = (version: Version) => reviewToRead(version) || missingDestination(version);
+/** Whether turning a version on waits for what the before-on band shows: an unread review, a missing destination, or newly requested coordinator access. */
+const needsBefore = (version: Version, live?: Version | null) =>
+  reviewToRead(version) || missingDestination(version) || Boolean(version.facts.coordinator) && !live?.facts.coordinator;
 
 function AutomationActions({ automation, phone, beforeOn, onRead, onTry }: {
   automation: Automation; phone: boolean; beforeOn: boolean; onRead: () => void; onTry: () => void;
@@ -189,7 +190,7 @@ function AutomationActions({ automation, phone, beforeOn, onRead, onTry }: {
     {(on || !beforeOn && !automation.awaitingEnable) && <button type="button" data-automation-toggle aria-label={label} title={label}
       disabled={disabled || act.isPending} className={tool} onClick={event => {
         event.stopPropagation();
-        if (!on && needsBefore(automation.latest)) onRead();
+        if (!on && needsBefore(automation.latest, automation.live)) onRead();
         else act.mutate({ act: on ? "disable" : "enable", automation });
       }}>
       <Icon name={on ? "pause" : "play"} className="size-4 flex-none" />
@@ -277,7 +278,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   const act = useAutomationAct();
   const writeDisabled = useWriteDisabled();
   const latest = automation.latest;
-  const enable = () => needsBefore(latest) ? onRead() : act.mutate({ act: "enable", automation });
+  const enable = () => needsBefore(latest, live) ? onRead() : act.mutate({ act: "enable", automation });
   const [discarding, setDiscarding] = useState(false);
   const [diff, setDiff] = useState(false);
   return <BandFrame data-automation-band="awaiting" sticky={diff} title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
@@ -355,6 +356,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-1">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
       {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
+      {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
       <DirectEffects version={latest} />
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}
     </SummaryGrid>

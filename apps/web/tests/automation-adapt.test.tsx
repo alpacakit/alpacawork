@@ -21,7 +21,7 @@ test("directory deltas retain unchanged rows and remove deleted rows without agg
 
 test("a version the coordinator saved says so, with the person's words it was asked in", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false } as AutomationVersion["facts"];
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false, coordinator: false } as AutomationVersion["facts"];
   const version = (savedBy: unknown) => toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy, files: [],
     facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null });
@@ -44,11 +44,11 @@ test("what a person writes for a signal goes to the server as one signal holding
 
 test("an AI row is said as a short judgement or as whom a task goes to only when the server read it used one way alone", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false,
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false, coordinator: false,
     ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask"], costHint: null },
       { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.ai.ask"], costHint: null },
-      { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.create"], costHint: null },
-      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.create"], costHint: null },
+      { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.createAndRequest"], costHint: null },
+      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.request"], costHint: null },
       { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask", "run.ai.ask"], costHint: null },
       { name: "legacy", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
       { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] } as AutomationVersion["facts"];
@@ -107,8 +107,19 @@ test("the server's reason kinds are said in words, a limit naming the operation 
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;
   const { reasonText } = await import("../src/features/automations/words");
-  expect([reasonText(t, { reasonKind: "limit:tasks.create", reasonText: null }), reasonText(t, { reasonKind: "limit:destinations.send", reasonText: null }), reasonText(t, { reasonKind: "timeout", reasonText: "The automation exceeded its time limit" })])
-    .toEqual(["Reached the limit of tasks one run may make", "Reached the limit of destinations.send", "Stopped at its time limit"]);
+  expect([
+    reasonText(t, { reasonKind: "limit:tasks.create", reasonText: null }),
+    reasonText(t, { reasonKind: "limit:tasks.createAndRequest", reasonText: null }),
+    reasonText(t, { reasonKind: "limit:tasks.request", reasonText: null }),
+    reasonText(t, { reasonKind: "limit:destinations.send", reasonText: null }),
+    reasonText(t, { reasonKind: "timeout", reasonText: "The automation exceeded its time limit" }),
+  ]).toEqual([
+    "Reached the limit of tasks one run may make",
+    "Reached the limit of tasks one run may make",
+    "Reached the limit of tasks one run may make",
+    "Reached the limit of destinations.send",
+    "Stopped at its time limit",
+  ]);
 });
 
 test("an operation's target is said in the person's words: a destination by name and host, never a showing's own task number; a read is a read", async () => {
@@ -129,4 +140,45 @@ test("an operation's target is said in the person's words: a destination by name
     "Could not send to ledger (hooks.receiver.test): The destination answered 500"]);
   const { reasonText } = await import("../src/features/automations/words");
   expect(reasonText(t, run)).toBe("The destination answered 500");
+});
+
+test("task write operations render human-readable text for live, preview, and failed outcomes without raw operation names", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations") as never;
+  const { operationText } = await import("../src/features/automations/words");
+  const facts = {
+    when: { event: "signal" as const, where: {}, textKey: "trigger.signal", filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 2, timezone: "UTC" },
+    ai: [{ name: "worker", agent: "codex", model: "sol", effort: "high", use: "task" as const, stage: "run" as const, costHint: null }],
+    outside: [], directNetwork: false,
+  };
+  const cases = [
+    { name: "tasks.createAndRequest", target: null, input: { title: "Audit" }, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.createAndRequest", target: "T4", input: { title: "Audit" }, replaced: false, result: { taskId: "T4" }, code: null, usage: null },
+    { name: "tasks.request", target: null, input: { ai: "worker" }, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.request", target: "T7", input: {}, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.request", target: "T7", input: { ai: "worker" }, replaced: false, result: { taskId: "T7" }, code: null, usage: null },
+    { name: "tasks.request", target: "T7", input: {}, replaced: false, result: null, code: "conflict", failed: true, usage: null },
+    { name: "tasks.stop", target: null, input: {}, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.stop", target: "T7", input: {}, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.stop", target: "T7", input: {}, replaced: false, result: { taskId: "T7" }, code: null, usage: null },
+    { name: "tasks.stop", target: "T7", input: {}, replaced: false, result: null, code: "conflict", failed: true, usage: null },
+  ];
+  const lines = cases.map(op => operationText(t, op, facts));
+  expect(lines).toEqual([
+    "Create task “Audit” and ask AI",
+    "Created task T4 and asked AI",
+    "Assign the task it makes to sol(high)",
+    "Send a request to T7",
+    "Sent a request to T7 (sol(high))",
+    "Couldn’t send a request to T7: The task couldn’t accept this action in its current state",
+    "Stop the task it makes",
+    "Stop task T7",
+    "Stopped task T7",
+    "Couldn’t stop task T7: The task couldn’t accept this action in its current state",
+  ]);
+  for (const line of lines) {
+    expect(line).not.toMatch(/tasks\.(create|createAndRequest|request|stop)/);
+  }
 });
