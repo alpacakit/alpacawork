@@ -14,6 +14,7 @@ import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
+import { deliverableViewOf } from "@/domain/viewer-target";
 import { HeadTakes, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab } from "@/features/reader/files/FilesTab";
@@ -292,13 +293,7 @@ export function OpenTaskTabBody({
     return (
       <DeliverableStage
         key={activeTab.deliverableId}
-        target={{
-          kind: "deliverable",
-          id: activeTab.deliverableId,
-          version: activeTab.version,
-          mode: activeTab.mode,
-          history: activeTab.history,
-        }}
+        target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
       />
     );

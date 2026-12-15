@@ -6,6 +6,8 @@
     "person": "Added manually",
     "change": "Changes",
     "compare": "Compare",
+    "readFailed": "Couldn't load the deliverable",
+    "compareFailed": "Couldn't load the comparison with version {{n}}",
     "compareWith": "Compare with v{{n}}",
     "production": "Creation info",
     "open": "Open",

@@ -2,6 +2,7 @@ import { ENTRY_ROW, EntryFace } from "./EntryFace";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type IconName } from "@/components/ui/icon";
+import { bringIntoRow } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import type { Task, TaskDetail } from "@/data/types";
@@ -36,11 +37,8 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
   };
   // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
   const bringShown = (box: HTMLDivElement) => {
-    const shown = box.querySelector<HTMLElement>("[aria-current]");
-    if (!shown) return;
-    const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
-    if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
-    else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
+    const shown = box.querySelector("[aria-current]");
+    if (shown) bringIntoRow(box, shown, FADE);
   };
   // Again when the row or what it holds changes size (a count or a related list arriving, a phone turned), and only
   // then: a row scrolled by hand stays where it was left.

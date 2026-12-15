@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export function AnnotatedImage({
   const imgRef = useRef<HTMLImageElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [localExpanded, setLocalExpanded] = useState(false);
 
   const isExpanded = controlledExpanded ?? localExpanded;
@@ -61,11 +63,12 @@ export function AnnotatedImage({
     return true;
   });
 
-  useEffect(() => {
+  // Before paint, so a picture the browser already holds never shows the room kept for one still on its way.
+  useLayoutEffect(() => {
     const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      setNatural({ w: img.naturalWidth, h: img.naturalHeight });
-    }
+    setFailed(false);
+    setNatural(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0
+      ? { w: img.naturalWidth, h: img.naturalHeight } : null);
   }, [src]);
 
   const boxes = useMemo(() => {
@@ -86,18 +89,9 @@ export function AnnotatedImage({
       });
   }, [annotations, natural]);
 
-  const [expandedWidthPx, setExpandedWidthPx] = useState<number | undefined>(undefined);
-
-  // Measure the available frame width when expanded so inline zoom stays crisp (~1.75x, capped at 900px)
-  // even for 2x-DPR screenshots.
-  useEffect(() => {
-    if (!isExpanded || !scrollRef.current || !natural) {
-      setExpandedWidthPx(undefined);
-      return;
-    }
-    const container = scrollRef.current;
-    setExpandedWidthPx(Math.round(Math.min(Math.max(container.clientWidth * 1.75, 560), 900)));
-  }, [isExpanded, natural]);
+  // Enlarged, a picture shows at its own size: a small phone screenshot is not stretched into a blur, and a large one
+  // shows every detail, scrolled within the frame.
+  const expandedWidthPx = isExpanded && natural ? natural.w : undefined;
 
   // Once the expanded width has committed to the DOM, center the primary annotation box + label in view.
   useEffect(() => {
@@ -114,42 +108,60 @@ export function AnnotatedImage({
     });
   }, [isExpanded, expandedWidthPx, natural, boxes]);
 
+  if (failed) {
+    return (
+      <ReadFailure
+        what={t("image.unavailable", { name: alt })}
+        retry={() => setFailed(false)}
+        className="rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)"
+      />
+    );
+  }
+
   return (
     <div
       data-inline-image-frame=""
       data-expanded={isExpanded || undefined}
+      data-picture={natural ? (natural.w > natural.h ? "wide" : "tall") : undefined}
+      // A picture at rest is set apart by its fill alone; the line shows only while it is enlarged, marking the picture
+      // being read. The line keeps its width when clear, so nothing moves as it shows.
       className={cn(
         "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
-          ? "border-lit-line bg-bg"
-          : "flex justify-center overflow-hidden border-line bg-(--inbox-fill) p-(--inbox-sp-2)",
+          ? "flex flex-col border-lit-line bg-bg"
+          : "flex justify-center overflow-hidden border-transparent bg-(--inbox-fill) p-(--inbox-sp-2)",
+        // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
+        !natural && "min-h-72",
       )}
     >
+      {/* Enlarged, the close button stands in its own row above the picture, so it never covers what is being read. */}
       {isExpanded && (
-        <Button
-          variant="outline"
-          data-inline-image-close=""
-          aria-label={t("imageSlider.closeImage")}
-          title={t("imageSlider.closeImage")}
-          onClick={() => setExpanded(false)}
-          className="absolute top-2 right-2 z-2 size-(--inbox-ctrl-h) rounded-(--inbox-r-sm) border-lit-line bg-raised p-0 text-ink shadow-float hover:bg-hover narrow:size-11"
-        >
-          <Icon name="close" className="size-4" />
-        </Button>
+        <div className="flex justify-end border-b border-line p-(--inbox-sp-1)">
+          <Button
+            variant="quiet"
+            data-inline-image-close=""
+            aria-label={t("imageSlider.closeImage")}
+            title={t("imageSlider.closeImage")}
+            onClick={() => setExpanded(false)}
+            className="size-(--inbox-ctrl-h) rounded-(--inbox-r-sm) p-0 text-ink narrow:size-11"
+          >
+            <Icon name="close" className="size-4" />
+          </Button>
+        </div>
       )}
 
       <div
         ref={scrollRef}
         className={cn(
           isExpanded
-            ? "max-h-[70vh] w-full overflow-auto p-(--inbox-sp-3) narrow:max-h-[38vh]"
+            ? "max-h-[70vh] w-full overflow-auto p-(--inbox-sp-3)"
             : "inline-flex max-w-full justify-center",
         )}
       >
         <div
           className={cn(
-            "relative inline-block align-top",
-            !isExpanded && "max-w-full",
+            // Enlarged, the picture is centred while narrower than the frame and scrolls from its start when wider.
+            isExpanded ? "relative mx-auto" : "relative inline-block max-w-full align-top",
           )}
           style={isExpanded && expandedWidthPx ? { width: `${expandedWidthPx}px` } : undefined}
         >
@@ -174,6 +186,7 @@ export function AnnotatedImage({
                   setNatural({ w: target.naturalWidth, h: target.naturalHeight });
                 }
               }}
+              onError={() => setFailed(true)}
               className={cn(
                 "block rounded-(--inbox-r-sm) object-contain",
                 isExpanded ? "h-auto w-full max-w-none" : cn("max-w-full", maxHeightClass),

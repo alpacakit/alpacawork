@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { fileOpening } from "../src/domain/task-files";
-import { viewerCopy, viewerTarget } from "../src/domain/viewer-target";
+import { deliverableAddress, viewerCopy, viewerTarget } from "../src/domain/viewer-target";
 import { decodeText } from "../src/domain/text-bytes";
 import { fileReading } from "../src/features/reader/viewer/FilePages";
 import { isStep } from "../src/state/history-step";
@@ -39,6 +39,12 @@ test("a Task's file read in the viewer copies with its Task; a code file by its 
     return target?.kind === "file" && viewerCopy(target);
   }))
     .toEqual(["T151/samples/a.yml", "/repo/src/a.ts", null]);
+});
+
+test("a deliverable's address keeps the part it opens, whatever characters its label has", () => {
+  const view = { version: 3, part: "最初の画面（下まで） 100%" };
+  expect(viewerTarget(deliverableAddress("D12", view))).toEqual({ kind: "deliverable", id: "D12", ...view });
+  expect(viewerTarget(deliverableAddress("D12", { history: true, mode: "compare" }))).toEqual({ kind: "deliverable", id: "D12", history: true, mode: "compare" });
 });
 
 test("a checklist address and a file with checklist words resolve separately", () => {

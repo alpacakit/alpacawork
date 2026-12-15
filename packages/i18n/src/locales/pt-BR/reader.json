@@ -6,6 +6,8 @@
     "person": "Adicionada manualmente",
     "change": "Alterações",
     "compare": "Comparar",
+    "readFailed": "Não foi possível carregar o entregável",
+    "compareFailed": "Não foi possível carregar a comparação com a versão {{n}}",
     "compareWith": "Comparar com v{{n}}",
     "production": "Dados de criação",
     "open": "Abrir",

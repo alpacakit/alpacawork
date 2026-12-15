@@ -25,3 +25,13 @@ export function useScrollMore(box: HTMLElement | null) {
   }, [box, at]);
   return more || undefined;
 }
+
+/**
+ * Scrolls a row that scrolls sideways just enough to show `item`, kept `clear` pixels off a faded edge; an item already
+ * in view leaves the row where it is, so a press never moves what was pressed.
+ */
+export function bringIntoRow(row: HTMLElement, item: Element, clear = 0) {
+  const bounds = row.getBoundingClientRect(), place = item.getBoundingClientRect();
+  if (place.left < bounds.left + clear) row.scrollLeft -= bounds.left + clear - place.left;
+  else if (place.right > bounds.right - clear) row.scrollLeft += place.right - bounds.right + clear;
+}

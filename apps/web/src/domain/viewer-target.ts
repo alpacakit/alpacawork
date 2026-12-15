@@ -4,18 +4,16 @@ import { fileKind, isAbsolutePath } from "@alpacawork/contract";
  * What the viewer reads, as the URL's `view` names it:
  * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
- * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1]`: a deliverable entity version.
+ * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
 export type DeliverableMode = "whole" | "change" | "compare";
-export type DeliverableViewerTarget = {
-  kind: "deliverable";
-  id: string;
-  version?: number;
-  mode?: DeliverableMode;
-  history?: boolean;
-};
+/** How one deliverable is opened: which version, which of its parts, and whether it is compared or shown with its history. */
+export type DeliverableView = { version?: number; mode?: DeliverableMode; history?: boolean; part?: string };
+export type DeliverableViewerTarget = { kind: "deliverable"; id: string } & DeliverableView;
+/** The view alone, out of a target or a tab that carries it among other fields. */
+export const deliverableViewOf = ({ version, mode, history, part }: DeliverableView): DeliverableView => ({ version, mode, history, part });
 export type ChecklistViewerTarget = {
   kind: "checklist";
   task: string;
@@ -36,7 +34,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
     if (automation[2]) target.runNumber = Number(automation[2]);
     return target;
   }
-  const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?([a-z0-9=&_-]+))?$/.exec(value);
+  const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
   if (deliverable) {
     const target: DeliverableViewerTarget = { kind: "deliverable", id: deliverable[1]! };
     if (deliverable[2]) target.version = Number(deliverable[2]);
@@ -45,6 +43,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
       const mode = params.get("mode");
       if (mode === "whole" || mode === "change" || mode === "compare") target.mode = mode;
       if (params.get("history") === "1") target.history = true;
+      const part = params.get("part");
+      if (part) target.part = part;
     }
     return target;
   }
@@ -73,14 +73,12 @@ export function checklistAddress(task: string, item?: string, seq?: number): str
   return seq ? `checklist:${task}/${item}@${seq}` : `checklist:${task}/${item}`;
 }
 
-export function deliverableAddress(
-  id: string,
-  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
-): string {
+export function deliverableAddress(id: string, options?: DeliverableView): string {
   const base = options?.version ? `deliverable:${id}@${options.version}` : `deliverable:${id}`;
   const params = new URLSearchParams();
   if (options?.mode && options.mode !== "whole") params.set("mode", options.mode);
   if (options?.history) params.set("history", "1");
+  if (options?.part) params.set("part", options.part);
   const query = params.toString();
   return query ? `${base}?${query}` : base;
 }

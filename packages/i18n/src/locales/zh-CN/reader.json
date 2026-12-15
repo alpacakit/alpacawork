@@ -6,6 +6,8 @@
     "person": "手动添加的版本",
     "change": "变更点",
     "compare": "比较",
+    "readFailed": "无法加载交付物",
+    "compareFailed": "无法加载与第 {{n}} 版的比较",
     "compareWith": "与第 {{n}} 版比较",
     "production": "创建信息",
     "open": "打开",
