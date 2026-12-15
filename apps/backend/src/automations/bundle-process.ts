@@ -8,12 +8,13 @@ import { terminateRecordedGroup } from '../runs/termination.js';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
   type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
-  type BundlePhase, type OperationFailure, type RunPermission, type TriggerResult,
+  type BundlePhase, type OperationCallOptions, type OperationFailure, type PhaseClockHandle, type RunPermission, type TriggerResult,
 } from './bundle-ipc.js';
 
 export { AlpacaworkError } from './bundle-ipc.js';
 export type {
-  BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase, RunResult, TriggerResult,
+  BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase,
+  OperationCallOptions, PhaseClockHandle, RunResult, TriggerResult,
 } from './bundle-ipc.js';
 
 const outputLimit = 16_384;
@@ -26,7 +27,15 @@ export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
-  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, operation?: { id?: string }): Awaitable<unknown>;
+  operate(
+    phase: BundlePhase,
+    name: AutomationOperation,
+    input: unknown,
+    signal: AbortSignal,
+    number?: number,
+    options?: OperationCallOptions,
+    clock?: PhaseClockHandle,
+  ): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
 export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
@@ -139,7 +148,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   let sequence = 0;
   let outcome: BundleOutcome | null = null;
   const operations = new AbortController();
-  const inFlight = new Map<number, AbortController>();
+  const activeOperations = new Map<number, AbortController>();
   const finished = bundleReply<void>();
   const closed = bundleReply<void>();
   const recorded = bundleReply<boolean>();
@@ -147,14 +156,19 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
     if (completedAt !== null) return;
     completedAt = Date.now();
     operations.abort();
-    for (const call of inFlight.values()) call.abort(new AlpacaworkError('aborted', 'automation', 'The automation was stopped'));
-    inFlight.clear();
+    for (const call of activeOperations.values()) call.abort();
+    activeOperations.clear();
     finished.resolve();
   };
   const abort = () => { send(child, { type: 'abort' }); done(); };
   const expire = () => { if (completedAt === null) { timedOut = true; abort(); } };
   const cancel = () => { if (completedAt === null) { abortedBySignal = true; abort(); } };
+  let phaseDeadlineAt = Date.now() + BUNDLE_TRIGGER_MS;
   let deadline = setTimeout(expire, BUNDLE_TRIGGER_MS);
+  const phaseClock: PhaseClockHandle = {
+    hold: () => () => {},
+    remainingMs: () => Math.max(0, phaseDeadlineAt - Date.now()),
+  };
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
 
@@ -203,6 +217,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         if (permission.allowed) {
           phase = 'run';
           clearTimeout(deadline);
+          phaseDeadlineAt = Date.now() + launch.timeoutMinutes * 60_000;
           deadline = setTimeout(expire, launch.timeoutMinutes * 60_000);
         }
         send(child, { type: 'run-permission', permission });
@@ -212,48 +227,25 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         const { name, id } = message;
         if (!admitted || !Object.hasOwn(automationOperations, name) || !Number.isSafeInteger(id) || id <= sequence) return;
         sequence = id;
-        const call = new AbortController();
-        inFlight.set(id, call);
-        const onParentAbort = () => call.abort(new AlpacaworkError('aborted', name, 'The automation was stopped'));
-        operations.signal.addEventListener('abort', onParentAbort, { once: true });
-        if (operations.signal.aborted) onParentAbort();
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeoutMs = message.timeoutMs;
-        if (timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs >= 0) {
-          if (timeoutMs === 0) {
-            call.abort(new AlpacaworkError('timeout', name, 'The operation timed out'));
-          } else {
-            timer = setTimeout(() => {
-              call.abort(new AlpacaworkError('timeout', name, 'The operation timed out'));
-            }, timeoutMs);
-            timer.unref?.();
-          }
-        }
+        const callAbort = new AbortController();
+        activeOperations.set(id, callAbort);
+        const callSignal = AbortSignal.any([operations.signal, callAbort.signal]);
         try {
           if (phase !== message.phase)
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
-          const value = await callbacks.operate(phase, name, message.input, call.signal);
+          const options: OperationCallOptions | undefined =
+            message.timeoutMs !== undefined ? { timeoutMs: message.timeoutMs } : undefined;
+          const value = await callbacks.operate(phase, name, message.input, callSignal, id, options, phaseClock);
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {
-          const normalized = error instanceof AlpacaworkError
-            ? error
-            : call.signal.aborted && call.signal.reason instanceof AlpacaworkError
-              ? call.signal.reason
-              : error;
-          if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, normalized) });
+          if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, error) });
         } finally {
-          clearTimeout(timer);
-          operations.signal.removeEventListener('abort', onParentAbort);
-          inFlight.delete(id);
+          activeOperations.delete(id);
         }
         return;
       }
       case 'operate-cancel': {
-        const call = inFlight.get(message.id);
-        if (call && !call.signal.aborted) {
-          call.abort(new AlpacaworkError(message.reason, 'automation',
-            message.reason === 'timeout' ? 'The operation timed out' : 'The operation was aborted'));
-        }
+        activeOperations.get(message.id)?.abort();
         return;
       }
       case 'outcome':

@@ -9,9 +9,9 @@ import { isRunEnded, type ReadRunRecord, type RunRecord } from '@alpacawork/cont
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { RunStore, type ReadRunSnapshot, type StoredPlacement } from '@alpacawork/runs';
 import { readAgentsSettings } from '../agents-settings.js';
-import { ballFactsOf, type BallSource } from './ball.js';
+import { ballFactsOf, type BallCode, type BallSource } from './ball.js';
 import { questionSnapshot } from './question-rules.js';
-import { ReturnLifecycle } from './return-lifecycle.js';
+import { ReturnLifecycleRead, type ReturnLifecycleReadRuns } from './return-lifecycle.js';
 import { arrivingRequests, endedOwnWork, requesterSeat } from './return-rules.js';
 import { BOUNDARY_LOG, boundarySettled, logFacts } from './task-reports.js';
 import { TaskRepository } from './task-store.js';
@@ -19,17 +19,7 @@ import { ownerRunEndBoundary } from './task-transition.js';
 import { ownerHead, rowsByTask, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
 
 export type WaitingFor = 'ai' | 'answer' | 'review' | null;
-
-export type BallCode =
-  | 'none'
-  | 'review'
-  | 'gate'
-  | 'question'
-  | 'failed_user'
-  | 'parent_question'
-  | 'failed_parent'
-  | 'child'
-  | 'owner';
+export type { BallCode };
 
 export type WaitingForFacts = {
   ownerRunning: boolean;
@@ -79,27 +69,27 @@ export function waitingForOf(source: WaitingForSource, taskId: string): WaitingF
   const task = source.task(taskId);
   if (!task) return null;
   const ownerRuns = source.ownerRuns(taskId);
-  const ownerRunning = ownerRuns.some(run => run.state === 'running');
-  const held = task.meta.hold;
-  const ownerQueued = ownerRuns.some(run => run.state === 'queued');
-  if (ownerRunning || held || ownerQueued) {
-    return waitingForFromFacts({
-      ownerRunning, held, ownerQueued,
-      ball: 'owner', hasPendingReturn: false, ownerEndPendingError: false,
-    });
-  }
-  const ball = evaluate(TASK_POLICY.ball, ballFactsOf(source, taskId)).code as BallCode;
-  let hasPendingReturn = false;
-  let ownerEndPendingError = false;
-  if (ball === 'owner') {
-    const seat = seatFactsOf(source, taskId);
-    hasPendingReturn = seat.pending.length > 0 ||
-      arrivingRequests(source.requests, source.facts).some(request => requesterSeat(request, source.facts) === taskId);
-    if (!hasPendingReturn) ownerEndPendingError = source.ownerEndPendingError(taskId);
-  }
-  return waitingForFromFacts({
-    ownerRunning, held, ownerQueued, ball, hasPendingReturn, ownerEndPendingError,
-  });
+  let ballCache: BallCode | undefined;
+  let pendingCache: boolean | undefined;
+  let endErrorCache: boolean | undefined;
+  const facts: WaitingForFacts = {
+    ownerRunning: ownerRuns.some(run => run.state === 'running'),
+    held: task.meta.hold,
+    ownerQueued: ownerRuns.some(run => run.state === 'queued'),
+    get ball(): BallCode {
+      return ballCache ??= evaluate(TASK_POLICY.ball, ballFactsOf(source, taskId)).code;
+    },
+    get hasPendingReturn(): boolean {
+      return pendingCache ??= (
+        seatFactsOf(source, taskId).pending.length > 0 ||
+        arrivingRequests(source.requests, source.facts).some(request => requesterSeat(request, source.facts) === taskId)
+      );
+    },
+    get ownerEndPendingError(): boolean {
+      return endErrorCache ??= source.ownerEndPendingError(taskId);
+    },
+  };
+  return waitingForFromFacts(facts);
 }
 
 export type TaskReadPoint = {
@@ -179,11 +169,8 @@ export function readWaitingForPoint(
           getPlacement: (id: string) => byPlacement.get(id) ?? runStore.getPlacement(id),
           getRequest: (id: string) => byRequest.get(id) ?? runStore.getRequest(id),
           awaiting: (targetTaskId: string, runId: RunRecord['id'], endedAt: string) => {
-            const txRuns = {
+            const readRuns: ReturnLifecycleReadRuns = {
               getRequests: (ids: readonly string[]) => runStore.getRequests(ids),
-              getRequest: (id: string) => runStore.getRequest(id),
-              get: (id: RunRecord['id']) => byRun.get(id) ?? runStore.get(id),
-              getMany: (ids: readonly RunRecord['id'][]) => runStore.getMany(ids),
               decidingMany: (ids: readonly RunRecord['id'][]) => {
                 const found = new Map<RunRecord['id'], RunRecord>();
                 const missing: RunRecord['id'][] = [];
@@ -197,9 +184,6 @@ export function readWaitingForPoint(
                 }
                 return found;
               },
-              requests: (proj?: string, ids?: readonly string[]) => runStore.readRequests(proj, ids),
-              returns: (proj?: string) => runStore.readReturns(proj),
-              returnRuns: () => records,
               responsiblePlacements: (_proj?: string, ids?: readonly string[]) => (
                 ids
                   ? ids.flatMap(id => {
@@ -209,7 +193,7 @@ export function readWaitingForPoint(
                   : [...responsibleByTask.values()]
               ),
             };
-            const lifecycle = new ReturnLifecycle(db, txRuns as never, tasks, projectOf(targetTaskId), undefined, root);
+            const lifecycle = new ReturnLifecycleRead(db, readRuns, tasks, projectOf(targetTaskId), undefined, root);
             return lifecycle.awaiting(targetTaskId, runId, endedAt);
           },
         };

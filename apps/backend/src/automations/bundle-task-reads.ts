@@ -10,10 +10,9 @@ import {
   automationTaskListCursorSchema, type AutomationOperationInput, type SdkRun, type SdkRunDetail,
   type SdkTask, type SdkTaskDetail,
 } from '@alpacawork/contract/automation-program';
-import { isReviewMark, questionText, runIdSchema, type FieldItem, type RunId } from '@alpacawork/contract';
+import { isReviewMark, questionText, runIdSchema, type FieldItem } from '@alpacawork/contract';
 import { carrierOf, type ReadRunRecord } from '@alpacawork/contract/run';
 import { openQuestions, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
-import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { RunStore } from '@alpacawork/runs';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { readAgentsSettings } from '../agents-settings.js';
@@ -22,10 +21,9 @@ import { calendar, endOfDay } from '../analysis/calendar.js';
 import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { questionApplicable } from '../control/question-rules.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
-import { readWaitingForPoint, waitingForOf } from '../control/waiting-for.js';
-import { ownerHead } from '../control/wake.js';
+import { readWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
-import { automationTaskWriteConflict } from './automation-task.js';
+import { automationTaskWriteConflict, evaluateAutomationTaskWrite, publicOrigin, type AutomationTaskRow } from './automation-task.js';
 import { AlpacaworkError, type BundleJson } from './bundle-ipc.js';
 import type { BundleOperationContext } from './bundle-operations.js';
 import { authorizePreviewRead, type BundleProjectRef } from './bundle-run-scope.js';
@@ -56,12 +54,6 @@ function bounded(text: string, limit: number): { shortened: string; truncated: b
 
 function isoDate(value: unknown): string {
   return new Date(String(value)).toISOString();
-}
-
-function publicOrigin(value: unknown): SdkTask['origin'] {
-  if (typeof value !== 'string') return null;
-  const { automationId, name, runNumber } = JSON.parse(value) as AutomationOrigin;
-  return { automationId, name, runNumber };
 }
 
 function mapRunState(state: ReadRunRecord['state']): SdkRun['state'] {
@@ -368,37 +360,12 @@ function toSdkTaskSummary(
   };
 }
 
-function resolveActualCarrier(
-  head: ReadRunRecord | null,
-  byRun: ReadonlyMap<RunId, ReadRunRecord>,
-  root: string,
-  db: DatabaseSync,
-): ReadRunRecord | null {
-  if (!head) return null;
-  if (head.supersededBy === undefined && head.state !== 'joined') return head;
-  let store: RunStore | undefined;
-  try {
-    const find = (id: RunId): ReadRunRecord | undefined => {
-      const cached = byRun.get(id);
-      if (cached) return cached;
-      store ??= new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
-      return store.get(id) ?? undefined;
-    };
-    return carrierOf(head, find) ?? head;
-  } finally {
-    store?.close();
-  }
-}
-
-export function readSdkTask(
-  root: string,
+function readScopedTaskRow(
   db: DatabaseSync,
   ctx: BundleOperationContext,
   operation: 'tasks.get' | 'tasks.wait',
   taskId: string,
-): SdkTaskDetail {
-  const simulated = readPreviewTask(root, db, ctx, taskId);
-  if (simulated) return simulated;
+): Record<string, unknown> {
   const row = db.prepare(`SELECT ${taskRowColumns} FROM tasks t ${taskRowJoins}
     WHERE t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(taskId);
   if (!row) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
@@ -406,23 +373,48 @@ export function readSdkTask(
   if (ctx.scopeProject !== null && String(row.project_task_id) !== ctx.scopeProject.uuid) {
     throw new AlpacaworkError('not_found', operation, 'Task does not exist');
   }
+  return row;
+}
 
+export type ScopedTaskWaitingFor =
+  | { preview: true; waitingFor: null; task: SdkTaskDetail }
+  | { preview: false; waitingFor: SdkTask['waitingFor']; row: Record<string, unknown>; readPoint: TaskReadPoint };
+
+/** Lightweight wait-loop read: evaluates only `waitingFor` without loading records, skills, or detail fields. */
+export function readSdkTaskWaitingFor(
+  root: string,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  operation: 'tasks.get' | 'tasks.wait',
+  taskId: string,
+): ScopedTaskWaitingFor {
+  const simulated = readPreviewTask(root, db, ctx, taskId);
+  if (simulated) return { preview: true, waitingFor: null, task: simulated };
+  const row = readScopedTaskRow(db, ctx, operation, taskId);
   const readPoint = readWaitingForPoint(root, db, [taskId]);
-  const task = readPoint.tasksById.get(taskId);
-  if (!task) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
-  const waitingFor = waitingForOf(readPoint.source, taskId);
+  if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
+  return { preview: false, waitingFor: waitingForOf(readPoint.source, taskId), row, readPoint };
+}
+
+export function buildSdkTaskDetail(
+  root: string,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  state: ScopedTaskWaitingFor,
+  taskId: string,
+): SdkTaskDetail {
+  if (state.preview) return state.task;
+  const { row, readPoint, waitingFor } = state;
+  const task = readPoint.tasksById.get(taskId)!;
   const summary = toSdkTaskSummary(row, waitingFor);
 
-  const byRun = new Map((readPoint.snapshot.records ?? []).map(run => [run.id, run]));
   const responsible = readPoint.responsibleByTask.get(taskId);
-  const responsibleHead = responsible ? readPoint.source.head(responsible.id) : null;
-  const fallbackHead = responsibleHead ?? ownerHead(readPoint.source.ownerRuns(taskId));
-  const actualLastRun = resolveActualCarrier(fallbackHead, byRun, root, db);
-  const lastRun = actualLastRun ? toSdkRun(actualLastRun.id, actualLastRun) : null;
+  const latestRun = readPoint.source.latestOwnerRun(taskId);
+  const lastRun = latestRun ? toSdkRun(latestRun.id, latestRun) : null;
 
   let owner: SdkTaskDetail['owner'] = null;
   if (responsible) {
-    if (actualLastRun && responsibleHead !== null && actualLastRun.placementId === responsible.id) {
+    if (latestRun && latestRun.placementId === responsible.id) {
       owner = { agent: lastRun!.agent, model: lastRun!.model, effort: lastRun!.effort };
     } else {
       const creation = task.meta.log.find(entry =>
@@ -447,16 +439,13 @@ export function readSdkTask(
     : null;
 
   const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
-  const directByThis = ctx.automation !== null &&
-    summary.origin?.automationId === ctx.automation.id &&
-    row.parent_id === row.project_task_id;
-  const canRequest = directByThis && automationTaskWriteConflict({
-    lifecycle: String(row.lifecycle),
-    baseState: overlay?.stopped ? 'stopped' : summary.state,
-    hold: summary.held,
-    userRequested: summary.userRequested,
-    openUserQuestion: openUserAsked !== undefined,
-  }, 'instruction') === null;
+  const canRequest = evaluateAutomationTaskWrite(
+    row as AutomationTaskRow,
+    task.meta.log,
+    ctx.automation,
+    'instruction',
+    Boolean(overlay?.stopped),
+  ).ok;
 
   const values: Record<string, BundleJson> = {};
   if (task.values) {
@@ -476,6 +465,17 @@ export function readSdkTask(
     records: taskRecords(db, String(row.id)),
     skills: taskSkills(db, taskId),
   };
+}
+
+export function readSdkTask(
+  root: string,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  operation: 'tasks.get' | 'tasks.wait',
+  taskId: string,
+): SdkTaskDetail {
+  const state = readSdkTaskWaitingFor(root, db, ctx, operation, taskId);
+  return buildSdkTaskDetail(root, db, ctx, state, taskId);
 }
 
 function decodeTaskListCursor(cursor: string): readonly [string, number] {

@@ -8,8 +8,6 @@ import {
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { redactSecrets } from '@alpacawork/core';
-import { hasOpenUserQuestion, type TaskBaseState } from '@alpacawork/raw';
-import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { RunStore } from '@alpacawork/runs';
 import { judgeClaudeExecutable, runClaudeJudge, type AutomationJudgeTransport, type JudgeUsage } from '../agents/adapters/judge-claude.js';
 import { comment } from '../control/task-questions.js';
@@ -21,17 +19,23 @@ import { restoreId } from '../release/journal.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
 import {
-  assertAutomationInstructionSize, automationTaskWriteConflict, createAutomationTask, createAutomationTaskAndRequest,
-  requestAutomationTask, resolveAutomationTaskAi, stopAutomationTask,
+  assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest, evaluateAutomationTaskWrite,
+  publicOrigin, requestAutomationTask, resolveAutomationTaskAi, stopAutomationTask, type AutomationTaskRow,
 } from './automation-task.js';
 import { authorizePreviewRead, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 import { parseAnswerJson } from './answer-json.js';
 import { isFolderWrite, type BundleFolder, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
-import { AlpacaworkError, operationError, type BundlePhase } from './bundle-ipc.js';
+import {
+  AlpacaworkError, BUNDLE_PHASE_MARGIN_MS, operationError,
+  type BundlePhase, type OperationCallOptions, type PhaseClockHandle,
+} from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
 import { bundleDailyUsage, settleFolderWrite, touchBundleRun } from './bundle-runs.js';
 import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
-import { listSdkTasks, readPreviewTaskOverlay, readSdkRun, readSdkTask, type PreviewTaskOverlay } from './bundle-task-reads.js';
+import {
+  buildSdkTaskDetail, listSdkTasks, readPreviewTaskOverlay, readSdkRun, readSdkTask, readSdkTaskWaitingFor,
+  type PreviewTaskOverlay,
+} from './bundle-task-reads.js';
 import { HTTP_BODY_BYTES, HTTP_RESPONSE_BYTES, parseDestination, scrubHttpEvidence } from './http-config.js';
 import { prepareHttp, type PrepareHttp } from './http-transport.js';
 
@@ -163,6 +167,41 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
   operationTouch(db, ctx);
 }
 
+const PHASE_MARGIN_OPERATIONS: ReadonlySet<string> = new Set(['tasks.wait', 'agent.run', 'coordinator.run']);
+
+/**
+ * Single authoritative calculation of an operation's remaining budget in milliseconds.
+ * Combines explicit `options.timeoutMs` with the parent phase clock, applying `BUNDLE_PHASE_MARGIN_MS`
+ * (5 seconds) to long-waiting operations (`tasks.wait`, `agent.run`, `coordinator.run`).
+ */
+export function operationRemainingMs(
+  name: string,
+  startedAt: number,
+  options: Pick<OperationCallOptions, 'timeoutMs'> | undefined,
+  clock: PhaseClockHandle | undefined,
+  now = Date.now(),
+): number | null {
+  const explicitRemaining = options?.timeoutMs !== undefined ? Math.max(0, startedAt + options.timeoutMs - now) : null;
+  const phaseRemaining = clock !== undefined
+    ? Math.max(0, clock.remainingMs() - (PHASE_MARGIN_OPERATIONS.has(name) ? BUNDLE_PHASE_MARGIN_MS : 0))
+    : null;
+  if (explicitRemaining !== null && phaseRemaining !== null) return Math.min(explicitRemaining, phaseRemaining);
+  return explicitRemaining ?? phaseRemaining;
+}
+
+function validateOperationTimeout(name: AutomationOperation, timeoutMs: unknown): number | undefined {
+  if (timeoutMs === undefined) {
+    if (name === 'tasks.wait') {
+      throw new AlpacaworkError('invalid', name, 'Provide timeoutMs for tasks.wait');
+    }
+    return undefined;
+  }
+  if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new AlpacaworkError('invalid', name, 'timeoutMs must be a positive finite number');
+  }
+  return Math.ceil(timeoutMs);
+}
+
 function abortError(name: AutomationOperation, signal: AbortSignal): AlpacaworkError {
   if (signal.reason instanceof AlpacaworkError) {
     return new AlpacaworkError(signal.reason.code, name, signal.reason.message, signal.reason.recordCode, signal.reason.detail);
@@ -176,14 +215,10 @@ function permit(
   phase: BundlePhase,
   name: AutomationOperation,
   signal: AbortSignal,
-  allowPreTimeout = false,
 ): void {
   if (!ctx.permit(db, phase))
     throw new AlpacaworkError('forbidden', name, 'The automation is not allowed to continue this phase');
-  if (signal.aborted) {
-    const isPreTimeout = allowPreTimeout && signal.reason instanceof AlpacaworkError && signal.reason.code === 'timeout';
-    if (!isPreTimeout) throw abortError(name, signal);
-  }
+  if (signal.aborted) throw abortError(name, signal);
   if (automationOperations[name].phase === 'run' && phase !== 'run')
     throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
 }
@@ -191,12 +226,6 @@ function permit(
 const taskHeadColumns = `t.external_id,t.title,t.base_state,t.user_requested,t.id,
   json_extract(l.entry,'$.origin') AS origin`;
 const taskJoin = `LEFT JOIN task_log l ON l.task_id=t.id AND l.ordinal=0`;
-
-function publicOrigin(value: unknown): { automationId: string; name: string; runNumber: number } | null {
-  if (typeof value !== 'string') return null;
-  const { automationId, name, runNumber } = JSON.parse(value) as AutomationOrigin;
-  return { automationId, name, runNumber };
-}
 
 function visibleTaskRow(
   db: DatabaseSync,
@@ -237,32 +266,27 @@ function operationActor(ctx: BundleOperationContext) {
   return { kind: 'automation' as const, automationId: ctx.automation.id, revision: ctx.target.revision, runNumber: ctx.target.runNumber };
 }
 
-function assertDirectlyCreatedTask(
-  row: ReturnType<typeof visibleTaskRow>,
-  ctx: BundleOperationContext,
-  operation: 'tasks.request' | 'tasks.stop',
-): void {
-  if (!ctx.automation || publicOrigin(row.origin)?.automationId !== ctx.automation.id || row.parent_id !== row.project_task_id)
-    throw new AlpacaworkError('forbidden', operation, 'Only tasks directly created by this automation can be modified');
-}
-
-function assertTaskWriteEligible(
+function assertAutomationTaskWrite(
   root: string,
   db: DatabaseSync,
+  ctx: BundleOperationContext,
   row: ReturnType<typeof visibleTaskRow>,
   operation: 'tasks.request' | 'tasks.stop',
   overlay: PreviewTaskOverlay | null,
 ): void {
   const purpose = operation === 'tasks.stop' ? 'stop' : 'instruction';
-  const conflict = automationTaskWriteConflict({
-    lifecycle: String(row.lifecycle),
-    baseState: overlay?.stopped ? 'stopped' : String(row.base_state) as TaskBaseState,
-    hold: Boolean(row.hold),
-    userRequested: Boolean(row.user_requested),
-    openUserQuestion: hasOpenUserQuestion(readTask(db, String(row.external_id), 'none', root).meta.log),
-  }, purpose);
-  if (conflict)
-    throw new AlpacaworkError('conflict', operation, `Cannot perform ${operation} while ${conflict}`, undefined, { reason: conflict });
+  const check = evaluateAutomationTaskWrite(
+    row as AutomationTaskRow,
+    () => readTask(db, String(row.external_id), 'none', root).meta.log,
+    ctx.automation,
+    purpose,
+    Boolean(overlay?.stopped),
+  );
+  if (check.ok) return;
+  if (check.code === 'forbidden') {
+    throw new AlpacaworkError('forbidden', operation, 'Only tasks directly created by this automation can be modified');
+  }
+  throw new AlpacaworkError('conflict', operation, `Cannot perform ${operation} while ${check.reason}`, undefined, { reason: check.reason });
 }
 
 function createTask(tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.create'>): OperationResult {
@@ -337,8 +361,7 @@ function requestTask(
     return { value: { taskId: input.taskId, runId: nextPreviewRunId(db, ctx), preview: true } };
   }
   const row = visibleTaskRow(db, ctx, 'tasks.request', input.taskId);
-  assertDirectlyCreatedTask(row, ctx, 'tasks.request');
-  assertTaskWriteEligible(root, db, row, 'tasks.request', overlay);
+  assertAutomationTaskWrite(root, db, ctx, row, 'tasks.request', overlay);
   checkTaskLimit(db, ctx, 'tasks.request', input.taskId);
   const hasOwner = Boolean(tx.runs.responsiblePlacement(input.taskId)) || Boolean(overlay?.requested);
   const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.request', input.ai, hasOwner);
@@ -378,8 +401,7 @@ function stopTask(
     return { value: { taskId: input.taskId, preview: true } };
   }
   const row = visibleTaskRow(db, ctx, 'tasks.stop', input.taskId);
-  assertDirectlyCreatedTask(row, ctx, 'tasks.stop');
-  assertTaskWriteEligible(root, db, row, 'tasks.stop', overlay);
+  assertAutomationTaskWrite(root, db, ctx, row, 'tasks.stop', overlay);
   if (hasPreview(ctx)) return { value: { taskId: input.taskId, preview: true } };
   const stopped = stopAutomationTask(tx, operationActor(ctx), { taskId: input.taskId, opId: record.id });
   return { value: { taskId: stopped.id, preview: false }, stopOpId: record.id };
@@ -715,14 +737,19 @@ async function waitTask(
   input: Input<'tasks.wait'>,
   evidence: Evidence,
   signal: AbortSignal,
+  startedAt: number,
+  options: OperationCallOptions | undefined,
+  clock: PhaseClockHandle | undefined,
   failedBeforeReserve: { value: boolean },
 ): Promise<unknown> {
+  // Always read the task state once before checking the deadline so an already-settled task returns even with <5s left.
   const initial = withControlWrite(root, (_tx, db) => {
-    permit(ctx, db, phase, 'tasks.wait', signal, true);
-    const task = readSdkTask(root, db, ctx, 'tasks.wait', input.taskId);
+    permit(ctx, db, phase, 'tasks.wait', signal);
+    const state = readSdkTaskWaitingFor(root, db, ctx, 'tasks.wait', input.taskId);
     const record: OperationRecord = { ...evidence, name: 'tasks.wait', id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
     reserveOperation(db, ctx, record);
-    if (task.preview || task.waitingFor !== 'ai') {
+    if (state.preview || state.waitingFor !== 'ai') {
+      const task = buildSdkTaskDetail(root, db, ctx, state, input.taskId);
       const value = automationOperations['tasks.wait'].output.parse({ task });
       finishOperation(db, ctx, record, { value, evidence: { id: task.id, title: task.title, state: task.state } });
       return { record, done: value };
@@ -735,18 +762,24 @@ async function waitTask(
   try {
     while (true) {
       if (signal.aborted) throw abortError('tasks.wait', signal);
+      const remaining = operationRemainingMs('tasks.wait', startedAt, options, clock);
+      if (remaining !== null && remaining <= 0) {
+        throw new AlpacaworkError('timeout', 'tasks.wait', 'The operation timed out');
+      }
       try {
-        await sleep(100, undefined, { signal });
+        await sleep(remaining === null ? 100 : Math.min(100, remaining), undefined, { signal });
       } catch {
         throw abortError('tasks.wait', signal);
       }
       const polled = readControl(root, db => {
         if (!ctx.permit(db, phase)) {
-          throw new AlpacaworkError('forbidden', 'tasks.wait', 'The automation is not allowed to continue this phase');
+          throw new AlpacaworkError('aborted', 'tasks.wait', 'The automation was stopped');
         }
-        return readSdkTask(root, db, ctx, 'tasks.wait', input.taskId);
+        const state = readSdkTaskWaitingFor(root, db, ctx, 'tasks.wait', input.taskId);
+        if (state.waitingFor === 'ai') return null;
+        return buildSdkTaskDetail(root, db, ctx, state, input.taskId);
       });
-      if (polled.waitingFor !== 'ai') {
+      if (polled !== null) {
         const value = automationOperations['tasks.wait'].output.parse({ task: polled });
         withControlWrite(root, (_tx, db) =>
           finishOperation(db, ctx, record, { value, evidence: { id: polled.id, title: polled.title, state: polled.state } }));
@@ -763,35 +796,55 @@ async function waitTask(
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
   const { folder } = ctx;
-  return async (phase, name, raw, signal, operation = {}) => {
+  return async (phase, name, raw, signal, _number, options, clock) => {
     const contract = automationOperations[name];
+    const startedAt = Date.now();
     const failedBeforeReserve = { value: true };
     let evidence: Evidence | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       withControlWrite(root, (_tx, db) => {
-        permit(ctx, db, phase, name, signal, name === 'tasks.wait');
+        permit(ctx, db, phase, name, signal);
         folder.checkTrial(db);
       });
+      const timeoutMs = validateOperationTimeout(name, options?.timeoutMs);
+      const callOptions: OperationCallOptions | undefined = timeoutMs !== undefined
+        ? { ...options, timeoutMs }
+        : options;
       const input = contract.input.safeParse(raw ?? {});
       if (!input.success)
         throw new AlpacaworkError('invalid', name, 'The operation input did not match its schema');
       const parsed = input.data;
       evidence = { ...contract.record(parsed), replaced: contract.write && hasPreview(ctx) };
+      let callSignal = signal;
+      if (name !== 'tasks.wait' && timeoutMs !== undefined) {
+        const timeoutController = new AbortController();
+        const remaining = operationRemainingMs(name, startedAt, callOptions, clock, startedAt) ?? timeoutMs;
+        if (remaining <= 0) {
+          timeoutController.abort(new AlpacaworkError('timeout', name, 'The operation timed out'));
+        } else {
+          timeoutTimer = setTimeout(() => {
+            timeoutController.abort(new AlpacaworkError('timeout', name, 'The operation timed out'));
+          }, remaining);
+          timeoutTimer.unref?.();
+        }
+        callSignal = AbortSignal.any([signal, timeoutController.signal]);
+      }
       let result: unknown;
       if (name === 'tasks.wait') {
-        result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, failedBeforeReserve);
+        result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, clock, failedBeforeReserve);
       } else if (contract.grant === 'ai') {
-        result = await askAi(root, ctx, phase, parsed as Input<'ai.ask'>, evidence, deps, signal, failedBeforeReserve);
+        result = await askAi(root, ctx, phase, parsed as Input<'ai.ask'>, evidence, deps, callSignal, failedBeforeReserve);
       } else if (contract.grant === 'destinations') {
         result = await askDestination(root, ctx, phase, name as 'destinations.get' | 'destinations.send',
           parsed as Input<'destinations.get'> | Input<'destinations.send'>,
-          evidence, deps, signal, failedBeforeReserve);
+          evidence, deps, callSignal, failedBeforeReserve);
       } else if (isFolderWrite(name)) {
         const write = parsed as Input<FolderWriteOperation>;
-        const id = operation.id === undefined ? randomUUID()
-          : fileDigest(Buffer.from(JSON.stringify([operationRowsTarget(ctx), phase, operation.id])));
+        const id = callOptions?.id === undefined ? randomUUID()
+          : fileDigest(Buffer.from(JSON.stringify([operationRowsTarget(ctx), phase, callOptions.id])));
         const { project, path, record } = withControlWrite(root, (_tx, db) => {
-          permit(ctx, db, phase, name, signal);
+          permit(ctx, db, phase, name, callSignal);
           const project = folder.resolveProject(db, name, write.projectId);
           const location = folder.locationFor(project);
           const path = location ? `${location.path}/${write.path}` : write.path;
@@ -804,13 +857,13 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         let fault: AlpacaworkError | undefined;
         try {
           const plan = withControlWrite(root, (_tx, db) => {
-            permit(ctx, db, phase, name, signal);
+            permit(ctx, db, phase, name, callSignal);
             return folder.plan(db, project, name, write);
           });
           if (hasPreview(ctx)) simulated = plan.result;
           else requirePublished(folder.journal.putTaskFile({ task: project.id, name: path, opId: id, bytes: plan.bytes,
             expectedDigest: write.expectedDigest ?? undefined, result: plan.result, grant: db => {
-              permit(ctx, db, phase, name, signal);
+              permit(ctx, db, phase, name, callSignal);
               folder.checkTrial(db);
               return { actor: operationActor(ctx), task: project.id };
             } }));
@@ -836,7 +889,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         let stopOpId: string | null = null;
         let stopRecord: OperationRecord | null = null;
         result = withControlWrite(root, (tx, db) => {
-          permit(ctx, db, phase, name, signal);
+          permit(ctx, db, phase, name, callSignal);
           const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
           const outcome = localOperation(root, tx, db, ctx, folder, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation>, parsed, record);
@@ -879,6 +932,8 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         finishOperation(db, ctx, started, null, fault.recordCode);
       });
       throw fault;
+    } finally {
+      clearTimeout(timeoutTimer);
     }
   };
 }

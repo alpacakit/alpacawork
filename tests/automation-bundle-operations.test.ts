@@ -194,6 +194,11 @@ export async function run(_event, context) {
     const list = await f.json(f.post('operate', { operation: 'tasks.list', input: {} }, headers));
     assert.ok(Array.isArray(list.tasks));
     assert.ok(!list.tasks.some((task: { title: string }) => task.title === 'Blocked during trigger'));
+    const waitWithoutTimeout = await f.post('operate', { operation: 'tasks.wait', input: { taskId: 'T1' } }, headers);
+    assert.equal(waitWithoutTimeout.status, 400);
+    const waitErr = await waitWithoutTimeout.json() as { error: { code: string; detail?: { code?: string } } };
+    assert.equal(waitErr.error.code, 'invalid_input');
+    assert.equal(waitErr.error.detail?.code, 'invalid');
 
     const disabled = await f.json(f.post('disable', { automation }));
     assert.equal(disabled.automation.enabled, false);

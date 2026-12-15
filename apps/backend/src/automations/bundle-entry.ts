@@ -8,7 +8,7 @@ import {
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
-  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, BUNDLE_WAIT_PHASE_MARGIN_MS, bundleError, bundleReply,
+  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
   type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
 
@@ -45,12 +45,7 @@ type CallOptions = {
 };
 
 function parseCallOptions(operation: AutomationOperation, options: unknown): CallOptions {
-  if (options === undefined) {
-    if (operation === 'tasks.wait') {
-      throw new AlpacaworkError('invalid', operation, 'Provide { timeoutMs } as the second argument to tasks.wait');
-    }
-    return {};
-  }
+  if (options === undefined) return {};
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
     throw new AlpacaworkError('invalid', operation, 'Pass an options object as the second argument');
   }
@@ -62,12 +57,10 @@ function parseCallOptions(operation: AutomationOperation, options: unknown): Cal
   }
   let timeoutMs: number | undefined;
   if (record.timeoutMs !== undefined) {
-    if (typeof record.timeoutMs !== 'number' || !Number.isFinite(record.timeoutMs) || record.timeoutMs <= 0) {
+    if (typeof record.timeoutMs !== 'number') {
       throw new AlpacaworkError('invalid', operation, 'timeoutMs must be a positive finite number');
     }
-    timeoutMs = Math.ceil(record.timeoutMs);
-  } else if (operation === 'tasks.wait') {
-    throw new AlpacaworkError('invalid', operation, 'Provide timeoutMs in the second argument to tasks.wait');
+    timeoutMs = record.timeoutMs;
   }
   let abortSignal: AbortSignal | undefined;
   if (record.abortSignal !== undefined) {
@@ -127,7 +120,6 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
   const pending = new Map<number, { reply: ReturnType<typeof bundleReply<unknown>>; name: AutomationOperation }>();
   let id = 0;
   let phase: BundlePhase = 'trigger';
-  let phaseDeadlineMs = Date.now() + BUNDLE_TRIGGER_MS;
   const send = (message: BundleMessage) => channel.postMessage(message);
   const operate = async (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions): Promise<unknown> => {
     if (controller.signal.aborted) {
@@ -136,22 +128,13 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
     if (options.abortSignal?.aborted) {
       throw new AlpacaworkError('aborted', name, 'The operation was aborted');
     }
-    let effectiveTimeoutMs = options.timeoutMs;
-    if (name === 'tasks.wait' && effectiveTimeoutMs !== undefined) {
-      const remaining = phaseDeadlineMs - Date.now();
-      if (effectiveTimeoutMs > remaining) {
-        effectiveTimeoutMs = Math.max(0, remaining - BUNDLE_WAIT_PHASE_MARGIN_MS);
-      }
-    }
     const number = ++id;
     const reply = bundleReply<unknown>();
     pending.set(number, { reply, name });
+    // Forward cancellation to the parent and wait for its answer so a committed write still reports success.
     const onAbort = () => {
-      const entry = pending.get(number);
-      if (!entry) return;
-      pending.delete(number);
-      send({ type: 'operate-cancel', id: number, reason: 'aborted' });
-      entry.reply.reject(new AlpacaworkError('aborted', name, 'The operation was aborted'));
+      if (!pending.has(number)) return;
+      send({ type: 'operate-cancel', id: number });
     };
     options.abortSignal?.addEventListener('abort', onAbort, { once: true });
     try {
@@ -161,7 +144,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
         phase,
         name,
         input,
-        ...(effectiveTimeoutMs !== undefined ? { timeoutMs: effectiveTimeoutMs } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       });
       const data = await reply.promise;
       return automationOperations[name].output.parse(data);
@@ -208,7 +191,6 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       if (!permit.allowed) outcome = { state: 'skipped', trigger, result: null, reason: permit.reason, error: null };
       else {
         phase = 'run';
-        phaseDeadlineMs = Date.now() + launch.timeoutMinutes * 60_000;
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
         const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, triggerData: trigger?.data ?? null }));

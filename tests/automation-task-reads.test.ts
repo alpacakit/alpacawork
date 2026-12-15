@@ -9,9 +9,14 @@ import { stringify } from 'yaml';
 import type { AutomationConfig, ProgramAutomationEvent, SdkRunDetail, SdkTask, SdkTaskDetail } from '@alpacawork/contract/automation-program';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { BundleFolder } from '@alpacawork/backend/test-dist/automations/bundle-folder.js';
-import { createBundleOperator, type BundleOperationContext } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
-import { AlpacaworkError } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
+import {
+  createBundleOperator, operationRemainingMs, type BundleOperationContext,
+} from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
+import {
+  AlpacaworkError, BUNDLE_PHASE_MARGIN_MS, type OperationCallOptions, type PhaseClockHandle,
+} from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { runAutomationBundle } from '@alpacawork/backend/test-dist/automations/bundle-process.js';
+import { BundleRuntime } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import {
   bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
@@ -116,7 +121,7 @@ async function setupWorkspace(t: TestContext) {
   const openRun = (
     automation: BundleAutomation,
     config: AutomationConfig,
-    options: { event?: ProgramAutomationEvent; projectId?: string | null; trial?: boolean } = {},
+    options: { event?: ProgramAutomationEvent; projectId?: string | null; trial?: boolean; permit?: BundleOperationContext['permit'] } = {},
   ) => {
     const event = options.event ?? scheduleEvent();
     const now = new Date();
@@ -140,11 +145,16 @@ async function setupWorkspace(t: TestContext) {
       event,
       target: { runNumber: run.number, revision: 1, digest: automation.latest, trial: Boolean(options.trial) },
       folder: new BundleFolder(flow.root, project, scopeProject, freshAutomation, false),
-      permit: () => true,
+      permit: options.permit ?? (() => true),
     };
     const rawOperate = createBundleOperator(flow.root, ctx);
-    const operate = (name: Parameters<typeof rawOperate>[1], input: unknown, opSignal: AbortSignal = signal) =>
-      rawOperate('run', name, input, opSignal);
+    const operate = (
+      name: Parameters<typeof rawOperate>[1],
+      input: unknown,
+      opSignal: AbortSignal = signal,
+      callOptions?: OperationCallOptions,
+      clock?: PhaseClockHandle,
+    ) => rawOperate('run', name, input, opSignal, 0, callOptions, clock);
     return { run, ctx, operate, rawOperate };
   };
 
@@ -174,8 +184,13 @@ async function setupWorkspace(t: TestContext) {
       permit: () => true,
     };
     const rawOperate = createBundleOperator(flow.root, ctx);
-    const operate = (name: Parameters<typeof rawOperate>[1], input: unknown, opSignal: AbortSignal = signal) =>
-      rawOperate('run', name, input, opSignal);
+    const operate = (
+      name: Parameters<typeof rawOperate>[1],
+      input: unknown,
+      opSignal: AbortSignal = signal,
+      callOptions?: OperationCallOptions,
+      clock?: PhaseClockHandle,
+    ) => rawOperate('run', name, input, opSignal, 0, callOptions, clock);
     return { previewId, ctx, operate, rawOperate };
   };
 
@@ -638,38 +653,35 @@ test('tasks.wait returns immediately when not waiting on AI, resolves on transit
 
   // Immediate return when waitingFor !== 'ai' (todo task)
   const { taskId: todoTaskId } = await operate('tasks.create', { title: 'Todo wait' }, signal) as { taskId: string };
-  const immediate = await operate('tasks.wait', { taskId: todoTaskId }, signal) as { task: SdkTaskDetail };
+  const immediate = await operate('tasks.wait', { taskId: todoTaskId }, signal, { timeoutMs: 5_000 }) as { task: SdkTaskDetail };
   assert.equal(immediate.task.id, todoTaskId);
   assert.equal(immediate.task.waitingFor, null);
 
   // Preview task returns immediately
   const preview = openPreview(auto, config);
   const pCreated = await preview.operate('tasks.createAndRequest', { title: 'Preview wait', instruction: 'Go' }, signal) as { taskId: string };
-  const pWait = await preview.operate('tasks.wait', { taskId: pCreated.taskId }, signal) as { task: SdkTaskDetail };
+  const pWait = await preview.operate('tasks.wait', { taskId: pCreated.taskId }, signal, { timeoutMs: 5_000 }) as { task: SdkTaskDetail };
   assert.equal(pWait.task.id, pCreated.taskId);
 
-  // Active AI task: timeout via AbortSignal
+  // Missing timeoutMs at operator boundary -> invalid
+  await expectError(() => operate('tasks.wait', { taskId: todoTaskId }, signal), 'invalid');
+
+  // Active AI task: timeout via options.timeoutMs
   const { taskId: activeTaskId, runId: activeRunId } = await operate('tasks.createAndRequest', { title: 'Slow AI', instruction: 'Work' }, signal) as { taskId: string; runId: string };
-  const timeoutCtrl = new AbortController();
-  const timeoutTimer = setTimeout(() => timeoutCtrl.abort(new AlpacaworkError('timeout', 'tasks.wait', 'Timed out')), 150);
-  try {
-    await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, timeoutCtrl.signal), 'timeout');
-  } finally {
-    clearTimeout(timeoutTimer);
-  }
+  await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 150 }), 'timeout');
 
   // Active AI task: aborted via caller signal
   const abortCtrl = new AbortController();
-  const abortTimer = setTimeout(() => abortCtrl.abort(new AlpacaworkError('aborted', 'tasks.wait', 'Aborted by caller')), 120);
+  const abortTimer = setTimeout(() => abortCtrl.abort(), 120);
   try {
-    await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, abortCtrl.signal), 'aborted');
+    await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, abortCtrl.signal, { timeoutMs: 30_000 }), 'aborted');
   } finally {
     clearTimeout(abortTimer);
   }
 
   // Active AI task: resolves as soon as task stops waiting on AI (e.g. put on hold -> Row 2: null)
   const waitStart = Date.now();
-  const waitPromise = operate('tasks.wait', { taskId: activeTaskId }, signal) as Promise<{ task: SdkTaskDetail }>;
+  const waitPromise = operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 30_000 }) as Promise<{ task: SdkTaskDetail }>;
   await delay(120);
   await flow.person(activeTaskId, 'held');
   const resolved = await waitPromise;
@@ -779,7 +791,7 @@ test('Spec 3.3: preview read operations enforce previewCaller direct read author
 
   await expectError(() => runPreview.operate('tasks.get', { taskId: seatB.id }, signal), 'forbidden');
   await expectError(() => runPreview.operate('runs.get', { runId: seatB.runId }, signal), 'forbidden');
-  await expectError(() => runPreview.operate('tasks.wait', { taskId: seatB.id }, signal), 'forbidden');
+  await expectError(() => runPreview.operate('tasks.wait', { taskId: seatB.id }, signal, { timeoutMs: 5_000 }), 'forbidden');
   await expectError(() => runPreview.operate('tasks.list', { projectId: projectB.id }, signal), 'forbidden');
 
   await expectError(() => runPreview.operate('tasks.get', { taskId: 'T99999' }, signal), 'not_found');
@@ -887,4 +899,170 @@ test('Spec 3.3: previewing a global automation as a task Run scopes automation.g
     today: { runs: number; tasksCreated: number; aiCalls: number };
   };
   assert.deepEqual(liveCounts.today, { runs: 3, tasksCreated: 1, aiCalls: 3 });
+});
+
+test('operationRemainingMs and parent boundary own deadline, 5s margin after paused clock, <5s immediate read/timeout, automation stop -> aborted, and committed write on cancel', async t => {
+  // Pure unit checks for single deadline owner across tasks.wait, agent.run, coordinator.run, and normal ops
+  const fixedClock = (remainingMs: number): PhaseClockHandle => ({ hold: () => () => {}, remainingMs: () => remainingMs });
+  assert.equal(BUNDLE_PHASE_MARGIN_MS, 5_000);
+  assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 30_000 }, fixedClock(12_000), 1_000), 7_000);
+  assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 3_000 }, fixedClock(12_000), 1_000), 3_000);
+  assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 30_000 }, fixedClock(3_000), 1_000), 0);
+  assert.equal(operationRemainingMs('agent.run', 1_000, undefined, fixedClock(20_000), 1_000), 15_000);
+  assert.equal(operationRemainingMs('coordinator.run', 1_000, undefined, fixedClock(20_000), 1_000), 15_000);
+  assert.equal(operationRemainingMs('tasks.get', 1_000, undefined, fixedClock(20_000), 1_000), 20_000);
+  assert.equal(operationRemainingMs('tasks.get', 1_000, { timeoutMs: 4_000 }, fixedClock(20_000), 1_000), 4_000);
+
+  const { flow, createProject, createAutomation, openRun } = await setupWorkspace(t);
+  const projectA = await createProject('Deadline A');
+  const config = scheduleConfig();
+  const auto = createAutomation(projectA.id, 'Deadline owner', config);
+  let allowed = true;
+  const { operate, rawOperate } = openRun(auto, config, { permit: () => allowed });
+
+  const { taskId: todoTaskId } = await operate('tasks.create', { title: 'Settled task' }, signal) as { taskId: string };
+  const { taskId: activeTaskId } = await operate('tasks.createAndRequest', { title: 'Active task', instruction: 'Work' }, signal) as { taskId: string };
+
+  // Case 2: paused clock (simulating a prior slot wait) keeps the 5-second margin accurate without wall-clock drift
+  let remaining = 5_350;
+  let lastTick = Date.now();
+  const pausedClock: PhaseClockHandle = {
+    hold: () => () => {},
+    remainingMs: () => {
+      const now = Date.now();
+      remaining = Math.max(0, remaining - (now - lastTick));
+      lastTick = now;
+      return remaining;
+    },
+  };
+  const pauseStart = Date.now();
+  await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 30_000 }, pausedClock), 'timeout');
+  const pauseElapsed = Date.now() - pauseStart;
+  assert.ok(pauseElapsed >= 250 && pauseElapsed < 1_500, `Expected ~350ms timeout from clock remainingMs, got ${pauseElapsed}ms`);
+
+  // Case 3: <5s remaining reads once and returns immediately when not waiting on AI, or times out immediately when waiting on AI
+  const shortClock = fixedClock(3_000);
+  const immediate = await operate('tasks.wait', { taskId: todoTaskId }, signal, { timeoutMs: 30_000 }, shortClock) as { task: SdkTaskDetail };
+  assert.equal(immediate.task.id, todoTaskId);
+  assert.equal(immediate.task.waitingFor, null);
+
+  const shortStart = Date.now();
+  await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 30_000 }, shortClock), 'timeout');
+  const shortElapsed = Date.now() - shortStart;
+  assert.ok(shortElapsed < 150, `Expected immediate timeout when <5s left and waitingFor==='ai', got ${shortElapsed}ms`);
+
+  // Case 5: BundleRuntime.operate (used by automation/operate) rejects tasks.wait without timeoutMs as invalid
+  const runtime = new BundleRuntime(flow.root, 'http://127.0.0.1:0', work => Promise.resolve(work()));
+  const attemptId = randomUUID();
+  const runtimeStop = new AbortController();
+  (runtime as unknown as {
+    openGrant(id: string, op: typeof rawOperate, stop: AbortSignal): void;
+  }).openGrant(attemptId, rawOperate, runtimeStop.signal);
+  await expectError(
+    () => runtime.operate(
+      { kind: 'program', attemptId, automationId: auto.id, runNumber: 1, stage: 'action' } as Parameters<BundleRuntime['operate']>[0],
+      randomUUID(),
+      'tasks.wait',
+      { taskId: todoTaskId },
+    ),
+    'invalid',
+  );
+
+  // Case 6: stopping the automation (permit turns false during wait) aborts tasks.wait with 'aborted'
+  const stopTimer = setTimeout(() => { allowed = false; }, 120);
+  try {
+    await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 30_000 }), 'aborted');
+  } finally {
+    clearTimeout(stopTimer);
+    allowed = true;
+  }
+
+  // Case 4: cancelling a write operation in-flight via abortSignal still returns success if the parent committed it
+  const bundleDir = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-cancel-write-')));
+  t.after(() => rmSync(bundleDir, { recursive: true, force: true }));
+  mkdirSync(bundleDir, { recursive: true });
+  writeFileSync(join(bundleDir, 'main.mjs'), `
+export const config = { on: { event: 'schedule', where: { cron: '0 0 * * *' } }, timezone: 'UTC', limits: { perDay: 20, tasksPerRun: 5 } };
+export async function run(_event, context) {
+  const ac = new AbortController();
+  const pending = context.tasks.create({ title: 'Committed before cancel' }, { abortSignal: ac.signal });
+  setTimeout(() => ac.abort(), 30);
+  const created = await pending;
+  return { summary: created.taskId };
+}
+`);
+  const completion = await runAutomationBundle({
+    entry: join(bundleDir, 'main.mjs'),
+    cwd: bundleDir,
+    event: scheduleEvent('cancel-committed-write'),
+    preview: false,
+    timeoutMinutes: 1,
+    token: 'test-token',
+    server: 'http://127.0.0.1:0',
+    restoreId: 'test-restore',
+  }, {
+    recordIdentity: () => {},
+    beforeImport: () => true,
+    beforeRun: () => ({ allowed: true }),
+    operate: async (phase, name, input, opSignal, number, options, clock) => {
+      const committed = await rawOperate(phase, name, input, opSignal, number, options, clock);
+      // Delay reply so the worker's abortSignal fires and sends operate-cancel after commit
+      await delay(120);
+      return committed;
+    },
+  });
+  assert.equal(completion.outcome?.state, 'done', JSON.stringify(completion.outcome));
+  assert.match(completion.outcome.result!.summary, /^T\d+$/);
+});
+
+test('archived project with active task and open user question reports canRequest=false and rejects tasks.request with task_open_user_question', async t => {
+  const { flow, createProject, createAutomation, openRun } = await setupWorkspace(t);
+  const projectA = await createProject('Archived Parent');
+  const config = scheduleConfig();
+  const auto = createAutomation(projectA.id, 'Consistency check', config);
+  const { operate } = openRun(auto, config);
+
+  const { taskId, runId } = await operate('tasks.createAndRequest', { title: 'Open question task', instruction: 'Ask user' }, signal) as { taskId: string; runId: string };
+  await flow.commands.update({
+    id: taskId,
+    expectedTaskHash: (await flow.get(taskId)).hash,
+    values: DECIDE,
+  });
+  const startIso = new Date().toISOString();
+  const placementId = flow.store(s => s.get(runId as never)!.placementId);
+  flow.store(s => s.write(tx => tx.update({
+    ...tx.get(runId as never)!,
+    state: 'running',
+    started_at: startIso,
+    pids: { manager: 1, agent: 2 },
+  })));
+  flow.reconcile();
+  await new TaskReportService(flow.root).report({
+    task: taskId,
+    state: 'waiting',
+    askTo: 'user',
+    title: 'Need clarification',
+    description: 'Which option?',
+    opId: randomUUID(),
+    expectedTaskHash: (await flow.get(taskId)).hash,
+  }, { kind: 'placement', placementId }, { kind: 'run', runId: runId as never, placementId, taskId, role: 'owner', responsible: true });
+  flow.store(s => s.write(tx => tx.finish({
+    ...tx.get(runId as never)!,
+    state: 'succeeded',
+    started_at: startIso,
+    ended_at: new Date(Date.now() + 500).toISOString(),
+  }, { state: 'present', text: 'asked user' })));
+  flow.reconcile();
+  // Archive only the project row so task.lifecycle remains 'active' while questionApplicable() becomes false.
+  flow.store(store => store.write(() => {
+    store.connection.prepare("UPDATE tasks SET lifecycle='archived' WHERE external_id=?").run(projectA.id);
+  }));
+
+  const detail = (await operate('tasks.get', { taskId }, signal) as { task: SdkTaskDetail }).task;
+  assert.equal(detail.state, 'doing');
+  assert.equal(detail.question, null, 'questionApplicable is false once containing project is archived');
+  assert.equal(detail.canRequest, false, 'canRequest must match tasks.request eligibility even when containing project is archived');
+
+  const conflict = await expectError(() => operate('tasks.request', { taskId, instruction: 'Follow up' }, signal), 'conflict');
+  assert.deepEqual(conflict.detail, { reason: 'task_open_user_question' });
 });
