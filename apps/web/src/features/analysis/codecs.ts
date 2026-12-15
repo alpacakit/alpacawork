@@ -7,6 +7,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   analysisChangesViewSchema,
+  analysisStatsViewSchema,
   analysisTasksBreakdownViewSchema,
   analysisTasksViewSchema,
   analysisUnitListSchema,
@@ -20,6 +21,8 @@ const analysisViews = {
   usage: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]),
   list: pageReadCodec(analysisUnitListSchema),
   changes: analysisChangesViewSchema,
+  stats: analysisStatsViewSchema,
+  "stats-pages": pageReadCodec(analysisStatsViewSchema),
 };
 
 /** Pure resolver registered explicitly by `data/read-model.ts` once this module loads. */
@@ -30,4 +33,4 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
     : undefined;
 }
 
-export { analysisChangesViewSchema, analysisUnitListSchema };
+export { analysisChangesViewSchema, analysisStatsViewSchema, analysisUnitListSchema };

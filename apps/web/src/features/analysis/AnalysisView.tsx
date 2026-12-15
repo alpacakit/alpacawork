@@ -10,13 +10,15 @@ import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from
 import { daysBetween, spanLabel } from "./format";
 import { Seg } from "@/components/ui/tabs";
 import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
-import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
+import { cardSpanOf, listOnAnswer, statsPlaceOf, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { TasksLook } from "./TasksLook";
 import { FaceSkeleton } from "./FaceSkeleton";
 import { UsageLook } from "./UsageLook";
+import { StatsLook } from "./StatsLook";
 import { WorkBand } from "./WorkBand";
+import { useStatsRanking } from "./data";
 import { PERIODS, type Head, type Period, type TasksView, type UsageSeriesView, type UsageView } from "./contract";
 import type { LaunchAnswers } from "./Launches";
 
@@ -44,13 +46,17 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
   // What is seen first is read first: the look shown (the AI's use draws the tasks' finished too); its breakdown reads
   // on its own when it comes near the screen (TasksBreakdown, Breakdown).
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const tasks = useTasksView(project, place.span, bucket, null);
+  const statsPlace = statsPlaceOf(place);
+  const tasks = useTasksView(project, place.span, bucket, null, place.look !== "stats");
   const usage = useUsageView(project, place.span, bucket, null, place.look === "usage");
   // The look's answers are one set (the AI's use draws its finished tasks too): the days said above and the numbers
   // under them are always the same set's, the last whole one until the new choice's has wholly come.
   const launches = useLaunchReads(project, place.span, bucket, place.look === "usage");
-  const set = useReadSet(place.look, place.look === "tasks" ? [tasks] : [usage, tasks, ...launches]);
-  const head: Head | undefined = (set.data?.[0] as { head: Head } | undefined)?.head;
+  const stats = useStatsRanking(project, place.span, bucket, statsPlace.by, statsPlace.kind, statsPlace.sort, place.look === "stats");
+  const statsPages = stats.data?.pages ?? [];
+  const statsHead: Head | undefined = statsPages[0]?.head;
+  const set = useReadSet(place.look, place.look === "tasks" ? [tasks] : place.look === "usage" ? [usage, tasks, ...launches] : []);
+  const head: Head | undefined = place.look === "stats" ? statsHead : (set.data?.[0] as { head: Head } | undefined)?.head;
   // The launches' three answers as one value that stays the same while they do, so the usage look (memo) is not drawn
   // again as each other read of the set comes in.
   const [models, spanModels] = (set.data?.slice(2) ?? []) as (UsageSeriesView | undefined)[];
@@ -79,7 +85,7 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
     <div className="pb-12">
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 pb-8">
       <Seg label={t("look.label")} value={place.look} onChange={look => { useChoices.getState().choose({ all: false }); show({ look }); }}
-        items={[["tasks", t("look.tasks")], ["usage", t("look.usage")]]} />
+        items={[["tasks", t("look.tasks")], ["usage", t("look.usage")], ["stats", t("look.stats")]]} />
       {/* The card's way in stands at the row's end: beside the span on a computer, beside the looks on a phone, where
           the span takes a line of its own. */}
       <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2 narrow:order-last narrow:ms-0 narrow:w-full">
@@ -96,19 +102,55 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
             <Icon name="right" className="size-3.5" /></button>
         </div>
       </div>
-      <span className="narrow:ms-auto"><ShareCardButton place={place} /></span>
+      {place.look !== "stats" && <span className="narrow:ms-auto"><ShareCardButton place={place} /></span>}
     </div>
-    {/* One part, whichever look: the usage look draws the tasks' answer too (its finished tasks), so it is drawn once both
-        have come and each for what is chosen now (ReadPart); nothing is put in above what is drawn later. */}
-    <ReadPart set={set}
-      skeleton={<FaceSkeleton look={place.look} span={place.span} bucket={bucket} />}>
-      {([first, finished]) => !days || !head ? null : <>
-        {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
-        {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
-        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} current={set.current} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
-          : <UsageLook view={first as UsageView} span={place.span} root={root} tasks={finished as TasksView} days={days} open={open} zone={zoneName(head.timeZone)}
-            series={series} />}</>}
-    </ReadPart>
+    {place.look === "stats" ? (
+      days && head ? (
+        <StatsLook
+          project={project}
+          place={place}
+          span={place.span}
+          days={days}
+          zone={zoneName(head.timeZone)}
+          rankingPages={statsPages}
+          rankingLoading={stats.isPending}
+          rankingError={stats.error}
+          onRetryRanking={() => void stats.refetch()}
+          hasMoreRanking={!!stats.hasNextPage}
+          loadingMoreRanking={stats.isFetchingNextPage}
+          onLoadMoreRanking={() => void stats.fetchNextPage()}
+        />
+      ) : stats.error ? (
+        <StatsLook
+          project={project}
+          place={place}
+          span={place.span}
+          days={{ from: "", to: "" }}
+          zone=""
+          rankingPages={[]}
+          rankingLoading={false}
+          rankingError={stats.error}
+          onRetryRanking={() => void stats.refetch()}
+          hasMoreRanking={false}
+          loadingMoreRanking={false}
+          onLoadMoreRanking={() => {}}
+        />
+      ) : (
+        <FaceSkeleton look="stats" span={place.span} bucket={bucket} />
+      )
+    ) : (
+      /* One part, whichever look: the usage look draws the tasks' answer too (its finished tasks), so it is drawn once both
+         have come and each for what is chosen now (ReadPart); nothing is put in above what is drawn later. */
+      <ReadPart set={set}
+        skeleton={<FaceSkeleton look={place.look} span={place.span} bucket={bucket} />}>
+        {([first, finished]) => !days || !head ? null : <>
+          {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
+          {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
+          {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} current={set.current} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
+            : <UsageLook view={first as UsageView} span={place.span} root={root} tasks={finished as TasksView} days={days} open={open} zone={zoneName(head.timeZone)}
+              series={series} />}</>}
+      </ReadPart>
+    )}
     </div></ListScroll>
     <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
     <PointerTip root={root} />

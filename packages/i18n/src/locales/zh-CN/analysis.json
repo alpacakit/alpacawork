@@ -236,7 +236,8 @@
   "look": {
     "label": "显示",
     "tasks": "任务",
-    "usage": "AI 使用量"
+    "usage": "AI 使用量",
+    "stats": "统计"
   },
   "outcome": {
     "none": "进行中",
@@ -444,5 +445,154 @@
     "more_other": "其他 {{count}} 项",
     "title": "正在调查或改进",
     "yourTurn": "轮到你"
+  },
+  "stats": {
+    "attemptsShort": "{{value}} 次",
+    "by": {
+      "category": "分类",
+      "check": "检查项",
+      "deliverable": "交付物",
+      "label": "统计对象"
+    },
+    "callsShort_other": "{{count}} 次",
+    "changesShort_other": "变更 {{count}} 处",
+    "cost": {
+      "label": "费用",
+      "unregistered": "未登记单价"
+    },
+    "coverageNotice": "该项的记录从 {{date}} 开始统计。",
+    "creators": {
+      "title": "产出作业"
+    },
+    "distribution": {
+      "attempt_other": "第 {{count}} 次 OK",
+      "title": "首次 OK 所需次数分布"
+    },
+    "emptyDetail": "从左侧列表选择一项以查看明细和比例走势。",
+    "emptyRanking": "此时间段内暂无可统计记录。",
+    "fewVerdictsNoRate": "不足 5 次判定，隐藏比例",
+    "firstOk": {
+      "attempts": "平均尝试次数",
+      "reached": "已达 OK {{reached}} / {{eligible}} 项",
+      "retries": "平均返工次数",
+      "runMs": "平均耗时",
+      "switched_other": "中途切换模型 {{count}} 项",
+      "title": "直至首次 OK",
+      "tokens": "平均 Token"
+    },
+    "itemsShort_other": "{{count}} 项",
+    "kind": {
+      "all": "全部",
+      "evidence": "检查证据",
+      "label": "交付物类型",
+      "task": "任务交付物"
+    },
+    "linkedCount_other": "针对版本的判定 {{count}} 次",
+    "loadMore": "加载更多",
+    "loading": "加载中…",
+    "method": {
+      "firstOk": "「直至首次 OK」统计每项首次达到 OK 前的判定次数、返工次数、耗时和 Token 平均值。",
+      "lowSample": "判定少于 5 次时隐藏比例和占比条；按返工排序时，不足 5 项 OK 的行会淡显并排在后面。",
+      "missing": "合计仅累加已有记录的部分并在旁标注未记录件数；平均值仅统计全程均有记录的项目。",
+      "period": "时间范围以及按日、周、月的划分均按 {{zone}} 日期计算。",
+      "title": "统计方式"
+    },
+    "metric": {
+      "changes": "变更处数",
+      "ngRate": "NG 率",
+      "runMs": "总耗时",
+      "tasks": "任务数",
+      "tokens": "总 Token",
+      "verdicts": "判定",
+      "versions": "版本"
+    },
+    "missingCount_other": "未记录 {{count}} 项",
+    "missingPlus_other": "+ 未记录 {{count}} 项",
+    "mobile": {
+      "backToDetail": "返回明细",
+      "backToList": "返回列表"
+    },
+    "models": {
+      "count_other": "{{count}} 项",
+      "empty": "此时间段内暂无模型记录。",
+      "firstOkAttempts": "平均 {{value}} 次",
+      "missingTime_other": "耗时未记录 {{count}} 项",
+      "missingTokens_other": "Token 未记录 {{count}} 项",
+      "reachedShort_other": "达成 {{count}} 项",
+      "title": "模型与档位",
+      "totalLabel": "合计"
+    },
+    "ng": "NG",
+    "noComparisonShort": "初版 / 无对比",
+    "noFolder": "无文件夹",
+    "ok": "OK",
+    "openCatalog": "定义任务 {{task}}",
+    "openDeliverable": "打开最新版本",
+    "openTask": "任务 {{task}}",
+    "pathOnlyShort_other": "仅路径变更 {{count}} 处",
+    "records": {
+      "basedOn": "基于 v{{version}}",
+      "empty": "没有符合条件的原始记录。",
+      "invalid": "无效",
+      "kindLabel": "原始记录类型",
+      "linked": "针对版本的判定",
+      "openTaskHistory": "打开 {{task}} 的历史",
+      "sharedWork_other": "同一次作业共记录 {{count}} 项",
+      "title": "原始记录",
+      "total_other": "{{count}} 条",
+      "verdicts": "判定",
+      "versions": "版本",
+      "workDetail": "作业输出",
+      "workNoOutput": "暂无可显示的输出。",
+      "workOutput": "本次作业输出",
+      "workReadFailed": "无法读取作业输出。"
+    },
+    "retriesShort": "返工 {{value}} 次",
+    "smallGroupHeading": "OK 不足 5 项（参考）",
+    "smallNoticeCount_other": "首次达到 OK 的项目仅 {{count}} 项，平均返工次数仅供参考。",
+    "smallNoticeNone": "此时间段内尚无项目达到首次 OK，暂无法计算平均返工次数。",
+    "sort": {
+      "changes": "按变更处数",
+      "count": "按次数",
+      "label": "排序",
+      "retries": "按返工次数",
+      "runMs": "按耗时",
+      "tasks": "按任务数",
+      "tokens": "按 Token",
+      "versions": "按版本数"
+    },
+    "summaryLabel": "概览",
+    "taskCount_other": "{{count}} 个任务",
+    "totalRows_other": "{{count}} 项",
+    "trend": {
+      "activeDays_other": "有记录 {{count}} 天",
+      "activeMonths_other": "有记录 {{count}} 个月",
+      "activeWeeks_other": "有记录 {{count}} 周",
+      "empty": "此时间段内暂无判定走势。",
+      "fewBase_other": "判定 {{count}} 次（不足 5 次，仅供参考）",
+      "hollowNote": "空心点表示该区间判定少于 5 次（仅供参考）。",
+      "ngRate": "NG 率",
+      "ngRateShort": "NG 率 {{value}}",
+      "noVerdictsBin": "此区间无判定",
+      "scopeAll": "全部",
+      "scopeItem": "当前所选",
+      "scopeLabel": "走势范围",
+      "subtitle": {
+        "day": "{{target}}的每日 OK/NG 判定数与 NG 率",
+        "month": "{{target}}的每月 OK/NG 判定数与 NG 率",
+        "week": "{{target}}的每周 OK/NG 判定数与 NG 率"
+      },
+      "title": "比例走势",
+      "verdictBase_other": "判定 {{count}} 次",
+      "verdicts": "判定数"
+    },
+    "unit": {
+      "hr": "小时",
+      "min": "分",
+      "sec": "秒"
+    },
+    "unreached": "未达成",
+    "unrecorded": "未记录",
+    "versionsShort_other": "{{count}} 版"
   }
 }

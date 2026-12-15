@@ -236,7 +236,8 @@
   "look": {
     "label": "表示",
     "tasks": "タスク",
-    "usage": "AI の使用量"
+    "usage": "AI の使用量",
+    "stats": "統計"
   },
   "outcome": {
     "none": "作業中",
@@ -444,5 +445,154 @@
     "more_other": "ほか {{count}}件",
     "title": "調べていること・直していること",
     "yourTurn": "あなたの番"
+  },
+  "stats": {
+    "attemptsShort": "{{value}}回",
+    "by": {
+      "category": "カテゴリ",
+      "check": "チェック",
+      "deliverable": "成果物",
+      "label": "集計の対象"
+    },
+    "callsShort_other": "{{count}}回",
+    "changesShort_other": "変更 {{count}}箇所",
+    "cost": {
+      "label": "費用",
+      "unregistered": "単価未登録"
+    },
+    "coverageNotice": "この項目の記録は {{date}} から集計しています。",
+    "creators": {
+      "title": "作成した作業"
+    },
+    "distribution": {
+      "attempt_other": "{{count}}回で OK",
+      "title": "最初の OK までの回数分布"
+    },
+    "emptyDetail": "左の一覧から項目を選ぶと、内訳と推移が表示されます。",
+    "emptyRanking": "この期間に集計できる記録がありません。",
+    "fewVerdictsNoRate": "5件未満のため割合は非表示",
+    "firstOk": {
+      "attempts": "平均試行回数",
+      "reached": "OK 到達 {{reached}} / {{eligible}}件",
+      "retries": "平均やり直し回数",
+      "runMs": "平均時間",
+      "switched_other": "途中でモデル変更 {{count}}件",
+      "title": "最初の OK まで",
+      "tokens": "平均トークン"
+    },
+    "itemsShort_other": "{{count}}件",
+    "kind": {
+      "all": "すべて",
+      "evidence": "チェック証拠",
+      "label": "成果物の種類",
+      "task": "タスク成果物"
+    },
+    "linkedCount_other": "版を見た判定 {{count}}件",
+    "loadMore": "さらに表示",
+    "loading": "読み込み中…",
+    "method": {
+      "firstOk": "「最初の OK まで」は、初めて OK になるまでの判定回数・やり直し回数・時間・トークンの平均です。",
+      "lowSample": "判定が 5 件未満のときは割合と帯を隠し、OK 到達が 5 件未満の行はやり直し順で後ろに薄く分けています。",
+      "missing": "合計は記録がある分を足し合わせ、未記録の件数を併記しています。平均は全区間が記録された項目だけで計算しています。",
+      "period": "期間と日・週・月の区切りは {{zone}} の日付で集計しています。",
+      "title": "数え方"
+    },
+    "metric": {
+      "changes": "変更箇所",
+      "ngRate": "NG 率",
+      "runMs": "合計時間",
+      "tasks": "タスク数",
+      "tokens": "合計トークン",
+      "verdicts": "判定",
+      "versions": "版数"
+    },
+    "missingCount_other": "未記録 {{count}}件",
+    "missingPlus_other": "＋ 未記録 {{count}}件",
+    "mobile": {
+      "backToDetail": "内訳へ戻る",
+      "backToList": "一覧へ戻る"
+    },
+    "models": {
+      "count_other": "{{count}}件",
+      "empty": "この期間のモデル別記録はありません。",
+      "firstOkAttempts": "平均 {{value}}回",
+      "missingTime_other": "時間未記録 {{count}}件",
+      "missingTokens_other": "トークン未記録 {{count}}件",
+      "reachedShort_other": "到達 {{count}}件",
+      "title": "モデルとエフォート",
+      "totalLabel": "合計"
+    },
+    "ng": "NG",
+    "noComparisonShort": "初版・比較なし",
+    "noFolder": "フォルダなし",
+    "ok": "OK",
+    "openCatalog": "定義タスク {{task}}",
+    "openDeliverable": "最新の版を開く",
+    "openTask": "タスク {{task}}",
+    "pathOnlyShort_other": "パスのみ {{count}}件",
+    "records": {
+      "basedOn": "v{{version}} を基に変更",
+      "empty": "該当する元の記録はありません。",
+      "invalid": "無効",
+      "kindLabel": "元の記録の種類",
+      "linked": "版を見た判定",
+      "openTaskHistory": "{{task}} の履歴を開く",
+      "sharedWork_other": "同じ作業で {{count}}件まとめて記録",
+      "title": "元の記録",
+      "total_other": "{{count}}件",
+      "verdicts": "判定",
+      "versions": "版",
+      "workDetail": "作業結果",
+      "workNoOutput": "表示できる出力がありません。",
+      "workOutput": "この作業の出力",
+      "workReadFailed": "作業結果を読めませんでした。"
+    },
+    "retriesShort": "やり直し {{value}}回",
+    "smallGroupHeading": "OK 5件未満（参考）",
+    "smallNoticeCount_other": "最初の OK に達した件数が {{count}} 件のため、平均やり直し回数は参考値です。",
+    "smallNoticeNone": "この期間で最初に OK へ達した件数がまだないため、やり直し回数の平均は算出できません。",
+    "sort": {
+      "changes": "変更箇所順",
+      "count": "回数順",
+      "label": "並び順",
+      "retries": "やり直し順",
+      "runMs": "時間順",
+      "tasks": "タスク数順",
+      "tokens": "トークン順",
+      "versions": "版数順"
+    },
+    "summaryLabel": "概要",
+    "taskCount_other": "{{count}}タスク",
+    "totalRows_other": "{{count}}件",
+    "trend": {
+      "activeDays_other": "記録あり {{count}}日",
+      "activeMonths_other": "記録あり {{count}}か月",
+      "activeWeeks_other": "記録あり {{count}}週",
+      "empty": "この期間の判定推移はありません。",
+      "fewBase_other": "判定 {{count}}件（5件未満のため参考）",
+      "hollowNote": "白抜きの点は判定が 5 件未満の区切り（参考値）です。",
+      "ngRate": "NG 率",
+      "ngRateShort": "NG率 {{value}}",
+      "noVerdictsBin": "この区切りの判定なし",
+      "scopeAll": "全体",
+      "scopeItem": "選んだ項目",
+      "scopeLabel": "推移の対象",
+      "subtitle": {
+        "day": "{{target}}の日ごとの OK・NG 件数と NG 率",
+        "month": "{{target}}の月ごとの OK・NG 件数と NG 率",
+        "week": "{{target}}の週ごとの OK・NG 件数と NG 率"
+      },
+      "title": "割合の推移",
+      "verdictBase_other": "判定 {{count}}件",
+      "verdicts": "判定件数"
+    },
+    "unit": {
+      "hr": "時間",
+      "min": "分",
+      "sec": "秒"
+    },
+    "unreached": "未達",
+    "unrecorded": "未記録",
+    "versionsShort_other": "{{count}}版"
   }
 }

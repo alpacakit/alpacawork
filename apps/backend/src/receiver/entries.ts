@@ -377,6 +377,7 @@ const implementations = {
   ...taskCommands,
   ...checklistCommands,
   ...deliverableCommands,
+  'analysis/stats': { run: (_root, input, context) => context.analysis!.stats(input, requireCaller(context)) },
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
     : context.analysis!.tasks(input, requireCaller(context), (allows, slices) => answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices))) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))

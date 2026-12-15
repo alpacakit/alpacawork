@@ -131,7 +131,7 @@ type ViewState = {
   setQuery: (query: string, options?: { leaveFace?: boolean }) => void;
   clearSearch: () => void;
   select: (id: string) => void;
-  openTask: (id: string, options?: { pane?: ReaderPane; reader?: boolean; whole?: boolean; returnTo?: HTMLElement; turnSequence?: boolean; event?: string | null; leaveFace?: boolean }) => void;
+  openTask: (id: string, options?: { pane?: ReaderPane; reader?: boolean; whole?: boolean; returnTo?: HTMLElement; turnSequence?: boolean; event?: string | null; view?: string | null; leaveFace?: boolean }) => void;
   closeDetail: (id?: string) => void;
   openReader: (id: string) => void;
   closeReader: () => void;
@@ -297,7 +297,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
-  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
+  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, view, leaveFace = false } = {}) => {
     // Pressing the task already shown is no opening to wait for.
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
@@ -310,7 +310,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return {
         ...leaveFace ? showFace(state, NO_FACE) : {},
         selected: id, ...reader ? { automation: null } : {},
-        ...NO_SURFACE, event: event !== undefined ? event : here ? state.event : null,
+        ...NO_SURFACE,
+        ...(view !== undefined ? { view } : {}),
+        event: event !== undefined ? event : here ? state.event : null,
         filePath: here ? state.filePath : null,
         reader: reader ? { ...state.reader, open: true, pane, entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),

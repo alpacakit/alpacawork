@@ -14,7 +14,7 @@ export function fitReaderWidth(width: number | null, room: number) {
 }
 export const SPEED_LANE = 92;
 
-type ScreenKey = "project" | "task" | "tab" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automations" | "look" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card";
+type ScreenKey = "project" | "task" | "tab" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automations" | "look" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card" | "sby" | "skind" | "ssort" | "skey" | "sstep";
 
 /** Last requested split width in px. Viewport constraints never write this preference. */
 export const readerWidth = deviceValue<number | null>("alpacawork.screen.width", {

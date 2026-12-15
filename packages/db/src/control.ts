@@ -6,8 +6,7 @@ import { existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { connectControlDatabase } from './control-writer.js';
-import { drizzle } from 'drizzle-orm/node-sqlite';
-import { migrateDatabase, databaseMigrationHistory } from './migrate.js';
+import { migrateControlDatabase, databaseMigrationHistory } from './migrate.js';
 import { validateControlMigrations } from './control-migrations.js';
 import { validateMaintenanceControlSchema } from './control-maintenance-schema.js';
 import { checkDatabaseFiles, validBusyTimeout, type DatabaseOptions } from './sqlite.js';
@@ -224,7 +223,7 @@ function openControl(root: string, options: DatabaseOptions, readOnly: boolean, 
     if (!readOnly) db.exec('PRAGMA synchronous=FULL;');
     const sound = identity !== null && soundFiles.has(identity);
     if (!sound && db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error('SQLite integrity check failed');
-    if (creating) migrateDatabase(drizzle({ client: db }), 'control');
+    if (creating) migrateControlDatabase(db);
     if (maintenance) validateMaintenanceControlSchema(db);
     else validateControlMigrations(db);
     if (!sound && db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Control database foreign key check failed');

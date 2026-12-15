@@ -258,7 +258,8 @@
   "look": {
     "label": "Visualização",
     "tasks": "Tarefas",
-    "usage": "Uso de IA"
+    "usage": "Uso de IA",
+    "stats": "Estatísticas"
   },
   "outcome": {
     "none": "Em andamento",
@@ -493,5 +494,178 @@
     "more_other": "Mais {{count}}",
     "title": "Em análise ou melhoria",
     "yourTurn": "Sua vez"
+  },
+  "stats": {
+    "attemptsShort": "{{value}} tentativas",
+    "by": {
+      "category": "Categorias",
+      "check": "Verificações",
+      "deliverable": "Entregáveis",
+      "label": "Agrupar por"
+    },
+    "callsShort_one": "{{count}} avaliação",
+    "callsShort_other": "{{count}} avaliações",
+    "changesShort_one": "{{count}} parte alterada",
+    "changesShort_other": "{{count}} partes alteradas",
+    "cost": {
+      "label": "Custo",
+      "unregistered": "Preços não cadastrados"
+    },
+    "coverageNotice": "Os registros deste item começam em {{date}}.",
+    "creators": {
+      "title": "Criado em"
+    },
+    "distribution": {
+      "attempt_one": "OK em {{count}} tentativa",
+      "attempt_other": "OK em {{count}} tentativas",
+      "title": "Tentativas até o primeiro OK"
+    },
+    "emptyDetail": "Selecione um item na lista para ver os detalhes e a evolução.",
+    "emptyRanking": "Não há registros neste período.",
+    "fewVerdictsNoRate": "Proporção oculta com menos de 5 avaliações",
+    "firstOk": {
+      "attempts": "Média de tentativas",
+      "reached": "OK atingido {{reached}} / {{eligible}}",
+      "retries": "Média de retrabalhos",
+      "runMs": "Tempo médio",
+      "switched_one": "{{count}} trocou de modelo",
+      "switched_other": "{{count}} trocaram de modelo",
+      "title": "Até o primeiro OK",
+      "tokens": "Tokens médios"
+    },
+    "itemsShort_one": "{{count}} item",
+    "itemsShort_other": "{{count}} itens",
+    "kind": {
+      "all": "Todos",
+      "evidence": "Evidência de verificação",
+      "label": "Tipo de entregável",
+      "task": "Entregáveis da tarefa"
+    },
+    "linkedCount_one": "{{count}} avaliação de versões",
+    "linkedCount_other": "{{count}} avaliações de versões",
+    "loadMore": "Mostrar mais",
+    "loading": "Carregando…",
+    "method": {
+      "firstOk": "\"Até o primeiro OK\" calcula a média de avaliações, retrabalhos, tempo e tokens até o primeiro OK de cada item.",
+      "lowSample": "Proporções e barras ficam ocultas com menos de 5 avaliações; ao ordenar por retrabalhos, linhas com menos de 5 OKs aparecem atenuadas abaixo.",
+      "missing": "Os totais somam os registros conhecidos com a contagem sem registro; as médias incluem apenas itens com dados completos.",
+      "period": "Os períodos e os intervalos por dia, semana ou mês seguem o calendário de {{zone}}.",
+      "title": "Como é calculado"
+    },
+    "metric": {
+      "changes": "Partes alteradas",
+      "ngRate": "Taxa de NG",
+      "runMs": "Tempo total",
+      "tasks": "Tarefas",
+      "tokens": "Total de tokens",
+      "verdicts": "Avaliações",
+      "versions": "Versões"
+    },
+    "missingCount_one": "{{count}} sem registro",
+    "missingCount_other": "{{count}} sem registro",
+    "missingPlus_one": "+ {{count}} sem registro",
+    "missingPlus_other": "+ {{count}} sem registro",
+    "mobile": {
+      "backToDetail": "Voltar aos detalhes",
+      "backToList": "Voltar à lista"
+    },
+    "models": {
+      "count_one": "{{count}} modelo",
+      "count_other": "{{count}} modelos",
+      "empty": "Sem registros por modelo neste período.",
+      "firstOkAttempts": "Média {{value}} tentativas",
+      "missingTime_one": "{{count}} sem tempo",
+      "missingTime_other": "{{count}} sem tempo",
+      "missingTokens_one": "{{count}} sem tokens",
+      "missingTokens_other": "{{count}} sem tokens",
+      "reachedShort_one": "{{count}} atingido",
+      "reachedShort_other": "{{count}} atingidos",
+      "title": "Modelos e esforço",
+      "totalLabel": "Total"
+    },
+    "ng": "NG",
+    "noComparisonShort": "Inicial / sem comparação",
+    "noFolder": "Sem pasta",
+    "ok": "OK",
+    "openCatalog": "Catálogo {{task}}",
+    "openDeliverable": "Abrir última versão",
+    "openTask": "Tarefa {{task}}",
+    "pathOnlyShort_one": "{{count}} só caminho",
+    "pathOnlyShort_other": "{{count}} só caminho",
+    "records": {
+      "basedOn": "Baseado em v{{version}}",
+      "empty": "Nenhum registro original correspondente.",
+      "invalid": "Inválido",
+      "kindLabel": "Tipo de registro",
+      "linked": "Avaliações de versões",
+      "openTaskHistory": "Abrir histórico de {{task}}",
+      "sharedWork_one": "Registrado com {{count}} item em uma sessão",
+      "sharedWork_other": "Registrado com {{count}} itens em uma sessão",
+      "title": "Registros originais",
+      "total_one": "{{count}} registro",
+      "total_other": "{{count}} registros",
+      "verdicts": "Avaliações",
+      "versions": "Versões",
+      "workDetail": "Resultado da sessão",
+      "workNoOutput": "Nenhuma saída disponível.",
+      "workOutput": "Saída desta sessão",
+      "workReadFailed": "Não foi possível carregar o resultado da sessão."
+    },
+    "retriesShort": "{{value}} retrabalhos",
+    "smallGroupHeading": "Menos de 5 OKs (referência)",
+    "smallNoticeCount_one": "Apenas {{count}} item atingiu o primeiro OK; a média de retrabalhos é apenas referência.",
+    "smallNoticeCount_other": "Apenas {{count}} itens atingiram o primeiro OK; a média de retrabalhos é apenas referência.",
+    "smallNoticeNone": "Nenhum item atingiu o primeiro OK neste período ainda.",
+    "sort": {
+      "changes": "Mais partes alteradas",
+      "count": "Mais avaliações",
+      "label": "Ordenar",
+      "retries": "Mais retrabalhos",
+      "runMs": "Mais tempo",
+      "tasks": "Mais tarefas",
+      "tokens": "Mais tokens",
+      "versions": "Mais versões"
+    },
+    "summaryLabel": "Resumo",
+    "taskCount_one": "{{count}} tarefa",
+    "taskCount_other": "{{count}} tarefas",
+    "totalRows_one": "{{count}} item",
+    "totalRows_other": "{{count}} itens",
+    "trend": {
+      "activeDays_one": "{{count}} dia com registros",
+      "activeDays_other": "{{count}} dias com registros",
+      "activeMonths_one": "{{count}} mês com registros",
+      "activeMonths_other": "{{count}} meses com registros",
+      "activeWeeks_one": "{{count}} semana com registros",
+      "activeWeeks_other": "{{count}} semanas com registros",
+      "empty": "Sem avaliações registradas neste período.",
+      "fewBase_one": "{{count}} avaliação (menos de 5, referência)",
+      "fewBase_other": "{{count}} avaliações (menos de 5, referência)",
+      "hollowNote": "Pontos vazados indicam intervalos com menos de 5 avaliações (apenas referência).",
+      "ngRate": "Taxa de NG",
+      "ngRateShort": "NG {{value}}",
+      "noVerdictsBin": "Sem avaliações neste intervalo",
+      "scopeAll": "Tudo",
+      "scopeItem": "Item selecionado",
+      "scopeLabel": "Escopo da evolução",
+      "subtitle": {
+        "day": "Avaliações diárias OK/NG e taxa de NG de {{target}}",
+        "month": "Avaliações mensais OK/NG e taxa de NG de {{target}}",
+        "week": "Avaliações semanais OK/NG e taxa de NG de {{target}}"
+      },
+      "title": "Evolução das proporções",
+      "verdictBase_one": "{{count}} avaliação",
+      "verdictBase_other": "{{count}} avaliações",
+      "verdicts": "Avaliações"
+    },
+    "unit": {
+      "hr": "h",
+      "min": "min",
+      "sec": "s"
+    },
+    "unreached": "Não atingido",
+    "unrecorded": "Sem registro",
+    "versionsShort_one": "{{count}} versão",
+    "versionsShort_other": "{{count}} versões"
   }
 }

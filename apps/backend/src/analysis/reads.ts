@@ -3,7 +3,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runUsageTokens, sumRunUsage, totalTokenCounters } from '@alpacawork/contract';
 import type { ChangeLog } from '@alpacawork/db';
 import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
-  hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
+  hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisStatsInput,
   type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisJudgment, type AnalysisJudgmentCounts, type AnalysisListInput, type AnalysisListRow, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
   type AnalysisTaskCounts, type AnalysisTasksInput, type AnalysisTasksView, type AnalysisWork, type AnalysisUnitList,
   type AnalysisUnitValues, type AnalysisUsageBy, type AnalysisUsageCounts, type AnalysisUsageFilters, type AnalysisUsageInput,
@@ -13,7 +13,7 @@ import { ControlStore } from '@alpacawork/db';
 import { Kept, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
 import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
-import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
+import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, periodBuckets, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
 import { CluesSum, waitsOf } from './clues.js';
@@ -23,6 +23,7 @@ import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contr
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyFields, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { pageOf } from './paging.js';
+import { readStats } from './stats-read.js';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
@@ -223,17 +224,10 @@ const byBucket = <T extends { day: string }>(records: readonly T[], bucket: Anal
 const within = <T extends { day: string }>(items: readonly T[], range: AnalysisDays | null) =>
   items.filter(({ day }) => inDays(day, range));
 
-function usageBuckets(head: AnalysisHead, range: AnalysisDays | null, bucket: AnalysisBucket) {
-  const first = analysisChartStart(head);
-  if (!range || range.to < first) return [];
-  const from = range.from < first ? first : range.from;
-  return buckets(from, range.to, bucket).map(point => ({ ...point, complete: point.complete && point.to < head.today }));
-}
-
 function usageChart(head: AnalysisHead, bucket: AnalysisBucket | undefined, view: AnalysisUsageInput['view'] = 'period') {
   const history = view === 'history' || view === 'history-breakdown' ? { from: analysisChartStart(head), to: head.today } : null;
   const range = history ?? head.period;
-  return { history, trend: bucket ? { bucket, points: usageBuckets(head, range, bucket) } : null };
+  return { history, trend: bucket ? { bucket, points: periodBuckets(head, range, bucket) } : null };
 }
 type UsageChart = ReturnType<typeof usageChart>;
 
@@ -888,6 +882,10 @@ export class AnalysisReader {
       if (tally) this.tallies.set(id, tally);
       else this.tallies.delete(id);
     }
+  }
+
+  stats(input: AnalysisStatsInput, caller: Caller) {
+    return readStats(this.root, input, caller, this.timeZone);
   }
 
   models() {

@@ -1,0 +1,249 @@
+/* Statistics look layout and surfaces, consuming only existing app tokens from styles/tokens.css. */
+
+.stats-shell {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+/* Desktop 2-pane body inside FaceColumn (left index lives in LeftColumn via ListPane alternate):
+   center overview + right model ranking. Keeps all 3 columns side by side at 1280px desktop width
+   and collapses to 1 column when FaceColumn narrows (e.g. split reader open or tablet width). */
+.stats-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14.5rem, 17.5rem);
+  gap: 1.25rem;
+  align-items: start;
+  min-width: 0;
+}
+
+@container (max-width: 44rem) {
+  .stats-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+
+.stats-main {
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.stats-aside {
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  padding-inline-start: 1.125rem;
+  border-inline-start: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+@container (max-width: 44rem) {
+  .stats-aside {
+    position: static;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+  }
+}
+
+/* Left index rail (inside LeftColumn via ListPane alternate on desktop, inline on narrow viewports) */
+.stats-index {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.stats-index-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-bottom: 1px solid var(--rule);
+  flex: none;
+}
+
+.stats-index-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.375rem 0.5rem 0.75rem;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.stats-index-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-md);
+  text-align: start;
+  color: var(--ink);
+  transition: background-color var(--motion-fast, 120ms) ease-out, opacity var(--motion-fast, 120ms) ease-out;
+}
+
+.stats-index-row:hover {
+  background: var(--row-hover);
+}
+
+.stats-index-row:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.stats-index-row:active {
+  transform: translateY(1px);
+}
+
+.stats-index-row[aria-current="true"] {
+  background: var(--row-picked);
+}
+
+.stats-index-row[data-small="true"] {
+  opacity: 0.72;
+}
+
+.stats-index-row[data-small="true"]:hover,
+.stats-index-row[data-small="true"]:focus-visible,
+.stats-index-row[data-small="true"][aria-current="true"] {
+  opacity: 1;
+}
+
+/* Compact stacked OK/NG ratio strip */
+.stats-ratio-bar {
+  display: flex;
+  height: 0.375rem;
+  width: 100%;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--well);
+}
+
+.stats-ratio-bar[data-thin="true"] {
+  height: 0.25rem;
+}
+
+.stats-ratio-ok {
+  background: var(--done);
+  border-radius: 2px;
+  min-width: 2px;
+}
+
+.stats-ratio-ng {
+  background: var(--sent-back);
+  border-radius: 2px;
+  min-width: 2px;
+}
+
+/* Hero and compact metric grids inside center overview so top and bottom rows share column lines */
+.stats-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  align-items: start;
+}
+
+.stats-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--rule);
+}
+
+.stats-metrics-grid[data-cols="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container (max-width: 28rem) {
+  .stats-hero-grid,
+  .stats-metrics-grid,
+  .stats-metrics-grid[data-cols="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Keep the shared ChartGroup Row legend at >= 13rem so Parts labels and values stay on one line */
+@media (min-width: 721px) {
+  .stats-trend-row {
+    grid-template-columns: 13.25rem minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+}
+
+/* Distribution bars */
+.stats-dist-track {
+  height: 0.375rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--well);
+}
+
+.stats-dist-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--done);
+}
+
+.stats-dist-fill[data-unreached="true"] {
+  background: var(--sent-back);
+}
+
+/* Native select styled cleanly with app tokens */
+.stats-select {
+  height: 1.75rem;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--lit-line);
+  background: var(--lit);
+  color: var(--ink);
+  padding: 0 0.5rem;
+  font-size: var(--text-xs);
+}
+
+.stats-select:hover {
+  background: var(--hover);
+}
+
+.stats-select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Records table & run disclosure */
+.stats-record-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.stats-record-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-index-row {
+    transition: none;
+  }
+  .stats-index-row:active {
+    transform: none;
+  }
+}

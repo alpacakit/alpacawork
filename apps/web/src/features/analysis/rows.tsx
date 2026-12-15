@@ -678,10 +678,10 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
       else if (event.key === "Escape" && pointed) { event.preventDefault(); group.point(null); }
     },
   };
-  return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs pt-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink narrow:pt-4.5">
+  return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs pt-6 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink narrow:pt-6">
     <div className={cn("relative", height)}>
-      <span aria-hidden className="absolute bottom-full start-0 text-xs whitespace-nowrap text-soft">{scale.label}</span>
-      {lines.length > 0 && <span aria-hidden className="absolute end-0 bottom-full flex items-baseline gap-3 text-xs whitespace-nowrap text-soft">
+      <span aria-hidden className="absolute bottom-full start-0 mb-1.5 text-xs whitespace-nowrap text-soft">{scale.label}</span>
+      {lines.length > 0 && <span aria-hidden className="absolute end-0 bottom-full mb-1.5 flex items-baseline gap-3 text-xs whitespace-nowrap text-soft">
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-rule" />
