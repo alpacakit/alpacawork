@@ -604,7 +604,8 @@ export function DeliverablePartCompare({
           />
         )
       ) : (
-        <div className="grid grid-cols-2 gap-(--inbox-sp-3) @max-[30rem]/comparison:grid-cols-1">
+        // Pictures stay side by side however narrow the column, so both versions are seen at once; text stacks when narrow.
+        <div className={cn("grid grid-cols-2 gap-(--inbox-sp-3)", kind !== "image" && "@max-[30rem]/comparison:grid-cols-1")}>
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],

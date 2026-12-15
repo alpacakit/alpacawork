@@ -136,6 +136,11 @@
   max-inline-size: 9.25rem;
 }
 
+/* Sized by its own name (not a share of nothing), so a tab sized to its content keeps its name and truncates it at the cap. */
+[data-phone-item-tabs][data-count="many"] [data-inbox-tab] [role="tab"] {
+  flex: 0 1 auto;
+}
+
 [data-phone-item-tabs] [data-inbox-tab] [role="tab"] {
   position: relative;
   height: 100%;

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,8 @@ export function AnnotatedImage({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [failed, setFailed] = useState(false);
+  // A new attempt mounts a new <img>, so a picture that failed is asked for again.
+  const [attempt, setAttempt] = useState(0);
   const [localExpanded, setLocalExpanded] = useState(false);
 
   const isExpanded = controlledExpanded ?? localExpanded;
@@ -88,18 +91,9 @@ export function AnnotatedImage({
       });
   }, [annotations, natural]);
 
-  const [expandedWidthPx, setExpandedWidthPx] = useState<number | undefined>(undefined);
-
-  // Measure the available frame width when expanded so inline zoom stays crisp (~1.75x, capped at 900px)
-  // even for 2x-DPR screenshots.
-  useEffect(() => {
-    if (!isExpanded || !scrollRef.current || !natural) {
-      setExpandedWidthPx(undefined);
-      return;
-    }
-    const container = scrollRef.current;
-    setExpandedWidthPx(Math.round(Math.min(Math.max(container.clientWidth * 1.75, 560), 900)));
-  }, [isExpanded, natural]);
+  // Enlarged, a picture shows at its own size: a small phone screenshot is not stretched into a blur, and a large one
+  // shows every detail, scrolled within the frame.
+  const expandedWidthPx = isExpanded && natural ? natural.w : undefined;
 
   // Once the expanded width has committed to the DOM, center the primary annotation box + label in view.
   useEffect(() => {
@@ -116,6 +110,16 @@ export function AnnotatedImage({
     });
   }, [isExpanded, expandedWidthPx, natural, boxes]);
 
+  if (failed) {
+    return (
+      <ReadFailure
+        what={t("image.unavailable", { name: alt })}
+        retry={() => { setFailed(false); setAttempt(n => n + 1); }}
+        className="rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)"
+      />
+    );
+  }
+
   return (
     <div
       data-inline-image-frame=""
@@ -123,37 +127,40 @@ export function AnnotatedImage({
       className={cn(
         "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
-          ? "border-lit-line bg-bg"
+          ? "flex flex-col border-lit-line bg-bg"
           : "flex justify-center overflow-hidden border-line bg-(--inbox-fill) p-(--inbox-sp-2)",
         // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
-        !natural && !failed && "min-h-72",
+        !natural && "min-h-72",
       )}
     >
+      {/* Enlarged, the close button stands in its own row above the picture, so it never covers what is being read. */}
       {isExpanded && (
-        <Button
-          variant="outline"
-          data-inline-image-close=""
-          aria-label={t("imageSlider.closeImage")}
-          title={t("imageSlider.closeImage")}
-          onClick={() => setExpanded(false)}
-          className="absolute top-2 right-2 z-2 size-(--inbox-ctrl-h) rounded-(--inbox-r-sm) border-lit-line bg-raised p-0 text-ink shadow-float hover:bg-hover narrow:size-11"
-        >
-          <Icon name="close" className="size-4" />
-        </Button>
+        <div className="flex justify-end border-b border-line p-(--inbox-sp-1)">
+          <Button
+            variant="quiet"
+            data-inline-image-close=""
+            aria-label={t("imageSlider.closeImage")}
+            title={t("imageSlider.closeImage")}
+            onClick={() => setExpanded(false)}
+            className="size-(--inbox-ctrl-h) rounded-(--inbox-r-sm) p-0 text-ink narrow:size-11"
+          >
+            <Icon name="close" className="size-4" />
+          </Button>
+        </div>
       )}
 
       <div
         ref={scrollRef}
         className={cn(
           isExpanded
-            ? "max-h-[70vh] w-full overflow-auto p-(--inbox-sp-3) narrow:max-h-[38vh]"
+            ? "max-h-[70vh] w-full overflow-auto p-(--inbox-sp-3)"
             : "inline-flex max-w-full justify-center",
         )}
       >
         <div
           className={cn(
-            "relative inline-block align-top",
-            !isExpanded && "max-w-full",
+            // Enlarged, the picture is centred while narrower than the frame and scrolls from its start when wider.
+            isExpanded ? "relative mx-auto" : "relative inline-block max-w-full align-top",
           )}
           style={isExpanded && expandedWidthPx ? { width: `${expandedWidthPx}px` } : undefined}
         >
@@ -169,6 +176,7 @@ export function AnnotatedImage({
             onClick={() => setExpanded(!isExpanded)}
           >
             <img
+              key={attempt}
               ref={imgRef}
               src={src}
               alt={alt}

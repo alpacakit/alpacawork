@@ -107,7 +107,14 @@ export function DeliverableFrame(props: Props) {
           <Icon name="right" className="size-3.5 shrink-0 text-soft" />
         </Button>
         {current && data.latest && current.number !== data.latest && (
-          <span className="text-xs whitespace-nowrap text-muted">{t("deliverable.latest", { n: data.latest })}</span>
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-(--inbox-ctrl-h) px-0 text-xs whitespace-nowrap text-muted underline hover:text-ink"
+            onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
+          >
+            {t("deliverable.latest", { n: data.latest })}
+          </Button>
         )}
         {current && (data.latest ?? 0) > 1 && (
         <div className="flex min-w-fit flex-1 flex-wrap items-center justify-between gap-(--inbox-sp-1)">
@@ -150,7 +157,8 @@ export function DeliverableFrame(props: Props) {
           onClick={() => openInboxCheck(v.task, v.item, v.seq)}
           className="min-h-(--inbox-ctrl-h) rounded-(--inbox-r-md) bg-verdict-ng-wash px-(--inbox-sp-2) py-(--inbox-sp-2) text-left whitespace-normal text-ink hover:bg-verdict-ng-wash-hover narrow:min-h-11 pointer-coarse:min-h-11"
         >
-          <span className="min-w-0 flex-1 wrap-anywhere">
+          {/* Two lines tell why; the whole reason is one press away, so frames of one version do not repeat a long block. */}
+          <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
             <span className="mr-1.5 inline-flex items-center gap-1 align-middle text-xs font-semibold text-(--sent-back)">
               <VerdictSquare kind="ng" />
               {isComparing && t("deliverable.version", { n: v.version })} {t("deliverable.verdictNg")}
@@ -160,6 +168,8 @@ export function DeliverableFrame(props: Props) {
           <Icon name="right" className="size-3.5 shrink-0 text-soft" />
         </Button>
       ))}
+      {/* A comparison that cannot be read says so and leaves the version already shown in place. */}
+      {isComparing && comparison.error && <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />}
       {isComparing && current && base && pair ? (
         <DeliverablePartCompare
           id={id}
@@ -177,8 +187,6 @@ export function DeliverableFrame(props: Props) {
         />
       ) : isComparing && comparison.isPending ? (
         <RegionSkeleton shape="text" />
-      ) : isComparing && comparison.error ? (
-        <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />
       ) : current && part ? (
         <DeliverablePartView
           id={id}

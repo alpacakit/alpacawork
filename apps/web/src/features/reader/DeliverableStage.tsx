@@ -7,6 +7,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableViewerTarget } from "@/domain/viewer-target";
+import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openInboxCheck } from "../inbox/state";
@@ -224,23 +225,7 @@ export function DeliverableStage({
         )}
 
         <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
-          {/* Part switcher stays full width inside the scroll area so many parts scroll with the body and switching parts never shifts the strip. */}
-          {options.length > 1 && (
-            <div data-stage-parts="" className="mb-(--inbox-sp-3) flex flex-wrap gap-1.5">
-              {options.map(option => (
-                <Button
-                  key={option}
-                  variant="quiet"
-                  data-stage-toggle=""
-                  aria-pressed={option === selected}
-                  onClick={() => setLabel(option)}
-                  className="min-h-(--inbox-ctrl-h) px-2.5"
-                >
-                  {option}
-                </Button>
-              ))}
-            </div>
-          )}
+          {options.length > 1 && <PartStrip options={options} selected={selected} onPick={setLabel} />}
           <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && COLUMN.body)}>
           {metadata && current && (
             <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
@@ -308,6 +293,42 @@ export function DeliverableStage({
           ) : null}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The parts of the version in one row that scrolls sideways, so the part shown below stays on screen however many
+ * parts there are. A part chosen out of view (opened from an embed) is brought into view; one pressed in view stays put.
+ */
+function PartStrip({ options, selected, onPick }: { options: readonly string[]; selected?: string; onPick: (label: string) => void }) {
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
+  const more = useScrollMore(strip);
+  useEffect(() => {
+    const chosen = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!strip || !chosen) return;
+    const start = chosen.offsetLeft;
+    const end = start + chosen.offsetWidth;
+    if (start < strip.scrollLeft || end > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollLeft = start - (strip.clientWidth - chosen.offsetWidth) / 2;
+    }
+  }, [strip, selected]);
+  return (
+    <div ref={setStrip} data-stage-parts="" data-more={more} className="relative mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
+      <div className="flex w-max gap-1.5">
+        {options.map(option => (
+          <Button
+            key={option}
+            variant="quiet"
+            data-stage-toggle=""
+            aria-pressed={option === selected}
+            onClick={() => onPick(option)}
+            className="min-h-(--inbox-ctrl-h) shrink-0 px-2.5 whitespace-nowrap"
+          >
+            {option}
+          </Button>
+        ))}
       </div>
     </div>
   );

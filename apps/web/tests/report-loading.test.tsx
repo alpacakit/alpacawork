@@ -2,6 +2,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
+import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
@@ -88,6 +89,15 @@ test("an embed leads with the writer's caption while it is read and after, and i
   expect(view.queryByText("Updated entrance")).toBeNull();
   fireEvent.click(document.querySelector("[data-frame-title]")!);
   expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, part: "phone" });
+});
+
+test("a picture that cannot be read says which one and asks for it again", () => {
+  const view = render(<AnnotatedImage src="/pictures/phone.png" alt="Phone layout" />);
+  fireEvent.error(view.container.querySelector("img")!);
+  expect(view.container.querySelector("img")).toBeNull();
+  expect(view.getByText(/Phone layout/)).toBeTruthy();
+  fireEvent.click(view.getByRole("button"));
+  expect(view.container.querySelector("img")?.getAttribute("src")).toBe("/pictures/phone.png");
 });
 
 test("comparing a quoted document opens the phone sheet and shows deleted and added lines inline", async () => {
