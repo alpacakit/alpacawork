@@ -7,7 +7,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { FileJournal, checkAutomationFolderSize, fileDigest } from '../control/file-journal.js';
 import { AlpacaworkError, FolderSnapshotConflict } from './bundle-ipc.js';
-import { bundleProject } from './bundle-run-scope.js';
+import { bundleProject, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 
 export type FolderTool = 'list' | 'get' | 'put' | 'edit';
 export type FolderOperation = `folder.${FolderTool}`;
@@ -16,7 +16,7 @@ export const isFolderWrite = (name: string): name is FolderWriteOperation => nam
 export type FolderWrite = z.output<typeof automationOperations['folder.put']['output']>;
 type FolderFile = z.output<typeof automationOperations['folder.list']['output']>['files'][number];
 type FolderRead = z.output<typeof automationOperations['folder.get']['output']>;
-type Project = { id: string; uuid: string };
+type Project = BundleProjectRef;
 type Automation = { id: string };
 
 export const projectFolderSnapshotSchema = z.strictObject({
@@ -99,18 +99,7 @@ export class BundleFolder {
   resolveProject(db: DatabaseSync, name: FolderOperation, projectId?: string): Project {
     if (this.automation === null && !this.preview)
       throw new AlpacaworkError('forbidden', name, 'This automation execution has no project folder');
-    if (projectId === undefined) {
-      if (this.defaultProject === null)
-        throw new AlpacaworkError('invalid', name, 'Specify projectId for a global automation without a task event');
-      return this.defaultProject;
-    }
-    if (this.scopeProject !== null) {
-      if (projectId !== this.scopeProject.id)
-        throw new AlpacaworkError('forbidden', name, 'Only this automation’s project folder can be used');
-      return this.scopeProject;
-    }
-    if (this.defaultProject !== null && projectId === this.defaultProject.id) return this.defaultProject;
-    return { id: projectId, uuid: bundleProject(db, projectId) };
+    return resolveAutomationProject(db, { defaultProject: this.defaultProject, scopeProject: this.scopeProject }, name, projectId);
   }
 
   locationFor(project: Project): { projectId: string; path: string } | null {

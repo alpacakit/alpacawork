@@ -73,8 +73,8 @@ function previewSummary(summary: string | undefined, operations: readonly Previe
   if (summary === undefined) return null;
   const titles = new Map<string, string>();
   for (const { name, replaced, outcome, result, input } of operations) {
-    if (name !== 'tasks.create' || !replaced || outcome !== 'done') continue;
-    const id = result && typeof result === 'object' && 'id' in result ? result.id : null;
+    if ((name !== 'tasks.create' && name !== 'tasks.createAndRequest') || !replaced || outcome !== 'done') continue;
+    const id = result && typeof result === 'object' && 'taskId' in result ? result.taskId : null;
     const title = input && typeof input === 'object' && 'title' in input ? input.title : null;
     if (typeof id === 'string' && typeof title === 'string') titles.set(id, title);
   }
@@ -90,9 +90,9 @@ function trialOperations(db: DatabaseSync, previewId: string) {
       CASE WHEN o.name='ai.ask' THEN o.cost_usd END AS cost,
       o.target ->> '$.task' AS task, o.target ->> '$.name' AS destination, o.target ->> '$.host' AS host,
       d.data ->> '$.input.title' AS title, d.data ->> '$.input.instruction' AS instruction,
-      d.data ->> '$.input.ai' AS ai, d.data ->> '$.input.request' AS request,
+      d.data -> '$.input.ai' AS ai,
       d.data ->> '$.result.status' AS http_status,
-      CASE WHEN o.name='tasks.create' THEN d.data ->> '$.result.id' END AS preview_task
+      CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN d.data ->> '$.result.taskId' END AS preview_task
     FROM automation_operations o LEFT JOIN automation_operation_data d
       ON d.operation_id=CASE WHEN o.name IN (SELECT value FROM json_each($writes)) THEN o.id END
     WHERE o.preview_id=$preview AND (o.name='ai.ask' OR json_extract(d.data,'$.replaced')=1)
@@ -333,7 +333,7 @@ export class BundleRuntime {
       }
     };
     const operate = createBundleOperator(this.root, {
-      folder, project: run.project, automation: run.automation, config: run.version.config,
+      folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
@@ -483,7 +483,7 @@ export class BundleRuntime {
       const scopeProject = projectScope(project, projectUuid);
       const folder = new BundleFolder(this.root, operationProject, scopeProject, automation, true);
       const operate = createBundleOperator(this.root, {
-        project: operationProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
+        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
@@ -516,15 +516,16 @@ export class BundleRuntime {
           const rows = trialOperations(db, uuid);
           const replaced = rows.filter(row => row.name !== 'ai.ask');
           const summaryOperations = replaced.map(row => ({
-            name: String(row.name), replaced: true, outcome: row.outcome, input: { title: row.title }, result: { id: row.preview_task },
+            name: String(row.name), replaced: true, outcome: row.outcome, input: { title: row.title }, result: { taskId: row.preview_task },
           }));
           const view = automationTrialPreviewSchema.parse({
             ...common,
             intents: replaced.map(row => ({
               name: row.name, code: row.code, outcome: row.outcome,
               target: row.task === null && row.destination === null ? null : { task: row.task, name: row.destination, host: row.host },
-              input: { title: row.title, instruction: row.instruction, ai: row.ai },
-              httpStatus: row.http_status, request: row.request === null ? null : row.request === 1,
+              input: { title: row.title, instruction: row.instruction, ai: typeof row.ai === 'string' ? JSON.parse(row.ai) : null },
+              httpStatus: row.http_status,
+              request: row.name === 'tasks.create' ? false : (row.name === 'tasks.createAndRequest' || row.name === 'tasks.request') ? true : null,
             })),
             judgments: rows.filter(row => row.name === 'ai.ask').map(row => ({
               result: null,

@@ -13,7 +13,7 @@ import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
 import { judgeClaudeExecutable } from '../agents/adapters/judge-claude.js';
-import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
+import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { restoreId } from '../release/journal.js';
 import { analyzeAutomationBundle } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
@@ -51,15 +51,20 @@ const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.p
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
 
+export function frozenBundleAiFromSettings(config: AgentsSettings, selection: AutomationAi) {
+  const { agent, model, effort } = selection;
+  const snap = launchSnapshot(config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
+  if (!snap.ok || !isDeepStrictEqual({ model, effort }, {
+    model: snap.launch.values.model ?? null, effort: snap.launch.values.effort ?? null,
+  })) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an available agent, model and effort', undefined,
+    { reason: { kind: 'agent_unavailable' } });
+  return snap.launch;
+}
+
 export function frozenBundleAi(root: string, selection: AutomationAi) {
   const settings = readAgentsSettings(root);
   if (settings.ok === false) throw settings.error;
-  const { agent, model, effort } = selection;
-  const snap = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
-  if (!snap.ok || !isDeepStrictEqual({ model, effort }, {
-    model: snap.launch.values.model ?? null, effort: snap.launch.values.effort ?? null,
-  })) throw new Error('Choose an available agent, model and effort');
-  return snap.launch;
+  return frozenBundleAiFromSettings(settings.config, selection);
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
@@ -102,7 +107,8 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
     for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
       const uses = declaredUses.get(name);
       const asks = uses?.has('trigger.ai.ask') || uses?.has('run.ai.ask');
-      if ((!uses?.has('tasks.create') || asks) && !automationJudgeAiSchema.safeParse(selection).success) {
+      const taskOnly = (uses?.has('tasks.request') || uses?.has('tasks.createAndRequest')) && !asks;
+      if (!taskOnly && !automationJudgeAiSchema.safeParse(selection).success) {
         issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
       } else if (checkAvailability) {
         try { frozenBundleAi(root, selection); }

@@ -128,21 +128,30 @@ test('values received by automation programs have no optional fields', () => {
   assert.deepEqual(optional, []);
 });
 
-test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', () => {
+test('task-request-only AI may omit model and effort, while ai.ask AI cannot', () => {
   const taskOnly = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
       limits: { perDay: 5, tasksPerRun: 1 },
-      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null }, backup: { agent: 'claude', model: null, effort: null } } },
     };
     /** Request a task using a task-only AI with default model and effort. */
-    export const run = async (_event: unknown, context: { tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
-      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+    export const run = async (_event: unknown, context: {
+      tasks: {
+        createAndRequest: (x: unknown) => Promise<{ taskId: string; runId: string }>;
+        request: (x: unknown) => Promise<{ taskId: string; runId: string }>;
+      };
+    }) => {
+      const { taskId } = await context.tasks.createAndRequest({ title: 'Follow up', ai: ['worker', 'backup'], instruction: 'Handle the signal.' });
+      await context.tasks.request({ taskId, ai: 'backup', instruction: 'Follow up.' });
       return { summary: 'done' };
     };
   ` }];
   const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
-  assert.deepEqual(saved.aiUses, { worker: ['tasks.create'] });
+  assert.deepEqual(saved.aiUses, {
+    worker: ['tasks.createAndRequest'],
+    backup: ['tasks.createAndRequest', 'tasks.request'],
+  });
 
   const alsoAsks = [{ path: 'main.ts', source: `
     export const config = {
@@ -153,10 +162,10 @@ test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', (
     /** Ask and request a task with the same AI. */
     export const run = async (_event: unknown, context: {
       ai: { ask: (x: unknown) => Promise<string> };
-      tasks: { create: (x: unknown) => Promise<{ id: string }> };
+      tasks: { createAndRequest: (x: unknown) => Promise<{ taskId: string; runId: string }> };
     }) => {
       await context.ai.ask({ ai: 'worker', prompt: 'Check' });
-      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+      await context.tasks.createAndRequest({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
     };
   ` }];

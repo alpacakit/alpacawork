@@ -68,7 +68,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
   const operations: Operation[] = [
     { name: "ai.ask", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
       usage: { model: "haiku(low)", costUsd: 0.0038 }, at: "2026-12-13T00:52:01.000Z" },
-    { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { id: "T2" }, code: null, failed: false,
+    { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { taskId: "T2" }, code: null, failed: false,
       usage: null, at: "2026-12-13T00:52:05.000Z" },
   ];
   const detail: RunDetail = {

@@ -714,6 +714,55 @@ test("home attention row surfaces deferred automation chunk failures with Retry 
   expect(attempts).toBe(2);
 });
 
+test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {
+  const scenarios = [
+    {
+      intents: [
+        { name: "tasks.create", target: null, input: { title: "New work", instruction: null, ai: null }, request: false, httpStatus: null, code: null, outcome: "done" },
+        { name: "tasks.request", target: { task: "preview-1", name: null, host: null }, input: { title: null, instruction: "Run it", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
+      ],
+      expectInclude: ["create tasks and ask AI · 1"],
+      expectExclude: ["create tasks and ask AI · 2", "ask AI on existing tasks", "stop tasks"],
+    },
+    {
+      intents: [
+        { name: "tasks.request", target: { task: "T12", name: null, host: null }, input: { title: null, instruction: "Continue", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
+        { name: "tasks.stop", target: { task: "T13", name: null, host: null }, input: { title: null, instruction: null, ai: null }, request: null, httpStatus: null, code: null, outcome: "done" },
+      ],
+      expectInclude: ["ask AI on existing tasks · 1", "stop tasks · 1"],
+      expectExclude: ["create tasks"],
+    },
+  ];
+  for (const scenario of scenarios) {
+    const data = screenData(tree());
+    seedAutomations(data, listOf([fine]), { A2: [] });
+    vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+      if (path.includes("automation/trial-candidates")) return { candidates: [serverCandidate("s1")], example: { service: "api" }, trial: { directEffects: false } };
+      if (path.includes("automation/preview")) return { trial: { directEffects: false }, preview: serverPreview("s1", "passes", scenario.intents, "done") };
+      return new Promise(() => {});
+    });
+    opened("A2");
+    windowOn(data, "A2");
+    fireEvent.click(document.querySelector("[data-automation-try]")!);
+    const radio = await waitFor(() => {
+      const input = document.querySelector('[data-automation-try-event="s1"] input');
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    fireEvent.click(radio);
+    const execute = await waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
+      expect(button.disabled).toBe(false);
+      return button;
+    });
+    for (const part of scenario.expectInclude) expect(execute.textContent).toContain(part);
+    for (const part of scenario.expectExclude) expect(execute.textContent).not.toContain(part);
+    cleanup();
+    vi.restoreAllMocks();
+    queryClient.clear();
+  }
+});
+
 test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {
   const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
   const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
