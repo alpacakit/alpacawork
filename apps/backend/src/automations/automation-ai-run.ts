@@ -21,11 +21,16 @@ export type AutomationAiRunRequest = {
   pollIntervalMs?: number;
 };
 
+export type AutomationAiRunStatus = 'succeeded' | 'timeout' | 'aborted' | 'failed';
+
 export type AutomationAiRunOutcome = {
   runId: RunRecord['id'];
+  /**
+   * Normalized outcome owned in one place: translates a clock-stopped Run (`cancelled/stopped` when
+   * `computePhaseDeadlineMs` expired) and Run-layer `failed/timeout` uniformly into `'timeout'`.
+   */
+  status: AutomationAiRunStatus;
   startedRunning: boolean;
-  timedOut: boolean;
-  aborted: boolean;
   ended: RuntimeRunRecord | null;
   text: ReturnType<RunStore['getText']>;
 };
@@ -132,7 +137,14 @@ export async function executeAutomationAiRun(
     const ended = store.runtimeGet(created.id);
     const text = store.getText(created.id);
     if (ended && isAutomationRun(ended) && ended.started_at !== null) startedRunning = true;
-    return { runId: created.id, startedRunning, timedOut, aborted, ended, text };
+    const status: AutomationAiRunStatus = timedOut || (ended?.state === 'failed' && ended.reason === 'timeout')
+      ? 'timeout'
+      : aborted || request.signal.aborted || ended?.state === 'cancelled'
+        ? 'aborted'
+        : ended?.state === 'succeeded' && text?.resultState === 'present' && text.result !== null
+          ? 'succeeded'
+          : 'failed';
+    return { runId: created.id, status, startedRunning, ended, text };
   } catch (error) {
     if (createdId !== null) {
       try { await stopAndSettleRun(store, createdId, request.automation.operationId, pollMs); }

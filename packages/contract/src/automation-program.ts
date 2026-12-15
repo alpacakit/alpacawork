@@ -377,6 +377,7 @@ const ai = namedSchema('AiConfig', z.strictObject({
   model: name.nullable().describe('Model name, or null to use the agent default.'),
   effort: name.nullable().describe('Effort level, or null to use the agent default.'),
 }).describe('AI agent configuration declared in config.uses.ai.'), 'input');
+export const AUTOMATION_MAX_PHASE_MINUTES = 60;
 export type AutomationAi = z.infer<typeof ai>;
 const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   perDay: z.number().int().min(1).max(200).describe('Maximum live runs per day in the automation timezone (1 to 200).'),
@@ -386,7 +387,7 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
     .describe('Whether to wait while a task requested by the previous live run is held or in todo, doing, or error (defaults to true; unheld waiting tasks do not block).'),
   until: z.iso.date().optional()
     .describe('Inclusive stop date in YYYY-MM-DD evaluated in the automation timezone (defaults to no end date).'),
-  timeoutMinutes: z.number().int().min(1).max(60).optional()
+  timeoutMinutes: z.number().int().min(1).max(AUTOMATION_MAX_PHASE_MINUTES).optional()
     .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; trigger() always has 60 seconds).'),
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
     .describe('Maximum live agent.run calls per day for this automation (1 to 200; defaults to 20).'),

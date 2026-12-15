@@ -844,74 +844,75 @@ async function runAgent(
         gateAcquired = true;
         const nowMs = Date.now();
         const remainingExplicitMs = options?.timeoutMs !== undefined
-          ? Math.max(1, callStartedAt + options.timeoutMs - nowMs)
+          ? callStartedAt + options.timeoutMs - nowMs
           : undefined;
-        const deadlineAt = computeAutomationDeadline(nowMs,
-          remainingExplicitMs !== undefined ? { timeoutMs: remainingExplicitMs } : {});
-        const automationMeta: AutomationRunMeta = 'runNumber' in ctx.target
-          ? {
-              automationId: ctx.automation!.id,
-              runNumber: ctx.target.runNumber,
-              previewId: null,
-              operationId: record.id,
-              kind: 'agent',
-              projectId,
-              deadlineAt,
-            }
-          : {
-              automationId: ctx.automation?.id ?? null,
-              runNumber: null,
-              previewId: ctx.target.previewId,
-              operationId: record.id,
-              kind: 'agent',
-              projectId,
-              deadlineAt,
-            };
-        const outcome = await executeAutomationAiRun(root, {
-          agent: resolvedAi.agent,
-          launch: resolvedAi.launch,
-          automation: automationMeta,
-          prompt: promptText,
-          signal,
-          onStarted: () => waitLease.markRunning(),
-          computePhaseDeadlineMs: () => {
-            const phaseRemainingMs = deps.clock
-              ? deps.clock.remainingMs()
-              : (phase === 'trigger' ? BUNDLE_TRIGGER_MS : (ctx.config.limits.timeoutMinutes ?? 10) * 60_000);
-            return Date.now() + Math.max(0, phaseRemainingMs - remainingGraceMs);
-          },
-        });
-
-        const { ended, text, startedRunning, timedOut, aborted } = outcome;
-        if (ended && isAutomationRun(ended)) {
-          usage = runUsageOf(ended);
-          reportedModel = typeof ended.launch.values.model === 'string' ? ended.launch.values.model : ended.agent;
-        }
-        const detailWithRun = startedRunning ? { runId: outcome.runId } : null;
-        if (timedOut) {
-          refusal = new AlpacaworkError('timeout', name,
-            startedRunning ? 'The AI run timed out' : 'Timed out waiting for an automation AI slot',
-            'timeout', detailWithRun);
-        } else if (aborted || signal.aborted) {
-          refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted', 'aborted', detailWithRun);
-        } else if (ended?.state === 'succeeded' && text?.resultState === 'present' && text.result !== null) {
-          if (!answerSchema) {
-            resolved = { reply: text.result, runId: outcome.runId };
-          } else {
-            const checked = schemaAnswer(text.result, answerSchema);
-            if (checked.valid) resolved = { reply: checked.value, runId: outcome.runId };
-            else refusal = new AlpacaworkError('invalid', name, 'The AI answer did not match the supplied schema', 'invalid',
-              { phase: 'output', runId: outcome.runId });
-          }
-        } else if (ended?.state === 'cancelled') {
-          refusal = new AlpacaworkError('aborted', name, 'The AI run was stopped', 'aborted', detailWithRun);
-        } else if (ended?.state === 'failed' && ended.reason === 'timeout') {
-          refusal = new AlpacaworkError('timeout', name, 'The AI run timed out', 'timeout', detailWithRun);
+        if (remainingExplicitMs !== undefined && remainingExplicitMs <= 0) {
+          refusal = new AlpacaworkError('timeout', name, 'Timed out waiting for an automation AI slot', 'timeout', null);
         } else {
-          const recordCode = ended?.reason === 'launch' ? 'ai_unavailable' : 'temporary';
-          const reason = ended?.reason === 'launch' ? 'no_ai' : (ended?.reason ?? 'run_failed');
-          const detail = { ...(startedRunning ? { runId: outcome.runId } : {}), reason };
-          refusal = new AlpacaworkError('temporary', name, 'The AI run did not finish with a reply', recordCode, detail);
+          const deadlineAt = computeAutomationDeadline(nowMs,
+            remainingExplicitMs !== undefined ? { timeoutMs: remainingExplicitMs } : {});
+          const automationMeta: AutomationRunMeta = 'runNumber' in ctx.target
+            ? {
+                automationId: ctx.automation!.id,
+                runNumber: ctx.target.runNumber,
+                previewId: null,
+                operationId: record.id,
+                kind: 'agent',
+                projectId,
+                deadlineAt,
+              }
+            : {
+                automationId: ctx.automation?.id ?? null,
+                runNumber: null,
+                previewId: ctx.target.previewId,
+                operationId: record.id,
+                kind: 'agent',
+                projectId,
+                deadlineAt,
+              };
+          const outcome = await executeAutomationAiRun(root, {
+            agent: resolvedAi.agent,
+            launch: resolvedAi.launch,
+            automation: automationMeta,
+            prompt: promptText,
+            signal,
+            onStarted: () => waitLease.markRunning(),
+            computePhaseDeadlineMs: () => {
+              const phaseRemainingMs = deps.clock
+                ? deps.clock.remainingMs()
+                : (phase === 'trigger' ? BUNDLE_TRIGGER_MS : (ctx.config.limits.timeoutMinutes ?? 10) * 60_000);
+              return Date.now() + Math.max(0, phaseRemainingMs - remainingGraceMs);
+            },
+          });
+
+          const { ended, text, startedRunning, status } = outcome;
+          if (ended && isAutomationRun(ended)) {
+            usage = runUsageOf(ended);
+            reportedModel = typeof ended.launch.values.model === 'string' ? ended.launch.values.model : ended.agent;
+          }
+          const detailWithRun = startedRunning ? { runId: outcome.runId } : null;
+          if (status === 'timeout') {
+            refusal = new AlpacaworkError('timeout', name,
+              startedRunning ? 'The AI run timed out' : 'Timed out waiting for an automation AI slot',
+              'timeout', detailWithRun);
+          } else if (status === 'aborted') {
+            refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted', 'aborted', detailWithRun);
+          } else if (status === 'succeeded') {
+            const replyText = text!.result!;
+            if (!answerSchema) {
+              resolved = { reply: replyText, runId: outcome.runId };
+            } else {
+              const checked = schemaAnswer(replyText, answerSchema);
+              if (checked.valid) resolved = { reply: checked.value, runId: outcome.runId };
+              else refusal = new AlpacaworkError('invalid', name, 'The AI answer did not match the supplied schema', 'invalid',
+                { phase: 'output', runId: outcome.runId });
+            }
+          } else {
+            const recordCode = ended?.reason === 'launch' ? 'ai_unavailable' : 'temporary';
+            const reason = ended?.reason === 'launch' ? 'no_ai' : (ended?.reason ?? 'run_failed');
+            const detail = { ...(startedRunning ? { runId: outcome.runId } : {}), reason };
+            refusal = new AlpacaworkError('temporary', name, 'The AI run did not finish with a reply', recordCode, detail);
+          }
         }
       }
     }

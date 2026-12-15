@@ -99,10 +99,9 @@ export class BundleReviews {
             prompt: fullPrompt,
             signal: reviewSignal,
           });
-          if (signal.aborted || outcome.aborted || outcome.timedOut) break;
-          const answerText = outcome.ended?.state === 'succeeded' && outcome.text?.resultState === 'present'
-            ? outcome.text.result : null;
-          if (answerText === null) continue;
+          if (signal.aborted || outcome.status === 'aborted' || outcome.status === 'timeout') break;
+          if (outcome.status !== 'succeeded') continue;
+          const answerText = outcome.text!.result!;
           const parsed = reviewBody.safeParse(parseAnswerJson(answerText));
           if (parsed.success) {
             const available = new Map(version.files.map(file => [file.path, file.source.split('\n').length]));

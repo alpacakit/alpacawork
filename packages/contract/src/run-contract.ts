@@ -225,12 +225,25 @@ export const automationRunMetaSchema = z.union([
 ]);
 export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
 /**
- * Short display label for an automation Run in machine/host views: `<automationId> #<runNumber>` for a saved run,
- * `<automationId>` for a saved automation preview, or `""` for an unsaved preview (named in the reader's language).
+ * Locale-neutral display key for an automation Run stored in host/machine snapshots:
+ * `<automationId> #<runNumber>` for a saved run, `<automationId>` for a saved automation preview,
+ * or `""` for an unsaved preview. Readers render it through `formatAutomationRunTitle` in the viewer's language.
  */
 export function automationRunTitle(meta: Pick<AutomationRunMeta, 'automationId' | 'runNumber' | 'previewId'>): string {
   if (meta.previewId === null) return `${meta.automationId} #${meta.runNumber}`;
   return meta.automationId ?? '';
+}
+/**
+ * Single owner turning an automation Run's locale-neutral title (`automationRunTitle`) into a localized display label:
+ * distinguishes saved runs (`A1 #3`), saved automation previews (`A1 (preview)`), and unsaved previews (`Automation preview`).
+ */
+export function formatAutomationRunTitle(
+  title: string,
+  labels: { preview: string; previewFor: (automationId: string) => string },
+): string {
+  if (!title) return labels.preview;
+  if (automationIdSchema.safeParse(title).success) return labels.previewFor(title);
+  return title;
 }
 /** Conversation hosts alpacawork reads: run sessions and agent readers share them. */
 export const sessionProviderSchema = agentNameSchema;

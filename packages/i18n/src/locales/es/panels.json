@@ -285,6 +285,7 @@
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
+    "automationPreviewOf": "{{id}} (vista previa)",
     "calm": "Con margen de sobra",
     "cpu": "CPU",
     "disk": "Espacio libre",

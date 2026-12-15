@@ -33,6 +33,7 @@ import {
   automationRunCwd,
   automationRunRecordSchema,
   automationRunTitle,
+  formatAutomationRunTitle,
   isAutomationRun,
   type AutomationRunRecord,
 } from '@alpacawork/contract/run';
@@ -256,6 +257,10 @@ test('control migration preserves existing Runs and relations, restores indexes 
     assert.equal(automationRunTitle(validAutomation.automation), 'A1 #1');
     assert.equal(automationRunTitle(validSavedPreview.automation), 'A1');
     assert.equal(automationRunTitle(validUnsavedPreview.automation), '');
+    const previewLabels = { preview: 'Automation preview', previewFor: (id: string) => `${id} (preview)` };
+    assert.equal(formatAutomationRunTitle(automationRunTitle(validAutomation.automation), previewLabels), 'A1 #1');
+    assert.equal(formatAutomationRunTitle(automationRunTitle(validSavedPreview.automation), previewLabels), 'A1 (preview)');
+    assert.equal(formatAutomationRunTitle(automationRunTitle(validUnsavedPreview.automation), previewLabels), 'Automation preview');
 
     // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt).
     const { role: _missingRole, ...noRole } = validAutomation;
@@ -322,6 +327,10 @@ test('control migration preserves existing Runs and relations, restores indexes 
     );
     assert.throws(
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.deadlineAt', '2026-12-15T01:00:00.000Z') WHERE id = 3").run(),
+      /run ownership is immutable/,
+    );
+    assert.throws(
+      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.created_at', '2026-12-14T00:00:00.000Z') WHERE id = 3").run(),
       /run ownership is immutable/,
     );
 
@@ -704,25 +713,65 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
     { gate: h.gate('life-deadline-blocker') },
     { automationId: 'A2', runNumber: 1, timeoutMs: 1_000 },
   );
-  // Omitted `timeoutMs` (deadlineAt is 61 min away) + unsaved preview (`automationId: null`) to prove `hasDueAutomationRun`
-  // picks up preview Runs and the 60 s queue wait ceiling terminates queued Runs without a caller-side timer.
-  const queueWaitExpired = createAutomation(
-    h,
-    { output: 'must expire at 60s queue wait ceiling' },
-    { previewId: 'prev-queue-wait-60s' },
-  );
-  // Age `created_at` directly in SQLite (bypassing `RunStore`'s creation-field guard) so the test exercises
-  // the real 60 s queue wait ceiling without waiting 60 wall-clock seconds or adding test hooks to production code.
-  {
+  // Omitted `timeoutMs` (deadlineAt is 61 min away) + unsaved preview (`automationId: null`) inserted with an aged
+  // `created_at` (never via UPDATE, which `runs_witness_update` forbids) to prove `hasDueAutomationRun` picks up
+  // preview Runs and the 60 s queue wait ceiling terminates queued Runs without a caller-side timer.
+  const queueWaitExpired = (() => {
+    const settings = readAgentsSettings(h.root);
+    assert.equal(settings.ok, true);
+    if (!settings.ok) throw settings.error;
+    const snap = launchSnapshot(settings.config, 'plain', 'start', h.path);
+    assert.equal(snap.ok, true);
+    if (!snap.ok) throw new Error(snap.code);
+    const agedMs = Date.now() - AUTOMATION_QUEUE_WAIT_MAX_MS - 1_000;
+    const agedCreatedAt = new Date(agedMs).toISOString();
     const db = new DatabaseSync(join(h.root, '.alpacawork', 'alpacawork.sqlite'));
     try {
-      const agedCreatedAt = new Date(Date.now() - AUTOMATION_QUEUE_WAIT_MAX_MS - 1_000).toISOString();
-      const numId = Number(queueWaitExpired.id.slice(1));
-      db.prepare(`UPDATE runs SET record = json_set(record, '$.created_at', ?) WHERE id = ?`).run(agedCreatedAt, numId);
+      const nextNum = Number((db.prepare('SELECT next_number FROM run_sequence WHERE singleton = 1').get() as { next_number: number }).next_number);
+      const id = `R${nextNum}` as const;
+      const record: AutomationRunRecord = {
+        id,
+        task: null,
+        placementId: null,
+        requestId: null,
+        agent: 'plain',
+        role: 'automation',
+        resumes: null,
+        continues: false,
+        session: null,
+        caller: null,
+        cwd: automationRunCwd(h.root, id),
+        launch: snap.launch,
+        state: 'queued',
+        reason: null,
+        into: null,
+        stop_requested: false,
+        exit: null,
+        usage: null,
+        created_at: agedCreatedAt,
+        started_at: null,
+        ended_at: null,
+        pids: { manager: null, agent: null },
+        automation: {
+          automationId: null,
+          runNumber: null,
+          previewId: 'prev-queue-wait-60s',
+          operationId: randomUUID(),
+          kind: 'agent',
+          projectId: null,
+          deadlineAt: computeAutomationDeadline(agedMs),
+        },
+      };
+      db.prepare('UPDATE run_sequence SET next_number = ? WHERE singleton = 1').run(nextNum + 1);
+      db.prepare('INSERT INTO runs(id, record, prompt) VALUES (?, ?, ?)').run(
+        nextNum, JSON.stringify(record), JSON.stringify({ output: 'must expire at 60s queue wait ceiling' }),
+      );
+      return record;
     } finally {
       db.close();
     }
-  }
+  })();
+  h.store.prepareFolder(queueWaitExpired.id);
   const shortTimeoutQueued = createAutomation(
     h,
     { output: 'must expire at explicit timeoutMs in queue' },

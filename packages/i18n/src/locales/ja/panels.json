@@ -275,6 +275,7 @@
   },
   "host": {
     "automationPreview": "自動化のプレビュー",
+    "automationPreviewOf": "{{id}}（プレビュー）",
     "calm": "余裕あり",
     "cpu": "CPU",
     "disk": "ディスクの空き",

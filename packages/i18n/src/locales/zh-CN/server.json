@@ -34,6 +34,7 @@
   },
   "hostAlert": {
     "automationPreview": "自动化预览",
+    "automationPreviewOf": "{{id}}（预览）",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "协调员",
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",

@@ -34,6 +34,7 @@
   },
   "hostAlert": {
     "automationPreview": "自動化のプレビュー",
+    "automationPreviewOf": "{{id}}（プレビュー）",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "コーディネーター",
     "cpu": "CPU {{percent}}% が{{minutes}}分続いています",

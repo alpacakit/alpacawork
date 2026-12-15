@@ -718,7 +718,7 @@ test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoidi
           ...(n <= 2 ? { gate: ${JSON.stringify(gateFile)} } : { delayMs: 50 }),
           reply: 'item-' + n,
         }),
-      })));
+      }, n === 3 ? { timeoutMs: 8_000 } : undefined)));
       writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(replies));
       return { summary: 'All 3 succeeded' };
     }
@@ -742,11 +742,20 @@ test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoidi
     assert.equal(midRuns.length, 2, `Expected only 2 Runs while 3rd waits at per-run gate, saw ${midRuns.length}`);
   } finally { midStore.close(); }
 
+  await delay(450);
   writeFileSync(gateFile, 'release');
   const settled = await f.finished(id, runNumber);
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
   const replies = JSON.parse(readFileSync(resultFile, 'utf8')) as Array<{ reply: string; runId: string }>;
   assert.deepEqual(replies.map(r => r.reply), ['item-1', 'item-2', 'item-3']);
+  // Explicit timeoutMs counts time spent waiting at the per-run gate: Run deadlineAt must be reduced by the wait.
+  const afterStore = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+  try {
+    const thirdRun = afterStore.runtimeGet(replies[2]!.runId);
+    assert.ok(thirdRun && isAutomationRun(thirdRun));
+    const budgetMs = Date.parse(thirdRun.automation.deadlineAt) - Date.parse(thirdRun.created_at);
+    assert.ok(budgetMs < 7_700, `Expected per-run gate wait to be subtracted from explicit 8000ms timeoutMs, saw ${budgetMs}ms`);
+  } finally { afterStore.close(); }
 });
 
 test('unsaved preview refuses agent.run targeting another project and records own-project Runs with previewId only', { timeout: 25_000 }, async t => {
