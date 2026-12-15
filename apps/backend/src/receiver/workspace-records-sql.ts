@@ -1,7 +1,7 @@
 /** Key identity reads at the caller's SQLite read point; old identities are retained by WorkspaceRecords. */
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChangeKey } from '@alpacawork/db';
-import type { DatabaseChangeKind, KeyOwner, OwnerLookup } from './projection-contract.js';
+import type { DatabaseChangeKind, KeyOwner, OwnerLookup, TaskBundle, TaskId } from './projection-contract.js';
 const text = (value: unknown) => value == null ? null : String(value);
 const runNumber = (id: string) => /^R?\d+$/.test(id) ? Number(id.replace(/^R/, '')) : null;
 const single = (read: (db: DatabaseSync, id: string) => KeyOwner | undefined) => (db: DatabaseSync, ids: readonly string[]) =>
@@ -38,8 +38,9 @@ export const ownerLookup: OwnerLookup = {
     const row = db.prepare('SELECT task_id FROM deliverables WHERE id=?').get(id);
     return row ? taskUuid(String(row.task_id), db) : undefined;
   }),
-  log: single((db, id) => { const row = db.prepare('SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=?').get(id);
-    return row ? { task: String(row.external_id), coordinator: null } : undefined; }),
+  log: (db, ids) => new Map(ids.length ? db.prepare(`SELECT l.id,t.external_id FROM task_log l
+    JOIN tasks t ON t.id=l.task_id WHERE l.id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(ids)).map(row => [String(row.id), { task: String(row.external_id), coordinator: null }]) : []),
   decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
   input: single((db, id) => {
     const row = db.prepare(`SELECT r.task_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
@@ -57,6 +58,180 @@ export const ownerLookup: OwnerLookup = {
   field_def: () => new Map(),
   automation: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
 };
+
+type BundlePart = keyof TaskBundle;
+export type BundleRead = readonly [task: TaskId, parts: readonly BundlePart[]];
+type ReadRoute = 'owner' | 'verdict' | 'sender' | 'conversation';
+type ColumnChange = { key: ChangeKey['kind']; route: ReadRoute; parts: readonly BundlePart[] };
+type ColumnRule = { columns: string; changes: readonly ColumnChange[]; fixedBy?: string; ownerLink?: true };
+const reads = (key: ChangeKey['kind'], route: ReadRoute, ...parts: BundlePart[]): ColumnChange => ({ key, route, parts });
+const own = (key: ChangeKey['kind'], ...parts: BundlePart[]) => reads(key, 'owner', ...parts);
+const fixed = (columns: string, fixedBy: string, changes: readonly ColumnChange[] = []): ColumnRule => ({ columns, changes, fixedBy });
+const link = (columns: string, fixedBy: string, changes: readonly ColumnChange[] = []): ColumnRule =>
+  ({ columns, changes, fixedBy, ownerLink: true });
+const mutable = (columns: string, ...changes: ColumnChange[]): ColumnRule => ({ columns, changes });
+
+const taskRow = own('task', 'task');
+const logs = own('log', 'task', 'answerTexts', 'requestedByUser', 'dialogues');
+const requestRow = own('request', 'requests', 'task', 'dialogues', 'requestedByUser', 'unclosedSent');
+const runRow = own('run', 'runs', 'requests', 'inputs', 'unclosedSent');
+const returnRow = own('return', 'returns', 'unclosedSent');
+const checklist = own('checklist', 'checklist');
+const sharedMessage = (key: 'request' | 'run' | 'conversation') => reads(key, 'conversation', 'dialogues', 'requestedByUser');
+
+/** SQL dependencies of a bundle, its inputs and reverse relations. Fixed columns still have an insertion key. */
+export const recordColumnRules: Readonly<Record<string, readonly ColumnRule[]>> = {
+  tasks: [
+    fixed('id number external_id created_at', 'taskWriter inserts the identity once; tasks_shape_update fixes kind', [taskRow]),
+    fixed('kind project_task_id', 'tasks_shape_update', [taskRow]),
+    mutable('parent_id title lifecycle base_state hold state user_requested settings analysis_subject revision updated_at', taskRow),
+  ],
+  task_values: [mutable('task_id field_id value', own('task_value', 'task'))],
+  task_dependencies: [mutable('task_id after_task_id', own('dependency', 'after'))],
+  task_log: [
+    link('task_id', 'task_log_update', [logs]),
+    fixed('ROWID id ordinal entry request_id note_title note_description', 'task_log_update and task_log_delete', [logs]),
+  ],
+  log_texts: [fixed('log_id text', 'log_texts_update and log_texts_delete; inserted with its answer log', [logs])],
+  result_decisions: [
+    link('task_id', 'result_decisions_update', [own('decision', 'task')]),
+    fixed('ROWID actor_context actor_kind actor_placement_id actor_run_id actor_task_id aspects at cause code id note origin question_id source_id subject_log_id subject_request_id subject_run_id',
+      'result_decisions_update and result_decisions_delete', [own('decision', 'task')]),
+  ],
+  placements: [
+    link('task_id', 'placements assigns it in INSERT'),
+    fixed('id started_at', 'placements assigns them in INSERT', [own('placement', 'placements')]),
+    mutable('agent_id ai_prefix ended_at profile_key responsible revision', own('placement', 'placements')),
+  ],
+  wait_cycles: [
+    link('task_id', 'wait_cycles_update'),
+    fixed('id opened_at', 'wait_cycles_update', [own('wait_cycle', 'waitCycles')]),
+    mutable('closed_at', own('wait_cycle', 'waitCycles')),
+  ],
+  requests: [
+    link('task_id conversation_id', 'requests_immutable', [requestRow, sharedMessage('request')]),
+    fixed('ROWID id about_run_id answers_question author body head_run_id mode placement_id placement_revision purpose reason submitted_at task_hash wait_cycle_id',
+      'requests_immutable (ROWID is from INSERT)', [requestRow]),
+    mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
+    mutable('coordinator_files_expired_at', sharedMessage('request')),
+  ],
+  runs: [
+    link('task_id', 'runs_witness_update and RunStore.checkUpdate', [runRow]),
+    fixed('id placement_id request_id caller_run conversation_id attempt', 'runs_witness_update', [runRow, reads('run', 'sender', 'unclosedSent'), sharedMessage('run')]),
+    mutable('record result result_state state into_id', runRow, sharedMessage('run')),
+  ],
+  run_attempts: [
+    link('run_no', 'reserveAttempt assigns it in INSERT'),
+    fixed('attempt_id', 'reserveAttempt assigns it in INSERT', [own('attempt', 'inputs')]),
+    mutable('diagnostic', own('attempt', 'inputs')),
+  ],
+  run_inputs: [
+    link('attempt_id', 'the input writers assign it in INSERT'),
+    fixed('input_id instruction_run_no content_digest initial', 'the input writers assign them in INSERT', [own('input', 'inputs')]),
+    mutable('state receipt_json', own('input', 'inputs')),
+  ],
+  returns: [
+    link('to_task_id', 'ReturnLifecycle assigns it in INSERT', [returnRow]),
+    fixed('id request_id boundary_run_id outcome cause_log_id created_at', 'returns_ownership and ReturnLifecycle insert', [returnRow]),
+    mutable('hold_reason', returnRow),
+  ],
+  return_deliveries: [mutable('return_id wake_request_id reserved_at received_at consumed_at released_at release_reason', own('delivery', 'returns', 'unclosedSent'))],
+  return_resolutions: [fixed('return_id reason at', 'ReturnLifecycle inserts the resolution once', [own('resolution', 'returns', 'unclosedSent')])],
+  task_dialogues: [mutable('task_uuid request_id', own('dialogue', 'dialogues'))],
+  coordinator_conversations: [mutable('id cleared_at', sharedMessage('conversation'))],
+  checklist_events: [
+    link('task_id', 'checklist_events_update', [checklist]),
+    fixed('seq at because detail item kind run_id', 'checklist_events_update and checklist_events_delete', [checklist]),
+  ],
+  verdict_versions: [fixed('event_seq role version_id', 'verdict_versions_update and verdict_versions_delete', [checklist])],
+  deliverable_versions: [fixed('deliverable_id id number', 'deliverable_versions_update and deliverable_versions_delete', [checklist])],
+  deliverables: [
+    link('task_id', 'deliverables_identity', [own('deliverable', 'deliverableCount')]),
+    fixed('id for_item', 'deliverables_identity', [own('deliverable', 'deliverableCount')]),
+    mutable('dropped_at', own('deliverable', 'deliverableCount')),
+    mutable('name', reads('deliverable', 'verdict', 'checklist')),
+  ],
+};
+const externalReads = [own('activity', 'runs'), own('files', 'fileVersion'), own('refusal', 'dialogues')];
+const partsByRoute = new Map<ChangeKey['kind'], Map<ReadRoute, Set<BundlePart>>>();
+for (const { key, route, parts } of [...Object.values(recordColumnRules).flatMap(rules => rules.flatMap(rule => rule.changes)), ...externalReads]) {
+  const routes = partsByRoute.get(key) ?? new Map<ReadRoute, Set<BundlePart>>();
+  const affected = routes.get(route) ?? new Set<BundlePart>();
+  for (const part of parts) affected.add(part);
+  routes.set(route, affected);
+  partsByRoute.set(key, routes);
+}
+const partsFor = (key: ChangeKey['kind'], route: ReadRoute): readonly BundlePart[] => [...partsByRoute.get(key)?.get(route) ?? []];
+
+/** Resolve joined Requests once per conversation at this read point, including those joined into an earlier trial. */
+export function joinedMessagesAt(db: DatabaseSync) {
+  type Joined = { trial: number; message: string };
+  const conversations = new Map<string, Map<string, Joined[]>>();
+  return (carrier: string | { request: string }): string[] => {
+    const trial = typeof carrier === 'string';
+    const host = db.prepare(`SELECT id,request_id,conversation_id FROM runs WHERE task_id IS NULL AND
+      ${trial ? 'id=?' : 'request_id=? ORDER BY attempt DESC LIMIT 1'}`).get(trial ? runNumber(carrier) : carrier.request);
+    if (!host) return [];
+    const conversation = String(host.conversation_id);
+    let byHost = conversations.get(conversation);
+    if (!byHost) {
+      byHost = new Map();
+      const joined = db.prepare(`SELECT preceding.request_id AS host, preceding.id AS trial, child.request_id AS message
+        FROM runs child JOIN runs preceding ON preceding.id=CAST(substr(child.into_id,2) AS INTEGER)
+        WHERE child.conversation_id=? AND child.state='joined' AND child.into_id='R'||preceding.id`).all(conversation);
+      for (const row of joined) {
+        const key = String(row.host);
+        const messages = byHost.get(key) ?? [];
+        messages.push({ trial: Number(row.trial), message: String(row.message) });
+        byHost.set(key, messages);
+      }
+      conversations.set(conversation, byHost);
+    }
+    const children = byHost.get(String(host.request_id)) ?? [];
+    return [...new Set(children.filter(join => join.trial <= Number(host.id)).map(join => join.message))];
+  };
+}
+
+/** A changed row can supply facts to its owner's bundle and to other bundles that refer to it. */
+export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: readonly TaskId[], related: {
+    previousSender?: TaskId | null;
+    messages?: readonly string[];
+    joinedToRequest?: (id: string) => Iterable<string>;
+    messageTasks?: (id: string) => Iterable<TaskId>;
+  } = {}): Iterable<BundleRead> {
+  const ownerParts = partsFor(key.kind, 'owner');
+  for (const id of owners) yield [id, ownerParts];
+  const verdictParts = partsFor(key.kind, 'verdict');
+  if (verdictParts.length) {
+    const readers = db.prepare(`SELECT DISTINCT t.external_id FROM deliverable_versions v
+      JOIN verdict_versions vv ON vv.version_id=v.id JOIN checklist_events e ON e.seq=vv.event_seq
+      JOIN tasks t ON t.id=e.task_id WHERE v.deliverable_id=?`).all(key.id);
+    for (const row of readers) yield [String(row.external_id), verdictParts];
+  }
+  if (owners.length && (key.kind === 'request' || key.kind === 'run')) {
+    // Sent requests keep the receiver's mutable delivery and current attempt, even in their sender's bundle.
+    const row = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
+      WHERE ${key.kind === 'request' ? 'r.request_id=? AND r.attempt=0' : 'r.id=?'}`)
+      .get(key.kind === 'request' ? key.id : runNumber(key.id));
+    const senderParts = partsFor(key.kind, 'sender');
+    if (row?.task_id != null) yield [String(row.task_id), senderParts];
+    if (related.previousSender && related.previousSender !== row?.task_id) yield [related.previousSender, senderParts];
+  }
+
+  const messages = new Set(related.messages);
+  if (key.kind === 'conversation') {
+    for (const row of db.prepare('SELECT id FROM requests WHERE conversation_id=?').all(key.id)) messages.add(String(row.id));
+  } else if (key.kind === 'request' && messages.has(key.id)) {
+    // Reply attachments are kept by the host Request, even when the task links only to a message taken into it.
+    for (const message of related.joinedToRequest?.(key.id) ?? []) messages.add(message);
+  }
+  const conversationParts = partsFor(key.kind, 'conversation');
+  for (const message of messages) {
+    const linked = db.prepare('SELECT t.external_id FROM task_dialogues d JOIN tasks t ON t.id=d.task_uuid WHERE d.request_id=?').all(message);
+    for (const row of linked) yield [String(row.external_id), conversationParts];
+    for (const task of related.messageTasks?.(message) ?? []) yield [task, conversationParts];
+  }
+}
 /**
  * A committed write's keys in the form these records read them. A writer names a row of a compound key as the JSON
  * array of its parts (packages/db touch sites: a Task value by its Task's UUID and field, a dependency by its Task and
@@ -80,15 +255,13 @@ export function recordKeys(db: DatabaseSync, keys: readonly ChangeKey[]): Change
     }
   });
 }
-/** All row identities are read once at startup; ordinary advances select only the supplied keys. */
-export function databaseKeys(db: DatabaseSync): ChangeKey[] {
+/** The identities intentionally outside a Task's startup slice. */
+export function coordinatorIdentityKeys(db: DatabaseSync): ChangeKey[] {
   const sources: readonly [DatabaseChangeKind, string][] = [
-    ['task', 'SELECT external_id AS id FROM tasks'], ['log', 'SELECT id FROM task_log'],
-    ['decision', 'SELECT id FROM result_decisions'], ['placement', 'SELECT id FROM placements'], ['wait_cycle', 'SELECT id FROM wait_cycles'],
-    ['request', 'SELECT id FROM requests'], ['run', "SELECT 'R'||id AS id FROM runs"],
-    ['attempt', 'SELECT attempt_id AS id FROM run_attempts'], ['input', 'SELECT input_id AS id FROM run_inputs'], ['return', 'SELECT id FROM returns'],
-    ['dialogue', "SELECT task_uuid||':'||request_id AS id FROM task_dialogues"],
-    ['refusal', "SELECT request_id||':'||task_uuid AS id FROM coordinator_refusals"],
+    ['request', 'SELECT id FROM requests WHERE task_id IS NULL'],
+    ['run', "SELECT 'R'||id AS id FROM runs WHERE task_id IS NULL"],
+    ['attempt', 'SELECT a.attempt_id AS id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE r.task_id IS NULL'],
+    ['input', 'SELECT i.input_id AS id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.task_id IS NULL'],
     ['conversation', 'SELECT id FROM coordinator_conversations'],
   ];
   return sources.flatMap(([kind, sql]) => db.prepare(sql).all().map(row => ({ kind, id: String(row.id) })));

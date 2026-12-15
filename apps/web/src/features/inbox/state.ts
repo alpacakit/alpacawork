@@ -1,11 +1,13 @@
 import { create } from "zustand";
-import { checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
+import { automationRunAddress, checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
-import { openAutomations } from "@/features/automations/open";
+import { openAutomation, openAutomations } from "@/features/automations/open";
 import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
+const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
+
 export function expandMobileSheetIfNarrow() {
-  if (typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches && !useViewStore.getState().reader.whole) {
+  if (isNarrowViewport() && !useViewStore.getState().reader.whole) {
     useViewStore.getState().setReaderWhole(true);
   }
 }
@@ -19,6 +21,7 @@ export type InboxPage = "stats" | "context";
 export type InboxTab =
   | { id: string; kind: "file"; path: string; lastUsed: number }
   | ({ id: string; kind: "deliverable"; deliverableId: string; lastUsed: number } & DeliverableView)
+  | { id: string; kind: "automation"; automationId: string; runNumber?: number; lastUsed: number }
   | { id: "checklist"; kind: "checklist"; itemId: string; seq?: number; lastUsed: number }
   | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number }
   | { id: "files"; kind: "files"; lastUsed: number };
@@ -38,6 +41,7 @@ const deliverableTab = (deliverableId: string, view: DeliverableView = {}): Inbo
   ...deliverableViewOf(view),
   lastUsed: 0,
 });
+const automationTabId = (id: string) => `automation:${id}`;
 
 const EMPTY_TABS: InboxTab[] = [];
 
@@ -75,6 +79,15 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
     }
     if (target.kind === "deliverable") {
       return deliverableTab(target.id, target);
+    }
+    if (target.kind === "automation") {
+      return {
+        id: automationTabId(target.automationId),
+        kind: "automation",
+        automationId: target.automationId,
+        runNumber: target.runNumber,
+        lastUsed: 0,
+      };
     }
     if (target.kind === "checklist" && target.task === taskId) {
       return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", seq: target.seq, lastUsed: 0 };
@@ -180,6 +193,26 @@ export function openDeliverableFromCheck(
   expandMobileSheetIfNarrow();
 }
 
+export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
+  const { automations, analysis } = useViewStore.getState();
+  // On wide screens when the automations or analysis face is active, CenterWorkspace (inline item tabs)
+  // is not mounted; open the automation window directly so TaskAutomationRuns and OriginLine remain functional.
+  if (!isNarrowViewport() && (automations !== null || analysis !== null)) {
+    openAutomation(automationId, "log", runNumber);
+    return;
+  }
+  useInboxStore.getState().setSourceCheck(taskId, null);
+  useInboxStore.getState().recordTab(taskId, {
+    id: automationTabId(automationId),
+    kind: "automation",
+    automationId,
+    runNumber,
+    lastUsed: 0,
+  });
+  useViewStore.getState().setView(automationRunAddress(automationId, runNumber), "task");
+  expandMobileSheetIfNarrow();
+}
+
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, { id: CHECKLIST_TAB_ID, kind: "checklist", itemId, seq, lastUsed: 0 });
@@ -210,6 +243,9 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
       return;
     case "deliverable":
       openInboxDeliverable(taskId, tab.deliverableId, deliverableViewOf(tab));
+      return;
+    case "automation":
+      openInboxAutomationRun(taskId, tab.automationId, tab.runNumber);
       return;
     case "checklist":
       openInboxCheck(taskId, tab.itemId, tab.seq);

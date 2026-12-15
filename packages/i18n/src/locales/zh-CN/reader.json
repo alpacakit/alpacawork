@@ -69,7 +69,9 @@
     "sources": "来源任务",
     "title": "检查列表",
     "unread": "无法读取检查",
-    "when": "适用场景"
+    "when": "适用场景",
+    "howHere": "在本项目中：{{how}}",
+    "howHereCommand": "在本项目中，用以下命令检查"
   },
   "delimited": {
     "empty": "此文件为空。",

@@ -3,7 +3,6 @@
  * derivations read them (RecordsReader), what a change affects (affected), each Task's derived values (deriveTask), the
  * aggregates kept by difference (aggregate), the frame published at once (PublishedFrame) and the work handed to return
  * routing. Which input reaches which Task is the dependency ledger's; the reverse indexes below are the ones it names.
- * Nothing here is wired yet: the implementations replace the per-project tree reads piece by piece.
  */
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
@@ -14,6 +13,7 @@ import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, Pla
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
 import type { RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
+import type { RowPresentation } from './row-facts.js';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
@@ -75,6 +75,34 @@ export interface TaskBundle {
   /** Deliverable versions linked to this task's checklist verdicts. Present on database-backed bundles. */
   readonly checklistVerdictVersions?: readonly TaskChecklistVerdictVersion[];
 }
+
+/** Task attributes available for every Task in a frame, including Tasks whose records can be released. */
+export type TaskSummary = Readonly<Pick<ControlTask['meta'],
+  'id' | 'parentId' | 'kind' | 'lifecycle' | 'state' | 'baseState' | 'hold' | 'title' | 'userRequested' | 'analysisSubject'>
+  & Pick<ControlTask, 'path'> & Pick<TaskBundle, 'fileVersion'> & {
+    color: NonNullable<ControlTask['settings']>['color'] | undefined;
+  }>;
+
+export interface TaskSummaryFacts {
+  unfinished: boolean;
+  menuRunning: boolean;
+  watchedRuns: readonly { id: RunId; state: 'running' | 'failed' }[];
+  searchText: string;
+  finishedAt: string | null;
+}
+
+export interface TaskSummaryReader {
+  taskIds(): Iterable<TaskId>;
+  summary(task: TaskId): TaskSummary | undefined;
+  taskFact<K extends keyof TaskSummaryFacts>(task: TaskId, fact: K): TaskSummaryFacts[K] | undefined;
+  runErrorCause(task: TaskId, run: RunId): ControlRunDTO['errorCause'];
+}
+
+/** The ball and seat rules read their inputs directly from the records at one projection point. */
+export type BallRecordsReader = Pick<RecordsReader,
+  'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  | 'seatSettings' | 'logOwner' | 'sentRequests' | 'taskFact'>;
+
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {
   execution?: DeepReadonly<CoordinatorRunRecord>;
@@ -84,11 +112,31 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
-export interface RecordsReader {
+export type TaskRecordPart = keyof TaskBundle | 'taskLog';
+export const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'runFiles', 'headRunIds', 'requests'] as const);
+export type TaskRecordParts<K extends TaskRecordPart> =
+  Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)>;
+
+const recordVersions = new WeakMap<object, object>();
+export function recordVersionOf(record: object | undefined): object | undefined {
+  if (!record) return undefined;
+  let version = recordVersions.get(record);
+  if (!version) { version = {}; recordVersions.set(record, version); }
+  return version;
+}
+
+export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
-  taskIds(): Iterable<TaskId>;
+  /** The full records of one Task at this projection point. */
+  /** Read inside an operation. A published frozen Task may need its stored rows. */
   bundle(task: TaskId): TaskBundle | undefined;
+  /** Read only the selected parts inside the operation. */
+  recordParts<K extends TaskRecordPart>(task: TaskId, parts: ReadonlySet<K>): TaskRecordParts<K> | undefined;
+  /** An opaque map key for facts from one released record version. */
+  frozenVersion(task: TaskId): object | undefined;
+  /** Version of selected Task records, without a reference back to them. */
+  recordVersion(task: TaskId): object | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
   // The tree.
@@ -113,6 +161,7 @@ export interface RecordsReader {
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string>;
   placementOwner(placement: string): TaskId | undefined;
   returnOwner(returnId: string): TaskId | undefined;
+  returnCauseLog(returnId: string): string | undefined;
 
   // The reverse indexes of the dependency ledger (§3).
   /** The Tasks that start after `task`. */
@@ -129,7 +178,7 @@ export interface RecordsReader {
   /** Whether a closing return exists for the Request. */
   closedRequest(request: string): boolean;
   /** The Tasks a return caused by one of `task`'s log entries is addressed to. */
-  returnsByCauseTask(task: TaskId): readonly TaskId[];
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[];
   /** The returns a wake Request delivered. */
   deliveriesByWakeRequest(request: string): readonly string[];
   /** The Tasks with a question addressed to `task`. */
@@ -262,31 +311,42 @@ export type AggregateUpdate = (previous: ScreenAggregate,
   => { readonly next: ScreenAggregate; readonly changed: AggregateChanges };
 
 /** Everything one Task's own records decide (no aggregate), made again only when `affected` names one of its facets. */
-export interface TaskDerived {
+export interface TaskDerived extends ProjectedTaskSummary {
   readonly id: TaskId;
-  /** Its row without what descendants decide: the view's row, and the list row before the aggregates are added. */
-  readonly row: TaskViewRowDTO;
   readonly ball: Ball | null;
   /** Every placement and Run of the Task as the screen shows them. */
   readonly placements: readonly PlacementDTO[];
   readonly runs: readonly ControlRunDTO[];
   /** The placements and Runs the live index carries of it while it is live (computed whether or not it is). */
   readonly live: { readonly placements: ReadonlySet<string>; readonly runs: ReadonlySet<RunId> };
-  readonly contribution: AggregateContribution;
   /** Push's holding keys of the Task. */
   readonly pushKeys: readonly string[];
 }
 export type DeriveTask = (records: RecordsReader, task: TaskId) => TaskDerived;
 
+/** The per-Task row and aggregate input, independent of the seat and Run lists used to build them. */
+export interface ProjectedTaskSummary {
+  readonly row: TaskViewRowDTO;
+  readonly rowPresentation: RowPresentation;
+  readonly contribution: AggregateContribution;
+  /** Whether the live turn marker needs this Task's own Runs. */
+  readonly movingRun: boolean;
+}
+
+export interface ProjectedSummaryReader {
+  projectedSummary(task: TaskId): ProjectedTaskSummary | undefined;
+}
+
 /**
  * One published projection, swapped in at once: readers (opened Tasks, routing, SSE) see one frame whole. `applied` is
  * the change log position its records reach; `requiredPv` is every resource's version as of it.
  */
-export interface PublishedFrame {
+export interface PublishedFrame extends ProjectedSummaryReader {
   readonly generation: string;
   readonly pv: ProjectionVersion;
   readonly applied: ChangeSeq;
   readonly records: RecordsReader;
+  /** Read inside an operation. Full placement and Run presentation can require stored rows. */
   derived(task: TaskId): TaskDerived | undefined;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;

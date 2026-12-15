@@ -2,7 +2,7 @@
 import { currentTransition, waitStates, type ControlIndexDTO, type LiveRunDTO, type IndexPatchDTO, type LivePlacementDTO, type LiveTurnStartDTO,
   type ProjectionVersion, type RequiredPvDTO, type TaskRowDTO } from '@alpacawork/contract/control';
 import { aggregateRowFacts } from './row-facts.js';
-import type { AffectedSet, AggregateChanges, ScreenAggregate, TaskDerived, TaskId } from './projection-contract.js';
+import type { AffectedSet, AggregateChanges, ScreenAggregate, ProjectedTaskSummary, TaskId } from './projection-contract.js';
 import type { ChildCounts, HomeRowDTO } from './task-reads.js';
 import { MapUndo } from './map-undo.js';
 
@@ -30,8 +30,8 @@ function liveLog(log: TaskRowDTO['stateLog'], state: TaskRowDTO['state'], baseSt
 // The incremental projection's rows and patches
 
 /** A Task's list row: its own derived row, and what its descendants decide (the aggregates). */
-export function composeRow(derived: TaskDerived, aggregate: ScreenAggregate): TaskRowDTO {
-  const { id, row } = derived;
+export function composeRow(derived: ProjectedTaskSummary, aggregate: ScreenAggregate): TaskRowDTO {
+  const { row } = derived, { id } = row;
   return { ...row, movedAt: aggregate.movedAt(id), usageBelow: aggregate.usageBelow(id),
     runsBelow: aggregate.runsBelow(id).map(([run, at]) => [run, at] as [typeof run, number]),
     rowFacts: aggregateRowFacts(derived, aggregate) };

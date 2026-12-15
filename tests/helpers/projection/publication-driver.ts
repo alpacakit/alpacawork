@@ -4,6 +4,7 @@ import { ChangeLog, type ChangeKey, type ControlStore } from '@alpacawork/db';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { emptyWorkspaceRecords, type WorkspaceObservations } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
+import { projectedSummaryOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { createScreenAggregate, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
@@ -33,7 +34,7 @@ export async function publicationDriver(root: string, store: ControlStore, obser
     const records = store.read(db => emptyWorkspaceRecords(root, observations).load(db, frame.pv));
     const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
     const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, personal().notices)]));
-    return { ...frame, records, derived: id => values.get(id),
+    return { ...frame, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values),
       aggregate: createScreenAggregate([...values.values()].map(value => value.contribution), facts) };
   }
   function index(frame: PublishedFrame) {

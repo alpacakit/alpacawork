@@ -71,7 +71,9 @@
     "sources": "Tareas de origen",
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
-    "when": "Cuándo aplica"
+    "when": "Cuándo aplica",
+    "howHere": "En este proyecto: {{how}}",
+    "howHereCommand": "En este proyecto se comprueba con este comando"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",

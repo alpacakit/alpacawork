@@ -104,7 +104,7 @@ test('a seat waits only on its open Requests across destinations shared with oth
 test("reading one Task's ball reads only the Tasks its rules ask for", () => {
   const sink: RecordedRead[] = [];
   ballOfTask(recordReads(records(world()), sink, 'records'), 'T3');
-  const tasks = new Set(sink.filter(read => read.method === 'bundle').map(read => read.args[0]));
+  const tasks = new Set(sink.filter(read => read.method === 'recordParts').map(read => read.args[0]));
   assert.ok(!tasks.has('T4') && !tasks.has('T5'), `read ${[...tasks].join(', ')}`);
   assert.ok(tasks.has('T3') && tasks.has('T2'), 'the failed Task and the seat its failure goes to');
 });
