@@ -185,7 +185,8 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     sent.push({ path, body, operationId });
     if (path.includes("automation/trial-candidates")) return { candidates: [serverCandidate("s1")], example: { service: "api" }, trial: { directEffects: false } };
     if (path.includes("automation/preview")) return { trial: { directEffects: false }, preview: { ...serverPreview(++previews === 1 ? "s1" : "s1-fresh", previews === 1 ? "service is api" : "checked again", [{ name: "tasks.create", target: null, input: { title: "Check the API", instruction: "Verify the API response.", ai: null },
-        request: false, httpStatus: null, code: null, outcome: "done" }], "created"),
+        request: false, httpStatus: null, code: null, outcome: "done" },
+      { name: "folder.edit", target: null, input: { path: "memory.md" }, request: null, httpStatus: null, code: null, outcome: "done" }], "created"),
       judgments: [{ result: "API needs review", usage: { model: "haiku", costUsd: 0.01 }, durationMs: 51 }] } };
     if (path.endsWith("automation/try")) {
       if (++attempts === 1) throw new ApiError("Preview changed", "conflict", "reread", { kind: "automation_preview_expired" });
@@ -211,6 +212,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     { automation: "A2", trial: true, version: fine.latest.digest, event: "s1" },
   ]);
   const execute = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
+  expect(execute.textContent).toContain("write to the automation folder (automations/A2)");
   const writes = () => sent.filter(call => call.path.endsWith("automation/try"));
   const reads = () => sent.filter(call => /automation\/(list|get|run\/list)\?/.test(call.path));
   const before = reads().length;
@@ -710,4 +712,53 @@ test("home attention row surfaces deferred automation chunk failures with Retry 
     expect(el?.querySelector("button")?.textContent).toContain("Reload page");
   });
   expect(attempts).toBe(2);
+});
+
+test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {
+  const scenarios = [
+    {
+      intents: [
+        { name: "tasks.create", target: null, input: { title: "New work", instruction: null, ai: null }, request: false, httpStatus: null, code: null, outcome: "done" },
+        { name: "tasks.request", target: { task: "preview-1", name: null, host: null }, input: { title: null, instruction: "Run it", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
+      ],
+      expectInclude: ["create tasks and ask AI · 1"],
+      expectExclude: ["create tasks and ask AI · 2", "ask AI on existing tasks", "stop tasks"],
+    },
+    {
+      intents: [
+        { name: "tasks.request", target: { task: "T12", name: null, host: null }, input: { title: null, instruction: "Continue", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
+        { name: "tasks.stop", target: { task: "T13", name: null, host: null }, input: { title: null, instruction: null, ai: null }, request: null, httpStatus: null, code: null, outcome: "done" },
+      ],
+      expectInclude: ["ask AI on existing tasks · 1", "stop tasks · 1"],
+      expectExclude: ["create tasks"],
+    },
+  ];
+  for (const scenario of scenarios) {
+    const data = screenData(tree());
+    seedAutomations(data, listOf([fine]), { A2: [] });
+    vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+      if (path.includes("automation/trial-candidates")) return { candidates: [serverCandidate("s1")], example: { service: "api" }, trial: { directEffects: false } };
+      if (path.includes("automation/preview")) return { trial: { directEffects: false }, preview: serverPreview("s1", "passes", scenario.intents, "done") };
+      return new Promise(() => {});
+    });
+    opened("A2");
+    windowOn(data, "A2");
+    fireEvent.click(document.querySelector("[data-automation-try]")!);
+    const radio = await waitFor(() => {
+      const input = document.querySelector('[data-automation-try-event="s1"] input');
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    fireEvent.click(radio);
+    const execute = await waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
+      expect(button.disabled).toBe(false);
+      return button;
+    });
+    for (const part of scenario.expectInclude) expect(execute.textContent).toContain(part);
+    for (const part of scenario.expectExclude) expect(execute.textContent).not.toContain(part);
+    cleanup();
+    vi.restoreAllMocks();
+    queryClient.clear();
+  }
 });

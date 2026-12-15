@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { AiRow, AiStackPrefix } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationConfig } from '@alpacawork/contract/automation-program';
+import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
+import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskBaseState } from '@alpacawork/raw';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
@@ -13,7 +15,9 @@ import { ControlTaskCommands } from '../control/task-commands.js';
 import { reportState } from '../control/task-reports.js';
 import { tasksIn, type ControlTx } from '../control/task-transition.js';
 import { AlpacaworkError } from './bundle-ipc.js';
-import { frozenBundleAi, type BundleAutomation } from './bundle-store.js';
+import { frozenBundleAiFromSettings, type BundleAutomation } from './bundle-store.js';
+
+export type AutomationTaskWritePurpose = 'instruction' | 'stop';
 
 export type AutomationTaskConflictReason =
   | 'task_archived'
@@ -32,14 +36,32 @@ export type AutomationTaskEligibilityFacts = {
 };
 
 /** Single authoritative check for whether an automation can request or stop a task it directly created. */
-export function automationTaskWriteConflict(facts: AutomationTaskEligibilityFacts): AutomationTaskConflictReason | null {
+export function automationTaskWriteConflict(
+  facts: AutomationTaskEligibilityFacts,
+  purpose: AutomationTaskWritePurpose,
+): AutomationTaskConflictReason | null {
   if (facts.lifecycle !== 'active') return 'task_archived';
+  const authority = evaluate(TASK_POLICY.requestAuthority, {
+    baseState: facts.baseState,
+    hold: facts.hold,
+    userRequested: facts.userRequested,
+    purpose,
+  });
+  if (authority.code === 'user_decides') {
+    return facts.baseState === 'waiting' ? 'task_awaiting_review' : 'task_user_requested_error';
+  }
+  if (purpose === 'stop') return null;
   if (facts.hold) return 'task_held';
   if (facts.baseState === 'stopped') return 'task_stopped';
   if (facts.baseState === 'waiting') return 'task_awaiting_review';
   if (facts.openUserQuestion) return 'task_open_user_question';
-  if (facts.baseState === 'error' && facts.userRequested) return 'task_user_requested_error';
   return null;
+}
+
+const UNAVAILABLE_AI_REASONS = new Set(['agent_unavailable', 'invalid_selection', 'selection_required', 'agent_not_configured']);
+
+function isUnavailableAiFailure(error: unknown): boolean {
+  return error instanceof Problem && error.reason !== undefined && UNAVAILABLE_AI_REASONS.has(error.reason.kind);
 }
 
 export type ResolvedAutomationTaskAi =
@@ -60,29 +82,37 @@ export function resolveAutomationTaskAi(
       throw new AlpacaworkError('invalid', operation, 'Omit ai when the task already has an owner');
     return { kind: 'keep' };
   }
-  if (inputAi === undefined) {
-    const settings = readAgentsSettings(root);
-    if (settings.ok === false)
-      throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
-    const rows = defaultAiStack(settings.config);
-    const first = rows[0];
-    if (!first || !launchSnapshot(settings.config, first.agent, 'start', process.env.PATH ?? '', first.values).ok)
-      throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
-    return { kind: 'default', first };
-  }
   const declared = config.uses?.ai;
-  const aliases = Array.isArray(inputAi) ? inputAi : [inputAi];
-  const selections = aliases.map(alias => {
+  const selections = inputAi === undefined ? null : (Array.isArray(inputAi) ? inputAi : [inputAi]).map(alias => {
     if (!declared || !Object.hasOwn(declared, alias))
       throw new AlpacaworkError('forbidden', operation, 'Use an AI declared by this automation');
     return declared[alias]!;
   });
+  const settings = readAgentsSettings(root);
+  if (settings.ok === false) throw settings.error;
+  if (selections === null) {
+    const candidates = defaultAiStack(settings.config);
+    let first: AiRow | undefined;
+    for (const candidate of candidates) {
+      try {
+        if (launchSnapshot(settings.config, candidate.agent, 'start', process.env.PATH ?? '', candidate.values).ok) {
+          first = candidate;
+          break;
+        }
+      } catch (error) {
+        if (!isUnavailableAiFailure(error)) throw error;
+      }
+    }
+    if (!first)
+      throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
+    return { kind: 'default', first };
+  }
   const rows: AiRow[] = [];
   for (const selection of selections) {
     try {
-      rows.push({ agent: selection.agent, values: frozenBundleAi(root, selection).values });
-    } catch {
-      // Fall through to the next declared fallback alias in order.
+      rows.push({ agent: selection.agent, values: frozenBundleAiFromSettings(settings.config, selection).values });
+    } catch (error) {
+      if (!isUnavailableAiFailure(error)) throw error;
     }
   }
   if (!rows.length)

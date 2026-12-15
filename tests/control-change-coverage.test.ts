@@ -2,7 +2,7 @@ import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVers
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
-import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -102,6 +102,7 @@ export async function run(event, context) {
     if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
     return { summary: 'Released' };
   }
+  await context.folder.put({ path: 'notes.md', content: 'Synthetic note', expectedDigest: null });
   await context.tasks.createAndRequest({ title: 'Delivery task', instruction: 'Handle delivery.', data: { example: true } });
   return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
 }
@@ -201,6 +202,18 @@ export async function run(event, context) {
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);
       const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const nowIso = date().toISOString();
+      const pendingFolderOp = randomUUID();
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,1,'destinations.send',?,'2026-12-15','2026-12-15','running')`)
+        .run(randomUUID(), automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,2,'folder.put',?,'2026-12-15','2026-12-15','running')`)
+        .run(pendingFolderOp, automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO file_operations(id,op_id,kind,task_uuid,destination_path,fingerprint,state)
+        VALUES (?,?,'put',?,'automations/A1/pending.md','fp','prepared')`)
+        .run(randomUUID(), pendingFolderOp, automation.projectUuid);
+      settleFolderWrite(db, pendingFolderOp, 'folder.put', 'conflict');
       closeRehearsalBundleRuns(db, date());
       const run = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0];
       assert.equal(run?.state, 'skipped');

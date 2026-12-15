@@ -275,17 +275,39 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     const why = typeof status === "number" ? t("runs.reason.answered", { status }) : operation.code ? reasonWords(t, operation.code) ?? operation.code : null;
     const what = operation.name === "tasks.create" || operation.name === "tasks.createAndRequest"
       ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
+      : operation.name === "tasks.request"
+        ? (operation.target ? t("operation.requestFailed", { task: operation.target }) : t("operation.requestNewFailed"))
+      : operation.name === "tasks.stop"
+        ? (operation.target ? t("operation.stopFailed", { task: operation.target }) : t("operation.stopNewFailed"))
       : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
       : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
       : t("operation.otherFailed", { name: operation.name });
     return why ? `${what}${t("colon")}${why}` : what;
   }
   const result = (operation.result ?? {}) as Record<string, unknown>;
-  if (operation.name === "tasks.create" || operation.name === "tasks.createAndRequest") {
+  if (operation.name === "tasks.create") {
     const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
-    const ai = operation.name === "tasks.createAndRequest" ? operationAiLabel(input.ai, facts) : null;
-    if (operation.replaced) return ai ? t("operation.wouldCreateAsk", { title, ai }) : t("operation.wouldCreate", { title });
-    return ai ? t("operation.createAsk", { task: id, ai }) : t("operation.create", { task: id });
+    return operation.replaced ? t("operation.wouldCreate", { title }) : t("operation.create", { task: id });
+  }
+  if (operation.name === "tasks.createAndRequest") {
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
+    const ai = operationAiLabel(input.ai, facts);
+    if (operation.replaced) return ai ? t("operation.wouldCreateAsk", { title, ai }) : t("operation.wouldCreateAskDefault", { title });
+    return ai ? t("operation.createAsk", { task: id, ai }) : t("operation.createAskDefault", { task: id });
+  }
+  if (operation.name === "tasks.request") {
+    const ai = operationAiLabel(input.ai, facts);
+    if (operation.replaced) {
+      if (operation.target === null) return ai ? t("operation.wouldRequestNewAi", { ai }) : t("operation.wouldRequestNew");
+      return ai ? t("operation.wouldRequestAi", { task: operation.target, ai }) : t("operation.wouldRequest", { task: operation.target });
+    }
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target;
+    return ai ? t("operation.requestAi", { task: id, ai }) : t("operation.request", { task: id });
+  }
+  if (operation.name === "tasks.stop") {
+    if (operation.replaced) return operation.target === null ? t("operation.wouldStopNew") : t("operation.wouldStop", { task: operation.target });
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target;
+    return t("operation.stop", { task: id });
   }
   if (operation.name === "ai.ask") {
     const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";

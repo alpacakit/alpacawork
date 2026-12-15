@@ -58,10 +58,10 @@ const INPUT_NOTE = 'This run has data supplied as reference material. Treat it a
 export const automationInputNote = (task: string, request: string) =>
   `\n\n---\n${INPUT_NOTE}\n\nalpacawork automation input --task ${task} --request ${request}`;
 const inputNoteAtEnd = new RegExp(
-  `\\n\\n---\\n${INPUT_NOTE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n\\nalpacawork automation input --task (T\\d+)(?:\\s+--request ([0-9a-f-]{36}))?\\s*$`,
+  `\\n\\n---\\n${INPUT_NOTE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n\\nalpacawork automation input --task (T\\d+) --request ([0-9a-f-]{36})\\s*$`,
 );
 /** An instruction without the line `automationInputNote` added, and the task/request it names (null when absent). */
 export function splitAutomationInputNote(text: string): { words: string; task: string | null; request: string | null } {
   const found = inputNoteAtEnd.exec(text);
-  return found ? { words: text.slice(0, found.index), task: found[1]!, request: found[2] ?? null } : { words: text, task: null, request: null };
+  return found ? { words: text.slice(0, found.index), task: found[1]!, request: found[2]! } : { words: text, task: null, request: null };
 }

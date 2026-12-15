@@ -141,3 +141,44 @@ test("an operation's target is said in the person's words: a destination by name
   const { reasonText } = await import("../src/features/automations/words");
   expect(reasonText(t, run)).toBe("The destination answered 500");
 });
+
+test("task write operations render human-readable text for live, preview, and failed outcomes without raw operation names", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations") as never;
+  const { operationText } = await import("../src/features/automations/words");
+  const facts = {
+    when: { event: "signal" as const, where: {}, textKey: "trigger.signal", filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 2, timezone: "UTC" },
+    ai: [{ name: "worker", agent: "codex", model: "sol", effort: "high", use: "task" as const, stage: "run" as const, costHint: null }],
+    outside: [], directNetwork: false,
+  };
+  const cases = [
+    { name: "tasks.createAndRequest", target: null, input: { title: "Audit" }, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.createAndRequest", target: "T4", input: { title: "Audit" }, replaced: false, result: { taskId: "T4" }, code: null, usage: null },
+    { name: "tasks.request", target: null, input: { ai: "worker" }, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.request", target: "T7", input: {}, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.request", target: "T7", input: { ai: "worker" }, replaced: false, result: { taskId: "T7" }, code: null, usage: null },
+    { name: "tasks.request", target: "T7", input: {}, replaced: false, result: null, code: "conflict", failed: true, usage: null },
+    { name: "tasks.stop", target: null, input: {}, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.stop", target: "T7", input: {}, replaced: true, result: null, code: null, usage: null },
+    { name: "tasks.stop", target: "T7", input: {}, replaced: false, result: { taskId: "T7" }, code: null, usage: null },
+    { name: "tasks.stop", target: "T7", input: {}, replaced: false, result: null, code: "conflict", failed: true, usage: null },
+  ];
+  const lines = cases.map(op => operationText(t, op, facts));
+  expect(lines).toEqual([
+    "Create task “Audit” and ask AI",
+    "Created task T4 and asked AI",
+    "Assign the task it makes to sol(high)",
+    "Send a follow-up request to T7",
+    "Sent a follow-up request to T7 (sol(high))",
+    "Couldn’t send a request to T7: The task couldn’t accept this action in its current state",
+    "Stop the task it makes",
+    "Stop task T7",
+    "Stopped task T7",
+    "Couldn’t stop task T7: The task couldn’t accept this action in its current state",
+  ]);
+  for (const line of lines) {
+    expect(line).not.toMatch(/tasks\.(create|createAndRequest|request|stop)/);
+  }
+});

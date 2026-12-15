@@ -8,7 +8,7 @@ import {
   automationJudgeAiSchema, automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
-import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
+import { redactSecrets } from '@alpacawork/core';
 import { questionText, type FieldItem } from '@alpacawork/contract';
 import { hasOpenUserQuestion, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
@@ -22,31 +22,38 @@ import { comment } from '../control/task-questions.js';
 import { readTask } from '../control/task-store.js';
 import { withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
+import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
 import {
   assertAutomationInstructionSize, automationTaskWriteConflict, createAutomationTask, createAutomationTaskAndRequest,
   requestAutomationTask, resolveAutomationTaskAi, stopAutomationTask,
 } from './automation-task.js';
+import { resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 import { parseAnswerJson } from './answer-json.js';
-import { AlpacaworkError, type BundlePhase } from './bundle-ipc.js';
+import { isFolderWrite, type BundleFolder, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
+import { AlpacaworkError, operationError, type BundlePhase } from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
-import { touchBundleRun } from './bundle-runs.js';
+import { bundleDailyUsage, settleFolderWrite, touchBundleRun } from './bundle-runs.js';
 import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
 import { HTTP_BODY_BYTES, HTTP_RESPONSE_BYTES, parseDestination, scrubHttpEvidence } from './http-config.js';
 import { prepareHttp, type PrepareHttp } from './http-transport.js';
 
 type OperationTarget = { runNumber: number; revision: number; digest?: string; trial: boolean } | { previewId: string };
 export type BundleOperationContext = {
-  project: { id: string; uuid: string } | null;
-  /** The automation's own owning project, or null for global automations. Defaults to `project` if omitted. */
-  scopedProject?: { id: string; uuid: string } | null;
+  project: BundleProjectRef | null;
+  /** The automation's own owning project, or null for global automations. */
+  scopeProject: BundleProjectRef | null;
   automation: BundleAutomation | null;
   config: AutomationConfig & { timezone: string };
   event: ProgramAutomationEvent;
   target: OperationTarget;
+  folder: BundleFolder;
   permit(db: DatabaseSync, phase: BundlePhase): boolean;
 };
-type OperatorDependencies = { prepareHttp?: PrepareHttp; runClaude?: AutomationJudgeTransport; claudeExecutable?: () => string | null };
+type OperatorDependencies = {
+  prepareHttp?: PrepareHttp; runClaude?: AutomationJudgeTransport; claudeExecutable?: () => string | null;
+  changed?: (task: string) => void | Promise<void>;
+};
 type Input<Name extends AutomationOperation> = AutomationOperationInput<Name>;
 type TaskView = z.infer<typeof automationOperations['tasks.get']['output']>;
 type Destination = { url: URL; host: string; signingKey: string; header: { name: string; value: string } | null; version: number };
@@ -58,7 +65,6 @@ type OperationResult = {
 const hasPreview = (ctx: BundleOperationContext) => 'previewId' in ctx.target;
 const isTrial = (ctx: BundleOperationContext) => 'runNumber' in ctx.target && ctx.target.trial;
 const taskTriggerId = (ctx: BundleOperationContext) => 'task' in ctx.event ? ctx.event.task.id : null;
-const automationScopeProject = (ctx: BundleOperationContext) => ctx.scopedProject !== undefined ? ctx.scopedProject : ctx.project;
 const assistantLimit = 200;
 const previewAssistantLimit = 50;
 const concurrentAi = new Map<string, number>();
@@ -82,6 +88,8 @@ function operationRows(db: DatabaseSync, ctx: BundleOperationContext) {
   if ('previewId' in ctx.target) return { where: 'preview_id=?', values: [ctx.target.previewId] as const };
   return { where: 'automation_id=? AND run_number=?', values: [ctx.automation!.uuid, ctx.target.runNumber] as const };
 }
+const operationRowsTarget = (ctx: BundleOperationContext) =>
+  'previewId' in ctx.target ? ctx.target.previewId : [ctx.automation!.uuid, ctx.target.runNumber];
 function nextOrdinal(db: DatabaseSync, ctx: BundleOperationContext): number {
   const { where, values } = operationRows(db, ctx);
   return Number(db.prepare(`SELECT coalesce(max(ordinal),0)+1 AS next FROM automation_operations WHERE ${where}`).get(...values)!.next);
@@ -159,29 +167,6 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
   operationTouch(db, ctx);
 }
 
-function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
-  if (error instanceof AlpacaworkError) return error;
-  if (error instanceof Problem) {
-    if (error.code === PROBLEM_CODE.unavailable && typeof error.detail === 'object' && error.detail !== null &&
-        'state' in error.detail && error.detail.state === 'committed_pending_delivery') {
-      return new AlpacaworkError('unknown_result', name, redactSecrets(error.message));
-    }
-    if (error.code === PROBLEM_CODE.responsibleMissing) {
-      return new AlpacaworkError('temporary', name, redactSecrets(error.message), 'ai_unavailable', { reason: 'no_ai' });
-    }
-    const code: AlpacaworkError['code'] =
-      error.code === PROBLEM_CODE.notFound ? 'not_found'
-        : error.code === PROBLEM_CODE.forbidden ? 'forbidden'
-          : error.code === PROBLEM_CODE.conflict || error.code === PROBLEM_CODE.handoffPending ||
-              error.code === PROBLEM_CODE.conversationBusy || error.code === PROBLEM_CODE.notResumable ? 'conflict'
-            : error.code === PROBLEM_CODE.invalidInput || error.code === PROBLEM_CODE.tooLarge ||
-                error.code === PROBLEM_CODE.tooDeep ? 'invalid'
-              : 'temporary';
-    return new AlpacaworkError(code, name, redactSecrets(error.message));
-  }
-  return new AlpacaworkError('temporary', name, 'The operation could not finish');
-}
-
 function permit(ctx: BundleOperationContext, db: DatabaseSync, phase: BundlePhase, name: AutomationOperation, signal: AbortSignal): void {
   if (signal.aborted || !ctx.permit(db, phase))
     throw new AlpacaworkError('forbidden', name, 'The automation is not allowed to continue this phase');
@@ -212,34 +197,12 @@ function visibleTaskRow(
   name: 'tasks.request' | 'tasks.stop' | 'tasks.comment',
   taskId: string,
 ) {
-  const scope = automationScopeProject(ctx);
+  const scope = ctx.scopeProject;
   const row = db.prepare(`SELECT ${taskHeadColumns},t.hold,t.lifecycle,t.parent_id,t.project_task_id
     FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?) AND
     t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(scope?.uuid ?? null, scope?.uuid ?? null, taskId);
   if (!row) throw new AlpacaworkError('not_found', name, 'Task does not exist');
   return row;
-}
-
-function resolveOperationProject(
-  db: DatabaseSync,
-  ctx: BundleOperationContext,
-  operation: 'tasks.create' | 'tasks.createAndRequest',
-  projectId: string | undefined,
-): { id: string; uuid: string } {
-  const scope = automationScopeProject(ctx);
-  if (scope !== null) {
-    if (projectId !== undefined && projectId !== scope.id)
-      throw new AlpacaworkError('forbidden', operation, 'Only this automation project can be used');
-    return scope;
-  }
-  if (projectId !== undefined) {
-    const row = db.prepare("SELECT id, external_id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(projectId);
-    if (!row) throw new AlpacaworkError('not_found', operation, 'Project does not exist');
-    return { id: String(row.external_id), uuid: String(row.id) };
-  }
-  if (!ctx.project)
-    throw new AlpacaworkError('invalid', operation, 'Specify projectId in a global automation without a task event');
-  return ctx.project;
 }
 
 const recordKind = (record: TaskLog): TaskView['records'][number]['kind'] | null => {
@@ -395,19 +358,20 @@ function assertTaskWriteEligible(
   operation: 'tasks.request' | 'tasks.stop',
   overlay: PreviewTaskOverlay | null,
 ): void {
+  const purpose = operation === 'tasks.stop' ? 'stop' : 'instruction';
   const conflict = automationTaskWriteConflict({
     lifecycle: String(row.lifecycle),
     baseState: overlay?.stopped ? 'stopped' : String(row.base_state) as TaskBaseState,
     hold: Boolean(row.hold),
     userRequested: Boolean(row.user_requested),
     openUserQuestion: hasOpenUserQuestion(readTask(db, String(row.external_id), 'none', root).meta.log),
-  });
+  }, purpose);
   if (conflict)
     throw new AlpacaworkError('conflict', operation, `Cannot perform ${operation} while ${conflict}`, undefined, { reason: conflict });
 }
 
 function createTask(tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.create'>): OperationResult {
-  const project = resolveOperationProject(db, ctx, 'tasks.create', input.projectId);
+  const project = resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, 'tasks.create', input.projectId);
   checkTaskLimit(db, ctx, 'tasks.create');
   if (hasPreview(ctx)) return { value: { taskId: nextPreviewTaskId(db, ctx), preview: true } };
   const actor = operationActor(ctx);
@@ -430,7 +394,7 @@ function createAndRequestTask(
   input: Input<'tasks.createAndRequest'>,
   at: Date,
 ): OperationResult {
-  const project = resolveOperationProject(db, ctx, 'tasks.createAndRequest', input.projectId);
+  const project = resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, 'tasks.createAndRequest', input.projectId);
   checkTaskLimit(db, ctx, 'tasks.createAndRequest');
   const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.createAndRequest', input.ai, false);
   if (hasPreview(ctx)) {
@@ -516,8 +480,6 @@ function stopTask(
   const overlay = previewTaskOverlay(db, ctx, input.taskId);
   if (hasPreview(ctx) && /^preview-\d+$/.test(input.taskId)) {
     if (!overlay?.created) throw new AlpacaworkError('not_found', 'tasks.stop', 'Task does not exist');
-    if (overlay.stopped)
-      throw new AlpacaworkError('conflict', 'tasks.stop', 'Cannot perform tasks.stop while task_stopped', undefined, { reason: 'task_stopped' });
     return { value: { taskId: input.taskId, preview: true } };
   }
   const row = visibleTaskRow(db, ctx, 'tasks.stop', input.taskId);
@@ -528,9 +490,19 @@ function stopTask(
   return { value: { taskId: stopped.id, preview: false }, stopOpId: record.id };
 }
 
-function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, name:
-  Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, values: unknown, record: OperationRecord): OperationResult {
+function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, folder: BundleFolder, name:
+  Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send' | FolderWriteOperation>, values: unknown, record: OperationRecord): OperationResult {
   switch (name) {
+    case 'automation.get': return { value: { today: today(db, ctx, record.at) } };
+    case 'folder.list': {
+      const { projectId } = values as Input<'folder.list'>;
+      return { value: folder.list(db, projectId), evidence: null };
+    }
+    case 'folder.get': {
+      const { path, projectId } = values as Input<'folder.get'>;
+      const value = folder.get(db, path, projectId);
+      return { value, evidence: { path, ...(projectId === undefined ? {} : { projectId }), digest: value.digest, bytes: value.content === null ? null : Buffer.byteLength(value.content) } };
+    }
     case 'tasks.get': {
       const value = findTask(db, ctx, values as Input<'tasks.get'>);
       return { value, evidence: { id: value.id, title: value.title, state: value.state } };
@@ -615,18 +587,19 @@ function decodeQuestion(name: 'ai.ask', schema: Input<'ai.ask'>['schema']) {
   catch { throw new AlpacaworkError('invalid', name, 'Use a JSON-representable answer schema'); }
 }
 
+function today(db: DatabaseSync, ctx: BundleOperationContext, at: Date) {
+  return bundleDailyUsage(db, ctx.automation?.uuid ?? null, ctx.project?.uuid ?? null, ctx.config.timezone, at);
+}
+
 function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date): void {
   if (isTrial(ctx)) return;
-  const localDay = automationLocalDay(ctx.config.timezone, at);
   const workspaceDay = automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
-  const { all, preview, local } = db.prepare(`SELECT count(*) AS "all",
-    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN 1 END) AS preview,
-    (SELECT count(*) FROM automation_operations
-      WHERE automation_id=? AND preview_id IS NULL AND local_day=? AND name='ai.ask' AND call_id IS NOT NULL AND trial=0) AS local
-    FROM automation_operations WHERE workspace_day=? AND name='ai.ask' AND call_id IS NOT NULL AND trial=0`)
-    .get(ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, localDay, workspaceDay)!;
+  const { all, preview } = db.prepare(`SELECT count(call_id) AS "all",
+    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN call_id END) AS preview
+    FROM automation_operations WHERE workspace_day=? AND name='ai.ask' AND trial=0`)
+    .get(ctx.project?.uuid ?? null, workspaceDay)!;
   if (Number(all) >= assistantLimit || hasPreview(ctx) && Number(preview) >= previewAssistantLimit ||
-      !hasPreview(ctx) && Number(local) >= (ctx.config.limits.aiCallsPerDay ?? 20))
+      !hasPreview(ctx) && today(db, ctx, at).aiCalls >= (ctx.config.limits.aiCallsPerDay ?? 20))
     throw new AlpacaworkError('limit', 'ai.ask', 'The daily AI call limit has been reached');
 }
 
@@ -829,12 +802,16 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
 
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
-  return async (phase, name, raw, signal) => {
+  const { folder } = ctx;
+  return async (phase, name, raw, signal, operation = {}) => {
     const contract = automationOperations[name];
     const failedBeforeReserve = { value: true };
     let evidence: Evidence | null = null;
     try {
-      withControlWrite(root, (_tx, db) => permit(ctx, db, phase, name, signal));
+      withControlWrite(root, (_tx, db) => {
+        permit(ctx, db, phase, name, signal);
+        folder.checkTrial(db);
+      });
       const input = contract.input.safeParse(raw ?? {});
       if (!input.success)
         throw new AlpacaworkError('invalid', name, 'The operation input did not match its schema');
@@ -847,6 +824,52 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         result = await askDestination(root, ctx, phase, name as 'destinations.get' | 'destinations.send',
           parsed as Input<'destinations.get'> | Input<'destinations.send'>,
           evidence, deps, signal, failedBeforeReserve);
+      } else if (isFolderWrite(name)) {
+        const write = parsed as Input<FolderWriteOperation>;
+        const id = operation.id === undefined ? randomUUID()
+          : fileDigest(Buffer.from(JSON.stringify([operationRowsTarget(ctx), phase, operation.id])));
+        const { project, path, record } = withControlWrite(root, (_tx, db) => {
+          permit(ctx, db, phase, name, signal);
+          const project = folder.resolveProject(db, name, write.projectId);
+          const location = folder.locationFor(project);
+          const path = location ? `${location.path}/${write.path}` : write.path;
+          const record = { ...evidence!, name, id, at: new Date(), ordinal: nextOrdinal(db, ctx) };
+          reserveOperation(db, ctx, record);
+          return { project, path, record };
+        });
+        failedBeforeReserve.value = false;
+        let simulated: FolderWrite | null = null;
+        let fault: AlpacaworkError | undefined;
+        try {
+          const plan = withControlWrite(root, (_tx, db) => {
+            permit(ctx, db, phase, name, signal);
+            return folder.plan(db, project, name, write);
+          });
+          if (hasPreview(ctx)) simulated = plan.result;
+          else requirePublished(folder.journal.putTaskFile({ task: project.id, name: path, opId: id, bytes: plan.bytes,
+            expectedDigest: write.expectedDigest ?? undefined, result: plan.result, grant: db => {
+              permit(ctx, db, phase, name, signal);
+              folder.checkTrial(db);
+              return { actor: operationActor(ctx), task: project.id };
+            } }));
+        } catch (error) {
+          fault = operationError(name, error);
+        }
+        const saved = withControlWrite(root, (_tx, db) => {
+          if (hasPreview(ctx)) {
+            finishOperation(db, ctx, record, simulated && { value: simulated }, fault?.recordCode);
+            return simulated;
+          }
+          const published = settleFolderWrite(db, id, name, fault?.recordCode);
+          operationTouch(db, ctx);
+          return published;
+        });
+        if (!saved) throw fault ?? new AlpacaworkError('temporary', name, 'The folder write did not publish');
+        if (!hasPreview(ctx)) {
+          folder.acceptTrialWrite(project.id);
+          await deps.changed?.(project.id);
+        }
+        result = saved;
       } else {
         let stopOpId: string | null = null;
         let stopRecord: OperationRecord | null = null;
@@ -854,7 +877,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           permit(ctx, db, phase, name, signal);
           const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          const outcome = localOperation(root, tx, db, ctx, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, parsed, record);
+          const outcome = localOperation(root, tx, db, ctx, folder, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send' | FolderWriteOperation>, parsed, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
           if (outcome.stopOpId) {

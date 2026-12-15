@@ -22,4 +22,26 @@ ALTER TABLE automation_task_inputs_next RENAME TO automation_task_inputs;
 --> statement-breakpoint
 CREATE INDEX automation_task_inputs_task ON automation_task_inputs(task_id, saved_at);
 --> statement-breakpoint
-CREATE INDEX automation_task_inputs_saved ON automation_task_inputs(saved_at);
+UPDATE automation_operations
+SET name = 'tasks.createAndRequest'
+WHERE name = 'tasks.create' AND request_id IS NOT NULL;
+--> statement-breakpoint
+UPDATE automation_operation_data
+SET data = CASE
+  WHEN json_type(data, '$.result.id') IS NOT NULL THEN
+    json_set(
+      json_remove(data, '$.result.id', '$.input.request'),
+      '$.result.taskId',
+      json_extract(data, '$.result.id')
+    )
+  ELSE
+    json_remove(data, '$.input.request')
+END
+WHERE operation_id IN (
+  SELECT id FROM automation_operations
+  WHERE name IN ('tasks.create', 'tasks.createAndRequest')
+)
+  AND (
+    json_type(data, '$.result.id') IS NOT NULL
+    OR json_type(data, '$.input.request') IS NOT NULL
+  );

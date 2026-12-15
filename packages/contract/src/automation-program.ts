@@ -6,11 +6,19 @@ import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.j
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { RUN_STATE_REASONS } from './run-contract.js';
-import { digestSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: 65_536, totalBytes: 262_144, entry: 'main.ts' } as const;
 export const AUTOMATION_BUNDLE_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs', '.json'] as const;
 export const AUTOMATION_DECLARATION_PATHS = ['alpacawork.d.ts', 'alpacawork-zod.d.ts'] as const;
+
+export const AUTOMATION_FOLDER_LIMITS = { fileBytes: 65_536, files: 50, totalBytes: 1_048_576, edits: 20 } as const;
+export const automationFolderPath = (id: string) => 'automations/' + automationIdSchema.parse(id);
+export const isAutomationFolderPath = (path: string) => path.split('/')[0]?.toLowerCase() === 'automations';
+export const automationFolderFilePathSchema = z.string().min(1).max(1024).regex(
+  /^(?:(?!\.{1,2}\/)[a-zA-Z0-9._-]+\/){0,2}[a-zA-Z0-9._-]+\.(?:md|txt|json|jsonl|csv)(?![\s\S])/,
+  'Use a relative text file path up to three segments deep',
+);
 
 export const AUTOMATION_SDK_CONTRACT_VERSION = 3;
 export const AUTOMATION_DESTINATION_MAX_CHARS = 8192;
@@ -477,7 +485,61 @@ const recordInput = (input: RecordedInput) => ({ target: null, input });
 const recordTaskInput = (input: RecordedInput) => ({ target: { task: input.taskId }, input });
 const recordNamedInput = (name: unknown, input: RecordedInput) => ({ target: { name }, input });
 
+const folderPath = automationFolderFilePathSchema.describe('Relative UTF-8 text file path within this automation’s folder.');
+const folderProjectId = projectIdSchema.optional()
+  .describe('Project ID whose automation folder to access (defaults to the automation’s project, or the event task’s project for a global automation; required for global schedule and signal automations).');
+const folderLocation = namedSchema('FolderLocation', z.strictObject({
+  projectId: projectIdSchema, path: z.string(),
+}).describe('Location of this automation’s folder within the project’s files.'), 'output');
+const folderFile = namedSchema('FolderFile', z.strictObject({
+  path: folderPath, bytes: count, digest: digestSchema, updatedAt: date,
+}).describe('Metadata of a file within the automation’s folder.'), 'output');
+const folderWrite = namedSchema('FolderWrite', z.strictObject({
+  path: folderPath, bytes: count, digest: digestSchema, preview: z.boolean(),
+}).describe('Saved text metadata. During preview the change is visible only to that preview.'), 'output');
+const folderEdit = namedSchema('FolderEdit', z.strictObject({
+  oldText: z.string().describe('Text that occurs exactly once, or an empty string to append.'),
+  newText: z.string().describe('Replacement text, or text to append.'),
+}).describe('A text replacement applied to the result of the preceding edit.'), 'input');
+const folderOperation = { phase: 'both', grant: 'folder' } as const;
+const recordFolderInput = ({ path, projectId }: RecordedInput) =>
+  recordInput(projectId === undefined ? { path } : { path, projectId });
+
 export const automationOperations = {
+  'folder.list': {
+    ...folderOperation, write: false, input: z.strictObject({ projectId: folderProjectId }),
+    output: z.strictObject({ location: folderLocation.nullable(), files: z.array(folderFile) }),
+    record: recordInput,
+    description: 'List text files in path order. Unsaved automations have no folder location.',
+  },
+  'folder.get': {
+    ...folderOperation, write: false, input: z.strictObject({ path: folderPath, projectId: folderProjectId }),
+    output: z.strictObject({ path: folderPath, content: z.string().nullable(), digest: digestSchema.nullable() }),
+    record: recordFolderInput,
+    description: 'Read a text file. Content and digest are null when the file is missing.',
+  },
+  'folder.put': {
+    ...folderOperation, write: true,
+    input: z.strictObject({ path: folderPath, content: z.string(),
+      expectedDigest: digestSchema.nullable().describe('Digest of the version read, or null to create a file.'),
+      projectId: folderProjectId }),
+    output: folderWrite, record: recordFolderInput,
+    description: 'Save up to 64 KiB of UTF-8 text. Throws "conflict" if the file has changed.',
+  },
+  'folder.edit': {
+    ...folderOperation, write: true,
+    input: z.strictObject({ path: folderPath, expectedDigest: digestSchema,
+      edits: z.array(folderEdit).min(1).describe('Up to 20 ordered edits, totaling at most 64 KiB.'),
+      projectId: folderProjectId }),
+    output: folderWrite, record: recordFolderInput,
+    description: 'Apply edits in order and save once. Throws "invalid" if an edit has no unique match, or "conflict" if the file has changed.',
+  },
+  'automation.get': {
+    input: z.strictObject({}),
+    output: z.strictObject({ today: z.strictObject({ runs: count, tasksCreated: count, aiCalls: count }) }),
+    phase: 'both', write: false, grant: 'self', record: recordInput,
+    description: 'Read today’s live run, task creation, and AI counts in the automation timezone. Task creation is counted within the execution project.',
+  },
   'tasks.get': {
     input: z.strictObject({
       taskId: name.describe('ID of the task to read (within the scoped project or workspace for global non-task automations, or a preview task ID during preview).'),
@@ -583,7 +645,7 @@ export const automationOperations = {
     record: recordTaskInput,
     description: 'Stop a task directly created by this automation, along with its descendant tasks and active runs. ' +
       'Throws "not_found" for missing or out-of-scope tasks, "forbidden" for tasks not directly created by this automation, ' +
-      'and "conflict" when the task is held, already stopped, awaiting review, has an open user question, or failed with awaitReview: true.',
+      'and "conflict" when the task is awaiting review or failed with awaitReview: true.',
   },
   'tasks.comment': {
     input: z.strictObject({
@@ -662,11 +724,14 @@ export const automationDeclarationDocs = {
       trigger: {
         tasks: 'Read-only task operations.',
         ai: 'AI judgment operations.',
+        folder: 'Read and write this automation’s project folder.',
         destinations: 'Read-only HTTP destination operations.',
+        automation: 'Read this automation’s usage.',
       },
       run: {
         tasks: 'Task read and write operations.',
         ai: 'AI judgment operations.',
+        folder: 'Read and write this automation’s project folder.',
         destinations: 'HTTP destination read and write operations.',
         automation: 'Operations on this automation itself.',
       },
@@ -681,7 +746,7 @@ export const automationDeclarationDocs = {
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
   },
-  TriggerContext: 'Read-only operations and execution metadata passed as the second argument to trigger().',
+  TriggerContext: 'Read and folder operations and execution metadata passed as the second argument to trigger().',
   RunContext: 'Read/write operations and execution metadata passed as the second argument to run().',
   TriggerHandler: 'Function signature for the optional trigger export.',
   RunHandler: 'Function signature for the required run export.',
