@@ -498,6 +498,9 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     for (const idx of indexes.filter(row => row.name === 'automation_ai_cost' || row.name === 'automation_ai_local_day')) {
       assert.match(idx.sql, /"?name"? IN \('agent\.run',\s*'coordinator\.run'\)/);
     }
+    for (const idx of indexes.filter(row => row.name === 'requests_automation_run' || row.name === 'requests_automation_actor_run')) {
+      assert.match(idx.sql, /"task_id",\s*"submitted_at"/);
+    }
   } finally { migrated.close(); }
 });
 
