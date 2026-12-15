@@ -367,6 +367,7 @@
     "title": "Nuevo proyecto"
   },
   "push": {
+    "unsupportedDesktop": "Esta aplicación de escritorio no puede recibir notificaciones push.",
     "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del navegador y vuelve a intentarlo.",
     "devices": "Dispositivos registrados",
     "hint": "Te avisa de los cambios elegidos en «{{events}}», incluso con la pantalla cerrada.",
@@ -382,6 +383,13 @@
     "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio)."
   },
   "settings": {
+    "desktopConnection": {
+      "change": "Cambiar URL del servidor",
+      "label": "Conexión",
+      "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo.",
+      "serverUpdate": "Actualización del servidor",
+      "serverVersion": "Servidor {{version}}"
+    },
     "apps": {
       "askBody": "En el PC donde se ejecuta alpacawork, abre un agente de IA como Claude Code o Codex en una terminal y pega esta instrucción (escrita para Tailscale). El agente prepara la URL HTTPS que abre tu teléfono.",
       "askPrompt": "Haz que alpacawork se pueda usar desde mi teléfono. Sigue la guía de configuración de la skill alpacawork (references/setup.md: “Connect” y la parte del sistema operativo de este PC): crea el punto de entrada HTTPS en este PC y dale su nombre a alpacawork con setup. La app de VPN (Tailscale) está instalada y con la sesión iniciada en este PC y en mi teléfono. Avísame cuando haya algo que solo yo pueda hacer, como un comando que necesite sudo. No lo expongas a internet.",
@@ -790,6 +798,7 @@
     "unavailable": "La actualización no se puede iniciar ahora mismo. Vuelve a intentarlo dentro de un rato."
   },
   "workspaceStop": {
+    "reconnectDiscard": "¿Cambiar la conexión? Es posible que los borradores y archivos adjuntos de esta página no se conserven.",
     "failed": "No se pudo mostrar la pantalla.",
     "failedHint": "Espera un momento y vuelve a intentarlo.",
     "reloadDiscard": "Si recargas, podrías perder los cambios sin guardar. ¿Quieres recargar de todos modos?",

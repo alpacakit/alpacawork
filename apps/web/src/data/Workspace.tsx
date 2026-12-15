@@ -10,13 +10,14 @@ import { mapWorkspace } from "./map";
 import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
 import { readState, resources } from "./resources";
+import { desktopShell } from "@/lib/desktop-shell";
 import { useApplyTheme } from "@/state/theme";
 import { useServerReadFacts, useDisplayReadFacts } from "./use-read-facts";
 import { conversationHeldByRelease, useConversation } from "@/features/coordinator/coordinator";
 import { Message } from "@/components/ui/message";
 import { readFailureReason } from "@/components/ui/loadable";
 import { HeldPage, UpdateCard, UpdateConfirmDialog } from "@/features/update/UpdateView";
-import { reloadByRequest, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
+import { connectionChangeWarning, reloadByRequest, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
 import { fromOtherVersion, heldByRelease, unreachable } from "./client";
 
 const HELD_RETRY_MS = 10_000;
@@ -27,6 +28,22 @@ const heldByUpdate = (status: UpdateStatus) => status.kind === "applying" || sta
 /** The frame is drawn as soon as language and theme are known; what it shows from the index follows the projection. */
 export function Workspace({ children }: { children: ReactNode }) {
   useApplyTheme();
+  useEffect(() => {
+    if (!desktopShell()) return;
+    const reload = (event: Event) => {
+      event.preventDefault();
+      reloadByRequest();
+    };
+    const warnOnConnectionChange = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail === "function") event.detail(connectionChangeWarning());
+    };
+    window.addEventListener("alpacawork:reload", reload);
+    window.addEventListener("alpacawork:connection-change-warning", warnOnConnectionChange);
+    return () => {
+      window.removeEventListener("alpacawork:reload", reload);
+      window.removeEventListener("alpacawork:connection-change-warning", warnOnConnectionChange);
+    };
+  }, []);
   const client = useQueryClient();
   const { t } = useTranslation("panels");
   const feed = useWorkspace();

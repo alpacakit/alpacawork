@@ -43,25 +43,27 @@ const subscribe = (notify: () => void) => {
 /** The saved theme the server started the page in; it stands until the settings are read, so a reload does not flip. */
 const served = document.documentElement.dataset.theme;
 
-function useTheme(): Theme {
+function useThemeChoice(): Theme | "system" {
   const preference = usePersonalSettings((state) => state.values.theme) ?? served;
   const [manual] = useState<Theme | null>(() => {
     const theme = urlValue("theme");
     return theme === "light" || theme === "dark" ? theme : null;
   });
-  const dark = useSyncExternalStore(subscribe, () => system.matches);
-  return manual ?? (preference === "light" || preference === "dark" ? preference : dark ? "dark" : "light");
+  return manual ?? (preference === "light" || preference === "dark" ? preference : "system");
 }
 
 /** Keeps the page and browser chrome on the same CSS background. Mounted once, by the shell. */
 export function useApplyTheme() {
-  const theme = useTheme();
+  const choice = useThemeChoice();
+  const dark = useSyncExternalStore(subscribe, () => system.matches);
+  const theme = choice === "system" ? dark ? "dark" : "light" : choice;
   useLayoutEffect(() => {
+    document.documentElement.dataset.themeChoice = choice;
     document.documentElement.dataset.theme = theme;
     const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
     if (background) for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
       meta.content = background;
     document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')
       ?.setAttribute("content", theme === "dark" ? "black" : "default");
-  }, [theme]);
+  }, [choice, theme]);
 }

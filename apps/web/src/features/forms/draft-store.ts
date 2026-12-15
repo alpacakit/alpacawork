@@ -1,8 +1,9 @@
 import { captureReadBoundary, sameReadSession } from '@/data/read-model';
 import { queryClient } from '@/data/query-client';
-import { isLiveWrite, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
+import { isLiveWrite, retainedInput, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
 import { taskIdSchema } from '@alpacawork/contract';
 import { editProjectedInput, projectInput, remapInputOwnership, type InputEdit } from '@/features/coordinator/editor/input-ownership';
+import { composing } from "@/features/coordinator/editor/lifecycle";
 import { documentSchema } from "@/features/coordinator/editor/document";
 import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -80,6 +81,15 @@ export function writeDrafts(entries: Record<string, DraftEntry>, edit?: { input:
   useDraftStore.setState({ entries });
   return stored;
 }
+/** Work a reload would keep but replacing the desktop window would leave behind. */
+export function hasOriginBoundInput(): boolean {
+  return Object.entries(useDraftStore.getState().entries).some(([key, draft]) =>
+    draft.status === "editing" && (draftIdentity(key)[1] !== "coordinator" || composing(draft.values))
+  ) || Object.values(useWriteIntentStore.getState().entries).some(intent =>
+    isLiveWrite(intent.status) || retainedInput(intent) !== undefined
+  );
+}
+
 /** Several entries change in one storage write, published only after it succeeds (`writeDrafts` keeps them in memory instead). */
 export function commitDrafts(entries: Record<string, DraftEntry>): boolean {
   entries = remapInputOwnership(useDraftStore.getState().entries, entries);

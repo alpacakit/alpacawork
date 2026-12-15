@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { desktopShell } from "@/lib/desktop-shell";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { FieldHint } from "@/components/ui/field";
 import { useDialogBack, useDialogStore, type SettingsFocus, type SettingsTab } from "@/state/dialog-store";
@@ -48,6 +49,8 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t } = useTranslation("panels");
+  const tabTitle = (tab: SettingsTab) =>
+    tab === "update" && desktopShell() ? t("settings.desktopConnection.serverUpdate") : t(`settings.tabs.${tab}`);
   const coarsePointer = useCoarsePointer();
   const narrow = useNarrow();
   const updateMarked = useUpdateMarked();
@@ -103,7 +106,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
             {TABS.map((value) => availableTabs.includes(value) && <TabsTrigger key={value} value={value} className={cn(!narrow && "h-8 justify-start",
               // Update carries the gear's mark while something there waits for the person.
               value === "update" && updateMarked && "pe-5 before:absolute before:end-2 before:top-1/2 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-new")}>
-              {t(`settings.tabs.${value}`)}
+              {tabTitle(value)}
             </TabsTrigger>)}
           </TabsList>
         </div>
@@ -114,7 +117,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
       {!narrow && <div className={cn(HEAD_ROW, "gap-1 px-8 pe-5")}>
         {/* Opened from another dialog, Back leads to it, as every dialog's head does. */}
         {inDialog && back && <BackButton data-dialog-back label={tt("dialog.back")} onClick={back} className="-ms-2 me-1" />}
-        <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{t(`settings.tabs.${tab}`)}</h3>{inDialog && <DialogCloseButton />}</div>}
+        <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{tabTitle(tab)}</h3>{inDialog && <DialogCloseButton />}</div>}
       <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1")}>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>

@@ -359,6 +359,7 @@
     "title": "New project"
   },
   "push": {
+    "unsupportedDesktop": "This desktop app cannot receive push notifications.",
     "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
     "devices": "Registered devices",
     "hint": "Notifies you of the changes chosen under “{{events}}”, even when the screen is closed.",
@@ -374,6 +375,13 @@
     "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first)."
   },
   "settings": {
+    "desktopConnection": {
+      "change": "Change server URL",
+      "label": "Connection",
+      "openFailed": "Couldn’t open connection settings. Try again.",
+      "serverUpdate": "Server update",
+      "serverVersion": "Server {{version}}"
+    },
     "apps": {
       "askBody": "On the PC that runs alpacawork, open an AI agent such as Claude Code or Codex in a terminal and paste this instruction (written for Tailscale). It prepares the HTTPS URL to open on your phone.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill’s setup guide (references/setup.md: “Connect”, and the part for this PC’s OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
@@ -777,6 +785,7 @@
     "unavailable": "The update cannot start right now. Try again in a while."
   },
   "workspaceStop": {
+    "reconnectDiscard": "Switch the connection? Drafts and attachments on this page may be left behind.",
     "failed": "Couldn't show the screen.",
     "failedHint": "Wait a moment, then try again.",
     "reloadDiscard": "Reloading may lose your unsaved work. Reload anyway?",

@@ -17,7 +17,7 @@ import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
 import { notify, recordFailure, useToasts } from "@/lib/notify";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useDraftStore } from "@/features/forms/draft-store";
+import { hasOriginBoundInput, useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
 import { useReloadHolds } from "./reload-holds";
 
@@ -333,6 +333,10 @@ function hasWorkAtRisk(): boolean {
 export function reloadByRequest(reload: () => void = () => location.reload()): void {
   if (hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
   reload();
+}
+
+export function connectionChangeWarning(): string {
+  return hasWorkAtRisk() || hasOriginBoundInput() ? i18n.t("panels:workspaceStop.reconnectDiscard") : "";
 }
 
 /**
