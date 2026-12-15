@@ -21,8 +21,8 @@ type RowTask = Pick<Task, "state" | "rowFacts" | "homeRow">;
 export const rowSection = (task: RowSource) => task.homeRow?.section ?? null;
 
 /**
- * A Working row whose own Run does not run stands for the work below it: running while a Task below runs, else queued
- * (the server lists it in Working only while its own Run or one below is at work).
+ * Working includes execution in progress and work that is ready to proceed. When a row has no Run status of its own,
+ * it shows running if a descendant is running and queued otherwise.
  */
 export function representedWork(task: Pick<RowTask, "homeRow" | "rowFacts">): "running" | "queued" | null {
   const own = task.rowFacts.status?.kind;

@@ -61,15 +61,19 @@ test('a child hold and its restoration keep an unchanged finished result and its
   assert.equal(f.store(store => store.readReturns().filter(row => row.outcome === 'work_changed' && row.toTaskId === parent.id)).length, 0);
 });
 
-test('child work keeps the top row doing through a hold; its closure leaves the top awaited', async t => {
+test('a held child keeps the parent working while queued, running, and leaving a failure for the parent', async t => {
   const f = await taskFlow(t), parent = await f.task('Parent', { userRequested: true }), own = await f.work(parent);
-  const child = await f.task('Running child', { parentId: parent.id }), active = await f.work(child, own);
+  const child = await f.task('Child', { parentId: parent.id }), work = await f.request(child, own);
   f.end(own);
-  const section = async () => {
-    return (await readWorkspaceProjection(f.root)).index.home.find(row => row.taskId === parent.id)?.section; };
+  const section = async () =>
+    (await readWorkspaceProjection(f.root)).index.home.find(row => row.taskId === parent.id)?.section;
+
+  await f.person(child.id, 'held');
+  assert.equal(await section(), 'doing', 'the admitted child Run can start while held');
+  f.start(work);
   assert.equal(await section(), 'doing');
-  await f.person(child.id, 'held'); assert.equal(await section(), 'doing');
-  f.end(active, 'failed'); assert.equal(await section(), 'awaited');
+  f.end(work, 'failed');
+  assert.equal(await section(), 'doing', 'the failure is ready to wake the parent');
 });
 
 test('AI cannot resume a stopped path, a user grant binds all stop epochs, and a later stop invalidates it', async t => {

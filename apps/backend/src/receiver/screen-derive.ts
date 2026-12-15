@@ -211,11 +211,10 @@ function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: 
  * Work that the home list can show and propagate to ancestors. A deliverable return counts as soon as it is saved,
  * before routing creates its Run. The same wake block also informs the ball.
  */
-function hasRunnableWork(bundle: TaskBundle, waitingForDependency: boolean, block: BallFacts['block']): boolean {
-  if (bundle.runs.some(run => run.state === 'running')) return true;
-  if (waitingForDependency || bundle.task.meta.hold || block?.human) return false;
-  return bundle.runs.some(run => run.state === 'queued') ||
-    (block === null && responsibleOf(bundle) !== null);
+function hasRunnableWork(runs: readonly ReadRunRecord[], waitingForDependency: boolean, block: BallFacts['block']): boolean {
+  if (runs.some(run => run.state === 'running')) return true;
+  if (waitingForDependency || block?.human) return false;
+  return runs.some(run => run.state === 'queued') || block === null;
 }
 
 export function taskRunPresentation(records: RecordsReader,
@@ -259,7 +258,7 @@ export const deriveTask: DeriveTask = (records, id) => {
     state: view.state, baseState: view.baseState, hold: view.hold, ball,
     running: presentation.running,
     working: presentation.running || presentation.queued,
-    homeWorking: ballFacts !== null && hasRunnableWork(bundle, order?.waiting ?? false, ballFacts.block),
+    homeWorking: ballFacts !== null && hasRunnableWork(bundle.runs, order?.waiting ?? false, ballFacts.block),
     usage,
     openRuns: runs.flatMap(run => {
       const usage = runUsage(run);
@@ -471,8 +470,8 @@ export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozen
       gather.add(y, ALL_ROW);
       if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
 
-      // R14: Y reaches its dependents' start order, which their views and home placement both read.
-      if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row', 'view']);
+      // R14: Rebuild each dependent's row and home contribution from its start order. A changed view follows in finish.
+      if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row']);
       // R5, R6, R19, B9: a move, a kind change or a lifecycle change re-places and re-judges the whole subtree.
       if (c.parent || c.kind || c.lifecycle) gather.addAll(gather.subtree(y), [...ALL_ROW, 'history']);
       // R16: the ancestors' heads every view below shows; H8: the History events that name Y.
