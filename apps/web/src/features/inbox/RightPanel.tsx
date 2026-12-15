@@ -9,7 +9,8 @@ import { Message } from "@/components/ui/message";
 import { useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
-import { taskLook, type Tone } from "@/components/ui/tone";
+import { TaskIcon } from "@/components/ui/state-label";
+import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import type { Task, TaskDetail } from "@/data/types";
@@ -49,7 +50,7 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { TaskLine, TaskLookIcon } from "./TaskLine";
+import { TaskLine } from "./TaskLine";
 import { PinIcon } from "./ui/pin-icon";
 import { inboxTip } from "./ui/tooltip";
 
@@ -1367,7 +1368,7 @@ function WidgetSection({ card, label, count, folds, children }: {
         icon={card.icon}
         label={label}
         count={count}
-        figure={<GistFigure gist={gist} />}
+        figure={<GistFigure gist={gist} hidden={open} />}
         fold={{ open, toggle: () => setOpen((prev) => !prev) }}
       />
       <DisclosureBody open={!open}>
@@ -1426,13 +1427,16 @@ function ShareBar({ parts }: { parts: readonly BarPart[] }) {
   );
 }
 
-/** What a folded card says on its heading's line; unfolded, its rows say the same in full, so it fades away. */
-function GistFigure({ gist }: { gist: Gist }) {
+/**
+ * What a folded card says on its heading's line; unfolded, its rows say the same in full, so it fades away and is no
+ * longer read out either.
+ */
+function GistFigure({ gist, hidden }: { gist: Gist; hidden: boolean }) {
   const { t } = useTranslation("ui");
   const { tally, marks } = gist;
   if (!tally && !marks) return null;
   return (
-    <span data-widget-gist-figure className="flex flex-none items-center gap-(--inbox-sp-2) tabular-nums">
+    <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-(--inbox-sp-2) tabular-nums">
       {marks && (
         <span aria-hidden="true" className="flex items-center gap-(--inbox-sp-0)">
           {marks.map((mark) => <i key={mark.key} data-widget-run-mark data-failed={mark.failed || undefined} />)}
@@ -1504,8 +1508,8 @@ function GistLine({ item, quiet }: Gist["lines"][number]) {
       break;
     case "task":
     case "relative":
-      mark = <TaskLookIcon task={item.task} />;
-      name = <><TaskId id={item.task.id} data-widget-meta /> {item.task.title}</>;
+      mark = <TaskIcon task={item.task} className="size-list-icon" />;
+      name = <><GistTaskWord task={item.task} /><TaskId id={item.task.id} data-widget-meta /> {item.task.title}</>;
       end = item.kind === "task" ? <span data-widget-meta className="flex-none">{t(`inbox.widgets.role.${item.role}`)}</span> : null;
       break;
   }
@@ -1516,6 +1520,11 @@ function GistLine({ item, quiet }: Gist["lines"][number]) {
       {end}
     </div>
   );
+}
+
+/** A named task's state, said to a reader who cannot see its icon. */
+function GistTaskWord({ task }: { task: LookTask }) {
+  return <span className="sr-only">{useTaskLook(task).word} </span>;
 }
 
 /** "OK 2/3", the failed count, and how the checks divide. */

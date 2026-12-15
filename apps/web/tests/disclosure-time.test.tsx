@@ -231,6 +231,33 @@ test("a disclosure whose body shrinks to where its move has got stops there", ()
   expect(body.getAnimations({ subtree: true })).toHaveLength(0);
 });
 
+// One standing open and still, a disclosure inside it unfolding on its own: only the inner one moves. The outer one
+// grows as laid out, and does not move its own clip again from the height it last went to.
+test("a disclosure standing open does not move when one it holds unfolds", async () => {
+  const { recorded } = installWaapiHarness();
+  const told: (() => void)[] = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { told.push(tell); } observe() {} unobserve() {} disconnect() {} });
+  let height = 100;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+  const shown = (outer: boolean, inner: boolean) => <DisclosureBody open={outer}><p>rows</p><DisclosureBody open={inner}><p>more rows</p></DisclosureBody></DisclosureBody>;
+  const view = render(shown(false, false));
+  view.rerender(shown(true, false));
+  const [outerClip, innerClip] = view.container.querySelectorAll<HTMLElement>("[data-disclosure-clip]");
+  const moves = (clip: HTMLElement | undefined) => recorded.filter(entry => entry.target === clip);
+  expect(moves(outerClip)).toHaveLength(1);
+  await act(async () => { moves(outerClip)[0]!.finish(); await Promise.resolve(); });
+
+  height = 260;
+  view.rerender(shown(true, true));
+  act(() => { for (const tell of told) tell(); });
+  expect(moves(innerClip)).toHaveLength(1);
+  expect(moves(outerClip)).toHaveLength(1);
+});
+
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {
   vi.useFakeTimers();
   try {

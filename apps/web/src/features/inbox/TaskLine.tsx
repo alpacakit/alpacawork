@@ -8,15 +8,6 @@ import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { cn } from "@/lib/utils";
 import { inboxTip } from "./ui/tooltip";
 
-/** A task's look as its icon, named for a reader who cannot see it. */
-const lookIcon = (look: ReturnType<typeof useTaskLook>) =>
-  <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />;
-
-/** The icon alone, where a task is named without its line (a folded card's gist). */
-export function TaskLookIcon({ task }: { task: LookTask }) {
-  return lookIcon(useTaskLook(task));
-}
-
 /**
  * The task's state, title button and metadata. A narrow list draws the metadata above the title on a shared grid.
  * In a wide list the marks, number and title make one button, with the metadata beside it.
@@ -29,7 +20,7 @@ export function TaskLine({ task, over, marks, end, className, stacked, ...button
   stacked?: { unread: ReactNode; label: ReactNode; parent: string | null };
 } & ComponentProps<"button">) {
   const look = useTaskLook(task);
-  const icon = lookIcon(look);
+  const icon = <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />;
   const open = (content: ReactNode, layout: string, description = button["aria-describedby"]) => (
     <button type="button" data-inbox-line-open {...button} aria-describedby={description} className={cn(layout, className)}>
       {content}

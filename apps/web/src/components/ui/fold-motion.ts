@@ -103,6 +103,12 @@ export function foldMoves(scope: Element | null | undefined): Animation[] {
   return (scope?.getAnimations?.({ subtree: true }) ?? []).filter(isFoldAnimation);
 }
 
+/** Whether `body`'s own fold is under way: not one of the disclosures it holds, which move inside it on their own. */
+export function isFolding(body: HTMLElement): boolean {
+  const session = activeFolds.get(body);
+  return !!session && !session.finished;
+}
+
 /** Whether a disclosure inside `scope` is currently folding or unfolding. */
 export function isDisclosureMoving(scope: Element | null | undefined): boolean {
   return foldMoves(scope).length > 0;

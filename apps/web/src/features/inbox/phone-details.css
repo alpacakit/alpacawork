@@ -280,19 +280,39 @@
   margin-bottom: 0;
 }
 
-/* Role: folding section. Folded it is its heading over its gist, and the heading's press reaches over the whole
-   section, so pressing anywhere unfolds it in place. Unfolded, the press is the heading's own 44px row and the rows
-   under it take theirs. The wash is the press's own box, shaped as a button-section's. */
-[data-phone-details] [data-widget-fold] {
+/* Role: folding section. Folded it is its heading over its gist, and the heading's press covers the whole section, so
+   pressing anywhere unfolds it in place. Unfolded, the press is the heading's own box: the room above its line (the
+   section's top padding) and under it are the heading's padding, so the rows under it keep the whole of their own. */
+[data-phone-details] section[data-widget-fold] {
   position: relative;
+  padding-block-start: 0;
 }
 
+[data-phone-details] [data-widget-fold] > [data-widget-fold-head] {
+  height: auto;
+  margin-bottom: 0;
+  padding-block: var(--inbox-sp-3) var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-inbox-widget="checklist"] > [data-widget-fold-head] {
+  padding-bottom: 0;
+}
+
+/* The press: bled out by the row inset as the rows' presses are. */
 [data-phone-details] [data-widget-fold-head]::after {
   content: "";
   position: absolute;
   z-index: 1;
+  inset: 0 calc(-1 * var(--inbox-row-inset));
+}
+
+/* The press's wash, shaped as a button-section's: kept 4px off the dividers, and off the rows under an unfolded heading. */
+[data-phone-details] [data-widget-fold-head]::before {
+  content: "";
+  position: absolute;
   inset: var(--inbox-sp-1) calc(-1 * var(--inbox-row-inset));
   border-radius: var(--inbox-r-sm);
+  pointer-events: none;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 
@@ -300,17 +320,17 @@
   position: relative;
 }
 
-[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head]::after {
-  inset-block: calc((var(--inbox-lh-ui) - var(--inbox-bar-h)) / 2);
+[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head]::before {
+  inset-block-end: 0;
 }
 
 @media (hover: hover) {
-  [data-phone-details] [data-widget-fold-head]:hover::after {
+  [data-phone-details] [data-widget-fold-head]:hover::before {
     background: var(--inbox-hover);
   }
 }
 
-[data-phone-details] [data-widget-fold-head]:active::after {
+[data-phone-details] [data-widget-fold-head]:active::before {
   background: var(--inbox-press);
 }
 
@@ -382,7 +402,7 @@
 }
 
 /* Rows still being read stand as tall as the rows that take their place: the tree keeps its height when they arrive. */
-[data-phone-details] [data-widget-right] [data-widget-tree] [data-skeleton="familyRows"] > div > div {
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-skeleton="familyRows"] [data-skeleton-row] {
   height: var(--inbox-bar-h);
   margin-block: 0;
 }
