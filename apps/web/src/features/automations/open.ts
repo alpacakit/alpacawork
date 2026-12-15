@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { automationPlace, automationsHome, type AutomationsPane } from "./place";
 
@@ -33,4 +34,12 @@ export function clearAutomationFilters() {
 export const openAutomation = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
   useFocusedRun.setState(runNumber !== undefined ? { id, number: runNumber } : null, true);
   useViewStore.getState().openAutomation(id, pane);
+};
+
+/** Switches to the automations face and opens one automation there in a single move. */
+export const openAutomationInFace = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
+  navigate(() => {
+    if (!useViewStore.getState().automations) useViewStore.getState().showAutomations(left);
+    openAutomation(id, pane, runNumber);
+  });
 };

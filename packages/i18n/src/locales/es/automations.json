@@ -666,5 +666,20 @@
     "duration": "Tiempo total",
     "tokens": "Tokens totales",
     "underSecond": "<1 s"
+  },
+  "runTab": {
+    "inTask": "Ejecución en {{task}}",
+    "totalTime": "Total {{time}}",
+    "runMissing": "No se encontró esta ejecución",
+    "otherRuns_many": "Ejecuciones de esta automatización en {{task}} ({{count}})",
+    "otherRuns_one": "Ejecución de esta automatización en {{task}} ({{count}})",
+    "otherRuns_other": "Ejecuciones de esta automatización en {{task}} ({{count}})",
+    "tune": "Ajustar {{id}}",
+    "openDetails": "Abrir detalles de {{id}} ↗",
+    "summary": "Resumen",
+    "noRun": "Esta automatización aún no se ha ejecutado en {{task}}.",
+    "stepEvent": "1. Evento",
+    "stepTrigger": "2. Disparador",
+    "stepRun": "3. Ejecución"
   }
 }

@@ -66,10 +66,12 @@ function toIntent({ httpStatus, target, ...intent }: NonNullable<AutomationVersi
 }
 
 function toOperation(operation: { name: string; target: unknown; input: unknown; replaced: boolean; result: unknown; code: string | null;
-  usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null; outcome?: string }): Operation {
+  usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null; outcome?: string; at?: string }): Operation {
   const result = operation.durationMs != null && record(operation.result) === operation.result ? { ...record(operation.result), durationMs: operation.durationMs } : operation.result;
   return { name: operation.name, target: targetWords(operation.target), input: operation.input, replaced: operation.replaced,
-    result: result ?? null, code: operation.code, failed: operation.outcome === "failed" || operation.code !== null, usage: operation.usage ? { model: operation.usage.model ?? "", costUsd: operation.usage.costUsd } : null };
+    result: result ?? null, code: operation.code, failed: operation.outcome === "failed" || operation.code !== null,
+    usage: operation.usage ? { model: operation.usage.model ?? "", costUsd: operation.usage.costUsd } : null,
+    ...(operation.at ? { at: operation.at } : {}) };
 }
 
 /**
@@ -88,7 +90,8 @@ function targetWords(target: unknown): string | null {
 /** An event's line and what arrived with it, by its kind: a task's title or a signal's newest data. */
 export function toEvent(event: ProgramAutomationEvent): RunEvent {
   const { kind, ref, manual, at } = event;
-  return { kind, ref, manual, at, ...automationEventDisplay(event) };
+  return { kind, ref, manual, at, ...automationEventDisplay(event),
+    ...("description" in event && typeof event.description === "string" ? { description: event.description } : {}) };
 }
 
 /** A run, with the tasks it made (from its operations) and the skipped runs folded into it. */
@@ -104,7 +107,8 @@ export function toRun(automationId: string, run: ServerRun): Run {
 export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, trigger: run.trigger, summary: run.summary, notify: run.notify,
-    reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt, tasks: run.tasks, httpStatus: run.httpStatus,
+    reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
+    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
 

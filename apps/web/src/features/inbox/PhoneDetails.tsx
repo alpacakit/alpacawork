@@ -79,7 +79,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   useEffect(() => {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
-  const stageId = activeTab?.kind === "deliverable" || activeTab?.kind === "checklist" ? activeTab.id : null;
+  const stageId = activeTab?.kind === "deliverable" || activeTab?.kind === "automation" || activeTab?.kind === "checklist" ? activeTab.id : null;
   useEffect(() => {
     if (stageId) expandMobileSheetIfNarrow();
   }, [stageId]);
