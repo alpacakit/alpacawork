@@ -125,7 +125,7 @@ Extract and launch the `.deb` without installing it using `dpkg-deb` (included o
 
 ### Apple silicon Mac
 
-Opening the Mac package has not been verified on a real Mac yet. To avoid touching your own alpacawork, see the Mac note in [Start with a clean state](#start-with-a-clean-state) before opening `alpacawork.app`.
+Opening the Mac package has not been verified on a real Mac yet. To try the package without opening your own alpacawork, see the Mac note in [Start with a clean state](#start-with-a-clean-state) before opening `alpacawork.app`.
 
 1. Unzip the downloaded `alpacawork-desktop-mac-arm64.zip`.
 2. Unzip the inner `alpacawork-<version>-mac-arm64.zip` to extract `alpacawork.app`.
