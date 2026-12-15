@@ -9,8 +9,7 @@ import { FileJournal, checkAutomationFolderSize, fileDigest } from '../control/f
 import { AlpacaworkError, FolderSnapshotConflict } from './bundle-ipc.js';
 import { bundleProject } from './bundle-run-scope.js';
 
-export const folderTools = ['list', 'get', 'put', 'edit'] as const;
-export type FolderTool = typeof folderTools[number];
+export type FolderTool = 'list' | 'get' | 'put' | 'edit';
 export type FolderOperation = `folder.${FolderTool}`;
 export type FolderWriteOperation = Extract<FolderOperation, 'folder.put' | 'folder.edit'>;
 export const isFolderWrite = (name: string): name is FolderWriteOperation => name === 'folder.put' || name === 'folder.edit';
@@ -65,7 +64,6 @@ export class BundleFolder {
   private readonly listed = new Map<string, string>();
   private readonly trialSnapshots: Map<string, ProjectFolderSnapshot>;
   private readonly trialDefaultProject: string | null;
-  private hasTrialSnapshot: boolean;
 
   constructor(
     root: string,
@@ -76,7 +74,6 @@ export class BundleFolder {
     trialSnapshot: FolderSnapshot | null = null,
   ) {
     this.journal = new FileJournal(root);
-    this.hasTrialSnapshot = trialSnapshot !== null;
     this.trialDefaultProject = trialSnapshot?.defaultProject ?? null;
     this.trialSnapshots = new Map(trialSnapshot?.projects.map(entry => [entry.project, entry]) ?? []);
   }
@@ -85,7 +82,7 @@ export class BundleFolder {
 
   checkTrial(db: DatabaseSync): void {
     if (this.trialConflict) throw this.trialConflict;
-    if (!this.hasTrialSnapshot || this.trialSnapshots.size === 0) return;
+    if (this.trialSnapshots.size === 0) return;
     try {
       assertFolderSnapshot(db, this.journal.root, this.automation!.id, this.defaultProject?.id ?? null,
         this.scopeProject?.id ?? null, { defaultProject: this.trialDefaultProject, projects: [...this.trialSnapshots.values()] });
@@ -97,7 +94,6 @@ export class BundleFolder {
 
   acceptTrialWrite(projectId: string): void {
     this.trialSnapshots.delete(projectId);
-    if (this.trialSnapshots.size === 0) this.hasTrialSnapshot = false;
   }
 
   resolveProject(db: DatabaseSync, name: FolderOperation, projectId?: string): Project {
@@ -177,8 +173,7 @@ export class BundleFolder {
     };
   }
 
-  plan(db: DatabaseSync, name: FolderWriteOperation, input: AutomationOperationInput<FolderWriteOperation>): { project: Project; bytes: Buffer; result: FolderWrite } {
-    const project = this.resolveProject(db, name, input.projectId);
+  plan(db: DatabaseSync, project: Project, name: FolderWriteOperation, input: AutomationOperationInput<FolderWriteOperation>): { bytes: Buffer; result: FolderWrite } {
     this.checkTrial(db);
     const current = this.readFor(db, project, input.path);
     if (current.digest !== input.expectedDigest)
@@ -194,7 +189,7 @@ export class BundleFolder {
       if (!overlay) { overlay = new Map(); this.overlays.set(project.id, overlay); }
       overlay.set(result.path, { ...result, content, updatedAt: new Date().toISOString() });
     }
-    return { project, bytes, result };
+    return { bytes, result };
   }
 }
 

@@ -290,8 +290,13 @@ export async function trigger(event, { folder }) {
     }
     catch (error) { if (!['forbidden', 'invalid'].includes(error.code)) throw error; }
   }
-  if (digest === null) await folder.put({ path: 'notes.md', content: 'note note', expectedDigest: null });
-  else {
+  if (digest === null) {
+    try {
+      await folder.put({ path: 'oversize.md', content: 'x'.repeat(65_537), expectedDigest: null });
+      throw Error('Accepted a file over 64 KiB');
+    } catch (error) { if (error.code !== 'limit') throw error; }
+    await folder.put({ path: 'notes.md', content: 'note note', expectedDigest: null });
+  } else {
     try {
       await folder.edit({ path: 'notes.md', expectedDigest: digest, edits: [
         { oldText: 'note note', newText: 'partial' }, { oldText: 'missing', newText: 'wrong' }
@@ -363,7 +368,7 @@ export function run() { return { summary: 'Ready' }; }
   } finally { await f.close(); }
 });
 
-test('automation.get reports live daily counts without counting trials, and file.write restricts automation folders to their creator', async t => {
+test('automation.get reports live daily counts without counting trials, and task runs cannot write automation folders', async t => {
   const f = await operationFixture(t);
   try {
     const automation = await f.enable('Daily counts and task origin', {
@@ -401,7 +406,7 @@ export async function run(_event, context) {
           taskId: createdTaskId } as const;
         const target = { task: f.project };
         const path = `automations/${automation}/memory.md`;
-        assert.equal(authorize(db, creator, { name: 'file.write', path }, target).task, f.project);
+        assert.throws(() => authorize(db, creator, { name: 'file.write', path }, target), { code: 'forbidden' });
         assert.throws(() => authorize(db, { ...creator, taskId: unrelated.id }, { name: 'file.write', path }, target), { code: 'forbidden' });
         assert.throws(() => authorize(db, creator, { name: 'file.write', path: 'automations/A999/memory.md' }, target), { code: 'forbidden' });
       });

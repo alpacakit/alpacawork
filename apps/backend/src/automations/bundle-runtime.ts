@@ -46,6 +46,7 @@ export function bundleNowRead<T>(root: string, work: (db: DatabaseSync) => T): T
 }
 const parseAttempt = (value: unknown): RunIdentity | null => typeof value === 'string' ? JSON.parse(value) : null;
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+const projectScope = (id: string | null, uuid: string | null) => id !== null && uuid !== null ? { id, uuid } : null;
 
 function writeRunAttempt(db: DatabaseSync, key: RunKey, attempt: RunIdentity) {
   db.prepare('UPDATE automation_runs SET attempt=? WHERE automation_id=? AND number=?')
@@ -321,9 +322,7 @@ export class BundleRuntime {
     let result: BundleCompletion;
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
-    const scopeProject = run.automation.project && run.automation.projectUuid
-      ? { id: run.automation.project, uuid: run.automation.projectUuid }
-      : null;
+    const scopeProject = projectScope(run.automation.project, run.automation.projectUuid);
     const folder = new BundleFolder(this.root, run.project, scopeProject, run.automation, false, run.folderSnapshot);
     const checkTrial = (db: DatabaseSync) => {
       try { folder.checkTrial(db); return true; }
@@ -333,7 +332,7 @@ export class BundleRuntime {
       }
     };
     const operate = createBundleOperator(this.root, {
-      folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config,
+      folder, project: run.project, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
@@ -480,10 +479,10 @@ export class BundleRuntime {
       const permit: BundleOperationContext['permit'] = (db, phase) => !stop.signal.aborted && generation === restoreId(this.root) &&
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
-      const scopeProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid } : null;
+      const scopeProject = projectScope(project, projectUuid);
       const folder = new BundleFolder(this.root, operationProject, scopeProject, automation, true);
       const operate = createBundleOperator(this.root, {
-        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid }, permit, folder,
+        project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit, folder,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,

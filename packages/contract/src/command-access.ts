@@ -1,4 +1,3 @@
-import { isAutomationFolderPath } from './automation-program.js';
 /**
  * Who may do what: the one table of grants and the pure decisions shared by authorization and command help.
  * Callers supply facts; this module neither reads the database nor identifies the caller.
@@ -56,7 +55,6 @@ export type Facts = {
   runState: TaskState | null;
   /** Check the installed add-on named by a project file write. */
   isInstalledAddon?: (name: string) => boolean;
-  ownsAutomationFolder?: (path: string) => boolean;
   /** Optional record fields; neither changes permission. */
   quote: Quote | null;
   message?: string;
@@ -222,7 +220,7 @@ export const ACTIONS = {
   'agent.release.worker': { grants: [['own'], ['user']] },
   'run.stop': { grants: [['parent'], ['user']] },
   'deliverable.write': { grants: [['placement'], ['user']], whileHeld: true },
-  'file.write': { grants: [['placement', 'outside_automation_folder'], ['human'], ['run', 'same_project', 'project_addon'], ['run', 'same_project', 'automation_folder']], whileHeld: true },
+  'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon']], whileHeld: true },
   'field.list': { grants: [['run'], ['user']], whileHeld: true },
   /** Field definitions are shared by every project: only a person or the coordinator changes them. */
   'field.set': { grants: [['user']] },
@@ -344,10 +342,6 @@ function meets(condition: Condition, caller: Caller, action: Action, facts: Fact
       const [directory, addon, file] = action.path.split('/');
       return directory === 'addons' && !!addon && !!file && facts.isInstalledAddon?.(addon) === true;
     }
-    case 'outside_automation_folder': return action.name === 'file.write' &&
-      (task?.kind !== 'project' || action.path === undefined || !isAutomationFolderPath(action.path));
-    case 'automation_folder': return task?.kind === 'project' && action.name === 'file.write' &&
-      action.path !== undefined && facts.ownsAutomationFolder?.(action.path) === true;
     case 'within': return caller.kind === 'run' && action.name === 'task.move' && action.to.includes(caller.taskId);
   }
 }
@@ -368,8 +362,6 @@ export const CONDITION_TEXT: Record<Condition, string> = {
   same_project: 'in its own project',
   project_above: 'reading a project above its own',
   project_addon: 'writing under addons/<installed add-on>/ in that project',
-  outside_automation_folder: 'writing outside project automation folders',
-  automation_folder: 'writing to the folder of the automation that created its Task',
   within: "keeping the Task below the Run's own",
 };
 const describeGrant = ([seat, ...conditions]: Grant) =>

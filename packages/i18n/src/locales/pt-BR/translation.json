@@ -26,8 +26,6 @@
         "project": "em um projeto",
         "project_above": "para um projeto acima do seu",
         "project_addon": "ao gravar na pasta de um complemento instalado (addons/)",
-        "outside_automation_folder": "ao gravar fora das pastas de automação do projeto",
-        "automation_folder": "ao gravar na pasta da automação que criou a tarefa da execução",
         "review": "enquanto aguarda a revisão do usuário",
         "same_project": "dentro do próprio projeto",
         "task": "em uma tarefa que não é um projeto",

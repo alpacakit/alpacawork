@@ -26,7 +26,7 @@ import { restoreId } from '../release/journal.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { createAutomationTaskAndRequest } from './automation-task.js';
 import { parseAnswerJson } from './answer-json.js';
-import { BundleFolder, isFolderWrite, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
+import { isFolderWrite, type BundleFolder, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { AlpacaworkError, operationError, type BundlePhase } from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
 import { bundleDailyUsage, settleFolderWrite, touchBundleRun } from './bundle-runs.js';
@@ -37,12 +37,11 @@ import { prepareHttp, type PrepareHttp } from './http-transport.js';
 type OperationTarget = { runNumber: number; revision: number; digest?: string; trial: boolean } | { previewId: string };
 export type BundleOperationContext = {
   project: { id: string; uuid: string } | null;
-  scopeProject?: { id: string; uuid: string } | null;
   automation: BundleAutomation | null;
   config: AutomationConfig & { timezone: string };
   event: ProgramAutomationEvent;
   target: OperationTarget;
-  folder?: BundleFolder;
+  folder: BundleFolder;
   permit(db: DatabaseSync, phase: BundlePhase): boolean;
 };
 type OperatorDependencies = {
@@ -596,11 +595,7 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
 
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
-  const scopeProject = ctx.scopeProject !== undefined ? ctx.scopeProject
-    : ctx.automation?.project && ctx.automation.projectUuid
-      ? { id: ctx.automation.project, uuid: ctx.automation.projectUuid }
-      : null;
-  const folder = ctx.folder ?? new BundleFolder(root, ctx.project, scopeProject, ctx.automation, hasPreview(ctx));
+  const { folder } = ctx;
   return async (phase, name, raw, signal, operation = {}) => {
     const contract = automationOperations[name];
     const failedBeforeReserve = { value: true };
@@ -624,39 +619,28 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           evidence, deps, signal, failedBeforeReserve);
       } else if (isFolderWrite(name)) {
         const write = parsed as Input<FolderWriteOperation>;
-        const identity = [name, write];
         const id = operation.id === undefined ? randomUUID()
           : fileDigest(Buffer.from(JSON.stringify([operationRowsTarget(ctx), phase, operation.id])));
-        const prepared = withControlWrite(root, (_tx, db) => {
+        const { project, path, record } = withControlWrite(root, (_tx, db) => {
           permit(ctx, db, phase, name, signal);
           const project = folder.resolveProject(db, name, write.projectId);
           const location = folder.locationFor(project);
           const path = location ? `${location.path}/${write.path}` : write.path;
-          if (!hasPreview(ctx)) {
-            const prior = folder.journal.replayAutomationWrite<FolderWrite>(db, project.uuid, path, id, identity);
-            if (prior) return { kind: 'prior' as const, prior };
-          }
           const record = { ...evidence!, name, id, at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          return { kind: 'write' as const, project, path, record };
+          return { project, path, record };
         });
-        if (prepared.kind === 'prior') {
-          failedBeforeReserve.value = false;
-          requirePublished(prepared.prior);
-          return prepared.prior.body;
-        }
-        const { project, path, record } = prepared;
         failedBeforeReserve.value = false;
         let simulated: FolderWrite | null = null;
         let fault: AlpacaworkError | undefined;
         try {
           const plan = withControlWrite(root, (_tx, db) => {
             permit(ctx, db, phase, name, signal);
-            return folder.plan(db, name, write);
+            return folder.plan(db, project, name, write);
           });
           if (hasPreview(ctx)) simulated = plan.result;
           else requirePublished(folder.journal.putTaskFile({ task: project.id, name: path, opId: id, bytes: plan.bytes,
-            expectedDigest: write.expectedDigest ?? undefined, result: plan.result, automationInput: identity, grant: db => {
+            expectedDigest: write.expectedDigest ?? undefined, result: plan.result, grant: db => {
               permit(ctx, db, phase, name, signal);
               folder.checkTrial(db);
               return { actor: operationActor(ctx), task: project.id };
