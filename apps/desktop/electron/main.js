@@ -203,13 +203,13 @@ async function openWorkspace(url, signal) {
   return loadWindow(window, url.href, signal);
 }
 
-async function switchWorkspace(url, preference, source) {
+async function switchWorkspace(url, urlToRemember, source) {
   const previous = current?.window;
   const signal = AbortSignal.any([source, windows.signalFor(previous)]);
   const loaded = await openWorkspace(url, signal);
   if (!loaded) return false;
   try {
-    if (!await leaveWorkspace(previous, 'switch', () => rememberConnection(preference), loaded.signal))
+    if (!await leaveWorkspace(previous, 'switch', () => rememberConnection(urlToRemember), loaded.signal))
       return false;
     return present(loaded, url);
   } finally {
