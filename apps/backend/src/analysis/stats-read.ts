@@ -1,0 +1,226 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { ControlStore } from '@alpacawork/db';
+import { checklistId, runUsageMs, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
+import type { AnalysisStatsInput } from '@alpacawork/contract/analysis';
+import { authorize, type Caller } from '../control/authorize.js';
+import { advanceChecklist, initialChecklistState, type ChecklistEvent } from '../control/checklist-events.js';
+import { calendar, inDays, makeHead } from './calendar.js';
+import { launchOf, modelRun, type RunEvidence } from './rules.js';
+import { analysisProject, matchingProject } from './scope.js';
+import { Slices } from './slices.js';
+import { statsView, type Created, type Group, type Share, type Verdict } from './stats.js';
+
+function projectIds(db: DatabaseSync, project: string | null, own: string | null) {
+  const projects = new Map<string, { uuid: string; kind: string; lifecycle: string; parent: string | null }>();
+  for (const p of db.prepare(`SELECT t.id,t.external_id,t.lifecycle,p.external_id parent FROM tasks t
+      LEFT JOIN tasks p ON p.id=t.parent_id WHERE t.project_task_id IS NULL`).iterate()) {
+    projects.set(String(p.external_id), { uuid: String(p.id), kind: 'project', lifecycle: String(p.lifecycle), parent: p.parent as string | null });
+  }
+  const allows = matchingProject(id => projects.get(id), project, own);
+  return JSON.stringify([...projects].filter(([id]) => allows(id)).map(([, p]) => p.uuid));
+}
+
+const scopedTasks = `FROM json_each(?) scope CROSS JOIN tasks t ON t.project_task_id=scope.value AND t.lifecycle!='deleted'`;
+
+// Count across the entire Run, including other items, other dates and versions hidden by the current filter.
+const usageSql = `SELECT r.id,r.record,
+  (SELECT count(*) FROM checklist_events e WHERE e.run_id=r.id AND e.kind IN ('ok','ng')) +
+  (SELECT count(*) FROM deliverable_versions v WHERE v.run_id=r.id) AS divisor
+  FROM json_each(?) ids CROSS JOIN runs r ON r.id=ids.value`;
+
+function* readShares(db: DatabaseSync, runs: Set<number>) {
+  const shares = new Map<number, Share>();
+  for (const row of db.prepare(usageSql).iterate(JSON.stringify([...runs]))) {
+    const run = JSON.parse(String(row.record)) as RunEvidence;
+    const launch = launchOf(run), { agent, model, effort } = modelRun(run);
+    const tokens = launch && !run.usage?.includesEarlier ? runUsageTokens(launch) : null;
+    const divisor = Number(row.divisor);
+    if (!divisor) throw new Error('No counted targets for ' + run.id);
+    shares.set(Number(row.id), { agent, model, effort, run: run.id, divisor,
+      runMs: launch && launch.ended !== null ? runUsageMs(launch, null) / divisor : null,
+      tokens: tokens ? totalTokenCounters(tokens) / divisor : null });
+    yield;
+  }
+  return shares;
+}
+
+const identity = { name: null, catalog: null, check: null, path: null, task: null, deliverable: null, evidence: false };
+function groupOf(groups: Map<string, Group>, next: Group['identity']) {
+  let group = groups.get(next.key);
+  if (!group) groups.set(next.key, group = { identity: next, verdicts: [], versions: [] });
+  return group;
+}
+
+type Target = { key: string; ref: string; task: string; name: string; evidence: boolean };
+function* subjects(db: DatabaseSync, projects: string) {
+  const byEvent = new Map<number, Target[]>();
+  // Subject and verdict may belong to different tasks. Restrict both ends independently.
+  for (const row of db.prepare(`SELECT vv.event_seq,d.id,v.number,d.name,d.for_item,t.external_id
+    FROM verdict_versions vv JOIN deliverable_versions v ON v.id=vv.version_id
+    JOIN deliverables d ON d.id=v.deliverable_id JOIN tasks t ON t.id=d.task_id
+    WHERE vv.role='subject' AND t.lifecycle!='deleted' AND t.project_task_id IN (SELECT value FROM json_each(?))
+    ORDER BY vv.event_seq,vv.version_id`).iterate(projects)) {
+    const seq = Number(row.event_seq), key = 'D' + row.id;
+    let list = byEvent.get(seq);
+    if (!list) byEvent.set(seq, list = []);
+    list.push({ key, ref: key + '@' + row.number, task: String(row.external_id), name: String(row.name), evidence: row.for_item !== null });
+    yield;
+  }
+  return byEvent;
+}
+
+function outputSelected(input: AnalysisStatsInput, key: string, evidence: boolean) {
+  return (!input.key || input.key === key) && (input.kind === 'all' || (input.kind === 'evidence') === evidence);
+}
+
+type Source = { kind: string; project?: string | null; check?: string };
+type Definition = { path: string | null; text: string; source: Source };
+function checkGroup(by: AnalysisStatsInput['by'], { path, text, source }: Definition) {
+  if (by === 'category') return { ...identity, key: path === null ? 'none' : 'folder:' + path, name: path, path };
+  if (source.kind !== 'catalog' || !source.check) return null;
+  const catalog = source.project ?? null;
+  return { ...identity, key: (catalog ?? 'global') + '/' + source.check, name: text, path, catalog, check: source.check };
+}
+
+type Context = {
+  input: AnalysisStatsInput; projects: string; date: (time: number) => string; groups: Map<string, Group>;
+  noteDay: (at: string) => string;
+};
+
+/** Only pin fields are needed to replay transitions. Do not read verdict bodies or review requests here. */
+function* readVerdicts(db: DatabaseSync, context: Context) {
+  const { input, projects, groups, noteDay } = context;
+  const targets = yield* subjects(db, projects);
+  if (input.by === 'deliverable' && !targets.size) return;
+  const onlyCatalog = input.by === 'check' ? "AND a.detail->>'$.source.kind'='catalog'" : '';
+  const definitions = db.prepare(`SELECT t.external_id task,a.seq,a.item,
+    a.detail->>'$.path' path,a.detail->>'$.text' text,a.detail->'$.source' source
+    ${scopedTasks} CROSS JOIN checklist_events a ON a.task_id=t.id AND a.kind='added'
+    WHERE EXISTS (SELECT 1 FROM checklist_events e WHERE e.task_id=t.id AND e.item=a.item AND e.kind IN ('ok','ng'))
+    ${onlyCatalog} ORDER BY a.seq`);
+  const selected = new Map<number, { task: string; item: string; group: Group | null; state: ReturnType<typeof initialChecklistState> }>();
+  for (const row of definitions.iterate(projects)) {
+    let group = null;
+    if (input.by !== 'deliverable') {
+      const info = checkGroup(input.by, { text: String(row.text), path: row.path as string | null, source: JSON.parse(String(row.source)) });
+      if (!info || input.key && input.key !== info.key) continue;
+      group = groupOf(groups, info);
+      group.identity = info;
+    }
+    selected.set(Number(row.seq), { task: String(row.task), item: checklistId(Number(row.item)), group, state: initialChecklistState() });
+    yield;
+  }
+  const events = db.prepare(`SELECT a.seq added,e.seq,e.kind,e.at,e.run_id,e.detail->>'$.version' version,
+    e.detail->>'$.generation' generation,e.detail->>'$.via' via
+    FROM json_each(?) ids CROSS JOIN checklist_events a ON a.seq=ids.value
+    CROSS JOIN checklist_events e ON e.task_id=a.task_id AND e.item=a.item AND e.kind!='added'
+    ORDER BY e.seq`);
+  for (const row of events.iterate(JSON.stringify([...selected.keys()]))) {
+    const entry = selected.get(Number(row.added))!;
+    const kind = row.kind as Exclude<ChecklistEvent['kind'], 'added'>;
+    const valid = advanceChecklist(entry.state, kind, { version: Number(row.version), generation: Number(row.generation) }) === null;
+    if (kind !== 'ok' && kind !== 'ng' || row.via === 'migration') continue;
+    const seq = Number(row.seq), at = String(row.at), links = targets.get(seq) ?? [];
+    const destinations = new Set<Group>();
+    if (entry.group) destinations.add(entry.group);
+    else for (const { key, task, name, evidence } of links) {
+      if (outputSelected(input, key, evidence))
+        destinations.add(groupOf(groups, { ...identity, key, deliverable: key, task, name, evidence }));
+    }
+    if (!destinations.size) continue;
+    const event: Verdict = { kind, seq, task: entry.task, item: entry.item, at, day: noteDay(at),
+      runNo: row.run_id as number | null, valid, subjects: links.map(l => l.ref) };
+    for (const group of destinations) group.verdicts.push(event);
+    yield;
+  }
+}
+
+// Whole parts are matched by label. A file's content address is stable across path-only edits.
+type Part = { content: string; path: string | null };
+function* compareVersions(db: DatabaseSync, pending: Map<number, { version: Created; base: number }>) {
+  const ids = new Set<number>();
+  for (const [id, { base }] of pending) { ids.add(id); ids.add(base); }
+  if (!ids.size) return;
+  const parts = new Map<number, Map<string, Part>>();
+  const query = db.prepare(`SELECT b.version_id,b.label,p.kind,p.blob,p.path,p.ref,p.repo
+    FROM json_each(?) ids CROSS JOIN version_parts b ON b.version_id=ids.value
+    CROSS JOIN deliverable_parts p ON p.id=b.part_id WHERE b.role='whole'`);
+  for (const row of query.iterate(JSON.stringify([...ids]))) {
+    const id = Number(row.version_id);
+    let whole = parts.get(id);
+    if (!whole) parts.set(id, whole = new Map());
+    whole.set(String(row.label), { content: JSON.stringify([row.kind, row.blob, row.ref, row.repo]), path: row.path as string | null });
+    yield;
+  }
+  for (const [id, { base, version }] of pending) {
+    const old = parts.get(base), next = parts.get(id);
+    version.changes = 0;
+    for (const label of new Set([...(old?.keys() ?? []), ...(next?.keys() ?? [])])) {
+      const a = old?.get(label), b = next?.get(label);
+      if (a?.content !== b?.content) version.changes++;
+      else if (a?.path !== b?.path) version.pathOnly++;
+    }
+    yield;
+  }
+}
+
+function* readVersions(db: DatabaseSync, context: Context, period: { from: string; to: string }) {
+  const { input, projects, groups, noteDay } = context;
+  const pending = new Map<number, { version: Created; base: number }>();
+  const field = input.records === 'versions' ? 'v.change' : 'NULL';
+  const sql = `SELECT t.external_id,d.id,d.name,d.for_item,v.id vid,v.created_at,v.run_id,v.number,
+      v.based_on,base.number previous,${field} description
+    ${scopedTasks} CROSS JOIN deliverables d ON d.task_id=t.id
+    CROSS JOIN deliverable_versions v ON v.deliverable_id=d.id AND v.source='run'
+    LEFT JOIN deliverable_versions base ON base.id=v.based_on ORDER BY v.id`;
+  for (const row of db.prepare(sql).iterate(projects)) {
+    const key = 'D' + row.id, evidence = row.for_item !== null;
+    if (!outputSelected(input, key, evidence)) continue;
+    const at = String(row.created_at), day = noteDay(at);
+    if (!inDays(day, period)) continue;
+    const task = String(row.external_id);
+    const group = groupOf(groups, { ...identity, key, deliverable: key, task, name: String(row.name), evidence });
+    const version: Created = { kind: 'version', task, at, day, runNo: Number(row.run_id), version: Number(row.number),
+      basedOn: row.previous as number | null, change: row.description as string | null, changes: null, pathOnly: 0 };
+    group.versions.push(version);
+    if (row.based_on !== null) pending.set(Number(row.vid), { version, base: Number(row.based_on) });
+    yield;
+  }
+  yield* compareVersions(db, pending);
+}
+
+function* collect(db: DatabaseSync, input: AnalysisStatsInput, caller: Caller, defaultZone: string) {
+  const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+  const project = analysisProject(input.project, readScope), projects = projectIds(db, project, readScope);
+  const zone = input.timeZone ?? defaultZone, date = calendar(zone), today = date(Date.now());
+  const created = db.prepare('SELECT min(t.created_at) first ' + scopedTasks).get(projects)?.first;
+  const head = makeHead(project, zone, today, created ? date(Date.parse(String(created))) : null, input);
+  let firstDay: string | null = null;
+  function noteDay(at: string) {
+    const day = date(Date.parse(at));
+    if (!firstDay || day < firstDay) firstDay = day;
+    return day;
+  }
+  const groups = new Map<string, Group>(), context = { input, projects, date, groups, noteDay };
+  if (input.records !== 'versions') yield* readVerdicts(db, context);
+  if (input.by === 'deliverable' && (!input.records || input.records === 'versions')) yield* readVersions(db, context, head.period);
+  const active: Group[] = [], runs = new Set<number>();
+  for (const group of groups.values()) {
+    if (!group.versions.length && !group.verdicts.some(e => inDays(e.day, head.period))) continue;
+    active.push(group);
+    for (const v of group.versions) runs.add(v.runNo);
+    for (const v of group.verdicts) if (v.runNo !== null && v.day <= head.period.to) runs.add(v.runNo);
+    yield;
+  }
+  const shares = yield* readShares(db, runs);
+  return { head, firstDay, active, shares };
+}
+
+/** Authorization, historical pins, usage divisors and version comparisons share one read snapshot. */
+export async function readStats(root: string, input: AnalysisStatsInput, caller: Caller, defaultZone: string) {
+  const store = new ControlStore(root, { busyTimeoutMs: 10_000 }, true), slices = new Slices();
+  try {
+    const { head, firstDay, active, shares } = await store.readAsync(() => slices.finish(collect(store.connection, input, caller, defaultZone)));
+    return await slices.finish(statsView(input, head, firstDay, active, shares));
+  } finally { store.close(); }
+}

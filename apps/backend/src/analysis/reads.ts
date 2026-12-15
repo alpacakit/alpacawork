@@ -23,6 +23,8 @@ import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contr
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyFields, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { pageOf } from './paging.js';
+import { readStats } from './stats-read.js';
+import type { AnalysisStatsInput } from '@alpacawork/contract/analysis';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
@@ -888,6 +890,10 @@ export class AnalysisReader {
       if (tally) this.tallies.set(id, tally);
       else this.tallies.delete(id);
     }
+  }
+
+  stats(input: AnalysisStatsInput, caller: Caller) {
+    return readStats(this.root, input, caller, this.timeZone);
   }
 
   models() {

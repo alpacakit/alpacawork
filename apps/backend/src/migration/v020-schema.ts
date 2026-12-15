@@ -69,10 +69,8 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
   if (cachedSchema) return cachedSchema;
 
   const files = packagedMigrationFiles('control');
-  if (files.length !== 1) {
-    throw new Error(`Expected a single packaged control baseline migration, found ${files.length}`);
-  }
-  const baseline = files[0]!;
+  const baseline = files[0];
+  if (!baseline) throw new Error('Missing packaged control baseline migration');
   const split = splitBaselineStatements(baseline.sql);
   cachedSchema = {
     name: baseline.name,

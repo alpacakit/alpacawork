@@ -5,6 +5,7 @@
  *
  * Operates strictly inside the migration tool: never used by the v0.2.0 runtime server.
  */
+import { migrateControlDatabase, validateControlMigrations } from '@alpacawork/db';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -1500,8 +1501,9 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       target.exec(stmt);
     }
 
-    // Phase D: write standard Drizzle migration history for the single v0.2.0 baseline.
+    // Phase D: resume the standard migration chain after the transformed baseline.
     recordV020MigrationHistory(target, schema, migratedAt);
+    migrateControlDatabase(target);
 
     // Phase E: enforce foreign keys, verify integrity, and flush WAL cleanly before atomic swap.
     target.exec('PRAGMA foreign_keys = ON;');
@@ -1564,10 +1566,8 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
     if (userVersion !== schema.expectedUserVersion) {
       failures.push(`Expected PRAGMA user_version=${schema.expectedUserVersion}, got ${userVersion}`);
     }
-    const migrations = db.prepare('SELECT name FROM "__drizzle_migrations" ORDER BY id').all().map(r => String(r.name));
-    if (migrations.length !== 1 || migrations[0] !== schema.name) {
-      failures.push(`Unexpected __drizzle_migrations history: ${JSON.stringify(migrations)}`);
-    }
+    try { validateControlMigrations(db); }
+    catch (error) { failures.push(String(error)); }
 
     // 3. Zero 'dropped' rows remain in checklist_events.
     const droppedCount = Number(db.prepare("SELECT count(*) AS n FROM checklist_events WHERE kind = 'dropped'").get()!.n);

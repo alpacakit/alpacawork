@@ -379,6 +379,7 @@ const implementations = {
   ...deliverableCommands,
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
     : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
+  'analysis/stats': { run: (_root, input, context) => context.analysis!.stats(input, requireCaller(context)) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
     : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },

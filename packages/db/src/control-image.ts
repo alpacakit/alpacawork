@@ -1,8 +1,7 @@
 /** Fresh control databases are completed without ever connecting SQLite to a filesystem target. */
 import { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { drizzle } from 'drizzle-orm/node-sqlite';
-import { migrateDatabase } from './migrate.js';
+import { migrateControlDatabase } from './migrate.js';
 import { validateControlMigrations } from './control-migrations.js';
 
 export function buildControlDatabaseImage<T>(seed: (db: DatabaseSync) => T): { image: Buffer; value: T } {
@@ -14,7 +13,7 @@ export function buildControlDatabaseImage<T>(seed: (db: DatabaseSync) => T): { i
       { reason: { kind: 'sqlite_serialization_required' } });
     db.exec('PRAGMA foreign_keys=ON');
     // The packaged migrator owns current SQL and its history, for both disk and fresh memory databases.
-    migrateDatabase(drizzle({ client: db }), 'control');
+    migrateControlDatabase(db);
     db.exec('BEGIN IMMEDIATE');
     let value: T;
     try { value = seed(db); db.exec('COMMIT'); }

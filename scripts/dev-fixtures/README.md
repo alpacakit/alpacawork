@@ -177,3 +177,14 @@ node node_modules/typescript/bin/tsc --noEmit --target ES2022 --module NodeNext 
 The server test uses the built development backend and Playwright Chromium to check the API, history pagination, and rendered screens, and stops the server in `finally`. When invoking the queue directly, include the Node 24 bin directory and `node_modules/.bin` in PATH.
 
 Run conversation unread-link checks explicitly through the E2E queue with `node --import ./e2e/perf/guard.mjs --test scripts/dev-fixtures/coordinator-read.test.ts`. They synthesize 133 exchanges in an independent small-profile copy and check marking all read, excluding new arrivals, save failures, reloads, and body position at desktop and 390px widths. Set `COORDINATOR_READ_EVIDENCE` to choose the evidence directory.
+
+## Check and deliverable statistics
+
+After building packages and apps, create a new copy with a moving end date. The generator removes its private original. The copy contains eight tasks with inert Runs, two catalog checks, local items, a stale result, a reopened item, a missing usage count and linked file versions. Compare seven days with 28 days for the first failure and the evidence file. The form has a rename followed by a content edit. Its passing result refers to both versions and to the release notes.
+
+```sh
+node scripts/dev-fixtures/stats-scene.ts --dest /tmp/my-stats-scene
+node apps/backend/dist/backend.js --workspace /tmp/my-stats-scene workspace serve --port 0
+# After stopping the server
+node scripts/dev-fixtures/fixture.ts remove --root /tmp/my-stats-scene
+```

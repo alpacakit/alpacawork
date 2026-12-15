@@ -87,6 +87,9 @@ export function assertCurrentMigrations(raw: DatabaseSync, kind: DatabaseKind): 
   if (kind === 'control') assertControlReaderHistory(raw);
   if (history.length !== packaged(kind).length) throw new ExplicitMigrationRequired(kind);
 }
+export function migrateControlDatabase(client: DatabaseSync): void {
+  migrateDatabase(drizzle({ client }), 'control');
+}
 export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind): void {
   try {
     const raw = db.$client, migrations = packaged(kind), history = databaseMigrationHistory(raw, kind);

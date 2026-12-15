@@ -36,6 +36,23 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
   return foldChecklist(events).items;
 }
 
+type ChecklistState = Pick<ChecklistItem, 'version' | 'generation' | 'status'>;
+export const initialChecklistState = (): ChecklistState => ({ version: 1, generation: 0, status: 'unchecked' });
+
+/** Both the checklist and historical statistics replay the same pins, even for events outside the chosen days. */
+export function advanceChecklist(item: ChecklistState, kind: Exclude<ChecklistEvent['kind'], 'added'>,
+  pin: Pick<ChecklistState, 'version' | 'generation'>) {
+  if (item.status === 'excluded') return 'excluded';
+  if (item.version !== pin.version || item.generation !== pin.generation) return 'earlier';
+  switch (kind) {
+    case 'excluded': item.status = 'excluded'; item.version++; break;
+    case 'reopened': item.status = 'unchecked'; item.generation++; break;
+    case 'ok': item.status = 'ok'; break;
+    case 'ng': item.status = 'ng'; item.generation++; break;
+  }
+  return null;
+}
+
 /**
  * The items the events leave, and why an event did not count: it came after the item was set aside, or it was pinned to
  * an earlier round of the item (reopened or sent back since).
@@ -45,19 +62,14 @@ function foldChecklist(events: readonly ChecklistEvent[]) {
   const uncounted = new Map<number, 'excluded' | 'earlier'>();
   for (const event of events) {
     if (event.kind === 'added') {
-      items.set(event.item, { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' });
+      items.set(event.item, { ...event.detail, id: checklistId(event.item), ...initialChecklistState() });
       continue;
     }
     const item = items.get(event.item);
     if (!item) throw new Error(`Checklist event ${event.seq} has no item`);
-    if (item.status === 'excluded') { uncounted.set(event.seq, 'excluded'); continue; }
-    if (item.version !== event.detail.version || item.generation !== event.detail.generation) { uncounted.set(event.seq, 'earlier'); continue; }
-    switch (event.kind) {
-      case 'excluded': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
-      case 'reopened': item.status = 'unchecked'; item.generation++; break;
-      case 'ok': item.status = 'ok'; break;
-      case 'ng': item.status = 'ng'; item.generation++; break;
-    }
+    const skipped = advanceChecklist(item, event.kind, event.detail);
+    if (skipped) uncounted.set(event.seq, skipped);
+    else if (event.kind === 'excluded') item.reason = event.detail.reason;
   }
   return { items: [...items.values()], uncounted };
 }

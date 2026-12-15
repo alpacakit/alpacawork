@@ -12,7 +12,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
+import { analysisStatsInput, analysisStatsViewSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -389,6 +389,18 @@ const definitions = {
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
     text('view', 'breakdown: return the --by breakdown alone'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
+  'analysis/stats': command('read', 'Rank checks, categories or deliverables and trace daily NG shares and first successes', analysisStatsInput, [
+    ...analysisScope, ...analysisPeriodOptions, text('by', 'Group by check, category or deliverable'),
+    text('kind', 'Deliverables only: task (default), evidence or all'),
+    text('sort', 'Descending by count (default), tasks, runMs, tokens, retries or changes (deliverables only)'),
+    text('key', 'Read the detail for a key from the ranking'),
+    text('records', 'Page through verdicts, linked verdicts (linked) or versions for one key'),
+    text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (up to 100, default 100)'),
+  ], { output: analysisStatsViewSchema, help: help(
+    'Counts use verdict dates or creation dates. First OK includes earlier attempts when the first success falls in the period.',
+    'Each Run shares its time and tokens equally among all its verdicts and created versions. Missing totals are null.',
+    'Models rank by activity. First OK means group by initial model. Days without verdicts have no NG share.',
+  ) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
     text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns with --bucket include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
