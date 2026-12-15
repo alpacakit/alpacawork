@@ -39,6 +39,9 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
       - run: pnpm --filter @alpacawork/desktop package
+        env:
+          # electron-builder skips signing in pull request builds, and an Apple silicon Mac refuses an app without the ad-hoc signature.
+          CSC_FOR_PULL_REQUEST: 'true'
       - name: Verify the Mac app signature
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict apps/desktop/dist-packages/mac-arm64/alpacawork.app
