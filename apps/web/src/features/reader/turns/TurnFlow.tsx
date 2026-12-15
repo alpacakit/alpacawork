@@ -161,7 +161,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
           return <Fragment>
             {gap >= 600000 && <li className="flow-gap text-xs"><span>{t("turns.flow.gap", { duration: length(gap) })}</span></li>}
             <WorkDetailRow row={row} sender={sender} receiver={receiver} home={row.kind === "report" ? sender?.task ?? taskId : taskId}
-              named={row.kind === "record" && named === row.row.key} reading={read} emphasized={focus?.rows.has(row.key)}
+              named={row.kind === "record" && named === row.row.key} reading={read} emphasized={!!focus?.rows.has(row.key)}
               firstRequest={firstRequests.has(row.key)} prior={row.kind === "request" && row.previous ? bySeat.get(row.previous.seat) : undefined}
               judge={row.kind === "report" ? bySeat.get(row.result?.judge ?? "") : undefined}
               open={openRows.has(row.key)} onOpenChange={onRowOpenChange} jump={jump}

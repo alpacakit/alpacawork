@@ -23,6 +23,13 @@ export function checkpointStamp(): string | undefined {
 }
 const READ_STARTUP_BUDGET_MS = 500;
 const SAVE_IDLE_LIMIT_MS = 1000;
+/** A change is saved this long after it, so the changes of one moment share a save. */
+const SAVE_DELAY_MS = 250;
+/** The pace of saves while changes keep coming: after a save, the next waits as long as this rate takes for what it
+ * wrote. A run at work changes the index about every second, and the index is written whole (often hundreds of kB),
+ * so a busy workspace saves every few seconds instead of every second; small saves keep the plain delay. Leaving the
+ * tab still saves at once. */
+const SAVE_BYTES_PER_SECOND = 100_000;
 const READ_OPEN_LIMIT_MS = 1000;
 const READ_MAX_PENDING_REFUSALS = 1024;
 export const READ_MAX_PENDING_REFUSAL_BYTES = 8 * 1024 * 1024;
@@ -408,6 +415,8 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
   // One pending deadline owns normal, immediate and retry work. Busy callbacks leave it intact.
   let timer: ReturnType<typeof setTimeout> | undefined, expiry: ReturnType<typeof setTimeout> | undefined;
   let dueAt: number | undefined, retries = 0, leaving = false, leavingWrite = false;
+  // performance.now() before which a normal save waits (SAVE_BYTES_PER_SECOND).
+  let paced = 0;
   // A save waiting for an idle moment keeps its own limit while more changes come; it ends only when written or cleared.
   let idle: number | undefined;
   const consumeTimer = () => { clearTimeout(timer); timer = undefined; };
@@ -444,7 +453,7 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
     if (pending.length > READ_MAX_PENDING_REFUSALS || readSize(metadata) > READ_MAX_PENDING_REFUSAL_BYTES)
       terminateWriter(client, state, 'Pending read refusal metadata exceeds protection budget');
   };
-  const schedule = () => reserve(250);
+  const schedule = () => reserve(Math.max(SAVE_DELAY_MS, paced - performance.now()));
   async function pump() {
     if (state.writing || state.stopped || state.terminal || !state.db || !state.expectedEpoch || dueAt === undefined || performance.now() < dueAt) return;
     state.writing = true;
@@ -457,6 +466,7 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
         attemptErase = erase; attemptRevoke = revoke;
         state.erase = false; state.revoke = false;
         const captured = client.getQueryCache().getAll().filter(query => hasPendingReadRefusal(query, client)).map(query => ({ query, serial: readRefusalSequence(query) }));
+        const started = performance.now();
         const result = await transact(state.db, (raw, tx) => {
           const held = decode(raw, client, state.written);
           if (!held || held.control.epoch !== expectedEpoch) { terminateWriter(client, state, 'Read storage scope changed in another tab', true); return; }
@@ -468,25 +478,27 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
               ...(erase ? { scope: null, indexReceivedAt: null, savedAt: null, cut: false } : {}) };
             if (erase) slots.clear(); else for (const slot of held.slots) if (!kept.includes(slot)) slots.delete(slot.hash);
             controls.put(control, 'current');
-            return { control, selected: undefined, current: [] as Candidate[], localEpoch, intent, captured, undecodable: new Set<string>() };
+            return { control, selected: undefined, current: [] as Candidate[], localEpoch, intent, captured, undecodable: new Set<string>(), written: 0 };
           }
           const current = candidates(client, leavingSave), next = composeCheckpoint(client, state, held, current);
           if (!next) return;
           if (next.unavailable) { useReadPersistence.setState({ status: 'over-budget', error: undefined }); return; }
           const previous = new Map(held.slots.map(slot => [slot.hash, slot]));
           const undecodable = new Set<string>();
+          let written = 0;
           // composeCheckpoint keeps the held object's identity when it selects the same stored snapshot.
           for (const slot of next.slots) if (previous.get(slot.hash) !== slot) {
-            const record = encodeSlot(slot); slots.put(record);
+            const record = encodeSlot(slot); slots.put(record); written += record.payload.length;
             if (!decodable(record)) undecodable.add(slot.hash);
           }
           for (const slot of held.slots) if (!next.slots.some(next => next.hash === slot.hash)) slots.delete(slot.hash);
           controls.put(next.control, 'current');
-          return { control: next.control, selected: next, current, localEpoch, intent, captured, undecodable };
+          return { control: next.control, selected: next, current, localEpoch, intent, captured, undecodable, written };
         }, erase || revoke ? 'strict' : undefined);
         if (!result) continue;
         // Every successful self commit advances the CAS basis, even when a newer local intent arrived meanwhile.
         state.expectedEpoch = result.control.epoch;
+        paced = started + result.written / SAVE_BYTES_PER_SECOND * 1000;
         state.written = result.selected ? remember(result.control, result.selected.slots, result.undecodable) : undefined;
         retries = 0;
         for (const { query, serial } of result.captured) {

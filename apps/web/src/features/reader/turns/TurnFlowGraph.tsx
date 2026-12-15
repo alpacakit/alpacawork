@@ -191,9 +191,13 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
         const { seat } = column, lane = geometry.get(seat.key)!, x = coords.get(seat.key)!;
         const lit = focusLane(column);
         const limit = !!focus && lit && seat.role !== "owner";
-        const paths = (stroke: ReactNode) => limit
-          ? <><g className="flow-dim">{stroke}</g><g clipPath={`url(#${clip})`}>{stroke}</g></>
-          : stroke;
+        // The same group stays whether or not a focus limits the lane, and only its class changes; the lit copy inside
+        // the focused rows is the one part that comes and goes. A pointer moving over the rows changes the focus at
+        // every row, and swapping the whole lane's strokes in and out each time was most of the work of that motion.
+        const paths = (stroke: ReactNode) => <>
+          <g className={limit ? "flow-dim" : undefined}>{stroke}</g>
+          {limit && <g clipPath={`url(#${clip})`}>{stroke}</g>}
+        </>;
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
           {/* A dot pattern, not a dashed stroke: phone GPUs draw a long zero-length dash pattern unevenly and drop dots. */}
           {waits.get(seat.key)!.length > 0 && paths(<g transform={`translate(${x} 0)`}>

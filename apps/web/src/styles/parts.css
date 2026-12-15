@@ -84,10 +84,11 @@
   inherits: true;
   initial-value: 0px;
 }
-:where(:has(> .label-line)) {
-  --label-text-size: 1em;
-}
 @utility label-line {
+  /* The place takes the text's size (nothing in it sets a size of its own), so its own 1em is the text's. Set here, not
+     on the text through `:has(> .label-line)`: a `:has()` any element can match makes every element's parent check it
+     again whenever a child comes or goes, and every insert and removal on every screen paid for it. */
+  --label-text-size: 1em;
   display: inline-flex;
   align-items: center;
   padding-inline: calc(var(--label-text-size) * 0.2);
