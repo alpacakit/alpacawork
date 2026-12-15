@@ -44,9 +44,12 @@ test('the distributed examples and built-in program pass the save checks', t => 
     ...(['en', 'ja'] as const).map(locale => {
       const { files } = instructionLessons(locale);
       const preparedBuiltin = prepareAutomationVersion(root, files);
-      assert.equal(preparedBuiltin.config.on.event, 'task.message');
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
+      assert.deepEqual(preparedBuiltin.config.on, {
+        event: 'task.message',
+        where: { by: 'human', type: 'instruction' },
+      });
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.reader, { agent: 'claude', model: 'haiku', effort: 'low' });
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'medium' });
       const dir = join(root, locale);
       mkdirSync(dir);
       for (const { path, source } of files) writeFileSync(join(dir, path), source);
@@ -58,6 +61,37 @@ test('the distributed examples and built-in program pass the save checks', t => 
     const { path, source } = automationDeclarations[index];
     writeFileSync(join(root, path), source);
   }
+  const specA1BasicDir = join(root, 'spec-4-1-a1-basic');
+  mkdirSync(specA1BasicDir);
+  writeFileSync(join(specA1BasicDir, 'main.ts'), `
+    import type { AlpacaworkError, Config, RunHandler } from 'alpacawork';
+
+    export const config = {
+      on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
+      limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
+      uses: { ai: { worker: { agent: 'claude', model: 'opus', effort: 'medium' } } },
+    } satisfies Config;
+
+    /** Exercise the basic-API variant of spec 4.1 step 4. */
+    export const run: RunHandler<typeof config> = async (_event, aw) => {
+      const ripe = [{ rule: 'Use English', count: 3, tasks: ['T1', 'T2', 'T3'] }];
+      const { taskId } = await aw.tasks.create({
+        title: 'Propose project rules from repeated instructions', awaitReview: true,
+      });
+      try {
+        await aw.tasks.request({
+          taskId, ai: 'worker',
+          instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
+          data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
+        });
+      } catch (error) {
+        const refused = ['invalid', 'forbidden', 'conflict', 'limit', 'temporary'];
+        if (refused.includes((error as AlpacaworkError).code)) await aw.tasks.stop({ taskId });
+        throw error;
+      }
+      return { summary: \`Asked in \${taskId}.\`, notify: true };
+    };
+  `);
   const folderCheckDir = join(root, 'folder-check');
   mkdirSync(folderCheckDir);
   writeFileSync(join(folderCheckDir, 'main.ts'), `
@@ -76,7 +110,12 @@ test('the distributed examples and built-in program pass the save checks', t => 
     /** Empty run for declaration type check. */
     export function run() { return { summary: 'ok' }; }
   `);
-  const program = ts.createProgram([...mainFiles, join(folderCheckDir, 'main.ts'), join(root, automationDeclarations[0].path)], {
+  const program = ts.createProgram([
+    ...mainFiles,
+    join(specA1BasicDir, 'main.ts'),
+    join(folderCheckDir, 'main.ts'),
+    join(root, automationDeclarations[0].path),
+  ], {
     allowImportingTsExtensions: true, module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022,
     noEmit: true, skipLibCheck: true, strict: true, types: [],
   });
@@ -89,7 +128,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
     .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
   assert.deepEqual(
     prepareAutomationVersion(root, withDefaults, new Date('2026-12-13T00:00:00Z'), false).aiUses,
-    { named: { judge: ['trigger.agent.run'], worker: ['tasks.createAndRequest'] }, default: [] },
+    { named: { reader: ['run.agent.run'], worker: ['tasks.createAndRequest'] }, default: [] },
   );
 });
 

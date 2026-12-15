@@ -111,13 +111,9 @@ export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
-  const choices = config.uses?.ai;
+  const selections = Object.values(config.uses?.ai ?? {});
   try {
-    if (choices?.worker && choices.judge) {
-      const judge = frozenBundleAi(root, choices.judge);
-      const worker = frozenBundleAi(root, choices.worker);
-      if (!judge.unavailableCommand && !worker.unavailableCommand) return;
-    }
+    if (selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand)) return;
   } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
   throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
     undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
