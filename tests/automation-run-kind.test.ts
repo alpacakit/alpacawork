@@ -20,6 +20,7 @@ import {
   standardMigrationHistorySQL,
 } from '@alpacawork/db';
 import {
+  AUTOMATION_MAX_PHASE_MS,
   AUTOMATION_QUEUE_WAIT_MAX_MS,
   RunStore,
   automationDeadlineExceeded,
@@ -66,10 +67,7 @@ function createAutomation(
     kind?: 'agent' | 'coordinator';
     projectId?: string | null;
     timeoutMs?: number;
-    callerRemainingMs?: number;
-    maxWaitMs?: number;
     deadlineAt?: string;
-    runLimitMs?: number;
   } = {},
 ): AutomationRunRecord {
   const agent = options.agent ?? 'plain';
@@ -79,21 +77,15 @@ function createAutomation(
   const snapshot = launchSnapshot(settings.config, agent, 'start', h.path);
   assert.equal(snapshot.ok, true);
   if (!snapshot.ok) throw new Error(snapshot.code);
-  const computed = options.callerRemainingMs !== undefined
-    ? computeAutomationDeadline(Date.now(), {
-      timeoutMs: options.timeoutMs,
-      callerRemainingMs: options.callerRemainingMs,
-      maxWaitMs: options.maxWaitMs,
-    })
-    : computeAutomationDeadline(Date.now(), { timeoutMs: options.timeoutMs ?? 60_000 });
-  const deadlineAt = options.deadlineAt ?? computed.deadlineAt;
-  const runLimitMs = options.runLimitMs ?? computed.runLimitMs;
+  const deadlineAt = options.deadlineAt ?? computeAutomationDeadline(
+    Date.now(),
+    options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {},
+  );
   const common = {
     operationId: options.operationId ?? randomUUID(),
     kind: options.kind ?? 'agent' as const,
     projectId: options.projectId !== undefined ? options.projectId : (options.previewId ? null : 'P2'),
     deadlineAt,
-    runLimitMs,
   };
   const automation = options.previewId
     ? {
@@ -242,19 +234,19 @@ test('control migration preserves existing Runs and relations, restores indexes 
       resumes: null, continues: false, session: null, caller: null, cwd: automationRunCwd(root, 'R3'), launch,
       state: 'queued', reason: null, into: null, stop_requested: false, exit: null, usage: null,
       created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
-      automation: { automationId: 'A1', runNumber: 1, previewId: null, operationId: 'op-1', kind: 'agent' as const, projectId: 'P2', deadlineAt, runLimitMs: 300_000 },
+      automation: { automationId: 'A1', runNumber: 1, previewId: null, operationId: 'op-1', kind: 'agent' as const, projectId: 'P2', deadlineAt },
     };
     const validSavedPreview = {
       ...validAutomation,
       id: 'R30',
       cwd: automationRunCwd(root, 'R30'),
-      automation: { automationId: 'A1', runNumber: null, previewId: 'prev-saved', operationId: 'op-prev-saved', kind: 'agent' as const, projectId: 'P2', deadlineAt, runLimitMs: 300_000 },
+      automation: { automationId: 'A1', runNumber: null, previewId: 'prev-saved', operationId: 'op-prev-saved', kind: 'agent' as const, projectId: 'P2', deadlineAt },
     };
     const validUnsavedPreview = {
       ...validAutomation,
       id: 'R31',
       cwd: automationRunCwd(root, 'R31'),
-      automation: { automationId: null, runNumber: null, previewId: 'prev-unsaved', operationId: 'op-prev-unsaved', kind: 'agent' as const, projectId: null, deadlineAt, runLimitMs: 300_000 },
+      automation: { automationId: null, runNumber: null, previewId: 'prev-unsaved', operationId: 'op-prev-unsaved', kind: 'agent' as const, projectId: null, deadlineAt },
     };
 
     // Valid saved automation Run, saved automation preview Run, and unsaved preview Run all succeed.
@@ -265,12 +257,11 @@ test('control migration preserves existing Runs and relations, restores indexes 
     assert.equal(automationRunTitle(validSavedPreview.automation), 'A1');
     assert.equal(automationRunTitle(validUnsavedPreview.automation), '');
 
-    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt/runLimitMs).
+    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt).
     const { role: _missingRole, ...noRole } = validAutomation;
     const { automation: _missingAutomation, ...noAutomation } = validAutomation;
     const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
     const { deadlineAt: _missingDeadline, ...noDeadlineAutomation } = validAutomation.automation;
-    const { runLimitMs: _missingRunLimit, ...noRunLimitAutomation } = validAutomation.automation;
     const invalidVariants = [
       { ...validAutomation, id: 'R4', task: 'T3' },
       { ...validAutomation, id: 'R5', requestId: 'req-task-1' },
@@ -285,11 +276,6 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R14', automation: noKindAutomation },
       { ...validAutomation, id: 'R15', automation: noDeadlineAutomation },
       { ...validAutomation, id: 'R16', automation: { ...validAutomation.automation, deadlineAt: '' } },
-      { ...validAutomation, id: 'R17', automation: noRunLimitAutomation },
-      { ...validAutomation, id: 'R18', automation: { ...validAutomation.automation, runLimitMs: 0 } },
-      { ...validAutomation, id: 'R19', automation: { ...validAutomation.automation, runLimitMs: -1 } },
-      { ...validAutomation, id: 'R20', automation: { ...validAutomation.automation, runLimitMs: '100' } },
-      { ...validAutomation, id: 'R21', automation: { ...validAutomation.automation, runLimitMs: 1.5 } },
       // Neither runNumber nor previewId (both with automationId null and non-null).
       { ...validAutomation, id: 'R23', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: null } },
       { ...validAutomation, id: 'R24', automation: { ...validAutomation.automation, automationId: 'A1', runNumber: null, previewId: null } },
@@ -317,7 +303,7 @@ test('control migration preserves existing Runs and relations, restores indexes 
       );
     }
 
-    // Immutability trigger rejects changing role or automation ownership fields (including previewId, deadlineAt, and runLimitMs).
+    // Immutability trigger rejects changing role or automation ownership fields (including previewId and deadlineAt).
     assert.throws(
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.operationId', 'op-2') WHERE id = 3").run(),
       /run ownership is immutable/,
@@ -336,10 +322,6 @@ test('control migration preserves existing Runs and relations, restores indexes 
     );
     assert.throws(
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.deadlineAt', '2026-12-15T01:00:00.000Z') WHERE id = 3").run(),
-      /run ownership is immutable/,
-    );
-    assert.throws(
-      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.runLimitMs', 600000) WHERE id = 3").run(),
       /run ownership is immutable/,
     );
 
@@ -361,47 +343,41 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, automation: { ...validAutomation.automation, automationId: 'A1', runNumber: 1, previewId: 'prev-both' } },
       { ...validAutomation, automation: { ...validAutomation.automation, automationId: null, runNumber: 1, previewId: null } },
       { ...validAutomation, automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: '' } },
-      { ...validAutomation, automation: noRunLimitAutomation },
-      { ...validAutomation, automation: { ...validAutomation.automation, runLimitMs: 0 } },
-      { ...validAutomation, automation: { ...validAutomation.automation, runLimitMs: 1.5 } },
     ]) {
       assert.equal(automationRunRecordSchema.safeParse(forbidden).success, false);
     }
 
-    // Deadline calculation & effective deadline owner (queued vs running):
+    // Deadline calculation & single effective deadline owner (queued wait ceiling vs running overall ceiling):
     const t0 = Date.parse('2026-12-15T00:00:00.000Z');
-    // Omitted timeoutMs: wait does not consume execution time (55 s remaining -> 50 s runLimitMs, 60 s + 50 s overall ceiling).
-    const omittedBounds = computeAutomationDeadline(t0, { callerRemainingMs: 55_000 });
-    assert.deepEqual(omittedBounds, {
-      deadlineAt: new Date(t0 + AUTOMATION_QUEUE_WAIT_MAX_MS + 50_000).toISOString(),
-      runLimitMs: 50_000,
-    });
-    const queuedOmitted = { automation: { ...validAutomation.automation, ...omittedBounds }, started_at: null };
-    assert.equal(automationRunDeadline(queuedOmitted), t0 + 110_000);
-    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 50_000), false, '50 s wait does not expire before start');
-    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 110_000), true, 'waiting past deadlineAt expires');
-    assert.equal(automationRunMinutes(queuedOmitted, t0 + 50_000), 50_000 / 60_000, 'launch after 50 s wait keeps full 50 s runLimitMs');
-    const startedOmitted = { ...queuedOmitted, started_at: new Date(t0 + 50_000).toISOString() };
-    assert.equal(automationRunDeadline(startedOmitted), t0 + 100_000, 'running deadline is min(deadlineAt, started_at + runLimitMs)');
-    assert.equal(automationDeadlineExceeded(startedOmitted, t0 + 99_999), false);
-    assert.equal(automationDeadlineExceeded(startedOmitted, t0 + 100_000), true);
+    const createdAt = new Date(t0).toISOString();
+    // Omitted timeoutMs: overall cleanup ceiling = maxWaitMs (60 s) + maxPhaseMs (60 min).
+    const omittedDeadline = computeAutomationDeadline(t0);
+    assert.equal(omittedDeadline, new Date(t0 + AUTOMATION_QUEUE_WAIT_MAX_MS + AUTOMATION_MAX_PHASE_MS).toISOString());
+    const queuedOmitted = { state: 'queued' as const, created_at: createdAt, automation: { ...validAutomation.automation, deadlineAt: omittedDeadline } };
+    assert.equal(automationRunDeadline(queuedOmitted), t0 + AUTOMATION_QUEUE_WAIT_MAX_MS, 'queued deadline is min(deadlineAt, created_at + 60 s)');
+    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 59_999), false);
+    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 60_000), true, 'queued past 60 s wait ceiling expires');
+    // Launch runMinutes uses the running deadline (`deadlineAt`), never truncated to the 60 s queue wait ceiling.
+    assert.equal(automationRunMinutes(queuedOmitted, t0 + 50_000), (AUTOMATION_MAX_PHASE_MS + 10_000) / 60_000);
+    const runningOmitted = { ...queuedOmitted, state: 'running' as const };
+    assert.equal(automationRunDeadline(runningOmitted), t0 + AUTOMATION_QUEUE_WAIT_MAX_MS + AUTOMATION_MAX_PHASE_MS);
+    assert.equal(automationDeadlineExceeded(runningOmitted, t0 + 60_000), false, 'running Run is bounded by deadlineAt, not 60 s queue wait');
 
-    // Explicit timeoutMs: counts from creation (including queue wait).
-    const explicitBounds = computeAutomationDeadline(t0, { timeoutMs: 15_000, callerRemainingMs: 30_000 });
-    assert.deepEqual(explicitBounds, { deadlineAt: new Date(t0 + 15_000).toISOString(), runLimitMs: 15_000 });
-    const queuedExplicit = { automation: { ...validAutomation.automation, ...explicitBounds }, started_at: null };
-    assert.equal(automationRunMinutes(queuedExplicit, t0 + 10_000), 5_000 / 60_000, 'explicit timeoutMs counts queue wait');
-    assert.equal(automationDeadlineExceeded(queuedExplicit, t0 + 15_000), true);
-    const startedExplicit = { ...queuedExplicit, started_at: new Date(t0 + 10_000).toISOString() };
-    assert.equal(automationRunDeadline(startedExplicit), t0 + 15_000);
+    // Explicit timeoutMs (< 60 s): counts from creation (including queue wait) for both queued and running.
+    const explicitShort = computeAutomationDeadline(t0, { timeoutMs: 15_000 });
+    assert.equal(explicitShort, new Date(t0 + 15_000).toISOString());
+    const queuedShort = { state: 'queued' as const, created_at: createdAt, automation: { ...validAutomation.automation, deadlineAt: explicitShort } };
+    assert.equal(automationRunDeadline(queuedShort), t0 + 15_000);
+    assert.equal(automationDeadlineExceeded(queuedShort, t0 + 15_000), true);
+    assert.equal(automationRunMinutes(queuedShort, t0 + 10_000), 5_000 / 60_000, 'explicit timeoutMs counts queue wait');
+    assert.equal(automationRunDeadline({ ...queuedShort, state: 'running' as const }), t0 + 15_000);
 
-    // Explicit timeoutMs wider than caller remaining budget caps runLimitMs once started.
-    const cappedBounds = computeAutomationDeadline(t0, { timeoutMs: 60_000, callerRemainingMs: 30_000 });
-    assert.deepEqual(cappedBounds, { deadlineAt: new Date(t0 + 60_000).toISOString(), runLimitMs: 25_000 });
-    assert.equal(
-      automationRunDeadline({ automation: { ...validAutomation.automation, ...cappedBounds }, started_at: new Date(t0 + 5_000).toISOString() }),
-      t0 + 30_000,
-    );
+    // Explicit timeoutMs (> 60 s): queued still caps at created_at + 60 s; once running, bounded by created_at + timeoutMs.
+    const explicitLong = computeAutomationDeadline(t0, { timeoutMs: 120_000 });
+    const queuedLong = { state: 'queued' as const, created_at: createdAt, automation: { ...validAutomation.automation, deadlineAt: explicitLong } };
+    assert.equal(automationRunDeadline(queuedLong), t0 + AUTOMATION_QUEUE_WAIT_MAX_MS);
+    assert.equal(automationRunDeadline({ ...queuedLong, state: 'running' as const }), t0 + 120_000);
+    assert.equal(automationRunMinutes(queuedLong, t0 + 30_000), 90_000 / 60_000);
 
     // Restored task_log_references trigger refuses referencing an automation Run as a Task Run.
     assert.throws(
@@ -706,50 +682,82 @@ test('automation Run lifetime releases its concurrency slot on human run stop, c
   await h.waitState(afterStop, 'succeeded');
   assert.equal(h.store.getText(afterStop.id)?.result, 'ran after human stop');
 
-  // --- 2. Call deadline (`deadlineAt` + `runLimitMs`):
-  //   - `runLimitMs` stops a running Run even when `deadlineAt` is 60+ s away and `limits.run_minutes = 0`.
-  //   - Waiting past `deadlineAt` while queued expires to `failed(timeout)`.
-  //   - When `timeoutMs` is omitted, queue wait does NOT subtract from `runLimitMs` once the Run launches. ---
-  const expiringRunning = createAutomation(
+  // --- 2. Run-layer deadlines (`created_at + 60 s` queue wait ceiling and overall `deadlineAt`):
+  //   - A `queued` Run with omitted `timeoutMs` (61 min overall ceiling) expires to `failed(timeout)` once it crosses the 60 s queue wait ceiling.
+  //   - An explicit `timeoutMs` counts queue wait (both when expiring in the queue and when starting after waiting, even with `limits.run_minutes = 0`).
+  //   - Expiring releases its concurrency slot for subsequent automation Runs. ---
+  const slotBlocker = createAutomation(
     h,
-    { gate: h.gate('life-deadline-run') },
-    { automationId: 'A2', runNumber: 1, callerRemainingMs: 6_200 }, // runLimitMs = 1_200 ms, deadlineAt = now + 61_200 ms
+    { gate: h.gate('life-deadline-blocker') },
+    { automationId: 'A2', runNumber: 1, timeoutMs: 1_000 },
   );
-  // Use an unsaved preview (`automationId: null`) for expiringQueued to also prove hasDueAutomationRun's SQL fast-path picks up preview Runs.
-  const expiringQueued = createAutomation(
+  // Omitted `timeoutMs` (deadlineAt is 61 min away) + unsaved preview (`automationId: null`) to prove `hasDueAutomationRun`
+  // picks up preview Runs and the 60 s queue wait ceiling terminates queued Runs without a caller-side timer.
+  const queueWaitExpired = createAutomation(
     h,
-    { output: 'must expire in queue' },
-    { previewId: 'prev-expire-queue', timeoutMs: 150 },
+    { output: 'must expire at 60s queue wait ceiling' },
+    { previewId: 'prev-queue-wait-60s' },
   );
-  const waitedCreatedAt = Date.now();
-  const waitedRun = createAutomation(
+  // Age `created_at` directly in SQLite (bypassing `RunStore`'s creation-field guard) so the test exercises
+  // the real 60 s queue wait ceiling without waiting 60 wall-clock seconds or adding test hooks to production code.
+  {
+    const db = new DatabaseSync(join(h.root, '.alpacawork', 'alpacawork.sqlite'));
+    try {
+      const agedCreatedAt = new Date(Date.now() - AUTOMATION_QUEUE_WAIT_MAX_MS - 1_000).toISOString();
+      const numId = Number(queueWaitExpired.id.slice(1));
+      db.prepare(`UPDATE runs SET record = json_set(record, '$.created_at', ?) WHERE id = ?`).run(agedCreatedAt, numId);
+    } finally {
+      db.close();
+    }
+  }
+  const shortTimeoutQueued = createAutomation(
     h,
-    { gate: h.gate('life-waited-run'), output: 'completed after queue wait' },
-    { automationId: 'A2', runNumber: 3, callerRemainingMs: 6_600 }, // runLimitMs = 1_600 ms, deadlineAt = now + 61_600 ms
+    { output: 'must expire at explicit timeoutMs in queue' },
+    { automationId: 'A2', runNumber: 2, timeoutMs: 150 },
   );
-  assert.deepEqual((await h.tick()).launched, [expiringRunning.id]);
-  const expiringAgent = await h.ready(expiringRunning);
+  // Explicit `timeoutMs: 1_800`: waits ~1 s behind `slotBlocker`, then runs only the remaining ~800 ms before expiring.
+  const countedWaitRun = createAutomation(
+    h,
+    { gate: h.gate('life-counted-wait-run') },
+    { automationId: 'A2', runNumber: 3, timeoutMs: 1_800 },
+  );
+  const afterTimeout = createAutomation(
+    h,
+    { output: 'ran after timeout freed slot' },
+    { automationId: 'A2', runNumber: 4 },
+  );
 
-  // Wait until queued deadlineAt has passed, verify hasDueAutomationRun wakes settle, and tick settles it to failed(timeout).
-  await until(() => hasDueAutomationRun(h.store), 'expired queued automation Run is detected as due');
+  // First tick launches `slotBlocker` (filling 4/4) and immediately expires `queueWaitExpired` at the 60 s queue wait ceiling.
+  assert.equal(hasDueAutomationRun(h.store), true, 'aged queued preview Run past 60 s wait ceiling is detected as due');
+  assert.deepEqual((await h.tick()).launched, [slotBlocker.id]);
+  const blockerAgent = await h.ready(slotBlocker);
+  const expiredWait = h.store.runtimeGet(queueWaitExpired.id);
+  assert.equal(expiredWait?.state, 'failed');
+  assert.equal(expiredWait?.reason, 'timeout');
+
+  // Wait until `shortTimeoutQueued` (150 ms) passes its explicit `deadlineAt` while queued -> fails(timeout).
+  await until(() => hasDueAutomationRun(h.store), 'explicit short timeoutMs queued Run is detected as due');
   await h.tick();
-  const expiredQ = h.store.runtimeGet(expiringQueued.id);
-  assert.equal(expiredQ?.state, 'failed');
-  assert.equal(expiredQ?.reason, 'timeout');
+  const expiredShort = h.store.runtimeGet(shortTimeoutQueued.id);
+  assert.equal(expiredShort?.state, 'failed');
+  assert.equal(expiredShort?.reason, 'timeout');
 
-  // Running Run expires on `started_at + runLimitMs` (1.2 s) despite `deadlineAt` being ~61 s away and `limits.run_minutes = 0`.
-  const timedOut = await h.waitState(expiringRunning, 'failed');
-  assert.equal(timedOut.reason, 'timeout');
-  await until(() => !alive(expiringAgent.pid, true), 'timed-out automation agent exited');
+  // `slotBlocker` expires on its 1_000 ms `deadlineAt` despite `limits.run_minutes = 0`.
+  const blockerEnded = await h.waitState(slotBlocker, 'failed');
+  assert.equal(blockerEnded.reason, 'timeout');
+  await until(() => !alive(blockerAgent.pid, true), 'timed-out blocker automation agent exited');
 
-  // `waitedRun` now launches after sitting queued for > 1.2 s; hold it open another 700 ms so total age from creation
-  // exceeds `runLimitMs` (1.6 s) while execution time from `started_at` stays well below 1.6 s -> must succeed!
-  await h.ready(waitedRun);
-  await new Promise(resolve => setTimeout(resolve, 700));
-  assert.ok(Date.now() - waitedCreatedAt > waitedRun.automation.runLimitMs, 'total wall time from creation exceeded runLimitMs');
-  h.release('life-waited-run');
-  await h.waitState(waitedRun, 'succeeded');
-  assert.equal(h.store.getText(waitedRun.id)?.result, 'completed after queue wait');
+  // `countedWaitRun` now launches after ~1 s in the queue and expires on `created_at + 1_800 ms` (well under 1_800 ms of execution time).
+  const countedAgent = await h.ready(countedWaitRun);
+  const countedStartedMs = Date.now();
+  const countedEnded = await h.waitState(countedWaitRun, 'failed');
+  assert.equal(countedEnded.reason, 'timeout');
+  assert.ok(Date.now() - countedStartedMs < 1_500, 'explicit timeoutMs counted queue wait instead of restarting from started_at');
+  await until(() => !alive(countedAgent.pid, true), 'timed-out counted-wait automation agent exited');
+
+  // Freeing the slot lets `afterTimeout` run and succeed immediately.
+  await h.waitState(afterTimeout, 'succeeded');
+  assert.equal(h.store.getText(afterTimeout.id)?.result, 'ran after timeout freed slot');
 
   // Release the 3 held slots to start section 3 cleanly.
   h.release('life-hold-1');

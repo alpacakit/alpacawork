@@ -16,7 +16,7 @@ export type AutomationTerminalOutcome =
   | { state: 'failed'; reason: 'timeout' | 'exit' | 'launch' | 'output' };
 
 /** Authoritative terminal state/reason when an automation Run ends abnormally instead of entering `needs_review`. */
-export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'stop_requested' | 'automation' | 'started_at'>,
+export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'stop_requested' | 'automation'>,
   nowMs: number, fallback: 'exit' | 'launch' | 'output'): AutomationTerminalOutcome {
   if (run.stop_requested) return { state: 'cancelled', reason: 'stopped' };
   if (automationDeadlineExceeded(run, nowMs)) return { state: 'failed', reason: 'timeout' };

@@ -61,10 +61,7 @@ CREATE TABLE "runs_new" (
         AND json_extract(record,'$.automation.kind') IS NOT NULL
         AND json_extract(record,'$.automation.kind') IN ('agent','coordinator')
         AND json_extract(record,'$.automation.deadlineAt') IS NOT NULL
-        AND length(json_extract(record,'$.automation.deadlineAt')) > 0
-        AND json_type(record,'$.automation.runLimitMs') IS 'integer'
-        AND json_extract(record,'$.automation.runLimitMs') IS NOT NULL
-        AND json_extract(record,'$.automation.runLimitMs') > 0)
+        AND length(json_extract(record,'$.automation.deadlineAt')) > 0)
     )
   )
 ) STRICT;
@@ -145,7 +142,6 @@ CREATE TRIGGER runs_witness_update BEFORE UPDATE OF id,record ON runs BEGIN
     OR json_extract(NEW.record,'$.automation.kind') IS NOT json_extract(OLD.record,'$.automation.kind')
     OR json_extract(NEW.record,'$.automation.projectId') IS NOT json_extract(OLD.record,'$.automation.projectId')
     OR json_extract(NEW.record,'$.automation.deadlineAt') IS NOT json_extract(OLD.record,'$.automation.deadlineAt')
-    OR json_extract(NEW.record,'$.automation.runLimitMs') IS NOT json_extract(OLD.record,'$.automation.runLimitMs')
     THEN RAISE(ABORT,'run ownership is immutable') END;
   SELECT CASE WHEN NEW.placement_id IS NOT NULL AND
     (SELECT task_id FROM placements WHERE id = NEW.placement_id) IS NOT NEW.task_id

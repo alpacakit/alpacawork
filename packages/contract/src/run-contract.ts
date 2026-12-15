@@ -199,18 +199,15 @@ export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
  * `automationId` stores the public external ID (`A<number>`) directly: `automations.external_id` is generated from
  * the immutable `number` column, matching how `runs.task_id` and `task_log` `origin.automationId` store external IDs.
  * `deadlineAt` is the call's overall absolute UTC ceiling (when `timeoutMs` is explicit, creation + `timeoutMs`
- * including queue wait; when omitted, queue wait ceiling + `runLimitMs`).
- * `runLimitMs` is the maximum execution time in milliseconds once the AI actually starts (`started_at`): when
- * `timeoutMs` is omitted this is 5 seconds before the caller's remaining time measured from start, so waiting for a
- * concurrency slot does not eat into execution time. Both are enforced by the Run layer independently of
- * `limits.run_minutes`.
+ * including queue wait; when omitted, a cleanup ceiling such as queue wait ceiling + max phase duration).
+ * While queued, the Run layer also enforces the workspace-wide queue wait ceiling (`created_at + 60 s`) independently
+ * of `limits.run_minutes`; remaining phase time (phase budget minus 5 s) is owned solely by the caller's phase clock.
  */
 const automationRunMetaCommon = {
   operationId: z.string().min(1),
   kind: automationRunKindSchema,
   projectId: taskIdSchema.nullable(),
   deadlineAt: z.iso.datetime({ offset: true }),
-  runLimitMs: z.number().int().positive().safe(),
 };
 export const automationRunMetaSchema = z.union([
   z.object({

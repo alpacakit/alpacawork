@@ -529,7 +529,7 @@ export async function run(event, context) {
         operationId: randomUUID(),
         kind: 'agent',
         projectId: 'P1',
-        ...computeAutomationDeadline(Date.now(), { timeoutMs: 60_000 }),
+        deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs: 60_000 }),
       },
     }, 'Automation audit'),
   ));

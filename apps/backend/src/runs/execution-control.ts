@@ -64,8 +64,8 @@ function withInstructions(store: RunStore, run: RunRecord, launch: Omit<LaunchSn
  * own directory, for `run_minutes`. A coordinator's Run gets no credential and no callers (its agent is the user's direct
  * caller), works in its empty folder, and runs for at most a coordinator turn and uses the scheduler's bound invocation.
  * An automation Run gets its own Run credential (never speaking as the screen coordinator), works in its per-Run empty
- * directory, has no Task instructions or compaction, and runs strictly until its effective deadline
- * (`automationRunDeadline`: the earlier of `deadlineAt` and `started_at + runLimitMs`), never relying on `limits.run_minutes`.
+ * directory, has no Task instructions or compaction, and runs until its overall ceiling (`automation.deadlineAt`
+ * via `automationRunMinutes`), never relying on `limits.run_minutes`.
  */
 export function reserveAttempt(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord, entry: string,
   limits: Pick<Limits, 'run_minutes' | 'coordinator_run_minutes' | 'coordinator_command_seconds'>, invocation: AgentInvocation = invocationForRun(run)): LaunchSnapshot {
