@@ -17,6 +17,7 @@ import { registerServiceWorker } from "@/data/push";
 import { takeInitialShared } from "@/features/coordinator/shared";
 import { guardPinchZoom } from "@/lib/pinch-zoom";
 import { watchDesktopApp } from "@/lib/desktop-app";
+import { startWorkBeat } from "@/lib/work-beat";
 import "./styles.css";
 
 // index.html is written in English; the document follows the running language.
@@ -27,6 +28,7 @@ const i18nReady = startI18n();
 watchUndoOffers();
 registerServiceWorker();
 guardPinchZoom(window);
+startWorkBeat();
 // Before anything is awaited: the browser offers to install the page soon after it loads.
 watchDesktopApp();
 void takeInitialShared();
