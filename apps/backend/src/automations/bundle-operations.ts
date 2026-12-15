@@ -7,22 +7,29 @@ import {
   automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
+import { isTaskCommentableByAutomation } from '@alpacawork/contract/command-access';
 import { isAutomationRun, type AutomationRunMeta, type RunRecord } from '@alpacawork/contract/run';
 import { redactSecrets } from '@alpacawork/core';
-import { computeAutomationDeadline, RunStore } from '@alpacawork/runs';
+import type { TaskKind } from '@alpacawork/raw';
+import { AUTOMATION_QUEUE_WAIT_MAX_MS, computeAutomationDeadline, RunStore } from '@alpacawork/runs';
 import { comment } from '../control/task-questions.js';
 import { readControl, readTask } from '../control/task-store.js';
-import { readCoordinatorContext, readCoordinatorContextForCaller } from '../coordinator/continuation.js';
+import { prepareAutomationCoordinatorStart, readCoordinatorContext, readCoordinatorContextForCaller } from '../coordinator/continuation.js';
 import type { Caller } from '../control/authorize.js';
 import { withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
-import { executeAutomationAiRun } from './automation-ai-run.js';
+import { executeAutomationAiRun, type AutomationAiRunOutcome } from './automation-ai-run.js';
 import {
-  assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest, evaluateAutomationTaskWrite,
-  publicOrigin, requestSdkTask, resolveAutomationTaskAi, stopSdkTask, type AutomationTaskRow,
+  assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest,
+  evaluateAutomationTaskWrite, publicOrigin, requestSdkTask, resolveAutomationTaskAi,
+  stopSdkTask, type AutomationTaskRow,
 } from './automation-task.js';
+import {
+  automationRunTouchedTaskIds, coordinatorCallTaskIds, coordinatorRunHasWrites,
+  hasAutomationTaskBudget, readCoordinatorLimitRefusals,
+} from './automation-task-records.js';
 import { authorizePreviewRead, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 import { parseAnswerJson } from './answer-json.js';
 import { isFolderWrite, type BundleFolder, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
@@ -32,7 +39,10 @@ import {
 } from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
 import { bundleDailyUsage, settleFolderWrite, touchBundleRun } from './bundle-runs.js';
-import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, resolveDefaultBundleAi, type BundleAutomation } from './bundle-store.js';
+import {
+  automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, resolveCoordinatorBundleAiStack,
+  resolveDefaultBundleAi, type BundleAutomation,
+} from './bundle-store.js';
 import {
   buildSdkTaskDetail, listSdkTasks, readPreviewTaskOverlay, readSdkRun, readSdkTask, readSdkTaskWaitingFor,
   type PreviewTaskOverlay,
@@ -99,27 +109,25 @@ function nextOrdinal(db: DatabaseSync, ctx: BundleOperationContext): number {
   return Number(db.prepare(`SELECT coalesce(max(ordinal),0)+1 AS next FROM automation_operations WHERE ${where}`).get(...values)!.next);
 }
 function touchedTaskIds(db: DatabaseSync, ctx: BundleOperationContext): Set<string> {
-  const { where, values } = operationRows(db, ctx);
-  const rows = hasPreview(ctx)
-    ? db.prepare(`SELECT DISTINCT json_extract(d.data,'$.result.taskId') AS task_id
-        FROM automation_operations o JOIN automation_operation_data d ON d.operation_id=o.id
-        WHERE ${where} AND o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.outcome='done'
-          AND json_extract(d.data,'$.result.taskId') IS NOT NULL`).all(...values)
-    : db.prepare(`SELECT DISTINCT requested_task_id AS task_id FROM automation_operations
-        WHERE ${where} AND name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND outcome='done'
-          AND requested_task_id IS NOT NULL`).all(...values);
-  return new Set(rows.map(row => String(row.task_id)));
+  if ('previewId' in ctx.target) {
+    const { where, values } = operationRows(db, ctx);
+    const rows = db.prepare(`SELECT DISTINCT json_extract(d.data,'$.result.taskId') AS task_id
+      FROM automation_operations o JOIN automation_operation_data d ON d.operation_id=o.id
+      WHERE ${where} AND o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.outcome='done'
+        AND json_extract(d.data,'$.result.taskId') IS NOT NULL`).all(...values);
+    return new Set(rows.map(row => String(row.task_id)));
+  }
+  return automationRunTouchedTaskIds(db, ctx.automation!.id, ctx.target.runNumber);
 }
 
 function checkTaskLimit(
   db: DatabaseSync,
   ctx: BundleOperationContext,
-  operation: 'tasks.create' | 'tasks.createAndRequest' | 'tasks.request',
+  operation: 'tasks.create' | 'tasks.createAndRequest' | 'tasks.request' | 'coordinator.run',
   existingTaskId?: string,
 ): void {
   const touched = touchedTaskIds(db, ctx);
-  if (existingTaskId !== undefined && touched.has(existingTaskId)) return;
-  if (touched.size >= (ctx.config.limits.tasksPerRun ?? 0))
+  if (!hasAutomationTaskBudget(touched, ctx.config.limits.tasksPerRun ?? 0, { existingTaskId }))
     throw new AlpacaworkError('limit', operation, 'The run reached its task limit');
 }
 
@@ -133,7 +141,7 @@ function nextPreviewTaskId(db: DatabaseSync, ctx: BundleOperationContext): strin
 function nextPreviewRunId(db: DatabaseSync, ctx: BundleOperationContext): string {
   const { where, values } = operationRows(db, ctx);
   const count = Number(db.prepare(`SELECT count(*) AS count FROM automation_operations
-    WHERE ${where} AND name IN ('tasks.createAndRequest','tasks.request') AND outcome='done'`).get(...values)!.count);
+    WHERE ${where} AND name IN ('tasks.createAndRequest','tasks.request','coordinator.run') AND outcome='done'`).get(...values)!.count);
   return `preview-run-${count + 1}`;
 }
 function operationTouch(db: DatabaseSync, ctx: BundleOperationContext): void {
@@ -164,7 +172,7 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
     record.id);
   db.prepare('UPDATE automation_operation_data SET data=? WHERE operation_id=?')
     .run(operationData(record, result && ('evidence' in result ? result.evidence : result.value)), record.id);
-  if (record.name === 'agent.run' && !isTrial(ctx) && ctx.automation && 'runNumber' in ctx.target && usage) {
+  if ((record.name === 'agent.run' || record.name === 'coordinator.run') && !isTrial(ctx) && ctx.automation && 'runNumber' in ctx.target && usage) {
     const tokens = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
     if (tokens > 0) addAutomationStats(db, { uuid: ctx.automation.uuid }, { tokens });
   }
@@ -263,7 +271,7 @@ function visibleTaskRow(
   taskId: string,
 ) {
   const scope = ctx.scopeProject;
-  const row = db.prepare(`SELECT ${taskHeadColumns},t.hold,t.lifecycle,t.parent_id,t.project_task_id
+  const row = db.prepare(`SELECT ${taskHeadColumns},t.kind,t.hold,t.lifecycle,t.parent_id,t.project_task_id
     FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?) AND
     t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(scope?.uuid ?? null, scope?.uuid ?? null, taskId);
   if (!row) throw new AlpacaworkError('not_found', name, 'Task does not exist');
@@ -282,11 +290,20 @@ function registeredAi(ctx: BundleOperationContext, name: AutomationOperation, al
 function allowedComment(root: string, db: DatabaseSync, ctx: BundleOperationContext, task: string): void {
   if (hasPreview(ctx) && /^preview-\d+$/.test(task) && readPreviewTaskOverlay(root, db, ctx, task)?.created) return;
   const row = visibleTaskRow(db, ctx, 'tasks.comment', task);
-  if (task !== taskTriggerId(ctx) && (!ctx.automation || publicOrigin(row.origin)?.automationId !== ctx.automation.id))
+  const triggerTaskId = taskTriggerId(ctx);
+  const allowed = ctx.automation
+    ? isTaskCommentableByAutomation(ctx.automation.id, triggerTaskId, {
+        id: task,
+        kind: String(row.kind) as TaskKind,
+        project: String(row.project_task_id),
+        originAutomationId: publicOrigin(row.origin)?.automationId ?? null,
+      }, ctx.scopeProject?.uuid ?? null)
+    : triggerTaskId !== null && task === triggerTaskId;
+  if (!allowed)
     throw new AlpacaworkError('forbidden', 'tasks.comment', 'Only the trigger task or a task created by this automation can be commented on');
 }
 
-function aiUnavailable(operation: 'agent.run'): AlpacaworkError {
+function aiUnavailable(operation: 'agent.run' | 'coordinator.run'): AlpacaworkError {
   return new AlpacaworkError('temporary', operation, 'The configured AI is currently unavailable', 'ai_unavailable', { reason: 'no_ai' });
 }
 
@@ -441,7 +458,7 @@ function stopTask(
 }
 
 function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, folder: BundleFolder, name:
-  Exclude<AutomationOperation, 'agent.run' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation>, values: unknown, record: OperationRecord): OperationResult {
+  Exclude<AutomationOperation, 'agent.run' | 'coordinator.run' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation>, values: unknown, record: OperationRecord): OperationResult {
   switch (name) {
     case 'automation.get': return { value: { today: today(db, ctx, record.at) } };
     case 'folder.list': {
@@ -556,7 +573,7 @@ function today(db: DatabaseSync, ctx: BundleOperationContext, at: Date) {
   return bundleDailyUsage(db, ctx.automation?.uuid ?? null, ctx.project?.uuid ?? null, ctx.config.timezone, at, readScope);
 }
 
-function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date): void {
+function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date, operation: 'agent.run' | 'coordinator.run' = 'agent.run'): void {
   if (isTrial(ctx)) return;
   const workspaceDay = automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
   const { all, preview } = db.prepare(`SELECT count(call_id) AS "all",
@@ -565,7 +582,7 @@ function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date)
     .get(ctx.project?.uuid ?? null, workspaceDay)!;
   if (Number(all) >= assistantLimit || hasPreview(ctx) && Number(preview) >= previewAssistantLimit ||
       !hasPreview(ctx) && today(db, ctx, at).aiCalls >= (ctx.config.limits.aiCallsPerDay ?? 20))
-    throw new AlpacaworkError('limit', 'agent.run', 'The daily AI call limit has been reached');
+    throw new AlpacaworkError('limit', operation, 'The daily AI call limit has been reached');
 }
 
 function schemaAnswer(answer: string, schema: z.ZodType): { valid: true; value: unknown } | { valid: false; fields: string[] } {
@@ -640,7 +657,7 @@ function runUsageOf(run: Pick<RunRecord, 'usage'>): AiUsage | undefined {
  * Bounds concurrent `agent.run` calls inside one automation run to FIFO slots (2 at a time).
  * Per-run waiting has no 60 s slot cap: only the caller's remaining budget (`operationRemainingMs`) or abort signal cuts it short.
  */
-class RunSlotGate {
+export class RunSlotGate {
   private active = 0;
   private readonly queue: Array<{ wake: () => void }> = [];
 
@@ -706,7 +723,7 @@ class RunSlotGate {
  * Coordinates phase clock pauses for one automation run: pauses Trigger/Run time only while this run has calls
  * waiting for an AI slot and zero calls actively executing, so concurrent calls within the same run never freeze time.
  */
-class AiWaitTracker {
+export class AiWaitTracker {
   private waiting = 0;
   private running = 0;
   private releaseClock: (() => void) | null = null;
@@ -745,6 +762,187 @@ class AiWaitTracker {
   }
 }
 
+function preStartTimeoutMessage(label: string, startedAt: number, options: OperationCallOptions | undefined, now = Date.now()): string {
+  return options?.timeoutMs !== undefined && startedAt + options.timeoutMs <= now
+    ? `The ${label} timed out`
+    : `The ${label} timed out because the automation phase ran out of time`;
+}
+
+type DetailObject = Record<string, string | number | boolean | null | string[]>;
+
+function mapAutomationAiOutcomeError(params: {
+  operation: 'agent.run' | 'coordinator.run';
+  label: string;
+  status: 'timeout' | 'aborted' | 'failed';
+  ended: AutomationAiRunOutcome['ended'];
+  started: boolean;
+  detail: DetailObject | null;
+}): AlpacaworkError {
+  const { operation, label, status, ended, started, detail } = params;
+  if (status === 'timeout') {
+    return new AlpacaworkError('timeout', operation,
+      started ? `The ${label} timed out` : 'Timed out waiting for an automation AI slot',
+      'timeout', detail);
+  }
+  if (status === 'aborted') {
+    return new AlpacaworkError('aborted', operation, `The ${label} was aborted`, 'aborted', detail);
+  }
+  const recordCode = ended?.reason === 'launch' ? 'ai_unavailable' : 'temporary';
+  const reason = ended?.reason === 'launch' ? 'no_ai' : (ended?.reason ?? 'run_failed');
+  return new AlpacaworkError('temporary', operation, `The ${label} did not finish with a reply`, recordCode,
+    { ...(detail ?? {}), reason });
+}
+
+type AiCandidateLaunch = { agent: string; model: string | null; launch: RunRecord['launch'] };
+
+/**
+ * Shared execution owner for automation AI calls (`agent.run` and `coordinator.run`):
+ * handles per-run gate acquisition, remaining call/phase budgets, call-wide queue-wait ceiling (60 s),
+ * Run metadata and clock pausing, usage aggregation, post-start fault attribution, and cleanup.
+ */
+export async function executeAutomationAiCandidates<T>(params: {
+  root: string;
+  operation: 'agent.run' | 'coordinator.run';
+  label: string;
+  candidates: readonly AiCandidateLaunch[];
+  promptText: string;
+  buildMeta: (deadlineAt: string) => AutomationRunMeta;
+  gate: RunSlotGate;
+  waitTracker: AiWaitTracker;
+  clock: PhaseClockHandle | undefined;
+  signal: AbortSignal;
+  startedAt: number;
+  options?: OperationCallOptions;
+  phaseMarginMs: number;
+  detailFor: (runId: string, attemptedRunIds: readonly string[]) => DetailObject;
+  onSucceeded: (outcome: AutomationAiRunOutcome, attemptedRunIds: readonly string[]) => { resolved?: T; refusal?: AlpacaworkError };
+  onCandidateFailed?: (outcome: AutomationAiRunOutcome, hasNext: boolean, attemptedRunIds: readonly string[]) => 'fallback' | AlpacaworkError | null;
+  runAttempt?: typeof executeAutomationAiRun;
+}): Promise<{ resolved: T | null; refusal: AlpacaworkError | null; usage: AiUsage | undefined; reportedModel: string | undefined }> {
+  const {
+    root, operation, label, candidates, promptText, buildMeta, gate, waitTracker, clock,
+    signal, startedAt, options, phaseMarginMs, detailFor, onSucceeded, onCandidateFailed,
+    runAttempt = executeAutomationAiRun,
+  } = params;
+  const remainingBudget = (now = Date.now()) => operationRemainingMs(operation, startedAt, options, clock, now, phaseMarginMs);
+  const timeoutMessage = (now = Date.now()) => preStartTimeoutMessage(label, startedAt, options, now);
+
+  const gateWaitLease = waitTracker.enterWait(clock);
+  let gateAcquired = false;
+  let resolved: T | null = null;
+  let refusal: AlpacaworkError | null = null;
+  let usage: AiUsage | undefined;
+  let reportedModel: string | undefined = candidates[0]!.model ?? candidates[0]!.agent;
+  const attemptedRunIds: string[] = [];
+  let lastRunId: string | null = null;
+  let startedAnyRun = false;
+  let queueWaitUsedMs = 0;
+
+  try {
+    if (signal.aborted) {
+      refusal = new AlpacaworkError('aborted', operation, `The ${label} was aborted`);
+    } else {
+      const acquired = await gate.acquire(remainingBudget, signal);
+      if (acquired === 'aborted') {
+        refusal = new AlpacaworkError('aborted', operation, `The ${label} was aborted`);
+      } else if (acquired === 'timeout') {
+        refusal = new AlpacaworkError('timeout', operation, timeoutMessage(), 'timeout', null);
+      } else {
+        gateAcquired = true;
+        gateWaitLease.exit();
+        for (let index = 0; index < candidates.length; index++) {
+          const candidate = candidates[index]!;
+          const startedDetailBefore = () => startedAnyRun && lastRunId !== null ? detailFor(lastRunId, attemptedRunIds) : null;
+          if (signal.aborted) {
+            refusal = new AlpacaworkError('aborted', operation, `The ${label} was aborted`, 'aborted', startedDetailBefore());
+            break;
+          }
+          const nowMs = Date.now();
+          const budgetAtCreate = remainingBudget(nowMs);
+          if (budgetAtCreate !== null && budgetAtCreate <= 0) {
+            refusal = new AlpacaworkError('timeout', operation, timeoutMessage(nowMs), 'timeout', startedDetailBefore());
+            break;
+          }
+          const remainingQueueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS - queueWaitUsedMs;
+          if (remainingQueueWaitMs <= 0) {
+            refusal = new AlpacaworkError('timeout', operation, 'Timed out waiting for an automation AI slot', 'timeout', startedDetailBefore());
+            break;
+          }
+          const remainingExplicitMs = options?.timeoutMs !== undefined
+            ? Math.max(0, startedAt + options.timeoutMs - nowMs)
+            : undefined;
+          const deadlineAt = computeAutomationDeadline(nowMs,
+            remainingExplicitMs !== undefined ? { timeoutMs: remainingExplicitMs } : {});
+          const attemptWaitLease = waitTracker.enterWait(clock);
+          let outcome: AutomationAiRunOutcome;
+          try {
+            outcome = await runAttempt(root, {
+              agent: candidate.agent,
+              launch: candidate.launch,
+              automation: buildMeta(deadlineAt),
+              prompt: promptText,
+              signal,
+              maxQueueWaitMs: remainingQueueWaitMs,
+              onStarted: (runId, startedRunning) => {
+                if (!attemptedRunIds.includes(runId)) attemptedRunIds.push(runId);
+                lastRunId = runId;
+                if (startedRunning) startedAnyRun = true;
+                attemptWaitLease.markRunning();
+              },
+              remainingMs: () => remainingBudget(),
+            });
+          } finally {
+            attemptWaitLease.exit();
+          }
+
+          queueWaitUsedMs += outcome.queueWaitMs;
+          if (!attemptedRunIds.includes(outcome.runId)) attemptedRunIds.push(outcome.runId);
+          lastRunId = outcome.runId;
+          if (outcome.startedRunning) startedAnyRun = true;
+
+          const { ended, status } = outcome;
+          if (ended && isAutomationRun(ended)) {
+            usage = addAiUsage(usage, runUsageOf(ended));
+            reportedModel = typeof ended.launch.values.model === 'string' ? ended.launch.values.model : ended.agent;
+          }
+          const detail = startedAnyRun ? detailFor(outcome.runId, attemptedRunIds) : null;
+
+          if (status === 'succeeded') {
+            const handled = onSucceeded(outcome, attemptedRunIds);
+            if (handled.resolved !== undefined) resolved = handled.resolved;
+            if (handled.refusal !== undefined) refusal = handled.refusal;
+            break;
+          }
+          if (status === 'timeout' || status === 'aborted') {
+            refusal = mapAutomationAiOutcomeError({ operation, label, status, ended, started: startedAnyRun, detail });
+            break;
+          }
+          const decision = onCandidateFailed?.(outcome, index + 1 < candidates.length, attemptedRunIds) ?? null;
+          if (decision === 'fallback') continue;
+          refusal = decision ?? mapAutomationAiOutcomeError({ operation, label, status: 'failed', ended, started: startedAnyRun, detail });
+          break;
+        }
+      }
+    }
+  } catch (error) {
+    const fault = resolveOperationFault(operation, error, signal);
+    if (startedAnyRun && lastRunId !== null) {
+      const extra = fault.detail && typeof fault.detail === 'object' && !Array.isArray(fault.detail)
+        ? fault.detail as Record<string, never>
+        : {};
+      refusal = new AlpacaworkError(fault.code, operation, fault.message, fault.recordCode,
+        { ...extra, ...detailFor(lastRunId, attemptedRunIds) });
+    } else {
+      refusal = fault;
+    }
+  } finally {
+    gateWaitLease.exit();
+    if (gateAcquired) gate.release();
+  }
+
+  return { resolved, refusal, usage, reportedModel };
+}
+
 async function runAgent(
   root: string,
   ctx: BundleOperationContext,
@@ -780,106 +978,51 @@ async function runAgent(
   });
   failedBeforeReserve.value = false;
 
-  const phaseMarginMs = deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS;
-  const remainingBudget = (now = Date.now()) => operationRemainingMs(name, startedAt, options, deps.clock, now, phaseMarginMs);
-  const preStartTimeoutMessage = (now = Date.now()) =>
-    options?.timeoutMs !== undefined && startedAt + options.timeoutMs <= now
-      ? 'The AI run timed out'
-      : 'The AI run timed out before the phase deadline';
-
-  const waitLease = waitTracker.enterWait(deps.clock);
-  let gateAcquired = false;
-  let resolved: { reply: unknown; runId: string } | null = null;
-  let refusal: AlpacaworkError | null = null;
-  let usage: AiUsage | undefined;
-  let reportedModel: string | undefined = resolvedAi.model ?? resolvedAi.agent;
-  try {
-    if (signal.aborted) {
-      refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted');
-    } else {
-      const acquired = await perRunGate.acquire(remainingBudget, signal);
-      if (acquired === 'aborted') {
-        refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted');
-      } else if (acquired === 'timeout') {
-        refusal = new AlpacaworkError('timeout', name, preStartTimeoutMessage(), 'timeout', null);
-      } else {
-        gateAcquired = true;
-        const nowMs = Date.now();
-        const budgetAtCreate = remainingBudget(nowMs);
-        if (budgetAtCreate !== null && budgetAtCreate <= 0) {
-          refusal = new AlpacaworkError('timeout', name, preStartTimeoutMessage(nowMs), 'timeout', null);
-        } else {
-          const remainingExplicitMs = options?.timeoutMs !== undefined
-            ? Math.max(0, startedAt + options.timeoutMs - nowMs)
-            : undefined;
-          const deadlineAt = computeAutomationDeadline(nowMs,
-            remainingExplicitMs !== undefined ? { timeoutMs: remainingExplicitMs } : {});
-          const automationMeta: AutomationRunMeta = 'runNumber' in ctx.target
-            ? {
-                automationId: ctx.automation!.id,
-                runNumber: ctx.target.runNumber,
-                previewId: null,
-                operationId: record.id,
-                kind: 'agent',
-                projectId,
-                deadlineAt,
-              }
-            : {
-                automationId: ctx.automation?.id ?? null,
-                runNumber: null,
-                previewId: ctx.target.previewId,
-                operationId: record.id,
-                kind: 'agent',
-                projectId,
-                deadlineAt,
-              };
-          const outcome = await executeAutomationAiRun(root, {
-            agent: resolvedAi.agent,
-            launch: resolvedAi.launch,
-            automation: automationMeta,
-            prompt: promptText,
-            signal,
-            onStarted: () => waitLease.markRunning(),
-            remainingMs: () => remainingBudget(),
-          });
-
-          const { ended, text, startedRunning, status } = outcome;
-          if (ended && isAutomationRun(ended)) {
-            usage = runUsageOf(ended);
-            reportedModel = typeof ended.launch.values.model === 'string' ? ended.launch.values.model : ended.agent;
-          }
-          const detailWithRun = startedRunning ? { runId: outcome.runId } : null;
-          if (status === 'timeout') {
-            refusal = new AlpacaworkError('timeout', name,
-              startedRunning ? 'The AI run timed out' : 'Timed out waiting for an automation AI slot',
-              'timeout', detailWithRun);
-          } else if (status === 'aborted') {
-            refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted', 'aborted', detailWithRun);
-          } else if (status === 'succeeded') {
-            const replyText = text!.result!;
-            if (!answerSchema) {
-              resolved = { reply: replyText, runId: outcome.runId };
-            } else {
-              const checked = schemaAnswer(replyText, answerSchema);
-              if (checked.valid) resolved = { reply: checked.value, runId: outcome.runId };
-              else refusal = new AlpacaworkError('invalid', name, 'The AI answer did not match the supplied schema', 'invalid',
-                { phase: 'output', runId: outcome.runId });
-            }
-          } else {
-            const recordCode = ended?.reason === 'launch' ? 'ai_unavailable' : 'temporary';
-            const reason = ended?.reason === 'launch' ? 'no_ai' : (ended?.reason ?? 'run_failed');
-            const detail = { ...(startedRunning ? { runId: outcome.runId } : {}), reason };
-            refusal = new AlpacaworkError('temporary', name, 'The AI run did not finish with a reply', recordCode, detail);
-          }
+  const { resolved, refusal, usage, reportedModel } = await executeAutomationAiCandidates<{ reply: unknown; runId: string }>({
+    root,
+    operation: name,
+    label: 'AI run',
+    candidates: [resolvedAi],
+    promptText,
+    buildMeta: deadlineAt => 'runNumber' in ctx.target
+      ? {
+          automationId: ctx.automation!.id,
+          runNumber: ctx.target.runNumber,
+          previewId: null,
+          operationId: record.id,
+          kind: 'agent',
+          projectId,
+          deadlineAt,
         }
-      }
-    }
-  } catch (error) {
-    refusal = resolveOperationFault(name, error, signal);
-  } finally {
-    waitLease.exit();
-    if (gateAcquired) perRunGate.release();
-  }
+      : {
+          automationId: ctx.automation?.id ?? null,
+          runNumber: null,
+          previewId: ctx.target.previewId,
+          operationId: record.id,
+          kind: 'agent',
+          projectId,
+          deadlineAt,
+        },
+    gate: perRunGate,
+    waitTracker,
+    clock: deps.clock,
+    signal,
+    startedAt,
+    options,
+    phaseMarginMs: deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS,
+    detailFor: runId => ({ runId }),
+    onSucceeded: outcome => {
+      const replyText = outcome.text!.result!;
+      if (!answerSchema) return { resolved: { reply: replyText, runId: outcome.runId } };
+      const checked = schemaAnswer(replyText, answerSchema);
+      return checked.valid
+        ? { resolved: { reply: checked.value, runId: outcome.runId } }
+        : {
+            refusal: new AlpacaworkError('invalid', name, 'The AI answer did not match the supplied schema', 'invalid',
+              { phase: 'output', runId: outcome.runId }),
+          };
+    },
+  });
 
   withControlWrite(root, (_tx, db) => {
     // Evidence records the call, never its raw answer or the prompt and input data.
@@ -888,6 +1031,165 @@ async function runAgent(
   });
   if (resolved) return resolved;
   throw refusal ?? new AlpacaworkError('temporary', name, 'The AI did not answer');
+}
+
+function addAiUsage(total: AiUsage | undefined, next: AiUsage | undefined): AiUsage | undefined {
+  if (!next) return total;
+  if (!total) return { ...next };
+  return {
+    inputTokens: (total.inputTokens ?? 0) + (next.inputTokens ?? 0),
+    outputTokens: (total.outputTokens ?? 0) + (next.outputTokens ?? 0),
+    costUsd: total.costUsd === null && next.costUsd === null ? null : (total.costUsd ?? 0) + (next.costUsd ?? 0),
+  };
+}
+
+async function runCoordinator(
+  root: string,
+  ctx: BundleOperationContext,
+  phase: BundlePhase,
+  input: Input<'coordinator.run'>,
+  evidence: Evidence,
+  deps: OperatorDependencies,
+  signal: AbortSignal,
+  startedAt: number,
+  failedBeforeReserve: { value: boolean },
+  coordinatorGate: RunSlotGate,
+  waitTracker: AiWaitTracker,
+  options?: OperationCallOptions,
+): Promise<{ reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: boolean }> {
+  const name = 'coordinator.run';
+  if (!ctx.config.uses?.coordinator) {
+    throw new AlpacaworkError('forbidden', name, 'Declare uses.coordinator: true to run the coordinator');
+  }
+  const material = { prompt: input.prompt, ...(input.data === undefined ? {} : { data: input.data }) };
+  if (Buffer.byteLength(JSON.stringify(material)) > agentRunMaxBytes) {
+    throw new AlpacaworkError('invalid', name, 'Keep the coordinator prompt and data within 128 KiB');
+  }
+  const selections = input.ai === undefined
+    ? null
+    : (Array.isArray(input.ai) ? input.ai : [input.ai]).map(alias => registeredAi(ctx, name, alias));
+
+  if ('previewId' in ctx.target) {
+    const previewValue = withControlWrite(root, (_tx, db) => {
+      permit(ctx, db, phase, name, signal);
+      resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, name, input.projectId);
+      checkTaskLimit(db, ctx, name);
+      const previewInput = {
+        ...(evidence.input && typeof evidence.input === 'object' ? evidence.input as Record<string, unknown> : {}),
+        prompt: input.prompt,
+        ...(input.data !== undefined ? { data: input.data } : {}),
+      };
+      const record: OperationRecord = {
+        ...evidence,
+        input: previewInput,
+        name,
+        id: randomUUID(),
+        ordinal: nextOrdinal(db, ctx),
+        at: new Date(),
+      };
+      reserveOperation(db, ctx, record);
+      const value = {
+        reply: '(preview) The coordinator was not run.',
+        runId: nextPreviewRunId(db, ctx),
+        taskIds: [] as string[],
+        refusedByLimit: 0,
+        preview: true as const,
+      };
+      finishOperation(db, ctx, record, { value });
+      return value;
+    });
+    failedBeforeReserve.value = false;
+    return previewValue;
+  }
+
+  const call = randomUUID();
+  const { record, projectId, promptText, candidates } = withControlWrite(root, (_tx, db) => {
+    permit(ctx, db, phase, name, signal);
+    const projectId = resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, name, input.projectId).id;
+    checkTaskLimit(db, ctx, name);
+    questionBudget(db, ctx, new Date(), name);
+    const candidates = resolveCoordinatorBundleAiStack(root, db, selections);
+    if (!candidates.length) throw aiUnavailable(name);
+    const promptText = prepareAutomationCoordinatorStart(db, root, { prompt: input.prompt, data: input.data, projectId });
+    if (promptText === undefined) {
+      throw new AlpacaworkError('invalid', name, 'The coordinator prompt exceeds the maximum run prompt size');
+    }
+    const primary = candidates[0]!;
+    const target = { ...evidence.target, agent: primary.agent, model: primary.model, effort: primary.effort };
+    const record: OperationRecord = { ...evidence, target, name, id: randomUUID(), ordinal: nextOrdinal(db, ctx), at: new Date() };
+    reserveOperation(db, ctx, record, call);
+    return { record, projectId, promptText, candidates };
+  });
+  failedBeforeReserve.value = false;
+
+  const triggerTaskId = taskTriggerId(ctx);
+  const runNumber = ctx.target.runNumber;
+  const readCallState = (attemptedRunIds: readonly string[], runId?: string) => readControl(root, db => ({
+    taskIds: coordinatorCallTaskIds(db, attemptedRunIds),
+    hasWrites: runId !== undefined ? coordinatorRunHasWrites(db, runId) : false,
+    refusedByLimit: readCoordinatorLimitRefusals(db, record.id),
+  }));
+
+  const { resolved, refusal, usage, reportedModel } = await executeAutomationAiCandidates<{
+    reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: false;
+  }>({
+    root,
+    operation: name,
+    label: 'coordinator AI run',
+    candidates,
+    promptText,
+    buildMeta: deadlineAt => ({
+      automationId: ctx.automation!.id,
+      runNumber,
+      previewId: null,
+      operationId: record.id,
+      kind: 'coordinator',
+      projectId,
+      deadlineAt,
+      awaitReview: input.awaitReview === true,
+      triggerTaskId,
+    }),
+    gate: coordinatorGate,
+    waitTracker,
+    clock: deps.clock,
+    signal,
+    startedAt,
+    options,
+    phaseMarginMs: deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS,
+    detailFor: (runId, attemptedRunIds) => ({ runId, taskIds: readCallState(attemptedRunIds).taskIds }),
+    onSucceeded: (outcome, attemptedRunIds) => {
+      const { taskIds, refusedByLimit } = readCallState(attemptedRunIds);
+      return {
+        resolved: {
+          reply: outcome.text!.result!,
+          runId: outcome.runId,
+          taskIds,
+          refusedByLimit,
+          preview: false,
+        },
+      };
+    },
+    onCandidateFailed: (outcome, hasNext, attemptedRunIds) => {
+      const { ended } = outcome;
+      const hitAvailabilityLimit = ended !== null && isAutomationRun(ended) && ended.availability !== undefined;
+      if (!hitAvailabilityLimit) return null;
+      const { taskIds, hasWrites } = readCallState(attemptedRunIds, outcome.runId);
+      if (hasWrites) {
+        return new AlpacaworkError('temporary', name,
+          'The coordinator AI hit a usage limit after making writes', 'temporary',
+          { reason: 'ai_limit_after_write', runId: outcome.runId, taskIds });
+      }
+      return hasNext ? 'fallback' : null;
+    },
+  });
+
+  withControlWrite(root, (_tx, db) => {
+    finishOperation(db, ctx, record,
+      resolved && { value: resolved, evidence: { runId: resolved.runId, taskIds: resolved.taskIds, refusedByLimit: resolved.refusedByLimit } },
+      refusal?.recordCode ?? null, usage, reportedModel);
+  });
+  if (resolved) return resolved;
+  throw refusal ?? new AlpacaworkError('temporary', name, 'The coordinator AI did not answer');
 }
 
 function scrubDestination(text: string, destination: Destination, url: URL, redactUrls = true): string {
@@ -1060,6 +1362,7 @@ async function waitTask(
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
   const { folder } = ctx;
   const perRunGate = new RunSlotGate(AGENT_RUN_PER_RUN_PARALLEL);
+  const coordinatorGate = new RunSlotGate(1);
   const waitTracker = new AiWaitTracker();
   return async (phase, name, raw, signal, _number, options) => {
     const contract = automationOperations[name];
@@ -1101,6 +1404,9 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       if (name === 'tasks.wait') {
         result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, deps.clock,
           deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS, failedBeforeReserve);
+      } else if (name === 'coordinator.run') {
+        result = await runCoordinator(root, ctx, phase, parsed as Input<'coordinator.run'>, evidence, deps, callSignal, startedAt, failedBeforeReserve,
+          coordinatorGate, waitTracker, callOptions);
       } else if (contract.grant === 'ai') {
         result = await runAgent(root, ctx, phase, parsed as Input<'agent.run'>, evidence, deps, callSignal, startedAt, failedBeforeReserve,
           perRunGate, waitTracker, callOptions);
@@ -1162,7 +1468,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           permit(ctx, db, phase, name, callSignal);
           const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          const outcome = localOperation(root, tx, db, ctx, folder, name as Exclude<AutomationOperation, 'agent.run' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation>, parsed, record);
+          const outcome = localOperation(root, tx, db, ctx, folder, name as Exclude<AutomationOperation, 'agent.run' | 'coordinator.run' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation>, parsed, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
           if (outcome.stopOpId) {

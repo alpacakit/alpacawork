@@ -98,6 +98,13 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/automations/automation-task-records.ts",
+    "sql": "UPDATE automation_operation_data SET data = json_set(data, '$.refusedByLimit', coalesce(json_extract(data, '$.refusedByLimit'), 0) + 1) WHERE operation_id = ?",
+    "table": "automation_operation_data",
+    "line": 75,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/automations/automation-task.ts",
     "sql": "INSERT INTO automation_task_inputs(request_id,task_id,data,saved_at) VALUES (?,?,?,?)",
     "table": "automation_task_inputs",
@@ -358,9 +365,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL) AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS( SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id WHERE o.automation_id=r.automation_id AND o.run_number=r.number AND t.lifecycle='active' AND t.base_state NOT IN ('done','stopped')))) RETURNING automation_id,number",
+    "sql": "DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL) AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT {{}})) RETURNING automation_id,number",
     "table": "automation_runs",
-    "line": 366,
+    "line": 772,
     "status": "touch"
   },
   {

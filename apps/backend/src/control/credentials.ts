@@ -136,10 +136,35 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
   if (!store || !found) throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
   if (isAutomationRun(found.run)) {
     const { run } = found;
-    // Only running `agent` automation Runs receive read-only project-scoped access; `review` and `coordinator` Runs are refused by kind.
-    if (run.automation.kind !== 'agent' || run.state !== 'running')
+    // Running `agent` Runs receive read-only project-scoped access; running live `coordinator` Runs receive scoped coordinator access; `review` Runs are refused.
+    if (run.state !== 'running')
       throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
-    return { kind: 'automation_agent_run', runId: run.id, projectId: run.automation.projectId };
+    if (run.automation.kind === 'agent') {
+      return { kind: 'automation_agent_run', runId: run.id, projectId: run.automation.projectId };
+    }
+    if (run.automation.kind === 'coordinator' && run.automation.previewId === null && run.automation.projectId !== null) {
+      const db = store.connection;
+      const op = db.prepare(`SELECT o.automation_id, o.run_number, r.activation_revision, a.external_id, a.revision
+        FROM automation_operations o
+        JOIN automations a ON a.id = o.automation_id
+        JOIN automation_runs r ON r.automation_id = o.automation_id AND r.number = o.run_number
+        WHERE o.id = ?`).get(run.automation.operationId);
+      if (!op)
+        throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+      return {
+        kind: 'automation_coordinator_run',
+        runId: run.id,
+        automationUuid: String(op.automation_id),
+        automationId: String(op.external_id),
+        revision: op.activation_revision === null ? Number(op.revision) : Number(op.activation_revision),
+        runNumber: Number(op.run_number),
+        operationId: run.automation.operationId,
+        projectId: run.automation.projectId,
+        awaitReview: run.automation.awaitReview === true,
+        triggerTaskId: run.automation.triggerTaskId ?? null,
+      };
+    }
+    throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
   }
   const { run, placement } = found;
   const current = run.state === 'running' && placement !== null && placement.active && placement.taskId === run.task &&

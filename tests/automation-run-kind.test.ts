@@ -206,7 +206,6 @@ test('control migration preserves existing Runs and relations, restores indexes 
       'coordinator_rate_limit_runs',
       'coordinator_retry_runs',
       'coordinator_successful_runs',
-      'runs_automation_operation',
       'runs_caller',
       'runs_conversation',
       'runs_placement',

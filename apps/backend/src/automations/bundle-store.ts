@@ -11,8 +11,9 @@ import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
-import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
-import { defaultAiStack } from '../ai-stack.js';
+import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import { defaultAiStack, defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
+import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { restoreId } from '../release/journal.js';
 import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
@@ -85,12 +86,14 @@ export type ResolvedBundleAi = {
 export function availableBundleAiCandidates(
   config: AgentsSettings,
   stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
+  snapshot: (config: AgentsSettings, agentName: string, mode: 'start', path: string,
+    selected?: Readonly<Record<string, string | null>>) => ReturnType<typeof launchSnapshot> = launchSnapshot,
 ): ResolvedBundleAi[] {
   const pathEnv = process.env.PATH ?? '';
   const resolved: ResolvedBundleAi[] = [];
   for (const row of stack) {
     try {
-      const snap = launchSnapshot(config, row.agent, 'start', pathEnv, row.values);
+      const snap = snapshot(config, row.agent, 'start', pathEnv, row.values);
       if (!snap.ok) continue;
       resolved.push({
         agent: row.agent,
@@ -108,6 +111,40 @@ export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
   const settings = readAgentsSettings(root);
   if (!settings.ok) return null;
   return availableBundleAiCandidates(settings.config).find(candidate => !candidate.launch.unavailableCommand) ?? null;
+}
+
+/**
+ * Single owner resolving the ordered AI candidate stack for `coordinator.run`,
+ * using `availableBundleAiCandidates` with the screen coordinator's launch snapshot (`coordinatorLaunchSnapshot`).
+ * When `selections` is null, uses the workspace coordinator default stack ordered by `aiHolds`;
+ * when explicit selections are given, returns them in declared order without falling back to workspace defaults.
+ */
+export function resolveCoordinatorBundleAiStack(
+  root: string,
+  db: DatabaseSync,
+  selections: readonly AutomationAi[] | null,
+  now = Date.now(),
+): ResolvedBundleAi[] {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) return [];
+  if (selections === null) {
+    const rows = rowsToTry(distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config)), aiHolds(db, now));
+    return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)
+      .filter(candidate => !candidate.launch.unavailableCommand);
+  }
+  const resolved: ResolvedBundleAi[] = [];
+  for (const selection of selections) {
+    const { agent, model, effort } = selection;
+    const candidate = availableBundleAiCandidates(
+      settings.config,
+      [{ agent, values: { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) } }],
+      coordinatorLaunchSnapshot,
+    )[0];
+    if (!candidate || candidate.launch.unavailableCommand) continue;
+    if ((model !== null && candidate.model !== model) || (effort !== null && candidate.effort !== effort)) continue;
+    resolved.push(candidate);
+  }
+  return resolved;
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
@@ -449,7 +486,9 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
   });
   if (defaultUses.length) {
-    const resolved = resolveDefaultBundleAi(root);
+    const resolved = defaultUses.every(use => use === 'coordinator.run')
+      ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null
+      : resolveDefaultBundleAi(root);
     aiFacts.push({
       name: null,
       agent: resolved?.agent ?? 'default',
@@ -457,7 +496,6 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       effort: resolved?.effort ?? null,
       uses: defaultUses,
       costHint: null,
-      default: true,
     });
   }
   return {

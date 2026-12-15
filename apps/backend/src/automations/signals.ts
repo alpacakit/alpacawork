@@ -106,7 +106,7 @@ export function signalTarget(db: DatabaseSync, id: string, caller: Caller): stri
 }
 
 function signalSender(caller: Caller): SignalSender {
-  if (caller.kind === 'program' || caller.kind === 'automation_agent_run')
+  if (caller.kind === 'program' || caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run')
     throw new Problem(PROBLEM_CODE.forbidden, 'Automation callers cannot send signals');
   return caller.kind === 'run' ? { kind: 'task', taskId: caller.taskId } : { kind: caller.kind };
 }

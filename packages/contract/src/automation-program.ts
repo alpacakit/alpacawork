@@ -5,7 +5,7 @@ import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
-import { RUN_STATE_REASONS } from './run-contract.js';
+import { automationSdkRunKindSchema, RUN_STATE_REASONS } from './run-contract.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
@@ -77,7 +77,7 @@ const runReplyStatus = namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
 const runAutomation = namedSchema('RunAutomation', z.strictObject({
   automationId: automationIdSchema.nullable().describe('ID of the automation that started this run, or null for an unsaved preview.'),
   runNumber: positive.nullable().describe('Automation run number that started this run, or null during a preview.'),
-  kind: z.enum(['agent', 'coordinator']).describe('Kind of automation AI run (agent.run or coordinator.run).'),
+  kind: automationSdkRunKindSchema.describe('Kind of automation AI run (agent.run or coordinator.run).'),
 }).describe('Automation metadata for runs started by agent.run or coordinator.run.'), 'output');
 const sdkRun = namedSchema('Run', z.strictObject({
   id: z.string().describe('Run ID as requested (for example, R35192, or preview-run-1 during preview).'),
@@ -820,6 +820,37 @@ export const automationOperations = {
     description: 'Read the coordinator memo and subsequent user messages (up to 8 messages and 8 KiB). ' +
       'Requires config.uses.coordinator: true; throws "forbidden" otherwise.',
   },
+  'coordinator.run': {
+    input: z.strictObject({
+      prompt: bytes(131_072).refine(value => !!value.trim(), 'Provide a prompt')
+        .describe('Instruction for the coordinator AI (JSON of prompt and data combined up to 128 KiB).'),
+      data: jsonBytes(131_072).optional()
+        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
+      ai: aiChoice.optional()
+        .describe('Optional AI alias or ordered fallback list declared in config.uses.ai (defaults to the workspace coordinator AI stack).'),
+      projectId: project.optional()
+        .describe('Target project ID (defaults to the automation project, or the event task project for global task-event automations; required for global schedule or signal automations).'),
+      awaitReview: z.boolean().optional()
+        .describe('Whether tasks created during this call wait for user review (defaults to false).'),
+    }).describe('Input for coordinator.run.'),
+    output: z.strictObject({
+      reply: z.string().describe('Final reply written by the coordinator AI.'),
+      runId: z.string().describe('Run ID of the coordinator Run (last Run if fallback occurred, or preview-run-N during preview).'),
+      taskIds: z.array(taskIdSchema).describe('Task IDs created or requested by the coordinator AI during this call.'),
+      refusedByLimit: count.describe('Number of task creation or request attempts refused by limits.tasksPerRun during this call.'),
+      preview: z.boolean().describe('True during preview without running the AI; false when executed live.'),
+    }).describe('Result returned by coordinator.run.'),
+    phase: 'run', write: true, grant: 'coordinator',
+    record: ({ ai, projectId, awaitReview }: RecordedInput) =>
+      recordNamedInput(Array.isArray(ai) ? ai[0] ?? null : ai ?? null, {
+        ...(ai !== undefined ? { ai } : {}),
+        ...(projectId !== undefined ? { projectId } : {}),
+        ...(awaitReview !== undefined ? { awaitReview } : {}),
+      }),
+    description: 'Run an AI as a project coordinator using coordinator.md, the coordinator memo and recent user messages, and the project policy chain. ' +
+      'The AI may create top-level tasks in the bound project, assign enabled agents, request work on tasks created by this automation, and comment on those tasks or the trigger task. ' +
+      'Requires config.uses.coordinator: true and remaining limits.tasksPerRun > 0. Does not run the AI during preview.',
+  },
   'tasks.create': {
     input: z.strictObject(taskCreateFields).describe('Input for tasks.create.'),
     output: z.strictObject({
@@ -1014,7 +1045,7 @@ export const automationProgramDocSchema = z.strictObject({
 });
 export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, trigger: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
-export const automationAiUseSchema = z.enum(['agent.run', 'trigger.agent.run', 'run.agent.run', 'tasks.request', 'tasks.createAndRequest']);
+export const automationAiUseSchema = z.enum(['agent.run', 'trigger.agent.run', 'run.agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
 export const automationReviewResultSchema = z.strictObject({
   state: z.enum(['ok', 'fix', 'unavailable', 'running']),
   findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),
@@ -1033,7 +1064,6 @@ export const automationProgramFactsSchema = z.strictObject({
     name: name.nullable(),
     uses: z.array(automationAiUseSchema).min(1).nullable(),
     costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable(),
-    default: z.literal(true).optional(),
   })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),

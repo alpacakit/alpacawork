@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "on the trigger task or a task created by this automation",
+        "automation_direct": "on a task directly created by this automation",
         "held": "while the task is on hold",
         "project": "on a project",
         "project_above": "for a project above its own",
@@ -36,6 +38,8 @@
       "required": "Only {{grants}} can run {{action}}",
       "seat": {
         "asked": "the recipient of the question",
+        "automation_ai": "an automation AI run",
+        "automation_coordinator": "an automation coordinator run",
         "human": "the user",
         "own": "the task owner's run",
         "parent": "the parent task owner's run",
@@ -570,6 +574,7 @@
       "workspace_selection_changed": "The selected workspace changed before initialization",
       "write_requires_operation_id": "This write requires an operation ID",
       "automation_builtin_delete": "A built-in automation cannot be deleted. Turn it off instead.",
+      "automation_tasks_per_run_limit": "This automation run reached its task limit ({{limit}}).",
       "automation_builtin_ai_unavailable": "A configured task AI and Claude are required to judge instructions."
     },
     "retry": {

@@ -38,6 +38,12 @@ CREATE INDEX "automation_ai_cost" ON "automation_operations"("project_task_id","
 --> statement-breakpoint
 CREATE INDEX "automation_ai_local_day" ON "automation_operations"("automation_id","local_day") WHERE "preview_id" IS NULL AND "name" IN ('agent.run','coordinator.run') AND "call_id" IS NOT NULL AND "trial"=0;
 --> statement-breakpoint
+CREATE INDEX "task_log_automation_run" ON "task_log"(json_extract("entry",'$.actor.runId'),"ordinal","task_id") WHERE json_extract("entry",'$.actor.kind')='automation' AND json_extract("entry",'$.actor.runId') IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX "requests_automation_run" ON "requests"(json_extract("author",'$.automationId'),json_extract("author",'$.runNumber'),"task_id") WHERE "task_id" IS NOT NULL AND json_extract("author",'$.kind')='automation';
+--> statement-breakpoint
+CREATE INDEX "requests_automation_actor_run" ON "requests"(json_extract("author",'$.runId'),"task_id") WHERE "task_id" IS NOT NULL AND json_extract("author",'$.kind')='automation' AND json_extract("author",'$.runId') IS NOT NULL;
+--> statement-breakpoint
 UPDATE "automation_run_data"
 SET "event" = json_set("event", '$.descriptionTruncated', json('false'))
 WHERE "event" IS NOT NULL

@@ -16,7 +16,7 @@ import { openQuestions, type TaskBaseState, type TaskLog } from '@alpacawork/raw
 import { RunStore } from '@alpacawork/runs';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { defaultAiStack } from '../ai-stack.js';
+import { defaultAiStack, defaultCoordinatorAiStack } from '../ai-stack.js';
 import { calendar, endOfDay } from '../analysis/calendar.js';
 import type { Caller } from '../control/authorize.js';
 import { placedLaunchModel } from '../control/placement-launch-values.js';
@@ -87,6 +87,7 @@ function resolvePreviewAiChoice(
   ctx: BundleOperationContext,
   inputAi: unknown,
   fallbackOwner: SdkTaskDetail['owner'],
+  coordinator = false,
 ): NonNullable<SdkTaskDetail['owner']> {
   const declared = ctx.config.uses?.ai;
   if (typeof inputAi === 'string' && declared && Object.hasOwn(declared, inputAi)) {
@@ -104,7 +105,7 @@ function resolvePreviewAiChoice(
   if (fallbackOwner) return fallbackOwner;
   const settings = readAgentsSettings(root);
   if (settings.ok) {
-    const first = defaultAiStack(settings.config)[0];
+    const first = (coordinator ? defaultCoordinatorAiStack(settings.config) : defaultAiStack(settings.config))[0];
     if (first) {
       const adapter = settings.config.agents[first.agent]?.adapter ?? null;
       const { modelId, effort } = launchModelAndEffort({ adapter, values: first.values });
@@ -236,15 +237,16 @@ function readPreviewRun(
   runId: string,
 ): SdkRunDetail | null {
   if (!('previewId' in ctx.target) || !/^preview-run-\d+$/.test(runId)) return null;
-  const row = db.prepare(`SELECT d.data FROM automation_operations o
+  const row = db.prepare(`SELECT o.name, d.data FROM automation_operations o
     JOIN automation_operation_data d ON d.operation_id=o.id
     WHERE o.preview_id=? AND o.outcome='done'
-      AND o.name IN ('tasks.createAndRequest','tasks.request')
+      AND o.name IN ('tasks.createAndRequest','tasks.request','coordinator.run')
       AND json_extract(d.data,'$.result.runId')=?
     ORDER BY o.ordinal, o.id LIMIT 1`).get(ctx.target.previewId, runId);
   if (!row) return null;
   const data = JSON.parse(String(row.data)) as { input?: Record<string, unknown>; result?: Record<string, unknown> };
-  const taskId = typeof data.result?.taskId === 'string' ? data.result.taskId : null;
+  const isCoordinatorPreview = row.name === 'coordinator.run';
+  const taskId = isCoordinatorPreview ? null : (typeof data.result?.taskId === 'string' ? data.result.taskId : null);
   let existingOwner: SdkTaskDetail['owner'] = null;
   if (taskId) {
     const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
@@ -262,7 +264,7 @@ function readPreviewRun(
       }
     }
   }
-  const ai = resolvePreviewAiChoice(root, ctx, data.input?.ai, existingOwner);
+  const ai = resolvePreviewAiChoice(root, ctx, data.input?.ai, existingOwner, isCoordinatorPreview);
   return {
     id: runId,
     actualRunId: runId,
@@ -275,7 +277,9 @@ function readPreviewRun(
     startedAt: null,
     endedAt: null,
     preview: true,
-    automation: null,
+    automation: isCoordinatorPreview
+      ? { automationId: ctx.automation?.id ?? null, runNumber: null, kind: 'coordinator' }
+      : null,
     reply: null,
     replyStatus: 'pending',
   };
@@ -335,7 +339,7 @@ function latestCompletionReport(log: readonly TaskLog[]): SdkTaskDetail['report'
   return null;
 }
 
-const taskRowColumns = `t.id, t.external_id, t.number, t.title, t.base_state, t.hold, t.lifecycle,
+const taskRowColumns = `t.id, t.external_id, t.kind, t.number, t.title, t.base_state, t.hold, t.lifecycle,
   t.user_requested, t.parent_id, t.project_task_id, t.created_at, t.updated_at,
   proj.external_id AS project_external_id, parent.external_id AS parent_external_id,
   json_extract(l.entry,'$.origin') AS origin`;
@@ -733,8 +737,8 @@ function readSdkRunCore(
     }
 
     if (isAutomationRun(requested)) {
-      // Only `agent` runs are readable here (coordinator runs will be added in their own PR; pre-enable `review` is never exposed).
-      if (requested.automation.kind !== 'agent') {
+      // Only `agent` and `coordinator` runs are readable here (pre-enable `review` is never exposed).
+      if (requested.automation.kind !== 'agent' && requested.automation.kind !== 'coordinator') {
         throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
       }
       const { projectId } = requested.automation;

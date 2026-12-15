@@ -94,8 +94,6 @@ CREATE INDEX runs_placement ON runs(placement_id);
 --> statement-breakpoint
 CREATE INDEX runs_conversation ON runs(conversation_id);
 --> statement-breakpoint
-CREATE INDEX runs_automation_operation ON runs(automation_operation_id) WHERE automation_operation_id IS NOT NULL;
---> statement-breakpoint
 CREATE INDEX coordinator_active_runs ON runs(conversation_id,id)
   WHERE conversation_id IS NOT NULL AND state IN ('queued','running','needs_review');
 --> statement-breakpoint

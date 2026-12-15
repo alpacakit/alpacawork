@@ -61,6 +61,12 @@ function policyRefusal(taskId: string, decision: { code: string; rule: string; p
  */
 export type ControlTx = { store: RunStore; runs: RunTransaction };
 /**
+ * Problem whose database side-effect (such as recording a `tasksPerRun` refusal) has already been written inside the
+ * active HTTP write transaction and must be committed alongside the refusal receipt rather than rolled back.
+ */
+export class CommittedRefusal extends Problem {}
+
+/**
  * One control write: the Run store's transaction inside the control database's, on one connection, opened and closed
  * here alone. `db` is that connection, for the Task writes of the same transaction.
  */

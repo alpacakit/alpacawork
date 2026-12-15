@@ -27,7 +27,7 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'tasks.request' | 'tasks.createAndRequest';
+type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
 export type RecordedAiUses = { named: Record<string, AiUse[]>; default: AiUse[] };
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
@@ -415,13 +415,13 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): Array<{ nam
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
-  function operationName(method: SourceNode | undefined): 'agent.run' | 'tasks.request' | 'tasks.createAndRequest' | null {
+  function operationName(method: SourceNode | undefined): 'agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest' | null {
     if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
     const target = method.object;
     if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
         target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
     const op = `${target.property.name}.${method.property.name}`;
-    return op === 'agent.run' || op === 'tasks.request' || op === 'tasks.createAndRequest' ? op : null;
+    return op === 'agent.run' || op === 'coordinator.run' || op === 'tasks.request' || op === 'tasks.createAndRequest' ? op : null;
   }
 
   function aiNames(node: SourceNode | undefined, allowArray: boolean): string[] {
@@ -444,7 +444,7 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): Array<{ nam
     if (node.type === 'CallExpression') {
       const operation = operationName(node.callee);
       const input = node.arguments?.[0];
-      if ((operation === 'agent.run' || phase === 'run' && (operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
+      if ((operation === 'agent.run' || phase === 'run' && (operation === 'coordinator.run' || operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
           input?.type === 'ObjectExpression' &&
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
         const keys = [...input.properties].reverse();
@@ -453,7 +453,8 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): Array<{ nam
         const names = aiNames(ai, operation !== 'agent.run');
         if (names.length) {
           for (const name of names) uses.push({ name, use });
-        } else if (operation === 'agent.run' && (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
+        } else if ((operation === 'agent.run' || operation === 'coordinator.run') &&
+            (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
           uses.push({ name: null, use });
         }
       }

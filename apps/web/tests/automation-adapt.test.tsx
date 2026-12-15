@@ -47,6 +47,8 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false, coordinator: false,
     ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.agent.run"], costHint: null },
       { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.agent.run"], costHint: null },
+      { name: "coord", agent: "claude", model: "opus", effort: "high", uses: ["coordinator.run"], costHint: null },
+      { name: "coordAndTask", agent: "codex", model: "sol", effort: "high", uses: ["coordinator.run", "tasks.request"], costHint: null },
       { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.createAndRequest"], costHint: null },
       { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.agent.run", "tasks.request"], costHint: null },
       { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.agent.run", "run.agent.run"], costHint: null },
@@ -57,7 +59,7 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
     outsideEffects: [{ kind: "file", text: "Reads ~/.agents/skills" }], sourceRequest: { id: "m1", text: "only from 3 on" },
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null } as AutomationVersion);
   expect(shown.facts.ai.map(row => [row.use ?? null, row.stage ?? null])).toEqual([
-    ["ask", "condition"], ["ask", "run"], ["task", "run"], [null, "both"], ["ask", "both"], ["ask", null], [null, null],
+    ["ask", "condition"], ["ask", "run"], ["ask", "run"], [null, "run"], ["task", "run"], [null, "both"], ["ask", "both"], ["ask", null], [null, null],
   ]);
   // The person's words the coordinator was given, and what it does outside alpacawork.
   expect([shown.savedBy.request, shown.direct]).toEqual(["only from 3 on", [{ kind: "file", text: "Reads ~/.agents/skills" }]]);
@@ -76,7 +78,7 @@ test("aiPills places shared trigger+run AI in both sections and puts undetermine
       { name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "both", costHint: null },
       { name: "unknown", agent: "codex", model: "sol", effort: "medium", use: "ask", costHint: null },
       { name: "default", agent: "codex", model: "sol", effort: "high", use: "ask", stage: "run", costHint: null },
-      { name: null, agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", default: true, costHint: null },
+      { name: null, agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", costHint: null },
     ],
   }, true);
   expect(pills.condition).toEqual(["Condition AI: haiku(low)"]);

@@ -98,8 +98,12 @@ export class ControlTaskCommands {
    * is a project or a task, and it belongs to that project or to that task's. A Task created without a parent got its
    * default from the entry (`defaultParentAt`). Only the parent’s responsible Run creates its unmarked children.
    */
-  create(input: CreateTasks) {
-    return this.write(this.creation(input));
+  create(input: CreateTasks, automationOrigin?: AutomationOrigin) {
+    return this.write(this.creation(input, automationOrigin));
+  }
+  /** Runs creation inside an existing control write transaction (for atomic limit enforcement). */
+  createIn(tx: ControlTx, input: CreateTasks, automationOrigin?: AutomationOrigin) {
+    return this.creation(input, automationOrigin)(new TaskRepository(this.root, tx.store.connection), tx);
   }
 
   private creation(input: CreateTasks, automationOrigin?: AutomationOrigin) {

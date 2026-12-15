@@ -1,0 +1,244 @@
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import { PROBLEM_CODE } from '@alpacawork/core';
+import { touch } from '@alpacawork/db';
+import type { AutomationOrigin } from '@alpacawork/raw/automation';
+import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
+import { bundleVersion } from './bundle-store.js';
+
+/**
+ * Predicate matching ordinal-0 creation log entries written by an automation run, aligned with the baseline partial
+ * index `automation_task_origin`. Callers passing table columns wrap them with unary `+` to strip column affinity so
+ * SQLite matches the expression index on `json_extract(...)`.
+ */
+export const taskOriginForRun = (automation: string, number: string) =>
+  `l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation' ` +
+  `AND json_extract(l.entry,'$.origin.automationId')=${automation} ` +
+  `AND json_extract(l.entry,'$.origin.runNumber')=${number}`;
+
+/**
+ * Predicate matching automation-authored requests for a run, aligned with partial covering index `requests_automation_run`.
+ * Includes all accepted requests regardless of later `delivery_state` (matching code-SDK operation counting).
+ */
+export const taskRequestForRun = (alias: string, automation: string, number: string) =>
+  `${alias}.task_id IS NOT NULL AND json_extract(${alias}.author,'$.kind')='automation' ` +
+  `AND json_extract(${alias}.author,'$.automationId')=${automation} ` +
+  `AND json_extract(${alias}.author,'$.runNumber')=${number}`;
+
+/**
+ * Single authoritative check for whether touching or creating tasks fits within `limits.tasksPerRun`.
+ * Re-requesting an already-counted task in the same run costs 0 additional slots.
+ */
+export function hasAutomationTaskBudget(
+  touched: ReadonlySet<string>,
+  limit: number,
+  target: { existingTaskId?: string; additionalCount?: number } = {},
+): boolean {
+  if (target.existingTaskId !== undefined && touched.has(target.existingTaskId)) return true;
+  return touched.size + (target.additionalCount ?? 1) <= limit;
+}
+
+/**
+ * Single authoritative count of distinct tasks created or requested during one automation run
+ * (both code SDK writes and `coordinator.run` CLI writes). Used for `limits.tasksPerRun`.
+ */
+export function automationRunTouchedTaskIds(db: DatabaseSync, automationId: string, runNumber: number): Set<string> {
+  const rows = db.prepare(`SELECT t.external_id AS task_id
+    FROM task_log l JOIN tasks t ON t.id = l.task_id
+    WHERE ${taskOriginForRun('?', '?')}
+    UNION
+    SELECT q.task_id FROM requests q
+    WHERE ${taskRequestForRun('q', '?', '?')}`).all(automationId, runNumber, automationId, runNumber);
+  return new Set(rows.map(row => String(row.task_id)));
+}
+
+/**
+ * Single authoritative list of distinct tasks requested during one automation run
+ * (both code SDK requests and `coordinator.run` CLI requests). Used for `limits.waitForPrevious`.
+ */
+export function automationRunRequestedTaskIds(db: DatabaseSync, automationId: string, runNumber: number): Set<string> {
+  const rows = db.prepare(`SELECT DISTINCT q.task_id FROM requests q
+    WHERE ${taskRequestForRun('q', '?', '?')}`).all(automationId, runNumber);
+  return new Set(rows.map(row => String(row.task_id)));
+}
+
+/** Distinct task IDs created or requested by one `coordinator.run` call across its Run attempt(s), in chronological order. */
+export function coordinatorCallTaskIds(db: DatabaseSync, runIds: readonly string[]): string[] {
+  if (!runIds.length) return [];
+  const placeholders = runIds.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT task_id FROM (
+    SELECT t.external_id AS task_id, min(l.at) AS first_at
+    FROM task_log l JOIN tasks t ON t.id = l.task_id
+    WHERE l.ordinal = 0 AND json_extract(l.entry, '$.actor.kind') = 'automation'
+      AND json_extract(l.entry, '$.actor.runId') IS NOT NULL
+      AND json_extract(l.entry, '$.actor.runId') IN (${placeholders})
+    GROUP BY t.external_id
+    UNION ALL
+    SELECT q.task_id, min(q.submitted_at) AS first_at
+    FROM requests q
+    WHERE q.task_id IS NOT NULL
+      AND json_extract(q.author, '$.kind') = 'automation'
+      AND json_extract(q.author, '$.runId') IS NOT NULL
+      AND json_extract(q.author, '$.runId') IN (${placeholders})
+    GROUP BY q.task_id
+  ) GROUP BY task_id ORDER BY min(first_at), task_id`).all(...runIds, ...runIds);
+  return rows.map(row => String(row.task_id));
+}
+
+/** Whether a `coordinator.run` Run attempt has already recorded any write (task creation, assignment, comment, or request). */
+export function coordinatorRunHasWrites(db: DatabaseSync, runId: string): boolean {
+  const logged = db.prepare(`SELECT 1 FROM task_log
+    WHERE json_extract(entry, '$.actor.kind') = 'automation'
+      AND json_extract(entry, '$.actor.runId') IS NOT NULL
+      AND json_extract(entry, '$.actor.runId') = ? LIMIT 1`).get(runId);
+  if (logged) return true;
+  const requested = db.prepare(`SELECT 1 FROM requests
+    WHERE task_id IS NOT NULL
+      AND json_extract(author, '$.kind') = 'automation'
+      AND json_extract(author, '$.runId') IS NOT NULL
+      AND json_extract(author, '$.runId') = ? LIMIT 1`).get(runId);
+  return requested !== undefined;
+}
+
+export type AutomationRunListTaskRow = {
+  automation_id: SQLOutputValue;
+  run_number: SQLOutputValue;
+  task_id: string;
+  title: string | null;
+  base_state: SQLOutputValue;
+  hold: SQLOutputValue;
+};
+
+/**
+ * Single authoritative task list for a page of automation runs, covering tasks created or requested by both
+ * code SDK calls and `coordinator.run` AI Runs in chronological order via the partial indexes.
+ */
+export function automationRunListTasks(
+  db: DatabaseSync,
+  page: ReadonlyArray<readonly [SQLOutputValue, SQLOutputValue]>,
+  withState: boolean,
+): AutomationRunListTaskRow[] {
+  if (!page.length) return [];
+  return db.prepare(`WITH page(automation_uuid, number) AS (
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
+    ),
+    refs(automation_uuid, run_number, task_id, at) AS (
+      SELECT p.automation_uuid, p.number, t.external_id, l.at
+      FROM page p
+      CROSS JOIN automations a ON a.id = p.automation_uuid
+      CROSS JOIN task_log l ON ${taskOriginForRun('+a.external_id', '+p.number')}
+      JOIN tasks t ON t.id = l.task_id
+      UNION ALL
+      SELECT p.automation_uuid, p.number, q.task_id, q.submitted_at
+      FROM page p
+      CROSS JOIN automations a ON a.id = p.automation_uuid
+      CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
+    )
+    SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
+      t.title, ${withState ? 't.base_state, t.hold' : 'NULL AS base_state, NULL AS hold'}
+    FROM (
+      SELECT automation_uuid, run_number, task_id, min(at) AS first_at
+      FROM refs
+      GROUP BY automation_uuid, run_number, task_id
+    ) r
+    LEFT JOIN tasks t ON t.external_id = r.task_id AND t.lifecycle <> 'deleted'
+    ORDER BY r.automation_uuid, r.run_number, r.first_at, r.task_id`).all(JSON.stringify(page)) as AutomationRunListTaskRow[];
+}
+
+/**
+ * SQL predicate for `pruneBundleHistory`: whether an automation run still has any active non-terminal task created
+ * or requested by that run (both code SDK and `coordinator.run` AI Runs).
+ */
+export const automationRunHasActiveTaskSql = (automationUuidExpr: string, runNumberExpr: string) => `(
+  EXISTS(
+    SELECT 1 FROM automations a
+    CROSS JOIN task_log l ON ${taskOriginForRun('+a.external_id', `+${runNumberExpr}`)}
+    JOIN tasks t ON t.id = l.task_id
+    WHERE a.id = ${automationUuidExpr} AND t.lifecycle = 'active' AND t.base_state NOT IN ('done', 'stopped')
+  ) OR EXISTS(
+    SELECT 1 FROM automations a
+    CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', `+${runNumberExpr}`)}
+    JOIN tasks t ON t.external_id = q.task_id
+    WHERE a.id = ${automationUuidExpr} AND t.lifecycle = 'active' AND t.base_state NOT IN ('done', 'stopped')
+  )
+)`;
+
+/**
+ * Persists one `tasksPerRun` refusal counter increment on the reserved `coordinator.run` operation record
+ * inside the caller's active write transaction.
+ */
+export function recordCoordinatorLimitRefusal(
+  db: DatabaseSync,
+  target: { automationId: string; runNumber: number; operationId: string },
+): void {
+  db.prepare(`UPDATE automation_operation_data
+    SET data = json_set(data, '$.refusedByLimit', coalesce(json_extract(data, '$.refusedByLimit'), 0) + 1)
+    WHERE operation_id = ?`).run(target.operationId);
+  touch(db, { kind: 'automation', id: target.automationId });
+  touch(db, { kind: 'automation_run', id: JSON.stringify([target.automationId, target.runNumber]) });
+}
+
+/** Reads the accumulated `tasksPerRun` refusal count recorded during a `coordinator.run` operation. */
+export function readCoordinatorLimitRefusals(db: DatabaseSync, operationId: string): number {
+  const row = db.prepare(`SELECT coalesce(json_extract(data, '$.refusedByLimit'), 0) AS refused
+    FROM automation_operation_data WHERE operation_id = ?`).get(operationId);
+  return Number(row?.refused ?? 0);
+}
+
+/** Reads the canonical automation origin and `tasksPerRun` limit for a running `automation_coordinator_run`. */
+function readCoordinatorRunContext(
+  db: DatabaseSync,
+  caller: { automationUuid: string; automationId: string; revision: number; runNumber: number },
+): { origin: AutomationOrigin; tasksPerRun: number } {
+  const row = db.prepare(`SELECT a.name, r.digest, r.mode
+    FROM automations a JOIN automation_runs r ON r.automation_id = a.id
+    WHERE a.id = ? AND r.number = ?`).get(caller.automationUuid, caller.runNumber);
+  if (!row) throw new Error(`Missing automation run record for ${caller.automationId}#${caller.runNumber}`);
+  const digest = String(row.digest);
+  const version = bundleVersion(db, caller.automationUuid, digest);
+  const origin: AutomationOrigin = {
+    automationId: caller.automationId,
+    revision: caller.revision,
+    runNumber: caller.runNumber,
+    digest,
+    name: String(row.name),
+    ...(String(row.mode) === 'trial' ? { trial: true as const } : {}),
+  };
+  return { origin, tasksPerRun: version.config.limits.tasksPerRun ?? 0 };
+}
+
+/**
+ * Single authoritative write wrapper for `coordinator.run` CLI operations subject to `limits.tasksPerRun`.
+ * Runs optional pre-budget validation inside the control transaction, checks remaining budget, and when exceeded
+ * commits the refusal counter increment and throws `CommittedRefusal` with the typed `automation_tasks_per_run_limit` reason.
+ */
+export function withCoordinatorTaskBudget<T>(
+  root: string,
+  caller: { automationUuid: string; automationId: string; revision: number; runNumber: number; operationId: string },
+  options: {
+    existingTaskId?: string;
+    additionalCount?: number;
+    task?: string;
+    beforeBudget?: (tx: ControlTx, db: DatabaseSync) => void;
+  },
+  work: (tx: ControlTx, db: DatabaseSync, context: { origin: AutomationOrigin; tasksPerRun: number }) => T,
+): T {
+  const outcome = withControlWrite(root, (tx, db) => {
+    options.beforeBudget?.(tx, db);
+    const context = readCoordinatorRunContext(db, caller);
+    const touched = automationRunTouchedTaskIds(db, caller.automationId, caller.runNumber);
+    if (!hasAutomationTaskBudget(touched, context.tasksPerRun, options)) {
+      recordCoordinatorLimitRefusal(db, caller);
+      return { refused: true as const, limit: context.tasksPerRun };
+    }
+    return { refused: false as const, value: work(tx, db, context) };
+  });
+  if (outcome.refused) {
+    throw new CommittedRefusal(
+      PROBLEM_CODE.conflict,
+      'Automation run reached its task limit (tasksPerRun)',
+      { limit: outcome.limit, ...(options.task !== undefined ? { task: options.task } : {}) },
+      { reason: { kind: 'automation_tasks_per_run_limit', limit: outcome.limit } },
+    );
+  }
+  return outcome.value;
+}
