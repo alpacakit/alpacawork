@@ -387,7 +387,7 @@ test('run history separates a program message from an unavailable AI and its fai
   }, `
     /** Ask an AI to review the backup. */
     export async function run(_event, context) {
-      await context.tasks.create({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
+      await context.tasks.createAndRequest({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
       return { summary: 'The review was requested' };
     }
   `)));
@@ -409,7 +409,7 @@ test('run history separates a program message from an unavailable AI and its fai
   const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined,
     { automation: unavailable.id, number: String(withCode!.number) }));
   assert.deepEqual(detail.run.operations.map(({ name, code, outcome, result }) => ({ name, code, outcome, result })),
-    [{ name: 'tasks.create', code: 'ai_unavailable', outcome: 'failed', result: null }]);
+    [{ name: 'tasks.createAndRequest', code: 'ai_unavailable', outcome: 'failed', result: null }]);
 });
 
 test('turning an automation off after three failures keeps the last failure in its attention', { timeout: 20_000 }, async t => {
@@ -521,9 +521,9 @@ test('two-stage previews substitute task creation and follow the exact inspected
       /** Create a follow-up task. */
       export async function run(_event, context) {
         await context.tasks.list({ limit: 1 });
-        const task = await context.tasks.create({ title: 'Preview-only task', instruction: 'Check the report.', request: false });
+        const task = await context.tasks.create({ title: 'Preview-only task' });
         await context.ai.ask({ ai: 'checker', prompt: 'Check the synthetic trial' });
-        return { summary: task.preview ? 'Would create ' + task.id : 'Created a task', report: 'Synthetic preview report' };
+        return { summary: task.preview ? 'Would create ' + task.taskId : 'Created a task', report: 'Synthetic preview report' };
       }
     `);
     const taskCount = () => bundleNowRead(f.root, db => db.prepare('SELECT count(*) AS count FROM tasks').get()!.count);
@@ -540,7 +540,7 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(full.outcome.report, 'Synthetic preview report');
     const [list, create, ask] = full.operations;
     assert.deepEqual([list?.name, list?.replaced], ['tasks.list', false]);
-    assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { id: 'preview-1', preview: true }]);
+    assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { taskId: 'preview-1', preview: true }]);
     assert.deepEqual([ask?.name, ask?.input, ask?.result], ['ai.ask', { ai: 'checker' }, null]);
     assert.equal(taskCount(), before);
 
@@ -551,7 +551,7 @@ test('two-stage previews substitute task creation and follow the exact inspected
 
     const saved = await f.create('Previewed follow-up', files);
     const intent = { name: 'tasks.create', code: null, outcome: 'done', target: null,
-      input: { title: 'Preview-only task', instruction: 'Check the report.', ai: null }, httpStatus: null };
+      input: { title: 'Preview-only task', instruction: null, ai: null }, httpStatus: null };
     assert.deepEqual(saved.latest.preview, { intents: [intent] });
     assert.equal(taskCount(), before);
 

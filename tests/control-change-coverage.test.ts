@@ -70,7 +70,7 @@ test('seeded real operations cover writers and every committed row change has it
   after(() => { if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath; });
   const setting = fixtureAgentSetting('claude');
   setting.params = Object.fromEntries(Object.keys(setting.params).map(key => [key, []]));
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} }, aiStack: [{ agent: 'fake', values: {} }] }));
   const journal = keepControlChanges(root, new ChangeLog(1024)); after(journal.close);
   const audit = changeAudit(root, journal.log); after(audit.close);
   const observed = observeWriteSites(inventory); after(observed.close);
@@ -93,7 +93,7 @@ test('seeded real operations cover writers and every committed row change has it
     }
   });
   const files = [{ path: 'main.ts', source: `
-export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1 }, uses: { destinations: ['synthetic'] } };
+export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1, waitForPrevious: false }, uses: { destinations: ['synthetic'] } };
 /** Proceed with a synthetic delivery. */
 export function trigger() { return { run: true, reason: 'Accepted' }; }
 /** Record a synthetic delivery. */
@@ -102,7 +102,7 @@ export async function run(event, context) {
     if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
     return { summary: 'Released' };
   }
-  await context.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
+  await context.tasks.createAndRequest({ title: 'Delivery task', instruction: 'Handle delivery.', data: { example: true } });
   return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
 }
 ` }];

@@ -94,8 +94,8 @@ function send(child: ChildProcess, message: BundleControl): void {
 
 function failure(name: AutomationOperation, error: unknown): OperationFailure {
   return error instanceof AlpacaworkError
-    ? { code: error.code, recordCode: error.recordCode, operation: name, message: redactSecrets(error.message) }
-    : { code: 'temporary', recordCode: 'temporary', operation: name, message: 'The operation could not finish' };
+    ? { code: error.code, recordCode: error.recordCode, operation: name, message: redactSecrets(error.message), opId: error.opId, detail: error.detail }
+    : { code: 'temporary', recordCode: 'temporary', operation: name, message: 'The operation could not finish', opId: null, detail: null };
 }
 
 const failedToStart: BundleOutcome =

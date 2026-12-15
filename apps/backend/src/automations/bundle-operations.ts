@@ -1,4 +1,4 @@
-import { addAutomationStats, touch } from '@alpacawork/db';
+import { addAutomationStats } from '@alpacawork/db';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,20 +10,23 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { questionText, type FieldItem } from '@alpacawork/contract';
-import { automationInputNote } from '@alpacawork/contract/automation';
+import { hasOpenUserQuestion, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
-import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
+import { RunStore } from '@alpacawork/runs';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { judgeClaudeExecutable, runClaudeJudge, type AutomationJudgeTransport, type JudgeUsage } from '../agents/adapters/judge-claude.js';
 import { calendar, endOfDay } from '../analysis/calendar.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
-import { ControlTaskCommands } from '../control/task-commands.js';
 import { comment } from '../control/task-questions.js';
 import { readTask } from '../control/task-store.js';
 import { withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
-import { createAutomationTaskAndRequest } from './automation-task.js';
+import { StopDeliveryOwner } from '../runs/execution-control.js';
+import {
+  assertAutomationInstructionSize, automationTaskWriteConflict, createAutomationTask, createAutomationTaskAndRequest,
+  requestAutomationTask, resolveAutomationTaskAi, stopAutomationTask,
+} from './automation-task.js';
 import { parseAnswerJson } from './answer-json.js';
 import { AlpacaworkError, type BundlePhase } from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
@@ -35,6 +38,8 @@ import { prepareHttp, type PrepareHttp } from './http-transport.js';
 type OperationTarget = { runNumber: number; revision: number; digest?: string; trial: boolean } | { previewId: string };
 export type BundleOperationContext = {
   project: { id: string; uuid: string } | null;
+  /** The automation's own owning project, or null for global automations. Defaults to `project` if omitted. */
+  scopedProject?: { id: string; uuid: string } | null;
   automation: BundleAutomation | null;
   config: AutomationConfig & { timezone: string };
   event: ProgramAutomationEvent;
@@ -48,11 +53,12 @@ type Destination = { url: URL; host: string; signingKey: string; header: { name:
 type Evidence = { target: Record<string, unknown> | null; input: unknown; replaced: boolean };
 type OperationRecord = Evidence & { id: string; name: AutomationOperation; ordinal: number; at: Date };
 type OperationResult = {
-  value: unknown; evidence?: unknown; task?: string; request?: string; urgent?: boolean;
+  value: unknown; evidence?: unknown; task?: string; request?: string; urgent?: boolean; stopOpId?: string;
 };
 const hasPreview = (ctx: BundleOperationContext) => 'previewId' in ctx.target;
 const isTrial = (ctx: BundleOperationContext) => 'runNumber' in ctx.target && ctx.target.trial;
 const taskTriggerId = (ctx: BundleOperationContext) => 'task' in ctx.event ? ctx.event.task.id : null;
+const automationScopeProject = (ctx: BundleOperationContext) => ctx.scopedProject !== undefined ? ctx.scopedProject : ctx.project;
 const assistantLimit = 200;
 const previewAssistantLimit = 50;
 const concurrentAi = new Map<string, number>();
@@ -80,10 +86,43 @@ function nextOrdinal(db: DatabaseSync, ctx: BundleOperationContext): number {
   const { where, values } = operationRows(db, ctx);
   return Number(db.prepare(`SELECT coalesce(max(ordinal),0)+1 AS next FROM automation_operations WHERE ${where}`).get(...values)!.next);
 }
-function createdTasks(db: DatabaseSync, ctx: BundleOperationContext): number {
+function touchedTaskIds(db: DatabaseSync, ctx: BundleOperationContext): Set<string> {
   const { where, values } = operationRows(db, ctx);
-  return Number(db.prepare(`SELECT count(*) AS count FROM automation_operations
-    WHERE ${where} AND name='tasks.create' AND outcome='done'`).get(...values)!.count);
+  const rows = hasPreview(ctx)
+    ? db.prepare(`SELECT DISTINCT json_extract(d.data,'$.result.taskId') AS task_id
+        FROM automation_operations o JOIN automation_operation_data d ON d.operation_id=o.id
+        WHERE ${where} AND o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.outcome='done'
+          AND json_extract(d.data,'$.result.taskId') IS NOT NULL`).all(...values)
+    : db.prepare(`SELECT DISTINCT requested_task_id AS task_id FROM automation_operations
+        WHERE ${where} AND name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND outcome='done'
+          AND requested_task_id IS NOT NULL`).all(...values);
+  return new Set(rows.map(row => String(row.task_id)));
+}
+
+function checkTaskLimit(
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  operation: 'tasks.create' | 'tasks.createAndRequest' | 'tasks.request',
+  existingTaskId?: string,
+): void {
+  const touched = touchedTaskIds(db, ctx);
+  if (existingTaskId !== undefined && touched.has(existingTaskId)) return;
+  if (touched.size >= (ctx.config.limits.tasksPerRun ?? 0))
+    throw new AlpacaworkError('limit', operation, 'The run reached its task limit');
+}
+
+function nextPreviewTaskId(db: DatabaseSync, ctx: BundleOperationContext): string {
+  const { where, values } = operationRows(db, ctx);
+  const count = Number(db.prepare(`SELECT count(*) AS count FROM automation_operations
+    WHERE ${where} AND name IN ('tasks.create','tasks.createAndRequest') AND outcome='done'`).get(...values)!.count);
+  return `preview-${count + 1}`;
+}
+
+function nextPreviewRunId(db: DatabaseSync, ctx: BundleOperationContext): string {
+  const { where, values } = operationRows(db, ctx);
+  const count = Number(db.prepare(`SELECT count(*) AS count FROM automation_operations
+    WHERE ${where} AND name IN ('tasks.createAndRequest','tasks.request') AND outcome='done'`).get(...values)!.count);
+  return `preview-run-${count + 1}`;
 }
 function operationTouch(db: DatabaseSync, ctx: BundleOperationContext): void {
   if ('runNumber' in ctx.target) touchBundleRun(db, ctx.automation!, ctx.target.runNumber);
@@ -123,8 +162,21 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
 function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
   if (error instanceof AlpacaworkError) return error;
   if (error instanceof Problem) {
-    const code = error.code === PROBLEM_CODE.forbidden || error.code === PROBLEM_CODE.notFound ? 'forbidden'
-      : error.code === PROBLEM_CODE.invalidInput ? 'invalid' : 'temporary';
+    if (error.code === PROBLEM_CODE.unavailable && typeof error.detail === 'object' && error.detail !== null &&
+        'state' in error.detail && error.detail.state === 'committed_pending_delivery') {
+      return new AlpacaworkError('unknown_result', name, redactSecrets(error.message));
+    }
+    if (error.code === PROBLEM_CODE.responsibleMissing) {
+      return new AlpacaworkError('temporary', name, redactSecrets(error.message), 'ai_unavailable', { reason: 'no_ai' });
+    }
+    const code: AlpacaworkError['code'] =
+      error.code === PROBLEM_CODE.notFound ? 'not_found'
+        : error.code === PROBLEM_CODE.forbidden ? 'forbidden'
+          : error.code === PROBLEM_CODE.conflict || error.code === PROBLEM_CODE.handoffPending ||
+              error.code === PROBLEM_CODE.conversationBusy || error.code === PROBLEM_CODE.notResumable ? 'conflict'
+            : error.code === PROBLEM_CODE.invalidInput || error.code === PROBLEM_CODE.tooLarge ||
+                error.code === PROBLEM_CODE.tooDeep ? 'invalid'
+              : 'temporary';
     return new AlpacaworkError(code, name, redactSecrets(error.message));
   }
   return new AlpacaworkError('temporary', name, 'The operation could not finish');
@@ -147,11 +199,47 @@ function publicOrigin(value: unknown): TaskView['origin'] {
   return { automationId, name, runNumber };
 }
 
-function scopedTask(db: DatabaseSync, ctx: BundleOperationContext, name: 'tasks.get' | 'tasks.comment', task: string) {
+function scopedTask(db: DatabaseSync, ctx: BundleOperationContext, name: 'tasks.get', task: string) {
   const row = db.prepare(`SELECT ${taskHeadColumns} FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?) AND
     t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(ctx.project?.uuid ?? null, ctx.project?.uuid ?? null, task);
   if (!row) throw new AlpacaworkError('forbidden', name, 'Only tasks in this project can be used');
   return row;
+}
+
+function visibleTaskRow(
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  name: 'tasks.request' | 'tasks.stop' | 'tasks.comment',
+  taskId: string,
+) {
+  const scope = automationScopeProject(ctx);
+  const row = db.prepare(`SELECT ${taskHeadColumns},t.hold,t.lifecycle,t.parent_id,t.project_task_id
+    FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?) AND
+    t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(scope?.uuid ?? null, scope?.uuid ?? null, taskId);
+  if (!row) throw new AlpacaworkError('not_found', name, 'Task does not exist');
+  return row;
+}
+
+function resolveOperationProject(
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  operation: 'tasks.create' | 'tasks.createAndRequest',
+  projectId: string | undefined,
+): { id: string; uuid: string } {
+  const scope = automationScopeProject(ctx);
+  if (scope !== null) {
+    if (projectId !== undefined && projectId !== scope.id)
+      throw new AlpacaworkError('forbidden', operation, 'Only this automation project can be used');
+    return scope;
+  }
+  if (projectId !== undefined) {
+    const row = db.prepare("SELECT id, external_id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(projectId);
+    if (!row) throw new AlpacaworkError('not_found', operation, 'Project does not exist');
+    return { id: String(row.external_id), uuid: String(row.id) };
+  }
+  if (!ctx.project)
+    throw new AlpacaworkError('invalid', operation, 'Specify projectId in a global automation without a task event');
+  return ctx.project;
 }
 
 const recordKind = (record: TaskLog): TaskView['records'][number]['kind'] | null => {
@@ -190,15 +278,52 @@ function taskSkills(db: DatabaseSync, task: string): TaskView['skills'] {
     complete: rows.every(row => row.state === 'complete') };
 }
 
+type PreviewTaskOverlay = {
+  created: boolean;
+  title: string;
+  awaitReview: boolean;
+  requested: boolean;
+  stopped: boolean;
+};
+
+function previewTaskOverlay(db: DatabaseSync, ctx: BundleOperationContext, taskId: string): PreviewTaskOverlay | null {
+  if (!('previewId' in ctx.target)) return null;
+  const rows = db.prepare(`SELECT o.name, d.data FROM automation_operations o
+    JOIN automation_operation_data d ON d.operation_id=o.id
+    WHERE o.preview_id=? AND o.outcome='done'
+      AND o.name IN ('tasks.create','tasks.createAndRequest','tasks.request','tasks.stop')
+      AND json_extract(d.data,'$.result.taskId')=?
+    ORDER BY o.ordinal, o.id`).all(ctx.target.previewId, taskId);
+  if (!rows.length) return null;
+  let created = false;
+  let title = '';
+  let awaitReview = false;
+  let requested = false;
+  let stopped = false;
+  for (const row of rows) {
+    const data = JSON.parse(String(row.data)) as { input?: Record<string, unknown> };
+    if (row.name === 'tasks.create' || row.name === 'tasks.createAndRequest') {
+      created = true;
+      title = typeof data.input?.title === 'string' ? data.input.title : '';
+      awaitReview = Boolean(data.input?.awaitReview);
+      if (row.name === 'tasks.createAndRequest') requested = true;
+    } else if (row.name === 'tasks.request') {
+      requested = true;
+    } else if (row.name === 'tasks.stop') {
+      stopped = true;
+    }
+  }
+  return { created, title, awaitReview, requested, stopped };
+}
+
 function previewTask(db: DatabaseSync, ctx: BundleOperationContext, task: string): TaskView | null {
-  if (!('previewId' in ctx.target) || !/^preview-[1-5]$/.test(task)) return null;
-  const saved = db.prepare(`SELECT json_extract(data,'$.input.title') AS title FROM automation_operations JOIN automation_operation_data ON operation_id=id
-    WHERE preview_id=? AND name='tasks.create' AND outcome='done' AND json_extract(data,'$.result.id')=?`)
-    .get(ctx.target.previewId, task);
-  if (!saved) return null;
+  if (!('previewId' in ctx.target) || !/^preview-\d+$/.test(task)) return null;
+  const state = previewTaskOverlay(db, ctx, task);
+  if (!state?.created) return null;
   const { automation } = ctx;
   const origin = automation ? { automationId: automation.id, name: automation.name, runNumber: 1 } : null;
-  return { id: task, title: String(saved.title), state: 'todo', userRequested: false, origin, records: [], skills: null, preview: true };
+  return { id: task, title: state.title, state: state.stopped ? 'stopped' : 'todo', userRequested: state.awaitReview,
+    origin, records: [], skills: null, preview: true };
 }
 
 function findTask(db: DatabaseSync, ctx: BundleOperationContext, { taskId }: Input<'tasks.get'>): TaskView {
@@ -240,13 +365,13 @@ function registeredAi(ctx: BundleOperationContext, name: AutomationOperation, al
 
 function allowedComment(db: DatabaseSync, ctx: BundleOperationContext, task: string): void {
   if (previewTask(db, ctx, task)) return;
-  const row = scopedTask(db, ctx, 'tasks.comment', task);
+  const row = visibleTaskRow(db, ctx, 'tasks.comment', task);
   if (task !== taskTriggerId(ctx) && (!ctx.automation || publicOrigin(row.origin)?.automationId !== ctx.automation.id))
     throw new AlpacaworkError('forbidden', 'tasks.comment', 'Only the trigger task or a task created by this automation can be commented on');
 }
 
-function aiUnavailable(operation: 'ai.ask' | 'tasks.create'): AlpacaworkError {
-  return new AlpacaworkError('temporary', operation, 'The declared AI is currently unavailable', 'ai_unavailable');
+function aiUnavailable(operation: 'ai.ask'): AlpacaworkError {
+  return new AlpacaworkError('temporary', operation, 'The declared AI is currently unavailable', 'ai_unavailable', { reason: 'no_ai' });
 }
 
 function operationActor(ctx: BundleOperationContext) {
@@ -254,41 +379,153 @@ function operationActor(ctx: BundleOperationContext) {
   return { kind: 'automation' as const, automationId: ctx.automation.id, revision: ctx.target.revision, runNumber: ctx.target.runNumber };
 }
 
-function checkCreate(root: string, db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.create'>) {
-  if (createdTasks(db, ctx) >= (ctx.config.limits.tasksPerRun ?? 0))
-    throw new AlpacaworkError('limit', 'tasks.create', 'The run reached its task creation limit');
-  if (input.request === false) return null;
-  const selection = registeredAi(ctx, 'tasks.create', input.ai);
-  try { return { agent: selection.agent, values: frozenBundleAi(root, selection).values }; }
-  catch { throw aiUnavailable('tasks.create'); }
+function assertDirectlyCreatedTask(
+  row: ReturnType<typeof visibleTaskRow>,
+  ctx: BundleOperationContext,
+  operation: 'tasks.request' | 'tasks.stop',
+): void {
+  if (!ctx.automation || publicOrigin(row.origin)?.automationId !== ctx.automation.id || row.parent_id !== row.project_task_id)
+    throw new AlpacaworkError('forbidden', operation, 'Only tasks directly created by this automation can be modified');
 }
 
-function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext,
-  input: Input<'tasks.create'>, at: Date): OperationResult {
-  const ai = checkCreate(root, db, ctx, input);
-  if (!ctx.project) throw new AlpacaworkError('invalid', 'tasks.create', 'A global automation without a task event cannot create a task');
-  if (hasPreview(ctx)) return { value: { id: `preview-${createdTasks(db, ctx) + 1}`, preview: true } };
-  const { automation } = ctx, actor = operationActor(ctx);
-  const { kind: _kind, ...reference } = actor;
+function assertTaskWriteEligible(
+  root: string,
+  db: DatabaseSync,
+  row: ReturnType<typeof visibleTaskRow>,
+  operation: 'tasks.request' | 'tasks.stop',
+  overlay: PreviewTaskOverlay | null,
+): void {
+  const conflict = automationTaskWriteConflict({
+    lifecycle: String(row.lifecycle),
+    baseState: overlay?.stopped ? 'stopped' : String(row.base_state) as TaskBaseState,
+    hold: Boolean(row.hold),
+    userRequested: Boolean(row.user_requested),
+    openUserQuestion: hasOpenUserQuestion(readTask(db, String(row.external_id), 'none', root).meta.log),
+  });
+  if (conflict)
+    throw new AlpacaworkError('conflict', operation, `Cannot perform ${operation} while ${conflict}`, undefined, { reason: conflict });
+}
+
+function createTask(tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.create'>): OperationResult {
+  const project = resolveOperationProject(db, ctx, 'tasks.create', input.projectId);
+  checkTaskLimit(db, ctx, 'tasks.create');
+  if (hasPreview(ctx)) return { value: { taskId: nextPreviewTaskId(db, ctx), preview: true } };
+  const actor = operationActor(ctx);
   const { trial, digest } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
-  const options = { title: input.title, awaitReview: input.awaitReview ?? false };
-  const created = ai ? createAutomationTaskAndRequest(tx, { ...automation!, project: ctx.project.id, revision: actor.revision }, {
-    ...options, number: actor.runNumber, digest, trial, ai: [ai],
-    body: id => {
-      const instruction = input.instruction! + (input.data === undefined ? '' : automationInputNote(id));
-      if (Buffer.byteLength(instruction) > MAX_INSTRUCTION_BYTES)
-        throw new AlpacaworkError('invalid', 'tasks.create', 'Shorten the instruction to fit the reference data note');
-      return instruction;
-    },
-  }) : { task: ControlTaskCommands.createAutomationTask(tx, { ...options, project: ctx.project.id,
-    origin: { ...reference, ...(digest ? { digest } : {}), name: automation!.name, ...(trial ? { trial: true } : {}) } }), firstRequestId: undefined };
-  if (input.data !== undefined) {
-    db.prepare('INSERT INTO automation_task_inputs(task_id,data,saved_at) VALUES (?,?,?)')
-      .run(created.task.id, JSON.stringify(input.data), at.toISOString());
-    touch(db, { kind: 'task', id: created.task.id });
+  const created = createAutomationTask(tx, { ...ctx.automation!, project: project.id, revision: actor.revision }, {
+    number: actor.runNumber,
+    digest,
+    trial,
+    title: input.title,
+    awaitReview: input.awaitReview ?? false,
+  });
+  return { value: { taskId: created.id, preview: false }, task: created.id };
+}
+
+function createAndRequestTask(
+  root: string,
+  tx: ControlTx,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  input: Input<'tasks.createAndRequest'>,
+  at: Date,
+): OperationResult {
+  const project = resolveOperationProject(db, ctx, 'tasks.createAndRequest', input.projectId);
+  checkTaskLimit(db, ctx, 'tasks.createAndRequest');
+  const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.createAndRequest', input.ai, false);
+  if (hasPreview(ctx)) {
+    const taskId = nextPreviewTaskId(db, ctx);
+    assertAutomationInstructionSize('tasks.createAndRequest', taskId, input.instruction, input.data !== undefined);
+    return { value: { taskId, runId: nextPreviewRunId(db, ctx), preview: true } };
   }
-  return { value: { id: created.task.id, preview: false }, task: created.task.id, request: created.firstRequestId,
-    urgent: !trial && !!created.firstRequestId && !!input.urgent };
+  const actor = operationActor(ctx);
+  const { trial, digest } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
+  const created = createAutomationTaskAndRequest(tx, { ...ctx.automation!, project: project.id, revision: actor.revision }, {
+    number: actor.runNumber,
+    digest,
+    trial,
+    title: input.title,
+    awaitReview: input.awaitReview ?? false,
+    instruction: input.instruction,
+    data: input.data,
+    ai,
+    at,
+  });
+  return {
+    value: { taskId: created.task.id, runId: created.runId, preview: false },
+    task: created.task.id,
+    request: created.requestId,
+    urgent: !trial && !!input.urgent,
+  };
+}
+
+function requestTask(
+  root: string,
+  tx: ControlTx,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  input: Input<'tasks.request'>,
+  at: Date,
+): OperationResult {
+  const overlay = previewTaskOverlay(db, ctx, input.taskId);
+  if (hasPreview(ctx) && /^preview-\d+$/.test(input.taskId)) {
+    if (!overlay?.created) throw new AlpacaworkError('not_found', 'tasks.request', 'Task does not exist');
+    if (overlay.stopped)
+      throw new AlpacaworkError('conflict', 'tasks.request', 'Cannot perform tasks.request while task_stopped', undefined, { reason: 'task_stopped' });
+    checkTaskLimit(db, ctx, 'tasks.request', input.taskId);
+    resolveAutomationTaskAi(root, ctx.config, 'tasks.request', input.ai, overlay.requested);
+    assertAutomationInstructionSize('tasks.request', input.taskId, input.instruction, input.data !== undefined);
+    return { value: { taskId: input.taskId, runId: nextPreviewRunId(db, ctx), preview: true } };
+  }
+  const row = visibleTaskRow(db, ctx, 'tasks.request', input.taskId);
+  assertDirectlyCreatedTask(row, ctx, 'tasks.request');
+  assertTaskWriteEligible(root, db, row, 'tasks.request', overlay);
+  checkTaskLimit(db, ctx, 'tasks.request', input.taskId);
+  const hasOwner = Boolean(tx.runs.responsiblePlacement(input.taskId)) || Boolean(overlay?.requested);
+  const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.request', input.ai, hasOwner);
+  if (hasPreview(ctx)) {
+    assertAutomationInstructionSize('tasks.request', input.taskId, input.instruction, input.data !== undefined);
+    return { value: { taskId: input.taskId, runId: nextPreviewRunId(db, ctx), preview: true } };
+  }
+  const actor = operationActor(ctx);
+  const { trial } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
+  const requested = requestAutomationTask(tx, actor, {
+    operation: 'tasks.request',
+    taskId: input.taskId,
+    instruction: input.instruction,
+    data: input.data,
+    ai,
+    at,
+  });
+  return {
+    value: { taskId: requested.task.id, runId: requested.runId, preview: false },
+    task: requested.task.id,
+    request: requested.requestId,
+    urgent: !trial && !!input.urgent,
+  };
+}
+
+function stopTask(
+  root: string,
+  tx: ControlTx,
+  db: DatabaseSync,
+  ctx: BundleOperationContext,
+  input: Input<'tasks.stop'>,
+  record: OperationRecord,
+): OperationResult {
+  const overlay = previewTaskOverlay(db, ctx, input.taskId);
+  if (hasPreview(ctx) && /^preview-\d+$/.test(input.taskId)) {
+    if (!overlay?.created) throw new AlpacaworkError('not_found', 'tasks.stop', 'Task does not exist');
+    if (overlay.stopped)
+      throw new AlpacaworkError('conflict', 'tasks.stop', 'Cannot perform tasks.stop while task_stopped', undefined, { reason: 'task_stopped' });
+    return { value: { taskId: input.taskId, preview: true } };
+  }
+  const row = visibleTaskRow(db, ctx, 'tasks.stop', input.taskId);
+  assertDirectlyCreatedTask(row, ctx, 'tasks.stop');
+  assertTaskWriteEligible(root, db, row, 'tasks.stop', overlay);
+  if (hasPreview(ctx)) return { value: { taskId: input.taskId, preview: true } };
+  const stopped = stopAutomationTask(tx, operationActor(ctx), { taskId: input.taskId, opId: record.id });
+  return { value: { taskId: stopped.id, preview: false }, stopOpId: record.id };
 }
 
 function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, name:
@@ -301,7 +538,13 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
     case 'tasks.list':
       return { value: findTasks(db, ctx, values as Input<'tasks.list'>, record.at) };
     case 'tasks.create':
-      return createTask(root, tx, db, ctx, values as Input<'tasks.create'>, record.at);
+      return createTask(tx, db, ctx, values as Input<'tasks.create'>);
+    case 'tasks.createAndRequest':
+      return createAndRequestTask(root, tx, db, ctx, values as Input<'tasks.createAndRequest'>, record.at);
+    case 'tasks.request':
+      return requestTask(root, tx, db, ctx, values as Input<'tasks.request'>, record.at);
+    case 'tasks.stop':
+      return stopTask(root, tx, db, ctx, values as Input<'tasks.stop'>, record);
     case 'tasks.comment': {
       const input = values as Input<'tasks.comment'>;
       allowedComment(db, ctx, input.taskId);
@@ -310,7 +553,7 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
         comment(tx, { actor: operationActor(ctx), runId: null, taskId: input.taskId, opId: record.id,
           expectedTaskHash: task.hash, title: input.title, description: input.description });
       }
-      return { value: { at: record.at.toISOString(), preview: record.replaced } };
+      return { value: { taskId: input.taskId, at: record.at.toISOString(), preview: record.replaced } };
     }
     case 'automation.disable':
       if (!record.replaced) bundleLifecycle(db, root, readBundleAutomation(db, ctx.automation!.id),
@@ -605,6 +848,8 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           parsed as Input<'destinations.get'> | Input<'destinations.send'>,
           evidence, deps, signal, failedBeforeReserve);
       } else {
+        let stopOpId: string | null = null;
+        let stopRecord: OperationRecord | null = null;
         result = withControlWrite(root, (tx, db) => {
           permit(ctx, db, phase, name, signal);
           const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
@@ -612,8 +857,25 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           const outcome = localOperation(root, tx, db, ctx, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, parsed, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
+          if (outcome.stopOpId) {
+            stopOpId = outcome.stopOpId;
+            stopRecord = record;
+          }
           return value;
         });
+        if (stopOpId && stopRecord) {
+          failedBeforeReserve.value = false;
+          const store = new RunStore(root, { busyTimeoutMs: 10_000 });
+          try {
+            new StopDeliveryOwner(store).completeOperation(stopOpId);
+          } catch (error) {
+            const fault = operationError(name, error);
+            withControlWrite(root, (_tx, db) => finishOperation(db, ctx, stopRecord!, null, fault.recordCode));
+            throw fault;
+          } finally {
+            store.close();
+          }
+        }
       }
       return contract.output.parse(result);
     } catch (error) {

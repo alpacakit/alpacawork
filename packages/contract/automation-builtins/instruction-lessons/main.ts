@@ -42,10 +42,10 @@ export const trigger: TriggerHandler<typeof config> = async (event, context) => 
 /** @runDescription */
 export const run: RunHandler<typeof config> = async (event, context) => {
   if (await atLimit(context)) return { summary: words.limit };
-  const task = await context.tasks.create({
+  const { taskId } = await context.tasks.createAndRequest({
     ai: 'worker', awaitReview: false, title: words.title + ' (' + event.task.id + ')',
     instruction: words.request + '\n\n' + event.task.id,
     data: { task: event.task.id, instruction: instructionPrefix(event.description).text, candidate: context.triggerData },
   });
-  return { summary: words.requested + ' (' + task.id + ')' };
+  return { summary: words.requested + ' (' + taskId + ')' };
 };

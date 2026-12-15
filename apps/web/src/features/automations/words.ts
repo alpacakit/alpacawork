@@ -219,7 +219,7 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 /** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
 export function reasonWords(t: T, kind: string): string | null {
   if (kind === "limit:ai.ask") return t("runs.reason.limitAsk");
-  if (kind === "limit:tasks.create") return t("runs.reason.limitTasks");
+  if (kind === "limit:tasks.create" || kind === "limit:tasks.createAndRequest" || kind === "limit:tasks.request") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
     case "destination_missing": return t("runs.reason.destination_missing");
@@ -258,24 +258,34 @@ export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[
   };
 }
 
+function operationAiLabel(value: unknown, facts?: Facts): string | null {
+  const aliases = typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  if (!aliases.length) return null;
+  return aliases.map(alias => {
+    const row = facts?.ai.find(each => each.name === alias);
+    return row ? aiName(row) : alias;
+  }).join(", ");
+}
+
 /** An operation the program asked of alpacawork, in words: "made task T52 and asked gpt-6.2-sol(medium)", "sent to hooks.slack.com". */
 export function operationText(t: T, operation: Operation, facts?: Facts): string {
   const input = (operation.input ?? {}) as Record<string, unknown>;
   if (operation.failed) {
     const status = (operation.result as { status?: unknown } | null)?.status;
     const why = typeof status === "number" ? t("runs.reason.answered", { status }) : operation.code ? reasonWords(t, operation.code) ?? operation.code : null;
-    const what = operation.name === "tasks.create" ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
+    const what = operation.name === "tasks.create" || operation.name === "tasks.createAndRequest"
+      ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
       : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
       : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
       : t("operation.otherFailed", { name: operation.name });
     return why ? `${what}${t("colon")}${why}` : what;
   }
   const result = (operation.result ?? {}) as Record<string, unknown>;
-  if (operation.name === "tasks.create") {
-    const id = typeof result.id === "string" ? result.id : operation.target, title = typeof input.title === "string" ? input.title : "";
-    const row = facts?.ai.find(each => each.name === input.ai);
-    if (operation.replaced) return row ? t("operation.wouldCreateAsk", { title, ai: aiName(row) }) : t("operation.wouldCreate", { title });
-    return row ? t("operation.createAsk", { task: id, ai: aiName(row) }) : t("operation.create", { task: id });
+  if (operation.name === "tasks.create" || operation.name === "tasks.createAndRequest") {
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
+    const ai = operation.name === "tasks.createAndRequest" ? operationAiLabel(input.ai, facts) : null;
+    if (operation.replaced) return ai ? t("operation.wouldCreateAsk", { title, ai }) : t("operation.wouldCreate", { title });
+    return ai ? t("operation.createAsk", { task: id, ai }) : t("operation.create", { task: id });
   }
   if (operation.name === "ai.ask") {
     const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";

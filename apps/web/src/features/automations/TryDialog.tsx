@@ -59,7 +59,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const cost = asks?.costHint?.perCallUsd;
   const intents = shown?.intents ?? [];
   const destinations = [...new Set(intents.filter(operation => operation.name === "destinations.send").flatMap(operation => operation.target ? [operation.target] : []))];
-  const tasks = intents.filter(operation => operation.name === "tasks.create");
+  const tasks = intents.filter(operation => operation.name === "tasks.create" || operation.name === "tasks.createAndRequest" || operation.name === "tasks.request");
   const effects = [
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
     tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",

@@ -133,7 +133,7 @@ export function run() { return { summary: 'Ran' }; }
     const runLimited = await f.enable('Limit during action', { on: scheduled, limits: { perDay: 10, tasksPerRun: 0 } }, `
 /** Try to make a task beyond the allowance. */
 export async function run(_event, context) {
-  await context.tasks.create({ title: 'Beyond the allowance', request: false });
+  await context.tasks.create({ title: 'Beyond the allowance' });
   return { summary: 'Ran' };
 }
 `);
@@ -162,7 +162,8 @@ export async function trigger(_event, context) {
   const checks = [];
   try { await context.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
   catch (error) { checks.push(error.code); }
-  checks.push(String(context.tasks.create), String(context.tasks.comment),
+  checks.push(String(context.tasks.create), String(context.tasks.request), String(context.tasks.createAndRequest),
+    String(context.tasks.stop), String(context.tasks.comment),
     String(context.destinations.send), String(context.automation));
   return { run: true, reason: checks.join(',') };
 }
@@ -183,7 +184,7 @@ export async function run(_event, context) {
     const headers = { Authorization: `Alpacawork-Program ${token}`, 'X-Alpacawork-Client': 'cli',
       [CONTRACT_HEADER]: String(CLI_CONTRACT), [RESTORE_HEADER]: restoreId };
     const active = await f.readRun(automation, number);
-    assert.equal(active.run.trigger?.reason, 'forbidden,undefined,undefined,undefined,undefined');
+    assert.equal(active.run.trigger?.reason, 'forbidden,undefined,undefined,undefined,undefined,undefined,undefined,undefined');
     assert.deepEqual(f.aiCalls, []);
     const list = await f.json(f.post('operate', { operation: 'tasks.list', input: {} }, headers));
     assert.ok(Array.isArray(list.tasks));
@@ -191,7 +192,7 @@ export async function run(_event, context) {
 
     const disabled = await f.json(f.post('disable', { automation }));
     assert.equal(disabled.automation.enabled, false);
-    const denied = await f.post('operate', { operation: 'tasks.create', input: { title: 'Blocked after disabling', request: false } }, headers);
+    const denied = await f.post('operate', { operation: 'tasks.create', input: { title: 'Blocked after disabling' } }, headers);
     assert.equal(denied.status, 403, await denied.text());
     const { run } = await f.finished(automation, number);
     assert.equal(run.state, 'stopped', run.reason ?? undefined);
@@ -241,13 +242,13 @@ test('waiting for the previous run leaves unrequested rolling tasks usable and w
 /** Add findings to a rolling task or request a review. */
 export async function run(event, context) {
   if (event.ref === 'request') {
-    const task = await context.tasks.create({ title: 'Review findings', ai: 'reader', instruction: 'Review the findings.' });
-    return { summary: task.id };
+    const task = await context.tasks.createAndRequest({ title: 'Review findings', ai: 'reader', instruction: 'Review the findings.' });
+    return { summary: task.taskId };
   }
   const { tasks } = await context.tasks.list({ createdByThis: true, title: 'Findings' });
-  const task = tasks[0] ?? await context.tasks.create({ title: 'Findings', request: false });
-  await context.tasks.comment({ taskId: task.id, title: 'Finding', description: event.ref });
-  return { summary: task.id };
+  const taskId = tasks[0]?.id ?? (await context.tasks.create({ title: 'Findings' })).taskId;
+  await context.tasks.comment({ taskId, title: 'Finding', description: event.ref });
+  return { summary: taskId };
 }
 `);
     const { run: first } = await f.finished(automation, await f.runNow(automation, 'First finding'));

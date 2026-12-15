@@ -47,8 +47,8 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false,
     ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask"], costHint: null },
       { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.ai.ask"], costHint: null },
-      { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.create"], costHint: null },
-      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.create"], costHint: null },
+      { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.createAndRequest"], costHint: null },
+      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.request"], costHint: null },
       { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask", "run.ai.ask"], costHint: null },
       { name: "legacy", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
       { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] } as AutomationVersion["facts"];
@@ -107,8 +107,19 @@ test("the server's reason kinds are said in words, a limit naming the operation 
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;
   const { reasonText } = await import("../src/features/automations/words");
-  expect([reasonText(t, { reasonKind: "limit:tasks.create", reasonText: null }), reasonText(t, { reasonKind: "limit:destinations.send", reasonText: null }), reasonText(t, { reasonKind: "timeout", reasonText: "The automation exceeded its time limit" })])
-    .toEqual(["Reached the limit of tasks one run may make", "Reached the limit of destinations.send", "Stopped at its time limit"]);
+  expect([
+    reasonText(t, { reasonKind: "limit:tasks.create", reasonText: null }),
+    reasonText(t, { reasonKind: "limit:tasks.createAndRequest", reasonText: null }),
+    reasonText(t, { reasonKind: "limit:tasks.request", reasonText: null }),
+    reasonText(t, { reasonKind: "limit:destinations.send", reasonText: null }),
+    reasonText(t, { reasonKind: "timeout", reasonText: "The automation exceeded its time limit" }),
+  ]).toEqual([
+    "Reached the limit of tasks one run may make",
+    "Reached the limit of tasks one run may make",
+    "Reached the limit of tasks one run may make",
+    "Reached the limit of destinations.send",
+    "Stopped at its time limit",
+  ]);
 });
 
 test("an operation's target is said in the person's words: a destination by name and host, never a showing's own task number; a read is a read", async () => {

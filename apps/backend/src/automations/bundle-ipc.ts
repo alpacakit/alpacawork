@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  automationOperationErrorCodes, automationRunResultSchema, automationTriggerResultSchema,
+  automationJson, automationOperationErrorCodes, automationRunResultSchema, automationTriggerResultSchema,
   type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
@@ -15,14 +15,22 @@ export type BundleOperationErrorCode = typeof automationOperationErrorCodes[numb
 export type BundleError = AutomationProgramError;
 export type BundleOutput = { stream: 'stdout' | 'stderr'; text: string };
 
+export type BundleJson = z.infer<typeof automationJson>;
+
 export class AlpacaworkError extends Error {
   readonly name = 'AlpacaworkError';
-  constructor(readonly code: BundleOperationErrorCode, readonly operation: string, message: string,
-    readonly recordCode: AutomationOperationRecordCode = code) {
+  readonly opId: string | null = null;
+  constructor(
+    readonly code: BundleOperationErrorCode,
+    readonly operation: string,
+    message: string,
+    readonly recordCode: AutomationOperationRecordCode = code,
+    readonly detail: BundleJson | null = null,
+  ) {
     super(message);
   }
 }
-export type OperationFailure = Pick<AlpacaworkError, 'code' | 'operation' | 'message' | 'recordCode'>;
+export type OperationFailure = Pick<AlpacaworkError, 'code' | 'operation' | 'message' | 'recordCode' | 'opId' | 'detail'>;
 
 export function bundleError(code: AutomationProgramErrorCode): BundleError {
   return { code, message: null, file: null, line: null };

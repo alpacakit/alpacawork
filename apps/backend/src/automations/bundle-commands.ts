@@ -468,8 +468,15 @@ export const bundleCommands = {
       const origin = taskOrigin(readTask(db, input.task, 'none').meta.log);
       if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
       const a = readBundleAutomation(db, origin.automationId, readScope);
-      const row = db.prepare('SELECT data FROM automation_task_inputs WHERE task_id=?').get(input.task);
-      return { automation: a.id, run: origin.runNumber, data: row ? JSON.parse(String(row.data)) : null };
+      const row = input.request !== undefined
+        ? db.prepare(`SELECT i.data, o.run_number FROM automation_task_inputs i
+            LEFT JOIN automation_operations o ON o.request_id=i.request_id
+            WHERE i.task_id=? AND i.request_id=?`).get(input.task, input.request)
+        : db.prepare(`SELECT i.data, o.run_number FROM automation_task_inputs i
+            LEFT JOIN automation_operations o ON o.request_id=i.request_id
+            WHERE i.task_id=? ORDER BY i.saved_at DESC, i.rowid DESC LIMIT 1`).get(input.task);
+      const runNumber = row?.run_number !== null && row?.run_number !== undefined ? Number(row.run_number) : origin.runNumber;
+      return { automation: a.id, run: runNumber, data: row ? JSON.parse(String(row.data)) : null };
     }),
   },
 } satisfies { [N in AutomationCommands]: ServerCommand<CommandInput<N>> };

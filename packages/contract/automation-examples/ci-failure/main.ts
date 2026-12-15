@@ -33,11 +33,11 @@ export const run: RunHandler<typeof config> = async (event, context) => {
   const item = event.items.find(({ data }) => failure(data));
   if (!item || !failure(item.data)) return { summary: 'No CI failure to investigate.' };
   const workflow = typeof item.data.workflow === 'string' ? item.data.workflow.slice(0, 200) : null;
-  const task = await context.tasks.create({
+  const { taskId } = await context.tasks.createAndRequest({
     ai: 'investigator',
     title: 'Investigate a CI failure',
     instruction: 'Check the CI job at its source and report the failure cause and a suggested fix.',
     data: { at: item.at, key: item.key, workflow },
   });
-  return { summary: `Requested a CI investigation in ${task.id}.` };
+  return { summary: `Requested a CI investigation in ${taskId}.` };
 };

@@ -113,10 +113,13 @@ function programDeclaration() {
     renderInterface('AlpacaworkError extends Error', automationDeclarationDocs.AlpacaworkError.description, {
       'readonly code': ['AutomationErrorCode', automationDeclarationDocs.AlpacaworkError.fields.code],
       'readonly operation': ['AutomationOperation', automationDeclarationDocs.AlpacaworkError.fields.operation],
+      'readonly opId': ['string | null', automationDeclarationDocs.AlpacaworkError.fields.opId],
+      'readonly detail': ['Json | null', automationDeclarationDocs.AlpacaworkError.fields.detail],
     }),
     'type AiName<C extends Config> = Config extends C ? string : C extends { uses: { ai: infer A } } ? Extract<keyof A, string> : never;',
+    'type NamedAi<V, C extends Config> = V extends readonly string[] ? readonly AiName<C>[] : V extends string ? AiName<C> : V;',
     'type DestinationName<C extends Config> = Config extends C ? string : C extends { uses: { destinations: readonly (infer N)[] } } ? N : never;',
-    'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? AiName<C> : K extends "to" ? DestinationName<C> : T[K] };',
+    'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? NamedAi<T[K], C> : K extends "to" ? DestinationName<C> : T[K] };',
     docComment(automationDeclarationDocs.EventFor) +
       'export type EventFor<C extends Config = Config> = Extract<AutomationEvent, { kind: C["on"]["event"] }>;',
     docComment(automationDeclarationDocs.TriggerContext) + 'export interface TriggerContext<C extends Config = Config> {\n' +

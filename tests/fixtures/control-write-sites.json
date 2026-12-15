@@ -98,6 +98,13 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/automations/automation-task.ts",
+    "sql": "INSERT INTO automation_task_inputs(request_id,task_id,data,saved_at) VALUES (?,?,?,?)",
+    "table": "automation_task_inputs",
+    "line": 179,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/automations/bundle-commands.ts",
     "sql": "INSERT INTO automation_save_requests VALUES (?,?,?,?)",
     "table": "automation_save_requests",
@@ -144,13 +151,6 @@
     "sql": "UPDATE automation_operation_data SET data=? WHERE operation_id=?",
     "table": "automation_operation_data",
     "line": 112,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/bundle-operations.ts",
-    "sql": "INSERT INTO automation_task_inputs(task_id,data,saved_at) VALUES (?,?,?)",
-    "table": "automation_task_inputs",
-    "line": 271,
     "status": "touch"
   },
   {

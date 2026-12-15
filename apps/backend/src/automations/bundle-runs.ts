@@ -43,7 +43,8 @@ export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, conf
     return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
   if (limits.waitForPrevious === false) return null;
   const unfinished = db.prepare(`SELECT t.base_state AS state FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-    WHERE o.automation_id=? AND o.run_number=? AND o.name='tasks.create' AND o.request_id IS NOT NULL
+    WHERE o.automation_id=? AND o.run_number=? AND o.outcome='done'
+    AND o.name IN ('tasks.createAndRequest','tasks.request') AND o.request_id IS NOT NULL
     AND t.lifecycle='active' AND (t.hold=1 OR t.base_state IN ('todo','doing','error'))
     ORDER BY (t.base_state='error') DESC LIMIT 1`).get(automation.uuid, Number(previous.number));
   return unfinished ? unfinished.state === 'error' ? { kind: 'previous_task_failed', reason: 'A task from the previous run is still failed' }
@@ -265,7 +266,8 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
   const values = 'previewId' in key ? [key.previewId] : [key.uuid, key.number] as const;
   return db.prepare(`SELECT o.*,d.data,t.base_state AS task_state,t.hold AS task_hold
     FROM automation_operations o LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
+    LEFT JOIN tasks t ON o.name IN ('tasks.create','tasks.createAndRequest','tasks.request','tasks.stop')
+      AND t.external_id=coalesce(o.requested_task_id, json_extract(o.target,'$.task')) AND t.lifecycle<>'deleted'
     WHERE ${condition} ORDER BY o.ordinal,o.id`).all(...values).map(row => {
     const data = json<{ input?: unknown; result?: unknown; replaced?: boolean }>(row.data, {});
     return { name: String(row.name), ordinal: Number(row.ordinal), at: String(row.at), target: json(row.target, null),
@@ -324,29 +326,34 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
     )
     SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
-      CASE WHEN o.name='tasks.create' THEN json_extract(d.data,'$.input.title') END AS title,
+      coalesce(CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN json_extract(d.data,'$.input.title') END, t.title) AS title,
       CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status,
-      ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN json_extract(d.data,'$.input.ai') END AS ai_alias," : ''}
+      ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias," : ''}
       ${forView === 'history' ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    ${forView === 'history' ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
-    WHERE (o.name='tasks.create' AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
+    LEFT JOIN tasks t ON o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
+    WHERE (o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
       (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
-        ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.create') AND o.code='ai_unavailable')" : ''}))
+        ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.createAndRequest','tasks.request') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
-    if (row.name === 'tasks.create' && row.task_id !== null) {
-      item.tasks.push({ id: String(row.task_id), title: text(row.title) ?? '', state: row.base_state === null ? null
-        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
+    if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest' || row.name === 'tasks.request') && row.task_id !== null) {
+      const id = String(row.task_id);
+      if (!item.tasks.some(existing => existing.id === id)) {
+        item.tasks.push({ id, title: text(row.title) ?? '', state: row.base_state === null ? null
+          : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
+      }
     } else if (row.name === 'destinations.send' || row.name === 'destinations.get') {
       item.destinationFailed = true;
       item.httpStatus = typeof row.status === 'number' ? row.status : null;
     }
-    if (forView === 'overview' && row.code === 'ai_unavailable')
-      item.aiAlias = text(row.ai_alias);
+    if (forView === 'overview' && row.code === 'ai_unavailable') {
+      const parsed = json<string | string[] | null>(row.ai_alias, null);
+      item.aiAlias = Array.isArray(parsed) ? parsed.join(', ') : typeof parsed === 'string' ? parsed : null;
+    }
     details.set(key, item);
   }
   return details;
@@ -522,7 +529,7 @@ function recentBundleDays(db: DatabaseSync, uuids: string, now: Date, read: RunS
   SELECT selected.id,counts.done,counts.failed,counts.skipped,
     (SELECT count(*) FROM automation_signal_receipts s WHERE s.automation_id=selected.id AND s.at BETWEEN $since AND $end
       AND ${read.evidence('s')}) AS arrivals,
-    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name='tasks.create'
+    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name IN ('tasks.create','tasks.createAndRequest')
       AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN $since AND $end AND ${read.evidence('o')}) AS tasks
     FROM selected LEFT JOIN counts ON counts.automation_id=selected.id`).all({ ...read.params, since, end, ids: uuids });
   return new Map(rows.map(row => [String(row.id), {
