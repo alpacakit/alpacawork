@@ -224,7 +224,7 @@ export function VersionJournal({
               </button>
 
               {dayExpanded && !useHours && (
-                <ol className="m-0 list-none px-(--inbox-sp-1) pb-(--inbox-sp-1) pt-0">
+                <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2) pt-0">
                   {day.rows.map(row => (
                     <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />
                   ))}
@@ -255,7 +255,7 @@ export function VersionJournal({
                           </span>
                         </button>
                         {hourExpanded && (
-                          <ol className="m-0 list-none px-(--inbox-sp-1) py-(--inbox-sp-1)">
+                          <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2)">
                             {bucket.rows.map(row => (
                               <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />
                             ))}

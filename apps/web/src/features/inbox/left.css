@@ -146,6 +146,7 @@
 /* The list stands --inbox-list-bar-gap under the pane's bar; the list counts it into the room over its first heading
    (Level 1). */
 [data-inbox] [data-inbox-left-stage] {
+  container: inbox-left-stage / inline-size;
   --inbox-list-bar-gap: var(--inbox-sp-1);
   gap: var(--inbox-list-bar-gap);
 }
@@ -222,7 +223,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
 }
 [data-inbox-left-head] {
-  container: inbox-list-head / inline-size;
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
 }
@@ -494,8 +494,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* The list header's title steps down to fit its own box. */
-@container inbox-list-head (inline-size < 334px) {
+/* Below 312px (where 32px controls crowd the project name), tighten trailing controls while keeping row-text alignment. */
+@container inbox-left-stage (inline-size < 312px) {
+  [data-inbox-left-head] {
+    --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
+    gap: var(--inbox-sp-0);
+  }
   [data-inbox-left-head] [data-project-trigger] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
@@ -540,9 +544,13 @@ html[data-inbox-page] {
   & [data-coordinator-fold-row] {
     height: var(--inbox-ctrl-h);
   }
-  /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
+  /* CoordinatorCard's conversation: floating surface (16px) with 8px controls; PANE_FOOT derives 8px concentric inset. */
+  & :is([data-coordinator-panel], [data-coordinator-own-window]) {
+    --radius-pane: var(--inbox-r-lg);
+    --foot-tool-r: var(--inbox-r-sm);
+  }
   & :is([data-coordinator-panel]:where(:not([data-coordinator-phone])) > [data-coordinator-surface], [data-coordinator-phone]) {
-    border-radius: var(--inbox-r-md);
+    border-radius: var(--radius-pane);
     @apply shadow-float;
   }
   & [data-coordinator-fold-area] button {
@@ -554,13 +562,21 @@ html[data-inbox-page] {
     line-height: var(--inbox-lh-ui);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill],
-  & [data-task-action-slot] button {
+  & [data-task-action-slot] button,
+  & [data-coordinator-end] button,
+  & [data-coordinator-panel-head] :is(button, [data-coordinator-size-area]),
+  & [data-coordinator-pane-controls] :is(button, [data-coordinator-size-area]) {
     border-radius: var(--inbox-r-sm);
     @apply shadow-none;
   }
 }
 
 html[data-inbox-page="columns"] {
+  & [data-coordinator-fold-row] {
+    height: auto;
+    padding-block-start: var(--inbox-sp-2);
+    border-top: var(--inbox-hair) solid var(--inbox-line);
+  }
   & [data-coordinator-fold-area] [data-coordinator-pill] {
     height: var(--inbox-ctrl-h);
     /* Its mark stands on the rows' mark line. */

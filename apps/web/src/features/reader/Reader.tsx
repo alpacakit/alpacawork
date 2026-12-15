@@ -67,7 +67,7 @@ export type ReaderMode = "sheet" | "embedded";
 
 /**
  * The reader has one newest-first report column. The file button replaces it with the file sheet. Whichever pane is
- * open stands in the reader's one column, but an HTML page (COLUMN, looksWide: reading-column.ts).
+ * open stands in the reader's one column, except wide media (HTML, image, video; COLUMN, looksWide: reading-column.ts).
  */
 /**
  * History's work cards read live activity (usePeopleFor). The other panes use the reader's steady status.
