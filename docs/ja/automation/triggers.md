@@ -36,7 +36,7 @@
 | `id` | `string` | タスクの ID（例 `T12`） |
 | `title` | `string` | タスクの現在のタイトル |
 | `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態 |
-| `userRequested` | `boolean` | あなたが直接依頼したタスクか |
+| `userRequested` | `boolean` | あなたが直接依頼したタスクか（`awaitReview: true` で作成したタスクも `true`） |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
 
 `origin`（`AutomationOrigin`）の項目です。
@@ -367,7 +367,7 @@ export const config = {
 
 ## 外部呼び出し（signal）
 
-CLI・HTTP の受信 URL・MCP から外部呼び出しを送信できます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](README.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
+SDK・CLI・HTTP の受信 URL・MCP から外部呼び出しを送信できます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](README.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
 
 呼び出し方法とネットワーク要件は [外部からの実行](external-calls.md) にあります。
 

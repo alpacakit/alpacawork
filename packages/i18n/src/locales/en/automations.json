@@ -561,11 +561,11 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "alpacawork added the built-in automation “Find reusable guidance in instructions”. It picks up reusable checks and snippets from your instructions.",
+    "notice": "alpacawork added the built-in automation “Find reusable guidance in instructions”. It counts recurring rules from instructions and proposes them as project rules once they reach 3 occurrences.",
     "dismiss": "Got it",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
     "installClaude": "Install Claude, then turn on this automation.",
-    "instructionLessonsAbout": "Included with alpacawork. Scans your instructions for reusable checks or snippets and creates a task to register them."
+    "instructionLessonsAbout": "Included with alpacawork. When a person or the coordinator sends an instruction of 30 characters or more, AI picks out reusable rules and records their counts in rules.json in the automation folder. Once a rule reaches 3 occurrences, it creates one task proposing it as a project rule. When rules.json exceeds 60,000 bytes, the least recently counted rules are dropped."
   },
   "home": {
     "failedCount_one": "{{count}} failed",
