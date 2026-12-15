@@ -111,14 +111,13 @@ const valueTag = (value: unknown): unknown =>
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 const sentParts = new Set(['unclosedSent'] as const);
 
-function pushPartTags(
+function pushMaskedTags(
   out: unknown[],
-  records: DatabaseWorkspaceRecords,
-  task: TaskId,
   mask: number,
   priorMask: number,
   priorSource: readonly unknown[],
   priorStart: number,
+  tagForBit: (bit: number) => unknown,
 ): void {
   if (mask === 0) return;
   if (mask === priorMask) {
@@ -132,141 +131,111 @@ function pushPartTags(
     if (priorMask & low) {
       out.push(priorSource[priorIndex++]);
     } else {
-      const bit = 31 - Math.clz32(low);
-      out.push(records.partTag(task, PROOF_PART_NAMES[bit]!));
+      out.push(tagForBit(31 - Math.clz32(low)));
     }
   }
 }
 
-function pushFieldTags(
-  out: unknown[],
-  records: DatabaseWorkspaceRecords,
-  task: TaskId,
-  mask: number,
-  priorMask: number,
-  priorSource: readonly unknown[],
-  priorStart: number,
-): void {
-  if (mask === 0) return;
-  if (mask === priorMask) {
-    const count = popcount32(mask);
-    for (let i = 0; i < count; i++) out.push(priorSource[priorStart + i]);
-    return;
-  }
-  const summary = (mask & ~priorMask) !== 0 ? records.summary(task) : undefined;
-  let priorIndex = priorStart;
-  for (let bits = mask; bits !== 0; bits &= bits - 1) {
-    const low = bits & -bits;
-    if (priorMask & low) {
-      out.push(priorSource[priorIndex++]);
-    } else {
-      const bit = 31 - Math.clz32(low);
-      out.push(valueTag(summary?.[TASK_SUMMARY_FIELDS[bit]!]));
-    }
-  }
-}
-
-/**
- * Single Owner of merging prior flat proof arrays with newly recorded inputs: preserves every prior entry verbatim,
- * combines overlapping task bitmasks in place, appends newly observed entries, and returns `prior` by reference when
- * nothing changed.
- */
-function mergeFlat(
-  kind: 'pairs',
+/** Merge prior flat `[key, value, ...]` pairs with newly recorded entries, preserving prior entries verbatim. */
+function mergePairs<K extends string, V>(
   prior: readonly unknown[] | undefined,
-  recorded: ReadonlyMap<string, unknown> | undefined,
-  resolve: (key: string, value: unknown) => readonly [string, unknown],
-): readonly unknown[];
-function mergeFlat(
-  kind: 'tasks',
-  prior: readonly unknown[] | undefined,
-  recorded: ReadonlyMap<TaskId, { partMask: number; fieldMask: number }> | undefined,
-  records: DatabaseWorkspaceRecords,
-): readonly unknown[];
-function mergeFlat(
-  kind: 'owners',
-  prior: readonly unknown[] | undefined,
-  recorded: ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>> | undefined,
-  records: DatabaseWorkspaceRecords,
-): readonly unknown[];
-function mergeFlat(
-  kind: 'pairs' | 'tasks' | 'owners',
-  prior: readonly unknown[] | undefined,
-  recorded:
-    | ReadonlyMap<string, unknown>
-    | ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>>
-    | undefined,
-  extra: unknown,
+  recorded: ReadonlyMap<K, V> | undefined,
+  resolve: (key: K, value: V) => readonly [string, unknown],
 ): readonly unknown[] {
   if (!recorded?.size) return prior ?? EMPTY;
   const base = prior ?? EMPTY;
   let changed = false;
   const out: unknown[] = [];
-
-  if (kind === 'pairs') {
-    const map = recorded as ReadonlyMap<string, unknown>;
-    const resolve = extra as (key: string, value: unknown) => readonly [string, unknown];
-    const seen = new Set<string>();
-    for (let i = 0; i < base.length; i += 2) {
-      const key = base[i] as string;
-      seen.add(key);
-      out.push(key, base[i + 1]);
-    }
-    for (const [key, value] of map) {
-      if (seen.has(key)) continue;
-      changed = true;
-      const [storedKey, storedValue] = resolve(key, value);
-      out.push(storedKey, storedValue);
-    }
-    if (!changed && prior) return prior;
-    return exactArray(out);
+  const seen = new Set<string>();
+  for (let i = 0; i < base.length; i += 2) {
+    const key = base[i] as string;
+    seen.add(key);
+    out.push(key, base[i + 1]);
   }
-
-  if (kind === 'tasks') {
-    const map = recorded as ReadonlyMap<TaskId, { partMask: number; fieldMask: number }>;
-    const records = extra as DatabaseWorkspaceRecords;
-    const seen = new Set<TaskId>();
-    for (let i = 0; i < base.length;) {
-      const task = base[i] as TaskId;
-      const priorPartMask = base[i + 1] as number;
-      const priorFieldMask = base[i + 2] as number;
-      const priorPartStart = i + 3;
-      const priorFieldStart = priorPartStart + popcount32(priorPartMask);
-      const next = priorFieldStart + popcount32(priorFieldMask);
-      seen.add(task);
-      const rec = map.get(task);
-      const partMask = rec ? (priorPartMask | rec.partMask) : priorPartMask;
-      const fieldMask = rec ? (priorFieldMask | rec.fieldMask) : priorFieldMask;
-      if (partMask === priorPartMask && fieldMask === priorFieldMask) {
-        for (let j = i; j < next; j++) out.push(base[j]);
-      } else {
-        changed = true;
-        out.push(task, partMask, fieldMask);
-        pushPartTags(out, records, task, partMask, priorPartMask, base, priorPartStart);
-        pushFieldTags(out, records, task, fieldMask, priorFieldMask, base, priorFieldStart);
-      }
-      i = next;
-    }
-    for (const [task, rec] of map) {
-      if (seen.has(task)) continue;
-      changed = true;
-      out.push(task, rec.partMask, rec.fieldMask);
-      pushPartTags(out, records, task, rec.partMask, 0, EMPTY, 0);
-      pushFieldTags(out, records, task, rec.fieldMask, 0, EMPTY, 0);
-    }
-    if (!changed && prior) return prior;
-    return exactArray(out);
+  for (const [key, value] of recorded) {
+    if (seen.has(key)) continue;
+    changed = true;
+    const [storedKey, storedValue] = resolve(key, value);
+    out.push(storedKey, storedValue);
   }
+  if (!changed && prior) return prior;
+  return exactArray(out);
+}
 
-  const groups = recorded as ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>>;
-  const records = extra as DatabaseWorkspaceRecords;
+/** Merge prior flat task bitmask entries with newly observed parts/fields, preserving prior tags verbatim. */
+function mergeTasks(
+  prior: readonly unknown[] | undefined,
+  recorded: ReadonlyMap<TaskId, { readonly partMask: number; readonly fieldMask: number }> | undefined,
+  records: DatabaseWorkspaceRecords,
+): readonly unknown[] {
+  if (!recorded?.size) return prior ?? EMPTY;
+  const base = prior ?? EMPTY;
+  let changed = false;
+  const out: unknown[] = [];
+  const pushTaskTags = (
+    task: TaskId,
+    partMask: number,
+    fieldMask: number,
+    priorPartMask: number,
+    priorFieldMask: number,
+    priorSource: readonly unknown[],
+    priorPartStart: number,
+    priorFieldStart: number,
+  ): void => {
+    pushMaskedTags(out, partMask, priorPartMask, priorSource, priorPartStart,
+      bit => records.partTag(task, PROOF_PART_NAMES[bit]!));
+    const summary = (fieldMask & ~priorFieldMask) !== 0 ? records.summary(task) : undefined;
+    pushMaskedTags(out, fieldMask, priorFieldMask, priorSource, priorFieldStart,
+      bit => valueTag(summary?.[TASK_SUMMARY_FIELDS[bit]!]));
+  };
+  const seen = new Set<TaskId>();
+  for (let i = 0; i < base.length;) {
+    const task = base[i] as TaskId;
+    const priorPartMask = base[i + 1] as number;
+    const priorFieldMask = base[i + 2] as number;
+    const priorPartStart = i + 3;
+    const priorFieldStart = priorPartStart + popcount32(priorPartMask);
+    const next = priorFieldStart + popcount32(priorFieldMask);
+    seen.add(task);
+    const rec = recorded.get(task);
+    const partMask = rec ? (priorPartMask | rec.partMask) : priorPartMask;
+    const fieldMask = rec ? (priorFieldMask | rec.fieldMask) : priorFieldMask;
+    if (partMask === priorPartMask && fieldMask === priorFieldMask) {
+      for (let j = i; j < next; j++) out.push(base[j]);
+    } else {
+      changed = true;
+      out.push(task, partMask, fieldMask);
+      pushTaskTags(task, partMask, fieldMask, priorPartMask, priorFieldMask, base, priorPartStart, priorFieldStart);
+    }
+    i = next;
+  }
+  for (const [task, rec] of recorded) {
+    if (seen.has(task)) continue;
+    changed = true;
+    out.push(task, rec.partMask, rec.fieldMask);
+    pushTaskTags(task, rec.partMask, rec.fieldMask, 0, 0, EMPTY, 0, 0);
+  }
+  if (!changed && prior) return prior;
+  return exactArray(out);
+}
+
+/** Merge prior grouped flat owner entries with newly recorded owner lookups, preserving prior entries verbatim. */
+function mergeOwners(
+  prior: readonly unknown[] | undefined,
+  recorded: ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>> | undefined,
+  records: DatabaseWorkspaceRecords,
+): readonly unknown[] {
+  if (!recorded?.size) return prior ?? EMPTY;
+  const base = prior ?? EMPTY;
+  let changed = false;
+  const out: unknown[] = [];
   let priorOffset = 0;
   let totalEntries = 0;
   for (let g = 0; g < PROOF_OWNER_INDEXES.length; g++) {
     const index = PROOF_OWNER_INDEXES[g]!;
     const priorCount = base.length ? (base[priorOffset++] as number) : 0;
     const priorEnd = priorOffset + priorCount * 3;
-    const recGroup = groups.get(index);
+    const recGroup = recorded.get(index);
     const countSlot = out.length;
     out.push(0);
     let count = priorCount;
@@ -398,15 +367,14 @@ export class ProofRecorder {
   }
 
   finalize(records: DatabaseWorkspaceRecords, heldDerived: TaskDerived | ProjectedTaskSummary | undefined): TaskProof {
-    const tasks = mergeFlat('tasks', this.prior?.tasks, this.tasks, records);
-    const runs = mergeFlat('pairs', this.prior?.runs, this.runs, run => [run, records.runTag(run as RunId)]);
-    const runByRequest = mergeFlat(
-      'pairs',
+    const tasks = mergeTasks(this.prior?.tasks, this.tasks, records);
+    const runs = mergePairs(this.prior?.runs, this.runs, run => [run, records.runTag(run)]);
+    const runByRequest = mergePairs(
       this.prior?.runByRequest,
       this.runByRequest,
       (request, run) => [canonicalRequestKey(records, request), records.residentRunByRequest(request) ?? run],
     );
-    const owners = mergeFlat('owners', this.prior?.owners, this.owners, records);
+    const owners = mergeOwners(this.prior?.owners, this.owners, records);
     const hasSettings = (this.prior?.hasSettings ?? false) || this.settings;
     const settingsTag = this.prior?.hasSettings
       ? this.prior.settingsTag

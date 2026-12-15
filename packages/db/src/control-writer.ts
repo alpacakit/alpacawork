@@ -101,7 +101,13 @@ export interface ReadPointMarks {
 /** Dedicated transaction-free read-only observer for SQLite commit marks. */
 export interface ReadPointObserver {
   marks(): ReadPointMarks;
+  writable(): boolean;
   close(): void;
+}
+
+/** Single Owner of deciding whether two `WriteMark` readings came from the same connection at the same version. */
+export function sameWriteMark(a: WriteMark, b: WriteMark): boolean {
+  return a.source === b.source && a.value === b.value;
 }
 
 function writeMark(db: DatabaseSync): number {
@@ -125,7 +131,7 @@ export function controlWriteMark(root: string): WriteMark {
 }
 
 /**
- * Single Owner of reading both commit marks (`external` and `any`).
+ * Single Owner of reading both commit marks (`external` and `any`) and deciding whether S supplies the external mark.
  * Opens an independent read-only connection directly without going through `ControlStore` so it never
  * borrows a connection inside a transaction and never exposes transaction entry points.
  * In read-only mode (no writable server writer), a single read from the observer feeds both marks.
@@ -136,15 +142,18 @@ export function openReadPointObserver(
 ): ReadPointObserver {
   const db = connectControlDatabase(root, { busyTimeoutMs: options?.busyTimeoutMs ?? 0 }, true);
   let closed = false;
+  const isWritable = (): boolean => options?.readOnly?.() !== true && serverWriter(root) !== undefined;
   return {
     marks(): ReadPointMarks {
       if (closed) throw new Error('ReadPointObserver is closed');
       const any = writeMark(db);
-      const writer = options?.readOnly?.() ? undefined : serverWriter(root);
-      if (writer) {
-        return { external: { value: writeMark(writer), source: writeMarkSource(writer) }, any };
+      if (isWritable()) {
+        return { external: controlWriteMark(root), any };
       }
       return { external: { value: any, source: writeMarkSource(db) }, any };
+    },
+    writable(): boolean {
+      return isWritable();
     },
     close(): void {
       if (closed) return;

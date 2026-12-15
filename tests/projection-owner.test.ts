@@ -1922,6 +1922,24 @@ test('pruning skips while published frame external mark differs from S so undecl
     assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false],
       'recovery of the preserved undeclared S write must run in delta mode');
     assert.equal(owner.current!.records.summary(t1.external_id)?.title, 'Undeclared during rebuild');
+    // A rolled-back prune transaction must not advance lastPruned before COMMIT succeeds.
+    const writer = serverWriter(root)!;
+    const origExec = writer.exec.bind(writer);
+    let failCommitOnce = true;
+    writer.exec = (sql: string) => {
+      if (failCommitOnce && sql === 'COMMIT') {
+        failCommitOnce = false;
+        throw new Error('Synthetic prune commit failure');
+      }
+      return origExec(sql);
+    };
+    try {
+      assert.throws(() => owner.pruneRecordChanges(), /Synthetic prune commit failure/);
+    } finally {
+      writer.exec = origExec;
+    }
+    assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
+      'rolled-back prune must leave the record_changes row in place');
     assert.equal(owner.pruneRecordChanges(), 1, 'pruning succeeds once the published frame carries S current external mark');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 0);
   } finally {

@@ -23,9 +23,9 @@ import { fieldCatalog, fieldDefSchema, RESULT_HEAD_LENGTH, resultHead,
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
-import type { ChangeKey, ReadPointMarks, ReadPointObserver } from '@alpacawork/db';
+import type { ChangeKey, ReadPointMarks, ReadPointObserver, WriteMark } from '@alpacawork/db';
 import { RunStore, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { controlSchemaFingerprint, readControlDatabase, recordSequence, shippedControlSchemaFingerprint } from '@alpacawork/db';
+import { controlSchemaFingerprint, readControlDatabase, recordSequence, sameWriteMark, shippedControlSchemaFingerprint } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -1358,11 +1358,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
    */
   compareMarks(seen: ReadPointMarks): MarkComparison {
     const held = this.readPointFacts.marks;
-    if (seen.external.source !== held.external.source || seen.external.value !== held.external.value) {
-      return 'outside-write';
-    }
+    if (!sameWriteMark(seen.external, held.external)) return 'outside-write';
     if (seen.any === held.any) return 'none';
     return 'committed';
+  }
+  /** True when the given external `WriteMark` matches this snapshot's pinned external mark. */
+  sameExternalMark(external: WriteMark): boolean {
+    return sameWriteMark(external, this.readPointFacts.marks.external);
   }
   private readRecordChangesSince(db: DatabaseSync): { readonly rows: readonly RecordChangeRow[]; readonly sequence: number } {
     return readPoint(db, () => {
@@ -1663,10 +1665,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const resident = this.residentOwner('closingReturnOwner', request);
     if (resident !== undefined) return resident;
     // Cross-task `closedRequests` edges have `ownEdges === false` and stay resident, so only a frozen owner can hide one.
-    if (!this.frozen.size) return undefined;
+    if (!this.frozen.size || this.cannotBeInFrozenTask('request', request)) return undefined;
     const known = this.knownRecordOwner('request', request);
-    if (known !== undefined) {
-      if (!known || !this.isFrozen(known) || !successor.isFrozen(known)) return undefined;
+    if (known) {
+      if (!successor.isFrozen(known)) return undefined;
       return frozenReadMemo(successor, `closingReturnOwner:${request}:${known}`,
         () => successor.readClosingReturnOwner(request, known));
     }

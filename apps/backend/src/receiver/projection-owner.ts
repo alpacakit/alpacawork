@@ -3,7 +3,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
-import { controlSchemaDifference, ControlStore, controlWriteMark, openReadPointObserver, serverWriter, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
+import { controlSchemaDifference, ControlStore, controlWriteMark, openReadPointObserver, sameWriteMark, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
 import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { runPresentationParts } from './projection-contract.js';
@@ -135,24 +135,25 @@ export class ProjectionOwner {
     if (through <= 0) return 0;
     const control = new ControlStore(this.options.root);
     try {
-      return control.write(db => {
+      const result = control.write(db => {
         const external = controlWriteMark(this.options.root);
         // Only prune while S's external mark matches the published frame (watch verified and unchanged).
-        if (frame.records.compareMarks({ external, any: 0 }) === 'outside-write') return 0;
+        if (!frame.records.sameExternalMark(external)) return { deleted: 0 };
         if (this.lastPruned
           && this.lastPruned.seq === through
-          && this.lastPruned.external.source === external.source
-          && this.lastPruned.external.value === external.value) return 0;
+          && sameWriteMark(this.lastPruned.external, external)) return { deleted: 0 };
         const deleted = Number(db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(through).changes);
-        this.lastPruned = { external, seq: through };
-        return deleted;
+        return { deleted, pruned: { external, seq: through } };
       });
+      // Advance the pruned watermark only after COMMIT so a rolled-back delete does not skip pruning on retry.
+      if (result.pruned) this.lastPruned = result.pruned;
+      return result.deleted;
     } finally {
       control.close();
     }
   }
   private writable(): boolean {
-    return this.options.readOnly?.() !== true && serverWriter(this.options.root) !== undefined;
+    return this.observer.writable();
   }
   get generation(): string { return this.options.generation; }
   notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }
