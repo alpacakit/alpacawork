@@ -744,6 +744,7 @@
     },
     "live": {
       "asked": "Encargo",
+      "askedAgain": "Corrección pedida",
       "exchanges": "Intercambios de este trabajo hasta ahora",
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"

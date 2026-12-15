@@ -407,9 +407,9 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
 
 /** A working person as the card shows one, reduced to what the turn gives it: what they were asked, what came of it, and its press. */
 function Person({ run, live }: { run: { id: string; placementId: string }; live: LiveTurn }) {
-  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part);
-  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={live.people.has(key)} onClick={event => live.toggle(key, event.currentTarget)}>
-    {aim && <span data-turn-aim>{aim}</span>}{part && <LiveOutcome part={part} />}</button></div>;
+  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part), open = live.people.has(key);
+  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}>
+    {aim && <span data-turn-aim>{aim.words}</span>}{part && <LiveOutcome part={part} open={open} />}</button></div>;
 }
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
@@ -442,7 +442,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   expect(container.querySelector("[data-turn-flow], [data-turn-job]")).toBeNull();
 });
 
-test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
+test("in the card, a person keeps what was sent back of them on another model, said only opened, and stays open when done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
@@ -456,9 +456,11 @@ test("in the card, a person keeps what was sent back of them on another model, a
   }
   read.work.mockImplementation(async () => value(false));
   const queries = client(), { container, rerender } = render(page(queries, <Card done={false} />));
-  await waitFor(() => expect(container.querySelector("[data-turn-outcome]")).not.toBeNull());
-  expect(container.querySelectorAll("[data-turn-seat]")).toHaveLength(1);
+  await waitFor(() => expect(container.querySelectorAll("[data-turn-seat]")).toHaveLength(1));
+  // Folded, the card says what they are at, not how their earlier reports were taken.
+  expect(container.querySelector("[data-turn-outcome]")).toBeNull();
   fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
+  await waitFor(() => expect(container.querySelector("[data-turn-outcome]")).not.toBeNull());
   read.work.mockImplementation(async () => value(true));
   rerender(page(queries, <Card done />));
   await waitFor(() => expect(container.textContent).toContain("done 2"));

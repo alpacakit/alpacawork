@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, reportEnd, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -75,6 +75,15 @@ test("reports sent back are followed to their end, and the end is not counted tw
   const back = verdict("fix", "shortfall"), follow = (to: string, end: "sentBack" | "adopted") => ({ job: to, later: false, end, at: at(3), last: { end: "adopted" as const, at: at(5) } });
   const outcome = seatOutcome(work([job("1", 1, { verdicts: [{ ...back, next: follow("2", "sentBack") }] }), job("2", 2, { verdicts: [{ ...back, next: follow("3", "adopted") }] }), job("3", 4, { verdicts: [verdict("adopted")] }), job("4", 6, { verdicts: [verdict("adopted")] }), job("5", 8)]), "m");
   expect(outcome).toMatchObject({ by: "asker", adopted: 1, reports: 5, back: { times: 2, jobs: 1, causes: [["shortfall", 2]], ends: [{ end: "adopted", count: 1 }] } });
+});
+
+test("a report says in one word where it stands now: a report sent back says where its fix got to", () => {
+  const back = (end: "working" | "adopted") => ({ ...verdict("fix"), next: { job: "2", later: false, end: "sentBack" as const, at: at(3), last: { end, at: at(5) } } });
+  expect(reportEnd(job("1", 1, { verdicts: [back("adopted")] }))).toBe("adopted");
+  expect(reportEnd(job("1", 1, { verdicts: [back("working")] }))).toBe("working");
+  expect(reportEnd(job("1", 1, { verdicts: [verdict("dropped")] }))).toBe("dropped");
+  expect(reportEnd(job("1", 1, { verdicts: [verdict("continue")] }))).toBeNull();
+  expect(reportEnd(job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { reason: "exit" } }, verdicts: [verdict("adopted")] }))).toBe("failed");
 });
 
 test("a failed Run says only that it failed; nothing recorded, nothing said", () => {

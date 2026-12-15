@@ -675,6 +675,7 @@
     },
     "live": {
       "asked": "頼まれたこと",
+      "askedAgain": "手直しの依頼",
       "exchanges": "この回のやり取りの流れ",
       "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"

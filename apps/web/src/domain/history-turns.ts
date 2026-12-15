@@ -81,6 +81,15 @@ export const adopted = (verdict: Pick<TurnVerdict, "code"> | null | undefined) =
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
+/**
+ * Where one report stands now, in one word: taken, set aside, failed, or sent back and where the fix got to; null while
+ * nobody has judged it. How it got there (each time it was sent back, and why) is said only where it is asked for.
+ */
+export function reportEnd(job: TurnJob): Ends["end"] | null {
+  if (job.report?.failure) return "failed";
+  const verdict = verdictOf(job);
+  return adopted(verdict) ? "adopted" : setAside(verdict) ? "dropped" : sentBack(verdict) ? verdict!.next?.last.end ?? "sentBack" : null;
+}
 export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
 
 type Ends = { end: NonNullable<TurnVerdict["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };

@@ -675,6 +675,7 @@
     },
     "live": {
       "asked": "受托内容",
+      "askedAgain": "修改请求",
       "exchanges": "本轮工作的往来经过",
       "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
