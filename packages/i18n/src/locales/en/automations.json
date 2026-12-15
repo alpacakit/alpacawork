@@ -510,6 +510,7 @@
     "willComment": "comment on a task",
     "willCreate": "create tasks · {{number}}",
     "willDisable": "turn off the automation",
+    "willWriteFolder": "write to the automation folder ({{path}})",
     "willSend": "send to {{names}}",
     "write": "Enter data manually",
     "writeLabel": "Trial data (JSON)"

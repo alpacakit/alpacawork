@@ -533,6 +533,7 @@
     "willComment": "comentar en una tarea",
     "willCreate": "crear tareas · {{number}}",
     "willDisable": "desactivar la automatización",
+    "willWriteFolder": "escribir en la carpeta de la automatización ({{path}})",
     "willSend": "enviar a {{names}}",
     "write": "Introducir datos manualmente",
     "writeLabel": "Datos de prueba (JSON)"

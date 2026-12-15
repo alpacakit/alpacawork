@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 /** Durable publication of files outside the control database. The database owns intent and receipts. */
 import { randomUUID, createHash } from 'node:crypto';
 import { closeSync, constants, readFileSync, writeSync, openSync, statSync, mkdirSync, unlinkSync, copyFileSync } from 'node:fs';
@@ -10,12 +10,20 @@ import { assertServeAdmission } from '../release/journal.js';
 import { reportMediaReferences, reportEmbed } from '@alpacawork/contract/report-media';
 import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
 import { MAX_FILE_BYTES, problemSchema, valuesText } from '@alpacawork/contract';
+import { AUTOMATION_FOLDER_LIMITS, automationFolderFilePathSchema, automationFolderPath,
+  isAutomationFolderPath } from '@alpacawork/contract/automation-program';
+import { parseTaskId } from '@alpacawork/raw/task-id';
+import { automationIdSchema } from '@alpacawork/raw/automation';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { CONFIG_FILE, MAX_DOCUMENT, type FieldValue, type TaskActor } from '@alpacawork/raw';
 import { FileWriter, readOpenedFile, type OpenedFile } from '../raw/storage.js';
 import type { AuthorizedWriter } from './authorize.js';
 import { taskFolder } from './task-store.js';
 
+function decodeFolderText(bytes: Uint8Array): string {
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { throw new Problem(PROBLEM_CODE.invalidInput, 'Automation files must be UTF-8 text'); }
+}
 export const fileDigest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 type Kind = 'put' | 'delete' | 'move';
 type State = 'prepared' | 'published' | 'needs_review';
@@ -26,6 +34,14 @@ type Row = { id: string; op_id: string; kind: Kind; task_uuid: string | null;
 type Receipt<T> = { status: number; body: T; operation?: string; audit?: { actor: TaskActor; at: string } };
 type FileOutcome<T> = { state: 'published'; status: number; body: T; replayed: boolean } |
   { state: 'pending' | 'needs_review' };
+/** The durable publication state, independent of an invocation or its caller's receipt. */
+export function readFilePublication(db: DatabaseSync, opId: string) {
+  const row = db.prepare('SELECT state,result_json FROM file_operations WHERE op_id=?').get(opId);
+  if (!row) return null;
+  const saved = filePublication(row as Pick<Row, 'state' | 'result_json'>);
+  return saved.state === 'published' ? { state: 'committed', status: saved.status, body: saved.body } as const : saved;
+}
+
 /** The single conversion for an identified operation's own durable publication outcome. */
 export function requirePublished<T>(outcome: FileOutcome<T>): asserts outcome is Extract<FileOutcome<T>, { state: 'published' }> {
   if (outcome.state === 'published') {
@@ -85,6 +101,10 @@ function savedOutcome(row: Pick<Row, 'fingerprint' | 'kind' | 'state' | 'result_
   if (row.fingerprint !== wanted || row.kind !== kind)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
       { reason: { kind: 'operation_id_belongs_different_input' } });
+  return filePublication(row);
+}
+
+function filePublication(row: Pick<Row, 'state' | 'result_json'>): FileOutcome<unknown> {
   if (row.state !== 'published') return { state: row.state === 'prepared' ? 'pending' : 'needs_review' };
   const receipt = JSON.parse(row.result_json) as Receipt<unknown>;
   return { state: 'published', status: receipt.status, body: receipt.body, replayed: true };
@@ -92,6 +112,27 @@ function savedOutcome(row: Pick<Row, 'fingerprint' | 'kind' | 'state' | 'result_
 const managedPutFingerprint = (path: string, key: unknown, bytes: Buffer) => fingerprint(['file.put', path, key, fileDigest(bytes)]);
 const managedDeleteFingerprint = (path: string, key: unknown) => fingerprint(['file.delete', path, key]);
 const managedMoveFingerprint = (source: string, destination: string) => fingerprint(['file.move', source, destination]);
+
+function projectAutomationPath(path: string) {
+  const [directory, project, ...parts] = pathParts(path);
+  const name = parts.join('/');
+  return directory === 'tasks' && project && parseTaskId(project)?.kind === 'project' && isAutomationFolderPath(name)
+    ? { project, name } : null;
+}
+
+function requireAutomationFilePath(path: string): void {
+  if (!automationFolderFilePathSchema.safeParse(path).success)
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use a relative text file path within the automation folder');
+}
+
+export function checkAutomationFolderSize(files: ReadonlyMap<string, number>, path: string, bytes: number) {
+  if (bytes > AUTOMATION_FOLDER_LIMITS.fileBytes)
+    throw new Problem(PROBLEM_CODE.tooLarge, 'Automation text files are limited to 64 KiB');
+  const prior = files.get(path);
+  const total = [...files.values()].reduce((sum, size) => sum + size, bytes - (prior ?? 0));
+  if (files.size + Number(prior === undefined) > AUTOMATION_FOLDER_LIMITS.files || total > AUTOMATION_FOLDER_LIMITS.totalBytes)
+    throw new Problem(PROBLEM_CODE.tooLarge, 'Automation folders are limited to 50 files and 1 MiB');
+}
 
 /** All paths are data-directory relative. Every filesystem walk is anchored to an open directory. */
 export class FileJournal {
@@ -125,8 +166,11 @@ export class FileJournal {
   }
   /** A delegated write must stay in the named Task folder, even when locally created file paths contain aliases. */
   assertDirectTaskPath(id: string, name: string): void {
+    this.assertDirectPath(`${taskFolder(id)}/${name}`);
+  }
+  private assertDirectPath(managedPath: string): void {
     let path = this.root;
-    for (const part of pathParts(`${taskFolder(id)}/${name}`)) {
+    for (const part of pathParts(managedPath)) {
       path = join(path, part);
       const entry = lstatSync(path, { throwIfNoEntry: false });
       if (!entry) return;
@@ -134,6 +178,81 @@ export class FileJournal {
         throw new Problem(PROBLEM_CODE.unsafePath, 'A delegated file write cannot follow a symbolic link', undefined,
           { reason: { kind: 'delegated_file_write_symlink' } });
     }
+  }
+  private folderPath(project: string, automation: string): string {
+    if (parseTaskId(project)?.kind !== 'project') throw new Problem(PROBLEM_CODE.invalidInput, 'Use a project ID');
+    return `${taskFolder(project)}/${automationFolderPath(automation)}`;
+  }
+
+  private folderEntries(folder: string) {
+    this.assertDirectPath(folder);
+    const directory = join(this.root, folder);
+    const entries: { path: string; bytes: number; updatedAt: string }[] = [];
+    const walk = (base: string, depth: number) => {
+      if (!depth) return;
+      let names: string[];
+      try { names = readdirSync(base); }
+      catch (error) { if (hasCode(error, 'ENOENT')) return; throw error; }
+      for (const name of names) {
+        const absolute = join(base, name);
+        const stat = lstatSync(absolute, { throwIfNoEntry: false });
+        if (stat?.isDirectory()) walk(absolute, depth - 1);
+        if (stat?.isFile()) entries.push({ path: relative(directory, absolute).split(sep).join('/'),
+          bytes: stat.size, updatedAt: stat.mtime.toISOString() });
+      }
+    };
+    walk(directory, 3);
+    return entries;
+  }
+
+  private assertFolderAvailable(db: DatabaseSync, path: string): void {
+    if (isReserved(reservedPaths(db), path))
+      throw new Problem(PROBLEM_CODE.busy, 'File publication is pending');
+  }
+
+  listAutomationFolder(db: DatabaseSync, project: string, automation: string) {
+    const folder = this.folderPath(project, automation);
+    this.assertFolderAvailable(db, folder);
+    return this.folderEntries(folder).filter(file => automationFolderFilePathSchema.safeParse(file.path).success)
+      .map(file => ({ ...file, digest: this.readAutomationFile(db, project, automation, file.path).digest }))
+      .filter((file): file is typeof file & { digest: string } => file.digest !== null)
+      .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  }
+
+  readAutomationFile(db: DatabaseSync, project: string, automation: string, name: string) {
+    const path = this.folderPath(project, automation) + '/' + automationFolderFilePathSchema.parse(name);
+    this.assertDirectPath(path);
+    this.assertFolderAvailable(db, path);
+    const writer = new FileWriter(this.root);
+    try {
+      const bytes = this.bytes(writer, path, AUTOMATION_FOLDER_LIMITS.fileBytes);
+      return bytes === null ? { path: name, content: null, digest: null }
+        : { path: name, content: decodeFolderText(bytes), digest: fileDigest(bytes) };
+    } finally { writer.close(); }
+  }
+
+  /** Serialize folder publications so paths, text and quotas are checked at reservation. */
+  private checkAutomationFolderWrite(db: DatabaseSync, p: Prepare, path: string, project: string, name: string) {
+    const [namespace, automation, ...parts] = name.split('/');
+    if (namespace !== 'automations' || !automationIdSchema.safeParse(automation).success)
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Use automations/<automation ID>/<relative text file path>');
+    const relativePath = parts.join('/');
+    const folder = this.folderPath(project, automation!);
+    this.assertFolderAvailable(db, folder);
+    const files = new Map(this.folderEntries(folder).map(file => [file.path, file.bytes]));
+    if (p.kind === 'move') {
+      const source = p.source!;
+      if (overlaps(source, path)) throw new Problem(PROBLEM_CODE.invalidInput, 'An automation folder cannot be moved into itself');
+      for (const file of files.keys()) if (overlaps(folder + '/' + file, source)) files.delete(file);
+      const writer = new FileWriter(this.root);
+      try { return this.manifest(writer, source, path, files); }
+      finally { writer.close(); }
+    }
+    requireAutomationFilePath(relativePath);
+    const staged = join(this.root, p.stage!);
+    checkAutomationFolderSize(files, relativePath, statSync(staged).size);
+    decodeFolderText(readFileSync(staged));
+    return null;
   }
   assertAvailable(path: string) {
     this.withAvailablePath(path, () => undefined);
@@ -192,6 +311,7 @@ export class FileJournal {
     if (input.bytes.length > MAX_FILE_BYTES) throw new Problem(PROBLEM_CODE.tooLarge, 'File exceeds size limit', undefined, { reason: { kind: 'file_exceeds_size_limit' } });
     const existing = this.existing(input.opId, input.fingerprint, 'put');
     if (existing) return existing as FileOutcome<T>;
+    if (projectAutomationPath(input.path)) this.assertDirectPath(input.path);
     if (input.expectedDigest === null) {
       const display = input.task ? input.path.slice(taskFolder(input.task.id).length + 1) : input.path;
       assertCreatablePath(input.path, display);
@@ -234,7 +354,7 @@ export class FileJournal {
     const writer = new FileWriter(this.root);
     let manifest: string | null;
     try {
-      manifest = this.manifest(writer, input.source);
+      manifest = this.manifest(writer, input.source, input.destination);
       if (!manifest) throw new Problem(PROBLEM_CODE.notFound, 'Attachment folder does not exist', undefined, { reason: { kind: 'attachment_folder_does_not_exist' } });
       if (this.exists(writer, input.destination)) throw new Problem(PROBLEM_CODE.conflict, 'Destination attachment folder exists', undefined, { reason: { kind: 'destination_attachment_folder_exists' } });
     } finally { writer.close(); }
@@ -351,7 +471,15 @@ export class FileJournal {
     const ledger = db.prepare('SELECT fingerprint FROM cli_operations WHERE op_id=?').get(p.opId);
     if (ledger) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
     const paths = [p.source, p.destination].filter((path): path is string => !!path);
-    if (p.task) for (const path of paths) this.assertUnsentAttachment(db, p.task.id, path);
+    let automationMoveDigest: string | null = null;
+    for (const path of paths) {
+      const automation = projectAutomationPath(path);
+      if (automation) {
+        this.assertDirectPath(path);
+        if (path === p.destination)
+          automationMoveDigest = this.checkAutomationFolderWrite(db, p, path, automation.project, automation.name);
+      } else if (p.task) this.assertUnsentAttachment(db, p.task.id, path);
+    }
     const reservations = reservedPaths(db);
     if (paths.some(path => isReserved(reservations, path)))
       throw new Problem(PROBLEM_CODE.conflict, 'File path is reserved by another operation', undefined, { reason: { kind: 'file_path_reserved_by_another_operation' } });
@@ -362,7 +490,7 @@ export class FileJournal {
           { reason: { kind: 'file_name_case_collision', path: p.destination! } });
       if (p.kind==='put' && this.digestAt(writer,p.destination!)!==p.oldDigest ||
           p.kind==='delete' && this.digestAt(writer,p.source!)!==p.oldDigest ||
-          p.kind==='move' && (this.manifest(writer,p.source!)!==p.oldDigest || this.exists(writer,p.destination!)))
+          p.kind==='move' && ((automationMoveDigest ?? this.manifest(writer,p.source!,p.destination!))!==p.oldDigest || this.exists(writer,p.destination!)))
         throw new Problem(PROBLEM_CODE.conflict, 'File changed before reservation', undefined, { reason: { kind: 'file_changed_before_reservation' } });
     } finally { writer.close(); }
     const id = randomUUID();
@@ -415,7 +543,7 @@ export class FileJournal {
       platform.files.syncDirectory(dirname(source)); platform.files.syncDirectory(dirname(tombstone));
     } else {
       const source = join(writer.root, row.source_path!), destination = this.parent(writer,row.destination_path!,true);
-      if (this.manifest(writer,row.source_path!) !== row.old_digest || this.exists(writer,row.destination_path!))
+      if (this.manifest(writer,row.source_path!,row.destination_path!) !== row.old_digest || this.exists(writer,row.destination_path!))
         throw new Problem(PROBLEM_CODE.conflict, 'Attachment folder changed during move', undefined, { reason: { kind: 'attachment_folder_changed_during_move' } });
       platform.files.replace(source, join(destination.directory, destination.name));
       platform.files.syncDirectory(dirname(source)); platform.files.syncDirectory(destination.directory);
@@ -425,7 +553,9 @@ export class FileJournal {
     try { return statSync(join(writer.root, ...pathParts(path))).isDirectory(); }
     catch (error) { if (hasCode(error,'ENOENT')) return false; throw error; }
   }
-  private manifest(writer: FileWriter, path: string): string | null {
+  private manifest(writer: FileWriter, path: string, destination: string, files?: Map<string, number>): string | null {
+    const automation = projectAutomationPath(destination);
+    if (automation) return this.automationMoveManifest(writer, path, automation.name.split('/').slice(2), files);
     const directory = join(writer.root, ...pathParts(path));
     try {
       const files=writer.entries(directory).map(entry => {
@@ -435,6 +565,40 @@ export class FileJournal {
       }).sort((a,b)=>a[0].localeCompare(b[0]));
       return fingerprint(files);
     } catch (error) { if (hasCode(error,'ENOENT')) return null; throw error; }
+  }
+  /** A move into an automation folder validates and fingerprints the same tree. */
+  private automationMoveManifest(writer: FileWriter, path: string, prefix: string[], files = new Map<string, number>()): string | null {
+    requireAutomationFilePath([...prefix, 'file.txt'].join('/'));
+    this.assertDirectPath(path);
+    const root = join(writer.root, ...pathParts(path));
+    const entries: [string, string | null][] = [];
+    const walk = (directory: string, relativePath: string[]) => {
+      for (const { name, type } of writer.entries(directory)) {
+        const parts = [...relativePath, name];
+        const child = parts.join('/');
+        const target = [...prefix, ...parts].join('/');
+        if (type !== 4 && type !== 8)
+          throw new Problem(PROBLEM_CODE.invalidInput, 'An automation folder move accepts only regular files and directories');
+        assertCreatablePath(target);
+        this.assertDirectPath(path + '/' + child);
+        if (type === 4) {
+          requireAutomationFilePath(target + '/file.txt');
+          entries.push([child, null]);
+          walk(join(directory, name), parts);
+          continue;
+        }
+        requireAutomationFilePath(target);
+        const bytes = writer.readAt(directory, name, AUTOMATION_FOLDER_LIMITS.fileBytes);
+        if (!bytes) throw new Problem(PROBLEM_CODE.conflict, 'File changed during automation folder inspection');
+        checkAutomationFolderSize(files, target, bytes.length);
+        decodeFolderText(bytes);
+        files.set(target, bytes.length);
+        entries.push([child, fileDigest(bytes)]);
+      }
+    };
+    if (!lstatSync(root, { throwIfNoEntry: false })) return null;
+    walk(root, []);
+    return fingerprint(entries.sort((a, b) => a[0].localeCompare(b[0])));
   }
   private finish(row: Row): FileOutcome<unknown> {
     const writer=new FileWriter(this.root);
@@ -457,15 +621,15 @@ export class FileJournal {
           this.digestAt(writer,row.stage_path!) === null
         : row.kind === 'delete' ? this.digestAt(writer,row.source_path!) === null &&
           this.digestAt(writer,row.tombstone_path!) === row.old_digest
-        : this.manifest(writer,row.source_path!) === null &&
-          this.manifest(writer,row.destination_path!) === row.old_digest;
+        : this.manifest(writer,row.source_path!,row.destination_path!) === null &&
+          this.manifest(writer,row.destination_path!,row.destination_path!) === row.old_digest;
       if (!published()) {
         const before = row.kind === 'put' ? this.digestAt(writer,row.stage_path!) === row.new_digest &&
             this.digestAt(writer,row.destination_path!) === row.old_digest
           : row.kind === 'delete' ? this.digestAt(writer,row.source_path!) === row.old_digest &&
             this.digestAt(writer,row.tombstone_path!) === null
-          : this.manifest(writer,row.source_path!) === row.old_digest &&
-            this.manifest(writer,row.destination_path!) === null;
+          : this.manifest(writer,row.source_path!,row.destination_path!) === row.old_digest &&
+            this.manifest(writer,row.destination_path!,row.destination_path!) === null;
         if (!before) {
           this.markNeedsReview(row.id);
           return { state:'needs_review' };
@@ -548,14 +712,22 @@ export class FileJournal {
     return this.finish(prepared);
   }
   putTaskFile<T>(input: { task: string; name: string; opId: string; bytes: Buffer;
-    expectedDigest?: string; result: T; fingerprintKey?: unknown; grant: WriteGrant }): FileOutcome<T> {
+    expectedDigest?: string; result: T; fingerprintKey?: unknown; grant: WriteGrant; automationInput?: unknown }): FileOutcome<T> {
     const path=this.taskPath(input.task,input.name,true), digest=fileDigest(input.bytes);
     const uuid=this.taskLocation(input.task,true).uuid;
-    const fp=fingerprint(['file.put',uuid,input.fingerprintKey ?? input.name,
-      input.fingerprintKey === undefined ? input.expectedDigest ?? null : null,digest]);
+    const fp=input.automationInput === undefined
+      ? fingerprint(['file.put',uuid,input.fingerprintKey ?? input.name,input.fingerprintKey === undefined ? input.expectedDigest ?? null : null,digest])
+      : this.automationFingerprint(uuid, input.name, input.automationInput);
     return this.putPublished({ path, opId: input.opId, bytes: input.bytes,
       expectedDigest: input.expectedDigest ?? null, fingerprint: fp, result: input.result,
       task: { id: input.task, uuid, grant: input.grant } });
+  }
+  private automationFingerprint(uuid: string, name: string, input: unknown) {
+    return fingerprint(['automation.folder', uuid, name, input]);
+  }
+  replayAutomationWrite<T>(db: DatabaseSync, taskUuid: string, name: string, opId: string, input: unknown): FileOutcome<T> | null {
+    const row = db.prepare('SELECT fingerprint,kind,state,result_json FROM file_operations WHERE op_id=?').get(opId) as Row | undefined;
+    return row ? savedOutcome(row, this.automationFingerprint(taskUuid, name, input), 'put') as FileOutcome<T> : null;
   }
   deleteTaskFile<T>(input: { task: string; name: string; opId: string; expectedDigest: string;
     result: T; fingerprintKey?: unknown; grant: WriteGrant }): FileOutcome<T> {
@@ -622,15 +794,11 @@ export class FileJournal {
   operationGet(opId: string) {
     const store=this.store();
     try { return store.read(db=>{
-      const row=db.prepare('SELECT state,result_json FROM file_operations WHERE op_id=?').get(opId);
-      if (!row) {
-        const receipt=db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
-        return receipt ? {state:'committed',status:Number(receipt.status),body:JSON.parse(String(receipt.response_json))}
-          : {state:'not_found'} as const;
-      }
-      if (row.state!=='published') return {state:String(row.state)==='prepared'?'pending':'needs_review'};
-      const receipt=JSON.parse(String(row.result_json)) as Receipt<unknown>;
-      return {state:'committed',status:receipt.status,body:receipt.body};
+      const publication = readFilePublication(db, opId);
+      if (publication) return publication;
+      const receipt=db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+      return receipt ? {state:'committed',status:Number(receipt.status),body:JSON.parse(String(receipt.response_json))}
+        : {state:'not_found'} as const;
     }); } finally { store.close(); }
   }
   /** A restore has a different time point. Observe first; never finish old intents or clean their evidence. */
@@ -641,14 +809,14 @@ export class FileJournal {
     try { store.read(db => {
       const rows=db.prepare('SELECT * FROM file_operations ORDER BY rowid').all() as Row[];
       for (const row of rows) if (row.state !== 'published') add('old_file_intent',row.id);
-      const expected=new Map<string,{digest:string|null;folder:boolean}>();
+      const expected=new Map<string,{digest:string|null;moveDestination:string|null}>();
       for (const row of rows) if (row.state === 'published') {
-        if (row.source_path) expected.set(row.source_path,{digest:null,folder:row.kind==='move'});
-        if (row.destination_path) expected.set(row.destination_path,{digest:row.kind==='move'?row.old_digest:row.new_digest,folder:row.kind==='move'});
+        if (row.source_path) expected.set(row.source_path,{digest:null,moveDestination:row.kind==='move'?row.destination_path:null});
+        if (row.destination_path) expected.set(row.destination_path,{digest:row.kind==='move'?row.old_digest:row.new_digest,moveDestination:row.kind==='move'?row.destination_path:null});
       }
       for (const [path,state] of expected) {
         try {
-          const actual=state.folder?this.manifest(writer,path):this.digestAt(writer,path);
+          const actual=state.moveDestination?this.manifest(writer,path,state.moveDestination):this.digestAt(writer,path);
           if (actual!==state.digest) add(actual===null?'missing_file':'changed_file',path,actual===null && state.digest!==null);
         } catch { add('unreadable_file',path); }
       }

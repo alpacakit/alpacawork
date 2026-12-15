@@ -123,7 +123,7 @@ export type AutomationEventReference = {
 };
 
 export type AutomationRunError = {
-  code: "limit" | "forbidden" | "invalid" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing" | "interrupted" | "timeout" | "program_start_failed" | "program_no_result" | null;
+  code: "limit" | "forbidden" | "invalid" | "conflict" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing" | "interrupted" | "timeout" | "program_start_failed" | "program_no_result" | null;
   message: string | null;
   file: string | null;
   line: number | null;
@@ -280,7 +280,7 @@ export type SignalEvent = {
 
 export type AutomationEvent = ScheduleEvent | TaskStateChangedEvent | TaskMessageEvent | RunStateChangedEvent | SignalEvent;
 
-export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing";
+export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "conflict" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing";
 
 export type AutomationRunOperation = {
   name: string;
@@ -1018,6 +1018,7 @@ export const automationShapes = {
               "limit",
               "forbidden",
               "invalid",
+              "conflict",
               "temporary",
               "unknown_result",
               "ai_unavailable",
@@ -1455,6 +1456,7 @@ export const automationShapes = {
       "limit",
       "forbidden",
       "invalid",
+      "conflict",
       "temporary",
       "unknown_result",
       "ai_unavailable",

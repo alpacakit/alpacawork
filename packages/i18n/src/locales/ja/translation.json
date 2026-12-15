@@ -26,6 +26,8 @@
         "project": "プロジェクトの場合",
         "project_above": "自分のプロジェクトより上のプロジェクトの場合",
         "project_addon": "（インストール済みのアドオンのフォルダ addons/ に書き込む場合）",
+        "outside_automation_folder": "（プロジェクトの自動化フォルダ以外に書き込む場合）",
+        "automation_folder": "（この Run のタスクを作った自動化のフォルダに書き込む場合）",
         "review": "利用者の確認を待つ場合",
         "same_project": "自分のプロジェクト内の場合",
         "task": "プロジェクト以外のタスクの場合",

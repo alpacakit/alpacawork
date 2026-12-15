@@ -1,7 +1,7 @@
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, linkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, linkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -396,4 +396,67 @@ for (const kind of ['put', 'delete'] as const) test(`a ${kind} interrupted betwe
   const replay = kind === 'put' ? journal.putTaskFile({ ...request, bytes })
     : journal.deleteTaskFile({ ...request, expectedDigest: fileDigest(bytes) });
   assert.equal(receipt(replay).replayed, true);
+}));
+
+test('project task file writes share the automation folder format and storage limits', () => fixture(root => {
+  const journal = new FileJournal(root), task = 'P1';
+  const save = (path: string, bytes: Buffer) => receipt(journal.putTaskFile({
+    task, name: 'automations/A1/' + path, opId: randomUUID(), bytes, result: {}, grant: grant(task),
+  }));
+  assert.throws(() => save('payload.bin', Buffer.alloc(10)), { code: 'invalid_input' });
+  assert.throws(() => save('binary.md', Buffer.from([255])), { code: 'invalid_input' });
+  assert.throws(() => save('too-large.md', Buffer.alloc(65_537)), { code: 'too_large' });
+  for (let file = 0; file < 16; file++) save(`large/${file}.txt`, Buffer.alloc(65_536, 'x'));
+  assert.throws(() => save('over-total.txt', Buffer.from('x')), { code: 'too_large' });
+  journal.deleteTaskFile({ task, name: 'automations/A1/large/0.txt', opId: randomUUID(),
+    expectedDigest: fileDigest(Buffer.alloc(65_536, 'x')), result: {}, grant: grant(task) });
+  for (let file = 0; file < 35; file++) save(`small/${file}.txt`, Buffer.from('x'));
+  assert.throws(() => save('over-count.txt', Buffer.from('x')), { code: 'too_large' });
+  assert.equal(String(journal.readTaskFile(task, 'automations/A1/small/34.txt')), 'x');
+}));
+
+test('moving a folder into project automation memory enforces its path, text and quotas', () => fixture(root => {
+  const journal = new FileJournal(root);
+  const source = 'tasks/P1/import';
+  const directory = join(root, source);
+  mkdirSync(directory, { recursive: true });
+  const move = (destination: string) => journal.moveManagedFolder({
+    source, destination: 'tasks/P1/automations/' + destination, opId: randomUUID(), result: null,
+  });
+  const file = join(directory, 'note.md');
+  writeFileSync(file, Buffer.alloc(65537));
+  assert.throws(() => move('A1'), { code: 'too_large' });
+  writeFileSync(file, Buffer.from([255]));
+  assert.throws(() => move('A1'), { code: 'invalid_input' });
+  writeFileSync(file, 'Valid text');
+  assert.throws(() => move('A1/sub/too/deep'), { code: 'invalid_input' });
+  for (let i = 0; i < 50; i++) writeFileSync(join(directory, `note-${i}.txt`), '');
+  assert.throws(() => move('A1'), { code: 'too_large' });
+  rmSync(join(directory, 'note-0.txt'));
+  assert.equal(move('A1').state, 'published');
+  assert.equal(String(journal.readTaskFile('P1', 'automations/A1/note.md')), 'Valid text');
+}));
+
+test('a move rejects a fourth-level automation file and a nested symbolic link', () => fixture(root => {
+  const journal = new FileJournal(root);
+  const source = 'tasks/P1/import', destination = 'tasks/P1/automations/A1';
+  const deep = join(root, source, 'one', 'two', 'three');
+  mkdirSync(deep, { recursive: true });
+  writeFileSync(join(deep, 'note.md'), 'A fourth path segment');
+  const move = () => journal.moveManagedFolder({ source, destination, opId: randomUUID(), result: null });
+  assert.throws(move, { code: 'invalid_input' });
+  assert.equal(existsSync(join(root, destination)), false);
+  assert.equal(existsSync(join(deep, 'note.md')), true);
+
+  rmSync(deep, { recursive: true });
+  const nested = join(deep, '..');
+  const note = join(nested, 'note.md'), link = join(nested, 'link.md');
+  writeFileSync(note, 'Within the limit');
+  symlinkSync(note, link);
+  assert.throws(move, { code: 'invalid_input' });
+  assert.equal(existsSync(join(root, destination)), false);
+
+  rmSync(link);
+  assert.equal(move().state, 'published');
+  assert.equal(String(journal.readTaskFile('P1', 'automations/A1/one/two/note.md')), 'Within the limit');
 }));
