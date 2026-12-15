@@ -2,6 +2,7 @@ import { deepFreeze } from '@alpacawork/core';
 import { isRunEnded, valuesText, type RunId } from '@alpacawork/contract';
 import { latestResetPosition, sameResetPosition, type ResetPosition } from '@alpacawork/runs';
 import { taskEnd } from '../analysis/rules.js';
+import { closingsOf } from '../control/return-rules.js';
 import type { ProjectedSummaryReader, TaskBundle, TaskDerived, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
 
 /** The latest accepted user-reset Request position on one Task, delegated to the runs rules Owner. */
@@ -29,6 +30,7 @@ const taskFacts: { [K in keyof TaskSummaryFacts]: (bundle: TaskBundle) => TaskSu
   searchText: bundle => valuesText(bundle.task.values),
   finishedAt: ({ task }) => taskEnd(task.meta.log, task.meta.baseState).finishedAt,
   reset: bundle => resetPosition(bundle),
+  closings: ({ task }) => closingsOf(task.meta.log),
 };
 
 export function taskFactOf<K extends keyof TaskSummaryFacts>(bundle: TaskBundle | undefined, fact: K): TaskSummaryFacts[K] | undefined {

@@ -18,6 +18,7 @@ import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
+import type { Closing } from '../control/return-rules.js';
 
 export const PROOF_PART_NAMES = [
   'task', 'placements', 'runs', 'runFiles', 'resultStates', 'headRunIds',
@@ -135,6 +136,7 @@ export interface TaskSummaryFacts {
   searchText: string;
   finishedAt: string | null;
   reset: ResetPosition | null;
+  closings: readonly Closing[];
 }
 
 export interface TaskSummaryReader {

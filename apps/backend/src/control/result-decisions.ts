@@ -8,7 +8,7 @@ import { touch } from '@alpacawork/db';
 import { DECISION_CODES, REQUEST_DECISIONS, resultDecisionSchema, settlesResult, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
   type TakenReason, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import { asksToAccept, canJudgeAnswer, hasOpenUserQuestion, type AskedLog } from '@alpacawork/raw/questions';
-import { awaitsClosure, closureOf, returnFacts, returnIdOf } from './return-rules.js';
+import { awaitsClosure, closureOf, returnFacts, returnIdOf, taskFactsOf } from './return-rules.js';
 import type { ControlTx } from './task-transition.js';
 
 export type DecisionOptions = { decision?: typeof REQUEST_DECISIONS[number]; cause?: NonNullable<TakenReason['cause']>;
@@ -82,7 +82,7 @@ export function subjectOf(tx: ControlTx, report: TaskLog, question: string | nul
 /** Members return Runs rather than report a Task. Keep their outcome and requesting-seat rules. */
 function workerResult(tx: ControlTx, { task, actor }: DecisionContext, placement: string, seat: string | null) {
   const history = tx.runs.conversationRuns(placement).sort((a, b) => compareRunIds(b, a));
-  const facts = returnFacts([{ ...task.meta, responsible: true }], history);
+  const facts = returnFacts([taskFactsOf(task.meta, true)], history);
   for (const run of history) {
     const request = tx.runs.getRequest(run.requestId);
     if (!request || !awaitsClosure(request)) continue;

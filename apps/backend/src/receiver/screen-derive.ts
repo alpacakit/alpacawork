@@ -146,7 +146,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
         lifecycle: summary.lifecycle,
         userRequested: summary.userRequested,
         // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
-        get log() { return records.recordParts(id, seatLog)?.task.meta.log ?? []; },
+        get closings() { return records.taskFact(id, 'closings') ?? []; },
         // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
         get responsible() { return responsibleOf(records.recordParts(id, seatPlacements)) !== null; },
       };

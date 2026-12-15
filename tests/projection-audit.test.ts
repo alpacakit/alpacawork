@@ -1111,6 +1111,27 @@ test('proof round-trip records summary spread and closingReturnOwner inputs and 
   await h.owner.catchUp();
   assert.equal(h.owner.current!.records.isFrozen('T14'), true);
   assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', anchorDerived, frozenProof), 'input-mismatch');
+
+  // 5. Reading closings on a frozen Task verifies against its frozen tag and invalidates when its log changes.
+  const closingsFrame = h.owner.current!;
+  const closingsRecords = closingsFrame.records as DatabaseWorkspaceRecords;
+  const closingsDerived = closingsFrame.projectedSummary('T6');
+  const closingsRec = new ProofRecorder('T6');
+  const closingsReader = new DerivationReader(closingsRecords, undefined, undefined, undefined, undefined, closingsRec);
+  assert.ok(Array.isArray(withFrozenReads(() => closingsReader.taskFact('T14', 'closings'))));
+  const closingsProof = closingsRec.finalize(closingsRecords, closingsDerived);
+  assert.equal(verifyTaskProof(closingsRecords, 'T6', closingsDerived, closingsProof), 'ok');
+
+  h.productWrite([{ kind: 'task', id: 'T14' }], db => {
+    const uuid = String(db.prepare("SELECT id FROM tasks WHERE external_id='T14'").get()!.id);
+    const ordinal = Number(db.prepare('SELECT coalesce(max(ordinal),-1)+1 AS n FROM task_log WHERE task_id=?').get(uuid)!.n);
+    db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run(
+      'proof-t14-log', uuid, ordinal,
+      JSON.stringify({ id: 'proof-t14-log', kind: 'reported', at, actor: { kind: 'human' }, fromState: null, toState: null, title: 'Log edit', description: null }),
+    );
+  });
+  await h.owner.catchUp();
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', closingsDerived, closingsProof), 'input-mismatch');
 });
 
 test('keepSuccess does not invoke readerFor on Tasks that cannot be frozen', async t => {

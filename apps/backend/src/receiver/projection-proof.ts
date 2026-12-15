@@ -71,6 +71,7 @@ const TASK_FACT_PART_MASK: { readonly [K in keyof TaskSummaryFacts]: number } = 
   searchText: 1 << PART_BIT.task,
   finishedAt: 1 << PART_BIT.task,
   reset: 1 << PART_BIT.reset,
+  closings: 1 << PART_BIT.taskLog,
 };
 
 /** Precomputed bitmasks expanding composite `recordParts` selections to every sub-part read with them. */

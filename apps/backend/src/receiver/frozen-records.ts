@@ -31,7 +31,7 @@ export function frozenFacts(bundle: TaskBundle, previousReset?: ResetPosition | 
   return {
     unfinished: false, menuRunning: false, watchedRuns: taskFactOf(bundle, 'watchedRuns')!,
     searchText: taskFactOf(bundle, 'searchText')!, finishedAt: taskFactOf(bundle, 'finishedAt')!,
-    reset,
+    reset, closings: taskFactOf(bundle, 'closings')!,
   };
 }
 

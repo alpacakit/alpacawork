@@ -20,7 +20,7 @@ import type { AgentsSettingsResult } from '../agents-settings.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { takesInput } from '../runs/execution-control.js';
 import { activeDelivery, returnDisposition, type ReturnLifecycle } from './return-lifecycle.js';
-import { openRequestsBySeat, returnFacts, type ReturnFacts, type RunFacts } from './return-rules.js';
+import { openRequestsBySeat, returnFacts, taskFactsOf, type ReturnFacts, type RunFacts } from './return-rules.js';
 
 /** A return waiting for the seat: the one that closes a Request it sent, or a notice. */
 export type SeatRow = { id: string; outcome: ReturnOutcome; holdReason: string | null; holdProblemReason?: ProblemReason | null; createdAt: string };
@@ -217,7 +217,7 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
   const returnsTo = rowsByTask(returns.filter(row => questionReturnApplicableBy(row, asker, questionTasks)), row => row.toTaskId);
   // A read point that already holds the return rules' facts passes them; any other passes the Runs they come from.
   const facts = Symbol.iterator in factRuns
-    ? returnFacts(tasks.map(task => ({ ...task.meta, responsible: responsible.has(task.id) })), factRuns, returns) : factRuns;
+    ? returnFacts(tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))), factRuns, returns) : factRuns;
   let sent: ReadonlyMap<string, readonly StoredRequest[]> | undefined;
   return {
     ...runReads,

@@ -24,7 +24,7 @@ import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspa
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
-import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { affected, deriveTask, recordsSource, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { answerOnFrame } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
 import { setImmediate as nextTurn } from 'node:timers/promises';
@@ -1538,6 +1538,57 @@ test('closingReturnOwner resolves resident, frozen, and unclosed requests withou
     assert.equal(records.closingReturnOwner('closing-req-open'), undefined);
     assert.equal(records.closedRequest('closing-req-open'), false);
   });
+});
+
+test('openSent and deriveTask evaluate closureOf on a frozen destination without reading task_log from SQLite', t => {
+  const h = fixture(t);
+  h.db.prepare("UPDATE tasks SET base_state='doing',hold=0 WHERE external_id='T5'").run();
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T14'").run();
+  const baseRunRow = h.db.prepare("SELECT id, placement_id, record FROM runs WHERE task_id='T5' LIMIT 1").get() as {
+    id: number; placement_id: string; record: string;
+  };
+  const baseRun = JSON.parse(baseRunRow.record) as Record<string, unknown>;
+  const doneAt = '2026-11-16T00:05:00.000Z';
+  h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+    SELECT 'open-sent-pl-t14','T14',agent_id,profile_key,0,1,started_at,? FROM placements WHERE id=?`).run(doneAt, baseRunRow.placement_id);
+  h.db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('open-sent-wc-t5','T5',?)").run(at);
+  h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+    SELECT 'open-sent-req-t14','T14','open-sent-pl-t14',1,task_hash,'open-sent-wc-t5',mode,'Frozen target request','instruction',?,?,'queued'
+    FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: baseRunRow.placement_id }), at);
+  h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (95,?,'Synthetic')").run(JSON.stringify({
+    ...baseRun, id: 'R95', task: 'T14', placementId: 'open-sent-pl-t14', role: 'owner', requestId: 'open-sent-req-t14',
+    caller: { run: `R${baseRunRow.id}` }, state: 'succeeded', ended_at: doneAt,
+  }));
+  log(h.db, 'T14', 'L-open-sent-done', { at: doneAt, toState: 'done' });
+
+  const records = h.load();
+  records.seal(h.db, h.db, true);
+  assert.equal(withFrozenReads(() => records.freezeTask('T14')), true, 'T14 should freeze');
+  assert.equal(records.isFrozen('T5'), false);
+  assert.equal(records.isFrozen('T14'), true);
+  assert.ok(records.sentRequests('T5').some(req => req.id === 'open-sent-req-t14'),
+    'T5 should have an unclosed sent Request targeting frozen T14');
+
+  t.mock.method(DatabaseWorkspaceRecords.prototype, 'historyRecords', () => {
+    throw new Error('openSent must not thaw frozen bundles via historyRecords');
+  });
+  let readTaskLog = false;
+  h.db.setAuthorizer((action, table) => {
+    if (action === constants.SQLITE_READ && table === 'task_log') readTaskLog = true;
+    return constants.SQLITE_OK;
+  });
+  try {
+    withFrozenReads(() => {
+      assert.equal(records.closedRequest('open-sent-req-t14'), false);
+      const open = recordsSource(records).openSent('T5');
+      assert.equal(open.some(req => req.id === 'open-sent-req-t14'), false,
+        'closing candidate in frozen facts should close the sent Request');
+      assert.equal(deriveTask(records, 'T5').id, 'T5');
+    });
+  } finally {
+    h.db.setAuthorizer(null);
+  }
+  assert.equal(readTaskLog, false, 'derivation through closedRequests and openSent must not read task_log from SQLite');
 });
 
 test('frozen read fence keeps returns and closingReturnOwner at one read point across all write paths', async t => {
