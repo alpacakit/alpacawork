@@ -970,7 +970,7 @@ const definitions = {
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),
   'coordinator/context/get': command('read', 'Read the coordinator memo and subsequent user messages', emptyInput, [],
-    { cli: false, output: coordinatorContextSchema }),
+    { cli: false, mcp: false, output: coordinatorContextSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,
     [file('text', COORDINATOR_MEMO_LIMIT * 4, 'Memo (up to 2,000 characters)')], { output: coordinatorMemoSchema }),
   'coordinator/message/set': command('write', 'Set the Tasks whose History shows a message to the coordinator and its reply', coordinatorMessageSetInput, [

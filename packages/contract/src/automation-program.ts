@@ -445,12 +445,12 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   timeoutMinutes: z.number().int().min(1).max(AUTOMATION_MAX_PHASE_MINUTES).optional()
     .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; trigger() always has 60 seconds).'),
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
-    .describe('Maximum live agent.run calls per day for this automation (1 to 200; defaults to 20).'),
+    .describe('Maximum live agent.run and coordinator.run calls per day for this automation (1 to 200; defaults to 20).'),
   tasksPerRun: z.number().int().min(0).max(5).optional()
     .describe('Maximum distinct tasks created or requested per run (0 to 5; defaults to 0; must be 0 when includeAutomated is true).'),
 }).describe('Execution limits and safety guards for an automation.'), 'input');
 const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
-  ai: z.record(name, ai).optional().describe('Named AI configurations available to agent.run, tasks.request, and tasks.createAndRequest (defaults to none).'),
+  ai: z.record(name, ai).optional().describe('Named AI configurations available to agent.run, coordinator.run, tasks.request, and tasks.createAndRequest (defaults to none).'),
   destinations: z.array(declaredName).refine(names => new Set(names).size === names.length, 'Use each destination once')
     .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none; can be saved in drafts before configuring destinations, required before enabling).'),
   coordinator: z.boolean().optional()
@@ -952,6 +952,12 @@ export const automationOperations = {
 
 export type AutomationOperation = keyof typeof automationOperations;
 export type AutomationOperationInput<N extends AutomationOperation> = z.infer<typeof automationOperations[N]['input']>;
+/** Operations counted as automation AI calls (daily limits, usage summaries, and cost hints). */
+export const AUTOMATION_AI_CALL_OPERATIONS = ['agent.run', 'coordinator.run'] as const satisfies readonly AutomationOperation[];
+export type AutomationAiCallOperation = (typeof AUTOMATION_AI_CALL_OPERATIONS)[number];
+export function isAutomationAiCallOperation(name: string): name is AutomationAiCallOperation {
+  return (AUTOMATION_AI_CALL_OPERATIONS as readonly string[]).includes(name);
+}
 export const automationOperationErrorCodes = [
   'limit', 'forbidden', 'invalid', 'not_found', 'conflict', 'temporary', 'unknown_result', 'timeout', 'aborted',
 ] as const;

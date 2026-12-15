@@ -1,10 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { AutomationOperation } from '@alpacawork/contract/automation-program';
+import {
+  AUTOMATION_AI_CALL_OPERATIONS, automationOperations, type AutomationOperation,
+} from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { authorize, type Caller } from '../control/authorize.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 
 export type BundleProjectRef = { id: string; uuid: string };
+
+/** Build a SQL `IN (...)` literal list from validated automation operation names. */
+export function sqlOperationList(operations: readonly AutomationOperation[]): string {
+  return operations.map(name => {
+    if (!Object.hasOwn(automationOperations, name)) throw new Error(`Unknown automation operation: ${String(name)}`);
+    return `'${name}'`;
+  }).join(',');
+}
+
+/** SQL `IN (...)` literal list for operations counted as automation AI calls. */
+export const AUTOMATION_AI_CALL_OPERATIONS_SQL = sqlOperationList(AUTOMATION_AI_CALL_OPERATIONS);
 
 /** Shared definitions do not grant access to runs or their evidence. */
 export function bundleRunScope(project: string | null) {
