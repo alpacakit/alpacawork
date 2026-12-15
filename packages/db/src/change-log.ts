@@ -1,7 +1,6 @@
 import type { ChangeKey, ChangeSeq } from './change-key.js';
 export type { ChangeSeq } from './change-key.js';
-export type RecordSeqRange = readonly [after: number, through: number];
-export type ChangeBatch = Readonly<{ seq: ChangeSeq; keys: readonly ChangeKey[]; records: RecordSeqRange | null }>;
+export type ChangeBatch = Readonly<{ seq: ChangeSeq; keys: readonly ChangeKey[] }>;
 export type ChangeRead = { kind: 'changes'; through: ChangeSeq; batches: readonly ChangeBatch[] }
   | { kind: 'overflow'; through: ChangeSeq };
 
@@ -18,14 +17,13 @@ export class ChangeLog {
     if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('ChangeLog capacity must be positive');
   }
   get latest(): ChangeSeq { return this.sequence; }
-  append(keys: Iterable<ChangeKey>, records: RecordSeqRange | null = null): ChangeSeq {
+  append(keys: Iterable<ChangeKey>, wroteRecords = false): ChangeSeq {
     const unique = new Map<string, ChangeKey>();
     for (const key of keys) unique.set(JSON.stringify([key.kind, key.id]), Object.freeze({ ...key }));
-    const range: RecordSeqRange | null = records && records[1] > records[0] ? Object.freeze([records[0], records[1]] as const) : null;
-    if (!unique.size && !range) return this.sequence;
+    if (!unique.size && !wroteRecords) return this.sequence;
     if (!Number.isSafeInteger(this.sequence + 1)) throw new RangeError('ChangeLog sequence exhausted');
     this.sequence = (this.sequence + 1) as ChangeSeq;
-    this.batches.push(Object.freeze({ seq: this.sequence, keys: Object.freeze([...unique.values()]), records: range }));
+    this.batches.push(Object.freeze({ seq: this.sequence, keys: Object.freeze([...unique.values()]) }));
     this.prune();
     this.notify();
     return this.sequence;

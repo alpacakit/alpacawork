@@ -6,6 +6,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath, controlWriterPath } from './control-files.js';
 import { reuseStatements } from './statements.js';
 const owners = new Map<string, { fd: number; references: number; lifetime: boolean }>();
+const serverWriters = new Map<string, DatabaseSync>();
+const activeServerWriters = new WeakSet<DatabaseSync>();
+const markSources = new WeakMap<DatabaseSync, symbol>();
 function lockWriter(fd: number): void {
   if (!tryLock(fd)) throw new Problem(PROBLEM_CODE.conflict, 'Another serve writer owns this workspace', undefined,
     { reason: { kind: 'another_serve_writer_owns_workspace' } });
@@ -44,10 +47,72 @@ export function holdControlWriter(root: string, lifetime = true): () => void {
 /** Connections also take ownership in maintenance/library composition, before SQLite opens any file. */
 export function controlConnectionLease(root: string): () => void { return holdControlWriter(root, false); }
 
-/** Single Owner of reading the monotonic `record_changes` sequence from `sqlite_sequence`. */
+/** Single Owner of the server's one process-lifetime control DB writer connection (S). */
+export function serverWriter(root: string): DatabaseSync | undefined {
+  return serverWriters.get(resolve(root));
+}
+
+export function registerServerWriter(root: string, db: DatabaseSync): () => void {
+  const key = resolve(root);
+  if (serverWriters.has(key)) {
+    throw new Problem(PROBLEM_CODE.conflict, 'Server control writer is already open for this workspace', undefined,
+      { reason: { kind: 'control_store_busy_or_closed' } });
+  }
+  serverWriters.set(key, db);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (serverWriters.get(key) === db) serverWriters.delete(key);
+  };
+}
+
+/** Single Owner of in-process write exclusivity on the shared server writer connection S. */
+export function acquireServerWriter(db: DatabaseSync): () => void {
+  if (activeServerWriters.has(db)) {
+    throw new Problem(PROBLEM_CODE.conflict, 'Control store is busy or closed', undefined,
+      { reason: { kind: 'control_store_busy_or_closed' } });
+  }
+  activeServerWriters.add(db);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    activeServerWriters.delete(db);
+  };
+}
+
+export function isServerWriterActive(db: DatabaseSync): boolean {
+  return activeServerWriters.has(db);
+}
+
+/** Single Owner of reading SQLite's per-connection `PRAGMA data_version` change mark. */
+export function writeMark(db: DatabaseSync): number {
+  return Number(db.prepare('PRAGMA data_version').get()?.data_version ?? 0);
+}
+
+/** Opaque identity token for the connection that produced a `writeMark`, without pinning the connection. */
+export function writeMarkSource(db: DatabaseSync): symbol {
+  let token = markSources.get(db);
+  if (!token) {
+    token = Symbol('write-mark-source');
+    markSources.set(db, token);
+  }
+  return token;
+}
+
+/** Single Owner of reading the monotonic `record_changes` sequence from `sqlite_sequence` without throwing. */
 export function recordSequence(db: DatabaseSync): number {
-  const row = db.prepare("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='record_changes'), 0) AS seq").get();
-  return Number(row?.seq ?? 0);
+  try {
+    const row = db.prepare(
+      "SELECT CAST(seq AS TEXT) AS seq FROM sqlite_sequence WHERE name='record_changes'",
+    ).get() as { seq?: unknown } | undefined;
+    if (!row || typeof row.seq !== 'string' || !/^\d+$/.test(row.seq)) return 0;
+    const value = Number(row.seq);
+    return Number.isSafeInteger(value) ? value : 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Single Owner of SQLite connection pragmas required for control database writes. */

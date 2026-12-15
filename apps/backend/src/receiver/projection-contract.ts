@@ -225,6 +225,8 @@ export interface RecordsReader extends TaskSummaryReader {
   coordinatorTrials?(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
   coordinatorRun(message: string): CoordinatorRunFact | undefined;
   catalog(): FieldCatalog;
+  /** The project's own declared schema fields, or undefined when inherited from an ancestor or default. */
+  schemaPart?(project: TaskId): readonly string[] | undefined;
   /** The schema a project's Tasks use and the project it comes from (null for the default). */
   schemaOf(project: TaskId): ControlTreeDTO['projectSchemas'][string];
   seatSettings(): ReturnType<typeof seatSettings>;

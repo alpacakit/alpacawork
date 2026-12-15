@@ -39,8 +39,8 @@ export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_
   'automation_cursor', 'automation_bundles', 'automation_save_requests', 'automation_pending_skill_events', 'analysis_run_skills', 'automation_signal_receipts', 'automation_trigger_receipts', 'control_schema_migrations', '__drizzle_migrations', 'task_value_versions',
   'task_value_versions_since', 'coordinator_reset_ops', 'check_catalog_events',
   'checklist_reviews', 'checklist_submissions',
-  // Audit log populated by SQLite triggers and pruned by periodic server maintenance.
-  'record_changes',
+  // Audit log populated by SQLite triggers and pruned/reset by server maintenance.
+  'record_changes', 'sqlite_sequence',
   // Immutable content becomes observable through its version membership.
   'deliverable_parts', 'blobs']);
 /** These columns carry protocol progress, not screen or seat facts. */

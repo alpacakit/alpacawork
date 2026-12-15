@@ -6,15 +6,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
-import { DatabaseSync } from 'node:sqlite';
-import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, prepareControlConnection, touch, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { constants, DatabaseSync } from 'node:sqlite';
+import {
+  ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, keepControlChanges, openControlDatabase,
+  openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, touch, type ChangeKey, type ChangeSeq,
+} from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { recordWatchIntact } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { historyCursor } from '@alpacawork/contract';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
@@ -41,6 +44,7 @@ test('reads bypass batching, preserve old frames and recover every resource afte
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-owner-')));
   const original = createOriginal({ tasks: 160, logs: 320, runs: 7, seed: 'projection-owner' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const closeWriter = openServerWriter(root);
   const store = new ControlStore(root), log = new ChangeLog(2);
   const journal = keepControlChanges(root, log);
   const frames: PublishedFrame[] = [];
@@ -52,7 +56,7 @@ test('reads bypass batching, preserve old frames and recover every resource afte
       return {
       person: { settings: heldRevision, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     }; }, published: frame => { frames.push(frame); } });
-  t.after(async () => { await owner.close(); journal.close(); store.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  t.after(async () => { await owner.close(); journal.close(); store.close(); closeWriter(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   await owner.start();
   const first = owner.current!, other = readBundle(first, 'T14'), originalTitle = readBundle(first, 'T5')!.task.meta.title;
   function title(value: string) {
@@ -120,6 +124,7 @@ function workspace(t: TestContext, seed: string) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-failure-')));
   const original = createOriginal({ tasks: 16, logs: 32, runs: 2, seed }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const closeWriter = openServerWriter(root);
   const db = new DatabaseSync(controlDatabasePath(root));
   prepareControlConnection(db);
   db.exec('PRAGMA busy_timeout = 1000');
@@ -128,7 +133,7 @@ function workspace(t: TestContext, seed: string) {
   const owners: ProjectionOwner[] = [];
   t.after(async () => {
     const closed = await Promise.allSettled(owners.map(owner => owner.close()));
-    journal.close(); store.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true });
+    journal.close(); store.close(); db.close(); closeWriter(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true });
     const failed = closed.find(result => result.status === 'rejected');
     if (failed?.status === 'rejected') throw failed.reason;
   });
@@ -184,6 +189,7 @@ test('a renamed deliverable changes every checklist that inspected its version i
   const flow = await taskFlow(t), human = { kind: 'human' } as const;
   const reviewer = await flow.work(await flow.task('Verify the result'));
   const producer = await flow.plan('Provide the result');
+  const closeWriter = openServerWriter(flow.root);
   const store = new ControlStore(flow.root), journal = keepControlChanges(flow.root);
   const reader = new ControlStore(flow.root, { busyTimeoutMs: 0 }, true);
   const owner = new ProjectionOwner({ root: flow.root, generation: 'checklist-deliverables', log: journal.log,
@@ -243,6 +249,7 @@ test('a renamed deliverable changes every checklist that inspected its version i
     reader.close();
     store.close();
     journal.close();
+    closeWriter();
   }
 });
 
@@ -404,6 +411,7 @@ test('home shows work from the moment a question is answered or a review is sent
   await flow.report(reviewing, 'done');
   flow.end(reviewing);
 
+  const closeWriter = openServerWriter(flow.root);
   const journal = keepControlChanges(flow.root);
   const owner = new ProjectionOwner({ root: flow.root, generation: 'home-continuations', log: journal.log, personal,
     locations: () => ({}), published: () => {} });
@@ -453,6 +461,7 @@ test('home shows work from the moment a question is answered or a review is sent
   } finally {
     await owner.close();
     journal.close();
+    closeWriter();
   }
 });
 
@@ -468,6 +477,7 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   const config = join(flow.root, 'config.yaml');
   const settings = readFileSync(config, 'utf8');
   writeFileSync(config, 'limits:\n  automatic_per_placement: 0\n' + settings);
+  const closeWriter = openServerWriter(flow.root);
   const journal = keepControlChanges(flow.root);
   const owner = new ProjectionOwner({ root: flow.root, generation: 'home-blocked-continuation', log: journal.log, personal,
     locations: () => ({}), published: () => {} });
@@ -488,6 +498,7 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   } finally {
     await owner.close();
     journal.close();
+    closeWriter();
   }
 });
 
@@ -976,6 +987,7 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     console.error = (...args: unknown[]) => { logged.push(args); };
     const log = new ChangeLog(100);
     let journal = keepControlChanges(root, log);
+    let closeWriter: (() => void) | undefined = openServerWriter(root);
     const store = new ControlStore(root);
     const timings: Record<string, unknown>[] = [];
     const owner = new ProjectionOwner({
@@ -1003,10 +1015,16 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
       timings.length = 0;
       logged.length = 0;
 
+      if (options.offline) {
+        await owner.close();
+        closeWriter?.();
+        closeWriter = undefined;
+      }
+
       await run(ctx);
 
       if (options.offline) {
-        await owner.close();
+        closeWriter = openServerWriter(root);
         const restartedTimings: Record<string, unknown>[] = [];
         const restarted = new ProjectionOwner({
           root, generation: `matrix-restarted-${label}`, log: new ChangeLog(100), personal,
@@ -1018,7 +1036,7 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
           const startTiming = restartedTimings.find(entry => entry.step === 'catchUp');
           assert.ok(startTiming, `${label}: expected startup catchUp timing`);
           assert.equal(startTiming.full, true, `${label}: offline edit must rebuild full on startup`);
-          const fresh = new ProjectionOwner({ root, generation: `fresh-${label}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {} });
+          const fresh = new ProjectionOwner({ root, generation: `fresh-${label}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {}, readOnly: () => true });
           try {
             await fresh.start();
             assert.deepEqual(snapshotFrame(restarted.current!, store.connection), snapshotFrame(fresh.current!, store.connection),
@@ -1038,7 +1056,7 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
       }
       options.checkLog?.(logged);
 
-      const fresh = new ProjectionOwner({ root, generation: `fresh-${label}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {} });
+      const fresh = new ProjectionOwner({ root, generation: `fresh-${label}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {}, readOnly: () => true });
       try {
         await fresh.start();
         await fresh.catchUp(true);
@@ -1050,12 +1068,13 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
       await owner.close();
       journal.close();
       store.close();
+      closeWriter?.();
       removeWorkspace(root);
     }
   }
 
-  // P1-P7: Product writes
-  await runCase('P1 product INSERT/UPDATE/DELETE', 'delta', ctx => {
+  // S writes: delta for normal mutations, full on fixed-column update (c), delta+log on missed touch, noop on prune.
+  await runCase('S normal INSERT/UPDATE/DELETE', 'delta', ctx => {
     ctx.product([{ kind: 'task', id: 'T96' }, { kind: 'task', id: 'T99' }, { kind: 'task_value', id: 'T96' }], db => {
       db.prepare("UPDATE tasks SET title='P1 updated', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
       db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
@@ -1064,20 +1083,20 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     });
   });
 
-  await runCase('P2 product upsert', 'delta', ctx => {
+  await runCase('S upsert', 'delta', ctx => {
     ctx.product([{ kind: 'task_value', id: 'T96' }], db => {
       db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"P2 upserted"')
         ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value`).run(ctx.t96Uuid);
     });
   });
 
-  await runCase('P3 product FK cascade DELETE', 'delta', ctx => {
+  await runCase('S FK cascade DELETE', 'delta', ctx => {
     ctx.product([{ kind: 'run', id: 'R97' }], db => {
       db.prepare('DELETE FROM runs WHERE id=97').run();
     });
   });
 
-  await runCase('P4 product trigger writes another ledger table', 'delta', ctx => {
+  await runCase('S trigger writes another ledger table', 'delta', ctx => {
     ctx.product([{ kind: 'log', id: 'p4-log' }, { kind: 'request', id: 'p4-creq' }], db => {
       db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,1,?)').run(
         'p4-log', ctx.t96Uuid,
@@ -1088,9 +1107,7 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     });
   });
 
-  // P5 (INSERT OR REPLACE) is forbidden in product code and enforced by tests/control-db-baseline.test.ts.
-
-  await runCase('P6 product updates fixed column (op=X -> full + log)', 'full', ctx => {
+  await runCase('S updates fixed column (op=X -> full via rule c)', 'full', ctx => {
     ctx.product([{ kind: 'task', id: 'T96' }, { kind: 'task', id: 'T98' }], db => {
       db.prepare('UPDATE tasks SET number=98, revision=revision+1 WHERE id=?').run(ctx.t96Uuid);
     });
@@ -1098,72 +1115,58 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     checkLog: logged => assert.ok(
       logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
         && (args[1] as { reason?: string })?.reason === 'fixed-column-changed'),
-      'P6 must log fixed-column-changed rebuild',
+      'fixed-column update must log fixed-column-changed rebuild',
     ),
   });
 
-  await runCase('P7 product forgets touch() (delta + undeclared log)', 'delta', ctx => {
+  await runCase('S forgets touch() (delta + undeclared log)', 'delta', ctx => {
     ctx.product([], db => {
       db.prepare("UPDATE tasks SET title='P7 forgot touch', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
     });
   }, {
     checkLog: logged => assert.ok(
       logged.some(args => args[0] === 'Projection recovered undeclared database change'),
-      'P7 must log undeclared database change',
+      'forgotten touch must log undeclared database change',
     ),
   });
 
-  await runCase('P8 server prune of resolved record_changes rows (noop)', 'noop', ctx => {
+  await runCase('S prune of resolved record_changes rows (noop)', 'noop', async ctx => {
+    ctx.product([{ kind: 'task', id: 'T96' }], db => {
+      db.prepare("UPDATE tasks SET title='Before prune', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+    });
+    await ctx.owner.catchUp();
+    ctx.timings.length = 0;
     const through = ctx.owner.resolvedRecordChangeSeq;
-    assert.ok(through > 0, 'P8 requires resolved record_changes rows');
+    assert.ok(through > 0, 'prune requires resolved record_changes rows');
     ctx.store.write(db => {
       db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(through);
     });
   });
 
-  await runCase('P7+H14 product forgets touch and manual edit occurs', 'full', ctx => {
-    ctx.product([], db => {
-      db.prepare("UPDATE tasks SET title='P7+H14 product', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-    });
-    ctx.manual(true, db => {
-      db.prepare("UPDATE tasks SET title='P7+H14 manual', revision=revision+1 WHERE id=?").run(ctx.t97Uuid);
-    });
-  });
+  // Outside writes (trusted_schema=OFF, both FK=ON and FK=OFF): every committed write triggers full via rule (a); rollback is noop.
+  const checkOutsideLog = (logged: unknown[][]) => assert.ok(
+    logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
+      && (args[1] as { reason?: string })?.reason === 'outside-write'),
+    'outside write must log outside-write rebuild',
+  );
 
-  await runCase('P6+H14 manual deletion of row inside declared product range (rows-missing)', 'full', ctx => {
-    ctx.product([{ kind: 'task', id: 'T96' }], db => {
-      db.prepare("UPDATE tasks SET title='P6+H14 declared', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-    });
-    ctx.manual(true, db => {
-      db.prepare('DELETE FROM record_changes WHERE seq > ?').run(ctx.owner.resolvedRecordChangeSeq);
-    });
-  }, {
-    checkLog: logged => assert.ok(
-      logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
-        && (args[1] as { reason?: string; missing?: number })?.reason === 'rows-missing'
-        && (args[1] as { missing?: number })?.missing === 1),
-      'P6+H14 must log rows-missing with missing=1',
-    ),
-  });
-
-  // H1-H17: Manual writes with PRAGMA trusted_schema=OFF (both FK ON and FK OFF where applicable)
   for (const fkOn of [true, false]) {
     const fk = fkOn ? 'FK=ON' : 'FK=OFF';
 
-    await runCase(`H1 manual normal UPDATE/INSERT/DELETE (${fk})`, 'full', ctx => {
+    await runCase(`outside normal UPDATE/INSERT (${fk})`, 'full', ctx => {
       ctx.manual(fkOn, db => {
-        db.prepare("UPDATE tasks SET title='H1 edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"H1 goal"')`).run(ctx.t96Uuid);
+        db.prepare("UPDATE tasks SET title='Outside edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"Outside goal"')`).run(ctx.t96Uuid);
       });
-    });
+    }, { checkLog: checkOutsideLog });
 
-    await runCase(`H2 manual parent number change T96->T98 with child T97 (${fk})`, 'full', ctx => {
+    await runCase(`outside parent number change T96->T98 with child T97 (${fk})`, 'full', ctx => {
       ctx.manual(fkOn, db => {
         db.prepare('UPDATE tasks SET number=98, revision=revision+1 WHERE id=?').run(ctx.t96Uuid);
       });
-    });
+    }, { checkLog: checkOutsideLog });
 
-    await runCase(`H3 manual delete-and-recreate same task number T97 (${fk})`, 'full', ctx => {
+    await runCase(`outside delete-and-recreate same task number T97 (${fk})`, 'full', ctx => {
       ctx.manual(fkOn, db => {
         db.prepare('DELETE FROM run_usage_observations WHERE run_no=97').run();
         db.prepare('DELETE FROM runs WHERE id=97').run();
@@ -1173,272 +1176,187 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
         db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
           VALUES (?,'task',97,?,?,'Reused number 97','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
       });
-    });
+    }, { checkLog: checkOutsideLog });
 
-    await runCase(`H4 manual INSERT OR REPLACE with recursive_triggers=OFF (${fk})`, 'full', ctx => {
+    await runCase(`outside INSERT OR REPLACE recursive_triggers=OFF (${fk})`, 'full', ctx => {
       ctx.manual(fkOn, db => {
         assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
         db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
           VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
       });
-    });
+    }, { checkLog: checkOutsideLog });
 
-    await runCase(`H5 manual INSERT OR REPLACE with recursive_triggers=ON (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.exec('PRAGMA recursive_triggers=ON');
-        db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-          VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
-      });
-    });
-
-    await runCase(`H6 manual UPDATE OR REPLACE colliding rowid with recursive_triggers=OFF (${fk})`, 'full', ctx => {
+    await runCase(`outside UPDATE OR REPLACE colliding rowid recursive_triggers=OFF (${fk})`, 'full', ctx => {
       ctx.manual(fkOn, db => {
         assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
         db.prepare('UPDATE OR REPLACE run_usage_observations SET rowid=95 WHERE rowid=97').run();
       });
-    });
+    }, { checkLog: checkOutsideLog });
 
-    await runCase(`H7 manual upsert (${fk})`, 'full', ctx => {
+    await runCase(`outside upsert and rowid-only UPDATE (${fk})`, 'full', ctx => {
       ctx.manual(fkOn, db => {
-        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"H7 upserted"')
+        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Outside upserted"')
           ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value`).run(ctx.t96Uuid);
-      });
-    });
-
-    await runCase(`H10 manual rowid-only UPDATE without replacement (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
         db.prepare("UPDATE placements SET rowid=rowid+1000 WHERE id='pl-95'").run();
       });
-    });
+    }, { checkLog: checkOutsideLog });
 
-    await runCase(`H11 manual non-ledger column visible_turns UPDATE (${fk})`, 'noop', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare('UPDATE coordinator_conversations SET visible_turns=visible_turns+1 WHERE id=?').run(ctx.convId);
-      });
-    });
-
-    await runCase(`H13 mixed product write + manual write in same window (${fk})`, 'full', ctx => {
-      ctx.product([{ kind: 'task', id: 'T97' }], db => {
-        db.prepare("UPDATE tasks SET title='H13 product before', revision=revision+1 WHERE id=?").run(ctx.t97Uuid);
-      });
-      ctx.manual(fkOn, db => {
-        db.prepare("UPDATE tasks SET title='H13 manual middle', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-      });
-      ctx.product([{ kind: 'task', id: 'T97' }], db => {
-        db.prepare("UPDATE tasks SET title='H13 product after', revision=revision+1 WHERE id=?").run(ctx.t97Uuid);
-      });
-    });
-
-    await runCase(`H14 manual write followed by DELETE FROM record_changes (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare("UPDATE tasks SET title='H14 wiped log', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        db.exec('DELETE FROM record_changes');
-      });
-    });
-
-    await runCase(`H17 rolled-back manual write (${fk})`, 'noop', ctx => {
+    await runCase(`outside rolled-back write (${fk})`, 'noop', ctx => {
       ctx.manual(fkOn, db => {
         db.exec('BEGIN');
-        db.prepare("UPDATE tasks SET title='H17 rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+        db.prepare("UPDATE tasks SET title='Outside rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
         db.exec('ROLLBACK');
       });
     });
   }
 
-  // H2b: tasks.id UUID change (FK=OFF)
-  await runCase('H2b manual tasks.id UUID change (FK=OFF)', 'full', ctx => {
+  await runCase('outside tasks.id UUID change (FK=OFF)', 'full', ctx => {
     ctx.manual(false, db => {
       const nextUuid = randomUUID();
       db.prepare('UPDATE tasks SET id=? WHERE id=?').run(nextUuid, ctx.t96Uuid);
       db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(nextUuid, ctx.t97Uuid);
       db.prepare('UPDATE task_values SET task_id=? WHERE task_id=?').run(nextUuid, ctx.t96Uuid);
     });
-  });
+  }, { checkLog: checkOutsideLog });
 
-  // H8 (FK=OFF delete leaving orphan) & H9 (FK=ON cascading delete)
-  await runCase('H8 manual DELETE with foreign_keys=OFF leaving orphan', 'full', ctx => {
+  await runCase('outside DELETE with FK=OFF leaving orphan', 'full', ctx => {
     ctx.manual(false, db => {
       db.prepare('DELETE FROM runs WHERE id=97').run();
       assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 1);
     });
-  });
+  }, { checkLog: checkOutsideLog });
 
-  await runCase('H9 manual DELETE with foreign_keys=ON cascading', 'full', ctx => {
+  await runCase('outside DELETE with FK=ON cascading', 'full', ctx => {
     ctx.manual(true, db => {
       db.prepare('DELETE FROM runs WHERE id=97').run();
       assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 0);
     });
-  });
+  }, { checkLog: checkOutsideLog });
 
-  // H12: separate ControlStore whose range does not reach this server's ChangeLog
-  await runCase('H12 separate ControlStore write outside server ChangeLog', 'full', ctx => {
-    const restore = ctx.detachJournal();
+  await runCase('outside non-S connection write inside same process', 'full', ctx => {
+    const separate = new DatabaseSync(controlDatabasePath(ctx.root));
     try {
-      ctx.store.write(db => {
-        db.prepare("UPDATE tasks SET title='H12 external store', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        touch(db, { kind: 'task', id: 'T96' });
-      });
-    } finally { restore(); }
-  });
+      prepareControlConnection(separate);
+      separate.exec('PRAGMA busy_timeout = 1000');
+      separate.prepare("UPDATE tasks SET title='Non-S connection write', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+    } finally { separate.close(); }
+  }, { checkLog: checkOutsideLog });
 
-  // H15: schema changes (DROP TRIGGER + write, VACUUM, ALTER TABLE)
-  await runCase('H15a manual DROP TRIGGER + write + recreate', 'full', ctx => {
+  await runCase('outside VACUUM and ALTER TABLE while server runs', 'full', ctx => {
     ctx.manual(true, db => {
-      const triggerSql = String(db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='record_changes_tasks_u'").get()!.sql);
-      db.exec('DROP TRIGGER record_changes_tasks_u');
-      db.prepare("UPDATE tasks SET title='H15 dropped trigger', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-      db.exec(triggerSql);
+      db.exec('VACUUM');
+      db.exec('ALTER TABLE agents ADD COLUMN scratch_note TEXT');
     });
-  });
+  }, { checkLog: checkOutsideLog });
 
-  await runCase('H15b manual VACUUM while server runs', 'full', ctx => {
-    ctx.manual(true, db => { db.exec('VACUUM'); });
-  });
-
-  await runCase('H15c manual ALTER TABLE while server runs', 'full', ctx => {
-    ctx.manual(true, db => { db.exec('ALTER TABLE agents ADD COLUMN scratch_note TEXT'); });
-  });
-
-  // H16: offline edit -> full rebuild on startup
-  await runCase('H16 offline manual edit before startup', 'full', ctx => {
+  await runCase('outside offline edit before startup', 'full', ctx => {
     ctx.manual(true, db => {
-      db.prepare("UPDATE tasks SET title='H16 offline edit', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.prepare("UPDATE tasks SET title='Offline edit', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
     });
   }, { offline: true });
-
-  // H18-H21, H24: direct tampering with record_changes, sqlite_sequence, and unrelated triggers
-  await runCase('H18 manual delete of already-resolved record_changes rows (noop)', 'noop', ctx => {
-    const through = ctx.owner.resolvedRecordChangeSeq;
-    assert.ok(through > 0);
-    ctx.manual(true, db => {
-      db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(through);
-    });
-  });
-
-  await runCase('H19 manual UPDATE of record_changes row fires self-guard X trigger', 'full', ctx => {
-    ctx.product([{ kind: 'task', id: 'T96' }], db => {
-      db.prepare("UPDATE tasks SET title='H19 seed', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-    });
-    ctx.manual(true, db => {
-      db.prepare("UPDATE record_changes SET tbl='tasks' WHERE seq > ?").run(ctx.owner.resolvedRecordChangeSeq);
-    });
-  });
-
-  await runCase('H20a manual INSERT into record_changes at next seq', 'full', ctx => {
-    ctx.manual(true, db => {
-      db.prepare("INSERT INTO record_changes(tbl, op, new_pk) VALUES ('tasks', 'U', 'T96')").run();
-    });
-  });
-
-  await runCase('H20b manual delete and re-insert at missing seq < max(seq) fires self-guard X trigger', 'full', ctx => {
-    ctx.product([{ kind: 'task', id: 'T96' }, { kind: 'task', id: 'T97' }], db => {
-      db.prepare("UPDATE tasks SET title='H20b one', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-      db.prepare("UPDATE tasks SET title='H20b two', revision=revision+1 WHERE id=?").run(ctx.t97Uuid);
-    });
-    ctx.manual(true, db => {
-      const firstSeq = Number((db.prepare('SELECT min(seq) AS s FROM record_changes WHERE seq > ?').get(ctx.owner.resolvedRecordChangeSeq) as { s: number }).s);
-      db.prepare('DELETE FROM record_changes WHERE seq = ?').run(firstSeq);
-      db.prepare("INSERT INTO record_changes(seq, tbl, op, new_pk) VALUES (?, 'tasks', 'U', 'T96')").run(firstSeq);
-    });
-  });
-
-  await runCase('H21a manual lower sqlite_sequence (sequence-rewound)', 'full', ctx => {
-    assert.ok(ctx.owner.resolvedRecordChangeSeq > 0);
-    ctx.manual(true, db => {
-      db.prepare("UPDATE sqlite_sequence SET seq = seq - 1 WHERE name = 'record_changes'").run();
-    });
-  }, {
-    checkLog: logged => assert.ok(
-      logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
-        && (args[1] as { reason?: string })?.reason === 'sequence-rewound'),
-      'H21a must log sequence-rewound',
-    ),
-  });
-
-  await runCase('H21b manual delete sqlite_sequence row (sequence-rewound)', 'full', ctx => {
-    assert.ok(ctx.owner.resolvedRecordChangeSeq > 0);
-    ctx.manual(true, db => {
-      db.prepare("DELETE FROM sqlite_sequence WHERE name = 'record_changes'").run();
-    });
-  });
-
-  await runCase('H21c manual raise sqlite_sequence (undeclared-changes)', 'full', ctx => {
-    ctx.manual(true, db => {
-      db.prepare("UPDATE sqlite_sequence SET seq = seq + 5 WHERE name = 'record_changes'").run();
-    });
-  });
-
-  await runCase('H24 extra non-ledger trigger rebuilds once then returns to delta', 'full', async ctx => {
-    ctx.manual(true, db => {
-      db.exec('CREATE TRIGGER user_extra_h24 AFTER INSERT ON agents BEGIN SELECT 1; END');
-    });
-  }, {
-    checkLog: logged => assert.ok(
-      logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
-        && (args[1] as { reason?: string })?.reason === 'schema-changed'),
-      'H24 must log schema-changed',
-    ),
-  });
-
-  // Verify H24 returns to delta on the following product write (separate from runCase single-catchUp assertion).
-  {
-    const root = copyWorkspace(original.root, join(area, `case-h24-followup-${randomUUID()}`)).root;
-    const seed = seedWorkspace(root);
-    const log = new ChangeLog(100);
-    const journal = keepControlChanges(root, log);
-    const store = new ControlStore(root);
-    const timings: Record<string, unknown>[] = [];
-    const owner = new ProjectionOwner({
-      root, generation: 'matrix-h24-followup', log, personal,
-      locations: () => ({}), published: () => {},
-      timing: facts => { timings.push(facts); },
-    });
-    try {
-      await owner.start();
-      timings.length = 0;
-      rawControlWrite(root, db => {
-        db.exec('CREATE TRIGGER user_extra_h24_next AFTER INSERT ON agents BEGIN SELECT 1; END');
-      }, { foreignKeys: true, trustedSchema: false });
-      await owner.catchUp();
-      assert.equal(timings.filter(e => e.step === 'catchUp').map(e => e.full)[0], true);
-      timings.length = 0;
-      productWrite(store, [{ kind: 'task', id: 'T96' }], db => {
-        db.prepare("UPDATE tasks SET title='H24 next delta', revision=revision+1 WHERE id=?").run(seed.t96Uuid);
-      });
-      await owner.catchUp();
-      assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false],
-        'H24 must return to delta on the product write following schema-changed rebuild');
-    } finally {
-      await owner.close();
-      journal.close();
-      store.close();
-      removeWorkspace(root);
-    }
-  }
 });
 
-test('periodic audit schedules and publishes full rebuild for outside edits (H14 and H15) without direct catchUp', async t => {
-  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-autosched-')));
-  const original = createOriginal({ tasks: 12, logs: 12, runs: 2, seed: 'audit-autosched' }, join(area, 'originals'));
+test('outside edits reach the published frame via periodic audit alone and return to delta on the next S write', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-outside-')));
+  const original = createOriginal({ tasks: 12, logs: 12, runs: 2, seed: 'audit-outside' }, join(area, 'originals'));
   t.after(() => { removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   const personal = async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } });
 
   const waitForPublish = (pending: { resolve?: () => void }) => new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Timed out waiting for scheduled publication after audit()')), 5_000);
-    pending.resolve = () => { clearTimeout(timer); resolve(); };
+    pending.resolve = () => { clearTimeout(timer); pending.resolve = undefined; resolve(); };
   });
 
-  for (const scenario of ['H14', 'H15'] as const) {
-    const root = copyWorkspace(original.root, join(area, `case-${scenario}`)).root;
+  const scenarios: Array<{
+    readonly name: string;
+    readonly expectedTitle: string;
+    readonly apply: (root: string, t1Uuid: string) => void;
+  }> = [
+    {
+      name: 'default-title-edit',
+      expectedTitle: 'Outside default edit',
+      apply: (root, t1Uuid) => {
+        rawControlWrite(root, db => {
+          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside default edit', t1Uuid);
+        }, { foreignKeys: true, trustedSchema: false });
+      },
+    },
+    {
+      name: 'trigger-disabled-title-edit',
+      expectedTitle: 'Outside trigger-disabled edit',
+      apply: (root, t1Uuid) => {
+        const db = new DatabaseSync(controlDatabasePath(root));
+        try {
+          db.exec('PRAGMA busy_timeout = 1000');
+          db.exec('PRAGMA trusted_schema = OFF');
+          const beforeCount = Number(db.prepare('SELECT count(*) AS n FROM record_changes').get()!.n);
+          // Disable trigger execution via SQLite authorizer (equivalent to sqlite3 .dbconfig trigger off).
+          db.setAuthorizer((_action, _a1, _a2, _dbName, triggerName) =>
+            triggerName ? constants.SQLITE_IGNORE : constants.SQLITE_OK);
+          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside trigger-disabled edit', t1Uuid);
+          db.setAuthorizer(null);
+          const afterCount = Number(db.prepare('SELECT count(*) AS n FROM record_changes').get()!.n);
+          assert.equal(afterCount, beforeCount, 'trigger-disabled edit must emit zero record_changes rows');
+        } finally { db.close(); }
+      },
+    },
+    {
+      name: 'restored-record-changes-and-sequence',
+      expectedTitle: 'Outside restored log edit',
+      apply: (root, t1Uuid) => {
+        rawControlWrite(root, db => {
+          const priorRows = db.prepare('SELECT seq, tbl, op, old_pk, new_pk, old_link, new_link FROM record_changes ORDER BY seq').all() as Array<Record<string, unknown>>;
+          const priorSeqRow = db.prepare("SELECT seq FROM sqlite_sequence WHERE name='record_changes'").get() as { seq: number } | undefined;
+          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside restored log edit', t1Uuid);
+          db.exec('DELETE FROM record_changes');
+          for (const row of priorRows) {
+            db.prepare('INSERT INTO record_changes(seq, tbl, op, old_pk, new_pk, old_link, new_link) VALUES (?, ?, ?, ?, ?, ?, ?)')
+              .run(row.seq as number, row.tbl as string, row.op as string, row.old_pk as string | null, row.new_pk as string | null, row.old_link as string | null, row.new_link as string | null);
+          }
+          if (priorSeqRow) {
+            db.prepare("UPDATE sqlite_sequence SET seq=? WHERE name='record_changes'").run(priorSeqRow.seq);
+          } else {
+            db.prepare("DELETE FROM sqlite_sequence WHERE name='record_changes'").run();
+          }
+        }, { foreignKeys: true, trustedSchema: false });
+      },
+    },
+    {
+      name: 'dropped-record-changes-table',
+      expectedTitle: 'Outside dropped table edit',
+      apply: (root, t1Uuid) => {
+        rawControlWrite(root, db => {
+          db.exec('DROP TABLE record_changes');
+          db.exec('DROP TRIGGER record_changes_tasks_u');
+          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside dropped table edit', t1Uuid);
+        }, { foreignKeys: true, trustedSchema: false });
+      },
+    },
+    {
+      name: 'column-missing-record-changes-table',
+      expectedTitle: 'Outside malformed table edit',
+      apply: (root, t1Uuid) => {
+        rawControlWrite(root, db => {
+          db.exec('DROP TRIGGER record_changes_tasks_u');
+          db.exec('DROP TABLE record_changes');
+          db.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL) STRICT');
+          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside malformed table edit', t1Uuid);
+        }, { foreignKeys: true, trustedSchema: false });
+      },
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const root = copyWorkspace(original.root, join(area, `case-${scenario.name}`)).root;
     const log = new ChangeLog(100);
     const journal = keepControlChanges(root, log);
+    const closeWriter = openServerWriter(root);
     const store = new ControlStore(root);
-    const t1Uuid = String((store.connection.prepare("SELECT id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string }).id);
-    const t1Ext = String((store.connection.prepare('SELECT external_id FROM tasks WHERE id=?').get(t1Uuid) as { external_id: string }).external_id);
+    const t1Row = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
     const publishedFulls: boolean[] = [];
     const waiter: { resolve?: () => void } = {};
     const owner = new ProjectionOwner({
-      root, generation: `audit-autosched-${scenario}`, log, personal,
+      root, generation: `audit-outside-${scenario.name}`, log, personal,
       locations: () => ({}),
       published: (_frame, _prev, _work, full) => {
         publishedFulls.push(full);
@@ -1452,138 +1370,439 @@ test('periodic audit schedules and publishes full rebuild for outside edits (H14
       publishedFulls.length = 0;
 
       const published = waitForPublish(waiter);
-      rawControlWrite(root, db => {
-        if (scenario === 'H14') {
-          db.prepare("UPDATE tasks SET title='Audit auto H14', revision=revision+1 WHERE id=?").run(t1Uuid);
-          db.exec('DELETE FROM record_changes');
-        } else {
-          db.exec('ALTER TABLE agents ADD COLUMN audit_scratch TEXT');
-          db.prepare("UPDATE tasks SET title='Audit auto H15', revision=revision+1 WHERE id=?").run(t1Uuid);
-        }
-      }, { foreignKeys: true, trustedSchema: false });
-
+      scenario.apply(root, t1Row.id);
       await owner.audit();
       await published;
 
-      assert.deepEqual(publishedFulls, [true], `${scenario}: audit() alone must trigger scheduled full publication`);
-      assert.equal(owner.current!.records.summary(t1Ext)?.title, `Audit auto ${scenario}`);
+      assert.deepEqual(publishedFulls, [true], `${scenario.name}: audit() alone must trigger scheduled full publication`);
+      assert.equal(owner.current!.records.summary(t1Row.external_id)?.title, scenario.expectedTitle);
 
-      const fresh = new ProjectionOwner({ root, generation: `fresh-${scenario}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {} });
+      const fresh = new ProjectionOwner({ root, generation: `fresh-${scenario.name}`, log: new ChangeLog(100), personal, locations: () => ({}), published: () => {}, readOnly: () => true });
       try {
         await fresh.start();
         assert.deepEqual(
           [...owner.current!.records.taskIds()].map(id => owner.current!.records.summary(id)),
           [...fresh.current!.records.taskIds()].map(id => fresh.current!.records.summary(id)),
-          `${scenario}: auto-rebuilt frame must match fresh full load`,
+          `${scenario.name}: auto-rebuilt frame must match fresh full load`,
         );
       } finally { await fresh.close(); }
+
+      // Next S write must return to delta mode.
+      publishedFulls.length = 0;
+      productWrite(store, [{ kind: 'task', id: t1Row.external_id }], db => {
+        db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run(`Delta after ${scenario.name}`, t1Row.id);
+      });
+      await owner.read(log.latest);
+      assert.deepEqual(publishedFulls, [false], `${scenario.name}: next S write must be delta`);
+      assert.equal(owner.current!.records.summary(t1Row.external_id)?.title, `Delta after ${scenario.name}`);
     } finally {
       console.error = origError;
       await owner.close();
       journal.close();
       store.close();
+      closeWriter();
       removeWorkspace(root);
     }
   }
 });
 
-test('tampered watch (dropped trigger, altered trigger, recreated record_changes) rebuilds once, repairs watch, and returns to delta', async t => {
-  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-watch-repair-')));
-  const original = createOriginal({ tasks: 12, logs: 12, runs: 2, seed: 'watch-repair' }, join(area, 'originals'));
-  t.after(() => { removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
-  const personal = async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } });
-
-  const tampers: Array<{ readonly name: string; readonly apply: (db: DatabaseSync) => void }> = [
-    {
-      name: 'H22a-drop-trigger',
-      apply: db => { db.exec('DROP TRIGGER record_changes_tasks_u'); },
-    },
-    {
-      name: 'H22b-alter-trigger',
-      apply: db => {
-        db.exec('DROP TRIGGER record_changes_tasks_u');
-        db.exec('CREATE TRIGGER record_changes_tasks_u AFTER UPDATE ON tasks BEGIN SELECT 1; END');
-      },
-    },
-    {
-      name: 'H23-recreate-record-changes',
-      apply: db => {
-        db.exec('DROP TABLE record_changes');
-        db.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY, tbl TEXT NOT NULL, op TEXT NOT NULL, old_pk TEXT, new_pk TEXT, old_link TEXT, new_link TEXT) STRICT');
-      },
-    },
-  ];
-
-  for (const tamper of tampers) {
-    for (const trigger of ['audit', 'write'] as const) {
-      const label = `${tamper.name}/${trigger}`;
-      const root = copyWorkspace(original.root, join(area, `case-${tamper.name}-${trigger}`)).root;
-      const log = new ChangeLog(100);
-      const journal = keepControlChanges(root, log);
-      const store = new ControlStore(root);
-      const t1Row = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
-      const timings: Record<string, unknown>[] = [];
-      const logged: unknown[][] = [];
-      let onPublish: (() => void) | undefined;
-      const owner = new ProjectionOwner({
-        root, generation: `watch-${label}`, log, personal,
-        locations: () => ({}),
-        published: () => { onPublish?.(); },
-        timing: facts => { timings.push(facts); },
-      });
-      const origError = console.error;
-      console.error = (...args: unknown[]) => { logged.push(args); };
-      try {
-        await owner.start();
-        timings.length = 0;
-        logged.length = 0;
-
-        rawControlWrite(root, tamper.apply, { foreignKeys: true, trustedSchema: false });
-        assert.equal(recordWatchIntact(store.connection), false, `${label}: tamper must break watch integrity`);
-
-        if (trigger === 'audit') {
-          const waited = new Promise<void>((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error(`${label}: timed out waiting for repair publish`)), 5_000);
-            onPublish = () => { clearTimeout(timer); onPublish = undefined; resolve(); };
-          });
-          await owner.audit();
-          await waited;
-        } else {
-          productWrite(store, [{ kind: 'task', id: t1Row.external_id }], db => {
-            db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run(`Write under ${label}`, t1Row.id);
-          });
-          await owner.catchUp();
-        }
-
-        const repairCatchUps = timings.filter(entry => entry.step === 'catchUp');
-        assert.equal(repairCatchUps.length, 1, `${label}: expected exactly 1 catchUp for repair`);
-        assert.equal(repairCatchUps[0]!.full, true, `${label}: repair catchUp must be full`);
-        assert.equal(
-          logged.filter(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
-            && (args[1] as { reason?: string })?.reason === 'record-triggers-missing').length,
-          1,
-          `${label}: must log record-triggers-missing exactly once`,
-        );
-        assert.equal(recordWatchIntact(store.connection), true, `${label}: watch must be restored to match ledger`);
-
-        // Subsequent product write must return to delta mode.
-        timings.length = 0;
-        logged.length = 0;
-        productWrite(store, [{ kind: 'task', id: t1Row.external_id }], db => {
-          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run(`Delta after ${label}`, t1Row.id);
-        });
-        await owner.read(log.latest);
-        const nextCatchUps = timings.filter(entry => entry.step === 'catchUp');
-        assert.equal(nextCatchUps.length, 1, `${label}: expected 1 catchUp after restore`);
-        assert.equal(nextCatchUps[0]!.full, false, `${label}: subsequent write must return to delta mode`);
-        assert.equal(owner.current!.records.summary(t1Row.external_id)?.title, `Delta after ${label}`);
-      } finally {
-        console.error = origError;
-        await owner.close();
-        journal.close();
-        store.close();
-        removeWorkspace(root);
+test('repeated full rebuild -> prune -> outside edit stays bounded and returns to delta', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-rebuild-prune-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'rebuild-prune' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const t1Row = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
+  const publishedFulls: boolean[] = [];
+  const waiter: { resolve?: () => void } = {};
+  const owner = new ProjectionOwner({
+    root, generation: 'rebuild-prune-cycle', log,
+    personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+    locations: () => ({}),
+    published: (_frame, _prev, _work, full) => { publishedFulls.push(full); waiter.resolve?.(); },
+  });
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    await owner.start();
+    let lastPruned = 0;
+    const prune = () => {
+      const prunedThrough = owner.resolvedRecordChangeSeq;
+      if (prunedThrough === lastPruned) return;
+      if (prunedThrough > 0) {
+        store.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); });
       }
+      lastPruned = prunedThrough;
+    };
+
+    for (let round = 1; round <= 7; round++) {
+      // S write before outside edit so record_changes is populated and prune actively deletes rows.
+      publishedFulls.length = 0;
+      productWrite(store, [{ kind: 'task', id: t1Row.external_id }], db => {
+        db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run(`S round ${round}`, t1Row.id);
+      });
+      await owner.read(log.latest);
+      assert.deepEqual(publishedFulls, [false], `round ${round}: S write before outside edit must be delta`);
+
+      // Outside edit -> audit triggers at most 1 full rebuild -> prune.
+      publishedFulls.length = 0;
+      const published = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`round ${round}: timed out waiting for publish`)), 5_000);
+        waiter.resolve = () => { clearTimeout(timer); waiter.resolve = undefined; resolve(); };
+      });
+      rawControlWrite(root, db => {
+        db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run(`Outside round ${round}`, t1Row.id);
+      }, { foreignKeys: true, trustedSchema: false });
+      await owner.audit();
+      await published;
+      assert.equal(publishedFulls.filter(full => full).length, 1, `round ${round}: expected <= 1 full rebuild per outside edit`);
+      assert.equal(owner.current!.records.summary(t1Row.external_id)?.title, `Outside round ${round}`);
+      prune();
     }
+
+    const fresh = new ProjectionOwner({
+      root, generation: 'fresh-rebuild-prune', log: new ChangeLog(100),
+      personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+      locations: () => ({}), published: () => {}, readOnly: () => true,
+    });
+    try {
+      await fresh.start();
+      assert.deepEqual(
+        [...owner.current!.records.taskIds()].map(id => owner.current!.records.summary(id)),
+        [...fresh.current!.records.taskIds()].map(id => fresh.current!.records.summary(id)),
+      );
+    } finally { await fresh.close(); }
+
+    publishedFulls.length = 0;
+    productWrite(store, [{ kind: 'task', id: t1Row.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Final S delta', t1Row.id);
+    });
+    await owner.read(log.latest);
+    assert.deepEqual(publishedFulls, [false], 'S write after 7 cycles must be delta');
+  } finally {
+    console.error = origError;
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('readOnly mode with broken watch never mutates the DB, does not loop on audit, and recovers to delta once writable', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readonly-watch-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'readonly-watch' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    // Break the watch before starting read-only ProjectionOwner (no server writer open).
+    rawControlWrite(root, db => {
+      db.exec('DROP TRIGGER record_changes_tasks_u');
+      db.exec('DROP TABLE record_changes');
+    }, { foreignKeys: true, trustedSchema: false });
+
+    const inspectSchema = () => {
+      const reader = openControlDatabase(root, { busyTimeoutMs: 1000 }, true);
+      try {
+        return reader.prepare('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name').all();
+      } finally { reader.close(); }
+    };
+    const schemaBefore = inspectSchema();
+    const t1Row = (() => {
+      const reader = openControlDatabase(root, { busyTimeoutMs: 1000 }, true);
+      try {
+        return reader.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
+      } finally { reader.close(); }
+    })();
+
+    const roTimings: Record<string, unknown>[] = [];
+    const roWaiter: { resolve?: () => void } = {};
+    const roOwner = new ProjectionOwner({
+      root, generation: 'readonly-broken-watch', log: new ChangeLog(100),
+      personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+      locations: () => ({}),
+      published: () => { roWaiter.resolve?.(); },
+      timing: facts => { roTimings.push(facts); },
+      readOnly: () => true,
+    });
+    try {
+      await roOwner.start();
+      assert.equal(roTimings.filter(e => e.step === 'catchUp').length, 1, 'initial startup runs 1 full load');
+      for (let i = 0; i < 3; i++) {
+        await roOwner.audit();
+        await roOwner.catchUp();
+      }
+      assert.equal(roTimings.filter(e => e.step === 'catchUp').length, 1, '3 audits without external writes must trigger 0 extra rebuilds');
+      assert.deepEqual(inspectSchema(), schemaBefore, 'readOnly mode must not mutate broken schema');
+
+      // An outside edit while readOnly triggers 1 full rebuild only, then subsequent audits do not loop.
+      const published = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out waiting for readOnly outside edit publish')), 5_000);
+        roWaiter.resolve = () => { clearTimeout(timer); roWaiter.resolve = undefined; resolve(); };
+      });
+      rawControlWrite(root, db => {
+        db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('ReadOnly outside edit', t1Row.id);
+      }, { foreignKeys: true, trustedSchema: false });
+      await roOwner.audit();
+      await published;
+      assert.equal(roTimings.filter(e => e.step === 'catchUp').length, 2);
+      assert.equal(roOwner.current!.records.summary(t1Row.external_id)?.title, 'ReadOnly outside edit');
+      await roOwner.audit();
+      await roOwner.audit();
+      assert.equal(roTimings.filter(e => e.step === 'catchUp').length, 2, 'subsequent audits must not loop in readOnly mode');
+      assert.deepEqual(inspectSchema(), schemaBefore, 'readOnly mode must still leave DB watch untouched');
+    } finally {
+      await roOwner.close();
+    }
+
+    // Reopening writable with S resets the watch on startup and returns to delta mode.
+    const log = new ChangeLog(100);
+    const journal = keepControlChanges(root, log);
+    const closeWriter = openServerWriter(root);
+    const store = new ControlStore(root);
+    const rwTimings: Record<string, unknown>[] = [];
+    const rwOwner = new ProjectionOwner({
+      root, generation: 'writable-recovered', log,
+      personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+      locations: () => ({}), published: () => {},
+      timing: facts => { rwTimings.push(facts); },
+    });
+    try {
+      await rwOwner.start();
+      assert.equal(controlSchemaFingerprint(serverWriter(root)!), shippedControlSchemaFingerprint(),
+        'writable startup must reset broken watch back to shipped schema');
+      rwTimings.length = 0;
+      productWrite(store, [{ kind: 'task', id: t1Row.external_id }], db => {
+        db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Writable delta', t1Row.id);
+      });
+      await rwOwner.read(log.latest);
+      const catchUps = rwTimings.filter(e => e.step === 'catchUp');
+      assert.equal(catchUps.length, 1);
+      assert.equal(catchUps[0]!.full, false, 'subsequent S write must run in delta mode');
+      assert.equal(rwOwner.current!.records.summary(t1Row.external_id)?.title, 'Writable delta');
+    } finally {
+      await rwOwner.close();
+      journal.close();
+      store.close();
+      closeWriter();
+    }
+  } finally {
+    console.error = origError;
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('writer boundaries: mixed S/outside writes, prune overlap, and extra ledger trigger keeping full mode until removed', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-writer-boundaries-')));
+  const original = createOriginal({ tasks: 12, logs: 12, runs: 2, seed: 'writer-boundaries' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const taskRows = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 2").all() as Array<{ id: string; external_id: string }>;
+  const [t1, t2] = [taskRows[0]!, taskRows[1]!];
+  const timings: Record<string, unknown>[] = [];
+  const logged: unknown[][] = [];
+  const owner = new ProjectionOwner({
+    root, generation: 'writer-boundaries', log,
+    personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+    locations: () => ({}), published: () => {},
+    timing: facts => { timings.push(facts); },
+  });
+  const origError = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args); };
+  const assertMatchesFresh = async (label: string) => {
+    const fresh = new ProjectionOwner({
+      root, generation: `fresh-${label}`, log: new ChangeLog(100),
+      personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+      locations: () => ({}), published: () => {}, readOnly: () => true,
+    });
+    try {
+      await fresh.start();
+      assert.deepEqual(
+        [...owner.current!.records.taskIds()].map(id => owner.current!.records.summary(id)),
+        [...fresh.current!.records.taskIds()].map(id => fresh.current!.records.summary(id)),
+        `${label}: frame must match fresh load`,
+      );
+    } finally { await fresh.close(); }
+  };
+  try {
+    await owner.start();
+
+    // 1. S + outside + S mixed in one window -> full rebuild, matches fresh, next S is delta.
+    timings.length = 0;
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Mixed S 1', t1.id);
+    });
+    rawControlWrite(root, db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Mixed outside', t2.id);
+    }, { foreignKeys: true, trustedSchema: false });
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Mixed S 2', t1.id);
+    });
+    await owner.read(log.latest);
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+    await assertMatchesFresh('mixed');
+
+    timings.length = 0;
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Delta after mixed', t1.id);
+    });
+    await owner.read(log.latest);
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false]);
+
+    // 2. Outside write overlapping with S prune -> catchUp rebuilds full, matches fresh, next S is delta.
+    const through = owner.resolvedRecordChangeSeq;
+    assert.ok(through > 0);
+    timings.length = 0;
+    rawControlWrite(root, db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside during prune', t2.id);
+    }, { foreignKeys: true, trustedSchema: false });
+    store.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(through); });
+    await owner.catchUp();
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+    await assertMatchesFresh('prune-overlap');
+
+    // 3. Extra trigger added to a ledger table: rebuilds on add, AND every subsequent S write stays full via rule (b)
+    //    with schema-not-shipped + trigger name logged, until the trigger is dropped.
+    timings.length = 0;
+    logged.length = 0;
+    rawControlWrite(root, db => {
+      db.exec(`CREATE TRIGGER user_extra_task_mutate AFTER UPDATE OF title ON tasks
+        WHEN NEW.id = '${t1.id}' AND NEW.title != 'Trigger rewritten'
+        BEGIN UPDATE tasks SET title = 'Trigger rewritten' WHERE id = '${t2.id}'; END`);
+    }, { foreignKeys: true, trustedSchema: false });
+    await owner.catchUp();
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+
+    for (let i = 1; i <= 2; i++) {
+      timings.length = 0;
+      logged.length = 0;
+      productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+        db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run(`S under extra trigger ${i}`, t1.id);
+      });
+      await owner.read(log.latest);
+      assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true],
+        `S write #${i} while extra trigger exists must stay full via rule (b)`);
+      assert.ok(
+        logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
+          && (args[1] as { reason?: string; difference?: string[] })?.reason === 'schema-not-shipped'
+          && (args[1] as { difference?: string[] })?.difference?.includes('user_extra_task_mutate')),
+        `S write #${i} must log schema-not-shipped naming user_extra_task_mutate`,
+      );
+      await assertMatchesFresh(`extra-trigger-${i}`);
+    }
+
+    // Drop the extra trigger -> one rebuild restores shipped schema -> next S write returns to delta.
+    timings.length = 0;
+    rawControlWrite(root, db => { db.exec('DROP TRIGGER user_extra_task_mutate'); }, { foreignKeys: true, trustedSchema: false });
+    await owner.catchUp();
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+    timings.length = 0;
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Delta after dropping extra trigger', t1.id);
+    });
+    await owner.read(log.latest);
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false]);
+  } finally {
+    console.error = origError;
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('ordinary product write flows (task, state, placement, request, run, deliverable, coordinator) all route through S and stay in delta mode', async t => {
+  const flow = await taskFlow(t), human = { kind: 'human' } as const;
+  const closeWriter = openServerWriter(flow.root);
+  const journal = keepControlChanges(flow.root);
+  const store = new ControlStore(flow.root);
+  const timings: Record<string, unknown>[] = [];
+  const owner = new ProjectionOwner({
+    root: flow.root, generation: 'product-flows-delta', log: journal.log,
+    personal, locations: () => ({}), published: () => {},
+    timing: facts => { timings.push(facts); },
+  });
+  const step = async <T>(label: string, action: () => Promise<T> | T): Promise<T> => {
+    timings.length = 0;
+    const beforeFloor = journal.log.latest;
+    const value = await action();
+    assert.ok(journal.log.latest > beforeFloor, `${label}: expected product write to publish on ChangeLog`);
+    await owner.read(journal.log.latest);
+    const catchUps = timings.filter(e => e.step === 'catchUp');
+    assert.ok(catchUps.length >= 1, `${label}: expected catchUp timing`);
+    assert.ok(catchUps.every(e => e.full === false), `${label}: product write must stay in delta mode, got ${JSON.stringify(catchUps)}`);
+    return value;
+  };
+  try {
+    await owner.start();
+
+    // 1. Create Task via ControlTaskCommands.
+    const created = await step('create task', () => flow.task('Delta product flow task', { userRequested: true }));
+
+    // 2. Update Task title/fields via ControlTaskCommands.
+    await step('update task', async () => {
+      const current = await flow.get(created.id);
+      await new ControlTaskCommands(flow.root, human).update({ id: created.id, title: 'Updated product flow task', expectedTaskHash: current.hash });
+    });
+
+    // 3. Assign placement + create Request + start Run.
+    const working = await step('assign placement and start run', () => flow.work(created));
+
+    // 4. Ask a question (state/report) and finish Run via RunStore.
+    const questionId = await step('report question', () => flow.ask(working));
+    await step('finish run', () => flow.end(working));
+
+    // 5. Answer question and route return -> wake Request + queued Run -> start Run.
+    await step('answer question', () => flow.answer(working.id, questionId));
+    const routed = await step('route return', () => new ReturnRouter(flow.root).pass(undefined, { project: flow.project }));
+    const [wakeReq] = routed.acceptedRequestIds;
+    assert.ok(wakeReq);
+    const wakeRunId = flow.store(s => s.getRequest(wakeReq)?.runId);
+    assert.ok(wakeRunId);
+    await step('start routed run', () => flow.start({ ...working, runId: wakeRunId }));
+    await step('record agent launch', () => flow.store(runs => runs.write(tx => tx.update({
+      ...tx.get(wakeRunId)!, pids: { manager: 1, agent: 2 },
+    }))));
+    await step('report done', () => flow.report({ ...working, runId: wakeRunId }, 'done'));
+    await step('finish routed run', () => flow.end({ ...working, runId: wakeRunId }));
+
+    // 6. Send-back Request via TaskRequestService.
+    await step('send-back request', async () => {
+      const revision = flow.store(s => s.getPlacement(working.placementId)!.revision);
+      const { outcome } = await new TaskRequestService(flow.root).request({
+        task: working.id, body: 'Follow-up check', decision: 'fix', cause: 'shortfall', result: wakeRunId,
+        opId: randomUUID(), expectedTaskHash: (await flow.get(working.id)).hash, expectedPlacementRevision: revision,
+      }, human, human);
+      assert.equal(outcome.kind, 'request_accepted');
+    });
+
+    // 7. Deliverable declare + add version via writeDeliverable.
+    await step('write deliverable', () => writeDeliverable(store, human, randomUUID(), {
+      kind: 'add', target: { task: working.id, name: 'Product report' },
+      parts: [{ kind: 'url', role: 'whole', label: 'Report', ref: 'https://example.test/delta' }],
+    }));
+
+    // 8. Coordinator conversation open + conversation request write via CoordinatorConversation.
+    const coordinator = new CoordinatorConversation(flow.root);
+    const conv = await step('open coordinator conversation', () => coordinator.read());
+    await step('coordinator conversation request write', () => coordinator.withdraw(conv.id, randomUUID()));
+  } finally {
+    await owner.close();
+    store.close();
+    journal.close();
+    closeWriter();
   }
 });

@@ -1,6 +1,6 @@
 /** The real server publication owner, compared with independent full database reads after the shared replay writes. */
 import assert from 'node:assert/strict';
-import { ChangeLog, type ChangeKey, type ControlStore } from '@alpacawork/db';
+import { ChangeLog, openServerWriter, type ChangeKey, type ControlStore } from '@alpacawork/db';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { emptyWorkspaceRecords, type WorkspaceObservations } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -22,13 +22,14 @@ export async function publicationDriver(root: string, store: ControlStore, obser
     presence: { state: 'away', until: null }, host: null, coordinatorWork: null });
   // A Task whose derivation fails until the retry check lets it succeed.
   let failing: string | undefined;
+  const closeWriter = openServerWriter(root);
   const owner = new ProjectionOwner({ root, log, observations, generation: 'publication-replay', locations: () => ({}),
     derive: (records, id) => { if (id === failing) throw new Error('Synthetic derivation failure'); return deriveTask(records, id); },
     personal: async () => { await pause; return personal(); },
     published(frame, _previous, _work, full) { publications.push({ frame, full }); },
     timing(event) { if (event.step === 'projection-audit') ticks.push({ tasks: Number(event.tasks) }); },
   });
-  try { await owner.start(); } catch (error) { await owner.close(); throw error; }
+  try { await owner.start(); } catch (error) { await owner.close(); closeWriter(); throw error; }
 
   function full(frame: PublishedFrame): PublishedFrame {
     const records = store.read(db => emptyWorkspaceRecords(root, observations).load(db, frame.pv));
@@ -149,6 +150,6 @@ export async function publicationDriver(root: string, store: ControlStore, obser
       const result = pair(recovered);
       return { recovered: result.incremental, full: result.full, applied: recovered.applied, floor: log.latest };
     } },
-    close: () => owner.close(),
+    close: async () => { try { await owner.close(); } finally { closeWriter(); } },
   };
 }

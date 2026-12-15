@@ -137,10 +137,16 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
           case 'ancestors':
           case 'projectOf':
           case 'scopes':
+          case 'schemaOf':
             return (...args: unknown[]) => {
-              // Invoke with the proof Proxy as `this` so internal `this.summary()` reads record their own fields.
+              // Invoke with the proof Proxy as `this` so internal `this.summary()` / `this.schemaPart()` reads record their own inputs.
               const method = Reflect.get(target, property, proxy) as (...values: unknown[]) => unknown;
               return Reflect.apply(method, proxy, args);
+            };
+          case 'schemaPart':
+            return (project: TaskId) => {
+              addPart(project, 'schema');
+              return target.schemaPart?.(project);
             };
           case 'taskFact':
             return <K extends keyof TaskSummaryFacts>(task: TaskId, fact: K) => {
@@ -186,20 +192,6 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             return (id: string) => {
               const result = target.requestOwner(id);
               addOwner('requestOwner', id, result ?? undefined);
-              return result;
-            };
-          case 'schemaOf':
-            return (project: TaskId) => {
-              const method = Reflect.get(target, property, proxy) as RecordsReader['schemaOf'];
-              const result = Reflect.apply(method, proxy, [project]);
-              // `schemaOf` checks `project` and each ancestor until `result.from` (or all ancestors when `from` is null).
-              addPart(project, 'schema');
-              if (result.from !== project) {
-                for (const ancestor of target.ancestors(project)) {
-                  addPart(ancestor, 'schema');
-                  if (ancestor === result.from) break;
-                }
-              }
               return result;
             };
           case 'seatSettings':

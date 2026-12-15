@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
-import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, openServerWriter, serverWriter, writeMark, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
@@ -289,6 +289,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-owner-')));
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'projection-audit-owner' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const closeWriter = openServerWriter(root);
   const store = new ControlStore(root);
   const db = store.connection;
   if (options.finished) store.write(conn => conn.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(options.finished));
@@ -315,7 +316,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     published: () => {},
     timing: facts => { timings.push(facts); },
   });
-  t.after(async () => { await owner.close(); journal.close(); store.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  t.after(async () => { await owner.close(); journal.close(); store.close(); closeWriter(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   await owner.start();
   const tickWith = (frame = owner.current!, limit = 30) => {
     const stats: Record<string, unknown>[] = [];
@@ -361,25 +362,27 @@ test('proof-backed audit sweeps cleanly with zero fallbacks and freezes publishe
 });
 
 test('proof-backed audit detects all 12 mismatch classes without falling back on proof-covered tasks', async t => {
-  // 1. Resident DB record change (detected via record_changes, 0 fallbackTasks)
+  // 1. Resident DB record change (outside write detected at Stage 1 via data_version, 0 fallbackTasks)
   {
     const h = await ownerFixture(t, { finished: 'T14' });
     const records = h.owner.current!.records;
     const residentId = [...records.taskIds()].find(id => !records.isFrozen(id) && records.summary(id)?.kind === 'task')!;
     h.rawWrite(db => db.prepare("UPDATE tasks SET title='Silent resident edit',revision=revision+1 WHERE external_id=?").run(residentId));
     const { result, timing } = h.tickWith();
-    assert.ok(result.repairs.some(r => r.task === residentId && r.kinds.has('records')));
-    assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === residentId));
+    assert.equal(result.rebuild, true);
     assert.equal(timing.fallbackTasks, 0);
-    assert.ok(Number(timing.recordChanges) > 0);
+    await h.owner.catchUp();
+    assert.equal(h.owner.current!.records.summary(residentId)?.title, 'Silent resident edit');
   }
-  // 2. Frozen DB record change (detected via record_changes, 0 fallbackTasks)
+  // 2. Frozen DB record change (outside write detected at Stage 1 via data_version, 0 fallbackTasks)
   {
     const h = await ownerFixture(t, { finished: 'T14' });
     h.rawWrite(db => db.prepare("UPDATE tasks SET title='Silent frozen edit',revision=revision+1 WHERE external_id='T14'").run());
     const { result, timing } = h.tickWith();
-    assert.ok(result.repairs.some(r => r.task === 'T14' && r.kinds.has('records')));
+    assert.equal(result.rebuild, true);
     assert.equal(timing.fallbackTasks, 0);
+    await h.owner.catchUp();
+    assert.equal(h.owner.current!.records.summary('T14')?.title, 'Silent frozen edit');
   }
   // 3. Replaced published derived value (held-mismatch -> derived, 0 fallbackTasks)
   {
@@ -401,14 +404,17 @@ test('proof-backed audit detects all 12 mismatch classes without falling back on
     assert.ok(result.repairs.some(r => r.task === 'T14' && r.kinds.has('records')));
     assert.equal(timing.fallbackTasks, 0);
   }
-  // 5. Missing DB task (newly inserted without proof -> record_changes + missing-proof fallback)
+  // 5. Missing DB task (outside insert detected at Stage 1 via data_version, 0 fallbackTasks)
   {
     const h = await ownerFixture(t, { finished: 'T14' });
     const project = h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get() as { id: string };
     h.rawWrite(db => db.prepare(`INSERT INTO tasks(id,number,kind,parent_id,project_task_id,title,base_state,hold,lifecycle,revision,created_at,updated_at)
       VALUES (?,99,'task',?,?,'Unannounced task','todo',0,'active',1,?,?)`).run(randomUUID(), project.id, project.id, at, at));
-    const { result } = h.tickWith();
-    assert.ok(result.repairs.some(r => r.task === 'T99' && r.kinds.has('records')));
+    const { result, timing } = h.tickWith();
+    assert.equal(result.rebuild, true);
+    assert.equal(timing.fallbackTasks, 0);
+    await h.owner.catchUp();
+    assert.equal(h.owner.current!.records.summary('T99')?.title, 'Unannounced task');
   }
   // 6. Damaged ancestor aggregate totals (verifyScreenAggregate rejects -> aggregate, 0 fallbackTasks)
   {
@@ -544,21 +550,21 @@ test('missed change keys are detected by record_changes in audit and recovered w
   assert.ok(logged.some(args => args[0] === 'Projection recovered undeclared database change'
     && (args[1] as { table?: string; oldPk?: string | null; newPk?: string | null })?.table === 'tasks'));
 
-  // Outside-server direct SQLite write without any declared range -> audit detects it and catch-up triggers a full rebuild.
+  // Outside-server direct SQLite write -> Stage 1 detects condition (a) failure via data_version and requests full rebuild immediately.
   h.rawWrite(db => db.prepare("UPDATE tasks SET title='Outside write',revision=revision+1 WHERE external_id='T6'").run());
   const { result, timing } = h.tickWith();
-  assert.ok(Number(timing.recordChanges) > 0);
   assert.equal(timing.fallbackTasks, 0);
   assert.equal(result.rebuild, true);
-  assert.ok(result.repairs.some(r => r.task === 'T6' && r.kinds.has('records')));
-  assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === 'T6'));
+  assert.deepEqual(result.repairs, []);
+  assert.deepEqual(result.reloadKeys, []);
 
   h.timings.length = 0;
   await h.owner.catchUp();
   const outsideTiming = h.timings.find(entry => entry.step === 'catchUp')!;
   assert.equal(outsideTiming.full, true, 'outside-server write must fall back to full rebuild');
   assert.equal(h.owner.current!.records.summary('T6')?.title, 'Outside write');
-  assert.ok(logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'));
+  assert.ok(logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
+    && (args[1] as { reason?: string })?.reason === 'outside-write'));
 });
 
 test('C9 mark verifies full bundle on partial update, clears when clean, and catches a partial-read discrepancy', async t => {
@@ -746,10 +752,9 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
     h.rawWrite(db => db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
       VALUES (?,?,'new','Unseen','instruction','{"kind":"human"}',?,'queued',2)`).run(extraReq, convId, at));
     assert.equal(healthyRecords.verifyConversation(h.db, convId), false);
-    // Advance resolvedChangeSeq past the direct insert so ONLY verifyConversation catches it in tickWith.
-    const maxSeq = Number(h.db.prepare('SELECT coalesce(max(seq), 0) AS s FROM record_changes').get()!.s);
+    // Sync readPointFacts.mark past the direct insert so Stage 1 passes and ONLY verifyConversation catches it in tickWith.
     const records = healthyRecords['fork'](pv);
-    records['resolvedChangeSeq'] = maxSeq;
+    records['readPointFacts'] = { ...records['readPointFacts'], mark: writeMark(serverWriter(h.root)!) };
     const { result } = h.tickWith({ ...healthyFrame, records }, 30);
     assert.ok(result.reloadKeys.some(k => k.kind === 'conversation' && k.id === convId));
     assert.ok(result.reloadKeys.some(k => k.kind === 'person' && k.id === 'coordinator'));

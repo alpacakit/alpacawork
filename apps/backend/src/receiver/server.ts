@@ -58,7 +58,7 @@ import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -297,7 +297,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   root = initial.root;
   migrationVerifying = isMigrationVerifying(root);
+  let closeServerWriter: (() => void) | undefined;
+  const openWriter = () => {
+    if (closeServerWriter) return;
+    closeServerWriter = openServerWriter(root);
+    startupCleanup.push(() => { try { closeServerWriter?.(); } finally { closeServerWriter = undefined; } });
+  };
   if (!migrationVerifying) {
+    openWriter();
     const blobStore = new ControlStore(root);
     try { blobStore.write(db => cleanBlobDirectory(root, db)); } finally { blobStore.close(); }
   }
@@ -1096,6 +1103,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const opened = await orderedWrite(() => {
       const result = commitMigrationOpen(root);
       migrationVerifying = false;
+      if (!closeServerWriter) closeServerWriter = openServerWriter(root);
       activateWritableServices();
       republish('migration-verify');
       return result;
@@ -1360,6 +1368,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const rejected = released.find(result => result.status === 'rejected');
       if (rejected?.status === 'rejected') throw rejected.reason;
       } finally {
+        try { closeServerWriter?.(); } finally { closeServerWriter = undefined; }
         releaseRecords();
         releaseAutomationListReplay(); changes.close();
         releaseWriter();
@@ -1393,10 +1402,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const pruneRecordChanges = () => {
       if (auditing) return;
       const prunedThrough = projection.resolvedRecordChangeSeq;
-      if (prunedThrough <= lastPrunedRecordChangeSeq) return;
-      const control = new ControlStore(root);
-      try { control.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); }); }
-      finally { control.close(); }
+      if (prunedThrough === lastPrunedRecordChangeSeq) return;
+      if (prunedThrough > 0) {
+        const control = new ControlStore(root);
+        try { control.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); }); }
+        finally { control.close(); }
+      }
       lastPrunedRecordChangeSeq = prunedThrough;
     };
     loopDelay?.enable();

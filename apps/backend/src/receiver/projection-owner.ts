@@ -3,14 +3,14 @@ import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
-import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
+import { controlSchemaDifference, ControlStore, serverWriter, writeMark, writeMarkSource, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { recordVersionOf, runPresentationParts } from './projection-contract.js';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
 import { createProofCollector, verifyTaskProof, type ProofCollector, type TaskProof } from './projection-proof.js';
-import { emptyWorkspaceRecords, heldTaskFact, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
-import { recordWatchIntact, repairRecordWatch } from './workspace-records-sql.js';
+import { emptyWorkspaceRecords, heldTaskFact, type DatabaseWorkspaceRecords, type DeltaDecision, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
+import { resetRecordWatch } from './workspace-records-sql.js';
 import { RecordsMap } from './records-map.js';
 import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
@@ -203,13 +203,30 @@ export class ProjectionOwner {
   checkCalendar(now: number) {
     if (this.calendarChanged(now)) this.schedule();
   }
-  private pendingWork(now: number): boolean {
-    return this.options.log.latest > (this.frame?.applied ?? -1)
-      || this.repairs.size > 0
-      || this.repairKeys.size > 0
+  private hasPendingWork(state: {
+    readonly through: ChangeSeq;
+    readonly applied: number;
+    readonly repairs: number;
+    readonly repairKeys: number;
+    readonly calendarChanged: boolean;
+    readonly outsideChanges: boolean;
+  }): boolean {
+    return state.through > state.applied
+      || state.repairs > 0
+      || state.repairKeys > 0
       || this.globalFailure !== undefined
-      || this.calendarChanged(now)
-      || this.outsideChanges;
+      || state.calendarChanged
+      || state.outsideChanges;
+  }
+  private pendingWork(now: number): boolean {
+    return this.hasPendingWork({
+      through: this.options.log.latest,
+      applied: this.frame?.applied ?? -1,
+      repairs: this.repairs.size,
+      repairKeys: this.repairKeys.size,
+      calendarChanged: this.calendarChanged(now),
+      outsideChanges: this.outsideChanges,
+    });
   }
   private schedule() {
     if (this.closed || this.paused || !this.accepting() || this.running) return;
@@ -299,9 +316,13 @@ export class ProjectionOwner {
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
       { upsert: [], remove: [] }); } catch (error) { this.options.fault?.(error); }
   }
-  private repairWatch(): void {
+  private readMark(): { readonly value: number; readonly source: symbol } {
+    const conn = serverWriter(this.options.root) ?? this.assemblyReader.connection;
+    return { value: writeMark(conn), source: writeMarkSource(conn) };
+  }
+  private resetWatch(): void {
     const store = new ControlStore(this.options.root);
-    try { store.write(db => repairRecordWatch(db)); }
+    try { store.write(db => resetRecordWatch(db)); }
     finally { store.close(); }
   }
   private async build(force: boolean, retain?: ReadonlySet<string>): Promise<void> {
@@ -310,50 +331,51 @@ export class ProjectionOwner {
     do { boundary = this.options.log.latest; personal = await this.options.personal(); }
     while (!this.closed && boundary !== this.options.log.latest);
     if (this.closed) return;
-    // No yield between capturing the journal range and establishing the SQLite snapshot.
-    let outcome = await this.assemblyReader.readAsync(() => this.assemble(force, before, personal, started, retain, false));
-    if (outcome.kind === 'repair-watch') {
-      if (this.closed) return;
-      // Recreate the watch outside the read transaction, then read everything from a fresh snapshot.
-      this.repairWatch();
-      do { boundary = this.options.log.latest; personal = await this.options.personal(); }
-      while (!this.closed && boundary !== this.options.log.latest);
-      if (this.closed) return;
-      outcome = await this.assemblyReader.readAsync(() => this.assemble(true, before, personal, started, retain, true));
+    // Read `data_version` before establishing the SQLite read point, and reset the watch on S before a full rebuild.
+    const now = Date.now();
+    let mark = this.readMark();
+    const range = this.options.log.read('projection');
+    const outsideWrite = Boolean(before && before.records.hasOutsideWrite(mark.value, mark.source));
+    const hasRetry = [...this.taskFailures.values()].some(failure => failure.at <= now);
+    if (!force && before && range.kind !== 'overflow' && !outsideWrite && !this.pendingWork(now) && !this.needsResident(retain) && !hasRetry) {
+      return;
     }
+    const deltaCheck = !force && before && range.kind !== 'overflow'
+      ? before.records.readsAsDelta(this.assemblyReader.connection, mark.value, mark.source)
+      : undefined;
+    const full = force || !before || range.kind === 'overflow' || !deltaCheck!.delta;
+    if (full && !this.options.readOnly?.() && serverWriter(this.options.root)) {
+      this.resetWatch();
+      mark = this.readMark();
+    }
+    // No yield between capturing the journal range / mark and establishing the SQLite snapshot.
+    const outcome = await this.assemblyReader.readAsync(() =>
+      this.assemble(full, before, personal, started, retain, range, mark, deltaCheck));
     if (outcome.kind === 'publish') outcome.publish();
   }
-  private async assemble(force: boolean, before: HeldFrame | undefined, personal: PersonalProjection,
-    started: number, retain: ReadonlySet<string> | undefined, watchRepaired: boolean):
-    Promise<{ readonly kind: 'noop' } | { readonly kind: 'repair-watch' } | { readonly kind: 'publish'; readonly publish: () => void }> {
+  private async assemble(
+    full: boolean,
+    before: HeldFrame | undefined,
+    personal: PersonalProjection,
+    started: number,
+    retain: ReadonlySet<string> | undefined,
+    range: ReturnType<ChangeLog['read']>,
+    markSnapshot: { readonly value: number; readonly source: symbol },
+    deltaCheck: DeltaDecision | undefined,
+  ): Promise<{ readonly kind: 'noop' } | { readonly kind: 'publish'; readonly publish: () => void }> {
     const now = Date.now();
-    const range = this.options.log.read('projection');
     const through = range.through, marksDay = this.marksCalendar(now);
     const marksDayChanged = before?.marksDay !== marksDay;
-    const declared = range.kind === 'changes'
-      ? range.batches.flatMap(batch => batch.records ? [batch.records] : [])
-      : [];
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
     const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= now).map(([id]) => id));
     const db = this.assemblyReader.connection;
     db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
-    const deltaCheck = !force && before && range.kind !== 'overflow' ? before.records.readsAsDelta(db, declared) : undefined;
-    const watchMissing = !watchRepaired && (deltaCheck ? !deltaCheck.delta && deltaCheck.reason === 'record-triggers-missing' : !recordWatchIntact(db));
-    if (watchMissing) {
-      console.error('Projection rebuilt because delta preconditions were not met', {
-        reason: 'record-triggers-missing',
-        tables: {},
-      });
-      if (!this.options.readOnly?.()) return { kind: 'repair-watch' };
-    }
-    const full = force || !before || range.kind === 'overflow' || !deltaCheck!.delta;
     if (!full && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) return { kind: 'noop' };
-    if (deltaCheck && !deltaCheck.delta && !watchMissing) {
+    if (deltaCheck && !deltaCheck.delta) {
       console.error('Projection rebuilt because delta preconditions were not met', {
         reason: deltaCheck.reason,
-        tables: deltaCheck.tables,
-        ...(deltaCheck.missing !== undefined ? { missing: deltaCheck.missing } : {}),
+        ...(deltaCheck.reason === 'schema-not-shipped' ? { difference: controlSchemaDifference(db) } : {}),
       });
     }
     const pv = ((before?.pv ?? 0) + 1) as ProjectionVersion;
@@ -469,7 +491,7 @@ export class ProjectionOwner {
           if (before && !runRecordsAvailable(records)) return;
           const value = deriveAt(records, id);
           if (!failed.has(id)) derived.set(id, keepSuccess(records, id, value));
-        });
+        }, markSnapshot.value, markSnapshot.source);
       records = await finishRecordsAsync(work);
     } else {
       records = change!.next;
@@ -561,8 +583,14 @@ export class ProjectionOwner {
       if (kept && kept !== value) values = values.set(id, deepFreeze(kept));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
-    if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
-      && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
+    if (!full && !this.hasPendingWork({
+      through,
+      applied: before!.applied,
+      repairs: repairing.size,
+      repairKeys: reloadKeys.size,
+      calendarChanged: marksDayChanged,
+      outsideChanges: false,
+    }) && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
       this.taskFailures = taskFailures;
       this.outsideChanges = false;
       return { kind: 'noop' };
@@ -652,7 +680,7 @@ export class ProjectionOwner {
     if (this.closed || this.paused || this.running || this.auditing || this.taskFailures.size || this.globalFailure || !frame || !runRecordsAvailable(frame.records) || frame.applied !== this.options.log.latest) return;
     const abort = new AbortController(); this.auditAbort = abort;
     const auditing = this.auditor.tickAsync(this.options.root, frame, () => this.options.log.latest,
-      { limit, timing: this.options.timing, signal: abort.signal });
+      { limit, timing: this.options.timing, signal: abort.signal, mark: this.readMark() });
     this.auditing = auditing;
     let result;
     try { result = await auditing; }

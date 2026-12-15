@@ -7,7 +7,7 @@ import { runFolder } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, openServerWriter, type ChangeKey } from '@alpacawork/db';
 import { productWrite } from './helpers/product-write.ts';
 import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
@@ -224,6 +224,7 @@ test('a Run tally publishes without closing the record read fence', t => {
 test('a finished Task opens from frozen records and a write publishes its new view and History', async t => {
   const h = fixture(t), journal = new ChangeLog(), history = new ProjectedHistory();
   h.db.prepare("UPDATE tasks SET base_state='done',title='Frozen fixture',hold=0,revision=revision+1 WHERE external_id='T14'").run();
+  const closeWriter = openServerWriter(h.root);
   const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal,
     locations: () => ({}), published: () => {}, personal: async () => ({
@@ -275,17 +276,18 @@ test('a finished Task opens from frozen records and a write publishes its new vi
     assert.equal((after.records as DatabaseWorkspaceRecords).isFrozen('T14'), false);
     assert.ok(after.requiredPv.view.T14 > before.requiredPv.view.T14);
     assert.ok(after.requiredPv.history.T14 > before.requiredPv.history.T14);
-  } finally { await owner.close(); changes.close(); writer.close(); }
+  } finally { await owner.close(); changes.close(); writer.close(); closeWriter(); }
 });
 test('the last response retry keeps visited Tasks available and the next publication releases their records', async t => {
   const h = fixture(t), journal = new ChangeLog();
   const visit = 'T9', racing = 'T14', untouched = 'T10';
   h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id IN (?,?,?)").run(visit, racing, untouched);
+  const closeWriter = openServerWriter(h.root);
   const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'retry-release', log: journal, locations: () => ({}),
     published: () => {}, personal: async () => ({
       person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
-  t.after(async () => { await owner.close(); changes.close(); store.close(); });
+  t.after(async () => { await owner.close(); changes.close(); store.close(); closeWriter(); });
   await owner.start();
   const first = owner.current!;
   for (const id of [visit, racing, untouched]) assert.ok(first.records.frozenVersion(id));
@@ -355,6 +357,7 @@ test('activity updates list patches without aging the opened view, while batched
   h.db.prepare("UPDATE tasks SET base_state='doing',revision=revision+1 WHERE external_id='T5'").run();
   h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','running','$.ended_at',NULL,'$.exit',NULL,'$.reason',NULL) WHERE id=4").run();
   let files: RunFileRecord = { activity: null, errorCause: undefined };
+  const closeWriter = openServerWriter(h.root);
   const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'activity-regression', log: journal,
     observations: { runFiles: run => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
@@ -414,7 +417,7 @@ test('activity updates list patches without aging the opened view, while batched
       assert.ok(after.requiredPv.view[task]! > before.requiredPv.view[task]!);
       before = after;
     }
-  } finally { await owner.close(); changes.close(); store.close(); }
+  } finally { await owner.close(); changes.close(); store.close(); closeWriter(); }
 });
 
 test('key advances preserve old publications and agree with full reads across Task, Run, return, input and schema changes', t => {
@@ -669,11 +672,12 @@ test('frozen History reopens previously read windows without loading unchanged r
     INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES ('history-delivery','T7','question','history-source','${at}');
     INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at)
       VALUES ('history-delivery','fixture-request-6','${at}','${at}','${at}')`);
+  const closeWriter = openServerWriter(h.root);
   const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, log: journal, history, generation: 'history-reopen',
     locations: () => ({}), published: () => {}, personal: async () => ({
       person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
-  t.after(async () => { await owner.close(); changes.close(); store.close(); });
+  t.after(async () => { await owner.close(); changes.close(); store.close(); closeWriter(); });
   await owner.start();
   const first = owner.current!;
   assert.ok(first.records.frozenVersion(task));
@@ -764,7 +768,7 @@ test('a frozen Task only reloads when activity changes its Run file facts', asyn
   for (const [id, version] of beforeVersions)
     if (id !== 'T5' && version) assert.equal(after.records.frozenVersion(id), version, id);
 
-  const full = new ProjectionOwner({ ...options, log: new ChangeLog() });
+  const full = new ProjectionOwner({ ...options, log: new ChangeLog(), readOnly: () => true });
   t.after(() => full.close());
   const freeze = t.mock.method(DatabaseWorkspaceRecords.prototype, 'freezeTask', () => false);
   try { await full.start(); } finally { freeze.mock.restore(); }
@@ -807,8 +811,8 @@ test('record_changes triggers in SQLite match recordChangeTriggerSpecs and watch
     table: String(row.tbl),
     sql: String(row.sql).replace(/\s+/g, ' ').trim(),
   }));
-  // 3 triggers (i/u/d) per ledger table plus 2 self-guard triggers on record_changes itself.
-  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3 + 2);
+  // 3 triggers (i/u/d) per ledger table.
+  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3);
   assert.deepEqual(actual, expected);
   for (const trigger of actual) {
     assert.ok(!/\bpragma_/i.test(trigger.sql), `${trigger.name}: trigger must not use pragma table-valued functions`);

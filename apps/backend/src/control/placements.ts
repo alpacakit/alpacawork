@@ -3,7 +3,7 @@ import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { isTaskReview } from '@alpacawork/contract';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { currentControlConnection, inTransaction, openControlDatabase, touch } from '@alpacawork/db';
+import { acquireServerWriter, currentControlConnection, inTransaction, openControlDatabase, serverWriter, touch, withControlConnection } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { taskId, taskState, text, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import { RunStore, UNFINISHED_SQL, parseStoredAgent, parseStoredPlacement, runsUnavailable, type StoredAgent, type StoredPlacement } from '@alpacawork/runs';
@@ -29,14 +29,21 @@ export class PlacementStore {
   }
   close() { if (!this.borrowed) this.db.$client.close(); }
   private transaction<T>(callback: () => T): T {
+    const writer = !this.borrowed ? serverWriter(this.root) : undefined;
+    const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
+    const own = this.db.$client;
+    if (writer) this.db.$client = writer;
     try {
       return inTransaction({ root: this.root, db: this.db.$client, borrowed: this.borrowed, savepoint: 'placement',
         exec: sql => this.db.$client.exec(sql),
         notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Placement transaction callback must be synchronous'),
-      }, 'BEGIN IMMEDIATE', callback);
+      }, 'BEGIN IMMEDIATE', () => writer ? withControlConnection(this.root, writer, callback) : callback());
     } catch (error) {
       if (error instanceof Problem) throw error;
       throw runsUnavailable(error);
+    } finally {
+      if (writer) this.db.$client = own;
+      releaseWriter?.();
     }
   }
   agents(): AgentRecord[] {

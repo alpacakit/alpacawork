@@ -23,9 +23,9 @@ import { DEFAULT_SCHEMA, fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatC
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
-import type { ChangeKey, ChangeLog, ChangeSeq, RecordSeqRange } from '@alpacawork/db';
+import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
 import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { readControlDatabase, recordSequence } from '@alpacawork/db';
+import { controlSchemaFingerprint, readControlDatabase, recordSequence, serverWriter, shippedControlSchemaFingerprint, writeMark, writeMarkSource } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -47,7 +47,7 @@ import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, recordWatchIntact, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
+import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
 import { responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
@@ -415,25 +415,14 @@ const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
-const readSchemaVersion = (db: DatabaseSync): number =>
-  Number((db.prepare('PRAGMA schema_version').get() as { schema_version?: number } | undefined)?.schema_version ?? 0);
-
 export type DeltaFallbackReason =
-  | 'record-triggers-missing'
-  | 'schema-changed'
-  | 'sequence-rewound'
-  | 'undeclared-changes'
-  | 'rows-missing'
+  | 'outside-write'
+  | 'schema-not-shipped'
   | 'fixed-column-changed';
 
 export type DeltaDecision =
   | { readonly delta: true }
-  | {
-      readonly delta: false;
-      readonly reason: DeltaFallbackReason;
-      readonly tables: Readonly<Record<string, number>>;
-      readonly missing?: number;
-    };
+  | { readonly delta: false; readonly reason: DeltaFallbackReason };
 
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
@@ -458,9 +447,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private listedProjects: ReadonlySet<string> = new Set();
   private config!: { environment: Environment; settings: Settings };
   private resolvedChangeSeq = 0;
-  private readPointFacts: { readonly schemaVersion: number; readonly watching: boolean } = { schemaVersion: 0, watching: false };
+  private readPointFacts: { readonly mark: number; readonly source: symbol | undefined; readonly shipped: boolean } =
+    { mark: 0, source: undefined, shipped: false };
   private c9Marks = new RecordsMap<true>();
-  constructor(private readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
+  constructor(readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion): DatabaseWorkspaceRecords {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.tallies = this.tallies;
@@ -778,15 +768,21 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private readonly unassembled = new Set<TaskId>();
   // A related task may be read before its assembly. Consume that read when its turn comes.
   private readonly awaitingAssembly = new Map<TaskId, TaskBundle>();
-  load(db: DatabaseSync, pv: ProjectionVersion): DatabaseWorkspaceRecords {
-    return readPoint(db, () => finishRecords(this.loadSteps(db, pv)));
+  load(db: DatabaseSync, pv: ProjectionVersion, mark?: number, source?: symbol): DatabaseWorkspaceRecords {
+    return readPoint(db, () => finishRecords(this.loadSteps(db, pv, undefined, mark, source)));
   }
   *loadSteps(db: DatabaseSync, pv: ProjectionVersion,
-    assemble?: (records: DatabaseWorkspaceRecords, id: TaskId) => void): RecordWork<DatabaseWorkspaceRecords> {
+    assemble?: (records: DatabaseWorkspaceRecords, id: TaskId) => void,
+    mark?: number, source?: symbol): RecordWork<DatabaseWorkspaceRecords> {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.useAssemblySnapshot(db);
     next.resolvedChangeSeq = recordSequence(db);
-    next.readPointFacts = { schemaVersion: readSchemaVersion(db), watching: recordWatchIntact(db) };
+    const markConn = serverWriter(this.root) ?? db;
+    next.readPointFacts = {
+      mark: mark ?? writeMark(markConn),
+      source: source ?? writeMarkSource(markConn),
+      shipped: controlSchemaFingerprint(db) === shippedControlSchemaFingerprint(),
+    };
     next.config = next.configuration();
     for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
@@ -1284,67 +1280,23 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return { owners, reads: [...reads], runs: run ? [run] : [], identity,
       fence: before || after || extraOwners.length ? 'targets' as const : 'all' as const };
   }
+  /** Condition (a): true when a connection other than the snapshot's mark source committed to SQLite. */
+  hasOutsideWrite(mark: number, source?: symbol): boolean {
+    return mark !== this.readPointFacts.mark || (source !== undefined && source !== this.readPointFacts.source);
+  }
   /**
    * Single Owner of the delta-vs-full decision at a SQLite read point.
-   * Delta resolution is valid only when (1) schema_version is unchanged and the record watch matched the ledger at the
-   * previous read point, (2) every `record_changes` sequence emitted since this snapshot falls inside `declared`
-   * product-write ranges, (3) every sequence in that range is still present in `record_changes`, and (4) no row carries
-   * `op='X'`.
+   * Delta resolution is valid only when (a) no writer outside S committed (`mark` matches),
+   * (b) the schema at the previous read point matched the shipped migrations, and
+   * (c) no unseen `record_changes` row carries `op = 'X'` (fixed column changed).
    */
-  readsAsDelta(db: DatabaseSync, declared: readonly RecordSeqRange[]): DeltaDecision {
-    if (!this.readPointFacts.watching) {
-      return { delta: false, reason: 'record-triggers-missing', tables: {} };
-    }
-    if (readSchemaVersion(db) !== this.readPointFacts.schemaVersion) {
-      if (!recordWatchIntact(db)) {
-        return { delta: false, reason: 'record-triggers-missing', tables: {} };
-      }
-      return { delta: false, reason: 'schema-changed', tables: {} };
-    }
-    const currentSeq = recordSequence(db);
-    if (currentSeq < this.resolvedChangeSeq) {
-      return { delta: false, reason: 'sequence-rewound', tables: {} };
-    }
-    const ranges = declared
-      .filter(([after, through]) => through > after && through > this.resolvedChangeSeq)
-      .sort((a, b) => a[0] - b[0]);
-    const inDeclared = (seq: number) => ranges.some(([after, through]) => seq > after && seq <= through);
-    const tableCounts = (predicate: (row: RecordChangeRow) => boolean): Readonly<Record<string, number>> => {
-      const counts: Record<string, number> = {};
-      for (const row of this.readUnseenRecordChanges(db)) {
-        if (predicate(row)) counts[row.tbl] = (counts[row.tbl] ?? 0) + 1;
-      }
-      return counts;
-    };
-    if (currentSeq > this.resolvedChangeSeq) {
-      let covered = this.resolvedChangeSeq;
-      for (const [after, through] of ranges) {
-        if (after > covered) {
-          return { delta: false, reason: 'undeclared-changes', tables: tableCounts(row => row.op === 'X' || !inDeclared(row.seq)) };
-        }
-        if (through > covered) covered = through;
-        if (covered >= currentSeq) break;
-      }
-      if (covered < currentSeq) {
-        return { delta: false, reason: 'undeclared-changes', tables: tableCounts(row => row.op === 'X' || !inDeclared(row.seq)) };
-      }
-    }
-    const stats = db.prepare(
-      "SELECT count(*) AS n, coalesce(max(op='X'), 0) AS x FROM record_changes WHERE seq > ?",
-    ).get(this.resolvedChangeSeq) as { n?: number; x?: number } | undefined;
-    const expected = currentSeq - this.resolvedChangeSeq;
-    const count = Number(stats?.n ?? 0);
-    if (count !== expected) {
-      return {
-        delta: false,
-        reason: 'rows-missing',
-        tables: tableCounts(() => true),
-        missing: expected - count,
-      };
-    }
-    if (Number(stats?.x ?? 0) !== 0) {
-      return { delta: false, reason: 'fixed-column-changed', tables: tableCounts(row => row.op === 'X') };
-    }
+  readsAsDelta(db: DatabaseSync, mark: number, source?: symbol): DeltaDecision {
+    if (this.hasOutsideWrite(mark, source)) return { delta: false, reason: 'outside-write' };
+    if (!this.readPointFacts.shipped) return { delta: false, reason: 'schema-not-shipped' };
+    const fixed = db.prepare(
+      "SELECT 1 FROM record_changes WHERE seq > ? AND op = 'X' LIMIT 1",
+    ).get(this.resolvedChangeSeq);
+    if (fixed) return { delta: false, reason: 'fixed-column-changed' };
     return { delta: true };
   }
   /** Read `record_changes` rows committed after this snapshot's high-water mark, inside the caller's read transaction. */
@@ -1721,9 +1673,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return fact;
   }
   catalog(): FieldCatalog { return this.fields; }
+  schemaPart(project: TaskId): readonly string[] | undefined { return this.schemas.get(project); }
   schemaOf(project: TaskId): ControlTreeDTO['projectSchemas'][string] {
     for (const id of [project, ...this.ancestors(project)]) {
-      const fields = this.schemas.get(id); if (fields) return { fields: [...fields], from: id };
+      const fields = this.schemaPart(id); if (fields) return { fields: [...fields], from: id };
     }
     return { fields: [...DEFAULT_SCHEMA], from: null };
   }

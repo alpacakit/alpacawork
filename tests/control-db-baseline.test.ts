@@ -9,8 +9,11 @@ import { DatabaseSync } from 'node:sqlite';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { recordChangeTriggerSpecs, recordWatchIntact, repairRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
-import { CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase } from '@alpacawork/db';
+import { recordChangeTriggerSpecs, resetRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import {
+  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase,
+  controlSchemaDifference, controlSchemaFingerprint, shippedControlSchemaFingerprint,
+} from '@alpacawork/db';
 
 function fresh(t: import('node:test').TestContext, name: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `alpacawork-control-${name}-`)));
@@ -123,6 +126,9 @@ test('migrating a pre-record_changes baseline database preserves all existing ro
       sql: String(row.sql).replace(/\s+/g, ' ').trim(),
     }));
     assert.deepEqual(actualTriggers, expectedTriggers);
+    assert.equal(controlSchemaFingerprint(migrated), shippedControlSchemaFingerprint(),
+      'migrated pre-record_changes DB must match shippedControlSchemaFingerprint()');
+    assert.deepEqual(controlSchemaDifference(migrated), []);
 
     const loaded = emptyWorkspaceRecords(root).load(migrated, 1 as ProjectionVersion);
     assert.equal(loaded.bundle('P1')!.task.meta.title, 'Existing project');
@@ -144,36 +150,40 @@ test('migrating a pre-record_changes baseline database preserves all existing ro
   } finally { migrated.close(); }
 });
 
-test('recordWatchIntact detects dropped/altered triggers and altered record_changes while allowing unrelated triggers', t => {
-  const root = fresh(t, 'watch-intact');
+test('resetRecordWatch recreates record_changes and ledger triggers only, preserving user triggers on ledger tables while dropping triggers on record_changes', t => {
+  const root = fresh(t, 'reset-watch-scope');
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 }, false, true);
   try {
-    assert.equal(recordWatchIntact(db), true, 'fresh migrated database watch must be intact');
+    assert.equal(controlSchemaFingerprint(db), shippedControlSchemaFingerprint());
+    assert.deepEqual(controlSchemaDifference(db), []);
 
-    // H24: an extra non-ledger trigger does not break watch integrity.
-    db.exec('CREATE TRIGGER user_extra_note AFTER INSERT ON agents BEGIN SELECT 1; END');
-    assert.equal(recordWatchIntact(db), true, 'unrelated extra trigger must keep watch intact');
-    db.exec('DROP TRIGGER user_extra_note');
-
-    // H22a: dropping a ledger trigger breaks watch integrity; repair restores it.
+    // Add user triggers on a ledger table (including one starting with `record_changes_`) and a trigger attached to `record_changes` itself.
+    db.exec('CREATE TRIGGER user_tasks_audit AFTER INSERT ON tasks BEGIN SELECT 1; END');
+    db.exec('CREATE TRIGGER record_changes_custom AFTER INSERT ON tasks BEGIN SELECT 1; END');
+    db.exec('CREATE TRIGGER on_record_changes_note AFTER INSERT ON record_changes BEGIN SELECT 1; END');
+    // Break a ledger trigger and replace record_changes with a malformed schema.
     db.exec('DROP TRIGGER record_changes_tasks_u');
-    assert.equal(recordWatchIntact(db), false, 'dropped ledger trigger must fail integrity check');
-    repairRecordWatch(db);
-    assert.equal(recordWatchIntact(db), true, 'repairRecordWatch must restore dropped trigger');
-
-    // H22b: altering a ledger trigger body breaks watch integrity; repair restores it.
-    db.exec('DROP TRIGGER record_changes_tasks_u');
-    db.exec('CREATE TRIGGER record_changes_tasks_u AFTER UPDATE ON tasks BEGIN SELECT 1; END');
-    assert.equal(recordWatchIntact(db), false, 'altered ledger trigger must fail integrity check');
-    repairRecordWatch(db);
-    assert.equal(recordWatchIntact(db), true, 'repairRecordWatch must restore altered trigger');
-
-    // H23: recreating record_changes without AUTOINCREMENT breaks watch integrity; repair restores it.
+    db.exec('DROP TRIGGER record_changes_tasks_i');
+    db.exec('CREATE TRIGGER record_changes_tasks_i AFTER INSERT ON tasks BEGIN SELECT 1; END');
     db.exec('DROP TABLE record_changes');
-    db.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY, tbl TEXT NOT NULL, op TEXT NOT NULL, old_pk TEXT, new_pk TEXT, old_link TEXT, new_link TEXT) STRICT');
-    assert.equal(recordWatchIntact(db), false, 'recreated record_changes table must fail integrity check');
-    repairRecordWatch(db);
-    assert.equal(recordWatchIntact(db), true, 'repairRecordWatch must restore recreated table and triggers');
+    db.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY, tbl TEXT NOT NULL) STRICT');
+    db.exec('CREATE TRIGGER attached_to_record_changes AFTER INSERT ON record_changes BEGIN SELECT 1; END');
+
+    assert.notEqual(controlSchemaFingerprint(db), shippedControlSchemaFingerprint());
+    resetRecordWatch(db);
+
+    const triggerNames = (db.prepare("SELECT name FROM sqlite_schema WHERE type='trigger'").all() as Array<{ name: string }>).map(r => r.name);
+    assert.ok(triggerNames.includes('user_tasks_audit'), 'user trigger on ledger table must be preserved');
+    assert.ok(triggerNames.includes('record_changes_custom'), 'user trigger named record_changes_* on ledger table must be preserved');
+    assert.ok(!triggerNames.includes('on_record_changes_note'), 'trigger attached to record_changes must be dropped');
+    assert.ok(!triggerNames.includes('attached_to_record_changes'), 'trigger attached to replaced record_changes must be dropped');
+    assert.deepEqual(controlSchemaDifference(db), ['record_changes_custom', 'user_tasks_audit']);
+
+    // Once user triggers are dropped, the schema matches the shipped schema exactly.
+    db.exec('DROP TRIGGER user_tasks_audit');
+    db.exec('DROP TRIGGER record_changes_custom');
+    assert.equal(controlSchemaFingerprint(db), shippedControlSchemaFingerprint());
+    assert.deepEqual(controlSchemaDifference(db), []);
   } finally { db.close(); }
 });
 

@@ -1,13 +1,13 @@
 /** A bounded audit between catch-ups. Its read candidate is evidence; only a later catch-up may publish a repair. */
 import type { DatabaseSync } from 'node:sqlite';
-import { openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { openControlDatabase, serverWriter, writeMark, writeMarkSource, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import { fieldCatalog, fieldDefSchema } from '@alpacawork/contract';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { finishRecords, type RecordWork } from './record-work.js';
 import { recordVersionOf, type PublishedFrame, type RecordsReader, type TaskDerived } from './projection-contract.js';
-import { DatabaseWorkspaceRecords, ownerLookup } from './workspace-records.js';
+import { DatabaseWorkspaceRecords } from './workspace-records.js';
 import { auditCandidate } from './projection-audit-reader.js';
-import { bundleReadsForKey, joinedMessagesAt, readPoint, recordKeys } from './workspace-records-sql.js';
+import { readPoint } from './workspace-records-sql.js';
 import { createProofCollector, verifyTaskProof, type TaskProof } from './projection-proof.js';
 import { deriveTask, keptProjection } from './screen-derive.js';
 import { repairScreenAggregate, verifyScreenAggregate, type AggregateFacts, type AggregateSnapshot } from './screen-aggregate.js';
@@ -23,7 +23,7 @@ export interface ProjectionAuditResult {
   /** Re-discover and reload these bundles at the latest catch-up read point, never reuse the audit candidate. */
   readonly reloadTasks: readonly string[];
   readonly reloadKeys: readonly ChangeKey[];
-  /** True when `readsAsDelta(db, [])` failed (e.g. outside-server edits, schema change, or sequence gap). */
+  /** True when condition (a) failed (a writer outside the snapshot's mark connection committed). */
   readonly rebuild?: boolean;
   /** Proofs rebuilt after an input-tag mismatch passed re-derivation against the published records. */
   readonly rebuiltProofs?: ReadonlyMap<string, TaskProof>;
@@ -34,6 +34,8 @@ export interface ProjectionAuditOptions {
   /** The caller chooses its tick interval and limit so a complete sweep takes about ten minutes. */
   readonly limit?: number;
   readonly timing?: (facts: Record<string, unknown>) => void;
+  /** Pre-read `data_version` mark from the owner's mark connection (S, or assembly reader in read-only mode). */
+  readonly mark?: { readonly value: number; readonly source?: symbol };
 }
 export interface AsyncProjectionAuditOptions extends ProjectionAuditOptions {
   /** Yield after this much work, at the next record assembly checkpoint. */
@@ -41,7 +43,6 @@ export interface AsyncProjectionAuditOptions extends ProjectionAuditOptions {
   readonly signal?: AbortSignal;
 }
 type AuditStats = {
-  recordChanges: number;
   fallbackTasks: number;
   rederivedTasks: number;
   c9Checks: number;
@@ -175,7 +176,7 @@ export class ProjectionAudit {
   tick(db: DatabaseSync, frame: PublishedFrame, latest: () => ChangeSeq, options: ProjectionAuditOptions = {}): ProjectionAuditResult {
     if (this.active || frame.applied !== latest()) return skipped();
     const started = performance.now();
-    const { result, stats } = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options))));
+    const { result, stats } = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options, true))));
     return this.complete(frame, latest, result, started, options, stats);
   }
   /** A dedicated connection keeps one coherent read snapshot without holding the writer's connection across yields. */
@@ -193,7 +194,7 @@ export class ProjectionAudit {
     try {
       db = openControlDatabase(root, { busyTimeoutMs: 0 }, true);
       db.exec('BEGIN');
-      work = this.steps(db, frame, options);
+      work = this.steps(db, frame, options, false);
       while (true) {
         if (options.signal?.aborted || frame.applied !== latest()) return skipped();
         const step = work.next();
@@ -217,9 +218,23 @@ export class ProjectionAudit {
       }
     }
   }
-  private *steps(db: DatabaseSync, frame: PublishedFrame, options: ProjectionAuditOptions): RecordWork<{ result: ProjectionAuditResult; stats: AuditStats }> {
+  private *steps(db: DatabaseSync, frame: PublishedFrame, options: ProjectionAuditOptions, markFromDb: boolean): RecordWork<{ result: ProjectionAuditResult; stats: AuditStats }> {
     if (!(frame.records instanceof DatabaseWorkspaceRecords)) throw new Error('Projection audit requires database-backed records');
     const original = frame.records, aggregate = frame.aggregate as AggregateSnapshot;
+    const stats: AuditStats = { fallbackTasks: 0, rederivedTasks: 0, c9Checks: 0, rebuiltProofs: 0, clearedC9Marks: 0, aggregateFallbacks: 0 };
+
+    // Stage 1: check condition (a) only — if a writer outside the mark connection committed, request a full rebuild without touching `record_changes`.
+    const mark = options.mark ?? (() => {
+      const conn = serverWriter(original.root) ?? (markFromDb ? db : undefined);
+      return conn ? { value: writeMark(conn), source: writeMarkSource(conn) } : undefined;
+    })();
+    if (mark && original.hasOutsideWrite(mark.value, mark.source)) {
+      return {
+        result: { skipped: false, tasks: [], repairs: [], reloadTasks: [], reloadKeys: [], rebuild: true },
+        stats,
+      };
+    }
+
     const limit = Math.max(1, Math.floor(options.limit ?? 10));
     this.alternate = !this.alternate;
     const dbLimit = limit === 1 ? Number(this.alternate) : Math.ceil(limit / 2), oldLimit = limit - dbLimit;
@@ -237,51 +252,7 @@ export class ProjectionAudit {
     const repairKeys: ChangeKey[] = [];
     const rebuiltProofs = new Map<string, TaskProof>();
     const clearedC9Marks = new Set<string>();
-    const stats: AuditStats = { recordChanges: 0, fallbackTasks: 0, rederivedTasks: 0, c9Checks: 0, rebuiltProofs: 0, clearedC9Marks: 0, aggregateFallbacks: 0 };
     yield;
-
-    // Stage 1: check delta preconditions and resolve any unseen `record_changes` rows committed without catch-up.
-    const rebuild = !original.readsAsDelta(db, []).delta;
-    const unseen = original.readUnseenRecordChanges(db);
-    stats.recordChanges = unseen.length;
-    if (unseen.length) {
-      const joined = joinedMessagesAt(db);
-      for (const row of unseen) {
-        yield;
-        const decoded = original.decodeRecordChange(db, row);
-        const normalized = recordKeys(db, decoded.keys);
-        for (const owner of decoded.extraOwners) add(owner, 'records');
-        for (const reqId of decoded.closedRequests) {
-          const sender = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
-            WHERE r.request_id=? AND r.attempt=0`).get(reqId);
-          if (sender?.task_id != null) add(String(sender.task_id), 'records');
-        }
-        for (const key of normalized) {
-          repairKeys.push(key);
-          if (key.kind === 'project_field') { add(key.id, 'records'); continue; }
-          if (key.kind === 'conversation' || key.kind === 'field_def' || key.kind === 'automation' || key.kind === 'automation_run'
-            || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally' || key.kind === 'config'
-            || key.kind === 'files' || key.kind === 'activity') continue;
-          const resolved = ownerLookup[key.kind](db, [key.id]).get(key.id);
-          if (resolved?.task) add(resolved.task, 'records');
-          const keyOwners = resolved?.task ? [resolved.task, ...decoded.extraOwners] : decoded.extraOwners;
-          const messages = resolved?.coordinator ? [resolved.coordinator] : [];
-          if (key.kind === 'deliverable' || key.kind === 'request' || key.kind === 'run' || messages.length) {
-            for (const [task] of bundleReadsForKey(db, key, keyOwners, {
-              messages,
-              messageTasks: id => original.messageTasks(id),
-              joinedToRequest: id => joined({ request: id }),
-            })) add(task, 'records');
-          }
-        }
-        for (const convId of decoded.conversations) {
-          repairKeys.push({ kind: 'conversation', id: convId }, { kind: 'person', id: 'coordinator' });
-          for (const [task] of bundleReadsForKey(db, { kind: 'conversation', id: convId }, [], {
-            messageTasks: id => original.messageTasks(id),
-          })) add(task, 'records');
-        }
-      }
-    }
 
     // Stage 2: per-Task proof check, re-derivation on input mismatch, C9 full-bundle check, or fallback.
     const fallbackTasks: string[] = [];
@@ -448,7 +419,6 @@ export class ProjectionAudit {
         repairs: [...repairs].map(([task, kinds]) => ({ task, kinds })),
         reloadTasks: [...repairs].filter(([, kinds]) => kinds.has('records')).map(([id]) => id),
         reloadKeys: canonical(repairKeys),
-        ...(rebuild ? { rebuild: true } : {}),
         rebuiltProofs,
         clearedC9Marks,
       },

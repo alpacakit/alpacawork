@@ -20,16 +20,15 @@ export function installBuiltins(root: string, now = new Date()) {
   try {
     const control = new ControlStore(root);
     try {
-      const db = control.connection;
       const { name, files } = builtinSource(root);
       const digest = automationBundleDigest(files);
       // Restoring a system version opts back into updates.
       const needsInstall = (current: ReturnType<typeof readBuiltinAutomation>) =>
         !current || current.systemVersion && (current.latest !== digest || current.name !== name);
-      const candidate = readBuiltinAutomation(db, null, key);
+      const candidate = control.read(db => readBuiltinAutomation(db, null, key));
       if (!needsInstall(candidate) && !(candidate?.systemVersion && candidate.enabled)) return;
       const at = now.toISOString();
-      control.write(() => {
+      control.write(db => {
         const current = readBuiltinAutomation(db, null, key);
         if (current && !current.systemVersion) return;
         let automation: BundleAutomation;

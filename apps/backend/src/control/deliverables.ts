@@ -25,10 +25,9 @@ export function declareDeliverable(db: DatabaseSync, declaration: Declaration, a
 
 /** The operation receipt, declarations, version and blob rows commit on the same connection. */
 export async function writeDeliverable(store: ControlStore, caller: Caller, opId: string, input: DeliverableMutation) {
-  const db = store.connection;
   const target = input.kind === 'add' ? input.target : input;
   const run = caller.kind === 'run' || caller.kind === 'coordinator' && caller.source === 'screen' ? runNumber(caller.runId) : null;
-  const checkPermission = () => {
+  const checkPermission = (db: DatabaseSync) => {
     const task = 'id' in target ? owner(db, target.id) : target.task;
     authorize(db, caller, { name: 'deliverable.write' }, { task, quote: null });
     if (!('id' in target) && !db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='task'").get(task))
@@ -38,6 +37,7 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
   const receipt = { opId, operation: 'deliverable.' + input.kind, fingerprint: operationFingerprint([caller, input]) };
   try {
     return await store.writeOperationAsync(receipt, () => {
+      const db = store.connection;
       const at = new Date().toISOString();
       const id = 'id' in target ? target.id : declareDeliverable(db, target, at, run);
       let body: { id: number; number?: number; basedOn?: number | null; carried?: string[]; changed?: string[]; intervening?: { number: number; run: number | null }[]; addresses?: number[] } = { id };
@@ -60,7 +60,7 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
       }
       touch(db, { kind: 'deliverable', id: String(id) });
       return { status: 200, body };
-    }, checkPermission);
+    }, () => checkPermission(store.connection));
   } catch (error) {
     if (error instanceof Error && 'errcode' in error && error.errcode === 2067 &&
         ['deliverables.task_id, deliverables.name', 'deliverables.for_item, deliverables.name']

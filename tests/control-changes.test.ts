@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import { changeFixture } from './helpers/change-fixture.ts';
 import assert from 'node:assert/strict';
-import { ChangeLog, ControlStore, keepControlChanges, recordSequence, touch, type ChangeSeq } from '@alpacawork/db';
+import {
+  ChangeLog, ControlStore, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, writeMark, type ChangeSeq,
+} from '@alpacawork/db';
+import { RunStore } from '@alpacawork/runs';
+import { DatabaseSync } from 'node:sqlite';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 
 test('prepared reads keep caller configuration and active iterators private', t => {
@@ -29,7 +33,6 @@ test('commits publish once, savepoints merge only released keys, and asynchronou
   const stop = log.register('projection', 0 as ChangeSeq); after(stop);
   const store = new ControlStore(root); after(() => store.close());
   const notices: number[] = [], unsubscribe = log.subscribe(seq => notices.push(seq)); after(unsubscribe);
-  const beforeSeq = recordSequence(store.connection);
   await store.writeOperationAsync({ opId: 'scope-test', operation: 'test', fingerprint: 'one' }, async () => {
     touch(store.connection, { kind: 'task', id: 'P1' });
     const nested = new ControlStore(root);
@@ -51,11 +54,10 @@ test('commits publish once, savepoints merge only released keys, and asynchronou
     assert.equal(log.latest, 0, 'no notice escapes before the outer commit');
     return { status: 200, body: 'committed' };
   });
-  const afterSeq = recordSequence(store.connection);
   assert.deepEqual(notices, [1], 'the notice is synchronous with successful outer commit');
   assert.deepEqual(log.read('projection'), { kind: 'changes', through: 1, batches: [{ seq: 1, keys: [
     { kind: 'task', id: 'P1' }, { kind: 'config', id: root },
-  ], records: [beforeSeq, afterSeq] }] });
+  ] }] });
   assert.equal(store.connection.prepare("SELECT title FROM tasks WHERE external_id='P1'").get()!.title, 'Committed title');
   assert.throws(() => store.write(db => {
     db.prepare("UPDATE tasks SET title='Lost outer' WHERE external_id='P1'").run();
@@ -143,7 +145,7 @@ test('a commit no key names sends every reader that has not passed it to read ev
   assert.deepEqual(log.read('routing'), { kind: 'overflow', through: unknown });
   log.acknowledge('projection', unknown);
   const later = log.append([{ kind: 'task', id: 'T2' }]);
-  assert.deepEqual(log.read('projection'), { kind: 'changes', through: later, batches: [{ seq: later, keys: [{ kind: 'task', id: 'T2' }], records: null }] },
+  assert.deepEqual(log.read('projection'), { kind: 'changes', through: later, batches: [{ seq: later, keys: [{ kind: 'task', id: 'T2' }] }] },
     'a reader that read everything again goes on with named changes');
   assert.equal(log.read('routing').kind, 'overflow', 'until it passes the unknown commit');
   stop(); projection(); routing();
@@ -159,7 +161,7 @@ test('journal waits for both readers and reports retention loss until that reade
   const three = log.append([{ kind: 'task', id: 'T3' }]);
   assert.deepEqual(log.read('routing'), { kind: 'overflow', through: three });
   assert.deepEqual(log.read('projection'), { kind: 'changes', through: three,
-    batches: [{ seq: three, keys: [{ kind: 'task', id: 'T3' }], records: null }] });
+    batches: [{ seq: three, keys: [{ kind: 'task', id: 'T3' }] }] });
   log.acknowledge('routing', two);
   log.acknowledge('projection', three);
   assert.equal(log.read('routing').kind, 'changes');
@@ -169,125 +171,99 @@ test('journal waits for both readers and reports retention loss until that reade
   projection(); routing();
 });
 
-test('controlTransaction declares the exact record_changes range across nested savepoints, rollbacks, async writes, and non-ledger writes', async t => {
+test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes through S, rejects overlapping async writes, and publishes undeclared ledger batches', async t => {
   const { root, after } = changeFixture(t), journal = keepControlChanges(root), log = journal.log;
   after(journal.close);
+  const closeWriter = openServerWriter(root);
+  after(closeWriter);
+  const writer = serverWriter(root);
+  assert.ok(writer, 'server writer must be registered for the workspace root');
+  const markStart = writeMark(writer);
+
   const stop = log.register('projection', 0 as ChangeSeq); after(stop);
   const store = new ControlStore(root); after(() => store.close());
-  const seqsIn = (afterSeq: number, throughSeq: number) =>
-    store.connection.prepare('SELECT seq FROM record_changes WHERE seq > ? AND seq <= ? ORDER BY seq').all(afterSeq, throughSeq).map(r => Number(r.seq));
+  const runs = new RunStore(root, { busyTimeoutMs: 1000 }); after(() => runs.close());
+  const placements = new PlacementStore(root); after(() => placements.close());
 
-  // 1. Single write with key.
-  const start1 = recordSequence(store.connection);
+  // 1. Writes through ControlStore (including nested savepoints), PlacementStore, and RunStore all use S without advancing S's data_version.
   store.write(db => {
-    db.prepare("UPDATE tasks SET title='Range one' WHERE external_id='P1'").run();
-    touch(db, { kind: 'task', id: 'P1' });
-  });
-  const read1 = log.read('projection');
-  assert.equal(read1.kind, 'changes');
-  if (read1.kind === 'changes') {
-    assert.equal(read1.batches.length, 1);
-    const range = read1.batches[0]!.records;
-    assert.ok(range);
-    assert.equal(range[0], start1);
-    assert.equal(range[1], recordSequence(store.connection));
-    assert.deepEqual(seqsIn(range[0], range[1]), [range[1]]);
-    log.acknowledge('projection', read1.through);
-  }
-
-  // 2. Nested committed savepoint + nested rolled-back savepoint share one outer range matching committed rows.
-  const start2 = recordSequence(store.connection);
-  store.write(db => {
-    db.prepare("UPDATE tasks SET title='Outer write' WHERE external_id='P1'").run();
+    assert.equal(db, writer);
+    db.prepare("UPDATE tasks SET title='Via S' WHERE external_id='P1'").run();
     touch(db, { kind: 'task', id: 'P1' });
     const nested = new ControlStore(root);
     try {
       nested.write(inner => {
-        inner.prepare("UPDATE tasks SET title='Nested committed' WHERE external_id='T2'").run();
+        assert.equal(inner, writer);
+        inner.prepare("UPDATE tasks SET title='Nested via S' WHERE external_id='T2'").run();
         touch(inner, { kind: 'task', id: 'T2' });
       });
-      assert.throws(() => nested.write(inner => {
-        inner.prepare("UPDATE tasks SET title='Nested rolled back' WHERE external_id='T2'").run();
-        throw new Error('abort nested');
-      }), /abort nested/);
     } finally { nested.close(); }
   });
-  const read2 = log.read('projection');
-  assert.equal(read2.kind, 'changes');
-  if (read2.kind === 'changes') {
-    assert.equal(read2.batches.length, 1);
-    const range = read2.batches[0]!.records;
-    assert.ok(range);
-    assert.equal(range[0], start2);
-    assert.equal(range[1], recordSequence(store.connection));
-    const rows = store.connection.prepare('SELECT seq, tbl, new_pk FROM record_changes WHERE seq > ? ORDER BY seq').all(start2);
-    assert.equal(rows.length, 2);
-    assert.deepEqual(seqsIn(range[0], range[1]), rows.map(r => Number(r.seq)));
-    log.acknowledge('projection', read2.through);
-  }
-
-  // 3. Outer rollback publishes no batch and leaves recordSequence unchanged.
-  const start3 = recordSequence(store.connection);
-  const seqBeforeRollback = log.latest;
-  assert.throws(() => store.write(db => {
-    db.prepare("UPDATE tasks SET title='Rolled back outer' WHERE external_id='P1'").run();
-    touch(db, { kind: 'task', id: 'P1' });
-    throw new Error('abort outer');
-  }), /abort outer/);
-  assert.equal(log.latest, seqBeforeRollback);
-  assert.equal(recordSequence(store.connection), start3);
-
-  // 4. Asynchronous writeOperationAsync declares one range covering writes before and after await.
-  const start4 = recordSequence(store.connection);
-  await store.writeOperationAsync({ opId: 'range-async', operation: 'test', fingerprint: 'range' }, async () => {
-    store.connection.prepare("UPDATE tasks SET title='Async before' WHERE external_id='P1'").run();
-    touch(store.connection, { kind: 'task', id: 'P1' });
-    await Promise.resolve();
-    store.connection.prepare("UPDATE tasks SET title='Async after' WHERE external_id='T2'").run();
-    touch(store.connection, { kind: 'task', id: 'T2' });
-    return { status: 200, body: 'ok' };
+  const { placement } = placements.createAndPlace({ taskId: 'T2', profileKey: 'codex', responsible: false });
+  assert.ok(placement.id);
+  runs.write(() => {
+    assert.equal(runs.connection, writer);
   });
-  const read4 = log.read('projection');
-  assert.equal(read4.kind, 'changes');
-  if (read4.kind === 'changes') {
-    assert.equal(read4.batches.length, 1);
-    const range = read4.batches[0]!.records;
-    assert.ok(range);
-    assert.equal(range[0], start4);
-    assert.equal(range[1], recordSequence(store.connection));
-    assert.equal(seqsIn(range[0], range[1]).length, 2);
-    log.acknowledge('projection', read4.through);
-  }
+  assert.equal(writeMark(writer), markStart, 'writes through S must not advance S data_version');
 
-  // 5. Ledger write with zero touch() keys still publishes a batch carrying its declared range (P7).
-  const start5 = recordSequence(store.connection);
+  const initial = log.read('projection');
+  assert.equal(initial.kind, 'changes');
+  if (initial.kind === 'changes') log.acknowledge('projection', initial.through);
+
+  // 2. Ledger write without touch() still emits an empty-key batch (P7), whereas non-ledger write without touch() emits nothing.
   store.write(db => {
     db.prepare("UPDATE tasks SET title='Forgot touch' WHERE external_id='P1'").run();
   });
-  const read5 = log.read('projection');
-  assert.equal(read5.kind, 'changes');
-  if (read5.kind === 'changes') {
-    assert.equal(read5.batches.length, 1);
-    assert.deepEqual(read5.batches[0]!.keys, []);
-    assert.deepEqual(read5.batches[0]!.records, [start5, recordSequence(store.connection)]);
-    log.acknowledge('projection', read5.through);
+  const p7 = log.read('projection');
+  assert.equal(p7.kind, 'changes');
+  if (p7.kind === 'changes') {
+    assert.equal(p7.batches.length, 1);
+    assert.deepEqual(p7.batches[0]!.keys, []);
+    log.acknowledge('projection', p7.through);
   }
-
-  // 6. Non-ledger write without touch publishes no batch; with touch publishes records: null.
   const seqBeforeNonLedger = log.latest;
   store.write(db => {
-    db.prepare("INSERT INTO agents(id,created_at) VALUES ('range-agent','2026-11-16T00:00:00.000Z')").run();
+    db.prepare("INSERT INTO agents(id,created_at) VALUES ('non-ledger-agent','2026-11-16T00:00:00.000Z')").run();
   });
   assert.equal(log.latest, seqBeforeNonLedger);
-  store.write(db => {
-    db.prepare("DELETE FROM agents WHERE id='range-agent'").run();
-    touch(db, { kind: 'config', id: 'agents' });
+  assert.equal(writeMark(writer), markStart);
+
+  // 3. Overlapping write outside operationConnection while an async transaction holds S fails with control_store_busy_or_closed.
+  const other = new ControlStore(root); after(() => other.close());
+  let entered!: () => void;
+  let release!: () => void;
+  const enteredPromise = new Promise<void>(resolve => { entered = resolve; });
+  const releasePromise = new Promise<void>(resolve => { release = resolve; });
+  const pending = store.writeOperationAsync({ opId: 's-busy-test', operation: 'test', fingerprint: 'busy' }, async () => {
+    assert.equal(store.connection, writer);
+    entered();
+    await releasePromise;
+    return { status: 200, body: 'ok' };
   });
-  const read6 = log.read('projection');
-  assert.equal(read6.kind, 'changes');
-  if (read6.kind === 'changes') {
-    assert.equal(read6.batches.length, 1);
-    assert.equal(read6.batches[0]!.records, null);
-    log.acknowledge('projection', read6.through);
+  await enteredPromise;
+  assert.throws(() => other.write(db => {
+    db.prepare("UPDATE tasks SET title='Overlap' WHERE external_id='P1'").run();
+  }), (error: unknown) => (error as { reason?: { kind?: string } })?.reason?.kind === 'control_store_busy_or_closed');
+  release();
+  await pending;
+  assert.equal(writeMark(writer), markStart);
+});
+
+test('recordSequence returns 0 without throwing when sqlite_sequence is missing, non-numeric, negative, or unsafe', () => {
+  const mem = new DatabaseSync(':memory:');
+  try {
+    assert.equal(recordSequence(mem), 0, 'table without sqlite_sequence returns 0');
+    mem.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT)');
+    assert.equal(recordSequence(mem), 0, 'empty sqlite_sequence returns 0');
+    mem.exec("INSERT INTO record_changes(tbl) VALUES ('tasks')");
+    assert.equal(recordSequence(mem), 1);
+    mem.exec("UPDATE sqlite_sequence SET seq = 'not-a-number' WHERE name = 'record_changes'");
+    assert.equal(recordSequence(mem), 0, 'text seq returns 0');
+    mem.exec("UPDATE sqlite_sequence SET seq = -5 WHERE name = 'record_changes'");
+    assert.equal(recordSequence(mem), 0, 'negative seq returns 0');
+    mem.exec("UPDATE sqlite_sequence SET seq = 9223372036854775807 WHERE name = 'record_changes'");
+    assert.equal(recordSequence(mem), 0, 'above MAX_SAFE_INTEGER returns 0');
+  } finally {
+    mem.close();
   }
 });

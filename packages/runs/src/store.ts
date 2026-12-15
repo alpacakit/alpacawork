@@ -5,8 +5,8 @@ import { lstatSync, mkdirSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, touch, type TransactionBegin, openControlDatabase,
-  type DatabaseOptions } from '@alpacawork/db';
+import { acquireServerWriter, addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, openControlDatabase,
+  serverWriter, touch, withControlConnection, type DatabaseOptions, type TransactionBegin } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, coordinatorRunRecordSchema, runFolder, runNumber, runRecordSchema,
   runtimeRunRecordSchema, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
@@ -92,6 +92,7 @@ export class RunStore {
   }
   readonly root: string;
   private db!: DatabaseSync;
+  private activeDb?: DatabaseSync;
   private active = false;
   private closed = false;
   private readonly readOnly: boolean;
@@ -101,12 +102,12 @@ export class RunStore {
   /** Null for a Run that has no observation record. The caller can reconcile it with the Run's committed usage. */
   usageEvidence(id: RunId): RunUsageEvidence | null {
     return storageOperation(() => {
-      const row = this.db.prepare('SELECT evidence FROM run_usage_observations WHERE run_no=?').get(runNumber(id));
+      const row = this.connection.prepare('SELECT evidence FROM run_usage_observations WHERE run_no=?').get(runNumber(id));
       return row ? runUsageEvidenceSchema.parse(JSON.parse(String(row.evidence))) : null;
     });
   }
   /** Borrow for another view of the same operation; the RunStore owns closing it. */
-  get connection(): DatabaseSync { return this.db; }
+  get connection(): DatabaseSync { return this.activeDb ?? this.db; }
   constructor(root: string, options: DatabaseOptions, readOnly = false, connection?: DatabaseSync) {
     this.root = root;
     this.readOnly = readOnly;
@@ -125,7 +126,7 @@ export class RunStore {
   folder(id: RunId): string { return runFolder(this.root, runIdSchema.parse(id)); }
   /** Call only after the queued Run commits, before asking the scheduler to lock it. */
   prepareFolder(id: RunId): string {
-    if (this.readOnly || this.db.isTransaction)
+    if (this.readOnly || this.connection.isTransaction)
       throw new Problem(PROBLEM_CODE.conflict, 'Run folder is prepared only after commit', undefined, { reason: { kind: 'run_folder_prepared_only_after_commit' } });
     const path = runFolder(this.root, runIdSchema.parse(id));
     storageOperation(() => {
@@ -208,6 +209,8 @@ export class RunStore {
   write<T>(callback: (transaction: RunTransaction) => T): T {
     if (this.readOnly) throw new Problem(PROBLEM_CODE.forbidden, 'Run database is read-only', undefined, { reason: { kind: 'run_database_read_only' } });
     return this.transaction('BEGIN IMMEDIATE', () => {
+      const db = this.connection;
+      const reads = this.activeDb ? transactionReads(db, this.root) : this.reads;
       const life = handleLife(), check = life.check;
       let largest: number | undefined;
       /** Numbers and queues a new Run: a Task's, or the coordinator's with no Task. */
@@ -215,11 +218,11 @@ export class RunStore {
         storageOperation(() => {
           check();
           if (largest === undefined)
-            largest = Number(this.db.prepare('SELECT next_number FROM run_sequence WHERE singleton = 1').get()!.next_number);
+            largest = Number(db.prepare('SELECT next_number FROM run_sequence WHERE singleton = 1').get()!.next_number);
           const n = largest;
           if (!Number.isSafeInteger(n + 1)) throw new Problem(PROBLEM_CODE.idExhausted, 'Run numbers are exhausted', undefined, { reason: { kind: 'run_numbers_exhausted' } });
           largest += 1;
-          this.db.prepare('UPDATE run_sequence SET next_number = ? WHERE singleton = 1').run(largest);
+          db.prepare('UPDATE run_sequence SET next_number = ? WHERE singleton = 1').run(largest);
           const record = schema.parse({
             ...fields, id: `R${n}`, state: 'queued', reason: null, into: null, stop_requested: false,
             exit: null, created_at: new Date().toISOString(), started_at: null, ended_at: null,
@@ -228,24 +231,24 @@ export class RunStore {
           });
           // A dangling reference would make every later relationship read fail.
           for (const ref of [record.resumes, record.caller?.run])
-            if (ref && !this.db.prepare('SELECT 1 FROM runs WHERE id = ?').get(runNumber(ref)))
+            if (ref && !db.prepare('SELECT 1 FROM runs WHERE id = ?').get(runNumber(ref)))
               throw new Problem(PROBLEM_CODE.notFound, 'Referenced run does not exist', { run: ref }, { reason: { kind: 'referenced_run_does_not_exist' } });
           // The runs triggers check that a coordinator Run's Request and resumed Run are of its conversation.
           const task = record.task === null ? null
-            : this.db.prepare(`SELECT id FROM tasks WHERE external_id = ? AND kind = 'task'`).get(record.task);
+            : db.prepare(`SELECT id FROM tasks WHERE external_id = ? AND kind = 'task'`).get(record.task);
           if (task === undefined) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', undefined, { reason: { kind: 'task_does_not_exist' } });
-          this.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (?,?,?)').run(n, JSON.stringify(record), prompt);
-          touch(this.db, { kind: 'run', id: record.id });
+          db.prepare('INSERT INTO runs(id,record,prompt) VALUES (?,?,?)').run(n, JSON.stringify(record), prompt);
+          touch(db, { kind: 'run', id: record.id });
           return record;
         });
       const transaction: RunTransaction = {
-        ...whileLive(this.reads, check),
+        ...whileLive(reads, check),
         insertRequest: request => {
           check();
           // Invalid input is the caller's error; CHECK constraints also refuse the enumerated columns.
           const author = JSON.stringify(actorSchema.parse(request.author));
           const reason = request.reason === undefined ? null : JSON.stringify(requestActionReasonSchema.parse(request.reason));
-          const changes = storageOperation(() => this.db.prepare(`INSERT INTO requests
+          const changes = storageOperation(() => db.prepare(`INSERT INTO requests
             (id, task_id, placement_id, placement_revision, task_hash, wait_cycle_id, head_run_id, about_run_id, mode, body, purpose, author,
               submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason)
             SELECT ?, external_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks
@@ -253,12 +256,12 @@ export class RunStore {
             request.placementRevision, request.taskHash, request.waitCycleId, request.headRunId === null ? null : runNumber(request.headRunId), request.aboutRunId == null ? null : runNumber(request.aboutRunId), request.mode, request.body,
             request.purpose, author, request.submittedAt, request.deliveryState, request.answersQuestion ?? null, request.aiStack ? JSON.stringify(request.aiStack) : null, Number(request.aiExplicit ?? false), request.aiPrefix ? JSON.stringify(request.aiPrefix) : null, reason, request.taskId).changes);
           if (Number(changes) !== 1) throw new Problem(PROBLEM_CODE.notFound, 'Request Task does not exist', undefined, { reason: { kind: 'request_task_does_not_exist' } });
-          touch(this.db, { kind: 'request', id: request.id });
+          touch(db, { kind: 'request', id: request.id });
         },
         insertConversationRequest: request => {
           check();
           // CHECK constraints refuse the enumerated columns; triggers refuse a head outside the conversation.
-          const changes = storageOperation(() => this.db.prepare(`INSERT INTO requests
+          const changes = storageOperation(() => db.prepare(`INSERT INTO requests
             (id, conversation_id, head_run_id, mode, body, purpose, author, submitted_at, delivery_state, reply_to, ai_stack, ai_explicit,
              coordinator_input, coordinator_turn_no)
             SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
@@ -269,14 +272,14 @@ export class RunStore {
             request.submittedAt, request.deliveryState, request.replyTo ?? null, request.aiStack ? JSON.stringify(request.aiStack) : null, Number(request.aiExplicit ?? false),
             request.coordinatorInput ? JSON.stringify(request.coordinatorInput) : null, request.deliveryState, request.conversationId).changes);
           if (Number(changes) !== 1) throw new Problem(PROBLEM_CODE.notFound, 'Coordinator conversation does not exist', undefined, { reason: { kind: 'coordinator_conversation_does_not_exist' } });
-          touch(this.db, { kind: 'request', id: request.id });
+          touch(db, { kind: 'request', id: request.id });
         },
         updateRequest: (id, deliveryState) => {
           check();
-          const changes = storageOperation(() => this.db.prepare('UPDATE requests SET delivery_state = ? WHERE id = ?')
+          const changes = storageOperation(() => db.prepare('UPDATE requests SET delivery_state = ? WHERE id = ?')
             .run(deliveryState, id).changes);
           if (Number(changes) !== 1) throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist', undefined, { reason: { kind: 'request_does_not_exist' } });
-          touch(this.db, { kind: 'request', id });
+          touch(db, { kind: 'request', id });
         },
         abortRequest: (run, requestId) => {
           transaction.update({ ...run, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() });
@@ -292,7 +295,7 @@ export class RunStore {
         },
         setJoinRequested: runId => {
           check();
-          const run = this.reads.runtimeGet(runId);
+          const run = reads.runtimeGet(runId);
           if (run?.role !== RUN_ROLE.coordinator) throw new Problem(PROBLEM_CODE.notFound, 'Coordinator Run does not exist', undefined, { reason: { kind: 'coordinator_run_does_not_exist' } });
           transaction.update({ ...run, joinRequested: true });
         },
@@ -304,32 +307,32 @@ export class RunStore {
           // Invalid input is the caller's error, not a storage fault.
           const record = runtimeRunRecordSchema.parse(input), n = runNumber(record.id);
           storageOperation(() => {
-            const { before } = this.checkUpdate(record, n);
+            const { before } = this.checkUpdate(db, record, n);
             if (record.state === 'succeeded' && before.state !== 'succeeded')
               throw new Problem(PROBLEM_CODE.conflict, 'Run success must commit its final reply with finish', undefined,
                 { reason: { kind: 'run_success_must_commit_final_reply_with_finish' } });
             // A Run waiting for review has not ended; a lost manager's Run may still be finished with its reply.
-            this.db.prepare(`UPDATE runs SET record = ?, result_state =
+            db.prepare(`UPDATE runs SET record = ?, result_state =
               CASE WHEN result_state = 'pending' AND ? IN ('failed','cancelled') THEN 'missing'
               ELSE result_state END WHERE id = ?`).run(JSON.stringify(record), record.state, n);
-            touch(this.db, { kind: 'run', id: record.id });
+            touch(db, { kind: 'run', id: record.id });
             if (record.task !== null && (RUN_ENDED_STATES as readonly string[]).includes(record.state))
-              this.recordOriginAutomationRun(record.task, before, record);
+              this.recordOriginAutomationRun(db, record.task, before, record);
           });
         },
         rebindQueued: (input, { aiStack, prompt }) => {
           check();
           const record = runtimeRunRecordSchema.parse(input), n = runNumber(record.id);
           storageOperation(() => {
-            const { before } = this.checkUpdate(record, n, true);
-            if (before.state !== 'queued' || record.state !== 'queued' || this.db.prepare(
+            const { before } = this.checkUpdate(db, record, n, true);
+            if (before.state !== 'queued' || record.state !== 'queued' || db.prepare(
               "SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(n))
               throw new Error('Only an unsent queued Run can change its binding');
-            this.db.prepare('UPDATE runs SET record=?,prompt=coalesce(?,prompt) WHERE id=?').run(JSON.stringify(record), prompt ?? null, n);
-            touch(this.db, { kind: 'run', id: record.id });
+            db.prepare('UPDATE runs SET record=?,prompt=coalesce(?,prompt) WHERE id=?').run(JSON.stringify(record), prompt ?? null, n);
+            touch(db, { kind: 'run', id: record.id });
             if (aiStack) {
-              this.db.prepare('UPDATE requests SET ai_stack=? WHERE id=?').run(JSON.stringify(aiStack), record.requestId);
-              touch(this.db, { kind: 'request', id: record.requestId });
+              db.prepare('UPDATE requests SET ai_stack=? WHERE id=?').run(JSON.stringify(aiStack), record.requestId);
+              touch(db, { kind: 'request', id: record.requestId });
             }
           });
         },
@@ -344,13 +347,13 @@ export class RunStore {
           if (result.text !== null && Buffer.byteLength(result.text, 'utf8') > RUN_RESULT_LIMIT)
             throw new Problem(PROBLEM_CODE.invalidInput, 'Final reply is too large', undefined, { reason: { kind: 'final_reply_too_large' } });
           storageOperation(() => {
-            const { before, resultState } = this.checkUpdate(record, n);
+            const { before, resultState } = this.checkUpdate(db, record, n);
             if (resultState !== 'pending')
               throw new Problem(PROBLEM_CODE.conflict, 'Run cannot be finished twice or changed', undefined, { reason: { kind: 'run_cannot_finished_twice_or_changed' } });
-            this.db.prepare('UPDATE runs SET record = ?, result = ?, result_state = ? WHERE id = ?')
+            db.prepare('UPDATE runs SET record = ?, result = ?, result_state = ? WHERE id = ?')
               .run(JSON.stringify(record), result.text, result.state, n);
-            touch(this.db, { kind: 'run', id: record.id });
-            if (record.task !== null) this.recordOriginAutomationRun(record.task, before, record);
+            touch(db, { kind: 'run', id: record.id });
+            if (record.task !== null) this.recordOriginAutomationRun(db, record.task, before, record);
           });
         },
       };
@@ -358,8 +361,8 @@ export class RunStore {
     });
   }
   /** Add an ended task Run's duration and tokens to its originating automation and notify incremental sync. */
-  private recordOriginAutomationRun(taskId: string, before: RuntimeRunRecord, after: RuntimeRunRecord) {
-    const row = this.db.prepare(`WITH RECURSIVE ancestors(id, parent_id) AS (
+  private recordOriginAutomationRun(db: DatabaseSync, taskId: string, before: RuntimeRunRecord, after: RuntimeRunRecord) {
+    const row = db.prepare(`WITH RECURSIVE ancestors(id, parent_id) AS (
       SELECT id, parent_id FROM tasks WHERE external_id = ?
       UNION ALL
       SELECT t.id, t.parent_id FROM tasks t JOIN ancestors a ON t.id = a.parent_id
@@ -372,15 +375,15 @@ export class RunStore {
     if (typeof row?.automation_id !== 'string') return;
     const prev = endedRunStats(before);
     const next = endedRunStats(after);
-    addAutomationStats(this.db, { externalId: row.automation_id }, {
+    addAutomationStats(db, { externalId: row.automation_id }, {
       durationMs: Math.max(0, next.durationMs - prev.durationMs),
       tokens: Math.max(0, next.tokens - prev.tokens),
     });
-    touch(this.db, { kind: 'automation', id: row.automation_id });
+    touch(db, { kind: 'automation', id: row.automation_id });
   }
   /** Both state-only updates and final reply commits enforce the same Run invariants. */
-  private checkUpdate(record: RuntimeRunRecord, n: number, rebind = false) {
-    const row = this.db.prepare('SELECT id, record, result_state FROM runs WHERE id = ?').get(n);
+  private checkUpdate(db: DatabaseSync, record: RuntimeRunRecord, n: number, rebind = false) {
+    const row = db.prepare('SELECT id, record, result_state FROM runs WHERE id = ?').get(n);
     if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', undefined, { reason: { kind: 'run_does_not_exist' } });
     const before = parseRuntimeRow(row);
     const fixed = (key: (typeof immutable)[number]) => !rebind || (key !== 'agent' && key !== 'launch' && key !== 'resumes');
@@ -396,14 +399,22 @@ export class RunStore {
   private transaction<T>(begin: TransactionBegin, callback: () => T): T {
     if (this.closed || this.active) throw new Problem(PROBLEM_CODE.conflict, 'Run store is closed or already in a transaction', undefined,
       { reason: { kind: 'run_store_closed_or_already_transaction' } });
+    const writer = begin === 'BEGIN IMMEDIATE' && !this.borrowed ? serverWriter(this.root) : undefined;
+    const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
+    const db = writer ?? this.db;
     this.active = true;
+    this.activeDb = writer;
     try {
-      return inTransaction({ root: this.root, db: this.db, borrowed: this.borrowed, savepoint: 'run',
-        exec: sql => storageOperation(() => this.db.exec(sql)),
+      return inTransaction({ root: this.root, db, borrowed: this.borrowed, savepoint: 'run',
+        exec: sql => storageOperation(() => db.exec(sql)),
         notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Run transaction callback must be synchronous', undefined,
           { reason: { kind: 'run_transaction_callback_must_synchronous' } }),
-      }, begin, callback);
-    } finally { this.active = false; }
+      }, begin, () => writer ? withControlConnection(this.root, writer, callback) : callback());
+    } finally {
+      this.activeDb = undefined;
+      this.active = false;
+      releaseWriter?.();
+    }
   }
 }
 

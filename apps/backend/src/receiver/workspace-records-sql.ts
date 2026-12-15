@@ -384,25 +384,11 @@ export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
       buildRecordChangeTrigger(table, 'd', `AFTER DELETE ON ${table}`, `'D'`, oldPk, 'NULL', oldLink, 'NULL'),
     );
   }
-  specs.push(
-    {
-      name: 'record_changes_record_changes_u',
-      table: 'record_changes',
-      sql: "CREATE TRIGGER record_changes_record_changes_u AFTER UPDATE ON record_changes BEGIN INSERT INTO record_changes(tbl, op) VALUES ('record_changes', 'X'); END",
-    },
-    {
-      name: 'record_changes_record_changes_i',
-      table: 'record_changes',
-      sql: "CREATE TRIGGER record_changes_record_changes_i AFTER INSERT ON record_changes WHEN NEW.seq < (SELECT max(seq) FROM record_changes) BEGIN INSERT INTO record_changes(tbl, op) VALUES ('record_changes', 'X'); END",
-    },
-  );
   return specs;
 }
 
 export const RECORD_CHANGES_TABLE_SQL =
   'CREATE TABLE `record_changes` (\n\t`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`tbl` text NOT NULL,\n\t`op` text NOT NULL,\n\t`old_pk` text,\n\t`new_pk` text,\n\t`old_link` text,\n\t`new_link` text\n) STRICT';
-
-const normalizeSql = (sql: string): string => sql.replace(/\s+/g, ' ').trim();
 
 /** Format the complete DDL for the `record_changes` table and all ledger-derived triggers. */
 export function recordChangeTriggersSql(): string {
@@ -413,41 +399,22 @@ export function recordChangeTriggersSql(): string {
   return statements.join('\n--> statement-breakpoint\n') + '\n';
 }
 
-/** True when the `record_changes` table and every `record_changes_*` trigger match the ledger definition. */
-export function recordWatchIntact(db: DatabaseSync): boolean {
-  const tableRow = db.prepare(
-    "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'record_changes'",
-  ).get() as { sql?: string } | undefined;
-  if (!tableRow?.sql || normalizeSql(tableRow.sql) !== normalizeSql(RECORD_CHANGES_TABLE_SQL)) return false;
-  const expected = recordChangeTriggerSpecs();
-  const actualRows = db.prepare(
-    "SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' AND name LIKE 'record_changes_%'",
-  ).all() as Array<{ name?: string; sql?: string }>;
-  if (actualRows.length !== expected.length) return false;
-  const actualByName = new Map(actualRows.map(row => [String(row.name), normalizeSql(String(row.sql ?? ''))]));
-  for (const spec of expected) {
-    if (actualByName.get(spec.name) !== normalizeSql(spec.sql)) return false;
+/**
+ * Recreate the `record_changes` table from empty and every trigger named by `recordChangeTriggerSpecs()`.
+ * Never uses prefix matching so user-created triggers on ledger tables are preserved; triggers attached to
+ * `record_changes` itself are dropped with the table.
+ */
+export function resetRecordWatch(db: DatabaseSync): void {
+  const specs = recordChangeTriggerSpecs();
+  for (const spec of specs) {
+    db.exec(`DROP TRIGGER IF EXISTS "${spec.name.replace(/"/g, '""')}"`);
   }
-  return true;
-}
-
-/** Restore the `record_changes` table (if altered or missing) and all `record_changes_*` triggers from the ledger. */
-export function repairRecordWatch(db: DatabaseSync): void {
-  const existingTriggers = db.prepare(
-    "SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name LIKE 'record_changes_%'",
-  ).all() as Array<{ name?: string }>;
-  for (const row of existingTriggers) {
-    const name = String(row.name ?? '');
-    db.exec(`DROP TRIGGER IF EXISTS "${name.replace(/"/g, '""')}"`);
-  }
-  const tableRow = db.prepare(
-    "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'record_changes'",
-  ).get() as { sql?: string } | undefined;
-  if (!tableRow?.sql || normalizeSql(tableRow.sql) !== normalizeSql(RECORD_CHANGES_TABLE_SQL)) {
-    db.exec('DROP TABLE IF EXISTS record_changes');
-    db.exec(`${RECORD_CHANGES_TABLE_SQL};`);
-  }
-  for (const spec of recordChangeTriggerSpecs()) {
+  db.exec('DROP TABLE IF EXISTS record_changes');
+  // Clear any orphaned sqlite_sequence row if record_changes had been dropped outside SQLite's normal path.
+  const hasSeq = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sqlite_sequence'").get();
+  if (hasSeq) db.prepare("DELETE FROM sqlite_sequence WHERE name = 'record_changes'").run();
+  db.exec(`${RECORD_CHANGES_TABLE_SQL};`);
+  for (const spec of specs) {
     db.exec(`${spec.sql};`);
   }
 }
