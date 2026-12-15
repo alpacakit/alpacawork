@@ -67,6 +67,12 @@ test('the pinned coordinator card sends, resumes, attaches an image and starts o
     await expect(card.locator('[data-ask-answer]')).toHaveCount(1);
     const first = JSON.parse((await card.locator('[data-ask-answer]').first().textContent())!);
     expect(first.mode).toBe('start'); expect(first.imageBytes).toBe(PNG.length);
+    // Your words keep a ground of their own on the conversation's surface.
+    const [own, under] = await card.locator('[data-coordinator-origin]').first().evaluate(said => {
+      const ground = (at: Element | null): string => !at ? '' : getComputedStyle(at).backgroundColor !== 'rgba(0, 0, 0, 0)' ? getComputedStyle(at).backgroundColor : ground(at.parentElement);
+      return [ground(said), ground(said.parentElement)];
+    });
+    expect(own).not.toBe(under);
     await input.fill('Follow-up question');
     const followUp = coordinatorMessage(page);
     await card.locator('[data-ask-send]').click();
