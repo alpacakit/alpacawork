@@ -98,8 +98,12 @@ export class ControlTaskCommands {
    * is a project or a task, and it belongs to that project or to that task's. A Task created without a parent got its
    * default from the entry (`defaultParentAt`). Only the parent’s responsible Run creates its unmarked children.
    */
-  create(input: CreateTasks) {
-    return this.write(this.creation(input));
+  create(input: CreateTasks, automationOrigin?: AutomationOrigin) {
+    return this.write(this.creation(input, automationOrigin));
+  }
+  /** Runs creation inside an existing control write transaction (for atomic limit enforcement). */
+  createIn(tx: ControlTx, input: CreateTasks, automationOrigin?: AutomationOrigin) {
+    return this.creation(input, automationOrigin)(new TaskRepository(this.root, tx.store.connection), tx);
   }
 
   private creation(input: CreateTasks, automationOrigin?: AutomationOrigin) {
@@ -144,6 +148,24 @@ export class ControlTaskCommands {
     const writer = new TaskRepository(tx.store.root, tx.store.connection);
     const create = commands.creation({ parentId: input.project, userRequested: input.awaitReview,
       tasks: [{ title: input.title }] }, input.origin);
+    return create(writer, tx).tasks[0]!;
+  }
+  /** Opens no transaction: external SDK callers commit creation directly or atomically with placement and request. */
+  static createTaskInTx(tx: ControlTx, actor: TaskActor, input: { project: string; title: string; awaitReview: boolean }) {
+    const writer = new TaskRepository(tx.store.root, tx.store.connection);
+    let parent: ReturnType<TaskRepository['get']>;
+    try { parent = writer.get(input.project); }
+    catch (error) {
+      if (error instanceof Problem && error.code === PROBLEM_CODE.notFound) {
+        throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project: input.project });
+      }
+      throw error;
+    }
+    if (parent.meta.kind !== 'project')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Tasks must be created directly below a project');
+    const commands = new ControlTaskCommands(tx.store.root, actor);
+    const create = commands.creation({ parentId: input.project, userRequested: input.awaitReview,
+      tasks: [{ title: input.title }] });
     return create(writer, tx).tasks[0]!;
   }
   /** A task moves within its project, below a parent that keeps its responsible; a project does not move. */

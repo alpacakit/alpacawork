@@ -1,10 +1,9 @@
 import type { AutomationListEntry } from '@alpacawork/contract/automation-program';
 import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents, automationJudgeAiSchema,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
   type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
@@ -12,15 +11,17 @@ import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
-import { judgeClaudeExecutable } from '../agents/adapters/judge-claude.js';
-import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
+import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import { defaultAiStack, defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
+import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { restoreId } from '../release/journal.js';
-import { analyzeAutomationBundle } from './bundle-source.js';
+import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
-import { bundleRunScope } from './bundle-run-scope.js';
+import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
+export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
@@ -50,27 +51,108 @@ const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.p
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
 
-export function frozenBundleAi(root: string, selection: AutomationAi) {
-  const settings = readAgentsSettings(root);
-  if (settings.ok === false) throw settings.error;
+export function frozenBundleAiFromSettings(config: AgentsSettings, selection: AutomationAi) {
   const { agent, model, effort } = selection;
-  const snap = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
-  if (!snap.ok || !isDeepStrictEqual({ model, effort }, {
-    model: snap.launch.values.model ?? null, effort: snap.launch.values.effort ?? null,
-  })) throw new Error('Choose an available agent, model and effort');
+  const snap = launchSnapshot(config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
+  if (!snap.ok) {
+    throw new Problem(PROBLEM_CODE.invalidInput, `Unknown agent "${agent}"`, undefined,
+      { reason: { kind: 'agent_not_configured', agent } });
+  }
+  if (model !== null && (snap.launch.values.model ?? null) !== model) {
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a valid model and effort for this agent', undefined,
+      { reason: { kind: 'invalid_selection', name: 'model', value: model } });
+  }
+  if (effort !== null && (snap.launch.values.effort ?? null) !== effort) {
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a valid model and effort for this agent', undefined,
+      { reason: { kind: 'invalid_selection', name: 'effort', value: effort } });
+  }
   return snap.launch;
 }
 
+export function frozenBundleAi(root: string, selection: AutomationAi) {
+  const settings = readAgentsSettings(root);
+  if (settings.ok === false) throw settings.error;
+  return frozenBundleAiFromSettings(settings.config, selection);
+}
+
+export type ResolvedBundleAi = {
+  agent: string;
+  model: string | null;
+  effort: string | null;
+  launch: ReturnType<typeof frozenBundleAi>;
+};
+
+/** Single owner resolving configured AI candidates from settings (workspace default stack or caller-preferred stack). */
+export function availableBundleAiCandidates(
+  config: AgentsSettings,
+  stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
+  snapshot: (config: AgentsSettings, agentName: string, mode: 'start', path: string,
+    selected?: Readonly<Record<string, string | null>>) => ReturnType<typeof launchSnapshot> = launchSnapshot,
+): ResolvedBundleAi[] {
+  const pathEnv = process.env.PATH ?? '';
+  const resolved: ResolvedBundleAi[] = [];
+  for (const row of stack) {
+    try {
+      const snap = snapshot(config, row.agent, 'start', pathEnv, row.values);
+      if (!snap.ok) continue;
+      resolved.push({
+        agent: row.agent,
+        model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
+        effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
+        launch: snap.launch,
+      });
+    } catch { continue; }
+  }
+  return resolved;
+}
+
+/** Single owner resolving the workspace default AI launch when `agent.run` omits `ai`. */
+export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) return null;
+  return availableBundleAiCandidates(settings.config).find(candidate => !candidate.launch.unavailableCommand) ?? null;
+}
+
+/**
+ * Single owner resolving the ordered AI candidate stack for `coordinator.run`,
+ * using `availableBundleAiCandidates` with the screen coordinator's launch snapshot (`coordinatorLaunchSnapshot`).
+ * When `selections` is null, uses the workspace coordinator default stack ordered by `aiHolds`;
+ * when explicit selections are given, returns them in declared order without falling back to workspace defaults.
+ */
+export function resolveCoordinatorBundleAiStack(
+  root: string,
+  db: DatabaseSync,
+  selections: readonly AutomationAi[] | null,
+  now = Date.now(),
+): ResolvedBundleAi[] {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) return [];
+  if (selections === null) {
+    const rows = rowsToTry(distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config)), aiHolds(db, now));
+    return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)
+      .filter(candidate => !candidate.launch.unavailableCommand);
+  }
+  const resolved: ResolvedBundleAi[] = [];
+  for (const selection of selections) {
+    const { agent, model, effort } = selection;
+    const candidate = availableBundleAiCandidates(
+      settings.config,
+      [{ agent, values: { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) } }],
+      coordinatorLaunchSnapshot,
+    )[0];
+    if (!candidate || candidate.launch.unavailableCommand) continue;
+    if ((model !== null && candidate.model !== model) || (effort !== null && candidate.effort !== effort)) continue;
+    resolved.push(candidate);
+  }
+  return resolved;
+}
+
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
-  const choices = config.uses?.ai;
+  const selections = Object.values(config.uses?.ai ?? {});
   try {
-    if (choices?.worker && choices.judge && judgeClaudeExecutable() &&
-      frozenBundleAi(root, choices.judge).adapter === 'claude') {
-      frozenBundleAi(root, choices.worker);
-      return;
-    }
+    if (selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand)) return;
   } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
-  throw new Problem(PROBLEM_CODE.unavailable, 'A configured task AI and Claude are required to judge instructions',
+  throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
     undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
 }
 
@@ -98,12 +180,8 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
           throw new Error('The schedule has no upcoming occurrence');
       } catch (error) { issue(['on', 'where', 'cron'], (error as Error).message); }
     }
-    for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
-      const uses = declaredUses.get(name);
-      const asks = uses?.has('trigger.ai.ask') || uses?.has('run.ai.ask');
-      if ((!uses?.has('tasks.create') || asks) && !automationJudgeAiSchema.safeParse(selection).success) {
-        issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
-      } else if (checkAvailability) {
+    if (checkAvailability) {
+      for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
         try { frozenBundleAi(root, selection); }
         catch (error) { issue(['uses', 'ai', name], (error as Error).message); }
       }
@@ -170,12 +248,6 @@ export function activeBundlePrograms(db: DatabaseSync) {
   }));
 }
 
-export function bundleProject(db: DatabaseSync, project: string): string {
-  const row = db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
-  return String(row.id);
-}
-
 function assertEditable(automation: BundleAutomation, expectedHash: string): void {
   if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
   if (expectedHash !== automation.hash) throw new Problem(PROBLEM_CODE.conflict, 'Automation changed; read it again', { hash: automation.hash });
@@ -204,7 +276,8 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
   return { digest, contractVersion: Number(row.contract_version), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     files: automationBundleSchema.parse(JSON.parse(String(row.files))),
     config: JSON.parse(String(row.config)) as AutomationConfig & { timezone: string },
-    docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)), aiUses: JSON.parse(String(row.ai_uses)),
+    docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)),
+    aiUses: JSON.parse(String(row.ai_uses)) as RecordedAiUses,
     directFetch: Boolean(row.direct_fetch),
     review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
 }
@@ -347,7 +420,8 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
   const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
-    json_type(v.docs,'$.trigger')='object' AS has_condition
+    json_type(v.docs,'$.trigger')='object' AS has_condition,
+    json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
       ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
   for (const row of rows) {
@@ -357,7 +431,8 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
       when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
       hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
+      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
+      hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
     } });
     versions.set(uuid, byDigest);
   }
@@ -393,9 +468,9 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   const costs = choices.length ? db.prepare(`SELECT json_extract(o.target,'$.name') AS alias,sum(o.cost_usd)/count(DISTINCT o.call_id) AS mean
     FROM automation_operations o JOIN json_each(?) i ON json_extract(o.target,'$.name')=i.key
       AND json_extract(o.target,'$.agent')=json_extract(i.value,'$.agent')
-      AND json_extract(o.target,'$.model')=coalesce(json_extract(i.value,'$.model'),'')
-      AND json_extract(o.target,'$.effort')=coalesce(json_extract(i.value,'$.effort'),'')
-    WHERE o.name='ai.ask' AND o.at>=? AND o.cost_usd IS NOT NULL
+      AND coalesce(json_extract(o.target,'$.model'),'')=coalesce(json_extract(i.value,'$.model'),'')
+      AND coalesce(json_extract(o.target,'$.effort'),'')=coalesce(json_extract(i.value,'$.effort'),'')
+    WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND o.at>=? AND o.cost_usd IS NOT NULL
       ${project === null ? '' : 'AND o.project_task_id=?'} AND ${read.operation('o')} GROUP BY alias`)
     .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));
@@ -404,6 +479,25 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
+  const defaultUses = saved.aiUses.default;
+  const aiFacts: AutomationVersion['facts']['ai'] = choices.map(([name, row]) => {
+    const mean = meanByAlias.get(name);
+    const uses = Object.hasOwn(saved.aiUses.named, name) ? saved.aiUses.named[name]! : null;
+    return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
+  });
+  if (defaultUses.length) {
+    const resolved = defaultUses.every(use => use === 'coordinator.run')
+      ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null
+      : resolveDefaultBundleAi(root);
+    aiFacts.push({
+      name: null,
+      agent: resolved?.agent ?? 'default',
+      model: resolved?.model ?? null,
+      effort: resolved?.effort ?? null,
+      uses: defaultUses,
+      costHint: null,
+    });
+  }
   return {
     digest, contractVersion: saved.contractVersion, savedAt: saved.savedAt, savedBy: saved.savedBy,
     files: saved.files.map(({ path, source }) => ({ path, bytes: Buffer.byteLength(source) })), docs: saved.docs, parts: saved.parts,
@@ -415,13 +509,10 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
         until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
-      ai: choices.map(([name, row]) => {
-        const mean = meanByAlias.get(name);
-        const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
-        return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
-      }),
+      ai: aiFacts,
       outside,
       directNetwork: findings.some(finding => finding.outsideEffect === 'network') || effects.some(effect => effect.kind === 'network'),
+      coordinator: Boolean(config.uses?.coordinator),
     },
     missingDestinations, review: saved.review, preview: latestPreview ? automationSavedPreviewSchema.parse(JSON.parse(String(latestPreview.summary))) : null,
   };

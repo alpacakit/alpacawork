@@ -36,7 +36,7 @@
 | `id` | `string` | タスクの ID（例 `T12`） |
 | `title` | `string` | タスクの現在のタイトル |
 | `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態 |
-| `userRequested` | `boolean` | あなたが直接依頼したタスクか |
+| `userRequested` | `boolean` | あなたが直接依頼したタスクか（`awaitReview: true` で作成したタスクも `true`） |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
 
 `origin`（`AutomationOrigin`）の項目です。
@@ -104,7 +104,7 @@ export const config = {
 
 ## 状態変更（task.state_changed）
 
-タスクの状態が変わると、実行候補になります。タスクを後回しにする印（「保留」）の切り替えだけでは実行候補になりません。
+タスクの状態が変わると、実行候補になります。責任者が作った子タスクの状態変更でも起きます（あなたが直接依頼したタスクだけに絞るときは `where.userRequestedOnly: true` を使います）。タスクを後回しにする印（「保留」）の切り替えだけでは実行候補になりません。
 
 ### config の例
 
@@ -144,6 +144,8 @@ export const config = {
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `from` | [`TaskBaseState`](#taskbasestate) | 変更前の状態 |
 | `to` | [`TaskBaseState`](#taskbasestate) | 変更後の状態 |
+
+`event.description` には状態を変えた操作の本文が入ります（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`、確認待ちなしで責任者が完了報告して `done` になった場合はその報告本文が 64 KiB まで入ります）。確認待ちの有無によらずタスクの結果（責任者の最後の報告）を読むときは、`aw.tasks.get({ taskId: event.task.id })` の `task.report` を使います。
 
 ### event の例
 
@@ -367,7 +369,7 @@ export const config = {
 
 ## 外部呼び出し（signal）
 
-CLI・HTTP の受信 URL・MCP から外部呼び出しを送信できます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](README.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
+SDK・CLI・HTTP の受信 URL・MCP から外部呼び出しを送信できます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](README.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
 
 呼び出し方法とネットワーク要件は [外部からの実行](external-calls.md) にあります。
 

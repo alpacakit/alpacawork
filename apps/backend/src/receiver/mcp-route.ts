@@ -15,7 +15,7 @@ import { restoreId } from '../release/journal.js';
 import { commandOrigin } from './command-links.js';
 import { claimOf, jsonHeaders } from './request-scope.js';
 
-const commands = new Map(commandCatalog.commands.map(command => [command.words.join(' '), command]));
+const commands = new Map(commandCatalog.mcpCommands.map(command => [command.words.join(' '), command]));
 const inputSchema = z.record(z.string(), z.json());
 const callSchema = z.object({ name: z.enum([mcpReadTool, mcpWriteTool]), arguments: z.unknown().optional() }).strict();
 const selection = { command: z.string(), input: inputSchema.optional() };

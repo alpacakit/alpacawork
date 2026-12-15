@@ -27,7 +27,7 @@ import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
-import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
+import { agentNameSchema, AUTOMATION_REVIEW_RUN_KIND, automationSdkRunKindSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
@@ -41,7 +41,8 @@ import {
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
-  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
+  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
+  sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
 import { z } from 'zod';
 import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
@@ -111,6 +112,7 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator reply': 'Answers referenced by the current Run’s messages',
   'coordinator message': 'The Tasks a message to the coordinator is shown under',
   'coordinator memo': 'Memo carried into the next coordinator session',
+  'coordinator context': 'Coordinator memo and subsequent user messages',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
@@ -119,6 +121,9 @@ const groups: Readonly<Record<string, string>> = {
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
+  sdk: 'External SDK task and run operations',
+  'sdk task': 'External SDK task operations',
+  'sdk run': 'External SDK run operations',
 };
 
 /** CLI write contract; server operation IDs remain mandatory. Offline stop-local has its own explicit UUID. */
@@ -202,6 +207,7 @@ export type FileBinding = {
 };
 type CommandDetails<Output extends z.ZodType = z.ZodType> = {
   cli?: false;
+  mcp?: false;
   help?: string;
   cliHelp?: string;
   attachesDiffs?: 'description';
@@ -361,6 +367,17 @@ const runListResultSchema = z.object({
     role: runRoleSchema, agent: agentNameSchema, state: runStateSchema, reason: runReasonSchema.nullable(),
     stopRequested: z.boolean(), createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).nullable(),
     parentRun: runIdSchema.nullable(),
+    automation: z.union([
+      z.object({
+        automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), previewId: z.null(), kind: automationSdkRunKindSchema,
+      }).strict(),
+      z.object({
+        automationId: automationIdSchema.nullable(), runNumber: z.null(), previewId: z.string().min(1), kind: automationSdkRunKindSchema,
+      }).strict(),
+      z.object({
+        automationId: automationIdSchema, runNumber: z.null(), previewId: z.null(), kind: z.literal(AUTOMATION_REVIEW_RUN_KIND),
+      }).strict(),
+    ]).nullable(),
   }).strict()),
   errors: z.array(errorEntrySchema), omitted: z.number().int().positive().optional(), cursor: z.string().optional(),
 }).strict();
@@ -481,7 +498,38 @@ const definitions = {
     'Each match shows one excerpt (about 80 characters), its source and other match count; ancestors have none.',
     'Unreadable sources appear in errors; extension/size exclusions are not errors.') }),
   'automation/operate': command('write', 'Use this run’s automation SDK grant', automationProgramInputs.operate,
-    [text('operation', 'SDK operation name'), json('input', 'Operation input as JSON')], { cli: false, output: automationJson }),
+    [text('operation', 'SDK operation name'), json('input', 'Operation input as JSON'),
+      number('timeoutMs', 'Optional operation timeout in milliseconds')], { cli: false, output: automationJson }),
+  'sdk/task/create': command('write', 'Create a task via the external SDK', sdkCommandInputs.taskCreate,
+    [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskCreate }),
+  'sdk/task/request': command('write', 'Request work on a task via the external SDK', sdkCommandInputs.taskRequest,
+    [text('taskId', 'Task ID'), text('instruction', 'Work instruction'), json('data', 'Optional JSON reference material'),
+      json('ai', 'Optional AI selection when placing an owner')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskRequest }),
+  'sdk/task/create-and-request': command('write', 'Atomically create a task and request work via the external SDK', sdkCommandInputs.taskCreateAndRequest,
+    [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review'),
+      text('instruction', 'Work instruction'), json('data', 'Optional JSON reference material'),
+      json('ai', 'Optional AI selection when placing the owner')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskCreateAndRequest }),
+  'sdk/task/stop': command('write', 'Stop a task via the external SDK', sdkCommandInputs.taskStop,
+    [text('taskId', 'Task ID')], { cli: false, mcp: false, output: sdkCommandOutputs.taskStop }),
+  'sdk/task/comment': command('write', 'Record a comment on a task via the external SDK', sdkCommandInputs.taskComment,
+    [text('taskId', 'Task ID'), text('title', 'Comment title'), text('description', 'Comment description')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskComment }),
+  'sdk/task/answer': command('write', 'Answer an open user-addressed question via the external SDK', sdkCommandInputs.taskAnswer,
+    [text('questionId', 'Question ID'), text('answer', 'Answer text')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskAnswer }),
+  'sdk/task/get': command('read', 'Read one task in SDK shape', sdkCommandInputs.taskGet,
+    [text('taskId', 'Task ID')], { cli: false, mcp: false, output: sdkCommandOutputs.taskGet }),
+  'sdk/task/list': command('read', 'List active tasks in SDK shape', sdkCommandInputs.taskList,
+    [text('projectId', 'Optional project ID'), text('automationId', 'Optional creating automation ID'),
+      text('title', 'Optional exact task title'), list('state', 'Optional task base state filter'),
+      text('since', 'Optional lower bound ISO timestamp'), number('limit', 'Maximum rows per page (1-100)'),
+      text('cursor', 'Pagination cursor')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskList }),
+  'sdk/run/get': command('read', 'Read one AI run in SDK shape', sdkCommandInputs.runGet,
+    [text('runId', 'Run ID')], { cli: false, mcp: false, output: sdkCommandOutputs.runGet }),
   'automation/types': command('read', 'Write SDK types and complete examples to a directory', emptyInput,
     [text('dir', 'Local destination directory', { local: true })], { output: z.strictObject({ declarations: automationDeclarationsSchema,
       examples: z.array(z.strictObject({ name: z.string(), files: automationBundleSchema })) }) }),
@@ -555,8 +603,9 @@ const definitions = {
     [automationId, text('key', 'Retry key for this occurrence (up to 128 characters)'),
       json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
     { output: automationSignalResultSchema }),
-  'automation/input': command('read', 'Read reference data for the automation run that created this task', automationInputInput,
-    [taskId], { output: automationInputResultSchema }),
+  'automation/input': command('read', 'Read reference data attached to a request on this task', automationInputInput,
+    [taskId, text('request', 'Request ID whose reference data to read (defaults to the latest saved request on the task)')],
+    { output: automationInputResultSchema }),
   'automation/run/stop': command('write', 'Stop an automation while its condition is pending or running', automationRunStopInput,
     [automationId, number('number', 'Run number within the automation'), number('expectedRunVersion', 'Current run version')],
     { output: automationProgramRunReceiptSchema }),
@@ -920,6 +969,8 @@ const definitions = {
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),
+  'coordinator/context/get': command('read', 'Read the coordinator memo and subsequent user messages', emptyInput, [],
+    { cli: false, mcp: false, output: coordinatorContextSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,
     [file('text', COORDINATOR_MEMO_LIMIT * 4, 'Memo (up to 2,000 characters)')], { output: coordinatorMemoSchema }),
   'coordinator/message/set': command('write', 'Set the Tasks whose History shows a message to the coordinator and its reply', coordinatorMessageSetInput, [
@@ -1005,22 +1056,12 @@ type BoundCommand<Context> = Command & {
 };
 export function commandTree<Context>(implement: (command: Command, verify: (value: unknown) => JsonValue) => CommandHandler<Context>):
   { tree: EntryTreeDefinition<CommandEndpoint<Context>>; cliRoot: ReturnType<typeof nodeFor<Context>>;
-    commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[] } {
+    commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[];
+    mcpCommands: readonly BoundCommand<Context>[] } {
   const root = group<Context>('alpacawork', 'Task tree and agent runs');
-  const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
-    const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
-    const entry = defineEntry({
-      name: command.words.at(-1)!,
-      parameters: parametersOf(command),
-      project: ({ values }) => parse(values),
-      output: createOutputContract(command.output as z.ZodType<JsonValue>),
-    });
-    const handler = implement(command, value => verifyEntryOutput(entry, value as JsonValue));
-    const endpoint = defineEntryEndpoint(entry, {
-      handler,
-      channels: command.file ? [] : [bindHttpEntry({ method: command.method })],
-    });
-    let parent = root;
+  const cliTree = group<Context>('alpacawork', 'Task tree and agent runs');
+  const attach = (target: Group<Context>, command: Command, endpoint: CommandEndpoint<Context>) => {
+    let parent = target;
     const path: string[] = [];
     for (const word of command.words) {
       path.push(word);
@@ -1034,13 +1075,31 @@ export function commandTree<Context>(implement: (command: Command, verify: (valu
       parent = child;
     }
     parent.endpoints.push(endpoint);
+  };
+  const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
+    const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
+    const entry = defineEntry({
+      name: command.words.at(-1)!,
+      parameters: parametersOf(command),
+      project: ({ values }) => parse(values),
+      output: createOutputContract(command.output as z.ZodType<JsonValue>),
+    });
+    const handler = implement(command, value => verifyEntryOutput(entry, value as JsonValue));
+    const endpoint = defineEntryEndpoint(entry, {
+      handler,
+      channels: command.file ? [] : [bindHttpEntry({ method: command.method })],
+    });
+    attach(root, command, endpoint);
+    if (command.cli !== false) attach(cliTree, command, endpoint);
     return { ...command, handler, parse };
   });
   const logical = nodeFor(root);
   const http = defineEntryNode({ name: 'alpacawork', description: logical.description, children: [
     nodeFor({ ...root, name: commandPrefix }),
   ] });
-  return { tree: defineEntryTree(http), cliRoot: logical, commands, cliCommands: commands.filter(command => command.cli !== false) };
+  return { tree: defineEntryTree(http), cliRoot: nodeFor(cliTree), commands,
+    cliCommands: commands.filter(command => command.cli !== false),
+    mcpCommands: commands.filter(command => command.mcp !== false) };
 }
 
 /** Metadata for callers that classify or construct command requests. */

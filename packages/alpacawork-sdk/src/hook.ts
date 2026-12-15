@@ -1,6 +1,7 @@
 import type { AutomationSignalResult, Json } from './contract.generated.ts';
 import { automationHookKeyMax, automationResponseShapes } from './contract.generated.ts';
-import { budget, resolveTimeoutMs, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
+import { AlpacaworkError } from './errors.ts';
+import { budgetForOperation, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
 import type { RequestOptions } from './client.ts';
 
 /** Input for {@link sendHook}. */
@@ -11,7 +12,7 @@ export interface SendHookInput {
    * Retry key for this occurrence, sent as `Idempotency-Key` (1 to 512 printable ASCII characters, no surrounding
    * spaces). Use a value you can make again when you resend, such as a CI run ID. While its receipt record remains,
    * the same key with the same data is received once; the same key with other data is refused
-   * (`idempotency_conflict`). After a restore or after the record expires, read the run history before sending again.
+   * (`conflict`). After a restore or after the record expires, read the run history before sending again.
    */
   key: string;
   /** JSON data for the automation (up to 64 KiB, depth 8). It arrives as `event.items[].data`. */
@@ -33,24 +34,35 @@ export type SendHookResult =
   /** The automation is disabled; nothing was received (HTTP 204). */
   | { automationEnabled: false; result: null };
 
+const DEFAULT_HOOK_TIMEOUT_MS = 65_000;
+
 /**
  * Posts JSON data to an automation's hook URL. The URL can only signal that one automation,
  * so it is the way to call alpacawork from CI or another service without giving it full access.
  */
 export async function sendHook(input: SendHookInput, options: SendHookOptions = {}): Promise<SendHookResult> {
+  if (typeof input !== 'object' || input === null) {
+    throw new TypeError('sendHook input must be an object.');
+  }
   const url = validateHookUrl(input.url);
   if (typeof input.key !== 'string' || input.key.length < 1 || input.key.length > automationHookKeyMax ||
       input.key !== input.key.trim() || /[^\x20-\x7E]/.test(input.key)) {
-    throw new TypeError('key must be 1 to 512 printable ASCII characters with no surrounding spaces.');
+    throw new AlpacaworkError('invalid', 'sendHook',
+      'key must be 1 to 512 printable ASCII characters with no surrounding spaces.');
   }
   let body: string | undefined;
   try { body = JSON.stringify(input.data); }
-  catch (error) { throw new TypeError('data must be JSON-serializable.', { cause: error }); }
-  if (body === undefined) throw new TypeError('data must be a JSON value.');
+  catch (error) {
+    throw new AlpacaworkError('invalid', 'sendHook', 'data must be JSON-serializable.', null, null, { cause: error });
+  }
+  if (body === undefined) {
+    throw new AlpacaworkError('invalid', 'sendHook', 'data must be a JSON value.');
+  }
   const base: TransportOptions = {
     server: url.origin,
     fetch: options.fetch ?? globalThis.fetch,
-    timeoutMs: resolveTimeoutMs(options.timeoutMs, 65_000),
+    timeoutMs: DEFAULT_HOOK_TIMEOUT_MS,
   };
-  return writeHook(base, url, input.key, body, budget(base, options), automationResponseShapes.signal);
+  const call = budgetForOperation(base, 'sendHook', options);
+  return writeHook(base, url, input.key, body, call, automationResponseShapes.signal);
 }

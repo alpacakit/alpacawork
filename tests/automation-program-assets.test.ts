@@ -44,9 +44,12 @@ test('the distributed examples and built-in program pass the save checks', t => 
     ...(['en', 'ja'] as const).map(locale => {
       const { files } = instructionLessons(locale);
       const preparedBuiltin = prepareAutomationVersion(root, files);
-      assert.equal(preparedBuiltin.config.on.event, 'task.message');
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
+      assert.deepEqual(preparedBuiltin.config.on, {
+        event: 'task.message',
+        where: { by: 'human', type: 'instruction' },
+      });
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.reader, { agent: 'claude', model: 'haiku', effort: 'low' });
+      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'medium' });
       const dir = join(root, locale);
       mkdirSync(dir);
       for (const { path, source } of files) writeFileSync(join(dir, path), source);
@@ -58,7 +61,61 @@ test('the distributed examples and built-in program pass the save checks', t => 
     const { path, source } = automationDeclarations[index];
     writeFileSync(join(root, path), source);
   }
-  const program = ts.createProgram([...mainFiles, join(root, automationDeclarations[0].path)], {
+  const specA1BasicDir = join(root, 'spec-4-1-a1-basic');
+  mkdirSync(specA1BasicDir);
+  writeFileSync(join(specA1BasicDir, 'main.ts'), `
+    import type { AlpacaworkError, Config, RunHandler } from 'alpacawork';
+
+    export const config = {
+      on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
+      limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
+      uses: { ai: { worker: { agent: 'claude', model: 'opus', effort: 'medium' } } },
+    } satisfies Config;
+
+    /** Exercise the basic-API variant of spec 4.1 step 4. */
+    export const run: RunHandler<typeof config> = async (_event, aw) => {
+      const ripe = [{ rule: 'Use English', count: 3, tasks: ['T1', 'T2', 'T3'] }];
+      const { taskId } = await aw.tasks.create({
+        title: 'Propose project rules from repeated instructions', awaitReview: true,
+      });
+      try {
+        await aw.tasks.request({
+          taskId, ai: 'worker',
+          instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
+          data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
+        });
+      } catch (error) {
+        const refused = ['invalid', 'forbidden', 'conflict', 'limit', 'temporary'];
+        if (refused.includes((error as AlpacaworkError).code)) await aw.tasks.stop({ taskId });
+        throw error;
+      }
+      return { summary: \`Asked in \${taskId}.\`, notify: true };
+    };
+  `);
+  const folderCheckDir = join(root, 'folder-check');
+  mkdirSync(folderCheckDir);
+  writeFileSync(join(folderCheckDir, 'main.ts'), `
+    import type { TriggerContext, AutomationEvent } from 'alpacawork';
+    export const config = { on: { event: 'schedule', where: { cron: '0 3 * * *' } }, limits: { perDay: 5 } } as const;
+    /** Verify folder and automation.get declarations accept omitted and explicit projectId. */
+    export async function trigger(_event: AutomationEvent, context: TriggerContext) {
+      await context.automation.get();
+      await context.folder.list();
+      await context.folder.list({ projectId: 'P1' });
+      const file = await context.folder.get({ path: 'notes.md', projectId: 'P1' });
+      await context.folder.put({ path: 'notes.md', content: 'hi', expectedDigest: file.digest, projectId: 'P1' });
+      if (file.digest) await context.folder.edit({ path: 'notes.md', expectedDigest: file.digest, edits: [{ oldText: '', newText: '!' }], projectId: 'P1' });
+      return { run: false, reason: 'checked' };
+    }
+    /** Empty run for declaration type check. */
+    export function run() { return { summary: 'ok' }; }
+  `);
+  const program = ts.createProgram([
+    ...mainFiles,
+    join(specA1BasicDir, 'main.ts'),
+    join(folderCheckDir, 'main.ts'),
+    join(root, automationDeclarations[0].path),
+  ], {
     allowImportingTsExtensions: true, module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022,
     noEmit: true, skipLibCheck: true, strict: true, types: [],
   });
@@ -67,9 +124,12 @@ test('the distributed examples and built-in program pass the save checks', t => 
     getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
   }));
 
-  const invalid = instructionLessons('en').files
+  const withDefaults = instructionLessons('en').files
     .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
-  assert.throws(() => prepareAutomationVersion(root, invalid), /Fix the issues/);
+  assert.deepEqual(
+    prepareAutomationVersion(root, withDefaults, new Date('2026-12-13T00:00:00Z'), false).aiUses,
+    { named: { reader: ['run.agent.run'], worker: ['tasks.createAndRequest'] }, default: [] },
+  );
 });
 
 test('values received by automation programs have no optional fields', () => {
@@ -110,43 +170,50 @@ test('values received by automation programs have no optional fields', () => {
   assert.deepEqual(optional, []);
 });
 
-test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', () => {
+test('both tasks.createAndRequest and agent.run AIs may omit model and effort and record their uses', () => {
   const taskOnly = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
       limits: { perDay: 5, tasksPerRun: 1 },
-      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null }, backup: { agent: 'claude', model: null, effort: null } } },
     };
     /** Request a task using a task-only AI with default model and effort. */
-    export const run = async (_event: unknown, context: { tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
-      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+    export const run = async (_event: unknown, context: {
+      tasks: {
+        createAndRequest: (x: unknown) => Promise<{ taskId: string; runId: string }>;
+        request: (x: unknown) => Promise<{ taskId: string; runId: string }>;
+      };
+    }) => {
+      const { taskId } = await context.tasks.createAndRequest({ title: 'Follow up', ai: ['worker', 'backup'], instruction: 'Handle the signal.' });
+      await context.tasks.request({ taskId, ai: 'backup', instruction: 'Follow up.' });
       return { summary: 'done' };
     };
   ` }];
   const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
-  assert.deepEqual(saved.aiUses, { worker: ['tasks.create'] });
+  assert.deepEqual(saved.aiUses, {
+    named: {
+      worker: ['tasks.createAndRequest'],
+      backup: ['tasks.createAndRequest', 'tasks.request'],
+    },
+    default: [],
+  });
 
-  const alsoAsks = [{ path: 'main.ts', source: `
+  const alsoRuns = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
       limits: { perDay: 5, tasksPerRun: 1 },
       uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
     };
-    /** Ask and request a task with the same AI. */
+    /** Run an agent and request a task with the same AI. */
     export const run = async (_event: unknown, context: {
-      ai: { ask: (x: unknown) => Promise<string> };
-      tasks: { create: (x: unknown) => Promise<{ id: string }> };
+      agent: { run: (x: unknown) => Promise<{ reply: string; runId: string }> };
+      tasks: { createAndRequest: (x: unknown) => Promise<{ taskId: string; runId: string }> };
     }) => {
-      await context.ai.ask({ ai: 'worker', prompt: 'Check' });
-      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+      await context.agent.run({ ai: 'worker', prompt: 'Check' });
+      await context.tasks.createAndRequest({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
     };
   ` }];
-  assert.throws(
-    () => prepareAutomationVersion('/unused', alsoAsks, new Date('2026-12-13T00:00:00Z'), false),
-    (error: unknown) => {
-      const issues = (error as { issues?: { message: string }[] }).issues ?? [];
-      return issues.some(issue => issue.message === 'Specify the model and effort for an AI unless it is used only to request a task');
-    },
-  );
+  const savedBoth = prepareAutomationVersion('/unused', alsoRuns, new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(savedBoth.aiUses, { named: { worker: ['run.agent.run', 'tasks.createAndRequest'] }, default: [] });
 });

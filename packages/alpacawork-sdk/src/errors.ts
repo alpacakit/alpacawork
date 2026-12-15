@@ -1,77 +1,60 @@
-import type { Issue, Json, ProblemCode, Retry } from './contract.generated.ts';
+import type { Json } from './contract.generated.ts';
 
-/** Base class of every failure the SDK throws for a call. */
-export abstract class AlpacaworkRequestError extends Error {
-  abstract readonly retry: Retry;
-  /** The `X-Alpacawork-Op-Id` of a command write; null for a read and for `sendHook`. */
-  readonly operationId: string | null;
-  constructor(message: string, operationId: string | null, options?: ErrorOptions) {
-    super(message, options);
-    this.operationId = operationId;
-  }
-}
+/** All error codes thrown by {@link AlpacaworkError}. */
+export const ALPACAWORK_ERROR_CODES = [
+  'invalid',
+  'not_found',
+  'forbidden',
+  'conflict',
+  'limit',
+  'temporary',
+  'unknown_result',
+  'timeout',
+  'aborted',
+] as const;
 
-/** The server answered and refused the call. Nothing was saved by this call. */
-export class AlpacaworkApiError extends AlpacaworkRequestError {
-  override readonly name = 'AlpacaworkApiError';
-  readonly retry: Retry;
-  readonly status: number;
-  readonly code: ProblemCode;
-  readonly reason: { kind: string; [field: string]: Json } | null;
-  readonly issues: readonly Issue[];
-  readonly detail: Json | null;
-  constructor(status: number, code: ProblemCode, reason: { kind: string; [field: string]: Json } | null,
-    issues: readonly Issue[], detail: Json | null, retry: Retry, operationId: string | null, message: string) {
-    super(message, operationId);
-    this.status = status;
-    this.code = code;
-    this.reason = reason;
-    this.issues = issues;
-    this.detail = detail;
-    this.retry = retry;
-  }
+/** Machine-readable failure category for {@link AlpacaworkError}. */
+export type AlpacaworkErrorCode = (typeof ALPACAWORK_ERROR_CODES)[number];
+
+export function isAlpacaworkErrorCode(value: unknown): value is AlpacaworkErrorCode {
+  return typeof value === 'string' && (ALPACAWORK_ERROR_CODES as readonly string[]).includes(value);
 }
 
 /**
- * - unreachable: the server was not reached.
- * - no_answer: no whole answer came back.
- * - invalid_answer: the answer was not an alpacawork answer, or lacked a field the SDK returns.
- * - timeout: the call's budget ran out.
- * - aborted: `abortSignal` cancelled the call (`cause` is its reason).
- * - redirected: the server answered with a redirect, which is never followed (`retry: fix`).
- */
-export type AlpacaworkConnectionErrorKind =
-  | 'unreachable' | 'no_answer' | 'invalid_answer' | 'timeout' | 'aborted' | 'redirected';
-
-/** No usable answer came back, and nothing can have been saved (a read, or a write that was not sent). */
-export class AlpacaworkConnectionError extends AlpacaworkRequestError {
-  override readonly name = 'AlpacaworkConnectionError';
-  readonly retry: Retry;
-  readonly kind: AlpacaworkConnectionErrorKind;
-  constructor(kind: AlpacaworkConnectionErrorKind, retry: Retry, operationId: string | null, message: string,
-    options?: ErrorOptions) {
-    super(message, operationId, options);
-    this.kind = kind;
-    this.retry = retry;
-  }
-}
-
-/**
- * A write was sent at least once and its result is not known, even if a later attempt was refused.
- * It may have been saved. `retry` is always `check`.
+ * The single error class thrown by SDK operations.
  *
- * While its receipt record remains, send the same write again: for `automations.signal`, only when the first call
- * had an explicit `key` and with the same `key` and `data`; for `runs.stop`, after reading the run; and for
- * `sendHook` with the same `url`, `key` and `data`. A receipt record may be removed before the run history is;
- * after a restore or after the record expires, read the run history first.
- * `alpacawork --server <server> operation get --op-id <operationId>` also shows what a command write saved.
+ * - `invalid`: arguments were rejected or a redirect (3xx) was returned; nothing was saved.
+ * - `not_found`: the target does not exist or is not visible to this caller.
+ * - `forbidden`: the caller cannot perform this operation.
+ * - `conflict`: the target's current state or version prevents the operation, or an `opId` collided with different input.
+ * - `limit`: an automation or workspace limit was reached.
+ * - `temporary`: the server is unreachable, no usable AI is available, or the server returned a transient failure; nothing was saved.
+ * - `unknown_result`: a write was sent and its outcome is unconfirmed (including post-send timeout, abort, or exhausted retries).
+ *   Retry with the same `opId` and input, or inspect the server state before writing again.
+ * - `timeout`: the call's `timeoutMs` budget expired before a read completed or before a write was sent.
+ * - `aborted`: `abortSignal` cancelled a read or cancelled a write before it was sent (`cause` is its reason).
  */
-export class AlpacaworkUnconfirmedWriteError extends AlpacaworkRequestError {
-  override readonly name = 'AlpacaworkUnconfirmedWriteError';
-  override readonly retry = 'check' as const;
-  readonly cause: AlpacaworkApiError | AlpacaworkConnectionError;
-  constructor(cause: AlpacaworkApiError | AlpacaworkConnectionError, operationId: string | null) {
-    super('The write was sent but its result is not confirmed. Check the result before writing again.', operationId, { cause });
-    this.cause = cause;
+export class AlpacaworkError extends Error {
+  override readonly name = 'AlpacaworkError';
+  readonly code: AlpacaworkErrorCode;
+  readonly operation: string;
+  /** The `X-Alpacawork-Op-Id` sent for a write operation, or null for reads and `sendHook`. */
+  readonly opId: string | null;
+  /** Structured server or transport reason detail, for example `{ reason: 'task_held' }` or `{ reason: 'no_ai' }`. */
+  readonly detail: Json | null;
+
+  constructor(
+    code: AlpacaworkErrorCode,
+    operation: string,
+    message: string,
+    opId: string | null = null,
+    detail: Json | null = null,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.code = code;
+    this.operation = operation;
+    this.opId = opId;
+    this.detail = detail;
   }
 }

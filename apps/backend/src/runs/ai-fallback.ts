@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { aiStackSchema, type AiRow, type Selection } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
-import { runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isTaskRun, runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
 import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
@@ -128,7 +128,7 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
 /** Called only by the importer, in the transaction that commits the previous Run's terminal result. */
 export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord,
   end: EndObservation, attemptId: string): RuntimeRunRecord['id'] | undefined {
-  if (!end.handoffSafe || run.stop_requested || run.state !== 'running' ||
+  if (isAutomationRun(run) || !end.handoffSafe || run.stop_requested || run.state !== 'running' ||
       end.finalResult.state === 'unreadable' || end.finalResult.state === 'too_large') return;
   const db = store.connection;
   const saved = db.prepare(`SELECT q.ai_stack,q.placement_revision,q.delivery_state,
@@ -142,7 +142,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   // This Run's own failure is already committed with this transaction's end, so it holds its AI here too.
   const holds = [...aiHolds(db, Date.now()), ...end.availability ? [holdFor({ agent: run.agent, values: run.launch.values }, end.availability, Infinity)] : []];
   const cause = end.availability?.cause ?? 'an error the AI reported';
-  if (run.role === 'coordinator')
+  if (isCoordinatorRun(run))
     return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds)), cause);
   if (db.prepare('SELECT 1 FROM returns WHERE request_id=?').get(run.requestId)) return;
   const placement = tx.getPlacement(run.placementId);
@@ -196,26 +196,28 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
  */
 export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: RunTransaction, config: AgentsSettings, run: Run,
   holds: readonly AiHold[]): Run {
-  if (run.state !== 'queued' || run.role === 'coordinator' && (run.attempt ?? 0) === 0 ||
-    !heldAi(holds, { agent: run.agent, values: run.launch.values })) return run;
+  const candidate: RuntimeRunRecord = run;
+  if (isAutomationRun(candidate) || candidate.state !== 'queued' || isCoordinatorRun(candidate) && (candidate.attempt ?? 0) === 0 ||
+    !heldAi(holds, { agent: candidate.agent, values: candidate.launch.values })) return run;
   const db = store.connection;
-  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(run.id));
+  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(candidate.id));
   if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
-    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(run.id))) return run;
-  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = run.attempt ?? 0;
+    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(candidate.id))) return run;
+  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = candidate.attempt ?? 0;
   // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
   // coordinator's replacement already starts anew.
-  const prompt = run.role !== 'coordinator' && run.resumes ? withEarlierConversation(db, run, runNumber(run.id),
+  const prompt = isTaskRun(candidate) && candidate.resumes ? withEarlierConversation(db, candidate, runNumber(candidate.id),
     'This request starts a new conversation on another AI, because the AI of the conversation it continued is at its limit.',
     newConversationText(saved.prompt)) : undefined;
-  if (run.role !== 'coordinator' && run.resumes && prompt === undefined) return run;
-  const lane = run.role === 'coordinator' ? [] : tx.conversationRuns(run.placementId);
-  for (const { attempt, row, launch, session } of startableAis(config, run, laterRows(rows, own, holds, true))) {
-    const bindings = run.role === 'coordinator' ? [] :
-      rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) });
+  if (isTaskRun(candidate) && candidate.resumes && prompt === undefined) return run;
+  const lane = isTaskRun(candidate) ? tx.conversationRuns(candidate.placementId) : [];
+  for (const { attempt, row, launch, session } of startableAis(config, candidate, laterRows(rows, own, holds, true))) {
+    const bindings = isTaskRun(candidate)
+      ? rebindPending(db, config, lane, candidate, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) })
+      : [];
     if (!bindings) continue;
-    const bound: Run = { ...run, agent: row.agent, launch, session, resumes: null,
-      ...run.role !== 'coordinator' && run.resumes ? { newConversation: { because: 'another_ai' as const } } : {} };
+    const bound = { ...candidate, agent: row.agent, launch, session, resumes: null,
+      ...isTaskRun(candidate) && candidate.resumes ? { newConversation: { because: 'another_ai' as const } } : {} } as Run;
     tx.rebindQueued(bound, { aiStack: [...rows.slice(0, own), ...rows.slice(attempt)], prompt });
     for (const binding of bindings) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
     return bound;

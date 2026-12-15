@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
+import { isCoordinatorRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -24,8 +25,12 @@ const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
 function joinInput(root: string, head: { id: string }, joined: { id: string }, taken = true) {
   const runs = new RunStore(root, { busyTimeoutMs: 1000 });
   try {
-    runs.write(tx => tx.finish({ ...tx.runtimeGet(joined.id)!, state: 'joined', into: head.id,
-      ended_at: new Date().toISOString() }, { state: 'missing', text: null }));
+    runs.write(tx => {
+      const current = tx.runtimeGet(joined.id)!;
+      assert.ok(isCoordinatorRun(current));
+      tx.finish({ ...current, state: 'joined', into: head.id,
+        ended_at: new Date().toISOString() }, { state: 'missing', text: null });
+    });
     if (taken) runs.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,
       content_digest,state,initial,receipt_json) SELECT ?,attempt_id,?,?,'taken',0,'{}' FROM run_attempts WHERE run_no=?`)
       .run(randomUUID(), Number(joined.id.slice(1)), 'a'.repeat(64), Number(head.id.slice(1)));

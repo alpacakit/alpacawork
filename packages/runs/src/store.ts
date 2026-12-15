@@ -7,8 +7,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, touch, type TransactionBegin, openControlDatabase,
   type DatabaseOptions } from '@alpacawork/db';
-import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, coordinatorRunRecordSchema, runFolder, runNumber, runRecordSchema,
-  runtimeRunRecordSchema, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, automationRunCwd, automationRunRecordSchema, coordinatorRunRecordSchema,
+  isAutomationRun, isCoordinatorRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
+  type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE, actorSchema, requestPurposeSchema, type DeliveryState, type RequestMode } from '@alpacawork/contract/control';
 import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type AiRow, type AiStackPrefix } from '@alpacawork/contract';
@@ -34,11 +35,15 @@ interface StoredConversationRequest {
 /** What a coordinator Run is created with; it has no Task, placement or caller and never continues work by itself. */
 export type CreateCoordinatorRunFields = Pick<CoordinatorRunRecord, 'conversationId' | 'requestId' | 'agent' | 'resumes' | 'session' |
   'cwd' | 'launch' | 'message' | 'attempt' | 'firstRunId'>;
+/** What an automation Run is created with; its own empty cwd is fixed from its assigned Run ID. */
+export type CreateAutomationRunFields = Pick<AutomationRunRecord, 'agent' | 'session' | 'launch' | 'automation'>;
 /** What a write transaction does, beyond its reads (`transactionReads`). */
 interface RunWrites {
   create(fields: CreateRunFields, prompt: string): RunRecord;
   /** Queues the Run answering a Request inserted by `insertConversationRequest`. */
   createCoordinatorRun(fields: CreateCoordinatorRunFields, prompt: string): CoordinatorRunRecord;
+  /** Queues an automation AI Run (`agent.run` or `coordinator.run`) with its own per-Run cwd. */
+  createAutomationRun(fields: CreateAutomationRunFields, prompt: string): AutomationRunRecord;
   insertRequest(request: NewRequest): void;
   insertConversationRequest(request: StoredConversationRequest): void;
   updateRequest(id: string, deliveryState: DeliveryState): void;
@@ -70,10 +75,12 @@ function whileLive(reads: TransactionReads, check: () => void): TransactionReads
   return Object.fromEntries(Object.entries(reads).map(([name, read]) =>
     [name, (...args: never[]) => { check(); return (read as (...args: never[]) => unknown)(...args); }])) as TransactionReads;
 }
-const immutable = ['id', 'task', 'agent', 'role', 'placementId', 'requestId', 'resumes', 'continues', 'caller', 'cwd', 'launch', 'created_at', 'attempt', 'firstRunId'] as const;
-/** A coordinator Run's creation fields beyond a Task Run's. */
-const coordinatorOf = (record: RuntimeRunRecord) =>
-  record.role === RUN_ROLE.coordinator ? { conversationId: record.conversationId, message: record.message } : null;
+const immutable = ['id', 'task', 'agent', 'role', 'placementId', 'requestId', 'resumes', 'continues', 'caller', 'cwd', 'launch', 'created_at'] as const;
+/** A Run's role-specific immutable fields beyond the shared keys. */
+const ownershipFieldsOf = (record: RuntimeRunRecord) =>
+  isCoordinatorRun(record) ? { conversationId: record.conversationId, message: record.message, attempt: record.attempt, firstRunId: record.firstRunId }
+    : isAutomationRun(record) ? { automation: record.automation }
+    : { attempt: record.attempt, firstRunId: record.firstRunId };
 /** The person who writes every Request to the coordinator conversation. */
 const CONVERSATION_AUTHOR = JSON.stringify({ kind: 'human' } satisfies TaskActor);
 export class RunStore {
@@ -169,10 +176,12 @@ export class RunStore {
     return this.at(() => this.reads.coordinatorHead(conversationId));
   }
   /** A Task's Run and its placement: the server reads a Run credential with it. A coordinator Run has no credential. */
-  credentialOf(id: RunId): { run: RunRecord; placement: StoredPlacement | null } | null {
+  credentialOf(id: RunId): { run: RunRecord | AutomationRunRecord; placement: StoredPlacement | null } | null {
     return this.at(() => {
-      const run = this.reads.get(id);
+      const run = this.reads.runtimeGet(id);
       if (!run) return null;
+      if (isAutomationRun(run)) return { run, placement: null };
+      if (isCoordinatorRun(run)) return null;
       return { run, placement: run.placementId ? this.reads.getPlacement(run.placementId) : null };
     });
   }
@@ -210,8 +219,9 @@ export class RunStore {
     return this.transaction('BEGIN IMMEDIATE', () => {
       const life = handleLife(), check = life.check;
       let largest: number | undefined;
-      /** Numbers and queues a new Run: a Task's, or the coordinator's with no Task. */
-      const insert = <T extends RuntimeRunRecord>(schema: { parse(value: unknown): T }, fields: object, prompt: string): T =>
+      /** Numbers and queues a new Run: a Task's, the coordinator's, or an automation call's. */
+      const insert = <T extends RuntimeRunRecord>(schema: { parse(value: unknown): T },
+        fields: object | ((id: RunId) => object), prompt: string): T =>
         storageOperation(() => {
           check();
           if (largest === undefined)
@@ -220,8 +230,9 @@ export class RunStore {
           if (!Number.isSafeInteger(n + 1)) throw new Problem(PROBLEM_CODE.idExhausted, 'Run numbers are exhausted', undefined, { reason: { kind: 'run_numbers_exhausted' } });
           largest += 1;
           this.db.prepare('UPDATE run_sequence SET next_number = ? WHERE singleton = 1').run(largest);
+          const id = `R${n}` as RunId;
           const record = schema.parse({
-            ...fields, id: `R${n}`, state: 'queued', reason: null, into: null, stop_requested: false,
+            ...(typeof fields === 'function' ? fields(id) : fields), id, state: 'queued', reason: null, into: null, stop_requested: false,
             exit: null, created_at: new Date().toISOString(), started_at: null, ended_at: null,
             usage: null,
             pids: { manager: null, agent: null },
@@ -299,6 +310,9 @@ export class RunStore {
         create: (fields, prompt) => insert(runRecordSchema, fields, prompt),
         createCoordinatorRun: (fields, prompt) => insert(coordinatorRunRecordSchema,
           { ...fields, task: null, placementId: null, role: RUN_ROLE.coordinator, continues: false, caller: null }, prompt),
+        createAutomationRun: (fields, prompt) => insert(automationRunRecordSchema,
+          id => ({ ...fields, task: null, placementId: null, requestId: null, role: RUN_ROLE.automation, resumes: null, continues: false, caller: null,
+            cwd: automationRunCwd(this.root, id) }), prompt),
         update: input => {
           check();
           // Invalid input is the caller's error, not a storage fault.
@@ -327,7 +341,7 @@ export class RunStore {
               throw new Error('Only an unsent queued Run can change its binding');
             this.db.prepare('UPDATE runs SET record=?,prompt=coalesce(?,prompt) WHERE id=?').run(JSON.stringify(record), prompt ?? null, n);
             touch(this.db, { kind: 'run', id: record.id });
-            if (aiStack) {
+            if (aiStack && record.requestId !== null) {
               this.db.prepare('UPDATE requests SET ai_stack=? WHERE id=?').run(JSON.stringify(aiStack), record.requestId);
               touch(this.db, { kind: 'request', id: record.requestId });
             }
@@ -385,7 +399,7 @@ export class RunStore {
     const before = parseRuntimeRow(row);
     const fixed = (key: (typeof immutable)[number]) => !rebind || (key !== 'agent' && key !== 'launch' && key !== 'resumes');
     if (immutable.some(key => fixed(key) && !isDeepStrictEqual(before[key], record[key])) ||
-      !isDeepStrictEqual(coordinatorOf(before), coordinatorOf(record)))
+      !isDeepStrictEqual(ownershipFieldsOf(before), ownershipFieldsOf(record)))
       throw new Problem(PROBLEM_CODE.conflict, 'Run creation fields are immutable', undefined, { reason: { kind: 'run_creation_fields_immutable' } });
     // A queued Run may take a fresh session (its predecessor's first launch failed); a launched Run keeps its own.
     if (before.session !== null && before.state !== 'queued' && !isDeepStrictEqual(before.session, record.session))

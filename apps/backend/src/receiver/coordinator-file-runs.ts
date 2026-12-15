@@ -1,12 +1,12 @@
 /** Coordinator Run observation follows the published records without traversing Task bundles or all Runs. */
-import type { RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isCoordinatorRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract';
 import type { ChangeKey } from '@alpacawork/db';
 import type { DatabaseWorkspaceRecords } from './workspace-records.js';
 import type { WatchedRun, WatchedRunUpdate } from './workspace-file-thread.js';
 
 export function coordinatorFileRun(run: RuntimeRunRecord | undefined): WatchedRun | undefined {
-  return run?.task === null && (run.state === 'running' || run.state === 'failed')
+  return run && isCoordinatorRun(run) && (run.state === 'running' || run.state === 'failed')
     ? { id: run.id, task: null, state: run.state } : undefined;
 }
 

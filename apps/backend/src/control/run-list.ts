@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
-import { runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { now } from '@alpacawork/raw';
 import { TaskRepository, TaskTree, readControl } from './task-store.js';
 
@@ -38,6 +38,7 @@ export function readRunList(root: string, options: RunListOptions, scope: string
     try { runs = store.readUnfinished(scope ?? undefined, taskIds); } finally { store.close(); }
     const errors: ReadError[] = [];
     const projectOf = (run: RuntimeRunRecord): string | null => {
+      if (isAutomationRun(run)) return run.automation.projectId;
       if (run.task === null) return null;
       try { return tree.owningProject(run.task); }
       catch (cause) {
@@ -55,7 +56,14 @@ export function readRunList(root: string, options: RunListOptions, scope: string
       scope: { project: scope, under: options.under ?? null, coordinatorRuns: scope === null && options.under === undefined },
       runs: page.map(run => ({ id: run.id, task: run.task, project: projectOf(run), placementId: run.placementId, role: run.role,
         agent: run.agent, state: run.state, reason: run.reason, stopRequested: run.stop_requested, createdAt: run.created_at,
-        startedAt: run.started_at, parentRun: run.caller?.run ?? null })),
+        startedAt: run.started_at, parentRun: run.caller?.run ?? null,
+        automation: isAutomationRun(run)
+          ? run.automation.kind === 'review'
+            ? { automationId: run.automation.automationId, runNumber: null, previewId: null, kind: 'review' as const }
+            : run.automation.previewId === null
+              ? { automationId: run.automation.automationId, runNumber: run.automation.runNumber, previewId: null, kind: run.automation.kind }
+              : { automationId: run.automation.automationId, runNumber: null, previewId: run.automation.previewId, kind: run.automation.kind }
+          : null })),
       errors,
       ...(omitted > 0 ? { omitted, cursor: Buffer.from(JSON.stringify({ after: runNumber(page.at(-1)!.id), filter })).toString('base64url') } : {}),
     };

@@ -1,13 +1,16 @@
 import { z } from 'zod';
 import { redactSecrets } from '@alpacawork/core';
 import { automationReviewResultSchema, type AutomationVersion } from '@alpacawork/contract/automation-program';
-import { runClaudeJudge, type AutomationJudgeTransport } from '../agents/adapters/judge-claude.js';
-import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
+import { computeAutomationDeadline } from '@alpacawork/runs';
+import { readAgentsSettings } from '../agents-settings.js';
 import { createPersonSettings, savedReplyLanguage } from '../receiver/person-state.js';
+import { executeAutomationAiRun } from './automation-ai-run.js';
 import { bundleNowRead, bundleNowWrite } from './bundle-runtime.js';
 import { parseAnswerJson } from './answer-json.js';
-import { bundleOutsideEffects, bundleVersion, frozenBundleAi, matchesBundleOutsidePart, updateBundleReview,
+import { availableBundleAiCandidates, bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
   type BundleAutomation } from './bundle-store.js';
+
+const REVIEW_TIMEOUT_MS = 87_000;
 
 const reviewBody = automationReviewResultSchema.pick({ findings: true, summary: true })
   .extend({ state: z.enum(['ok', 'fix']) });
@@ -24,62 +27,83 @@ Use title for the key point in one short line and text for the details, without 
 Omit outsideEffect for unrelated findings. Use "fix" if there is a required finding. Quote no secrets or personal information.`;
 
 export class BundleReviews {
-  private readonly running = new Map<string, Promise<AutomationVersion['review']>>();
-  constructor(readonly root: string, readonly transport: AutomationJudgeTransport = runClaudeJudge) {}
+  private readonly running = new Map<string, { work: Promise<AutomationVersion['review']>; stop: AbortController }>();
+  private closing = false;
+  constructor(readonly root: string, private readonly options: { timeoutMs?: number } = {}) {}
 
   ensure(automation: BundleAutomation, digest: string, rerun = false): Promise<AutomationVersion['review']> {
     const key = automation.uuid + '/' + digest;
     const existing = this.running.get(key);
-    if (existing) return existing;
+    if (existing) return existing.work;
     const version = bundleNowRead(this.root, db => bundleVersion(db, automation.uuid, digest));
     if (!rerun && version.review.state !== 'running') return Promise.resolve(version.review);
-    const work = this.review(automation, version).finally(() => { this.running.delete(key); });
-    this.running.set(key, work);
+    const stop = new AbortController();
+    if (this.closing) stop.abort();
+    const work = this.review(automation, version, stop.signal).finally(() => { this.running.delete(key); });
+    this.running.set(key, { work, stop });
     return work;
   }
 
-  private async review(automation: BundleAutomation, version: ReturnType<typeof bundleVersion>) {
+  async close(): Promise<void> {
+    this.closing = true;
+    for (const entry of this.running.values()) entry.stop.abort();
+    await Promise.allSettled([...this.running.values()].map(entry => entry.work));
+  }
+
+  private async review(automation: BundleAutomation, version: ReturnType<typeof bundleVersion>, signal: AbortSignal) {
     const at = new Date().toISOString();
     const pending: AutomationVersion['review'] = { state: 'running', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null };
     bundleNowWrite(this.root, db => updateBundleReview(db, automation, version.digest, pending));
     let result: AutomationVersion['review'] = { ...pending, state: 'unavailable', reasonKind: 'review_unavailable' };
     try {
       const settings = readAgentsSettings(this.root);
-      if (settings.ok) {
+      if (settings.ok && !signal.aborted) {
         const language = savedReplyLanguage(this.root) ?? screenLanguage(this.root);
         const systemPrompt = language === null ? prompt : prompt +
           `\nWrite the summary and each finding's title and text in ${language}. Keep JSON keys and enumerated values unchanged.`;
         const outsideParts = bundleOutsideEffects(version);
+        const payload = JSON.stringify({ files: version.files, outsideParts });
+        const fullPrompt = `${systemPrompt}\n\n${payload}`;
         const configured = Object.hasOwn(settings.config.agents, 'review');
-        const profiles = configured ? ['review'] : Object.entries(settings.config.agents)
-          .filter(([, agent]) => agent.adapter === 'claude').map(([name]) => name);
-        for (const agent of profiles) {
-          let launch;
-          try {
-            if (configured) {
-              const result = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '');
-              if (!result.ok) break;
-              launch = result.launch;
-            } else launch = frozenBundleAi(this.root, { agent, model: 'sonnet', effort: 'high' });
-          } catch { continue; }
-          const executable = launch.argv[0], { model, effort } = launch.values;
-          if (launch.adapter !== 'claude' || !executable || typeof model !== 'string' || typeof effort !== 'string') continue;
-          const timeout = AbortSignal.timeout(87_000);
-          const answer = await this.transport(executable, JSON.stringify({ files: version.files, outsideParts }), timeout, undefined, undefined,
-            { model, effort, systemPrompt });
-          if (answer.kind === 'answer') {
-            const parsed = reviewBody.safeParse(parseAnswerJson(answer.text));
-            if (parsed.success) {
-              const available = new Map(version.files.map(file => [file.path, file.source.split('\n').length]));
-              const findings = parsed.data.findings.filter(finding => finding.line <= (available.get(finding.file) ?? 0))
-                .map(finding => {
-                  const { outsidePart, ...words } = finding;
-                  return { ...words, title: redactSecrets(words.title), text: redactSecrets(words.text),
-                    ...(outsideParts.some(part => matchesBundleOutsidePart(part, finding)) ? { outsidePart } : {}) };
-                });
-              result = { ...pending, state: parsed.data.state === 'fix' || findings.some(finding => finding.level === 'must') ? 'fix' : 'ok',
-                findings, summary: redactSecrets(parsed.data.summary), model: answer.model };
-            }
+        const candidates = availableBundleAiCandidates(
+          settings.config,
+          configured ? [{ agent: 'review', values: {} }] : undefined,
+        ).filter(candidate => !candidate.launch.unavailableCommand);
+        const timeoutMs = this.options.timeoutMs ?? REVIEW_TIMEOUT_MS;
+        for (const candidate of candidates) {
+          if (signal.aborted) break;
+          // Pre-enable review runs as `kind: 'review'` on the standard automation Run path: the Run layer owns
+          // `deadlineAt` and the workspace AI slot pool, and access is refused by kind in `runCaller`.
+          const outcome = await executeAutomationAiRun(this.root, {
+            agent: candidate.agent,
+            launch: candidate.launch,
+            automation: {
+              automationId: automation.id,
+              runNumber: null,
+              previewId: null,
+              operationId: null,
+              kind: 'review',
+              projectId: null,
+              deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs }),
+            },
+            prompt: fullPrompt,
+            signal,
+          });
+          if (signal.aborted || outcome.status === 'aborted' || outcome.status === 'timeout') break;
+          if (outcome.status !== 'succeeded') continue;
+          const answerText = outcome.text!.result!;
+          const parsed = reviewBody.safeParse(parseAnswerJson(answerText));
+          if (parsed.success) {
+            const available = new Map(version.files.map(file => [file.path, file.source.split('\n').length]));
+            const findings = parsed.data.findings.filter(finding => finding.line <= (available.get(finding.file) ?? 0))
+              .map(finding => {
+                const { outsidePart, ...words } = finding;
+                return { ...words, title: redactSecrets(words.title), text: redactSecrets(words.text),
+                  ...(outsideParts.some(part => matchesBundleOutsidePart(part, finding)) ? { outsidePart } : {}) };
+              });
+            const model = candidate.model ?? candidate.agent;
+            result = { ...pending, state: parsed.data.state === 'fix' || findings.some(finding => finding.level === 'must') ? 'fix' : 'ok',
+              findings, summary: redactSecrets(parsed.data.summary), model };
           }
           break;
         }

@@ -11,8 +11,8 @@ import type { StoredRequestFacts } from '@alpacawork/runs';
 import { requesterOf, requesterSeat } from './return-rules.js';
 import { seatFactsOf, wakeBlock, type SeatSource, type WakeBlock } from './wake.js';
 
-import type { BallFacts } from '@alpacawork/contract/task-policy';
-export { policyBall as ballOf, type BallFacts } from '@alpacawork/contract/task-policy';
+import type { BallCode, BallFacts } from '@alpacawork/contract/task-policy';
+export { policyBall as ballOf, type BallCode, type BallFacts } from '@alpacawork/contract/task-policy';
 
 /**
  * What ballFactsOf reads a Task's ball facts from: a seat's source (the ball reads the seat's block and open Requests

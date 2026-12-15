@@ -34,10 +34,10 @@ export function toPreview(preview: AutomationTrialPreview): Preview {
 
 function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
-  const hasAsk = uses.some(u => u === "ai.ask" || u === "trigger.ai.ask" || u === "run.ai.ask");
-  const hasTask = uses.includes("tasks.create");
-  const hasTrigger = uses.includes("trigger.ai.ask");
-  const hasRun = uses.includes("run.ai.ask") || hasTask;
+  const hasAsk = uses.some(u => u === "agent.run" || u === "trigger.agent.run" || u === "run.agent.run" || u === "coordinator.run");
+  const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
+  const hasTrigger = uses.includes("trigger.agent.run");
+  const hasRun = uses.includes("run.agent.run") || uses.includes("coordinator.run") || hasTask;
   const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
   const stage = hasTrigger && hasRun ? "both" as const : hasTrigger ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
@@ -96,10 +96,14 @@ export function toEvent(event: ProgramAutomationEvent): RunEvent {
 
 /** A run, with the tasks it made (from its operations) and the skipped runs folded into it. */
 export function toRun(automationId: string, run: ServerRun): Run {
+  const seen = new Set<string>();
   const tasks = run.operations.flatMap(operation => {
+    if ((operation.name !== "tasks.create" && operation.name !== "tasks.createAndRequest" && operation.name !== "tasks.request") || operation.replaced) return [];
     const result = record(operation.result), input = record(operation.input);
-    return operation.name === "tasks.create" && !operation.replaced && typeof result.id === "string"
-      ? [{ id: result.id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }] : [];
+    const id = typeof result.taskId === "string" ? result.taskId : null;
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
+    return [{ id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }];
   });
   return toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) });
 }

@@ -31,6 +31,7 @@ export type DeclarationShape =
   | { readonly ref: string }
   | { readonly type: 'string' | 'number' | 'boolean' | 'null' }
   | { readonly type: 'array'; readonly items: DeclarationShape }
+  | { readonly type: 'record'; readonly values: DeclarationShape }
   | { readonly type: 'object'; readonly required: readonly string[]; readonly properties: Readonly<Record<string, DeclarationShape>> }
   | { readonly type: 'union'; readonly options: readonly DeclarationShape[] }
   | { readonly type: 'all'; readonly parts: readonly DeclarationShape[] }
@@ -229,7 +230,7 @@ export function schemaShape(name: string, contract: z.ZodType, typeNameOf: Decla
       case 'object': {
         const properties = (node.properties ?? {}) as Record<string, SchemaNode>;
         if (!Object.keys(properties).length && node.additionalProperties && typeof node.additionalProperties === 'object') {
-          throw new Error('Dictionary answer shapes are not checked yet in ' + name + '; declare an object instead');
+          return { type: 'record', values: shape(node.additionalProperties as SchemaNode, seen) };
         }
         const shapeProperties: Record<string, DeclarationShape> = {};
         for (const [key, property] of Object.entries(properties)) shapeProperties[key] = shape(property, seen);
