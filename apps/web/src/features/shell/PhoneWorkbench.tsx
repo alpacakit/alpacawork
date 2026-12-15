@@ -1,6 +1,4 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
-import { Icon } from "@/components/ui/icon";
 import { useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,18 +12,16 @@ import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
-import { formatBadgeCount } from "@/features/inbox/badge-count";
 import { useInboxPage } from "@/features/inbox/inbox-page";
+import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
-import { pickInboxTarget } from "@/features/inbox/state";
 import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
-import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { barVars, useBar, useBarAutoHide } from "@/state/bar";
 import { urlValue } from "@/state/screen-settings";
-import { awaitedTask, faceOf, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
+import { awaitedTask, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 
 export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
@@ -77,41 +73,12 @@ const PhoneReader = memo(function PhoneReader() {
 const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolean }) {
   const [menu, setMenu] = useState(false);
   const present = usePresenceActivity();
-  return <ListHeader ready={ready} scope="auto" showSearch={false} onProjectOpen={() => setMenu(true)}
+  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
     lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />}
-    trailing={PHONE_INBOX_WAITING} />;
+    trailing={ready ? PHONE_INBOX_WAITING : null} />;
 });
 
-const PhoneInboxWaitingButton = memo(function PhoneInboxWaitingButton() {
-  const { t } = useTranslation(["ui", "chrome"]);
-  const face = useViewStore(faceOf);
-  const waiting = useWaitingCount();
-  const badgeText = formatBadgeCount(waiting);
-  const label = `${t("inbox.view.inbox")} · ${t("documentTitle.waiting", { ns: "chrome", count: waiting })}`;
-  return (
-    <button
-      type="button"
-      data-inbox-icon-button
-      data-face="inbox"
-      aria-pressed={face === "use"}
-      aria-label={label}
-      title={label}
-      onClick={() => pickInboxTarget("inbox")}
-      className="flex flex-none cursor-pointer items-center justify-center"
-    >
-      <span data-inbox-waiting-face className="relative flex items-center justify-center">
-        <Icon name="empty" className="size-(--inbox-sp-4)" />
-        {badgeText && (
-          <span data-inbox-view-count aria-hidden="true" className="flex items-center justify-center tabular-nums">
-            {badgeText}
-          </span>
-        )}
-      </span>
-    </button>
-  );
-});
-
-const PHONE_INBOX_WAITING = <PhoneInboxWaitingButton />;
+const PHONE_INBOX_WAITING = <InboxWaitingButton />;
 
 const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthTier }) {
   const automations = useViewStore(state => state.automations);

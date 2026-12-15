@@ -1,18 +1,17 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { useAutomationsAttention } from "@/features/automations/home-data";
-import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
-import { formatBadgeCount } from "./badge-count";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
-import { ListHeader } from "./ListHeader";
+import { CountBadge, InboxWaitingButton } from "./InboxViewButton";
+import { ListHeader, ListSearchButton } from "./ListHeader";
 import { ListPane } from "./ListPane";
-import { pickInboxTarget, type InboxNavTarget } from "./state";
+import { pickInboxTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
 /**
@@ -38,7 +37,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
       <ColumnEdge column="left" />
 
       <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
-        <ListHeader ready={ready} trailing={LIST_VIEW_BUTTONS} />
+        <ListHeader ready={ready} trailing={ready ? DESKTOP_TRAILING_READY : DESKTOP_SEARCH_BUTTON} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
@@ -72,57 +71,44 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
 const ListViewButtons = memo(function ListViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
-  const waiting = useWaitingCount();
   const attention = useAutomationsAttention().length;
-  const items: {
-    id: InboxNavTarget;
-    icon: IconName;
-    badge?: number;
-    pressed: boolean;
-  }[] = [
-    { id: "inbox", icon: "empty", badge: waiting, pressed: face === "use" },
-    { id: "analysis", icon: "activity", pressed: face === "analysis" },
-    { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
-  ];
+  const analysisLabel = t("inbox.view.analysis");
+  const automationsName = t("inbox.view.automations");
+  const automationsLabel = attention
+    ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}`
+    : automationsName;
 
   return (
     <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
-      {items.map((item) => {
-        const name = t(`inbox.view.${item.id}`);
-        const label = item.id === "inbox"
-          ? `${name} · ${t("documentTitle.waiting", { ns: "chrome", count: waiting })}`
-          : item.id === "automations" && attention
-            ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}`
-            : name;
-        const badgeText = item.badge !== undefined ? formatBadgeCount(item.badge) : null;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            data-inbox-icon-button
-            aria-label={label}
-            data-face={item.id}
-            aria-pressed={item.pressed}
-            onClick={() => pickInboxTarget(item.id)}
-            className="relative flex cursor-pointer items-center justify-center"
-            {...inboxTip(label)}
-          >
-            <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-            {badgeText && (
-              <span
-                data-automations-attention={item.id === "automations" || undefined}
-                data-inbox-view-count
-                aria-hidden="true"
-                className="flex items-center justify-center tabular-nums"
-              >
-                {badgeText}
-              </span>
-            )}
-          </button>
-        );
-      })}
+      <InboxWaitingButton />
+      <button
+        type="button"
+        data-inbox-icon-button
+        aria-label={analysisLabel}
+        data-face="analysis"
+        aria-pressed={face === "analysis"}
+        onClick={() => pickInboxTarget("analysis")}
+        className="relative flex cursor-pointer items-center justify-center"
+        {...inboxTip(analysisLabel)}
+      >
+        <Icon name="activity" className="size-(--inbox-sp-4)" />
+      </button>
+      <button
+        type="button"
+        data-inbox-icon-button
+        aria-label={automationsLabel}
+        data-face="automations"
+        aria-pressed={face === "automations"}
+        onClick={() => pickInboxTarget("automations")}
+        className="relative flex cursor-pointer items-center justify-center"
+        {...inboxTip(automationsLabel)}
+      >
+        <Icon name="play" className="size-(--inbox-sp-4)" />
+        <CountBadge count={attention} automationsAttention />
+      </button>
     </div>
   );
 });
 
-const LIST_VIEW_BUTTONS = <ListViewButtons />;
+const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;
+const DESKTOP_TRAILING_READY = <>{DESKTOP_SEARCH_BUTTON}<ListViewButtons /></>;

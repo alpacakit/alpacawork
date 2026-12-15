@@ -266,6 +266,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
   outline: var(--inbox-ring) solid var(--inbox-here);
   pointer-events: none;
 }
+/* Shift the wider 99+ pill further toward the upper-right so the tray icon stays recognizable inside the bar. */
+[data-inbox-view-count][data-badge-capped] {
+  inset-block-start: calc(var(--inbox-sp-1) * -1 - var(--inbox-hair));
+  inset-inline-end: calc(var(--inbox-sp-2) * -1);
+  padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
+}
 
 /* Search line: the field's look is in system.css; the input only drops its own chrome. */
 [data-inbox-search] [data-search-input] {

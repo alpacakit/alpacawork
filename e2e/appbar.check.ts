@@ -94,6 +94,7 @@ test.describe("phone", () => {
     await page.getByRole("search").getByRole("button").tap();
     await expect(search).toHaveCount(0);
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
+    await expect(page.locator("[data-bar-menu-trigger]")).toBeFocused();
   });
 
   test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {

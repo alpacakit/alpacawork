@@ -1,5 +1,4 @@
 import { useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
@@ -18,7 +17,7 @@ import { moveMenuFocus } from "./menu-move";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
 import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
 import { ProjectChoices } from "./ProjectMenu";
-import { focusSearchInput } from "./search-ref";
+import { openSearchAndFocus } from "./search-ref";
 
 const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
@@ -39,12 +38,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
   const openSearchFromMenu = () => {
     countUse("search");
-    // Unmount the drawer and open the search header within the tap gesture so iOS Safari opens its keyboard.
-    flushSync(() => {
-      close();
-      useViewStore.getState().openSearch();
-    });
-    focusSearchInput();
+    openSearchAndFocus(close);
   };
   const row = (mark: string, icon: ReactNode, label: ReactNode, action: () => void, end?: ReactNode, name?: string, intent?: ReturnType<typeof preloadOnIntent>) =>
     <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={cn(menuRow(false), "gap-3 px-2.5")}>
@@ -70,7 +64,6 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
           <button
             type="button"
             data-bar-menu-search
-            data-search-toggle
             onClick={openSearchFromMenu}
             className="flex h-control-md w-full cursor-pointer items-center gap-2 rounded-md border border-lit-line bg-field px-2.5 text-sm text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press"
           >

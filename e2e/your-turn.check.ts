@@ -71,14 +71,12 @@ test('inbox badge stays on the header button across scroll and views, and pressi
     expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
     await expect(badge).toHaveText('19');
     expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
-    await expect(page.locator('[data-list-counts]')).toHaveCount(0);
 
     if (phone) await page.locator('[data-coordinator-expand], [data-one-input]').first().click();
     else await openCoordinator(page);
     await settleMotion(page);
     await expect(page.locator('[data-coordinator-fold]').first()).toBeVisible();
     await expect(badge).toHaveText('19');
-    await expect(page.locator('[data-list-counts]')).toHaveCount(0);
 
     await inboxButton.click();
     await settleMotion(page);
@@ -97,6 +95,17 @@ test('inbox badge stays on the header button across scroll and views, and pressi
     await inboxButton.click();
     await settleMotion(page);
     await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+
+    if (phone) {
+      await page.locator('[data-read]').first().click();
+      await settleMotion(page);
+      await expect(page).toHaveURL(/task=/);
+      await inboxButton.click();
+      await settleMotion(page);
+      await expect(page).not.toHaveURL(/task=/);
+      await page.goBack();
+      await expect(page).toHaveURL(/face=analysis/);
+    }
     await context.close();
   }
 });

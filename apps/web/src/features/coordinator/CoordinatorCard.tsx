@@ -33,7 +33,7 @@ import { PhoneSheet } from './PhoneSheet';
 import { useCoordinatorSkills } from './editor/skills';
 import { readerShows, shownInReader, useViewStore } from "@/state/view-store";
 import { useFrameSelector } from "@/data/workspace-store";
-import { useConversation } from "./coordinator";
+import { foldConversation, useConversation } from "./coordinator";
 import { useConversationReading } from "./read-boundary";
 import { scrollThreadToEnd, useThreadPosition } from './thread-position';
 import { ToLatest } from './ToLatest';
@@ -218,10 +218,7 @@ function useFold(sheet?: boolean) {
     label: t("coordinatorCard.fold"), title: t("coordinatorCard.foldHint"),
     press: () => {
       countUse('coord.fold');
-      // On a phone it lets go of the input as the sheet pulled down does (PhoneSheet handOver), so the keyboard goes
-      // down with it: a press there need not take the focus (Safari's does not).
-      if (sheet && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      useConversation.getState().setExpanded(false);
+      foldConversation(!!sheet);
     },
   };
 }
