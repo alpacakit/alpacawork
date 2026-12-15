@@ -3,6 +3,7 @@ import { isRunEnded, type RunId } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import type { ChangeSeq } from '@alpacawork/db';
 import { openQuestions } from '@alpacawork/raw';
+import { sameResetPosition, type ResetPosition } from '@alpacawork/runs';
 import type { TaskBundle, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
 import { taskFactOf } from './task-summary.js';
 
@@ -26,11 +27,13 @@ export function freezeObstacle(bundle: TaskBundle, status: (id: TaskId) => Statu
   return undefined;
 }
 
-export function frozenFacts(bundle: TaskBundle): TaskSummaryFacts {
+export function frozenFacts(bundle: TaskBundle, previousReset?: ResetPosition | null): TaskSummaryFacts {
+  const nextReset = taskFactOf(bundle, 'reset')!;
+  const reset = sameResetPosition(previousReset, nextReset) ? (previousReset ?? null) : (nextReset && Object.freeze(nextReset));
   return {
     unfinished: false, menuRunning: false, watchedRuns: taskFactOf(bundle, 'watchedRuns')!,
     searchText: taskFactOf(bundle, 'searchText')!, finishedAt: taskFactOf(bundle, 'finishedAt')!,
-    reset: taskFactOf(bundle, 'reset')!,
+    reset,
   };
 }
 

@@ -12,7 +12,7 @@ import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTot
 import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, PlacementDTO, ProjectionVersion,
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
-import type { RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
+import type { ResetPosition, RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import type { RowPresentation } from './row-facts.js';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
@@ -106,7 +106,7 @@ export interface TaskSummaryFacts {
   watchedRuns: readonly { id: RunId; state: 'running' | 'failed' }[];
   searchText: string;
   finishedAt: string | null;
-  reset: string;
+  reset: ResetPosition | null;
 }
 
 export interface TaskSummaryReader {

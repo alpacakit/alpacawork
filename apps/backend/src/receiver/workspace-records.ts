@@ -24,7 +24,7 @@ import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type 
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
-import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { RunStore, closedRequestIds, parseStoredPlacement, sameResetPosition, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
 import { readControlDatabase } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
@@ -73,7 +73,27 @@ function runFileStatOf(root: string, run: RuntimeRunRecord): string | null {
     return 'missing';
   }
 }
-export type HeldTaskRecords = { readonly bundle: TaskBundle; readonly summary: TaskSummary };
+export type HeldTaskRecords = {
+  readonly bundle: TaskBundle;
+  readonly summary: TaskSummary;
+  readonly unfinished: boolean;
+  readonly reset: ResetPosition | null;
+};
+export function heldTaskFact<K extends keyof TaskSummaryFacts>(record: HeldTaskRecords, fact: K): TaskSummaryFacts[K] {
+  if (fact === 'unfinished') return record.unfinished as TaskSummaryFacts[K];
+  if (fact === 'reset') return record.reset as TaskSummaryFacts[K];
+  return taskFactOf(record.bundle, fact)!;
+}
+function holdTaskRecords(bundle: TaskBundle, previousSummary?: TaskSummary, previousReset?: ResetPosition | null): HeldTaskRecords {
+  const nextReset = taskFactOf(bundle, 'reset')!;
+  const reset = sameResetPosition(previousReset, nextReset) ? (previousReset ?? null) : (nextReset && Object.freeze(nextReset));
+  return Object.freeze({
+    bundle: deepFreeze(bundle),
+    summary: Object.freeze(held(previousSummary, summarizeTask(bundle))),
+    unfinished: taskFactOf(bundle, 'unfinished')!,
+    reset,
+  });
+}
 type EdgeContribution = readonly [source: string, edge: Edge];
 export type FrozenTaskRecords = FrozenBefore & {
   readonly facts: TaskSummaryFacts;
@@ -439,7 +459,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   partTag(id: TaskId, part: ProofPartName): unknown {
     if (part === 'schema') return recordVersionOf(this.schemas.get(id));
     if (part === 'summary') return recordVersionOf(this.frozen.get(id)?.summary ?? this.tasks.get(id)?.summary);
-    if (part === 'reset' || part === 'unfinished') return this.taskFact(id, part);
+    if (part === 'reset') {
+      const reset = this.taskFact(id, 'reset');
+      return reset ? recordVersionOf(reset) : reset;
+    }
+    if (part === 'unfinished') return this.taskFact(id, 'unfinished');
     const frozen = this.frozen.get(id);
     if (frozen) return recordVersionOf(frozen);
     const resident = this.tasks.get(id);
@@ -548,15 +572,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private values(index: IndexName, key: string): readonly string[] {
     return this.reverseValues(index, key);
   }
-  /** A comparison can inspect the still-frozen owners at the candidate's read point. */
-  reverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): readonly string[] {
-    const resident = this.residentValues(index, key), { kind, input, retain } = classifyEdge(index);
-    if (!this.frozen.size || !kind || retain) return resident;
+  private frozenReverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords): readonly string[] | undefined {
+    const { kind, input, retain } = classifyEdge(index);
+    if (!this.frozen.size || !kind || retain) return undefined;
     const held = this.identities.get(`${kind}:${key}`)?.primary;
     const known = kind === 'task' ? key : kind === 'run' ? this.runOwner(key as RunId) : held?.task;
-    if (known !== undefined && (!known || !this.isFrozen(known))) return resident;
+    if (known !== undefined && (!known || !this.isFrozen(known))) return undefined;
     const id = known ?? successor.rowOwner(kind, key);
-    if (!id || !this.isFrozen(id) || !successor.isFrozen(id)) return resident;
+    if (!id || !this.isFrozen(id) || !successor.isFrozen(id)) return undefined;
     const version = successor.frozen.get(id)!;
     const owned = frozenReadMemo(version, `relations:${id}:${input}`, () => {
       visitedFrozenTask(id);
@@ -573,7 +596,18 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }
       return indexes;
     });
-    return unique([...resident, ...owned.get(index)?.get(key) ?? []]);
+    return owned.get(index)?.get(key);
+  }
+  /** A comparison can inspect the still-frozen owners at the candidate's read point. */
+  reverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): readonly string[] {
+    const resident = this.residentValues(index, key);
+    const frozen = this.frozenReverseValues(index, key, successor);
+    return frozen?.length ? unique([...resident, ...frozen]) : resident;
+  }
+  /** Allocation-free existence check sharing `reverseValues`'s resident and frozen-owner resolution. */
+  reverseSome(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): boolean {
+    if (this.relations[index]?.hasKey(key)) return true;
+    return (this.frozenReverseValues(index, key, successor)?.length ?? 0) > 0;
   }
   private *ordinaryEdges(id: TaskId): Generator<Edge> {
     // Dependency and child edges are retained. The omitted fields never reconstruct an owned edge.
@@ -685,9 +719,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (value) yield* this.edgeSteps(sourceOf(id, part), bundleEdges(id, value, part), true);
       }
     }
-    this.tasks = value ? this.tasks.set(id, Object.freeze({
-      bundle: deepFreeze(value), summary: Object.freeze(held(previous?.summary ?? frozen?.summary, summarizeTask(value))),
-    })) : this.tasks.delete(id);
+    this.tasks = value
+      ? this.tasks.set(id, holdTaskRecords(value, previous?.summary ?? frozen?.summary, previous?.reset ?? frozen?.facts.reset))
+      : this.tasks.delete(id);
     if (before?.task.meta.kind === 'project') this.projects = this.projects.delete(id);
     if (value?.task.meta.kind === 'project') this.projects = this.projects.set(id, value.task);
   }
@@ -786,8 +820,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     };
   }
   private frozenRecordFacts(bundle: TaskBundle, summary: TaskSummary, retainedEdges: readonly EdgeContribution[],
-    reader: RecordsReader = this): FrozenTaskRecords {
-    const facts = frozenFacts(bundle);
+    reader: RecordsReader = this, previousReset?: ResetPosition | null): FrozenTaskRecords {
+    const facts = frozenFacts(bundle, previousReset);
     return deepFreeze({ summary, facts, logLength: bundle.task.meta.log.length, responsible: responsibleOf(bundle)?.id ?? null,
       reset: facts.reset, historyNames: historyNames(reader, bundle), retainedEdges });
   }
@@ -795,8 +829,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   frozenAuditFacts(id: TaskId, reader: RecordsReader = this): FrozenTaskRecords | undefined {
     const resident = this.tasks.get(id);
     if (!resident) return undefined;
-    const { bundle, summary } = resident, own = this.ownEdges(bundle, []);
-    return this.frozenRecordFacts(bundle, summary, [...bundleContributions(bundle)].filter(([, edge]) => !own(edge)), reader);
+    const { bundle, summary, reset } = resident, own = this.ownEdges(bundle, []);
+    return this.frozenRecordFacts(bundle, summary, [...bundleContributions(bundle)].filter(([, edge]) => !own(edge)), reader, reset);
   }
   /** Re-read only `id`'s full bundle from SQLite at the caller's read point (C9 check: no discovery, no derivation). */
   readFullBundleForC9(db: DatabaseSync, id: TaskId): { readonly bundle: TaskBundle; readonly summary: TaskSummary; readonly frozen?: FrozenTaskRecords } | undefined {
@@ -835,7 +869,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const id = bundle.task.id, retainedEdges: EdgeContribution[] = [];
     const inputs = taskInputs(db, id), own = this.ownEdges(bundle, inputs);
     for (const [source, edge] of bundleContributions(bundle)) if (!own(edge)) retainedEdges.push([source, edge]);
-    const frozen = this.frozenRecordFacts(bundle, this.tasks.get(id)!.summary, retainedEdges, reader);
+    const resident = this.tasks.get(id)!;
+    const frozen = this.frozenRecordFacts(bundle, resident.summary, retainedEdges, reader, resident.reset);
     for (const [source, edge] of bundleContributions(bundle)) if (own(edge)) this.edges(source, [edge], false);
     for (const [source, edge] of this.runContributions(bundle)) if (own(edge)) this.edges(source, [edge], false);
     for (const row of inputs) {
@@ -1400,7 +1435,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const resident = this.tasks.get(id);
     if (resident) return resident;
     const frozen = this.frozen.get(id);
-    if (frozen) return { bundle: this.readFrozenBundle(id, frozen), summary: frozen.summary };
+    if (frozen) return { bundle: this.readFrozenBundle(id, frozen), summary: frozen.summary, unfinished: frozen.facts.unfinished, reset: frozen.facts.reset };
     if (!this.unassembled.has(id)) return undefined;
     const bundle = this.awaitingAssembly.get(id) ?? this.readAtFrame(db => {
       const task = readProjectionTask(db, id, undefined, undefined, this.root);
@@ -1410,7 +1445,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       finally { store.close(); }
     });
     this.awaitingAssembly.set(id, bundle);
-    return { bundle, summary: summarizeTask(bundle) };
+    return holdTaskRecords(bundle);
   }
   residentTaskRecords(id: TaskId): HeldTaskRecords | undefined { return this.tasks.get(id); }
   readTaskSummary(db: DatabaseSync, id: TaskId): TaskSummary | undefined {
@@ -1430,7 +1465,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   taskFact<K extends keyof TaskSummaryFacts>(id: TaskId, fact: K): TaskSummaryFacts[K] | undefined {
     const frozen = this.frozen.get(id);
-    return frozen ? frozen.facts[fact] : taskFactOf(this.taskRecords(id)?.bundle, fact);
+    if (frozen) return frozen.facts[fact];
+    const resident = this.tasks.get(id);
+    if (resident) return heldTaskFact(resident, fact);
+    return taskFactOf(this.taskRecords(id)?.bundle, fact);
   }
   runErrorCause(task: TaskId, run: RunId) {
     return this.runOwner(run) === task ? this.runs.get(run)?.files.errorCause : undefined;
@@ -1488,11 +1526,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   runReferrers(run: RunId): readonly RunId[] { return this.values('runReferrers', run) as readonly RunId[]; }
   closedRequest(request: string): boolean {
     if (this.unassembled.size) return this.readAtFrame(db => closedRequestIds(db, [request]).has(request));
-    if (this.residentClosedRequest(request)) return true;
-    if (!this.frozen.size) return false;
-    const held = this.identities.get(`request:${request}`)?.primary;
-    if (held?.task !== undefined && (!held.task || !this.isFrozen(held.task))) return false;
-    return this.reverseValues('closedRequests', request).length > 0;
+    return this.reverseSome('closedRequests', request);
   }
   /** The stored identities let a bounded audit remove a missing closing return without scanning other bundles. */
   closingReturnIds(request: string): readonly string[] { return this.values('closedRequests', request); }

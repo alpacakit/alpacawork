@@ -51,7 +51,7 @@ const skipped = (): ProjectionAuditResult => ({ skipped: true, tasks: [], repair
 const canonical = (keys: readonly ChangeKey[]) => [...new Map(keys.map(key => [JSON.stringify(key), key])).values()];
 
 /** Allocation-free deep strict equality for acyclic projection values (avoids `Object.keys` arrays per object). */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
@@ -70,7 +70,32 @@ function same(a: unknown, b: unknown): boolean {
   if (a instanceof Set) {
     const setB = b as Set<unknown>;
     if (a.size !== setB.size) return false;
-    for (const v of a) if (!setB.has(v)) return false;
+    let unmatchedA: unknown[] | undefined;
+    for (const v of a) {
+      if (setB.has(v)) continue;
+      if (typeof v !== 'object' || v === null) return false;
+      (unmatchedA ??= []).push(v);
+    }
+    if (!unmatchedA) return true;
+    const unmatchedB: unknown[] = [];
+    for (const v of setB) {
+      if (a.has(v)) continue;
+      if (typeof v !== 'object' || v === null) return false;
+      unmatchedB.push(v);
+    }
+    if (unmatchedA.length !== unmatchedB.length) return false;
+    const matched = new Uint8Array(unmatchedB.length);
+    for (let i = 0; i < unmatchedA.length; i++) {
+      let found = false;
+      for (let j = 0; j < unmatchedB.length; j++) {
+        if (!matched[j] && same(unmatchedA[i], unmatchedB[j])) {
+          matched[j] = 1;
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
     return true;
   }
   if (a instanceof Date) return Object.is(a.getTime(), (b as Date).getTime());

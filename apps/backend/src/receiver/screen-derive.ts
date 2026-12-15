@@ -8,15 +8,15 @@
  */
 import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
-import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type DeliveryState, type PlacementDTO, type RequestPurpose, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
+import { controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
 import { FACETS } from './projection-contract.js';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, type ControlTask, type TaskActor } from '@alpacawork/raw';
-import { automaticIndex, type AutomaticIndex, type StoredRequestFacts } from '@alpacawork/runs';
+import { openQuestions, type ControlTask } from '@alpacawork/raw';
+import { automaticIndex, sameResetPosition, type AutomaticIndex, type ResetLookup, type ResetPosition, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
 import { ballFactsOf, ballOf, type BallFacts, type BallSource } from '../control/ball.js';
@@ -25,13 +25,13 @@ import { questionReturnApplicableBy, type QuestionNode } from '../control/questi
 import { openRequests, endedOwnWork, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
 import { projectPlacementRuntimes } from '../control/runtime.js';
 import { controlTaskView } from '../control/task-dto.js';
-import { ownerHeadsOf } from '../control/wake.js';
+import { ownerHeadsOf, taskAncestry } from '../control/wake.js';
 import { holdingKeys } from './push.js';
 import { projectRowFacts, rowPresentation } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
-import { byRequestPosition, resetPosition } from './task-summary.js';
+import { resetPosition } from './task-summary.js';
 export { resetPosition };
 import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, ProjectedTaskSummary, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId, TaskSummary } from './projection-contract.js';
@@ -151,39 +151,18 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     closedRequests: lookupSet<string>(request => records.closedRequest(request)),
   };
   const automatic: AutomaticIndex = {
-    count: (placementId, ancestry) => {
+    count: (placementId, ancestry, resetOf) => {
       const owner = records.placementOwner(placementId);
-      const combined: { id: string; taskId: string; placementId: string; purpose: RequestPurpose; author: TaskActor; deliveryState: DeliveryState; submittedAt: string }[] =
-        owner === undefined ? [] : [...(records.recordParts(owner, seatRequests)?.requests ?? [])];
-      const seen = new Set<string>(owner === undefined ? [] : [owner]);
-      for (const id of ancestry) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const reset = records.taskFact(id, 'reset');
-        if (!reset) continue;
-        const sep = reset.indexOf('|');
-        if (sep < 0) continue;
-        combined.push({
-          id: reset.slice(sep + 1), taskId: id, placementId: '', purpose: 'instruction',
-          author: { kind: 'human' }, deliveryState: DELIVERY_STATE.queued, submittedAt: reset.slice(0, sep),
-        });
-      }
-      return automaticIndex(combined.sort(byRequestPosition)).count(placementId, ancestry);
+      const requests = owner === undefined ? [] : records.recordParts(owner, seatRequests)?.requests ?? [];
+      const lookup: ResetLookup = id => (id === owner ? null : resetOf?.(id) ?? records.taskFact(id, 'reset'));
+      return automaticIndex(requests).count(placementId, ancestry, lookup);
     },
-    reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
+    reached: (placementId, ancestry, limit, resetOf) => automatic.count(placementId, ancestry, resetOf) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
   return {
     task,
-    ancestry: id => {
-      const ids: string[] = [];
-      for (let current: string | null = records.summary(id) ? id : null; current !== null;) {
-        ids.push(current);
-        const parent = records.parent(current);
-        current = parent !== null && !ids.includes(parent) && records.summary(parent) ? parent : null;
-      }
-      return ids;
-    },
+    ancestry: taskId => taskAncestry(taskId, id => records.summary(id)?.parentId),
     responsible: id => responsibleOf(records.recordParts(id, seatPlacements)),
     head,
     run: id => records.run(id) ?? null,
@@ -365,7 +344,7 @@ function durableRecords(bundle: TaskBundle | undefined) {
 }
 
 /** What changed in one Task's records between two points, as the ledger's conditions ask. */
-export type FrozenBefore = { summary: TaskSummary; logLength: number; responsible: string | null; reset: string };
+export type FrozenBefore = { summary: TaskSummary; logLength: number; responsible: string | null; reset: ResetPosition | null };
 function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined, frozen?: FrozenBefore) {
   const a = before?.task.meta, b = after?.task.meta;
   const appeared = !(before || frozen) !== !after;
@@ -400,7 +379,7 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     openQuestions: appeared || openAll(before) !== openAll(after),
     working: appeared || hasMovingRun(before?.runs ?? []) !== hasMovingRun(after?.runs ?? []),
     responsible: appeared || (frozen ? frozen.responsible : responsible(before)) !== responsible(after),
-    reset: appeared || (frozen ? frozen.reset : resetPosition(before)) !== resetPosition(after),
+    reset: appeared || !sameResetPosition(frozen ? frozen.reset : resetPosition(before), resetPosition(after)),
     parentVisible: added.some(entry => {
       const kind = eventOf(entry);
       return kind !== null && PARENT_VISIBLE_EVENTS.has(kind);

@@ -9,7 +9,7 @@ import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, 
 import { recordVersionOf, runPresentationParts } from './projection-contract.js';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
 import { createProofCollector, type ProofCollector, type TaskProof } from './projection-proof.js';
-import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
+import { emptyWorkspaceRecords, heldTaskFact, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
 import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
@@ -23,7 +23,7 @@ import { ProjectedHistory } from './task-reads.js';
 import type { WatchedRunUpdate } from './workspace-file-thread.js';
 import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
-import { projectedSummaryOf, taskFactOf } from './task-summary.js';
+import { projectedSummaryOf } from './task-summary.js';
 import { rowPresentation } from './row-facts.js';
 import { atFrozenReadPoint, FrozenReadOutsideOperation, FrozenRecordsMoved } from './frozen-records.js';
 import { holdingKeys, type HeldNotice } from './push.js';
@@ -94,7 +94,7 @@ function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: str
       if (property === 'taskFact') return <K extends keyof TaskSummaryFacts>(id: string, fact: K) => {
         evaluate?.(id);
         const frozen = lastFrozen(id), resident = successful(id);
-        return frozen ? frozen.facts[fact] : resident ? taskFactOf(resident.bundle, fact) : target.taskFact(id, fact);
+        return frozen ? frozen.facts[fact] : resident ? heldTaskFact(resident, fact) : target.taskFact(id, fact);
       };
       if (property === 'recordParts') return (id: string, selection: Parameters<DatabaseWorkspaceRecords['recordParts']>[1]) => {
         evaluate?.(id);

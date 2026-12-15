@@ -1433,7 +1433,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         auditing = lifecycle.run(() => projection.audit(16)).catch(error => console.error('Projection audit failed', error))
           .finally(() => {
             auditing = undefined;
-            if (lifecycle.state === 'accepting' && projection.resolvedRecordChangeSeq > lastPrunedRecordChangeSeq) {
+            if (lifecycle.state === 'accepting') {
               void lifecycle.run(() => ordered(async () => { pruneRecordChanges(); }))
                 .catch(error => console.error('Record changes prune failed', error));
             }

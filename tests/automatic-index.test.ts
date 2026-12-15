@@ -1,7 +1,7 @@
 /** A read point's captured automatic-limit inputs, against the established stable-sort definition. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { automaticIndex, automaticLimitReached, type StoredRequest } from '@alpacawork/runs';
+import { automaticIndex, automaticLimitReached, latestResetPosition, sameResetPosition, type StoredRequest } from '@alpacawork/runs';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 
 type Request = Pick<StoredRequest, 'taskId' | 'placementId' | 'purpose' | 'author' | 'deliveryState' | 'submittedAt'>;
@@ -109,4 +109,42 @@ test('repeated seat queries read only captured groups instead of scanning or ret
     assert.equal(captured.count(`P${i}`, ['T1']), 10);
   assert.ok(atCapture > 0);
   assert.equal(reads, atCapture, 'query must not revisit mutable source rows');
+});
+
+test('external reset lookup and latestResetPosition match SQLite submitted_at, id order without fabricating rows', () => {
+  type Identified = Request & { id: string };
+  const idRow = (id: string, fields: Partial<Request> = {}): Identified => ({ id, ...row(fields) });
+  const t0 = [
+    idRow('root-reset', { taskId: 'P1', submittedAt: '2026-10-11T00:00:01Z', author: { kind: 'human' } }),
+    idRow('unconfirmed-root', { taskId: 'P1', submittedAt: '2026-10-11T00:00:09Z', author: { kind: 'main', provider: 'codex', conversationId: 'C1' }, deliveryState: 'recorded_unconfirmed' }),
+  ];
+  const t1 = [
+    idRow('old-parent', { taskId: 'T1', submittedAt: '2026-10-11T00:00:02Z', author: { kind: 'human' } }),
+    idRow('z-parent', { taskId: 'T1', submittedAt: '2026-10-11T00:00:04Z', author: { kind: 'main', provider: 'codex', conversationId: 'C1' } }),
+    idRow('a-parent', { taskId: 'T1', submittedAt: '2026-10-11T00:00:04Z', author: { kind: 'human' } }),
+    idRow('ä-parent', { taskId: 'T1', submittedAt: '2026-10-11T00:00:04Z', author: { kind: 'human' } }),
+    idRow('aborted-parent', { taskId: 'T1', submittedAt: '2026-10-11T00:00:06Z', author: { kind: 'human' }, deliveryState: 'aborted' }),
+  ];
+  const t2 = [
+    idRow('before', { taskId: 'T2', placementId: 'P2', submittedAt: '2026-10-11T00:00:03Z' }),
+    idRow('zz-between', { taskId: 'T2', placementId: 'P2', submittedAt: '2026-10-11T00:00:04Z' }),
+    idRow('Ω-after', { taskId: 'T2', placementId: 'P2', submittedAt: '2026-10-11T00:00:04Z' }),
+    idRow('later', { taskId: 'T2', placementId: 'P2', submittedAt: '2026-10-11T00:00:05Z' }),
+  ];
+  const p1Reset = latestResetPosition(t0);
+  const t1Reset = latestResetPosition(t1);
+  assert.deepEqual(p1Reset, { submittedAt: '2026-10-11T00:00:01Z', id: 'root-reset' });
+  assert.deepEqual(t1Reset, { submittedAt: '2026-10-11T00:00:04Z', id: 'ä-parent' });
+  assert.equal(sameResetPosition(t1Reset, { submittedAt: '2026-10-11T00:00:04Z', id: 'ä-parent' }), true);
+  assert.equal(sameResetPosition(t1Reset, p1Reset), false);
+  const resets = new Map([['P1', p1Reset], ['T1', t1Reset]]);
+  const bySqlOrder = [...t0, ...t1, ...t2].sort((a, b) =>
+    a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const ancestry = ['T2', 'T1', 'P1'];
+  assert.equal(automaticIndex(t2).count('P2', ancestry, id => resets.get(id)), 2);
+  assert.equal(automaticIndex(t2).count('P2', ancestry, id => resets.get(id)), automaticIndex(bySqlOrder).count('P2', ancestry));
+  assert.equal(automaticIndex(t2).reached('P2', ancestry, 2, id => resets.get(id)), true);
+  assert.equal(automaticIndex(t2).reached('P2', ancestry, 3, id => resets.get(id)), false);
+  assert.throws(() => automaticIndex([row({ placementId: 'P2' })]).count('P2', ancestry, id => resets.get(id)),
+    /Reset lookup requires Request IDs/);
 });

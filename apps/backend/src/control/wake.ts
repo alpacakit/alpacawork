@@ -190,6 +190,21 @@ export function seatSourceIn(runs: RunTransaction, project: string, tasks: reado
   });
 }
 
+/**
+ * Walk a Task and its existing ancestors up to the root, stopping if a parent is missing or forms a cycle.
+ * `parentOf(id)` returns the parent's ID, `null` at a root, or `undefined` when `id` does not exist.
+ */
+export function taskAncestry(taskId: string, parentOf: (id: string) => string | null | undefined): string[] {
+  const ids: string[] = [];
+  for (let current: string | null | undefined = taskId; current !== null && current !== undefined;) {
+    const parent = parentOf(current);
+    if (parent === undefined) break;
+    ids.push(current);
+    current = parent !== null && !ids.includes(parent) ? parent : null;
+  }
+  return ids;
+}
+
 /** What every read point gives a seat source alike: the returns to each Task and the return rules' facts, indexed once. */
 function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMap<string, StoredPlacement>,
   factRuns: Iterable<RunFacts> | ReturnFacts, returns: readonly StoredReturn[], requests: readonly StoredRequest[], settings: SeatSettings,
@@ -207,12 +222,7 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
   return {
     ...runReads,
     task: id => byTask.get(id),
-    ancestry: taskId => {
-      const ids: string[] = [];
-      for (let task = byTask.get(taskId); task; task = task.meta.parentId === null ? undefined : byTask.get(task.meta.parentId))
-        ids.push(task.id);
-      return ids;
-    },
+    ancestry: taskId => taskAncestry(taskId, id => byTask.get(id)?.meta.parentId),
     responsible: id => responsible.get(id) ?? null,
     returnsTo: id => returnsTo.get(id) ?? [],
     requests, automatic: automaticIndex(requests), facts,

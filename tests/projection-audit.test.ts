@@ -12,7 +12,7 @@ import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { ProjectionAudit } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
+import { ProjectionAudit, same } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
 import { verifyTaskProof } from '@alpacawork/backend/test-dist/receiver/projection-proof.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { auditCandidate } from '@alpacawork/backend/test-dist/receiver/projection-audit-reader.js';
@@ -905,4 +905,14 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
   assert.equal(sweepAudit.result.repairs.length, 0);
   assert.equal(sweepAudit.timing.rederivedTasks, 0);
   assert.equal(sweepAudit.timing.fallbackTasks, 0);
+});
+
+test('same compares Sets deeply for object members without false mismatches', () => {
+  const shared = { id: 'shared', nested: [1, 2] };
+  assert.equal(same(new Set(['a', 'b']), new Set(['b', 'a'])), true);
+  assert.equal(same(new Set(['a', 'b']), new Set(['a', 'c'])), false);
+  assert.equal(same(new Set([{ id: 1 }, { id: 2 }]), new Set([{ id: 2 }, { id: 1 }])), true);
+  assert.equal(same(new Set([shared, { id: 2 }]), new Set([shared, { id: 2 }])), true);
+  assert.equal(same(new Set([{ id: 1 }, { id: 1 }]), new Set([{ id: 1 }, { id: 2 }])), false);
+  assert.equal(same(new Set([{ id: 1 }]), new Set([{ id: 2 }])), false);
 });
