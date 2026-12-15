@@ -8,7 +8,7 @@ import {
   automationJudgeAiSchema, automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
-import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
+import { redactSecrets } from '@alpacawork/core';
 import { questionText, type FieldItem } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
@@ -23,11 +23,13 @@ import { comment } from '../control/task-questions.js';
 import { readTask } from '../control/task-store.js';
 import { withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
+import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { createAutomationTaskAndRequest } from './automation-task.js';
 import { parseAnswerJson } from './answer-json.js';
-import { AlpacaworkError, type BundlePhase } from './bundle-ipc.js';
+import { isFolderWrite, type BundleFolder, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
+import { AlpacaworkError, operationError, type BundlePhase } from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
-import { touchBundleRun } from './bundle-runs.js';
+import { bundleDailyUsage, settleFolderWrite, touchBundleRun } from './bundle-runs.js';
 import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
 import { HTTP_BODY_BYTES, HTTP_RESPONSE_BYTES, parseDestination, scrubHttpEvidence } from './http-config.js';
 import { prepareHttp, type PrepareHttp } from './http-transport.js';
@@ -39,9 +41,13 @@ export type BundleOperationContext = {
   config: AutomationConfig & { timezone: string };
   event: ProgramAutomationEvent;
   target: OperationTarget;
+  folder: BundleFolder;
   permit(db: DatabaseSync, phase: BundlePhase): boolean;
 };
-type OperatorDependencies = { prepareHttp?: PrepareHttp; runClaude?: AutomationJudgeTransport; claudeExecutable?: () => string | null };
+type OperatorDependencies = {
+  prepareHttp?: PrepareHttp; runClaude?: AutomationJudgeTransport; claudeExecutable?: () => string | null;
+  changed?: (task: string) => void | Promise<void>;
+};
 type Input<Name extends AutomationOperation> = AutomationOperationInput<Name>;
 type TaskView = z.infer<typeof automationOperations['tasks.get']['output']>;
 type Destination = { url: URL; host: string; signingKey: string; header: { name: string; value: string } | null; version: number };
@@ -76,6 +82,8 @@ function operationRows(db: DatabaseSync, ctx: BundleOperationContext) {
   if ('previewId' in ctx.target) return { where: 'preview_id=?', values: [ctx.target.previewId] as const };
   return { where: 'automation_id=? AND run_number=?', values: [ctx.automation!.uuid, ctx.target.runNumber] as const };
 }
+const operationRowsTarget = (ctx: BundleOperationContext) =>
+  'previewId' in ctx.target ? ctx.target.previewId : [ctx.automation!.uuid, ctx.target.runNumber];
 function nextOrdinal(db: DatabaseSync, ctx: BundleOperationContext): number {
   const { where, values } = operationRows(db, ctx);
   return Number(db.prepare(`SELECT coalesce(max(ordinal),0)+1 AS next FROM automation_operations WHERE ${where}`).get(...values)!.next);
@@ -118,16 +126,6 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
     if (tokens > 0) addAutomationStats(db, { uuid: ctx.automation.uuid }, { tokens });
   }
   operationTouch(db, ctx);
-}
-
-function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
-  if (error instanceof AlpacaworkError) return error;
-  if (error instanceof Problem) {
-    const code = error.code === PROBLEM_CODE.forbidden || error.code === PROBLEM_CODE.notFound ? 'forbidden'
-      : error.code === PROBLEM_CODE.invalidInput ? 'invalid' : 'temporary';
-    return new AlpacaworkError(code, name, redactSecrets(error.message));
-  }
-  return new AlpacaworkError('temporary', name, 'The operation could not finish');
 }
 
 function permit(ctx: BundleOperationContext, db: DatabaseSync, phase: BundlePhase, name: AutomationOperation, signal: AbortSignal): void {
@@ -291,9 +289,19 @@ function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOp
     urgent: !trial && !!created.firstRequestId && !!input.urgent };
 }
 
-function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, name:
-  Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, values: unknown, record: OperationRecord): OperationResult {
+function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext, folder: BundleFolder, name:
+  Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send' | FolderWriteOperation>, values: unknown, record: OperationRecord): OperationResult {
   switch (name) {
+    case 'automation.get': return { value: { today: today(db, ctx, record.at) } };
+    case 'folder.list': {
+      const { projectId } = values as Input<'folder.list'>;
+      return { value: folder.list(db, projectId), evidence: null };
+    }
+    case 'folder.get': {
+      const { path, projectId } = values as Input<'folder.get'>;
+      const value = folder.get(db, path, projectId);
+      return { value, evidence: { path, ...(projectId === undefined ? {} : { projectId }), digest: value.digest, bytes: value.content === null ? null : Buffer.byteLength(value.content) } };
+    }
     case 'tasks.get': {
       const value = findTask(db, ctx, values as Input<'tasks.get'>);
       return { value, evidence: { id: value.id, title: value.title, state: value.state } };
@@ -372,18 +380,19 @@ function decodeQuestion(name: 'ai.ask', schema: Input<'ai.ask'>['schema']) {
   catch { throw new AlpacaworkError('invalid', name, 'Use a JSON-representable answer schema'); }
 }
 
+function today(db: DatabaseSync, ctx: BundleOperationContext, at: Date) {
+  return bundleDailyUsage(db, ctx.automation?.uuid ?? null, ctx.project?.uuid ?? null, ctx.config.timezone, at);
+}
+
 function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date): void {
   if (isTrial(ctx)) return;
-  const localDay = automationLocalDay(ctx.config.timezone, at);
   const workspaceDay = automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
-  const { all, preview, local } = db.prepare(`SELECT count(*) AS "all",
-    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN 1 END) AS preview,
-    (SELECT count(*) FROM automation_operations
-      WHERE automation_id=? AND preview_id IS NULL AND local_day=? AND name='ai.ask' AND call_id IS NOT NULL AND trial=0) AS local
-    FROM automation_operations WHERE workspace_day=? AND name='ai.ask' AND call_id IS NOT NULL AND trial=0`)
-    .get(ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, localDay, workspaceDay)!;
+  const { all, preview } = db.prepare(`SELECT count(call_id) AS "all",
+    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN call_id END) AS preview
+    FROM automation_operations WHERE workspace_day=? AND name='ai.ask' AND trial=0`)
+    .get(ctx.project?.uuid ?? null, workspaceDay)!;
   if (Number(all) >= assistantLimit || hasPreview(ctx) && Number(preview) >= previewAssistantLimit ||
-      !hasPreview(ctx) && Number(local) >= (ctx.config.limits.aiCallsPerDay ?? 20))
+      !hasPreview(ctx) && today(db, ctx, at).aiCalls >= (ctx.config.limits.aiCallsPerDay ?? 20))
     throw new AlpacaworkError('limit', 'ai.ask', 'The daily AI call limit has been reached');
 }
 
@@ -586,12 +595,16 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
 
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
-  return async (phase, name, raw, signal) => {
+  const { folder } = ctx;
+  return async (phase, name, raw, signal, operation = {}) => {
     const contract = automationOperations[name];
     const failedBeforeReserve = { value: true };
     let evidence: Evidence | null = null;
     try {
-      withControlWrite(root, (_tx, db) => permit(ctx, db, phase, name, signal));
+      withControlWrite(root, (_tx, db) => {
+        permit(ctx, db, phase, name, signal);
+        folder.checkTrial(db);
+      });
       const input = contract.input.safeParse(raw ?? {});
       if (!input.success)
         throw new AlpacaworkError('invalid', name, 'The operation input did not match its schema');
@@ -604,12 +617,58 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         result = await askDestination(root, ctx, phase, name as 'destinations.get' | 'destinations.send',
           parsed as Input<'destinations.get'> | Input<'destinations.send'>,
           evidence, deps, signal, failedBeforeReserve);
+      } else if (isFolderWrite(name)) {
+        const write = parsed as Input<FolderWriteOperation>;
+        const id = operation.id === undefined ? randomUUID()
+          : fileDigest(Buffer.from(JSON.stringify([operationRowsTarget(ctx), phase, operation.id])));
+        const { project, path, record } = withControlWrite(root, (_tx, db) => {
+          permit(ctx, db, phase, name, signal);
+          const project = folder.resolveProject(db, name, write.projectId);
+          const location = folder.locationFor(project);
+          const path = location ? `${location.path}/${write.path}` : write.path;
+          const record = { ...evidence!, name, id, at: new Date(), ordinal: nextOrdinal(db, ctx) };
+          reserveOperation(db, ctx, record);
+          return { project, path, record };
+        });
+        failedBeforeReserve.value = false;
+        let simulated: FolderWrite | null = null;
+        let fault: AlpacaworkError | undefined;
+        try {
+          const plan = withControlWrite(root, (_tx, db) => {
+            permit(ctx, db, phase, name, signal);
+            return folder.plan(db, project, name, write);
+          });
+          if (hasPreview(ctx)) simulated = plan.result;
+          else requirePublished(folder.journal.putTaskFile({ task: project.id, name: path, opId: id, bytes: plan.bytes,
+            expectedDigest: write.expectedDigest ?? undefined, result: plan.result, grant: db => {
+              permit(ctx, db, phase, name, signal);
+              folder.checkTrial(db);
+              return { actor: operationActor(ctx), task: project.id };
+            } }));
+        } catch (error) {
+          fault = operationError(name, error);
+        }
+        const saved = withControlWrite(root, (_tx, db) => {
+          if (hasPreview(ctx)) {
+            finishOperation(db, ctx, record, simulated && { value: simulated }, fault?.recordCode);
+            return simulated;
+          }
+          const published = settleFolderWrite(db, id, name, fault?.recordCode);
+          operationTouch(db, ctx);
+          return published;
+        });
+        if (!saved) throw fault ?? new AlpacaworkError('temporary', name, 'The folder write did not publish');
+        if (!hasPreview(ctx)) {
+          folder.acceptTrialWrite(project.id);
+          await deps.changed?.(project.id);
+        }
+        result = saved;
       } else {
         result = withControlWrite(root, (tx, db) => {
           permit(ctx, db, phase, name, signal);
           const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          const outcome = localOperation(root, tx, db, ctx, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send'>, parsed, record);
+          const outcome = localOperation(root, tx, db, ctx, folder, name as Exclude<AutomationOperation, 'ai.ask' | 'destinations.get' | 'destinations.send' | FolderWriteOperation>, parsed, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
           return value;

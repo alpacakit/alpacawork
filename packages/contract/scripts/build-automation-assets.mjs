@@ -41,6 +41,11 @@ function hasNoInput(contract) {
   return schema.type === 'object' && schema.additionalProperties === false && Object.keys(schema.properties ?? {}).length === 0;
 }
 
+function isInputOptional(contract) {
+  const schema = z.toJSONSchema(contract, { io: 'input', unrepresentable: 'any' });
+  return schema.type === 'object' && !(schema.required?.length);
+}
+
 function contextMembers(phase, extraFields) {
   const members = new Map([['z', docComment(automationDeclarationDocs.context.z, '  ') + '  readonly z: typeof z;']]);
   const groups = new Map();
@@ -63,7 +68,7 @@ function contextMembers(phase, extraFields) {
     } else if (hasNoInput(operation.input)) {
       signature = indent + method + '(): Promise<' + output + '>;';
     } else {
-      const optional = name === 'tasks.list';
+      const optional = isInputOptional(operation.input);
       signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>): Promise<' + output + '>;';
     }
     const group = groups.get(groupName) ?? [];

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 
 /** Shared definitions do not grant access to runs or their evidence. */
 export function bundleRunScope(project: string | null) {
@@ -20,4 +21,10 @@ export function bundleTaskProject(db: DatabaseSync, task: string) {
   const row = db.prepare(`SELECT p.id, p.external_id FROM tasks t
     JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?`).get(task);
   return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
+}
+
+export function bundleProject(db: DatabaseSync, project: string): string {
+  const row = db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+  return String(row.id);
 }

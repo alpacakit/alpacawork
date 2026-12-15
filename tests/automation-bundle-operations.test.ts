@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
+import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
+import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import {
-  automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewResultSchema, automationProgramSaveResultSchema, type AutomationConfig,
+  automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
+  automationProgramViewResultSchema, automationProgramSaveResultSchema, automationTrialPreviewResultSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
 import { ControlStore } from '@alpacawork/db';
 import { parse, stringify } from 'yaml';
@@ -32,7 +35,7 @@ async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, de
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-async function operationFixture(t: TestContext) {
+async function operationFixture(t: TestContext, onAiCall?: () => void) {
   const previousPath = process.env.PATH;
   const previousConfig = process.env.XDG_CONFIG_HOME;
   const fixture = await taskFlow(t);
@@ -58,6 +61,7 @@ async function operationFixture(t: TestContext) {
         return { kind: 'answer', model: 'synthetic-reviewer', text: JSON.stringify({ state: 'ok', summary: 'Reviewed', findings: [] }) };
       }
       aiCalls.push(material.prompt);
+      onAiCall?.();
       return { kind: 'answer', model: 'synthetic-reader', text: 'Synthetic answer' };
     },
   });
@@ -78,8 +82,8 @@ async function operationFixture(t: TestContext) {
   const recentRuns = (automation: string) => json(fetch(url('run/list', { automation }))).then(automationProgramRunsViewSchema.parse);
   const readRun = (automation: string, number: number) => json(fetch(url('run/get', { automation, number: String(number) })))
     .then(automationProgramRunViewSchema.parse);
-  const enable = async (name: string, configuration: AutomationConfig, functions: string) => {
-    const result = automationProgramSaveResultSchema.parse(await json(post('new', { under: fixture.project, name, files: [{ path: 'main.ts',
+  const enable = async (name: string, configuration: AutomationConfig, functions: string, under: string | null = fixture.project) => {
+    const result = automationProgramSaveResultSchema.parse(await json(post('new', { ...(under === null ? {} : { under }), name, files: [{ path: 'main.ts',
       source: `export const config = ${JSON.stringify(configuration)};\n${functions}`,
     }] })));
     const { id, hash } = result.automation;
@@ -163,7 +167,7 @@ export async function trigger(_event, context) {
   try { await context.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
   catch (error) { checks.push(error.code); }
   checks.push(String(context.tasks.create), String(context.tasks.comment),
-    String(context.destinations.send), String(context.automation));
+    String(context.destinations.send), String(context.automation.disable));
   return { run: true, reason: checks.join(',') };
 }
 /** Lend the synthetic credential to the test while the action is active. */
@@ -267,5 +271,387 @@ export async function run(event, context) {
     assert.equal(next.state, 'skipped');
     assert.ok(next.reasonKind === 'previous_task_active' || next.reasonKind === 'previous_task_failed', next.reasonKind ?? undefined);
     assert.equal(next.runStartedAt, null);
+  } finally { await f.close(); }
+});
+
+test('trigger folder writes are conditional, atomic, scoped, and simulated during preview', async t => {
+  const f = await operationFixture(t);
+  try {
+    const automation = await f.enable('Keep notes between triggers', { on: scheduled, limits: { perDay: 10 } }, `
+/** Save and verify a note within this automation’s folder. */
+export async function trigger(event, { folder }) {
+  const { files } = await folder.list();
+  const { content, digest } = await folder.get({ path: 'notes.md' });
+  if (files.some(file => file.path === 'link.md')) throw Error('Listed a symbolic link');
+  for (const path of ['../elsewhere.md', 'link.md']) {
+    try {
+      const result = await folder.get({ path });
+      if (path !== 'link.md' || result.content !== null) throw Error('Read outside the folder');
+    }
+    catch (error) { if (!['forbidden', 'invalid'].includes(error.code)) throw error; }
+  }
+  if (digest === null) {
+    try {
+      await folder.put({ path: 'oversize.md', content: 'x'.repeat(65_537), expectedDigest: null });
+      throw Error('Accepted a file over 64 KiB');
+    } catch (error) { if (error.code !== 'limit') throw error; }
+    await folder.put({ path: 'notes.md', content: 'note note', expectedDigest: null });
+  } else {
+    try {
+      await folder.edit({ path: 'notes.md', expectedDigest: digest, edits: [
+        { oldText: 'note note', newText: 'partial' }, { oldText: 'missing', newText: 'wrong' }
+      ] });
+      throw Error('Accepted an edit with no match');
+    } catch (error) { if (error.code !== 'invalid') throw error; }
+    try {
+      await folder.edit({ path: 'notes.md', expectedDigest: digest, edits: [{ oldText: 'note', newText: 'ambiguous' }] });
+      throw Error('Accepted an ambiguous edit');
+    } catch (error) { if (error.code !== 'invalid') throw error; }
+    await folder.edit({ path: 'notes.md', expectedDigest: digest, edits: [
+      { oldText: 'note note', newText: 'updated' }, { oldText: '', newText: ' safely' }
+    ] });
+    try {
+      await folder.put({ path: 'notes.md', content: 'stale', expectedDigest: digest });
+      throw Error('Overwrote a changed file');
+    } catch (error) { if (error.code !== 'conflict') throw error; }
+  }
+  const note = await folder.get({ path: 'notes.md' });
+  return { run: event.ref !== 'skip', reason: note.content };
+}
+/** Record the accepted event. */
+export function run() { return { summary: 'Ready' }; }
+`);
+    const journal = new FileJournal(f.root), path = `automations/${automation}/notes.md`;
+    const { automation: view } = await f.getAutomation(automation);
+    const version = view.latest.digest;
+    const at = new Date().toISOString();
+    const event = { kind: 'schedule', ref: 'preview', at, manual: true, scheduledAt: at };
+    const preview = () => f.json(f.post('preview', { automation, version, trial: true, syntheticEvent: event }))
+      .then(automationTrialPreviewResultSchema.parse);
+    const first = (await preview()).preview!;
+    assert.equal(first.trigger?.reason, 'note note');
+    assert.equal(first.intents.some(intent => intent.name === 'folder.put' && intent.outcome === 'done'), true);
+    assert.throws(() => journal.readTaskFile(f.project, path), { code: 'not_found' });
+    const skipped = await f.finished(automation, await f.runNow(automation, 'skip'));
+    assert.equal(skipped.run.state, 'skipped');
+    assert.equal(skipped.run.operations.some(operation => operation.name === 'folder.put' && operation.outcome === 'done'), true);
+    assert.equal((await f.post('try', { automation, previewHash: first.hash })).status, 409);
+
+    const file = join(f.root, 'tasks', f.project, path);
+    const listed = (await preview()).preview!;
+    utimesSync(file, new Date(at), new Date(Date.parse(at) - 60_000));
+    assert.equal((await f.post('try', { automation, previewHash: listed.hash })).status, 409);
+    assert.equal(String(journal.readTaskFile(f.project, path)), 'note note');
+    symlinkSync(file, join(file, '..', 'link.md'));
+    const second = (await preview()).preview!;
+    assert.equal(second.trigger?.reason, 'updated safely');
+    assert.equal(String(journal.readTaskFile(f.project, path)), 'note note');
+
+    const control = new ControlStore(f.root);
+    t.after(() => control.close());
+    const queued = control.write(db => {
+      const owner = readBundleAutomation(db, automation);
+      const snapshot = JSON.parse(String(db.prepare("SELECT result FROM automation_previews WHERE json_extract(result,'$.hash')=?")
+        .get(second.hash)!.result)).folderSnapshot;
+      return enqueueBundleRun(db, owner, version, event, 'trial', new Date(), null, snapshot);
+    });
+    writeFileSync(file, 'changed while queued');
+    const stopped = await f.finished(automation, queued.number);
+    assert.equal(stopped.run.state, 'skipped');
+    assert.match(stopped.run.reason ?? '', /run the preview again/);
+    assert.equal(String(journal.readTaskFile(f.project, path)), 'changed while queued');
+    writeFileSync(file, 'note note');
+    const saved = await f.finished(automation, await f.runNow(automation, 'skip'));
+    assert.equal(String(journal.readTaskFile(f.project, path)), 'updated safely');
+    assert.notEqual(skipped.run.number, saved.run.number);
+    assert.equal((await f.readRun(automation, saved.run.number)).run.operations.some(row => row.name === 'folder.edit' && row.outcome === 'done'), true);
+  } finally { await f.close(); }
+});
+
+test('automation.get reports live daily counts without counting trials, and task runs cannot write automation folders', async t => {
+  const f = await operationFixture(t);
+  try {
+    const automation = await f.enable('Daily counts and task origin', {
+      on: scheduled, limits: { perDay: 10, tasksPerRun: 1 }, uses: { ai: { reader } },
+    }, `
+/** Read today’s live counts. */
+export async function trigger(_event, context) {
+  const { today } = await context.automation.get();
+  return { run: true, reason: JSON.stringify(today) };
+}
+/** Ask AI and create one task without selecting an AI. */
+export async function run(_event, context) {
+  await context.ai.ask({ ai: 'reader', prompt: 'Counted call' });
+  const created = await context.tasks.create({ title: 'Synthetic', request: false });
+  return { summary: created.id };
+}
+`);
+    const view = (await f.getAutomation(automation)).automation;
+    const trial = (await f.json(f.post('preview', { automation, version: view.latest.digest, trial: true }))).preview;
+    const receipt = await f.json(f.post('try', { automation, previewHash: trial.hash }));
+    assert.equal((await f.finished(automation, receipt.run.number)).run.state, 'done');
+    const first = await f.finished(automation, await f.runNow(automation, 'first live'));
+    assert.deepEqual(JSON.parse(first.run.trigger!.reason), { runs: 0, tasksCreated: 0, aiCalls: 0 });
+    assert.equal(first.run.state, 'done');
+    const second = await f.finished(automation, await f.runNow(automation, 'second live'));
+    assert.deepEqual(JSON.parse(second.run.trigger!.reason), { runs: 1, tasksCreated: 1, aiCalls: 1 });
+    assert.equal(second.run.state, 'done');
+
+    const unrelated = await f.task('Unrelated task');
+    const store = new ControlStore(f.root);
+    try {
+      store.read(db => {
+        const createdTaskId = first.run.summary!;
+        const creator = { kind: 'run', role: 'owner', responsible: true, runId: 'R1', placementId: randomUUID(),
+          taskId: createdTaskId } as const;
+        const target = { task: f.project };
+        const path = `automations/${automation}/memory.md`;
+        assert.throws(() => authorize(db, creator, { name: 'file.write', path }, target), { code: 'forbidden' });
+        assert.throws(() => authorize(db, { ...creator, taskId: unrelated.id }, { name: 'file.write', path }, target), { code: 'forbidden' });
+        assert.throws(() => authorize(db, creator, { name: 'file.write', path: 'automations/A999/memory.md' }, target), { code: 'forbidden' });
+      });
+    } finally { store.close(); }
+  } finally { await f.close(); }
+});
+
+test('folder operations honor projectId scoping across project, global task, global schedule, and unsaved previews', async t => {
+  const f = await operationFixture(t);
+  try {
+    const secondProject = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: null,
+      tasks: [{ title: 'Second project', values: {} }] })).tasks[0]!.id;
+    const taskInFirst = await f.plan('Task in first project');
+    const journal = new FileJournal(f.root);
+
+    // 1. Project-scoped automation: own projectId allowed, another project forbidden, non-project invalid.
+    const scoped = await f.enable('Project-scoped folder check', { on: scheduled, limits: { perDay: 10 } }, `
+/** Verify projectId rules for a project-scoped automation. */
+export async function trigger(_event, { folder }) {
+  const codes = [];
+  const defaultList = await folder.list();
+  const ownList = await folder.list({ projectId: ${JSON.stringify(f.project)} });
+  if (defaultList.location?.projectId !== ${JSON.stringify(f.project)} || ownList.location?.projectId !== ${JSON.stringify(f.project)}) {
+    throw Error('Unexpected project location');
+  }
+  await folder.put({ path: 'scoped.md', content: 'from own', expectedDigest: null, projectId: ${JSON.stringify(f.project)} });
+  for (const [op, projectId] of [
+    ['list', ${JSON.stringify(secondProject)}],
+    ['get', ${JSON.stringify(secondProject)}],
+    ['put', ${JSON.stringify(secondProject)}],
+    ['list', ${JSON.stringify(taskInFirst)}],
+  ]) {
+    try {
+      if (op === 'list') await folder.list({ projectId });
+      else if (op === 'get') await folder.get({ path: 'scoped.md', projectId });
+      else await folder.put({ path: 'scoped.md', content: 'bad', expectedDigest: null, projectId });
+      throw Error('Accepted disallowed projectId: ' + projectId);
+    } catch (error) { codes.push(op + ':' + error.code); }
+  }
+  return { run: false, reason: codes.join(',') };
+}
+/** Skip after trigger checks. */
+export function run() {}
+`);
+    const scopedRun = await f.finished(scoped, await f.runNow(scoped, 'scoped'));
+    assert.equal(scopedRun.run.state, 'skipped');
+    assert.equal(scopedRun.run.trigger?.reason, 'list:forbidden,get:forbidden,put:forbidden,list:invalid');
+    assert.equal(String(journal.readTaskFile(f.project, `automations/${scoped}/scoped.md`)), 'from own');
+
+    // 2. Global automation on task event: omitted projectId uses task's project; explicit projectId accesses another project.
+    const globalTask = await f.enable('Global task folder check', {
+      on: { event: 'task.state_changed', where: { to: 'done' } }, limits: { perDay: 10 },
+    }, `
+/** Read and write both the event task’s project and an explicit project. */
+export async function trigger(_event, { folder }) {
+  const def = await folder.list();
+  await folder.put({ path: 'from-task.md', content: 'in-first', expectedDigest: null });
+  await folder.put({ path: 'other.md', content: 'in-second', expectedDigest: null, projectId: ${JSON.stringify(secondProject)} });
+  let missingCode = 'none';
+  try { await folder.list({ projectId: 'P999' }); }
+  catch (error) { missingCode = error.code; }
+  return { run: false, reason: [def.location?.projectId, missingCode].join(',') };
+}
+/** Skip after trigger checks. */
+export function run() {}
+`, null);
+    const taskEvent = {
+      kind: 'task.state_changed', ref: randomUUID(), at: new Date().toISOString(), manual: true,
+      title: 'Finished', description: '', descriptionTruncated: false, from: 'doing', to: 'done',
+      task: { id: taskInFirst, title: 'Task in first project', origin: null, state: 'done', userRequested: false },
+    };
+    const globalTaskNumber = automationProgramRunReceiptSchema.parse(
+      await f.json(f.post('run/now', { automation: globalTask, syntheticEvent: taskEvent })),
+    ).run.number;
+    const globalTaskRun = await f.finished(globalTask, globalTaskNumber);
+    assert.equal(globalTaskRun.run.trigger?.reason, `${f.project},forbidden`);
+    assert.equal(String(journal.readTaskFile(f.project, `automations/${globalTask}/from-task.md`)), 'in-first');
+    assert.equal(String(journal.readTaskFile(secondProject, `automations/${globalTask}/other.md`)), 'in-second');
+
+    // 3. Global schedule automation: omitted projectId throws invalid; explicit projectId works across multiple projects with multi-project preview & trial snapshot checks.
+    const globalSchedule = await f.enable('Global schedule folder check', { on: scheduled, limits: { perDay: 10 } }, `
+/** Access two projects explicitly in one global schedule run. */
+export async function trigger(_event, { folder }) {
+  let omittedCode = 'none';
+  try { await folder.list(); }
+  catch (error) { omittedCode = error.code; }
+  const first = await folder.get({ path: 'state.md', projectId: ${JSON.stringify(f.project)} });
+  const second = await folder.get({ path: 'state.md', projectId: ${JSON.stringify(secondProject)} });
+  await folder.put({ path: 'state.md', content: (first.content ?? '') + 'A', expectedDigest: first.digest, projectId: ${JSON.stringify(f.project)} });
+  await folder.put({ path: 'state.md', content: (second.content ?? '') + 'B', expectedDigest: second.digest, projectId: ${JSON.stringify(secondProject)} });
+  const afterFirst = await folder.get({ path: 'state.md', projectId: ${JSON.stringify(f.project)} });
+  const afterSecond = await folder.get({ path: 'state.md', projectId: ${JSON.stringify(secondProject)} });
+  return { run: true, reason: [omittedCode, afterFirst.content, afterSecond.content].join(',') };
+}
+/** Finish cleanly. */
+export function run() { return { summary: 'Done' }; }
+`, null);
+    const gsView = (await f.getAutomation(globalSchedule)).automation;
+    const gsAt = new Date().toISOString();
+    const gsEvent = { kind: 'schedule', ref: 'gs-preview', at: gsAt, manual: true, scheduledAt: gsAt };
+    const gsPreview = automationTrialPreviewResultSchema.parse(
+      await f.json(f.post('preview', { automation: globalSchedule, version: gsView.latest.digest, trial: true, syntheticEvent: gsEvent })),
+    ).preview!;
+    assert.equal(gsPreview.trigger?.reason, 'invalid,A,B');
+    assert.throws(() => journal.readTaskFile(f.project, `automations/${globalSchedule}/state.md`), { code: 'not_found' });
+    assert.throws(() => journal.readTaskFile(secondProject, `automations/${globalSchedule}/state.md`), { code: 'not_found' });
+
+    // Modifying P2's folder expires the multi-project trial preview.
+    const seedSecond = journal.putTaskFile({
+      task: secondProject, name: `automations/${globalSchedule}/state.md`, opId: randomUUID(), bytes: Buffer.from('X'),
+      result: null, grant: () => ({ actor: { kind: 'human' }, task: secondProject }),
+    });
+    assert.equal(seedSecond.state, 'published');
+    assert.equal((await f.post('try', { automation: globalSchedule, previewHash: gsPreview.hash })).status, 409);
+
+    const gsFresh = automationTrialPreviewResultSchema.parse(
+      await f.json(f.post('preview', { automation: globalSchedule, version: gsView.latest.digest, trial: true, syntheticEvent: gsEvent })),
+    ).preview!;
+    assert.equal(gsFresh.trigger?.reason, 'invalid,A,XB');
+    const gsTrial = await f.json(f.post('try', { automation: globalSchedule, previewHash: gsFresh.hash }));
+    const gsTrialRun = await f.finished(globalSchedule, gsTrial.run.number);
+    assert.equal(gsTrialRun.run.state, 'done');
+    assert.equal(String(journal.readTaskFile(f.project, `automations/${globalSchedule}/state.md`)), 'A');
+    assert.equal(String(journal.readTaskFile(secondProject, `automations/${globalSchedule}/state.md`)), 'XB');
+
+    // 4. Unsaved automation preview: location is null, overlay works, project scope is enforced.
+    const unsaved = automationProgramPreviewResultSchema.parse(await f.json(f.post('preview', {
+      under: f.project,
+      files: [{
+        path: 'main.ts',
+        source: `
+export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 10 } })};
+/** Check unsaved preview folder behavior. */
+export async function trigger(_event, { folder }) {
+  const before = await folder.list();
+  await folder.put({ path: 'draft.md', content: 'temp', expectedDigest: null });
+  const after = await folder.get({ path: 'draft.md' });
+  let cross = 'none';
+  try { await folder.list({ projectId: ${JSON.stringify(secondProject)} }); }
+  catch (error) { cross = error.code; }
+  return { run: false, reason: [String(before.location), after.content, cross].join(',') };
+}
+/** Unused. */
+export function run() {}
+`,
+      }],
+      syntheticEvent: gsEvent,
+    }))).preview!;
+    assert.equal(unsaved.trigger?.reason, 'null,temp,forbidden');
+  } finally { await f.close(); }
+});
+
+for (const interruption of ['reserved', 'receipted', 'conflict'] as const) {
+  test(`the folder write record follows publication after an interruption at ${interruption}`, async t => {
+    const f = await operationFixture(t);
+    const journal = new FileJournal(f.root);
+    const original = FileJournal.prototype.putTaskFile;
+    try {
+      const automation = await f.enable('Save a recovery note', { on: scheduled, limits: { perDay: 10 } }, `
+/** Save a note during the trigger. */
+export async function trigger(_event, { folder }) {
+  try {
+    await folder.put({ path: 'notes.md', content: 'Saved note', expectedDigest: null });
+    return { run: false, reason: 'Saved' };
+  } catch (error) {
+    if (!['temporary', 'conflict'].includes(error.code)) throw error;
+    return { run: false, reason: error.code };
+  }
+}
+/** Intentionally skips. */
+export function run() {}
+`);
+      const file = `automations/${automation}/notes.md`;
+      const absolute = join(f.root, 'tasks', f.project, file);
+      const interrupted = t.mock.method(FileJournal.prototype, 'putTaskFile', function (this: FileJournal, input: Parameters<typeof original>[0]) {
+        const writer = new FileJournal(this.root, phase => {
+          if (interruption === 'conflict' && phase === 'renamed') writeFileSync(absolute, 'Changed during publication');
+          if (phase === interruption) throw new Error('Synthetic interruption');
+        });
+        return original.call(writer, input);
+      });
+      const number = await f.runNow(automation, 'interrupted write');
+      const { run } = await f.finished(automation, number);
+      const operation = run.operations.find(row => row.name === 'folder.put');
+      assert.equal(run.reason, interruption === 'reserved' ? 'temporary' : interruption === 'conflict' ? 'conflict' : 'Saved');
+      assert.equal(operation?.outcome, interruption === 'receipted' ? 'done' : 'running');
+      interrupted.mock.restore();
+      if (interruption !== 'receipted') {
+        await f.close();
+        const recovered = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' }, installBuiltinAutomations: false });
+        try {
+          const target = new URL('/api/commands/automation/run/get', recovered.url);
+          target.search = new URLSearchParams({ automation, number: String(number) }).toString();
+          const { run } = automationProgramRunViewSchema.parse(await f.json(fetch(target)));
+          const operation = run.operations.find(row => row.name === 'folder.put');
+          assert.equal(operation?.outcome, interruption === 'conflict' ? 'failed' : 'done');
+          assert.equal(operation?.code, interruption === 'conflict' ? 'conflict' : null);
+        } finally { await recovered.close(); }
+      }
+      if (interruption === 'conflict') assert.equal(readFileSync(absolute, 'utf8'), 'Changed during publication');
+      else assert.equal(String(journal.readTaskFile(f.project, file)), 'Saved note');
+    } finally { await f.close(); }
+  });
+}
+
+test('a trial expires if previewed memory changes after the condition starts', async t => {
+  let change: (() => void) | undefined;
+  const f = await operationFixture(t, () => change?.());
+  try {
+    const automation = await f.enable('Review a note before saving', {
+      on: scheduled, uses: { ai: { reader } }, limits: { perDay: 10, tasksPerRun: 1 },
+    }, `
+/** Read a note after checking the input. */
+export async function trigger(_event, context) {
+  await context.ai.ask({ ai: 'reader', prompt: 'Read the example' });
+  try {
+    const { digest } = await context.folder.get({ path: 'notes.md' });
+    await context.folder.put({ path: 'notes.md', content: 'From the trial', expectedDigest: digest });
+  } catch (error) {
+    return { run: true, reason: error.operation + ': ' + error.code };
+  }
+  return { run: true, reason: 'Proceed' };
+}
+/** Create a follow-up task. */
+export async function run(_event, context) {
+  await context.tasks.create({ title: 'Follow-up', request: false });
+  return { summary: 'Created' };
+}
+`);
+    const journal = new FileJournal(f.root), file = `automations/${automation}/notes.md`;
+    const seed = journal.putTaskFile({ task: f.project, name: file, opId: randomUUID(), bytes: Buffer.from('Previewed'),
+      result: null, grant: () => ({ actor: { kind: 'human' }, task: f.project }) });
+    assert.ok(seed.state === 'published');
+    const view = (await f.getAutomation(automation)).automation;
+    const preview = (await f.json(f.post('preview', { automation, version: view.latest.digest, trial: true }))).preview;
+    change = () => {
+      change = undefined;
+      writeFileSync(join(f.root, 'tasks', f.project, file), 'Changed after the trial started');
+    };
+    const saved = await f.json(f.post('try', { automation, previewHash: preview.hash }));
+    const { run } = await f.finished(automation, saved.run.number);
+    assert.equal(run.state, 'skipped');
+    assert.match(run.reason ?? '', /run the preview again/);
+    assert.equal(run.trigger?.reason, 'folder.get: conflict');
+    assert.equal(run.operations.some(row => row.name === 'tasks.create'), false);
+    assert.equal(String(journal.readTaskFile(f.project, file)), 'Changed after the trial started');
   } finally { await f.close(); }
 });

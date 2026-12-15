@@ -58,7 +58,25 @@ test('the distributed examples and built-in program pass the save checks', t => 
     const { path, source } = automationDeclarations[index];
     writeFileSync(join(root, path), source);
   }
-  const program = ts.createProgram([...mainFiles, join(root, automationDeclarations[0].path)], {
+  const folderCheckDir = join(root, 'folder-check');
+  mkdirSync(folderCheckDir);
+  writeFileSync(join(folderCheckDir, 'main.ts'), `
+    import type { TriggerContext, AutomationEvent } from 'alpacawork';
+    export const config = { on: { event: 'schedule', where: { cron: '0 3 * * *' } }, limits: { perDay: 5 } } as const;
+    /** Verify folder and automation.get declarations accept omitted and explicit projectId. */
+    export async function trigger(_event: AutomationEvent, context: TriggerContext) {
+      await context.automation.get();
+      await context.folder.list();
+      await context.folder.list({ projectId: 'P1' });
+      const file = await context.folder.get({ path: 'notes.md', projectId: 'P1' });
+      await context.folder.put({ path: 'notes.md', content: 'hi', expectedDigest: file.digest, projectId: 'P1' });
+      if (file.digest) await context.folder.edit({ path: 'notes.md', expectedDigest: file.digest, edits: [{ oldText: '', newText: '!' }], projectId: 'P1' });
+      return { run: false, reason: 'checked' };
+    }
+    /** Empty run for declaration type check. */
+    export function run() { return { summary: 'ok' }; }
+  `);
+  const program = ts.createProgram([...mainFiles, join(folderCheckDir, 'main.ts'), join(root, automationDeclarations[0].path)], {
     allowImportingTsExtensions: true, module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022,
     noEmit: true, skipLibCheck: true, strict: true, types: [],
   });

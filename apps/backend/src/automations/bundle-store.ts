@@ -20,7 +20,8 @@ import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
-import { bundleRunScope } from './bundle-run-scope.js';
+import { bundleProject, bundleRunScope } from './bundle-run-scope.js';
+export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
@@ -168,12 +169,6 @@ export function activeBundlePrograms(db: DatabaseSync) {
     version: { digest: String(row.live_digest), contractVersion: Number(row.contract_version),
       config: JSON.parse(String(row.config)) as PreparedAutomationVersion['config'] },
   }));
-}
-
-export function bundleProject(db: DatabaseSync, project: string): string {
-  const row = db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
-  return String(row.id);
 }
 
 function assertEditable(automation: BundleAutomation, expectedHash: string): void {
