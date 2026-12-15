@@ -144,7 +144,7 @@ export function HeldPage() {
 /** Settings' foot: the version this page runs, small and muted, the same on every tab. */
 export function VersionLine() {
   const { t } = useTranslation("panels");
-  const version = desktopShell() ? t("settings.desktopConnection.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
+  const version = desktopShell() ? t("update.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
   return <p data-version-line className="mt-8 mb-0 text-xs text-muted">{version}</p>;
 }
 

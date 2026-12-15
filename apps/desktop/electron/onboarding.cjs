@@ -9,9 +9,8 @@ function listen(channel, listener) {
 if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostname === 'onboarding') {
   const waiting = location.pathname === '/waiting.html';
   contextBridge.exposeInMainWorld('alpacaworkOnboarding', waiting ? {
-    tryServerConnection: () => ipcRenderer.invoke('onboarding:try-server'),
-    localServerStatus: () => ipcRenderer.invoke('onboarding:local-status'),
-    openConnectionSettings: options => ipcRenderer.invoke('onboarding:open-settings', options),
+    checkConnection: () => ipcRenderer.invoke('onboarding:check-connection'),
+    openConnectionSettings: firstRun => ipcRenderer.invoke('onboarding:open-settings', firstRun),
     onRetryConnection: listener => { listen('onboarding:retry', listener); },
   } : {
     async installLocal(language, progress) {

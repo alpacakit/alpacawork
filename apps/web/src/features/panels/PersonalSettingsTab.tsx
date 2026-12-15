@@ -177,10 +177,6 @@ function PersonalReadState() {
 
 const shown = (definitions: readonly SettingDefinition[]) => definitions.filter(item => item.owner === 'person' && !item.hidden);
 
-/**
- * General: who the values reach, how the screen looks, the guide shown again, How it works in the bar, then usage data, where settings lists usually keep it; what the
- * dialog adds (`children`, its Advanced options) closes the list.
- */
 function DesktopConnectionRow() {
   const shell = desktopShell();
   const { t } = useTranslation('panels');
@@ -204,6 +200,10 @@ function DesktopConnectionRow() {
   </div>;
 }
 
+/**
+ * General: who the values reach, how the screen looks, the guide shown again, How it works in the bar, then usage data, where settings lists usually keep it; what the
+ * dialog adds (`children`, its Advanced options) closes the list.
+ */
 export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
   const { t } = useTranslation('panels');
   const loading = usePersonalLoading();

@@ -1,8 +1,8 @@
+import type { DesktopWorkspaceBridge } from "@alpacawork/contract/desktop-workspace";
+
 declare global {
   interface Window {
-    alpacaworkDesktop?: {
-      openConnectionSettings(): Promise<void>;
-    };
+    alpacaworkDesktop?: DesktopWorkspaceBridge;
   }
 }
 

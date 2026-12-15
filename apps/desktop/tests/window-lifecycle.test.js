@@ -3,10 +3,11 @@ import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { createWindowLifecycle } from '../electron/window-lifecycle.js';
 
-function openWindow(lifecycle) {
+function openWindow(lifecycle, closeWorkspace) {
   const window = new EventEmitter();
   window.webContents = new EventEmitter();
-  lifecycle.watch(window);
+  window.destroy = () => window.emit('closed');
+  lifecycle.watch(window, closeWorkspace);
   return window;
 }
 
@@ -18,9 +19,8 @@ function closeWindow(window) {
 }
 
 test('closing a window cancels its work, while quitting closes windows even during setup', async () => {
-  let stoppedRecovery = 0;
-  const lifecycle = createWindowLifecycle(() => { stoppedRecovery++; });
-  const main = openWindow(lifecycle);
+  const lifecycle = createWindowLifecycle();
+  const main = openWindow(lifecycle, () => main.destroy());
   const settings = openWindow(lifecycle);
   const first = Promise.withResolvers();
   let installing;
@@ -33,7 +33,6 @@ test('closing a window cancels its work, while quitting closes windows even duri
   assert.equal(installing.aborted, true);
   assert.equal(lifecycle.signalFor(settings).aborted, false);
   assert.equal(lifecycle.signalFor(main).aborted, false);
-  assert.equal(stoppedRecovery, 0);
   first.resolve();
   await install;
 
@@ -47,7 +46,6 @@ test('closing a window cancels its work, while quitting closes windows even duri
     return last.promise;
   });
   lifecycle.quit();
-  assert.equal(stoppedRecovery, 1);
   assert.equal(installing.aborted, true);
   assert.equal(lifecycle.signalFor(main).aborted, true);
   assert.equal(closeWindow(main), true);

@@ -370,9 +370,7 @@
     "desktopConnection": {
       "change": "変更",
       "label": "接続先",
-      "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。",
-      "serverUpdate": "サーバーのアップデート",
-      "serverVersion": "サーバー {{version}}"
+      "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。"
     },
     "apps": {
       "askBody": "alpacaworkが動いているPCのターミナルでClaude CodeやCodexなどのAIを開き、次の指示（Tailscaleを使う場合の文）を貼り付けます。スマホから開くHTTPSのURLをAIが用意します。",
@@ -703,6 +701,8 @@
     "waiting": "送信待ち（{{time}} 以降に送ります）"
   },
   "update": {
+    "serverTitle": "サーバーのアップデート",
+    "serverVersion": "サーバー {{version}}",
     "card": {
       "afterRuns": "エージェントの作業が終わると入れられます",
       "afterRunsBody_other": "この版は、作業中のエージェント（{{count}}件）が止まってから入れられます。止める指示をコーディネーターに送ると、切りの良いところで止まるようエージェントに伝え、作業中に指示を受け取れないエージェントは止めます。",
@@ -772,7 +772,6 @@
     "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。"
   },
   "workspaceStop": {
-    "reconnectDiscard": "接続先を変えると、下書きや添付が消えることがあります。変更しますか？",
     "failed": "画面を表示できませんでした。",
     "failedHint": "少し待ってから、再試行してください。",
     "reloadDiscard": "再読み込みすると、保存していない内容が消えることがあります。再読み込みしますか？",

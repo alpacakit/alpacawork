@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { connectionPath } from '@alpacawork/contract/connection';
-import { createConnectionChanges, discoverLocal, installationPath, readPreference, savePreference, verifyAddress } from '../dist/connection.js';
+import { installationPath } from '@alpacawork/core/installation-path';
+import { discoverLocal, readPreference, savePreference, verifyAddress } from '../electron/connection.js';
 
 async function listen(context, handler) {
   const server = createServer(handler);
@@ -78,21 +79,4 @@ test('clearing a saved remote address restores automatic discovery on the next l
   assert.equal((await readPreference(file))?.href, url.href);
   await savePreference(file, null);
   assert.equal(await readPreference(file), null);
-});
-
-test('a slow background probe leaves the immediate choice usable', async () => {
-  const changes = createConnectionChanges();
-  const slow = Promise.withResolvers();
-  let address = 'old';
-  const discovery = changes.probe('waiting', () => address === 'old', () => slow.promise, found => {
-    address = found;
-    return 'connected';
-  });
-  assert.equal(await changes.apply('busy', () => {
-    address = 'new';
-    return 'connected';
-  }), 'connected');
-  slow.resolve('old');
-  assert.equal(await discovery, 'waiting');
-  assert.equal(address, 'new');
 });

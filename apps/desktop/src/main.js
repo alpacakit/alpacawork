@@ -1,5 +1,5 @@
 import { pageSettings } from './messages.js';
-import * as shell from './shell.js';
+const shell = window.alpacaworkOnboarding;
 const params = new URLSearchParams(location.search);
 const { text, locale } = pageSettings(params);
 const byId = (id) => document.getElementById(id);
@@ -112,10 +112,11 @@ form.addEventListener('submit', async (event) => {
   for (const control of controls) control.disabled = true;
   connect.querySelector('.spin').hidden = false;
   try {
-    if (await shell.connectServerUrl(url)) await closeSettings();
-  } catch (error) {
-    const reasons = ['invalid', 'unreachable', 'notAlpacawork'];
-    showAddressError(reasons.includes(error) ? error : 'unreachable');
+    const result = await shell.connectServerUrl(url);
+    if (result.issue) showAddressError(result.issue);
+    else if (result.connected) await closeSettings();
+  } catch {
+    showAddressError('unreachable');
   } finally {
     for (const control of controls) control.disabled = false;
     connect.querySelector('.spin').hidden = true;

@@ -370,9 +370,7 @@
     "desktopConnection": {
       "change": "更改",
       "label": "连接",
-      "openFailed": "无法打开连接设置。请重试。",
-      "serverUpdate": "服务器更新",
-      "serverVersion": "服务器 {{version}}"
+      "openFailed": "无法打开连接设置。请重试。"
     },
     "apps": {
       "askBody": "在运行 alpacawork 的电脑上，用终端打开 Claude Code 或 Codex 等 AI 智能体，粘贴下面这段指示（按使用 Tailscale 的情况编写）。它会准备好供手机打开的 HTTPS URL。",
@@ -703,6 +701,8 @@
     "waiting": "等待发送（{{time}} 之后发送）"
   },
   "update": {
+    "serverTitle": "服务器更新",
+    "serverVersion": "服务器 {{version}}",
     "card": {
       "afterRuns": "智能体停止后即可安装",
       "afterRunsBody_other": "此版本需在正在工作的智能体（{{count}} 个）停止后才能安装。把暂停指示发给协调员，它会通知正在工作的智能体在合适的时机停下，并停止工作期间无法接收指示的智能体。",
@@ -772,7 +772,6 @@
     "unavailable": "现在无法开始更新。请稍后重试。"
   },
   "workspaceStop": {
-    "reconnectDiscard": "更改连接可能会丢失草稿和附件。仍要更改吗？",
     "failed": "无法显示界面。",
     "failedHint": "请稍等片刻后重试。",
     "reloadDiscard": "重新加载可能会丢失未保存的内容。仍要重新加载吗？",

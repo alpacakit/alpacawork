@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
 import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
-import { connectionChangeWarning, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
+import { desktopWorkAtRisk, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
 import { useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
 
@@ -122,13 +122,14 @@ test("a manual reload checks current work at the moment it is requested", () => 
 test("a stored draft survives reloading but triggers a warning before switching servers", () => {
   const reload = vi.fn();
   const confirm = vi.spyOn(window, "confirm");
-  expect(connectionChangeWarning()).toBe("");
+  expect(desktopWorkAtRisk("switch")).toBe(false);
   useDraftStore.setState({
     entries: {
       [draftKey("/fixture", "project", null)]: { status: "editing", values: { name: "Project draft", cwd: "", parent: "" } },
     },
   });
-  expect(connectionChangeWarning()).not.toBe("");
+  expect(desktopWorkAtRisk("switch")).toBe(true);
+  expect(desktopWorkAtRisk("reload")).toBe(false);
   reloadByRequest(reload);
   expect(reload).toHaveBeenCalledOnce();
   expect(confirm).not.toHaveBeenCalled();

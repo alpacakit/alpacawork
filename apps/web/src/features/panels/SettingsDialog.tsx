@@ -50,7 +50,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t } = useTranslation("panels");
   const tabTitle = (tab: SettingsTab) =>
-    tab === "update" && desktopShell() ? t("settings.desktopConnection.serverUpdate") : t(`settings.tabs.${tab}`);
+    tab === "update" && desktopShell() ? t("update.serverTitle") : t(`settings.tabs.${tab}`);
   const coarsePointer = useCoarsePointer();
   const narrow = useNarrow();
   const updateMarked = useUpdateMarked();

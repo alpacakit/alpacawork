@@ -386,9 +386,7 @@
     "desktopConnection": {
       "change": "Alterar",
       "label": "Conexão",
-      "openFailed": "Não foi possível abrir as configurações de conexão. Tente novamente.",
-      "serverUpdate": "Atualização do servidor",
-      "serverVersion": "Servidor {{version}}"
+      "openFailed": "Não foi possível abrir as configurações de conexão. Tente novamente."
     },
     "apps": {
       "askBody": "No PC que executa o alpacawork, abra em um terminal um agente de IA, como o Claude Code ou o Codex, e cole esta instrução (escrita para o Tailscale). A IA prepara a URL HTTPS que o seu celular vai abrir.",
@@ -719,6 +717,8 @@
     "waiting": "Aguardando (enviado após {{time}})"
   },
   "update": {
+    "serverTitle": "Atualização do servidor",
+    "serverVersion": "Servidor {{version}}",
     "card": {
       "afterRuns": "Pode ser instalada quando os agentes pararem",
       "afterRunsBody_one": "Esta versão só é instalada depois que o agente em execução parar. Envie ao coordenador a instrução de pausa: ele pede ao agente que pare em um bom momento, ou o interrompe se o agente não puder receber instruções enquanto trabalha.",
@@ -798,7 +798,6 @@
     "unavailable": "Não é possível iniciar a atualização agora. Tente novamente em alguns instantes."
   },
   "workspaceStop": {
-    "reconnectDiscard": "Ao alterar a conexão, você pode perder os rascunhos e anexos. Alterar mesmo assim?",
     "failed": "Não foi possível mostrar a tela.",
     "failedHint": "Aguarde um momento e tente novamente.",
     "reloadDiscard": "Ao recarregar, você pode perder alterações não salvas. Recarregar mesmo assim?",

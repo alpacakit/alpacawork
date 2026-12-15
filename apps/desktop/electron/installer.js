@@ -17,7 +17,7 @@ export async function runInstaller(script, language, logPath, recordPath, signal
   const log = await open(logPath, 'a', 0o600);
   try {
     if (signal.aborted) return 'cancelled';
-    const child = spawn('/bin/sh', [script, language, logPath, recordPath], {
+    const child = spawn('/bin/sh', [script, language, recordPath], {
       detached: true,
       stdio: ['ignore', 'pipe', log.fd],
     });

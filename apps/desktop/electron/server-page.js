@@ -1,16 +1,32 @@
-const { contextBridge, ipcRenderer } = require('electron');
+import { contextBridge, ipcRenderer } from 'electron';
+import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
 
 if (process.isMainFrame && ['http:', 'https:'].includes(location.protocol)) {
-  contextBridge.exposeInMainWorld('alpacaworkDesktop', {
-    openConnectionSettings: () => ipcRenderer.invoke('workspace:open-settings'),
+  let leaveCheck;
+  /** @type {import('@alpacawork/contract/desktop-workspace').DesktopWorkspaceBridge} */
+  const bridge = {
+    openConnectionSettings: () => ipcRenderer.invoke(channels.openSettings),
+    registerLeaveCheck(check) {
+      leaveCheck = check;
+      return () => { if (leaveCheck === check) leaveCheck = undefined; };
+    },
+  };
+  contextBridge.exposeInMainWorld('alpacaworkDesktop', bridge);
+  ipcRenderer.on(channels.readLeaveRisk, ({ ports: [port] }, action) => {
+    try {
+      port.postMessage(leaveCheck?.(action) === true);
+    } catch {
+      port.postMessage(false);
+    } finally {
+      port.close();
+    }
   });
 
   function publishAppearance() {
     const root = document.documentElement;
     if (!root) return;
-    ipcRenderer.send('workspace:appearance', {
+    ipcRenderer.send(channels.appearance, {
       theme: root.dataset.themeChoice,
-      dark: root.dataset.theme === 'dark',
       locale: root.lang,
       color: document.querySelector('meta[name="theme-color"]')?.content,
     });
@@ -24,7 +40,7 @@ if (process.isMainFrame && ['http:', 'https:'].includes(location.protocol)) {
     publishAppearance();
   });
   window.addEventListener('pageshow', publishAppearance);
-  ipcRenderer.on('workspace:read-appearance', publishAppearance);
+  ipcRenderer.on(channels.readAppearance, publishAppearance);
 
   // Let the web composer handle attachments without navigating to dropped files.
   for (const type of ['dragenter', 'dragover', 'drop']) {

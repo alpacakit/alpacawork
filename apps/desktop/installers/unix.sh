@@ -1,22 +1,21 @@
 #!/bin/sh
 # Desktop installer contract:
-#   Usage: /bin/sh unix.sh <language> <log-path> <installation-path>
+#   Usage: /bin/sh unix.sh <language> <installation-path>
 #     <language>          Language passed to `alpacawork setup`.
-#     <log-path>          File where all command output is appended.
 #     <installation-path> Path to the alpacawork installation record (installation.json).
 #   Stdout: progress and error lines only (`step download`, `step install`, `step setup`;
 #     `fail network`, `fail disk`, `fail unsupported` when the cause is known).
-#     Send all other output to <log-path>.
+#   Stderr: diagnostics and command output.
 #   Exit code: 0 on success, non-zero on failure (including after printing `fail ...`).
+#     An existing installation owned by another installer is left untouched and exits 0.
 #   Env: ALPACAWORK_DESKTOP_PACKAGE overrides the `alpacawork` npm package (for tests).
 #   Output: do not print a server URL; the caller reads the connection from <installation-path>.
 set -eu
 umask 077
 lang=$1
-log=$2
-config=$3
+config=$2
 exec 3>&1
-exec >>"$log" 2>&1
+exec >&2
 
 fail() {
     printf 'fail %s\n' "$1" >&3
@@ -56,8 +55,8 @@ data=${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node
 node=$data/$archive
 package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
 
-# Setup can publish the record before it finishes. Its approved Node identifies
-# whose setup can be resumed, even before our completion checkpoint is written.
+# The recorded Node identifies an installation we can resume, even if setup
+# stopped before writing our completion checkpoint.
 leave_existing_installation() {
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then
         return 0
@@ -75,7 +74,7 @@ leave_existing_installation() {
     exit 0
 }
 
-leave_existing_installation
+leave_existing_installation # Check before downloading a runtime for a terminal installation.
 printf '\nInstaller started: %s\nNode %s (%s) in %s\n' "$(date)" "$version" "$platform" "$node"
 mkdir -p "$data"
 # A cancelled download can leave staging behind. Publish only a verified extraction.
@@ -114,7 +113,7 @@ if [ ! -x "$node/bin/node" ]; then
 fi
 
 if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :)" != "$package" ]; then
-    leave_existing_installation
+    leave_existing_installation # A terminal setup may have finished during the download.
     step install
     check_space "$node"
     rm -f -- "$node/.setup-complete"
@@ -123,12 +122,12 @@ if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :
     mv "$node/.package.pending" "$node/.package"
 fi
 
-# Setup can publish installation.json before it finishes. Keep its success checkpoint separately.
+# Check again before setup or start, since npm may have run while terminal setup finished.
 leave_existing_installation
 if [ ! -s "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
     step setup
-    # Keep any output from shell startup files in the log. Only the final PATH is captured.
-    login_path=$("${SHELL:-/bin/sh}" -lc 'printf "%s\n" "$PATH" >&4' 4>&1 >&2 3>&-)
+    # Setup uses the login shell's PATH to find the user's AI command-line tools.
+    login_path=$("${SHELL:-/bin/sh}" -lc 'printf "%s\n" "$PATH" >&4' 4>&1 >&2 3>&-) || login_path=
     PATH="$node/bin:${login_path:-$PATH}" "$node/bin/alpacawork" setup --yes --lang "$lang" --no-open 3>&-
     printf '%s\n' "$config" > "$node/.setup-complete.pending"
     mv "$node/.setup-complete.pending" "$node/.setup-complete"

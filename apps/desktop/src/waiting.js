@@ -1,7 +1,7 @@
 import { pageSettings } from './messages.js';
-import * as shell from './shell.js';
+const shell = window.alpacaworkOnboarding;
 
-const { text, locale, theme } = pageSettings(new URLSearchParams(location.search));
+const { text } = pageSettings(new URLSearchParams(location.search));
 const message = document.getElementById('message');
 let noInstallation = false;
 let firstRunShown = false;
@@ -13,19 +13,11 @@ let retryRequested = false;
 
 async function openSettings(firstRun) {
   message.textContent = '';
-  const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   try {
-    await shell.openConnectionSettings({ locale, dark, firstRun });
+    await shell.openConnectionSettings(firstRun);
   } catch {
     message.textContent = text.settingsFailed;
   }
-}
-
-async function checkConnection() {
-  const result = await shell.tryServerConnection();
-  if (result !== 'automatic') return result;
-  const { state } = await shell.localServerStatus();
-  return state === 'serving' ? 'connected' : state;
 }
 
 async function attempt() {
@@ -33,7 +25,7 @@ async function attempt() {
   clearTimeout(timer);
   trying = true;
   // When connected, the desktop side has already sent the window to the server.
-  const result = await checkConnection().catch(() => 'waiting');
+  const result = await shell.checkConnection().catch(() => 'waiting');
   noInstallation = result === 'notInstalled';
   if (noInstallation && !firstRunShown) {
     firstRunShown = true;
@@ -59,4 +51,3 @@ function retryNow() {
 shell.onRetryConnection(retryNow);
 window.addEventListener('online', retryNow);
 document.getElementById('settings').addEventListener('click', () => void openSettings(noInstallation));
-void attempt();

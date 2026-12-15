@@ -6,8 +6,6 @@ import { get as getHttps } from 'node:https';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { installationPath } from '@alpacawork/core/installation-path';
 
-export { installationPath };
-
 export function createConnectionChanges() {
   let active = false;
 
@@ -21,14 +19,7 @@ export function createConnectionChanges() {
     }
   }
 
-  async function probe(fallback, isCurrent, check, accept) {
-    if (active || !isCurrent()) return fallback;
-    const result = await check();
-    // A slow probe must leave people free to choose a different connection.
-    return apply(fallback, () => isCurrent() ? accept(result) : fallback);
-  }
-
-  return { apply, probe, get active() { return active; } };
+  return { apply };
 }
 
 export function webAddress(input) {

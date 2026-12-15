@@ -378,9 +378,7 @@
     "desktopConnection": {
       "change": "Change",
       "label": "Connection",
-      "openFailed": "Couldn’t open connection settings. Try again.",
-      "serverUpdate": "Server update",
-      "serverVersion": "Server {{version}}"
+      "openFailed": "Couldn’t open connection settings. Try again."
     },
     "apps": {
       "askBody": "On the PC that runs alpacawork, open an AI agent such as Claude Code or Codex in a terminal and paste this instruction (written for Tailscale). It prepares the HTTPS URL to open on your phone.",
@@ -711,6 +709,8 @@
     "waiting": "Waiting (sent after {{time}})"
   },
   "update": {
+    "serverTitle": "Server update",
+    "serverVersion": "Server {{version}}",
     "card": {
       "afterRuns": "Can be installed once agents stop",
       "afterRunsBody_one": "This version installs only after the working agent stops. Send the coordinator the pause instruction: it tells the agent to stop at a good point, or stops it if the agent can't receive instructions while working.",
@@ -785,7 +785,6 @@
     "unavailable": "The update cannot start right now. Try again in a while."
   },
   "workspaceStop": {
-    "reconnectDiscard": "Changing the connection may lose your drafts and attachments. Change anyway?",
     "failed": "Couldn't show the screen.",
     "failedHint": "Wait a moment, then try again.",
     "reloadDiscard": "Reloading may lose your unsaved work. Reload anyway?",

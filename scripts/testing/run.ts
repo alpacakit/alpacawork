@@ -292,6 +292,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
             let stages: Command[] = [['e2e', browser]];
             if (mode !== 'smoke') {
               stages.unshift(['typecheck', [...queue, 'typecheck', '--', 'pnpm', 'typecheck:built']]);
+              stages.push(['desktop', ['pnpm', '--filter', '@alpacawork/desktop', 'test']]);
               if (mode === 'all') {
                 const nodeCommand = JSON.parse(readFileSync('package.json', 'utf8')).scripts['test:node'];
                 stages.unshift(['node', ['sh', '-c', nodeCommand]]);
