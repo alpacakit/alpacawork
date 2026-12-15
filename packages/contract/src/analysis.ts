@@ -134,6 +134,11 @@ const count = z.number().int().nonnegative();
 const measurement = z.number().nonnegative();
 const share = z.number().min(0).max(1).nullable();
 const days = z.strictObject({ from: analysisDaySchema, to: analysisDaySchema });
+const point = days.extend({ complete: z.boolean() });
+const series = <T extends z.ZodType>(point: T) => z.strictObject({
+  bucket: analysisBucketSchema,
+  points: z.array(point),
+});
 export const analysisHeadSchema = z.strictObject({
   timeZone: z.string(), today: analysisDaySchema, firstDay: analysisDaySchema.nullable(), project: projectIdSchema.nullable(),
   period: days, previous: days.nullable(),
@@ -142,7 +147,7 @@ export const analysisHeadSchema = z.strictObject({
 // The ranking, a selected row and the source records use the same scope and civil dates.
 export const analysisStatsInput = z.strictObject({
   ...scope, ...dates.shape, ...analysisPaging,
-  by: z.enum(['check', 'category', 'deliverable']),
+  bucket: analysisBucketSchema.optional(), by: z.enum(['check', 'category', 'deliverable']),
   kind: z.enum(['task', 'evidence', 'all']).optional(),
   sort: z.enum(['count', 'tasks', 'runMs', 'tokens', 'retries', 'changes']).optional(),
   key: z.string().min(1).max(1024).optional(),
@@ -169,7 +174,7 @@ const statsActor = {
   agent: z.string().nullable(), model: z.string().nullable(), effort: z.string().nullable(),
 };
 const statsModel = z.strictObject({ ...statsActor, count, ...statsUsage, firstOk: statsFirstOk.nullable() });
-const statsDay = z.strictObject({ day: analysisDaySchema, ok: count, ng: count, ngShare: share });
+const statsTrend = series(point.extend({ ok: count, ng: count, ngShare: share }));
 const statsChanges = { changes: count.nullable(), pathOnly: count };
 const statsRow = z.strictObject({
   key: z.string(), name: z.string().nullable(), path: z.string().nullable(),
@@ -193,8 +198,8 @@ const statsRecord = z.discriminatedUnion('kind', [
 ]);
 export const analysisStatsViewSchema = z.strictObject({
   head: analysisHeadSchema, by: analysisStatsInput.shape.by, kind: analysisStatsInput.shape.kind.unwrap().nullable(),
-  // First observed day of this series. Missing days have no verdicts and no share.
-  firstDay: analysisDaySchema.nullable(), trend: z.array(statsDay),
+  // Source pages omit the chart. Empty buckets have zero counts and no share.
+  firstDay: analysisDaySchema.nullable(), trend: statsTrend.nullable(),
   rows: z.array(statsRow), detail: statsDetail.nullable(), records: z.array(statsRecord),
   total: count, cursor: z.string().nullable(),
 });
@@ -204,7 +209,7 @@ export type AnalysisStatsRow = z.infer<typeof statsRow>;
 export type AnalysisStatsDetail = z.infer<typeof statsDetail>;
 export type AnalysisStatsModel = z.infer<typeof statsModel>;
 export type AnalysisStatsFirstOk = z.infer<typeof statsFirstOk>;
-export type AnalysisStatsDay = z.infer<typeof statsDay>;
+export type AnalysisStatsTrend = z.infer<typeof statsTrend>;
 export type AnalysisStatsRecord = z.infer<typeof statsRecord>;
 
 const turnTokensSchema = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count });
@@ -278,11 +283,6 @@ export const analysisChartStart = (head: { firstDay: string | null; today: strin
 };
 
 const pair = <T extends z.ZodType>(value: T) => z.strictObject({ value, previous: value.nullable() });
-const point = days.extend({ complete: z.boolean() });
-const series = <T extends z.ZodType>(point: T) => z.strictObject({
-  bucket: analysisBucketSchema,
-  points: z.array(point),
-});
 const model = z.strictObject({ name: z.string(), effort: z.string().nullable() });
 const group = { key: z.string(), label: z.string() };
 const breakdownRow = { ...group, model: model.optional() };

@@ -1,5 +1,5 @@
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { addAnalysisDays as addDays, analysisPeriodDays, analysisRecordStart, analysisWeekday, countAnalysisDays, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisPeriod } from '@alpacawork/contract/analysis';
+import { addAnalysisDays as addDays, analysisChartStart, analysisPeriodDays, analysisRecordStart, analysisWeekday, countAnalysisDays, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisPeriod } from '@alpacawork/contract/analysis';
 
 export const monday = (day: string) => addDays(day, -analysisWeekday(day));
 export const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -88,4 +88,11 @@ export function buckets(first: string | null, today: string, bucket: AnalysisBuc
     start = next;
   }
   return result;
+}
+
+export function periodBuckets(head: AnalysisHead, range: AnalysisDays | null, bucket: AnalysisBucket) {
+  const first = analysisChartStart(head);
+  if (!range || range.to < first) return [];
+  const from = range.from < first ? first : range.from;
+  return buckets(from, range.to, bucket).map(point => ({ ...point, complete: point.complete && point.to < head.today }));
 }

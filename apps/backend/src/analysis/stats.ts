@@ -1,8 +1,8 @@
 import type {
-  AnalysisDays, AnalysisHead, AnalysisStatsDay, AnalysisStatsDetail, AnalysisStatsFirstOk,
+  AnalysisBucket, AnalysisDays, AnalysisHead, AnalysisStatsDetail, AnalysisStatsTrend, AnalysisStatsFirstOk,
   AnalysisStatsInput, AnalysisStatsModel, AnalysisStatsRecord, AnalysisStatsRow, AnalysisStatsView,
 } from '@alpacawork/contract/analysis';
-import { inDays } from './calendar.js';
+import { bucketStart, inDays, periodBuckets } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
 
 type Actor = Pick<AnalysisStatsModel, 'agent' | 'model' | 'effort'>;
@@ -126,19 +126,22 @@ function rank(sort: AnalysisStatsInput['sort']) {
     (metric(b) ?? -1) - (metric(a) ?? -1) || count(b) - count(a) || a.key.localeCompare(b.key, 'en', { numeric: true });
 }
 
-/** A verdict which names multiple deliverables still contributes just once to the overall daily rate. */
-function trendOf(groups: Selected[]) {
-  const seen = new Set<number>(), days = new Map<string, AnalysisStatsDay>();
-  for (const group of groups) for (const v of group.verdicts) {
-    if (seen.has(v.seq)) continue;
-    seen.add(v.seq);
-    let day = days.get(v.day);
-    if (!day) days.set(v.day, day = { day: v.day, ok: 0, ng: 0, ngShare: null });
-    day[v.kind]++;
+/** A verdict that names multiple deliverables contributes only once to the overall share. */
+function trendOf(groups: Selected[], head: AnalysisHead, bucket: AnalysisBucket): AnalysisStatsTrend {
+  const points: AnalysisStatsTrend['points'] = periodBuckets(head, head.period, bucket)
+    .map(span => ({ ...span, ok: 0, ng: 0, ngShare: null }));
+  const bins = new Map(points.map(point => [bucketStart(point.from, bucket), point]));
+  const seen = new Set<number>();
+  for (const group of groups) for (const verdict of group.verdicts) {
+    if (seen.has(verdict.seq)) continue;
+    seen.add(verdict.seq);
+    bins.get(bucketStart(verdict.day, bucket))![verdict.kind]++;
   }
-  const trend = [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
-  for (const day of trend) day.ngShare = day.ng / (day.ok + day.ng);
-  return trend;
+  for (const point of points) {
+    const count = point.ok + point.ng;
+    if (count) point.ngShare = point.ng / count;
+  }
+  return { bucket, points };
 }
 
 function page<T>(input: AnalysisStatsInput, head: AnalysisHead, rows: T[], fits?: (row: T) => boolean) {
@@ -158,7 +161,7 @@ export function* statsView(input: AnalysisStatsInput, head: AnalysisHead, firstD
   groups: Selected[], shares: Shares): Generator<void, AnalysisStatsView> {
   const kind = input.by === 'deliverable' ? input.kind ?? 'task' : null;
   const view: AnalysisStatsView = { head, by: input.by, kind, firstDay, rows: [], detail: null, records: [],
-    total: 0, cursor: null, trend: [] };
+    total: 0, cursor: null, trend: null };
   if (input.records) {
     const render = (source: Activity): AnalysisStatsRecord => {
       const { day: _, runNo: __, ...record } = source;
@@ -167,7 +170,7 @@ export function* statsView(input: AnalysisStatsInput, head: AnalysisHead, firstD
     const { rows, total, cursor } = sourcePage(input, head, groups[0], pageBytes(render));
     return { ...view, records: rows.map(render), total, cursor };
   }
-  view.trend = trendOf(groups);
+  view.trend = trendOf(groups, head, input.bucket ?? 'day');
   const rows: AnalysisStatsRow[] = [];
   for (const group of groups) {
     const result = summarize(group, shares, !!input.key);

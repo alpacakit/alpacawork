@@ -389,8 +389,8 @@ const definitions = {
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
     text('view', 'breakdown: return the --by breakdown alone'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
-  'analysis/stats': command('read', 'Rank checks, categories or deliverables and trace daily NG shares and first successes', analysisStatsInput, [
-    ...analysisScope, ...analysisPeriodOptions, text('by', 'Group by check, category or deliverable'),
+  'analysis/stats': command('read', 'Rank checks, categories or deliverables and trace NG shares and first successes', analysisStatsInput, [
+    ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', 'Group by check, category or deliverable'),
     text('kind', 'Deliverables only: task (default), evidence or all'),
     text('sort', 'Descending by count (default), tasks, runMs, tokens, retries or changes (deliverables only)'),
     text('key', 'Read the detail for a key from the ranking'),
@@ -400,7 +400,7 @@ const definitions = {
     'Counts use verdict dates or creation dates. First OK includes earlier attempts when the first success falls in the period.',
     'Each Run shares its time and tokens equally among all its verdicts and created versions.',
     'Totals sum recorded values and report missing counts. Null means no known value. First OK averages use complete paths per metric.',
-    'Models rank by activity. First OK means group by initial model. Days without verdicts have no NG share.',
+    'Models rank by activity. First OK means group by initial model. Trends default to daily. Buckets without verdicts have no NG share.',
   ) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,

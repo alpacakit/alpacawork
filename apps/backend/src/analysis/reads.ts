@@ -13,7 +13,7 @@ import { ControlStore } from '@alpacawork/db';
 import { Kept, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
 import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
-import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
+import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, periodBuckets, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
 import { CluesSum, waitsOf } from './clues.js';
@@ -224,17 +224,10 @@ const byBucket = <T extends { day: string }>(records: readonly T[], bucket: Anal
 const within = <T extends { day: string }>(items: readonly T[], range: AnalysisDays | null) =>
   items.filter(({ day }) => inDays(day, range));
 
-function usageBuckets(head: AnalysisHead, range: AnalysisDays | null, bucket: AnalysisBucket) {
-  const first = analysisChartStart(head);
-  if (!range || range.to < first) return [];
-  const from = range.from < first ? first : range.from;
-  return buckets(from, range.to, bucket).map(point => ({ ...point, complete: point.complete && point.to < head.today }));
-}
-
 function usageChart(head: AnalysisHead, bucket: AnalysisBucket | undefined, view: AnalysisUsageInput['view'] = 'period') {
   const history = view === 'history' || view === 'history-breakdown' ? { from: analysisChartStart(head), to: head.today } : null;
   const range = history ?? head.period;
-  return { history, trend: bucket ? { bucket, points: usageBuckets(head, range, bucket) } : null };
+  return { history, trend: bucket ? { bucket, points: periodBuckets(head, range, bucket) } : null };
 }
 type UsageChart = ReturnType<typeof usageChart>;
 

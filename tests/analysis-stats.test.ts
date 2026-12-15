@@ -26,10 +26,23 @@ test('first OK keeps earlier NGs, skips stale pins and later reopenings and aver
   assert.deepEqual(distribution, [{ attempts: 1, items: 4 }, { attempts: 2, items: 3 }, { attempts: 0, items: 1 }]);
   assert.deepEqual(models.map(m => [m.effort, m.count, m.firstOk?.reached, m.firstOk?.switched]),
     [['medium', 7, 5, 2], ['high', 5, 2, 0]]);
-  assert.deepEqual(trend.at(-1), { day: week.end, ok: 2, ng: 2, ngShare: 0.5 });
+  assert.deepEqual(trend!.points.at(-1), { from: week.end, to: week.end, complete: true, ok: 2, ng: 2, ngShare: 0.5 });
   const day = await read({ ...check, period: 'today' });
   assert.equal(day.detail!.row.firstOk.eligible, 3, 'a reopened past success is not eligible again');
   assert.equal((await read({ ...check, period: 'today', timeZone: 'Asia/Tokyo' })).detail!.row.ok, 1);
+});
+
+test('statistics weight shares by verdict and keep partial and empty buckets in the selected period', async () => {
+  const weekly = await read({ ...check, bucket: 'week' });
+  assert.deepEqual(weekly.trend, { bucket: 'week', points: [
+    { from: '2026-10-06', to: '2026-10-11', complete: false, ok: 5, ng: 3, ngShare: 3 / 8 },
+    { from: week.end, to: week.end, complete: false, ok: 2, ng: 2, ngShare: 1 / 2 },
+  ] });
+  const monthly = await read({ by: 'deliverable', period: '28d', end: week.end, bucket: 'month' });
+  assert.deepEqual(monthly.trend, { bucket: 'month', points: [
+    { from: '2026-09-15', to: '2026-09-30', complete: false, ok: 0, ng: 0, ngShare: null },
+    { from: '2026-10-01', to: week.end, complete: false, ok: 1, ng: 1, ngShare: 1 / 2 },
+  ] });
 });
 
 test('rank reusable checks separately from folder totals and put small retry samples last', async () => {
@@ -39,13 +52,14 @@ test('rank reusable checks separately from folder totals and put small retry sam
   assert.deepEqual([partial.tokens, partial.missingTokens, partial.firstOk.tokens, partial.firstOk.missingTokens], [1200, 1, null, 1]);
   const folders = await read({ by: 'category', ...week });
   assert.deepEqual(folders.rows.map(r => [r.path, r.items, r.tasks]), [['Interface', 11, 8], ['Navigation', 1, 1], [null, 1, 1]]);
-  assert.equal(folders.trend.at(-1)!.ngShare, 1 / 3);
+  assert.equal(folders.trend!.points.at(-1)!.ngShare, 1 / 3);
 });
 
 test('one verdict can target two versions and two deliverables, while evidence is never judged by association', async () => {
   const by = 'deliverable' as const;
   const list = await read({ by, ...week });
-  assert.deepEqual(list.trend, [{ day: '2026-10-07', ok: 1, ng: 0, ngShare: 0 }]);
+  assert.deepEqual(list.trend!.points.filter(p => p.ok + p.ng > 0),
+    [{ from: '2026-10-07', to: '2026-10-07', complete: true, ok: 1, ng: 0, ngShare: 0 }]);
   assert.deepEqual(list.rows.map(r => [r.key, r.ok, r.versions]), [['D1', 1, 2], ['D3', 1, 1]]);
   const form = list.rows[0]!;
   assert.deepEqual([form.changes, form.pathOnly, form.firstOk.retries, form.firstOk.tokens], [1, 1, 1, 700]);
@@ -82,7 +96,7 @@ test('source order and local day boundaries agree for verdicts, creation dates a
   assert.deepEqual(await verdicts(next.end), [after]);
   const form = { by: 'deliverable', key: 'D1' } as const;
   const old = await read({ ...form, ...local }), today = await read({ ...form, ...next });
-  assert.deepEqual([old.detail!.row.versions, old.detail!.row.pathOnly, old.trend.length], [1, 1, 0]);
+  assert.deepEqual([old.detail!.row.versions, old.detail!.row.pathOnly, old.trend!.points[0]!.ngShare], [1, 1, null]);
   assert.deepEqual([today.detail!.row.versions, today.detail!.row.ok, today.detail!.row.firstOk.retries], [1, 1, 1]);
   assert.equal(today.firstDay, '2026-10-05');
 });
