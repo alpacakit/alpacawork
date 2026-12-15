@@ -470,7 +470,6 @@
     },
     "emptyDetail": "左の一覧から項目を選ぶと、内訳と推移が表示されます。",
     "emptyRanking": "この期間に集計できる記録がありません。",
-    "fewOkOnly_other": "OK {{count}}件のみ",
     "fewVerdictsNoRate": "5件未満のため割合は非表示",
     "firstOk": {
       "attempts": "平均試行回数",
@@ -488,14 +487,14 @@
       "label": "成果物の種類",
       "task": "タスク成果物"
     },
-    "linkedCount_other": "関連判定 {{count}}件",
+    "linkedCount_other": "版を見た判定 {{count}}件",
     "loadMore": "さらに表示",
     "loading": "読み込み中…",
     "method": {
       "firstOk": "「最初の OK まで」は、初めて OK になるまでの判定回数・やり直し回数・時間・トークンの平均です。",
       "lowSample": "判定が 5 件未満のときは割合と帯を隠し、OK 到達が 5 件未満の行はやり直し順で後ろに薄く分けています。",
-      "missing": "時間やトークンが未記録の判定は平均から除き、未記録の件数を併記しています。",
-      "period": "期間と日ごとの区切りは {{zone}} の日付で集計しています。",
+      "missing": "合計は記録がある分を足し合わせ、未記録の件数を併記しています。平均は全区間が記録された項目だけで計算しています。",
+      "period": "期間と日・週・月の区切りは {{zone}} の日付で集計しています。",
       "title": "数え方"
     },
     "metric": {
@@ -505,9 +504,10 @@
       "tasks": "タスク数",
       "tokens": "合計トークン",
       "verdicts": "判定",
-      "versions": "バージョン"
+      "versions": "版数"
     },
     "missingCount_other": "未記録 {{count}}件",
+    "missingPlus_other": "＋ 未記録 {{count}}件",
     "mobile": {
       "backToDetail": "内訳へ戻る",
       "backToList": "一覧へ戻る"
@@ -515,8 +515,12 @@
     "models": {
       "count_other": "{{count}}件",
       "empty": "この期間のモデル別記録はありません。",
-      "firstOkAttempts": "OK まで平均 {{value}}回",
-      "title": "モデルとエフォート"
+      "firstOkAttempts": "平均 {{value}}回",
+      "missingTime_other": "時間未記録 {{count}}件",
+      "missingTokens_other": "トークン未記録 {{count}}件",
+      "reachedShort_other": "到達 {{count}}件",
+      "title": "モデルとエフォート",
+      "totalLabel": "合計"
     },
     "ng": "NG",
     "noComparisonShort": "初版・比較なし",
@@ -531,7 +535,7 @@
       "empty": "該当する元の記録はありません。",
       "invalid": "無効",
       "kindLabel": "元の記録の種類",
-      "linked": "関連判定",
+      "linked": "版を見た判定",
       "openTaskHistory": "{{task}} の履歴を開く",
       "sharedWork_other": "同じ作業で {{count}}件まとめて記録",
       "title": "元の記録",
@@ -562,17 +566,23 @@
     "totalRows_other": "{{count}}件",
     "trend": {
       "activeDays_other": "記録あり {{count}}日",
+      "activeMonths_other": "記録あり {{count}}か月",
+      "activeWeeks_other": "記録あり {{count}}週",
       "empty": "この期間の判定推移はありません。",
       "fewBase_other": "判定 {{count}}件（5件未満のため参考）",
-      "hollowNote": "白抜きの点は判定が 5 件未満の日（参考値）です。",
+      "hollowNote": "白抜きの点は判定が 5 件未満の区切り（参考値）です。",
       "ngRate": "NG 率",
       "ngRateShort": "NG率 {{value}}",
-      "noVerdictsDay": "この日の判定なし",
+      "noVerdictsBin": "この区切りの判定なし",
       "scopeAll": "全体",
       "scopeItem": "選んだ項目",
       "scopeLabel": "推移の対象",
-      "subtitle": "{{target}}の日ごとの OK・NG 件数と NG 率",
-      "title": "日ごとの割合の推移",
+      "subtitle": {
+        "day": "{{target}}の日ごとの OK・NG 件数と NG 率",
+        "month": "{{target}}の月ごとの OK・NG 件数と NG 率",
+        "week": "{{target}}の週ごとの OK・NG 件数と NG 率"
+      },
+      "title": "割合の推移",
       "verdictBase_other": "判定 {{count}}件",
       "verdicts": "判定件数"
     },

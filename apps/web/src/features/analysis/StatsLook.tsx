@@ -1,5 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
@@ -7,11 +6,20 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Tag } from "@/components/ui/tag";
 import { checklistAddress, deliverableAddress } from "@/domain/viewer-target";
+import { goBack, previousStep } from "@/lib/history";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import type { StatsRecord, StatsRow, StatsView } from "./contract";
 import { useStatsDetail, useStatsRecords, type StatsBy, type StatsDeliverableKind, type StatsRecordKind, type StatsSort } from "./data";
-import { dateLabel, format, share } from "./format";
-import type { Span } from "./place";
+import { dayLabel, format, share } from "./format";
+import {
+  readAnalysis,
+  sameSpan,
+  sameStatsPlace,
+  statsPlaceOf,
+  withStatsPlace,
+  type AnalysisPlace,
+  type Span,
+} from "./place";
 import { StatsIndex } from "./StatsIndex";
 import { StatsModels } from "./StatsModels";
 import { StatsRecords } from "./StatsRecords";
@@ -20,7 +28,7 @@ import {
   formatStatsDecimal,
   formatStatsDuration,
   formatStatsTokens,
-  STATS_LOW_SAMPLE,
+  statsVerdictShare,
   useStatsState,
 } from "./stats-state";
 import "./stats.css";
@@ -29,12 +37,14 @@ type Days = { from: string; to: string };
 
 /**
  * Statistics look for Analysis (`look=stats`):
- * - Desktop: 3 columns — ranking list portaled into LeftColumn `#stats-index`, selected breakdown + daily ratio trend
- *   + source records in the center, and model & effort ranking on the right.
- * - Mobile (`narrow`): single-column drill-down (ranking -> breakdown -> models) with zero modals.
+ * - Desktop: 3 columns — ranking list in `LeftColumn` via `ListPane`'s `alternate` slot, selected breakdown + ratio
+ *   trend + source records in the center, and model & effort ranking on the right.
+ * - Mobile (`narrow`): single-column drill-down (`index -> detail -> models`) persisted in URL state (`place.ts`) so
+ *   browser Back steps back one screen at a time and reload restores the exact selection and step.
  */
 export const StatsLook = memo(function StatsLook({
   project,
+  place,
   span,
   days,
   zone,
@@ -48,6 +58,7 @@ export const StatsLook = memo(function StatsLook({
   live = true,
 }: {
   project: string | null;
+  place: AnalysisPlace;
   span: Span;
   days: Days;
   zone: string;
@@ -63,31 +74,17 @@ export const StatsLook = memo(function StatsLook({
   const { t } = useTranslation("analysis");
   const narrow = useNarrow();
 
-  const by = useStatsState(state => state.by);
-  const kind = useStatsState(state => state.kind);
-  const sort = useStatsState(state => state.sort);
-  const selectedKey = useStatsState(state => state.selectedKey);
+  const stats = statsPlaceOf(place);
+  const { by, kind, sort } = stats;
+  const mobileView = stats.key ? stats.step : "index";
+
   const trendScope = useStatsState(state => state.trendScope);
   const recordsTab = useStatsState(state => state.recordsTab);
-  const mobileView = useStatsState(state => state.mobileView);
   const expandedRunKey = useStatsState(state => state.expandedRunKey);
-  const setBy = useStatsState(state => state.setBy);
-  const setKind = useStatsState(state => state.setKind);
-  const setSort = useStatsState(state => state.setSort);
-  const selectRow = useStatsState(state => state.selectRow);
   const setTrendScope = useStatsState(state => state.setTrendScope);
   const setRecordsTab = useStatsState(state => state.setRecordsTab);
-  const setMobileView = useStatsState(state => state.setMobileView);
   const toggleRun = useStatsState(state => state.toggleRun);
-
-  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (narrow || !live) {
-      setPortalHost(null);
-      return;
-    }
-    setPortalHost(document.getElementById("stats-index"));
-  }, [narrow, live]);
+  const clearExpandedRun = useStatsState(state => state.clearExpandedRun);
 
   const firstPage = rankingPages[0] ?? null;
   const rows = useMemo(() => {
@@ -103,23 +100,21 @@ export const StatsLook = memo(function StatsLook({
     return out;
   }, [rankingPages]);
 
+  // On desktop, default to the first row when no explicit key is in the URL; on mobile, stay unselected on the list
+  // screen so the first row is never falsely highlighted before the user chooses one.
   const activeKey = useMemo(() => {
-    if (selectedKey && rows.some(row => row.key === selectedKey)) return selectedKey;
+    if (narrow) return stats.key;
+    if (stats.key && rows.some(row => row.key === stats.key)) return stats.key;
     return rows[0]?.key ?? null;
-  }, [selectedKey, rows]);
-
-  useEffect(() => {
-    if (selectedKey && rows.length > 0 && !rows.some(row => row.key === selectedKey)) {
-      selectRow(rows[0]?.key ?? null, false);
-    }
-  }, [rows, selectedKey, selectRow]);
+  }, [narrow, stats.key, rows]);
 
   const effectiveRecordsTab: StatsRecordKind = by !== "deliverable" && recordsTab === "versions"
     ? "verdicts"
     : recordsTab;
 
-  const detailRead = useStatsDetail(project, span, by, kind, activeKey, live && !!activeKey);
-  const recordsRead = useStatsRecords(project, span, by, kind, activeKey, effectiveRecordsTab, live && !!activeKey);
+  const detailActive = live && !!activeKey && (!narrow || mobileView !== "index");
+  const detailRead = useStatsDetail(project, span, by, kind, activeKey, detailActive);
+  const recordsRead = useStatsRecords(project, span, by, kind, activeKey, effectiveRecordsTab, detailActive);
   const versionsForCreators = useStatsRecords(
     project,
     span,
@@ -127,7 +122,7 @@ export const StatsLook = memo(function StatsLook({
     kind,
     activeKey,
     "versions",
-    live && by === "deliverable" && !!activeKey && effectiveRecordsTab !== "versions",
+    detailActive && by === "deliverable" && effectiveRecordsTab !== "versions",
   );
 
   const detailView = detailRead.data ?? null;
@@ -145,6 +140,11 @@ export const StatsLook = memo(function StatsLook({
       : (versionsForCreators.data?.pages ?? []).flatMap(page => page.records);
     return source.filter((item): item is Extract<StatsRecord, { kind: "version" }> => item.kind === "version");
   }, [effectiveRecordsTab, records, versionsForCreators.data]);
+
+  const updateStatsPlace = useCallback((patch: Parameters<typeof withStatsPlace>[1]) => {
+    clearExpandedRun();
+    useViewStore.getState().showAnalysis(withStatsPlace(place, patch));
+  }, [clearExpandedRun, place]);
 
   const handleOpenCheck = useCallback((taskId: string, itemId: string, seq: number) => {
     useViewStore.getState().openTask(taskId, {
@@ -165,47 +165,51 @@ export const StatsLook = memo(function StatsLook({
   }, []);
 
   const handleSelectRow = useCallback((key: string) => {
-    selectRow(key, narrow);
-  }, [selectRow, narrow]);
+    updateStatsPlace({ key, step: narrow ? "detail" : "index" });
+  }, [narrow, updateStatsPlace]);
 
   const handleByChange = useCallback((nextBy: StatsBy) => {
-    setBy(nextBy);
-    if (nextBy === "deliverable") setRecordsTab("versions");
-    else setRecordsTab("verdicts");
-  }, [setBy, setRecordsTab]);
+    setRecordsTab(nextBy === "deliverable" ? "versions" : "verdicts");
+    updateStatsPlace({ by: nextBy, key: null, step: "index" });
+  }, [setRecordsTab, updateStatsPlace]);
 
   const handleKindChange = useCallback((nextKind: StatsDeliverableKind) => {
-    setKind(nextKind);
-  }, [setKind]);
+    updateStatsPlace({ kind: nextKind, key: null, step: "index" });
+  }, [updateStatsPlace]);
 
   const handleSortChange = useCallback((nextSort: StatsSort) => {
-    setSort(nextSort);
-  }, [setSort]);
+    updateStatsPlace({ sort: nextSort });
+  }, [updateStatsPlace]);
+
+  const handleMobileBack = useCallback((target: "index" | "detail") => {
+    const targetPlace = target === "index"
+      ? withStatsPlace(place, { key: null, step: "index" })
+      : withStatsPlace(place, { key: stats.key, step: "detail" });
+    const prev = previousStep();
+    if (prev?.url) {
+      try {
+        const prevAnalysis = readAnalysis(new URL(prev.url).searchParams);
+        if (
+          prevAnalysis?.look === "stats"
+          && sameSpan(prevAnalysis.span, place.span)
+          && sameStatsPlace(statsPlaceOf(prevAnalysis), statsPlaceOf(targetPlace))
+        ) {
+          goBack();
+          return;
+        }
+      } catch {
+        // Fall through to explicit navigation when the previous entry URL cannot be parsed.
+      }
+    }
+    clearExpandedRun();
+    useViewStore.getState().showAnalysis(targetPlace);
+  }, [clearExpandedRun, place, stats.key]);
 
   const units = useMemo(() => ({
     sec: t("stats.unit.sec"),
     min: t("stats.unit.min"),
     hr: t("stats.unit.hr"),
   }), [t]);
-
-  const indexNode = (
-    <StatsIndex
-      by={by}
-      kind={kind}
-      sort={sort}
-      rows={rows}
-      total={firstPage?.total ?? rows.length}
-      selectedKey={activeKey}
-      loading={rankingLoading}
-      hasMore={hasMoreRanking}
-      loadingMore={loadingMoreRanking}
-      onByChange={handleByChange}
-      onKindChange={handleKindChange}
-      onSortChange={handleSortChange}
-      onSelect={handleSelectRow}
-      onLoadMore={onLoadMoreRanking}
-    />
-  );
 
   const head = firstPage?.head ?? null;
   const allFirstDay = firstPage?.firstDay ?? head?.firstDay ?? null;
@@ -223,8 +227,15 @@ export const StatsLook = memo(function StatsLook({
     ? (selectedRow.name ?? (by === "category" ? t("stats.noFolder") : selectedRow.key))
     : null;
   const verdictTotal = selectedRow ? selectedRow.ok + selectedRow.ng : 0;
-  const showVerdictRatio = verdictTotal >= STATS_LOW_SAMPLE;
+  const ngShare = selectedRow ? statsVerdictShare(selectedRow.ok, selectedRow.ng) : null;
   const coverageStartsLater = !!itemFirstDay && itemFirstDay > days.from && itemFirstDay <= days.to;
+
+  const missingNote = (known: number | null, missing: number) => {
+    if (missing <= 0) return undefined;
+    return known !== null
+      ? t("stats.missingPlus", { count: missing })
+      : t("stats.missingCount", { count: missing });
+  };
 
   const detailSection = !selectedRow ? (
     <div className="stats-main">
@@ -300,7 +311,7 @@ export const StatsLook = memo(function StatsLook({
         {(coverageStartsLater || selectedRow.small) && (
           <div className="mt-1 flex flex-col gap-1 rounded-md border border-rule bg-well px-3 py-2 text-xs text-muted">
             {coverageStartsLater && itemFirstDay && (
-              <p className="m-0">{t("stats.coverageNotice", { date: dateLabel(itemFirstDay) })}</p>
+              <p className="m-0">{t("stats.coverageNotice", { date: dayLabel(itemFirstDay) })}</p>
             )}
             {selectedRow.small && (
               <p className="m-0">
@@ -332,7 +343,7 @@ export const StatsLook = memo(function StatsLook({
               <MetricFigure
                 label={t("stats.metric.verdicts")}
                 value={`${t("stats.ok")} ${selectedRow.ok} · ${t("stats.ng")} ${selectedRow.ng}`}
-                note={showVerdictRatio ? t("stats.trend.ngRateShort", { value: share(selectedRow.ng / verdictTotal) }) : t("stats.fewVerdictsNoRate")}
+                note={ngShare !== null ? t("stats.trend.ngRateShort", { value: share(ngShare) }) : t("stats.fewVerdictsNoRate")}
               />
             </>
           ) : (
@@ -344,8 +355,8 @@ export const StatsLook = memo(function StatsLook({
               />
               <MetricFigure
                 label={t("stats.metric.ngRate")}
-                value={showVerdictRatio ? share(selectedRow.ng / verdictTotal) : "—"}
-                note={!showVerdictRatio ? t("stats.fewVerdictsNoRate") : undefined}
+                value={ngShare !== null ? share(ngShare) : "—"}
+                note={ngShare === null ? t("stats.fewVerdictsNoRate") : undefined}
               />
               <MetricFigure
                 label={t("stats.metric.tasks")}
@@ -356,7 +367,7 @@ export const StatsLook = memo(function StatsLook({
           )}
         </div>
 
-        {showVerdictRatio && (
+        {ngShare !== null && (
           <div className="stats-ratio-bar" aria-hidden="true">
             {selectedRow.ok > 0 && <i className="stats-ratio-ok" style={{ flex: selectedRow.ok }} />}
             {selectedRow.ng > 0 && <i className="stats-ratio-ng" style={{ flex: selectedRow.ng }} />}
@@ -367,12 +378,12 @@ export const StatsLook = memo(function StatsLook({
           <MetricCompact
             label={t("stats.metric.runMs")}
             value={formatStatsDuration(selectedRow.runMs, units)}
-            note={selectedRow.missingRunMs > 0 ? t("stats.missingCount", { count: selectedRow.missingRunMs }) : undefined}
+            note={missingNote(selectedRow.runMs, selectedRow.missingRunMs)}
           />
           <MetricCompact
             label={t("stats.metric.tokens")}
             value={formatStatsTokens(selectedRow.tokens)}
-            note={selectedRow.missingTokens > 0 ? t("stats.missingCount", { count: selectedRow.missingTokens }) : undefined}
+            note={missingNote(selectedRow.tokens, selectedRow.missingTokens)}
           />
           <MetricCompact
             label={t("stats.cost.label")}
@@ -381,7 +392,7 @@ export const StatsLook = memo(function StatsLook({
         </div>
       </section>
 
-      {/* Daily ratio trend chart */}
+      {/* Ratio trend chart */}
       <StatsTrend
         itemTrend={itemTrend}
         allTrend={allTrend}
@@ -406,9 +417,6 @@ export const StatsLook = memo(function StatsLook({
               reached: selectedRow.firstOk.reached,
               eligible: selectedRow.firstOk.eligible,
             })}
-            {selectedRow.firstOk.reached > 0 && selectedRow.firstOk.reached < STATS_LOW_SAMPLE && (
-              <> · {t("stats.fewOkOnly", { count: selectedRow.firstOk.reached })}</>
-            )}
             {selectedRow.firstOk.switched > 0 && (
               <> · {t("stats.firstOk.switched", { count: selectedRow.firstOk.switched })}</>
             )}
@@ -501,7 +509,24 @@ export const StatsLook = memo(function StatsLook({
       <div className="stats-shell" data-stats-look="narrow">
         {mobileView === "index" && (
           <div className="flex min-w-0 flex-col gap-4">
-            <div className="-mx-3">{indexNode}</div>
+            <div className="-mx-3">
+              <StatsIndex
+                by={by}
+                kind={kind}
+                sort={sort}
+                rows={rows}
+                total={firstPage?.total ?? rows.length}
+                selectedKey={stats.key}
+                loading={rankingLoading}
+                hasMore={hasMoreRanking}
+                loadingMore={loadingMoreRanking}
+                onByChange={handleByChange}
+                onKindChange={handleKindChange}
+                onSortChange={handleSortChange}
+                onSelect={handleSelectRow}
+                onLoadMore={onLoadMoreRanking}
+              />
+            </div>
             {allTrend.length > 0 && (
               <div className="border-t border-rule pt-4">
                 <StatsTrend
@@ -524,12 +549,16 @@ export const StatsLook = memo(function StatsLook({
         {mobileView === "detail" && (
           <div className="flex min-w-0 flex-col gap-4">
             <div className="flex items-center justify-between gap-2 border-b border-rule pb-2">
-              <Button variant="quiet" onClick={() => setMobileView("index")} className="h-7 gap-1 px-2 text-xs">
+              <Button variant="quiet" onClick={() => handleMobileBack("index")} className="h-7 gap-1 px-2 text-xs">
                 <Icon name="left" className="size-3.5" />
                 <span>{t("stats.mobile.backToList")}</span>
               </Button>
               {selectedRow && (
-                <Button variant="quiet" onClick={() => setMobileView("models")} className="h-7 gap-1 px-2 text-xs">
+                <Button
+                  variant="quiet"
+                  onClick={() => updateStatsPlace({ key: stats.key, step: "models" })}
+                  className="h-7 gap-1 px-2 text-xs"
+                >
                   <span>{t("stats.models.title")}</span>
                   <Icon name="right" className="size-3.5" />
                 </Button>
@@ -542,7 +571,7 @@ export const StatsLook = memo(function StatsLook({
         {mobileView === "models" && (
           <div className="flex min-w-0 flex-col gap-4">
             <div className="flex items-center justify-between gap-2 border-b border-rule pb-2">
-              <Button variant="quiet" onClick={() => setMobileView("detail")} className="h-7 gap-1 px-2 text-xs">
+              <Button variant="quiet" onClick={() => handleMobileBack("detail")} className="h-7 gap-1 px-2 text-xs">
                 <Icon name="left" className="size-3.5" />
                 <span>{t("stats.mobile.backToDetail")}</span>
               </Button>
@@ -557,11 +586,7 @@ export const StatsLook = memo(function StatsLook({
 
   return (
     <div className="stats-shell" data-stats-look="desktop">
-      {portalHost ? createPortal(indexNode, portalHost) : null}
       <div className="stats-columns">
-        {!portalHost && (
-          <div className="mb-4 rounded-md border border-rule bg-lit">{indexNode}</div>
-        )}
         {detailSection}
         {selectedRow && (
           <aside className="stats-aside" aria-label={t("stats.models.title")}>

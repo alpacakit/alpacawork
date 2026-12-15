@@ -520,10 +520,8 @@
       "attempt_other": "OK em {{count}} tentativas",
       "title": "Tentativas até o primeiro OK"
     },
-    "emptyDetail": "Selecione um item na lista para ver os detalhes e a evolução diária.",
+    "emptyDetail": "Selecione um item na lista para ver os detalhes e a evolução.",
     "emptyRanking": "Não há registros neste período.",
-    "fewOkOnly_one": "Apenas {{count}} OK",
-    "fewOkOnly_other": "Apenas {{count}} OKs",
     "fewVerdictsNoRate": "Proporção oculta com menos de 5 avaliações",
     "firstOk": {
       "attempts": "Média de tentativas",
@@ -543,15 +541,15 @@
       "label": "Tipo de entregável",
       "task": "Entregáveis da tarefa"
     },
-    "linkedCount_one": "{{count}} avaliação vinculada",
-    "linkedCount_other": "{{count}} avaliações vinculadas",
+    "linkedCount_one": "{{count}} avaliação de versões",
+    "linkedCount_other": "{{count}} avaliações de versões",
     "loadMore": "Mostrar mais",
     "loading": "Carregando…",
     "method": {
       "firstOk": "\"Até o primeiro OK\" calcula a média de avaliações, retrabalhos, tempo e tokens até o primeiro OK de cada item.",
       "lowSample": "Proporções e barras ficam ocultas com menos de 5 avaliações; ao ordenar por retrabalhos, linhas com menos de 5 OKs aparecem atenuadas abaixo.",
-      "missing": "Avaliações sem tempo ou tokens ficam fora das médias, com a contagem de ausentes exibida ao lado.",
-      "period": "Os períodos e dias seguem o calendário de {{zone}}.",
+      "missing": "Os totais somam os registros conhecidos com a contagem sem registro; as médias incluem apenas itens com dados completos.",
+      "period": "Os períodos e os intervalos por dia, semana ou mês seguem o calendário de {{zone}}.",
       "title": "Como é calculado"
     },
     "metric": {
@@ -565,6 +563,8 @@
     },
     "missingCount_one": "{{count}} sem registro",
     "missingCount_other": "{{count}} sem registro",
+    "missingPlus_one": "+ {{count}} sem registro",
+    "missingPlus_other": "+ {{count}} sem registro",
     "mobile": {
       "backToDetail": "Voltar aos detalhes",
       "backToList": "Voltar à lista"
@@ -573,8 +573,15 @@
       "count_one": "{{count}} modelo",
       "count_other": "{{count}} modelos",
       "empty": "Sem registros por modelo neste período.",
-      "firstOkAttempts": "Média de {{value}} tentativas até OK",
-      "title": "Modelos e esforço"
+      "firstOkAttempts": "Média {{value}} tentativas",
+      "missingTime_one": "{{count}} sem tempo",
+      "missingTime_other": "{{count}} sem tempo",
+      "missingTokens_one": "{{count}} sem tokens",
+      "missingTokens_other": "{{count}} sem tokens",
+      "reachedShort_one": "{{count}} atingido",
+      "reachedShort_other": "{{count}} atingidos",
+      "title": "Modelos e esforço",
+      "totalLabel": "Total"
     },
     "ng": "NG",
     "noComparisonShort": "Inicial / sem comparação",
@@ -590,7 +597,7 @@
       "empty": "Nenhum registro original correspondente.",
       "invalid": "Inválido",
       "kindLabel": "Tipo de registro",
-      "linked": "Avaliações vinculadas",
+      "linked": "Avaliações de versões",
       "openTaskHistory": "Abrir histórico de {{task}}",
       "sharedWork_one": "Registrado com {{count}} item em uma sessão",
       "sharedWork_other": "Registrado com {{count}} itens em uma sessão",
@@ -627,18 +634,26 @@
     "trend": {
       "activeDays_one": "{{count}} dia com registros",
       "activeDays_other": "{{count}} dias com registros",
+      "activeMonths_one": "{{count}} mês com registros",
+      "activeMonths_other": "{{count}} meses com registros",
+      "activeWeeks_one": "{{count}} semana com registros",
+      "activeWeeks_other": "{{count}} semanas com registros",
       "empty": "Sem avaliações registradas neste período.",
       "fewBase_one": "{{count}} avaliação (menos de 5, referência)",
       "fewBase_other": "{{count}} avaliações (menos de 5, referência)",
-      "hollowNote": "Pontos vazados indicam dias com menos de 5 avaliações (apenas referência).",
+      "hollowNote": "Pontos vazados indicam intervalos com menos de 5 avaliações (apenas referência).",
       "ngRate": "Taxa de NG",
       "ngRateShort": "NG {{value}}",
-      "noVerdictsDay": "Sem avaliações neste dia",
+      "noVerdictsBin": "Sem avaliações neste intervalo",
       "scopeAll": "Tudo",
       "scopeItem": "Item selecionado",
       "scopeLabel": "Escopo da evolução",
-      "subtitle": "Avaliações diárias OK/NG e taxa de NG de {{target}}",
-      "title": "Evolução diária das proporções",
+      "subtitle": {
+        "day": "Avaliações diárias OK/NG e taxa de NG de {{target}}",
+        "month": "Avaliações mensais OK/NG e taxa de NG de {{target}}",
+        "week": "Avaliações semanais OK/NG e taxa de NG de {{target}}"
+      },
+      "title": "Evolução das proporções",
       "verdictBase_one": "{{count}} avaliação",
       "verdictBase_other": "{{count}} avaliações",
       "verdicts": "Avaliações"

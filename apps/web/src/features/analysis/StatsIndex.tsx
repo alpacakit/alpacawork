@@ -11,13 +11,13 @@ import {
   formatStatsDuration,
   formatStatsTokens,
   partitionRankingRows,
-  STATS_LOW_SAMPLE,
+  statsVerdictShare,
 } from "./stats-state";
 
 /**
- * Left-column ranking list for the Statistics look (portaled into `#stats-index` on desktop and shown inline on
- * mobile). Supports check / category / deliverable modes, deliverable kind filter, sort selector, low-sample divider on
- * retry sort, and pagination.
+ * Ranking list for the Statistics look (shown in `LeftColumn` via `ListPane`'s `alternate` slot on desktop and inline
+ * on mobile). Supports check / category / deliverable modes, deliverable kind filter, sort selector, low-sample
+ * divider on retry sort, and pagination.
  */
 export function StatsIndex({
   by,
@@ -76,9 +76,8 @@ export function StatsIndex({
     ];
 
   const renderRow = (row: StatsRow, muted: boolean) => {
-    const active = row.key === selectedKey;
-    const verdictTotal = row.ok + row.ng;
-    const showBar = verdictTotal >= STATS_LOW_SAMPLE;
+    const active = selectedKey !== null && row.key === selectedKey;
+    const ngShare = statsVerdictShare(row.ok, row.ng);
     const title = row.name ?? (by === "category" ? t("stats.noFolder") : row.key);
     const idChip = by === "check" ? row.check : by === "deliverable" ? row.deliverable : null;
     const leadMetric = (() => {
@@ -104,6 +103,7 @@ export function StatsIndex({
             : format("times", row.ok + row.ng);
       }
     })();
+    const sortMissing = sort === "runMs" ? row.missingRunMs : sort === "tokens" ? row.missingTokens : 0;
 
     return (
       <li key={row.key}>
@@ -140,7 +140,7 @@ export function StatsIndex({
             )}
             <span>
               {t("stats.ok")} {row.ok} · {t("stats.ng")} {row.ng}
-              {showBar && ` (${share(row.ng / verdictTotal)})`}
+              {ngShare !== null && ` (${share(ngShare)})`}
             </span>
             {by !== "deliverable" && (
               <span className="text-soft">{t("stats.taskCount", { count: row.tasks })}</span>
@@ -151,12 +151,12 @@ export function StatsIndex({
                 {row.pathOnly > 0 && ` · ${t("stats.pathOnlyShort", { count: row.pathOnly })}`}
               </span>
             )}
-            {row.small && row.firstOk.reached > 0 && (
-              <span className="text-soft">{t("stats.fewOkOnly", { count: row.firstOk.reached })}</span>
+            {sortMissing > 0 && (
+              <span className="text-soft">{t("stats.missingCount", { count: sortMissing })}</span>
             )}
           </div>
 
-          {showBar && (
+          {ngShare !== null && (
             <div className="stats-ratio-bar mt-0.5" data-thin="true" aria-hidden="true">
               {row.ok > 0 && <i className="stats-ratio-ok" style={{ flex: row.ok }} />}
               {row.ng > 0 && <i className="stats-ratio-ng" style={{ flex: row.ng }} />}

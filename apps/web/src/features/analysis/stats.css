@@ -5,12 +5,12 @@
   min-width: 0;
 }
 
-/* Desktop 2-pane body inside FaceColumn (left index lives in LeftColumn #stats-index):
+/* Desktop 2-pane body inside FaceColumn (left index lives in LeftColumn via ListPane alternate):
    center overview + right model ranking. Keeps all 3 columns side by side at 1280px desktop width
    and collapses to 1 column when FaceColumn narrows (e.g. split reader open or tablet width). */
 .stats-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 16rem);
+  grid-template-columns: minmax(0, 1fr) minmax(14.5rem, 17.5rem);
   gap: 1.25rem;
   align-items: start;
   min-width: 0;
@@ -52,7 +52,7 @@
   }
 }
 
-/* Left index rail (inside LeftColumn #stats-index on desktop, inline on narrow viewports) */
+/* Left index rail (inside LeftColumn via ListPane alternate on desktop, inline on narrow viewports) */
 .stats-index {
   display: flex;
   flex-direction: column;

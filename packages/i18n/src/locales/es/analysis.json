@@ -520,10 +520,8 @@
       "attempt_other": "OK en {{count}} intentos",
       "title": "Intentos hasta el primer OK"
     },
-    "emptyDetail": "Selecciona un elemento de la lista para ver su desglose y evolución diaria.",
+    "emptyDetail": "Selecciona un elemento de la lista para ver su desglose y evolución.",
     "emptyRanking": "No hay registros en este periodo.",
-    "fewOkOnly_one": "Solo {{count}} OK",
-    "fewOkOnly_other": "Solo {{count}} OK",
     "fewVerdictsNoRate": "Porcentaje oculto con menos de 5 resultados",
     "firstOk": {
       "attempts": "Intentos medios",
@@ -543,15 +541,15 @@
       "label": "Tipo de entregable",
       "task": "Entregables de tarea"
     },
-    "linkedCount_one": "{{count}} resultado vinculado",
-    "linkedCount_other": "{{count}} resultados vinculados",
+    "linkedCount_one": "{{count}} resultado sobre versiones",
+    "linkedCount_other": "{{count}} resultados sobre versiones",
     "loadMore": "Mostrar más",
     "loading": "Cargando…",
     "method": {
       "firstOk": "«Hasta el primer OK» promedia resultados, reintentos, tiempo y tokens hasta el primer OK de cada elemento.",
       "lowSample": "Los porcentajes y barras se ocultan con menos de 5 resultados; al ordenar por reintentos, las filas con menos de 5 OK aparecen atenuadas abajo.",
-      "missing": "Los resultados sin tiempo o tokens quedan fuera del promedio y su recuento se muestra aparte.",
-      "period": "Los periodos y días usan el calendario de {{zone}}.",
+      "missing": "Los totales suman los registros conocidos junto con el recuento sin registrar; los promedios solo incluyen elementos con datos completos.",
+      "period": "Los periodos y los intervalos por día, semana o mes usan el calendario de {{zone}}.",
       "title": "Cómo se calcula"
     },
     "metric": {
@@ -565,6 +563,8 @@
     },
     "missingCount_one": "{{count}} sin registrar",
     "missingCount_other": "{{count}} sin registrar",
+    "missingPlus_one": "+ {{count}} sin registrar",
+    "missingPlus_other": "+ {{count}} sin registrar",
     "mobile": {
       "backToDetail": "Volver al desglose",
       "backToList": "Volver a la lista"
@@ -573,8 +573,15 @@
       "count_one": "{{count}} modelo",
       "count_other": "{{count}} modelos",
       "empty": "No hay registros por modelo en este periodo.",
-      "firstOkAttempts": "Media de {{value}} intentos hasta OK",
-      "title": "Modelos y esfuerzo"
+      "firstOkAttempts": "Media {{value}} intentos",
+      "missingTime_one": "{{count}} sin tiempo",
+      "missingTime_other": "{{count}} sin tiempo",
+      "missingTokens_one": "{{count}} sin tokens",
+      "missingTokens_other": "{{count}} sin tokens",
+      "reachedShort_one": "{{count}} alcanzado",
+      "reachedShort_other": "{{count}} alcanzados",
+      "title": "Modelos y esfuerzo",
+      "totalLabel": "Total"
     },
     "ng": "NG",
     "noComparisonShort": "Inicial / sin comparación",
@@ -590,7 +597,7 @@
       "empty": "No hay registros originales coincidentes.",
       "invalid": "No válido",
       "kindLabel": "Tipo de registro",
-      "linked": "Resultados vinculados",
+      "linked": "Resultados sobre versiones",
       "openTaskHistory": "Abrir historial de {{task}}",
       "sharedWork_one": "Registrado con {{count}} elemento en una sesión",
       "sharedWork_other": "Registrado con {{count}} elementos en una sesión",
@@ -627,18 +634,26 @@
     "trend": {
       "activeDays_one": "{{count}} día con datos",
       "activeDays_other": "{{count}} días con datos",
+      "activeMonths_one": "{{count}} mes con datos",
+      "activeMonths_other": "{{count}} meses con datos",
+      "activeWeeks_one": "{{count}} semana con datos",
+      "activeWeeks_other": "{{count}} semanas con datos",
       "empty": "No hay evolución de resultados en este periodo.",
       "fewBase_one": "{{count}} resultado (menos de 5, referencia)",
       "fewBase_other": "{{count}} resultados (menos de 5, referencia)",
-      "hollowNote": "Los puntos huecos indican días con menos de 5 resultados (solo referencia).",
+      "hollowNote": "Los puntos huecos indican intervalos con menos de 5 resultados (solo referencia).",
       "ngRate": "Tasa de NG",
       "ngRateShort": "NG {{value}}",
-      "noVerdictsDay": "Sin resultados este día",
+      "noVerdictsBin": "Sin resultados en este intervalo",
       "scopeAll": "Todo",
       "scopeItem": "Elemento elegido",
       "scopeLabel": "Ámbito de la evolución",
-      "subtitle": "Resultados diarios OK/NG y tasa de NG de {{target}}",
-      "title": "Evolución diaria de proporciones",
+      "subtitle": {
+        "day": "Resultados diarios OK/NG y tasa de NG de {{target}}",
+        "month": "Resultados mensuales OK/NG y tasa de NG de {{target}}",
+        "week": "Resultados semanales OK/NG y tasa de NG de {{target}}"
+      },
+      "title": "Evolución de proporciones",
       "verdictBase_one": "{{count}} resultado",
       "verdictBase_other": "{{count}} resultados",
       "verdicts": "Resultados"

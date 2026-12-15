@@ -1,62 +1,47 @@
 import { create } from "zustand";
-import type { StatsDay, StatsRow } from "./contract";
-import type { StatsBy, StatsDeliverableKind, StatsRecordKind, StatsSort } from "./data";
-import { addDays, daysBetween, decimalText, format, numberText } from "./format";
+import type { Bucket, StatsDay, StatsRow } from "./contract";
+import type { StatsRecordKind, StatsSort } from "./data";
+import { addDays, decimalText, format, numberText, weekday } from "./format";
 
 /** Fewer than five verdicts or first-OK items is treated as low-sample (matches contract `row.small`). */
 export const STATS_LOW_SAMPLE = 5;
 
 export type StatsTrendScope = "item" | "all";
-export type StatsMobileView = "index" | "detail" | "models";
 
+/**
+ * Transient in-page UI state for Statistics that does not belong in the URL (Back does not undo them):
+ * trend scope toggle, source-record sub-tab, and inline run preview disclosure.
+ * Target selection, filters, sort order, and mobile drill-down live in `AnalysisPlace.stats` (`place.ts`).
+ */
 type StatsUiState = {
-  by: StatsBy;
-  kind: StatsDeliverableKind;
-  sort: StatsSort;
-  selectedKey: string | null;
   trendScope: StatsTrendScope;
   recordsTab: StatsRecordKind;
-  mobileView: StatsMobileView;
   expandedRunKey: string | null;
-  setBy: (by: StatsBy) => void;
-  setKind: (kind: StatsDeliverableKind) => void;
-  setSort: (sort: StatsSort) => void;
-  selectRow: (key: string | null, openDetailOnMobile?: boolean) => void;
   setTrendScope: (scope: StatsTrendScope) => void;
   setRecordsTab: (tab: StatsRecordKind) => void;
-  setMobileView: (view: StatsMobileView) => void;
   toggleRun: (runKey: string) => void;
+  clearExpandedRun: () => void;
 };
 
 export const useStatsState = create<StatsUiState>((set) => ({
-  by: "check",
-  kind: "task",
-  sort: "count",
-  selectedKey: null,
   trendScope: "item",
   recordsTab: "verdicts",
-  mobileView: "index",
   expandedRunKey: null,
-  setBy: (by) => set((state) => ({
-    by,
-    sort: by !== "deliverable" && state.sort === "changes" ? "count" : state.sort,
-    recordsTab: by !== "deliverable" && state.recordsTab === "versions" ? "verdicts" : state.recordsTab,
-    selectedKey: null,
-    mobileView: "index",
-    expandedRunKey: null,
-  })),
-  setKind: (kind) => set({ kind, selectedKey: null, mobileView: "index", expandedRunKey: null }),
-  setSort: (sort) => set({ sort }),
-  selectRow: (selectedKey, openDetailOnMobile = false) => set((state) => ({
-    selectedKey,
-    expandedRunKey: null,
-    mobileView: openDetailOnMobile && selectedKey ? "detail" : state.mobileView,
-  })),
   setTrendScope: (trendScope) => set({ trendScope }),
   setRecordsTab: (recordsTab) => set({ recordsTab, expandedRunKey: null }),
-  setMobileView: (mobileView) => set({ mobileView }),
   toggleRun: (runKey) => set((state) => ({ expandedRunKey: state.expandedRunKey === runKey ? null : runKey })),
+  clearExpandedRun: () => set({ expandedRunKey: null }),
 }));
+
+/**
+ * Single authoritative rule for displaying a verdict NG share in text or ratio bars:
+ * returns `null` whenever total verdicts are below `STATS_LOW_SAMPLE` so overview, ranking rows, and trend never
+ * disagree or surface misleading `0%`/`100%` figures on thin samples.
+ */
+export function statsVerdictShare(ok: number, ng: number): number | null {
+  const total = ok + ng;
+  return total >= STATS_LOW_SAMPLE ? ng / total : null;
+}
 
 /** Splits ranking rows on retry sort so low-sample (`small`) rows sit behind a muted divider. */
 export function partitionRankingRows(rows: readonly StatsRow[], sort: StatsSort): {
@@ -80,41 +65,77 @@ export type StatsTrendBin = {
   ok: number;
   ng: number;
   total: number;
-  /** NG share for the line (computed even on low-sample days, which render hollow). Null when no verdicts on that day. */
+  /** NG share plotted on the line (hollow when `lowSample`). Null when the bin has zero verdicts. */
   ngShare: number | null;
-  /** True when the day has verdicts but fewer than STATS_LOW_SAMPLE or the server withheld ngShare. */
+  /** NG share shown as text, following the single `< STATS_LOW_SAMPLE` rule (`null` under 5 verdicts). */
+  displayNgShare: number | null;
+  /** True when the bin has verdicts but fewer than `STATS_LOW_SAMPLE`. */
   lowSample: boolean;
 };
 
+function trendBucketStart(day: string, bucket: Bucket): string {
+  if (bucket === "day") return day;
+  if (bucket === "month") return `${day.slice(0, 7)}-01`;
+  return addDays(day, -weekday(day));
+}
+
+function nextTrendBucketStart(start: string, bucket: Bucket): string {
+  if (bucket === "day") return addDays(start, 1);
+  if (bucket === "week") return addDays(start, 7);
+  return `${addDays(start, 32).slice(0, 7)}-01`;
+}
+
 /**
- * Expands sparse daily verdict rows into a contiguous calendar series over `period`, keeping empty days as zero-volume
- * breaks in the ratio line.
+ * Aggregates sparse daily verdict rows into contiguous day, Monday-week, or calendar-month bins over `period`,
+ * matching the server's `calendar.ts` bucketing rules. Weekly and monthly NG shares are computed from the summed OK
+ * and NG counts in each bin rather than averaging daily percentages.
  */
-export function buildTrendBins(trend: readonly StatsDay[], period: { from: string; to: string }): StatsTrendBin[] {
-  const byDay = new Map<string, StatsDay>();
-  for (const point of trend) byDay.set(point.day, point);
-  const length = Math.max(1, daysBetween(period.from, period.to));
-  const out: StatsTrendBin[] = [];
-  for (let offset = 0; offset < length; offset++) {
-    const day = addDays(period.from, offset);
-    const hit = byDay.get(day);
-    if (!hit) {
-      out.push({ from: day, to: day, complete: true, ok: 0, ng: 0, total: 0, ngShare: null, lowSample: false });
-      continue;
+export function buildTrendBins(
+  trend: readonly StatsDay[],
+  period: { from: string; to: string },
+  bucket: Bucket = "day",
+  today?: string,
+): StatsTrendBin[] {
+  if (!period.from || !period.to || period.from > period.to) return [];
+  const totalsByBucket = new Map<string, { ok: number; ng: number }>();
+  for (const point of trend) {
+    if (point.day < period.from || point.day > period.to) continue;
+    const key = trendBucketStart(point.day, bucket);
+    const existing = totalsByBucket.get(key);
+    if (existing) {
+      existing.ok += point.ok;
+      existing.ng += point.ng;
+    } else {
+      totalsByBucket.set(key, { ok: point.ok, ng: point.ng });
     }
-    const total = hit.ok + hit.ng;
-    const computedShare = total > 0 ? hit.ng / total : null;
-    const ngShare = hit.ngShare ?? computedShare;
+  }
+
+  const endLimit = today && today < period.to ? today : period.to;
+  const out: StatsTrendBin[] = [];
+  for (let start = trendBucketStart(period.from, bucket); start <= period.to;) {
+    const next = nextTrendBucketStart(start, bucket);
+    const end = addDays(next, -1);
+    const from = start < period.from ? period.from : start;
+    const to = end > period.to ? period.to : end;
+    const complete = period.from <= start && end <= endLimit;
+    const hit = totalsByBucket.get(start);
+    const ok = hit?.ok ?? 0;
+    const ng = hit?.ng ?? 0;
+    const total = ok + ng;
+    const ngShare = total > 0 ? ng / total : null;
+    const displayNgShare = statsVerdictShare(ok, ng);
     out.push({
-      from: day,
-      to: day,
-      complete: true,
-      ok: hit.ok,
-      ng: hit.ng,
+      from,
+      to,
+      complete,
+      ok,
+      ng,
       total,
       ngShare,
-      lowSample: total > 0 && (total < STATS_LOW_SAMPLE || hit.ngShare === null),
+      displayNgShare,
+      lowSample: total > 0 && displayNgShare === null,
     });
+    start = next;
   }
   return out;
 }

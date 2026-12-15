@@ -1,7 +1,7 @@
-import { memo, useMemo, useRef, type RefObject } from "react";
+import { lazy, memo, Suspense, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
@@ -16,6 +16,16 @@ import { ListPane } from "./ListPane";
 import { useCountPlace } from "./list-counts";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
+
+const StatsIndexPane = lazy(() =>
+  import("@/features/analysis/StatsIndexPane").then((module) => ({ default: module.StatsIndexPane })),
+);
+
+const STATS_INDEX_ALTERNATE = (
+  <Suspense fallback={<RegionSkeleton shape="rows" />}>
+    <StatsIndexPane />
+  </Suspense>
+);
 
 /**
  * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
@@ -44,10 +54,11 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
         <ListHeader ready={ready} trailing={LIST_VIEW_BUTTONS} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
-          <div id="stats-index" className={statsIndexActive ? "flex min-h-0 flex-1 flex-col" : "hidden"} />
-          <div className={cn("min-h-0 flex-1 flex-col", statsIndexActive ? "hidden" : "flex")}>
-            <ListPane ready={ready} widthTier={listTier} />
-          </div>
+          <ListPane
+            ready={ready}
+            widthTier={listTier}
+            alternate={statsIndexActive ? STATS_INDEX_ALTERNATE : undefined}
+          />
           <div aria-hidden="true" className="h-[calc(var(--inbox-ctrl-h)+var(--inbox-sp-2)*2)] flex-none" />
         </div>
       </div>

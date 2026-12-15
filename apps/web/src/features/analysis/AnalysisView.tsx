@@ -10,7 +10,7 @@ import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from
 import { daysBetween, spanLabel } from "./format";
 import { Seg } from "@/components/ui/tabs";
 import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
-import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
+import { cardSpanOf, listOnAnswer, statsPlaceOf, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { TasksLook } from "./TasksLook";
@@ -18,7 +18,6 @@ import { FaceSkeleton } from "./FaceSkeleton";
 import { UsageLook } from "./UsageLook";
 import { StatsLook } from "./StatsLook";
 import { WorkBand } from "./WorkBand";
-import { useStatsState } from "./stats-state";
 import { useStatsRanking } from "./data";
 import { PERIODS, type Head, type Period, type TasksView, type UsageSeriesView, type UsageView } from "./contract";
 import type { LaunchAnswers } from "./Launches";
@@ -47,15 +46,13 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
   // What is seen first is read first: the look shown (the AI's use draws the tasks' finished too); its breakdown reads
   // on its own when it comes near the screen (TasksBreakdown, Breakdown).
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const statsBy = useStatsState(state => state.by);
-  const statsKind = useStatsState(state => state.kind);
-  const statsSort = useStatsState(state => state.sort);
+  const statsPlace = statsPlaceOf(place);
   const tasks = useTasksView(project, place.span, bucket, null, place.look !== "stats");
   const usage = useUsageView(project, place.span, bucket, null, place.look === "usage");
   // The look's answers are one set (the AI's use draws its finished tasks too): the days said above and the numbers
   // under them are always the same set's, the last whole one until the new choice's has wholly come.
   const launches = useLaunchReads(project, place.span, bucket, place.look === "usage");
-  const stats = useStatsRanking(project, place.span, statsBy, statsKind, statsSort, place.look === "stats");
+  const stats = useStatsRanking(project, place.span, statsPlace.by, statsPlace.kind, statsPlace.sort, place.look === "stats");
   const statsPages = stats.data?.pages ?? [];
   const statsHead: Head | undefined = statsPages[0]?.head;
   const set = useReadSet(place.look, place.look === "tasks" ? [tasks] : place.look === "usage" ? [usage, tasks, ...launches] : []);
@@ -111,6 +108,7 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
       days && head ? (
         <StatsLook
           project={project}
+          place={place}
           span={place.span}
           days={days}
           zone={zoneName(head.timeZone)}
@@ -125,6 +123,7 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
       ) : stats.error ? (
         <StatsLook
           project={project}
+          place={place}
           span={place.span}
           days={{ from: "", to: "" }}
           zone=""

@@ -25,7 +25,43 @@ export type ListValue = AnalysisValue;
  * is the reader over the face (the URL's `task`), as on the list of tasks. The span and the layers are what Back undoes
  * one at a time; the look is written over the current step.
  */
-export type Look = "tasks" | "usage" | "stats";
+export const LOOKS = ["tasks", "usage", "stats"] as const;
+export type Look = typeof LOOKS[number];
+export const STATS_BYS = ["check", "category", "deliverable"] as const;
+export type StatsBy = typeof STATS_BYS[number];
+export const STATS_KINDS = ["task", "evidence", "all"] as const;
+export type StatsDeliverableKind = typeof STATS_KINDS[number];
+export const STATS_SORTS = ["count", "tasks", "runMs", "tokens", "retries", "changes"] as const;
+export type StatsSort = typeof STATS_SORTS[number];
+export const STATS_STEPS = ["index", "detail", "models"] as const;
+export type StatsStep = typeof STATS_STEPS[number];
+/** What the statistics look (`look=stats`) has chosen, kept in the URL so Back and reload restore it. */
+export type StatsPlace = {
+  by: StatsBy;
+  kind: StatsDeliverableKind;
+  sort: StatsSort;
+  key: string | null;
+  step: StatsStep;
+};
+export const DEFAULT_STATS_PLACE: StatsPlace = { by: "check", kind: "task", sort: "count", key: null, step: "index" };
+export function normalizeStatsPlace(raw?: Partial<StatsPlace> | null): StatsPlace {
+  const by: StatsBy = raw?.by && STATS_BYS.includes(raw.by) ? raw.by : "check";
+  const kind: StatsDeliverableKind = by === "deliverable" && raw?.kind && STATS_KINDS.includes(raw.kind) ? raw.kind : "task";
+  const rawSort: StatsSort = raw?.sort && STATS_SORTS.includes(raw.sort) ? raw.sort : "count";
+  const sort: StatsSort = by !== "deliverable" && rawSort === "changes" ? "count" : rawSort;
+  const key = raw?.key && raw.key.length <= 1024 ? raw.key : null;
+  const rawStep: StatsStep = raw?.step && STATS_STEPS.includes(raw.step) ? raw.step : "index";
+  const step: StatsStep = key ? rawStep : "index";
+  return { by, kind, sort, key, step };
+}
+export const statsPlaceOf = (place: AnalysisPlace | null | undefined): StatsPlace =>
+  normalizeStatsPlace(place?.look === "stats" ? place.stats : null);
+export const sameStatsPlace = (a: StatsPlace, b: StatsPlace) =>
+  a.by === b.by && a.kind === b.kind && a.sort === b.sort && a.key === b.key && a.step === b.step;
+export function withStatsPlace(place: AnalysisPlace, patch: Partial<StatsPlace>): AnalysisPlace {
+  const current = statsPlaceOf(place);
+  return { ...place, look: "stats", stats: normalizeStatsPlace({ ...current, ...patch }) };
+}
 /** A span: one of the named periods ending today, or whole days chosen on a chart or stepped to. */
 export type Span = { period: Period } | { from: string; to: string };
 /**
@@ -42,8 +78,8 @@ export type ListPlace = { set: ListSet; value: ListValue | null; group: Group | 
 export const CARD_PERIODS = ["7d", "28d", "all"] as const;
 export type CardPeriod = typeof CARD_PERIODS[number];
 export type CardSpan = { length: CardPeriod; end: string | null };
-/** `card`: the share card open over the analysis, and its days. */
-export type AnalysisPlace = { look: Look; span: Span; list: ListPlace | null; card: CardSpan | null };
+/** `card`: the share card open over the analysis, and its days. `stats`: chosen target/sort/step when `look === "stats"`. */
+export type AnalysisPlace = { look: Look; span: Span; list: ListPlace | null; card: CardSpan | null; stats?: StatsPlace | null };
 
 export const DEFAULT_SPAN: Span = { period: "7d" };
 export const analysisHome = (look: Look = "tasks", span: Span = DEFAULT_SPAN): AnalysisPlace => ({ look, span, list: null, card: null });
@@ -83,18 +119,33 @@ export function readAnalysis(url: Values): AnalysisPlace | null {
   // tools, MCP: every launch that used one).
   if (list && (list.group === null ? list.member !== null : list.member === null && !WHOLE_GROUPS.has(list.group))) { list.group = null; list.member = null; }
   const card = url.get("card");
-  return { look, span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
+  const stats = look === "stats" ? normalizeStatsPlace({
+    by: oneOf(STATS_BYS, url.get("sby")) ?? undefined,
+    kind: oneOf(STATS_KINDS, url.get("skind")) ?? undefined,
+    sort: oneOf(STATS_SORTS, url.get("ssort")) ?? undefined,
+    key: url.get("skey"),
+    step: oneOf(STATS_STEPS, url.get("sstep")) ?? undefined,
+  }) : null;
+  return { look, span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card), ...(stats ? { stats } : {}) };
 }
 
 /** The breakdowns whose whole has a list of its own (every launch that used any of them). */
 const WHOLE_GROUPS = new Set<Group>(["skill", "tool", "mcp"]);
-export const ANALYSIS_KEYS = ["face", "look", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card"] as const;
+export const ANALYSIS_KEYS = ["face", "look", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card", "sby", "skind", "ssort", "skey", "sstep"] as const;
 /** The URL's values for a place, in one order, the defaults left out. */
 export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KEYS[number], string][] {
   if (!place) return [];
   const out: [typeof ANALYSIS_KEYS[number], string][] = [["face", "analysis"]];
   if (place.look !== "tasks") out.push(["look", place.look]);
   if (!sameSpan(place.span, DEFAULT_SPAN)) out.push(["span", spanText(place.span)]);
+  if (place.look === "stats") {
+    const stats = statsPlaceOf(place);
+    if (stats.by !== DEFAULT_STATS_PLACE.by) out.push(["sby", stats.by]);
+    if (stats.kind !== DEFAULT_STATS_PLACE.kind) out.push(["skind", stats.kind]);
+    if (stats.sort !== DEFAULT_STATS_PLACE.sort) out.push(["ssort", stats.sort]);
+    if (stats.key !== null) out.push(["skey", stats.key]);
+    if (stats.step !== DEFAULT_STATS_PLACE.step) out.push(["sstep", stats.step]);
+  }
   if (place.list) {
     out.push(["list", place.list.set]);
     if (place.list.value) out.push(["measure", place.list.value]);
@@ -128,7 +179,11 @@ export function belowLayer(place: AnalysisPlace, depth: number): AnalysisPlace {
  */
 export function analysisMoved(before: AnalysisPlace | null, after: AnalysisPlace | null): boolean {
   if (!before || !after) return before !== after;
-  return !sameSpan(before.span, after.span);
+  if (!sameSpan(before.span, after.span)) return true;
+  if (before.look === "stats" && after.look === "stats") {
+    return !sameStatsPlace(statsPlaceOf(before), statsPlaceOf(after));
+  }
+  return false;
 }
 
 /** The whole days of a span, by the server's today and its first day of records. */

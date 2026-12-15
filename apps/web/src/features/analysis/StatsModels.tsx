@@ -13,8 +13,8 @@ import {
 
 /**
  * Right-column model & effort ranking for the selected check, category, or deliverable.
- * On deliverables, also groups creator sessions from the loaded version records so readers can jump straight to each
- * version they created.
+ * Clearly labels known totals alongside unrecorded counts, and shows average attempts, duration, and tokens until
+ * first OK for each initial actor when available.
  */
 export function StatsModels({
   by,
@@ -67,6 +67,22 @@ export function StatsModels({
     return [...grouped.values()];
   }, [by, versionRecords]);
 
+  const formatMissingPair = (
+    knownRunMs: number | null,
+    knownTokens: number | null,
+    missingRunMs: number,
+    missingTokens: number,
+  ): string | null => {
+    if (missingRunMs <= 0 && missingTokens <= 0) return null;
+    const anyKnown = knownRunMs !== null || knownTokens !== null;
+    const missingKey = anyKnown ? "stats.missingPlus" : "stats.missingCount";
+    if (missingRunMs === missingTokens) return t(missingKey, { count: missingRunMs });
+    const parts: string[] = [];
+    if (missingRunMs > 0) parts.push(t("stats.models.missingTime", { count: missingRunMs }));
+    if (missingTokens > 0) parts.push(t("stats.models.missingTokens", { count: missingTokens }));
+    return anyKnown ? `+ ${parts.join(" · ")}` : parts.join(" · ");
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-5" data-stats-models="">
       <section aria-labelledby="stats-models-heading" className="min-w-0">
@@ -86,11 +102,14 @@ export function StatsModels({
             {models.map((item, index) => {
               const actor = actorDisplayName(item, t("stats.unrecorded"));
               const widthPct = Math.max(4, Math.round((item.count / maxCount) * 100));
-              const missingCount = Math.max(item.missingRunMs, item.missingTokens);
+              const totalMissing = formatMissingPair(item.runMs, item.tokens, item.missingRunMs, item.missingTokens);
+              const firstOkMissing = item.firstOk
+                ? formatMissingPair(item.firstOk.runMs, item.firstOk.tokens, item.firstOk.missingRunMs, item.firstOk.missingTokens)
+                : null;
               return (
                 <li
                   key={`${item.agent ?? ""}:${item.model ?? ""}:${item.effort ?? ""}:${index}`}
-                  className="flex min-w-0 flex-col gap-1 border-t border-rule pt-2.5 first:border-t-0 first:pt-0"
+                  className="flex min-w-0 flex-col gap-1.5 border-t border-rule pt-3 first:border-t-0 first:pt-0"
                 >
                   <div className="flex min-w-0 items-baseline justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-medium text-ink" title={actor.primary}>
@@ -113,36 +132,42 @@ export function StatsModels({
                     <div className="h-full rounded-[2px] bg-working" style={{ width: `${widthPct}%` }} />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted tabular-nums">
-                    <span>{formatStatsDuration(item.runMs, units)}</span>
-                    <span className="text-soft" aria-hidden="true">·</span>
-                    <span>{formatStatsTokens(item.tokens)}</span>
-                    {missingCount > 0 && (
-                      <>
+                  <dl className="m-0 flex flex-col gap-1 text-xs tabular-nums">
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-soft">{t("stats.models.totalLabel")}</dt>
+                      <dd className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted">
+                        <span className="font-medium text-ink">{formatStatsDuration(item.runMs, units)}</span>
                         <span className="text-soft" aria-hidden="true">·</span>
-                        <span className="text-soft">{t("stats.missingCount", { count: missingCount })}</span>
-                      </>
-                    )}
-                  </div>
-
-                  {item.firstOk && (
-                    <div className="flex flex-wrap items-center gap-x-2 text-xs text-soft tabular-nums">
-                      {item.firstOk.reached > 0 ? (
-                        <>
-                          <span>
-                            {t("stats.models.firstOkAttempts", {
-                              value: formatStatsDecimal(item.firstOk.attempts),
-                            })}
-                          </span>
-                          {item.firstOk.reached < STATS_LOW_SAMPLE && (
-                            <span>{t("stats.fewOkOnly", { count: item.firstOk.reached })}</span>
-                          )}
-                        </>
-                      ) : (
-                        <span>{t("stats.unreached")}</span>
-                      )}
+                        <span className="font-medium text-ink">{formatStatsTokens(item.tokens)}</span>
+                        {totalMissing && <span className="text-soft">{totalMissing}</span>}
+                      </dd>
                     </div>
-                  )}
+
+                    {item.firstOk && (
+                      <div className="flex flex-col gap-0.5 pt-0.5">
+                        <dt className="flex flex-wrap items-baseline justify-between gap-x-2 text-soft">
+                          <span>{t("stats.firstOk.title")}</span>
+                          {item.firstOk.reached > 0 && item.firstOk.reached < STATS_LOW_SAMPLE && (
+                            <span>{t("stats.models.reachedShort", { count: item.firstOk.reached })}</span>
+                          )}
+                        </dt>
+                        <dd className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted">
+                          {item.firstOk.reached > 0 ? (
+                            <>
+                              <span>{t("stats.models.firstOkAttempts", { value: formatStatsDecimal(item.firstOk.attempts) })}</span>
+                              <span className="text-soft" aria-hidden="true">·</span>
+                              <span>{formatStatsDuration(item.firstOk.runMs, units)}</span>
+                              <span className="text-soft" aria-hidden="true">·</span>
+                              <span>{formatStatsTokens(item.firstOk.tokens)}</span>
+                              {firstOkMissing && <span className="text-soft">{firstOkMissing}</span>}
+                            </>
+                          ) : (
+                            <span className="text-soft">{t("stats.unreached")}</span>
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
                 </li>
               );
             })}

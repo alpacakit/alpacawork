@@ -496,10 +496,8 @@
       "attempt_other": "OK in {{count}} tries",
       "title": "Tries until first OK"
     },
-    "emptyDetail": "Select an item from the list to inspect its breakdown and daily trend.",
+    "emptyDetail": "Select an item from the list to inspect its breakdown and ratio trend.",
     "emptyRanking": "No records in this period.",
-    "fewOkOnly_one": "Only {{count}} OK",
-    "fewOkOnly_other": "Only {{count}} OKs",
     "fewVerdictsNoRate": "Share hidden under 5 verdicts",
     "firstOk": {
       "attempts": "Avg tries",
@@ -519,15 +517,15 @@
       "label": "Deliverable kind",
       "task": "Task deliverables"
     },
-    "linkedCount_one": "{{count}} linked verdict",
-    "linkedCount_other": "{{count}} linked verdicts",
+    "linkedCount_one": "{{count}} version verdict",
+    "linkedCount_other": "{{count}} version verdicts",
     "loadMore": "Show more",
     "loading": "Loading…",
     "method": {
       "firstOk": "\"Until first OK\" averages verdicts, retries, time, and tokens up to each item's first OK.",
       "lowSample": "Shares and bars stay hidden under 5 verdicts; when sorting by retries, rows under 5 OKs appear muted below.",
-      "missing": "Verdicts missing time or tokens are left out of averages, with missing counts shown alongside.",
-      "period": "Periods and daily buckets use {{zone}} calendar dates.",
+      "missing": "Totals sum recorded entries alongside the unrecorded count; averages include only items with complete records.",
+      "period": "Periods and day/week/month buckets use {{zone}} calendar dates.",
       "title": "How these are counted"
     },
     "metric": {
@@ -541,6 +539,8 @@
     },
     "missingCount_one": "{{count}} unrecorded",
     "missingCount_other": "{{count}} unrecorded",
+    "missingPlus_one": "+ {{count}} unrecorded",
+    "missingPlus_other": "+ {{count}} unrecorded",
     "mobile": {
       "backToDetail": "Back to breakdown",
       "backToList": "Back to list"
@@ -549,8 +549,15 @@
       "count_one": "{{count}} model",
       "count_other": "{{count}} models",
       "empty": "No model records in this period.",
-      "firstOkAttempts": "Avg {{value}} tries to OK",
-      "title": "Models & effort"
+      "firstOkAttempts": "Avg {{value}} tries",
+      "missingTime_one": "{{count}} missing time",
+      "missingTime_other": "{{count}} missing time",
+      "missingTokens_one": "{{count}} missing tokens",
+      "missingTokens_other": "{{count}} missing tokens",
+      "reachedShort_one": "{{count}} reached",
+      "reachedShort_other": "{{count}} reached",
+      "title": "Models & effort",
+      "totalLabel": "Total"
     },
     "ng": "NG",
     "noComparisonShort": "Initial / no diff",
@@ -566,7 +573,7 @@
       "empty": "No matching source records.",
       "invalid": "Invalid",
       "kindLabel": "Source record type",
-      "linked": "Linked verdicts",
+      "linked": "Version verdicts",
       "openTaskHistory": "Open {{task}} history",
       "sharedWork_one": "Recorded with {{count}} item in one session",
       "sharedWork_other": "Recorded with {{count}} items in one session",
@@ -603,18 +610,26 @@
     "trend": {
       "activeDays_one": "{{count}} active day",
       "activeDays_other": "{{count}} active days",
+      "activeMonths_one": "{{count}} active month",
+      "activeMonths_other": "{{count}} active months",
+      "activeWeeks_one": "{{count}} active week",
+      "activeWeeks_other": "{{count}} active weeks",
       "empty": "No verdicts recorded in this period.",
       "fewBase_one": "{{count}} verdict (under 5, reference)",
       "fewBase_other": "{{count}} verdicts (under 5, reference)",
-      "hollowNote": "Hollow dots mark days with fewer than 5 verdicts (reference only).",
+      "hollowNote": "Hollow dots mark intervals with fewer than 5 verdicts (reference only).",
       "ngRate": "NG share",
       "ngRateShort": "NG {{value}}",
-      "noVerdictsDay": "No verdicts on this day",
+      "noVerdictsBin": "No verdicts in this period",
       "scopeAll": "All",
       "scopeItem": "Selected item",
       "scopeLabel": "Trend scope",
-      "subtitle": "Daily OK/NG verdicts and NG share for {{target}}",
-      "title": "Daily ratio trend",
+      "subtitle": {
+        "day": "Daily OK/NG verdicts and NG share for {{target}}",
+        "month": "Monthly OK/NG verdicts and NG share for {{target}}",
+        "week": "Weekly OK/NG verdicts and NG share for {{target}}"
+      },
+      "title": "Ratio trend",
       "verdictBase_one": "{{count}} verdict",
       "verdictBase_other": "{{count}} verdicts",
       "verdicts": "Verdicts"

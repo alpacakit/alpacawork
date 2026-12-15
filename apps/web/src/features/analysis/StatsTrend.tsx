@@ -1,16 +1,18 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
-import type { StatsDay } from "./contract";
+import type { Bucket, StatsDay } from "./contract";
 import { format, share, unitOf } from "./format";
+import { useChoices } from "./parts";
 import { BarChart, binsKey, ChartGroup, DayAxis, Parts, Row, RowName, useScale, type Overlay, type RowSay } from "./rows";
-import { buildTrendBins, type StatsTrendScope } from "./stats-state";
+import { buildTrendBins, statsVerdictShare, type StatsTrendScope } from "./stats-state";
 
 type Days = { from: string; to: string };
 
 /**
- * Daily NG-rate trend over OK/NG verdict volume, built on the same `ChartGroup` + `BarChart` + `DayAxis` components
- * as Tasks and AI Usage. Days with fewer than 5 verdicts render hollow line dots so thin samples never look solid.
+ * Ratio trend over OK/NG verdict volume, built on the same `ChartGroup` + `BarChart` + `DayAxis` components and
+ * day/week/month bucket selector as Tasks and AI Usage. Text shares follow the single `< 5` rule (`statsVerdictShare`)
+ * while low-sample bins plot hollow dots on the trend line.
  */
 export function StatsTrend({
   itemTrend,
@@ -36,28 +38,27 @@ export function StatsTrend({
   hasItem: boolean;
 }) {
   const { t } = useTranslation("analysis");
+  const bucket = useChoices(state => state.bucket);
   const effectiveScope: StatsTrendScope = hasItem ? scope : "all";
   const activeTrend = effectiveScope === "item" ? itemTrend : allTrend;
   const firstDay = effectiveScope === "item" ? itemFirstDay : allFirstDay;
 
-  const bins = useMemo(() => buildTrendBins(activeTrend, days), [activeTrend, days]);
+  const bins = useMemo(() => buildTrendBins(activeTrend, days, bucket, today), [activeTrend, days, bucket, today]);
   const totals = useMemo(() => {
     let ok = 0;
     let ng = 0;
-    let activeDays = 0;
+    let activeBins = 0;
     for (const bin of bins) {
       ok += bin.ok;
       ng += bin.ng;
-      if (bin.total > 0) activeDays++;
+      if (bin.total > 0) activeBins++;
     }
-    const total = ok + ng;
     return {
       ok,
       ng,
-      total,
-      activeDays,
-      ngShare: total >= 5 ? ng / total : null,
-      rawNgShare: total > 0 ? ng / total : null,
+      total: ok + ng,
+      activeBins,
+      ngShare: statsVerdictShare(ok, ng),
     };
   }, [bins]);
 
@@ -91,19 +92,24 @@ export function StatsTrend({
       color: "var(--wasted-trend)",
       value: (at) => {
         const bin = bins[at];
-        if (!bin || bin.ngShare === null) return "—";
-        return share(bin.ngShare);
+        if (!bin || bin.displayNgShare === null) return "—";
+        return share(bin.displayNgShare);
       },
       base: (at) => {
         const bin = bins[at];
-        if (!bin || bin.total === 0) return t("stats.trend.noVerdictsDay");
-        if (bin.lowSample) return t("stats.trend.fewBase", { count: bin.total });
+        if (!bin || bin.total === 0) return t("stats.trend.noVerdictsBin");
+        if (bin.displayNgShare === null) return t("stats.trend.fewBase", { count: bin.total });
         return t("stats.trend.verdictBase", { count: bin.total });
       },
     },
   }], [bins, t]);
 
   const scopeTitle = effectiveScope === "item" && itemLabel ? itemLabel : t("stats.trend.scopeAll");
+  const activeBinsText = bucket === "day"
+    ? t("stats.trend.activeDays", { count: totals.activeBins })
+    : bucket === "week"
+      ? t("stats.trend.activeWeeks", { count: totals.activeBins })
+      : t("stats.trend.activeMonths", { count: totals.activeBins });
 
   return (
     <section aria-labelledby="stats-trend-heading" className="min-w-0">
@@ -113,20 +119,32 @@ export function StatsTrend({
             {t("stats.trend.title")}
           </h3>
           <p className="m-0 truncate text-xs text-soft">
-            {t("stats.trend.subtitle", { target: scopeTitle })}
+            {t(`stats.trend.subtitle.${bucket}`, { target: scopeTitle })}
           </p>
         </div>
-        {hasItem && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {hasItem && (
+            <Seg
+              label={t("stats.trend.scopeLabel")}
+              value={effectiveScope}
+              onChange={(value) => onScopeChange(value as StatsTrendScope)}
+              items={[
+                ["item", t("stats.trend.scopeItem")],
+                ["all", t("stats.trend.scopeAll")],
+              ]}
+            />
+          )}
           <Seg
-            label={t("stats.trend.scopeLabel")}
-            value={effectiveScope}
-            onChange={(value) => onScopeChange(value as StatsTrendScope)}
+            label={t("bucket.label")}
+            value={bucket}
+            onChange={(next) => useChoices.getState().choose({ bucket: next as Bucket })}
             items={[
-              ["item", t("stats.trend.scopeItem")],
-              ["all", t("stats.trend.scopeAll")],
+              ["day", t("bucket.day")],
+              ["week", t("bucket.week")],
+              ["month", t("bucket.month")],
             ]}
           />
-        )}
+        </div>
       </div>
 
       {totals.total === 0 ? (
@@ -138,7 +156,7 @@ export function StatsTrend({
           bins={bins}
           span={days}
           today={today}
-          bucket="day"
+          bucket={bucket}
           rows={rows}
           open={() => {}}
         >
@@ -167,18 +185,16 @@ export function StatsTrend({
                     name: t("stats.trend.ngRate"),
                     color: "var(--wasted-trend)",
                     value: <b className="font-semibold text-ink tabular-nums">
-                      {totals.ngShare !== null ? share(totals.ngShare) : totals.rawNgShare !== null ? `${share(totals.rawNgShare)}` : "—"}
+                      {totals.ngShare !== null ? share(totals.ngShare) : "—"}
                     </b>,
-                    base: totals.total < 5
-                      ? t("stats.trend.fewBase", { count: totals.total })
-                      : t("stats.trend.activeDays", { count: totals.activeDays }),
+                    base: totals.ngShare === null ? t("stats.fewVerdictsNoRate") : activeBinsText,
                   }}
                 />
               </div>
             }
           >
             <BarChart
-              key={`${effectiveScope}:${binsKey(bins)}`}
+              key={`${effectiveScope}:${bucket}:${binsKey(bins)}`}
               row={0}
               height="h-28 narrow:h-24"
               scale={scale}

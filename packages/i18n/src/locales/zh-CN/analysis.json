@@ -468,9 +468,8 @@
       "attempt_other": "第 {{count}} 次 OK",
       "title": "首次 OK 所需次数分布"
     },
-    "emptyDetail": "从左侧列表选择一项以查看明细和每日走势。",
+    "emptyDetail": "从左侧列表选择一项以查看明细和比例走势。",
     "emptyRanking": "此时间段内暂无可统计记录。",
-    "fewOkOnly_other": "仅 {{count}} 项 OK",
     "fewVerdictsNoRate": "不足 5 次判定，隐藏比例",
     "firstOk": {
       "attempts": "平均尝试次数",
@@ -488,14 +487,14 @@
       "label": "交付物类型",
       "task": "任务交付物"
     },
-    "linkedCount_other": "关联判定 {{count}} 次",
+    "linkedCount_other": "针对版本的判定 {{count}} 次",
     "loadMore": "加载更多",
     "loading": "加载中…",
     "method": {
       "firstOk": "「直至首次 OK」统计每项首次达到 OK 前的判定次数、返工次数、耗时和 Token 平均值。",
       "lowSample": "判定少于 5 次时隐藏比例和占比条；按返工排序时，不足 5 项 OK 的行会淡显并排在后面。",
-      "missing": "缺少耗时或 Token 的判定不计入平均值，并在旁标注未记录件数。",
-      "period": "时间范围与每日划分按 {{zone}} 日期计算。",
+      "missing": "合计仅累加已有记录的部分并在旁标注未记录件数；平均值仅统计全程均有记录的项目。",
+      "period": "时间范围以及按日、周、月的划分均按 {{zone}} 日期计算。",
       "title": "统计方式"
     },
     "metric": {
@@ -508,6 +507,7 @@
       "versions": "版本"
     },
     "missingCount_other": "未记录 {{count}} 项",
+    "missingPlus_other": "+ 未记录 {{count}} 项",
     "mobile": {
       "backToDetail": "返回明细",
       "backToList": "返回列表"
@@ -515,8 +515,12 @@
     "models": {
       "count_other": "{{count}} 项",
       "empty": "此时间段内暂无模型记录。",
-      "firstOkAttempts": "首次 OK 平均 {{value}} 次",
-      "title": "模型与档位"
+      "firstOkAttempts": "平均 {{value}} 次",
+      "missingTime_other": "耗时未记录 {{count}} 项",
+      "missingTokens_other": "Token 未记录 {{count}} 项",
+      "reachedShort_other": "达成 {{count}} 项",
+      "title": "模型与档位",
+      "totalLabel": "合计"
     },
     "ng": "NG",
     "noComparisonShort": "初版 / 无对比",
@@ -531,7 +535,7 @@
       "empty": "没有符合条件的原始记录。",
       "invalid": "无效",
       "kindLabel": "原始记录类型",
-      "linked": "关联判定",
+      "linked": "针对版本的判定",
       "openTaskHistory": "打开 {{task}} 的历史",
       "sharedWork_other": "同一次作业共记录 {{count}} 项",
       "title": "原始记录",
@@ -562,17 +566,23 @@
     "totalRows_other": "{{count}} 项",
     "trend": {
       "activeDays_other": "有记录 {{count}} 天",
+      "activeMonths_other": "有记录 {{count}} 个月",
+      "activeWeeks_other": "有记录 {{count}} 周",
       "empty": "此时间段内暂无判定走势。",
       "fewBase_other": "判定 {{count}} 次（不足 5 次，仅供参考）",
-      "hollowNote": "空心点表示当日判定少于 5 次（仅供参考）。",
+      "hollowNote": "空心点表示该区间判定少于 5 次（仅供参考）。",
       "ngRate": "NG 率",
       "ngRateShort": "NG 率 {{value}}",
-      "noVerdictsDay": "当日无判定",
+      "noVerdictsBin": "此区间无判定",
       "scopeAll": "全部",
       "scopeItem": "当前所选",
       "scopeLabel": "走势范围",
-      "subtitle": "{{target}}的每日 OK/NG 判定数与 NG 率",
-      "title": "每日比例走势",
+      "subtitle": {
+        "day": "{{target}}的每日 OK/NG 判定数与 NG 率",
+        "month": "{{target}}的每月 OK/NG 判定数与 NG 率",
+        "week": "{{target}}的每周 OK/NG 判定数与 NG 率"
+      },
+      "title": "比例走势",
       "verdictBase_other": "判定 {{count}} 次",
       "verdicts": "判定数"
     },
