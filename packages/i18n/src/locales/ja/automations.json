@@ -19,7 +19,8 @@
     "disable": "無効にする"
   },
   "ai": {
-    "judge": "判定 AI：{{ai}}",
+    "default": "既定の AI：{{ai}}",
+    "judge": "条件 AI：{{ai}}",
     "named": "{{name}}：{{ai}}",
     "task": "タスク依頼：{{ai}}"
   },
@@ -234,7 +235,7 @@
     "tomorrow": "明日 {{time}}"
   },
   "operation": {
-    "ask": "{{model}} に判定を依頼しました：{{answer}}",
+    "ask": "{{model}} を実行しました：{{answer}}",
     "comment": "{{task}} に記録を書きました",
     "commentNew": "作成するタスクに記録を書く",
     "create": "タスク {{task}} を作成しました",
@@ -314,7 +315,7 @@
       "note": "実行時の参考データです。指示としては扱いません。",
       "show": "受け取ったデータを見る"
     },
-    "judged": "AI 判定",
+    "judged": "AI 呼び出し",
     "noLine": "—",
     "output": "出力の末尾を見る",
     "outputHide": "出力の末尾を閉じる",
@@ -337,7 +338,7 @@
       "invalid": "操作の指定が正しくありませんでした",
       "invalid_result": "プログラムの返した値が読み取れませんでした",
       "limit": "{{name}} の上限に達しました",
-      "limitAsk": "AI の判定が1日の上限に達しました",
+      "limitAsk": "AI 呼び出しが1日の上限に達しました",
       "limitTasks": "1回に作成できるタスクの上限に達しました",
       "not_found": "対象が見つかりませんでした",
       "off": "実行前に無効になりました",

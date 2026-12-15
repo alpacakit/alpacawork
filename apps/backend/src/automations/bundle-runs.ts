@@ -56,7 +56,7 @@ export function bundleDailyUsage(
   const read = bundleRunScope(readScope);
   const { tasksCreated, aiCalls } = db.prepare(`SELECT
     count(*) FILTER(WHERE o.name IN ('tasks.create','tasks.createAndRequest') AND o.outcome='done' AND o.project_task_id IS $project) AS tasksCreated,
-    count(o.call_id) FILTER(WHERE o.name='ai.ask') AS aiCalls
+    count(o.call_id) FILTER(WHERE o.name IN ('agent.run','coordinator.run')) AS aiCalls
     FROM automation_operations o
     WHERE o.automation_id=$uuid AND o.local_day=$day AND o.preview_id IS NULL AND o.trial=0 AND ${read.evidence('o')}`)
     .get({ ...read.params, project, uuid, day })!;
@@ -356,7 +356,7 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
     const data = json<{ input?: unknown; result?: unknown; replaced?: boolean }>(row.data, {});
     return { name: String(row.name), ordinal: Number(row.ordinal), at: String(row.at), target: json(row.target, null),
       input: data.input ?? null, result: data.result ?? null, replaced: !!data.replaced, code: text(row.code), outcome: row.outcome,
-      usage: row.name === 'ai.ask' ? { model: text(row.model), costUsd: row.cost_usd as number | null,
+      usage: row.name === 'agent.run' || row.name === 'coordinator.run' ? { model: text(row.model), costUsd: row.cost_usd as number | null,
         inputTokens: row.input_tokens as number | null, outputTokens: row.output_tokens as number | null } : null,
       durationMs: row.duration_ms as number | null,
       taskState: row.task_state === null ? null
@@ -419,7 +419,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     LEFT JOIN tasks t ON o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
     WHERE (o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
       (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
-        ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.createAndRequest','tasks.request') AND o.code='ai_unavailable')" : ''}))
+        ${forView === 'overview' ? "OR (o.name IN ('agent.run','coordinator.run','tasks.create','tasks.createAndRequest','tasks.request') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);

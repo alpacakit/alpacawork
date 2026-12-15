@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
-import { isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
+import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -130,7 +130,7 @@ function GpuTile({ gpu, runs, label }: { gpu: Gpu; runs: Sample["runs"]; label: 
     const run = user.taskId === null && user.runId !== null
       ? runs.find(candidate => candidate.runId === user.runId && candidate.taskId === null)
       : undefined;
-    const owner = user.taskId ?? (run ? runName(run, t("ui:role.coordinator"), t("host.automationPreview")) : user.runId !== null ? t("ui:role.coordinator") : null);
+    const owner = user.taskId ?? (run ? runName(run, t) : user.runId !== null ? t("ui:role.coordinator") : null);
     return [owner, user.name, formatGigabytes(user.memoryBytes, locale)].filter(Boolean).join(" ");
   }) ?? [];
   return <Tile label={label} value={formatPercent(gpu.utilization, locale)} tight={false} gpu={gpu.id} note={holders}
@@ -193,10 +193,17 @@ function Spark({ points, window, line, tightBelow, step, height = 30, live = fal
   );
 }
 
-/** A Run's name: coordinator and unsaved automation preview in the screen's language, otherwise the title supplied by the server. */
-const runName = (run: { role: RunRole; title: string }, coordinator: string, automationPreview: string) =>
-  isCoordinatorRun(run) ? coordinator
-  : isAutomationRun(run) ? (run.title || automationPreview)
+/** A Run's name: coordinator and automation previews in the screen's language, otherwise the title supplied by the server. */
+const runName = (
+  run: { role: RunRole; title: string },
+  t: ReturnType<typeof useTranslation<"panels">>["t"],
+) =>
+  isCoordinatorRun(run) ? t("ui:role.coordinator")
+  : isAutomationRun(run) ? formatAutomationRunTitle(run.title, {
+      preview: t("host.automationPreview"),
+      previewFor: id => t("host.automationPreviewOf", { id }),
+      reviewFor: id => t("host.automationReviewOf", { id }),
+    })
   : run.title;
 /** A Run's second line: who runs it and its heaviest command; a worker is named so two Runs of one Task can be told apart. */
 function runDetail(run: { model: string | null; role: RunRole }, heaviest: string, worker: string, models: readonly string[]) {
@@ -212,7 +219,7 @@ function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | nu
   return (
     <Button variant="ghost" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
       className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline justify-stretch gap-x-2.5 gap-y-0 rounded-none border-t border-line px-0 py-1.5 text-left text-base whitespace-normal">
-      <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t("ui:role.coordinator"), t("host.automationPreview"))}</span>
+      <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
       <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
       <span title={detail.full} aria-label={detail.full} className="col-span-2 truncate text-xs text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
     </Button>
@@ -251,7 +258,7 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
         const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
         return <Button key={run.runId} variant="ghost" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
           className={cn(row, "justify-stretch gap-y-0 rounded-none px-0 text-base whitespace-normal")}>
-          <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t("ui:role.coordinator"), t("host.automationPreview"))}</span>
+          <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
           {numbers(run.cpu, run.memoryBytes)}
           <span title={detail.full} aria-label={detail.full} className="col-span-3 truncate text-xs text-muted">{detail.short}</span>
         </Button>;
@@ -299,7 +306,7 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   const reasons = episodeReasons(episode, i18n.language).map((reason) => reason.kind === "cpu" ? t("host.reasonCpu", { value: reason.value })
     : reason.kind === "memory" ? t("host.reasonMemory", { value: reason.value }) : t("host.reasonDisk", { value: reason.value })).join(" · ");
   const who = [t("host.runCount", { count: episode.runs.length }),
-    ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t("ui:role.coordinator"), t("host.automationPreview")), run.heaviest].filter(Boolean).join(" "))].join(" · ");
+    ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
     <div data-host-episode={episode.id} className={cn("border-t border-line", open && "-mx-6 bg-hover px-6 pb-3 narrow:-mx-4.5 narrow:px-4.5")}>
       <Button variant="ghost" aria-expanded={open} onClick={onToggle}

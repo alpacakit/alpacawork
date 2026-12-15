@@ -50,11 +50,12 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
 export function authorize(db: DatabaseSync, caller: Caller, action: Action, target: Target): Decision | AuthorizedWriter {
   const task = target.task === null ? null : action.name === 'task.report' ? reportTaskFacts(db, target.task) : taskFacts(db, target.task);
   const own = caller.kind !== 'run' ? null : task !== null && caller.taskId === task.id ? task : taskFacts(db, caller.taskId);
-  const decision = decide(caller, action, { task, runProject: own?.project ?? null,
-    runProjectsAbove: own === null ? [] : projectsAbove(db, own.project), runState: own?.state ?? null,
+  const runProject = caller.kind === 'automation_agent_run' ? caller.projectId : own?.project ?? null;
+  const decision = decide(caller, action, { task, runProject,
+    runProjectsAbove: runProject === null ? [] : projectsAbove(db, runProject), runState: own?.state ?? null,
     quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon });
   if (decision instanceof Problem) throw decision;
   if (action.name !== 'file.write') return decision;
-  if (target.task === null) throw new Error('A file write names the Task whose files it writes');
+  if (target.task === null || decision.readOnly) throw new Error('A file write names the Task whose files it writes');
   return { actor: decision.actor, task: target.task };
 }

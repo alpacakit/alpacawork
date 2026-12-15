@@ -27,7 +27,8 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'trigger.ai.ask' | 'run.ai.ask' | 'tasks.request' | 'tasks.createAndRequest';
+type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'tasks.request' | 'tasks.createAndRequest';
+export type RecordedAiUses = { named: Record<string, AiUse[]>; default: AiUse[] };
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
@@ -406,21 +407,21 @@ function callsGlobalFetch(program: Script['program']): boolean {
   return calls.some(isGlobal);
 }
 
-function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, AiUse][] {
+function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): Array<{ name: string | null; use: AiUse }> {
   const param = fn.params[1];
   if (param?.type !== 'Identifier') return [];
   const contextParam = param.name;
-  const uses: [string, AiUse][] = [];
+  const uses: Array<{ name: string | null; use: AiUse }> = [];
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
-  function operationName(method: SourceNode | undefined): 'ai.ask' | 'tasks.request' | 'tasks.createAndRequest' | null {
+  function operationName(method: SourceNode | undefined): 'agent.run' | 'tasks.request' | 'tasks.createAndRequest' | null {
     if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
     const target = method.object;
     if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
         target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
     const op = `${target.property.name}.${method.property.name}`;
-    return op === 'ai.ask' || op === 'tasks.request' || op === 'tasks.createAndRequest' ? op : null;
+    return op === 'agent.run' || op === 'tasks.request' || op === 'tasks.createAndRequest' ? op : null;
   }
 
   function aiNames(node: SourceNode | undefined, allowArray: boolean): string[] {
@@ -443,13 +444,18 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
     if (node.type === 'CallExpression') {
       const operation = operationName(node.callee);
       const input = node.arguments?.[0];
-      if ((operation === 'ai.ask' || phase === 'run' && (operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
+      if ((operation === 'agent.run' || phase === 'run' && (operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
           input?.type === 'ObjectExpression' &&
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
         const keys = [...input.properties].reverse();
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
-        const use: AiUse = operation === 'ai.ask' ? `${phase}.ai.ask` : operation;
-        for (const name of aiNames(ai, operation !== 'ai.ask')) uses.push([name, use]);
+        const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
+        const names = aiNames(ai, operation !== 'agent.run');
+        if (names.length) {
+          for (const name of names) uses.push({ name, use });
+        } else if (operation === 'agent.run' && (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
+          uses.push({ name: null, use });
+        }
       }
     }
     for (const child of Object.values(node)) visit(child);
@@ -460,7 +466,8 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
 
 /** Validate saved source without importing or executing user code. */
 export function analyzeAutomationBundle(files: readonly BundleSource[], validateConfig?: ValidateConfig) {
-  const aiUses = new Map<string, Set<AiUse>>();
+  const namedAiUses = new Map<string, Set<AiUse>>();
+  const defaultAiUses = new Set<AiUse>();
   const issues: Issue[] = [], modules = new Map<string, Module>(), paths = new Set<string>(), parts = new Set<string>();
   const report = (path: string): Report => (field, line, message) => {
     issues.push({ path: field ? `${path}:${field}` : path, code: 'invalid_value', message, params: { line } });
@@ -538,10 +545,14 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
         continue;
       }
       const fn = binding.kind === 'function' ? binding.node : expression as FunctionNode;
-      for (const [ai, use] of recordedAiUses(fn, name)) {
-        const known = aiUses.get(ai) ?? new Set<AiUse>();
-        known.add(use);
-        aiUses.set(ai, known);
+      for (const { name: ai, use } of recordedAiUses(fn, name)) {
+        if (ai === null) {
+          defaultAiUses.add(use);
+        } else {
+          const known = namedAiUses.get(ai) ?? new Set<AiUse>();
+          known.add(use);
+          namedAiUses.set(ai, known);
+        }
       }
       const doc = readDoc(source.module, binding.anchor, name);
       if (name === 'run') run = doc;
@@ -555,11 +566,14 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     }
     return configStart;
   };
-  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, aiUses));
+  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, namedAiUses));
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });
   const directFetch = [...modules.values()].some(module => callsGlobalFetch(module.script.program));
-  return { config, configPath, configLine, docs: { run, trigger }, parts: [...parts].sort(), directFetch,
-    aiUses: Object.fromEntries([...aiUses].map(([name, uses]) => [name, [...uses].sort()])) };
+  const aiUses: RecordedAiUses = {
+    named: Object.fromEntries([...namedAiUses].map(([name, uses]) => [name, [...uses].sort()])),
+    default: [...defaultAiUses].sort(),
+  };
+  return { config, configPath, configLine, docs: { run, trigger }, parts: [...parts].sort(), directFetch, aiUses };
 }

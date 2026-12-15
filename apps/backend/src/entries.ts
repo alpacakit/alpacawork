@@ -313,6 +313,7 @@ function responsibleRevision(value: number | undefined): number {
 function schemaTask(root: string, task: string | undefined, context: Context): string | null {
   const caller = requireCaller(context);
   const named = task ?? (caller.kind === 'run' ? caller.taskId
+    : caller.kind === 'automation_agent_run' ? caller.projectId
     : readControl(root, db => projectAtCwd(root, db, context.cwd ?? null, 'task')));
   if (named !== null) authorizeRead(root, context, { name: 'task.read' }, named);
   return named;
@@ -397,6 +398,7 @@ function authorizeAnalysisSubject(root: string, context: Context, subject: Analy
 
 function checkProject(root: string, db: DatabaseSync, project: string | undefined, caller: Caller, cwd: string | null): string {
   const selected = project ?? (caller.kind === 'run' ? new TaskRepository(root, db).projectFor(caller.taskId)
+    : caller.kind === 'automation_agent_run' ? caller.projectId
     : projectAtCwd(root, db, cwd, 'task'));
   if (!selected) throw new Problem(PROBLEM_CODE.invalidInput, 'Select a project with --project');
   return selected;

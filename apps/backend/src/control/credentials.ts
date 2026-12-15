@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { isDigest, type TaskActor } from '@alpacawork/raw';
 import { runIdSchema } from '@alpacawork/contract/fields';
+import { isAutomationRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import type { Caller } from './authorize.js';
 import { RunEventImporter } from '../runs/event-importer.js';
@@ -133,6 +134,13 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential is missing or invalid', undefined, { reason: { kind: 'run_credential_missing_or_invalid' } });
   const found = store?.credentialOf(credential.runId);
   if (!store || !found) throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+  if (isAutomationRun(found.run)) {
+    const { run } = found;
+    // Only running `agent` automation Runs receive read-only project-scoped access; `review` and `coordinator` Runs are refused by kind.
+    if (run.automation.kind !== 'agent' || run.state !== 'running')
+      throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+    return { kind: 'automation_agent_run', runId: run.id, projectId: run.automation.projectId };
+  }
   const { run, placement } = found;
   const current = run.state === 'running' && placement !== null && placement.active && placement.taskId === run.task &&
     (run.role !== 'owner' || placement.responsible);

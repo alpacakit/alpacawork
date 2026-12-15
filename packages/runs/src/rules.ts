@@ -1,6 +1,7 @@
 /** Pure run relationships, admission rules, and lifecycle decisions. */
 import { isAutomationRun, isCoordinatorRun, isRunEnded, isTaskRun, RUN_STATE_REASONS, compareRunIds, runNumber,
   type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { AUTOMATION_MAX_PHASE_MINUTES } from '@alpacawork/contract/automation-program';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { hasRequesterSeat, isSeatContinuation } from '@alpacawork/contract';
@@ -28,8 +29,8 @@ export const compareRequestOrder = (a: OrderedRun, b: OrderedRun) =>
   runNumber(a.firstRunId ?? a.id) - runNumber(b.firstRunId ?? b.id);
 /** Maximum time an automation AI Run may sit `queued` waiting for a workspace concurrency slot (ms). */
 export const AUTOMATION_QUEUE_WAIT_MAX_MS = 60_000;
-/** Longest allowed automation phase duration (`limits.timeoutMinutes` max = 60 min), used for the omitted-`timeoutMs` cleanup ceiling. */
-export const AUTOMATION_MAX_PHASE_MS = 60 * 60_000;
+/** Longest allowed automation phase duration, derived from the contract's `AUTOMATION_MAX_PHASE_MINUTES`. */
+export const AUTOMATION_MAX_PHASE_MS = AUTOMATION_MAX_PHASE_MINUTES * 60_000;
 /**
  * Computes an automation Run's immutable overall ceiling (`deadlineAt`):
  * - Explicit `timeoutMs`: counts from creation (including queue wait): `now + timeoutMs`.
@@ -52,31 +53,30 @@ export function computeAutomationDeadline(nowMs: number, options: {
     throw new Error('Automation maxPhaseMs must be a finite positive number');
   return new Date(nowMs + Math.floor(maxWaitMs) + Math.floor(maxPhaseMs)).toISOString();
 }
+const overallAutomationDeadline = (run: Pick<AutomationRunRecord, 'automation'>): number =>
+  Date.parse(run.automation.deadlineAt);
 /**
  * Single effective deadline Owner for an automation Run (UTC epoch ms):
- * - While `queued`: the earlier of `deadlineAt` and `created_at + queueWaitMs` (default 60 s), so callers never need a queue-wait timer.
+ * - While `queued`: the earlier of `deadlineAt` and `created_at + AUTOMATION_QUEUE_WAIT_MAX_MS` (60 s), so callers never need a queue-wait timer.
  * - While running (or ending/recovering): `deadlineAt` (the overall call ceiling).
  */
 export function automationRunDeadline(
   run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
-  queueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS,
 ): number {
-  const overall = Date.parse(run.automation.deadlineAt);
-  return run.state === 'queued' ? Math.min(overall, Date.parse(run.created_at) + queueWaitMs) : overall;
+  const overall = overallAutomationDeadline(run);
+  return run.state === 'queued' ? Math.min(overall, Date.parse(run.created_at) + AUTOMATION_QUEUE_WAIT_MAX_MS) : overall;
 }
 export const automationRemainingMs = (
   run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
   nowMs = Date.now(),
-  queueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS,
-): number => Math.max(0, automationRunDeadline(run, queueWaitMs) - nowMs);
+): number => Math.max(0, automationRunDeadline(run) - nowMs);
 export const automationDeadlineExceeded = (
   run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
   nowMs = Date.now(),
-  queueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS,
-): boolean => nowMs >= automationRunDeadline(run, queueWaitMs);
-/** Positive launch `runMinutes` derived from the automation Run's running deadline (`deadlineAt`), independent of `limits.run_minutes`. */
-export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'created_at' | 'automation'>, nowMs = Date.now()): number =>
-  Math.max(1, automationRemainingMs({ ...run, state: 'running' }, nowMs)) / 60_000;
+): boolean => nowMs >= automationRunDeadline(run);
+/** Positive launch `runMinutes` derived directly from the automation Run's overall deadline (`deadlineAt`), independent of `limits.run_minutes`. */
+export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): number =>
+  Math.max(1, overallAutomationDeadline(run) - nowMs) / 60_000;
 const sameLane = (a: Lane, b: Lane): boolean => isCoordinatorRun(a)
   ? isCoordinatorRun(b) && a.conversationId === b.conversationId
   : isAutomationRun(a)

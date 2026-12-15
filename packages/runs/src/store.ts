@@ -176,10 +176,12 @@ export class RunStore {
     return this.at(() => this.reads.coordinatorHead(conversationId));
   }
   /** A Task's Run and its placement: the server reads a Run credential with it. A coordinator Run has no credential. */
-  credentialOf(id: RunId): { run: RunRecord; placement: StoredPlacement | null } | null {
+  credentialOf(id: RunId): { run: RunRecord | AutomationRunRecord; placement: StoredPlacement | null } | null {
     return this.at(() => {
-      const run = this.reads.get(id);
+      const run = this.reads.runtimeGet(id);
       if (!run) return null;
+      if (isAutomationRun(run)) return { run, placement: null };
+      if (isCoordinatorRun(run)) return null;
       return { run, placement: run.placementId ? this.reads.getPlacement(run.placementId) : null };
     });
   }
