@@ -24,7 +24,8 @@ import {
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
 import { BUNDLE_TRIGGER_MS, PhaseClock, bundleError, type BundleError, type OperationCallOptions } from './bundle-ipc.js';
 import { createBundleOperator, type BundleOperationContext, type OperatorDependencies } from './bundle-operations.js';
-import { bundleTaskProject } from './bundle-run-scope.js';
+import { replacePreviewTaskIds } from './bundle-preview.js';
+import { AUTOMATION_TASK_CREATE_OPERATIONS_SQL, bundleTaskProject, isTaskCreateOperation } from './bundle-run-scope.js';
 
 const START_MS = 60_000;
 const SERVER_SHUTDOWN = Symbol('server shutdown');
@@ -73,12 +74,12 @@ function previewSummary(summary: string | undefined, operations: readonly Previe
   if (summary === undefined) return null;
   const titles = new Map<string, string>();
   for (const { name, replaced, outcome, result, input } of operations) {
-    if ((name !== 'tasks.create' && name !== 'tasks.createAndRequest') || !replaced || outcome !== 'done') continue;
+    if (!isTaskCreateOperation(name) || !replaced || outcome !== 'done') continue;
     const id = result && typeof result === 'object' && 'taskId' in result ? result.taskId : null;
     const title = input && typeof input === 'object' && 'title' in input ? input.title : null;
     if (typeof id === 'string' && typeof title === 'string') titles.set(id, title);
   }
-  const composed = redactSecrets(summary).replace(/preview-\d+/g, id => titles.get(id) ?? id);
+  const composed = replacePreviewTaskIds(redactSecrets(summary), titles);
   return redactSecrets(composed);
 }
 
@@ -92,7 +93,7 @@ function trialOperations(db: DatabaseSync, previewId: string) {
       d.data ->> '$.input.title' AS title, coalesce(d.data ->> '$.input.instruction', d.data ->> '$.input.prompt') AS instruction,
       d.data -> '$.input.ai' AS ai,
       d.data ->> '$.result.status' AS http_status,
-      CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN d.data ->> '$.result.taskId' END AS preview_task
+      CASE WHEN o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) THEN d.data ->> '$.result.taskId' END AS preview_task
     FROM automation_operations o LEFT JOIN automation_operation_data d
       ON d.operation_id=CASE WHEN o.name IN (SELECT value FROM json_each($writes)) THEN o.id END
     WHERE o.preview_id=$preview AND (o.name = 'agent.run' OR json_extract(d.data,'$.replaced')=1)

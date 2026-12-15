@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_AI_CALL_OPERATIONS, automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
+  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
 } from '@alpacawork/contract/automation-program';
 import { problemSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
@@ -10,7 +10,12 @@ import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
-import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleRunScope, bundleTaskProject, sqlOperationList } from './bundle-run-scope.js';
+import {
+  AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
+  AUTOMATION_DESTINATION_OPERATIONS_SQL, AUTOMATION_TASK_CREATE_OPERATIONS_SQL,
+  AUTOMATION_TASK_WRITE_OPERATIONS_SQL, bundleRunScope, bundleTaskProject,
+  isDestinationOperation, isTaskCreateOperation,
+} from './bundle-run-scope.js';
 import {
   automationRunHasActiveTaskSql,
   automationRunListTasks,
@@ -60,7 +65,7 @@ export function bundleDailyUsage(
   const day = automationLocalDay(timezone, now);
   const read = bundleRunScope(readScope);
   const { tasksCreated, aiCalls } = db.prepare(`SELECT
-    count(*) FILTER(WHERE o.name IN ('tasks.create','tasks.createAndRequest') AND o.outcome='done' AND o.project_task_id IS $project) AS tasksCreated,
+    count(*) FILTER(WHERE o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) AND o.outcome='done' AND o.project_task_id IS $project) AS tasksCreated,
     count(o.call_id) FILTER(WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL})) AS aiCalls
     FROM automation_operations o
     WHERE o.automation_id=$uuid AND o.local_day=$day AND o.preview_id IS NULL AND o.trial=0 AND ${read.evidence('o')}`)
@@ -357,7 +362,7 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
   const values = 'previewId' in key ? [key.previewId] : [key.uuid, key.number] as const;
   return db.prepare(`SELECT o.*,d.data,t.base_state AS task_state,t.hold AS task_hold
     FROM automation_operations o LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    LEFT JOIN tasks t ON o.name IN ('tasks.create','tasks.createAndRequest','tasks.request','tasks.stop')
+    LEFT JOIN tasks t ON o.name IN (${AUTOMATION_TASK_WRITE_OPERATIONS_SQL})
       AND t.external_id=coalesce(o.requested_task_id, json_extract(o.target,'$.task')) AND t.lifecycle<>'deleted'
     WHERE ${condition} ORDER BY o.ordinal,o.id`).all(...values).map(row => {
     const data = json<{ input?: unknown; result?: unknown; replaced?: boolean }>(row.data, {});
@@ -417,23 +422,24 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
     )
     SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
-      CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN json_extract(d.data,'$.input.title') END AS fallback_title,
-      CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status
+      CASE WHEN o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) THEN json_extract(d.data,'$.input.title') END AS fallback_title,
+      CASE WHEN o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL}) THEN json_extract(d.data,'$.result.status') END AS status
       ${forView === 'overview' ? ",CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias" : ''}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    WHERE (o.name IN ('tasks.create','tasks.createAndRequest') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
-      (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
-        ${forView === 'overview' ? `OR (o.name IN (${sqlOperationList([...AUTOMATION_AI_CALL_OPERATIONS, 'tasks.create', 'tasks.createAndRequest', 'tasks.request'])}) AND o.code='ai_unavailable')` : ''}))
+    WHERE (o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
+      (o.outcome='failed' AND (o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL})
+        ${forView === 'overview' ? `OR (o.name IN (${AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL}) AND o.code='ai_unavailable')` : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
   const fallbackTitles = new Map<string, string>();
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
-    if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest') && row.task_id !== null) {
+    const opName = String(row.name);
+    if (isTaskCreateOperation(opName) && row.task_id !== null) {
       const title = text(row.fallback_title);
       if (title) fallbackTitles.set(`${key}\0${String(row.task_id)}`, title);
-    } else if (row.name === 'destinations.send' || row.name === 'destinations.get') {
+    } else if (isDestinationOperation(opName)) {
       item.destinationFailed = true;
       item.httpStatus = typeof row.status === 'number' ? row.status : null;
     }
@@ -627,7 +633,7 @@ function recentBundleDays(db: DatabaseSync, uuids: string, now: Date, read: RunS
   SELECT selected.id,counts.done,counts.failed,counts.skipped,
     (SELECT count(*) FROM automation_signal_receipts s WHERE s.automation_id=selected.id AND s.at BETWEEN $since AND $end
       AND ${read.evidence('s')}) AS arrivals,
-    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name IN ('tasks.create','tasks.createAndRequest')
+    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL})
       AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN $since AND $end AND ${read.evidence('o')}) AS tasks
     FROM selected LEFT JOIN counts ON counts.automation_id=selected.id`).all({ ...read.params, since, end, ids: uuids });
   return new Map(rows.map(row => [String(row.id), {

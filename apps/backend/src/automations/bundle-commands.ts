@@ -19,7 +19,10 @@ import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
-import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleRunScope, sqlOperationList } from './bundle-run-scope.js';
+import {
+  AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_DESTINATION_OPERATIONS, AUTOMATION_DESTINATION_OPERATIONS_SQL,
+  bundleRunScope, sqlOperationList,
+} from './bundle-run-scope.js';
 import {
   bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
@@ -265,9 +268,9 @@ export const bundleCommands = {
       const read = bundleRunScope(readScope);
       const day = new Intl.DateTimeFormat('en-CA').format(now);
       const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
-        count(*) FILTER(WHERE o.name IN ('destinations.get','destinations.send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
+        count(*) FILTER(WHERE o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL}) AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
-        WHERE o.workspace_day=? AND o.name IN (${sqlOperationList([...AUTOMATION_AI_CALL_OPERATIONS, 'destinations.get', 'destinations.send'])})
+        WHERE o.workspace_day=? AND o.name IN (${sqlOperationList([...AUTOMATION_AI_CALL_OPERATIONS, ...AUTOMATION_DESTINATION_OPERATIONS])})
         ${readScope !== null ? 'AND ' + read.operation('o')
           : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
         .get(read.params, day, ...(readScope === null && project !== null ? [project] : [])) : undefined;
@@ -500,6 +503,13 @@ export const bundleCommands = {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.input' }, { task: input.task, quote: null });
       const origin = taskOrigin(readTask(db, input.task, 'none').meta.log);
+      const formatResponse = (meta: { automation_id?: unknown; run_number?: unknown }, data: unknown) => {
+        if (typeof meta.automation_id !== 'string') return { automation: null, run: null, data };
+        const a = readBundleAutomation(db, meta.automation_id, readScope);
+        const runNumber = meta.run_number !== null && meta.run_number !== undefined
+          ? Number(meta.run_number) : origin?.runNumber ?? null;
+        return { automation: a.id, run: runNumber, data };
+      };
       const row = input.request !== undefined
         ? db.prepare(`SELECT i.data, json_extract(r.author, '$.automationId') AS automation_id,
             json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
@@ -509,15 +519,7 @@ export const bundleCommands = {
             json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
             JOIN requests r ON r.id=i.request_id
             WHERE i.task_id=? ORDER BY i.saved_at DESC, i.rowid DESC LIMIT 1`).get(input.task);
-      if (row) {
-        const data = JSON.parse(String(row.data));
-        if (typeof row.automation_id === 'string') {
-          const a = readBundleAutomation(db, row.automation_id, readScope);
-          const runNumber = row.run_number !== null && row.run_number !== undefined ? Number(row.run_number) : origin?.runNumber ?? null;
-          return { automation: a.id, run: runNumber, data };
-        }
-        return { automation: null, run: null, data };
-      }
+      if (row) return formatResponse(row, JSON.parse(String(row.data)));
       // After the 1-month purge removes automation_task_inputs, a request that carried reference data still
       // carries its own automationInputNote pointing at (taskId, requestId); return data: null instead of not_found.
       const purgedRequest: Record<string, unknown>[] = input.request !== undefined
@@ -535,15 +537,7 @@ export const bundleCommands = {
         const parsed = splitAutomationInputNote(String(candidate.body));
         return parsed.task === input.task && parsed.request === String(candidate.id);
       });
-      if (matched) {
-        if (typeof matched.automation_id === 'string') {
-          const a = readBundleAutomation(db, matched.automation_id, readScope);
-          const runNumber = matched.run_number !== null && matched.run_number !== undefined
-            ? Number(matched.run_number) : origin?.runNumber ?? null;
-          return { automation: a.id, run: runNumber, data: null };
-        }
-        return { automation: null, run: null, data: null };
-      }
+      if (matched) return formatResponse(matched, null);
       if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
       const a = readBundleAutomation(db, origin.automationId, readScope);
       return { automation: a.id, run: origin.runNumber, data: null };

@@ -3,25 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
-import type { AutomationConfig, ProgramAutomationEvent, SdkRunDetail, SdkTask, SdkTaskDetail } from '@alpacawork/contract/automation-program';
+import type { AutomationConfig, SdkRunDetail, SdkTask, SdkTaskDetail } from '@alpacawork/contract/automation-program';
 import type { Caller } from '@alpacawork/contract/command-access';
-import { BundleFolder } from '@alpacawork/backend/test-dist/automations/bundle-folder.js';
-import {
-  createBundleOperator, operationRemainingMs, type BundleOperationContext, type OperatorDependencies,
-} from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
-import {
-  AlpacaworkError, BUNDLE_PHASE_MARGIN_MS, type OperationCallOptions, type PhaseClockHandle,
-} from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
+import { createBundleOperator } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
+import type { OperatorDependencies } from '@alpacawork/backend/test-dist/automations/bundle-operation-ledger.js';
+import type { PhaseClockHandle } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { runAutomationBundle } from '@alpacawork/backend/test-dist/automations/bundle-process.js';
 import { BundleRuntime } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
-import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
-  type BundleAutomation,
-} from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { restoreId } from '@alpacawork/backend/test-dist/release/journal.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
@@ -29,7 +19,13 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { DECIDE, taskFlow } from './task-flow.fixture.ts';
+import {
+  automationOperatorFixture as setupWorkspace,
+  expectAlpacaworkError as expectError,
+  scheduleEvent,
+  taskEvent,
+} from './helpers/automation-fixture.ts';
+import { DECIDE } from './task-flow.fixture.ts';
 
 const signal = new AbortController().signal;
 
@@ -48,160 +44,6 @@ const scheduleConfig = (overrides: Partial<AutomationConfig> = {}): AutomationCo
   uses: baseUses,
   ...overrides,
 });
-
-const scheduleEvent = (ref = 'run'): ProgramAutomationEvent => {
-  const at = new Date().toISOString();
-  return { kind: 'schedule', ref, at, manual: true, scheduledAt: at };
-};
-
-const taskEvent = (taskId: string): ProgramAutomationEvent => {
-  const at = new Date().toISOString();
-  return {
-    kind: 'task.state_changed',
-    ref: randomUUID(),
-    at,
-    manual: false,
-    from: 'doing',
-    to: 'done',
-    task: { id: taskId, title: 'Trigger task', state: 'done', userRequested: false, origin: null },
-    title: 'Done',
-    description: 'Finished',
-    descriptionTruncated: false,
-  };
-};
-
-async function expectError(work: () => Promise<unknown>, code: string) {
-  let caught: unknown;
-  try {
-    await work();
-  } catch (error) {
-    caught = error;
-  }
-  if (!(caught instanceof AlpacaworkError)) {
-    throw new assert.AssertionError({ message: `Expected AlpacaworkError(${code}), got ${String(caught)}` });
-  }
-  const error = caught as { code: string; message: string; detail: unknown };
-  assert.equal(error.code, code, `Expected code ${code}, got ${error.code}: ${error.message}`);
-  return error;
-}
-
-async function setupWorkspace(t: TestContext) {
-  const flow = await taskFlow(t);
-  writeFileSync(join(flow.root, 'config.yaml'), stringify({
-    agents: {
-      fake: (() => {
-        const s = fixtureAgentSetting('claude');
-        s.params = Object.fromEntries(Object.keys(s.params).map(key => [key, []]));
-        return s;
-      })(),
-      claude: fixtureAgentSetting('claude'),
-      codex: fixtureAgentSetting('codex'),
-    },
-    aiStack: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }],
-  }), { mode: 0o600 });
-
-  const createProject = async (title: string) =>
-    (await flow.commands.create({ kind: 'project', parentId: flow.project, userRequested: null, tasks: [{ title }] })).tasks[0]!;
-
-  const projectUuid = (projectId: string) =>
-    flow.store(store => String(store.connection.prepare('SELECT id FROM tasks WHERE external_id=?').get(projectId)!.id));
-
-  const createAutomation = (projectId: string | null, name: string, config: AutomationConfig) => {
-    const prepared = prepareAutomationVersion(flow.root, [{
-      path: 'main.ts',
-      source: `export const config = ${JSON.stringify(config)};\n/** Run handler. */\nexport function run() { return { summary: 'ok' }; }\n`,
-    }], new Date(), false);
-    return flow.store(store => store.write(() => {
-      const db = store.connection;
-      const now = new Date();
-      const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString()).automation;
-      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, now);
-    }));
-  };
-
-  const openRun = (
-    automation: BundleAutomation,
-    config: AutomationConfig,
-    options: {
-      event?: ProgramAutomationEvent;
-      projectId?: string | null;
-      trial?: boolean;
-      permit?: BundleOperationContext['permit'];
-      deps?: OperatorDependencies;
-    } = {},
-  ) => {
-    const event = options.event ?? scheduleEvent();
-    const now = new Date();
-    const run = flow.store(store => store.write(() => {
-      const db = store.connection;
-      const fresh = readBundleAutomation(db, automation.id);
-      const admitted = enqueueBundleRun(db, fresh, fresh.latest, event, options.trial ? 'trial' : 'live', now);
-      db.prepare('UPDATE automation_runs SET started_at=?, phase_started_at=?, run_started_at=?, phase=? WHERE automation_id=? AND number=?')
-        .run(now.toISOString(), now.toISOString(), now.toISOString(), 'run', fresh.uuid, admitted.number);
-      return admitted;
-    }));
-    const scopeProject = automation.project ? { id: automation.project, uuid: projectUuid(automation.project) } : null;
-    const effectiveProjectId = options.projectId !== undefined ? options.projectId : automation.project;
-    const project = effectiveProjectId ? { id: effectiveProjectId, uuid: projectUuid(effectiveProjectId) } : null;
-    const freshAutomation = flow.store(store => readBundleAutomation(store.connection, automation.id));
-    const ctx: BundleOperationContext = {
-      project,
-      scopeProject,
-      automation: freshAutomation,
-      config: { ...config, timezone: 'UTC' },
-      event,
-      target: { runNumber: run.number, revision: 1, digest: automation.latest, trial: Boolean(options.trial) },
-      folder: new BundleFolder(flow.root, project, scopeProject, freshAutomation, false),
-      permit: options.permit ?? (() => true),
-    };
-    const rawOperate = createBundleOperator(flow.root, ctx, options.deps);
-    const operate = (
-      name: Parameters<typeof rawOperate>[1],
-      input: unknown,
-      opSignal: AbortSignal = signal,
-      callOptions?: OperationCallOptions,
-    ) => rawOperate('run', name, input, opSignal, 0, callOptions);
-    return { run, ctx, operate, rawOperate };
-  };
-
-  const openPreview = (
-    automation: BundleAutomation | null,
-    config: AutomationConfig,
-    options: {
-      event?: ProgramAutomationEvent;
-      projectId?: string | null;
-      scopeProjectId?: string | null;
-      previewCaller?: Caller;
-      deps?: OperatorDependencies;
-    } = {},
-  ) => {
-    const previewId = randomUUID();
-    const projectId = options.projectId !== undefined ? options.projectId : (automation?.project ?? null);
-    const scopeId = options.scopeProjectId !== undefined ? options.scopeProjectId : (automation?.project ?? null);
-    const project = projectId ? { id: projectId, uuid: projectUuid(projectId) } : null;
-    const scopeProject = scopeId ? { id: scopeId, uuid: projectUuid(scopeId) } : null;
-    const ctx: BundleOperationContext = {
-      project,
-      scopeProject,
-      automation,
-      config: { ...config, timezone: 'UTC' },
-      event: options.event ?? scheduleEvent('preview'),
-      target: { previewId, caller: options.previewCaller ?? { kind: 'human' } },
-      folder: new BundleFolder(flow.root, project, scopeProject, automation, true),
-      permit: () => true,
-    };
-    const rawOperate = createBundleOperator(flow.root, ctx, options.deps);
-    const operate = (
-      name: Parameters<typeof rawOperate>[1],
-      input: unknown,
-      opSignal: AbortSignal = signal,
-      callOptions?: OperationCallOptions,
-    ) => rawOperate('run', name, input, opSignal, 0, callOptions);
-    return { previewId, ctx, operate, rawOperate };
-  };
-
-  return { flow, createProject, projectUuid, createAutomation, openRun, openPreview };
-}
 
 test('tasks.get returns full TaskDetail: owner, lastRun, canRequest, full report, question, values, records, skills, timestamps, and preview overlay', async t => {
   const { flow, createProject, createAutomation, openRun, openPreview } = await setupWorkspace(t);
@@ -867,7 +709,7 @@ export async function run(_event, context) {
     cwd: bundleDir,
     event: scheduleEvent('wait-worker'),
     preview: false,
-    timeoutMinutes: 6.5 / 60, // ~6.5 seconds total -> 5s margin leaves ~1.5s for capped wait
+    timeoutMinutes: 5.4 / 60, // ~5.4 seconds total -> 5s margin leaves ~400ms for capped wait
     token: 'test-token',
     server: 'http://127.0.0.1:0',
     restoreId: 'test-restore',
@@ -875,7 +717,7 @@ export async function run(_event, context) {
     recordIdentity: () => {},
     beforeImport: () => true,
     beforeRun: () => {
-      runPhaseDeadlineAt = Date.now() + 6_500;
+      runPhaseDeadlineAt = Date.now() + 5_400;
       return { allowed: true };
     },
     operate: workerOperate,
@@ -891,7 +733,7 @@ export async function run(_event, context) {
   assert.equal(workerSummary.missingTimeout, 'invalid');
   assert.equal(workerSummary.aborted, 'aborted');
   assert.equal(workerSummary.capped, 'timeout');
-  assert.ok(workerSummary.cappedElapsedMs < 3_500, `Expected 5s phase margin cap (<3.5s), got ${workerSummary.cappedElapsedMs}ms`);
+  assert.ok(workerSummary.cappedElapsedMs < 2_000, `Expected 5s phase margin cap (<2s), got ${workerSummary.cappedElapsedMs}ms`);
 });
 
 test('Spec 3.3: preview read operations enforce previewCaller direct read authority via authorize()', async t => {
@@ -1036,19 +878,7 @@ test('Spec 3.3: previewing a global automation as a task Run scopes automation.g
   assert.deepEqual(liveCounts.today, { runs: 3, tasksCreated: 1, aiCalls: 3 });
 });
 
-test('operationRemainingMs and parent boundary own deadline, 5s margin after paused clock, <5s immediate read/timeout, automation stop -> aborted, and committed write on cancel', async t => {
-  // Pure unit checks for single deadline owner across tasks.wait, agent.run, coordinator.run, and normal ops
-  const fixedClock = (remainingMs: number): PhaseClockHandle => ({ hold: () => () => {}, remainingMs: () => remainingMs });
-  assert.equal(BUNDLE_PHASE_MARGIN_MS, 5_000);
-  assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 30_000 }, fixedClock(12_000), 1_000), 7_000);
-  assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 3_000 }, fixedClock(12_000), 1_000), 3_000);
-  assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 30_000 }, fixedClock(3_000), 1_000), 0);
-  assert.equal(operationRemainingMs('agent.run', 1_000, undefined, fixedClock(20_000), 1_000), 15_000);
-  assert.equal(operationRemainingMs('agent.run', 1_000, { timeoutMs: 30_000 }, fixedClock(12_000), 1_000), 7_000);
-  assert.equal(operationRemainingMs('coordinator.run', 1_000, undefined, fixedClock(20_000), 1_000), 15_000);
-  assert.equal(operationRemainingMs('tasks.get', 1_000, undefined, fixedClock(20_000), 1_000), 20_000);
-  assert.equal(operationRemainingMs('tasks.get', 1_000, { timeoutMs: 4_000 }, fixedClock(20_000), 1_000), 4_000);
-
+test('parent boundary owns deadline, 5s margin after paused clock, <5s immediate read/timeout, automation stop -> aborted, and committed write on cancel', async t => {
   const { flow, createProject, createAutomation, openRun } = await setupWorkspace(t);
   const projectA = await createProject('Deadline A');
   const config = scheduleConfig();
@@ -1060,7 +890,7 @@ test('operationRemainingMs and parent boundary own deadline, 5s margin after pau
   const { taskId: activeTaskId } = await operate('tasks.createAndRequest', { title: 'Active task', instruction: 'Work' }, signal) as { taskId: string };
 
   // Case 2: paused clock (simulating a prior slot wait) keeps the 5-second margin accurate without wall-clock drift
-  let remaining = 5_350;
+  let remaining = 5_200;
   let lastTick = Date.now();
   const pausedClock: PhaseClockHandle = {
     hold: () => () => {},
@@ -1075,10 +905,10 @@ test('operationRemainingMs and parent boundary own deadline, 5s margin after pau
   const pauseStart = Date.now();
   await expectError(() => pausedOperate('run', 'tasks.wait', { taskId: activeTaskId }, signal, 0, { timeoutMs: 30_000 }), 'timeout');
   const pauseElapsed = Date.now() - pauseStart;
-  assert.ok(pauseElapsed >= 250 && pauseElapsed < 1_500, `Expected ~350ms timeout from clock remainingMs, got ${pauseElapsed}ms`);
+  assert.ok(pauseElapsed >= 150 && pauseElapsed < 1_500, `Expected ~200ms timeout from clock remainingMs, got ${pauseElapsed}ms`);
 
   // Case 3: <5s remaining reads once and returns immediately when not waiting on AI, or times out immediately when waiting on AI
-  const shortClock = fixedClock(3_000);
+  const shortClock: PhaseClockHandle = { hold: () => () => {}, remainingMs: () => 3_000 };
   const shortOperate = createBundleOperator(flow.root, ctx, { clock: shortClock });
   const immediate = await shortOperate('run', 'tasks.wait', { taskId: todoTaskId }, signal, 0, { timeoutMs: 30_000 }) as { task: SdkTaskDetail };
   assert.equal(immediate.task.id, todoTaskId);

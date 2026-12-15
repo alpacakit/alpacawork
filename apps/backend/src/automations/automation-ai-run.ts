@@ -101,8 +101,8 @@ export async function executeAutomationAiRun(
     // Stage A: wait for a workspace automation AI slot while queued.
     // The Run layer owns both the 60 s queue-wait ceiling and explicit `timeoutMs` (`automationRunDeadline`), while
     // `maxQueueWaitMs` caps cumulative queue wait across fallback attempts of a single call.
-    // This loop observes Run termination, start, caller abort, or queue-wait exhaustion, and settles an expired
-    // queued Run via `settleStoppedOrExpiredQueuedAutomation` or `stopAndSettleRun`.
+    // Both queue-wait ceilings settle a still-queued Run through the single `settleStoppedOrExpiredQueuedAutomation`
+    // path so every queued timeout records `failed` / `timeout`.
     for (;;) {
       const current = store.runtimeGet(created.id);
       if (!current || isRunEnded(current.state)) {
@@ -128,33 +128,27 @@ export async function executeAutomationAiRun(
         endedBeforeRunStage = true;
         break;
       }
-      if (isAutomationRun(current) && automationDeadlineExceeded(current)) {
-        const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
-        const expired = store.write(tx => {
+      const nowMs = Date.now();
+      const queueWaitExhausted = queueDeadlineAt !== null && nowMs >= queueDeadlineAt;
+      if (queueWaitExhausted || (isAutomationRun(current) && automationDeadlineExceeded(current, nowMs))) {
+        const nowIso = new Date(nowMs).toISOString();
+        const settled = store.write(tx => {
           const latest = tx.runtimeGet(created.id);
-          return latest && isAutomationRun(latest)
-            ? settleStoppedOrExpiredQueuedAutomation(tx, latest, nowIso, nowMs)
-            : false;
+          if (!latest || !isAutomationRun(latest)) return null;
+          if (!settleStoppedOrExpiredQueuedAutomation(tx, latest, nowIso, nowMs, { expired: queueWaitExhausted })) return null;
+          return latest.stop_requested ? 'aborted' : 'timeout';
         });
-        if (expired) {
-          timedOut = true;
+        if (settled) {
+          if (settled === 'timeout') timedOut = true;
+          else aborted = true;
           queueWaitMs = Math.max(0, nowMs - queueStartedAt);
           request.onStarted?.(created.id, false);
           endedBeforeRunStage = true;
           break;
         }
+        continue;
       }
-      if (queueDeadlineAt !== null && Date.now() >= queueDeadlineAt) {
-        timedOut = true;
-        await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
-        const afterStop = store.runtimeGet(created.id);
-        startedRunning = Boolean(afterStop?.started_at);
-        queueWaitMs = Math.max(0, Date.now() - queueStartedAt);
-        request.onStarted?.(created.id, startedRunning);
-        endedBeforeRunStage = true;
-        break;
-      }
-      const waitMs = queueDeadlineAt === null ? pollMs : Math.min(pollMs, Math.max(1, queueDeadlineAt - Date.now()));
+      const waitMs = queueDeadlineAt === null ? pollMs : Math.min(pollMs, Math.max(1, queueDeadlineAt - nowMs));
       await waitWithSignal(waitMs, request.signal);
     }
 

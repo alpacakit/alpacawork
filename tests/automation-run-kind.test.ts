@@ -20,20 +20,13 @@ import {
   standardMigrationHistorySQL,
 } from '@alpacawork/db';
 import {
-  AUTOMATION_MAX_PHASE_MS,
   AUTOMATION_QUEUE_WAIT_MAX_MS,
   RunStore,
-  automationDeadlineExceeded,
-  automationRunDeadline,
-  automationRunMinutes,
   computeAutomationDeadline,
   isUnfinished,
 } from '@alpacawork/runs';
 import {
   automationRunCwd,
-  automationRunRecordSchema,
-  automationRunTitle,
-  formatAutomationRunTitle,
   isAutomationRun,
   type AutomationRunRecord,
 } from '@alpacawork/contract/run';
@@ -255,24 +248,25 @@ test('control migration preserves existing Runs and relations, restores indexes 
       automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review' as const, projectId: null, deadlineAt },
     };
 
-    // Valid saved automation Run, saved/unsaved preview Runs, and pre-enable review Run all succeed.
+    const validCoordinator = {
+      ...validAutomation,
+      id: 'R38',
+      cwd: automationRunCwd(root, 'R38'),
+      automation: {
+        ...validAutomation.automation,
+        operationId: 'op-coord-1',
+        kind: 'coordinator' as const,
+        awaitReview: false,
+        triggerTaskId: 'T3',
+      },
+    };
+
+    // Valid saved automation Run, saved/unsaved preview Runs, pre-enable review Run, and coordinator Run all succeed.
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (3, ?, ?)').run(JSON.stringify(validAutomation), 'auto prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (30, ?, ?)').run(JSON.stringify(validSavedPreview), 'saved preview prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (31, ?, ?)').run(JSON.stringify(validUnsavedPreview), 'unsaved preview prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (32, ?, ?)').run(JSON.stringify(validReview), 'review prompt');
-    assert.equal(automationRunTitle(validAutomation.automation), 'A1 #1');
-    assert.equal(automationRunTitle(validSavedPreview.automation), 'A1');
-    assert.equal(automationRunTitle(validUnsavedPreview.automation), '');
-    assert.equal(automationRunTitle(validReview.automation), 'A1 review');
-    const previewLabels = {
-      preview: 'Automation preview',
-      previewFor: (id: string) => `${id} (preview)`,
-      reviewFor: (id: string) => `${id} (review)`,
-    };
-    assert.equal(formatAutomationRunTitle(automationRunTitle(validAutomation.automation), previewLabels), 'A1 #1');
-    assert.equal(formatAutomationRunTitle(automationRunTitle(validSavedPreview.automation), previewLabels), 'A1 (preview)');
-    assert.equal(formatAutomationRunTitle(automationRunTitle(validUnsavedPreview.automation), previewLabels), 'Automation preview');
-    assert.equal(formatAutomationRunTitle(automationRunTitle(validReview.automation), previewLabels), 'A1 (review)');
+    verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (38, ?, ?)').run(JSON.stringify(validCoordinator), 'coord prompt');
 
     // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt, and malformed review Runs).
     const { role: _missingRole, ...noRole } = validAutomation;
@@ -351,60 +345,21 @@ test('control migration preserves existing Runs and relations, restores indexes 
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.created_at', '2026-12-14T00:00:00.000Z') WHERE id = 3").run(),
       /run ownership is immutable/,
     );
-
-    // Contract schema accepts saved run, saved preview, and unsaved preview, and rejects forbidden combinations.
-    assert.equal(automationRunRecordSchema.safeParse(validAutomation).success, true);
-    assert.equal(automationRunRecordSchema.safeParse(validSavedPreview).success, true);
-    assert.equal(automationRunRecordSchema.safeParse(validUnsavedPreview).success, true);
-    for (const forbidden of [
-      { ...validAutomation, attempt: 1 },
-      { ...validAutomation, firstRunId: 'R1' },
-      { ...validAutomation, supersededBy: 'R4' },
-      { ...validAutomation, context: { tokens: 1 } },
-      { ...validAutomation, newConversation: { because: 'asked' } },
-      { ...validAutomation, compactions: [] },
-      { ...validAutomation, into: 'R1' },
-      { ...validAutomation, automation: { ...validAutomation.automation, automationId: 'not-an-id' } },
-      { ...validAutomation, automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: null } },
-      { ...validAutomation, automation: { ...validAutomation.automation, automationId: 'A1', runNumber: null, previewId: null } },
-      { ...validAutomation, automation: { ...validAutomation.automation, automationId: 'A1', runNumber: 1, previewId: 'prev-both' } },
-      { ...validAutomation, automation: { ...validAutomation.automation, automationId: null, runNumber: 1, previewId: null } },
-      { ...validAutomation, automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: '' } },
-    ]) {
-      assert.equal(automationRunRecordSchema.safeParse(forbidden).success, false);
-    }
-
-    // Deadline calculation & single effective deadline owner (queued wait ceiling vs running overall ceiling):
-    const t0 = Date.parse('2026-12-15T00:00:00.000Z');
-    const createdAt = new Date(t0).toISOString();
-    // Omitted timeoutMs: overall cleanup ceiling = maxWaitMs (60 s) + maxPhaseMs (60 min).
-    const omittedDeadline = computeAutomationDeadline(t0);
-    assert.equal(omittedDeadline, new Date(t0 + AUTOMATION_QUEUE_WAIT_MAX_MS + AUTOMATION_MAX_PHASE_MS).toISOString());
-    const queuedOmitted = { state: 'queued' as const, created_at: createdAt, automation: { ...validAutomation.automation, deadlineAt: omittedDeadline } };
-    assert.equal(automationRunDeadline(queuedOmitted), t0 + AUTOMATION_QUEUE_WAIT_MAX_MS, 'queued deadline is min(deadlineAt, created_at + 60 s)');
-    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 59_999), false);
-    assert.equal(automationDeadlineExceeded(queuedOmitted, t0 + 60_000), true, 'queued past 60 s wait ceiling expires');
-    // Launch runMinutes uses the running deadline (`deadlineAt`), never truncated to the 60 s queue wait ceiling.
-    assert.equal(automationRunMinutes(queuedOmitted, t0 + 50_000), (AUTOMATION_MAX_PHASE_MS + 10_000) / 60_000);
-    const runningOmitted = { ...queuedOmitted, state: 'running' as const };
-    assert.equal(automationRunDeadline(runningOmitted), t0 + AUTOMATION_QUEUE_WAIT_MAX_MS + AUTOMATION_MAX_PHASE_MS);
-    assert.equal(automationDeadlineExceeded(runningOmitted, t0 + 60_000), false, 'running Run is bounded by deadlineAt, not 60 s queue wait');
-
-    // Explicit timeoutMs (< 60 s): counts from creation (including queue wait) for both queued and running.
-    const explicitShort = computeAutomationDeadline(t0, { timeoutMs: 15_000 });
-    assert.equal(explicitShort, new Date(t0 + 15_000).toISOString());
-    const queuedShort = { state: 'queued' as const, created_at: createdAt, automation: { ...validAutomation.automation, deadlineAt: explicitShort } };
-    assert.equal(automationRunDeadline(queuedShort), t0 + 15_000);
-    assert.equal(automationDeadlineExceeded(queuedShort, t0 + 15_000), true);
-    assert.equal(automationRunMinutes(queuedShort, t0 + 10_000), 5_000 / 60_000, 'explicit timeoutMs counts queue wait');
-    assert.equal(automationRunDeadline({ ...queuedShort, state: 'running' as const }), t0 + 15_000);
-
-    // Explicit timeoutMs (> 60 s): queued still caps at created_at + 60 s; once running, bounded by created_at + timeoutMs.
-    const explicitLong = computeAutomationDeadline(t0, { timeoutMs: 120_000 });
-    const queuedLong = { state: 'queued' as const, created_at: createdAt, automation: { ...validAutomation.automation, deadlineAt: explicitLong } };
-    assert.equal(automationRunDeadline(queuedLong), t0 + AUTOMATION_QUEUE_WAIT_MAX_MS);
-    assert.equal(automationRunDeadline({ ...queuedLong, state: 'running' as const }), t0 + 120_000);
-    assert.equal(automationRunMinutes(queuedLong, t0 + 30_000), 90_000 / 60_000);
+    // Whole-object $.automation immutability (20261216000000_runs_automation_immutable) also blocks coordinator fields and new keys.
+    assert.throws(
+      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.awaitReview', json('true')) WHERE id = 38").run(),
+      /run ownership is immutable/,
+    );
+    assert.throws(
+      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.triggerTaskId', 'T9') WHERE id = 38").run(),
+      /run ownership is immutable/,
+    );
+    assert.throws(
+      () => verify.prepare("UPDATE runs SET record = json_set(record, '$.automation.extra', 'tampered') WHERE id = 38").run(),
+      /run ownership is immutable/,
+    );
+    // Ordinary non-ownership updates (e.g. state transition) continue to succeed when $.automation is untouched.
+    verify.prepare("UPDATE runs SET record = json_set(record, '$.state', 'running', '$.started_at', ?) WHERE id = 38").run(now);
 
     // Restored task_log_references trigger refuses referencing an automation Run as a Task Run.
     assert.throws(
@@ -415,6 +370,64 @@ test('control migration preserves existing Runs and relations, restores indexes 
   } finally {
     verify.close();
   }
+});
+
+test('migration 20261216000000_runs_automation_immutable locks the entire $.automation object on existing DBs while allowing RunStore state transitions', t => {
+  const root = tempRoot(t, 'alpacawork-auto-imm-');
+  const dbDir = join(root, '.alpacawork');
+  mkdirSync(dbDir, { recursive: true });
+  const dbPath = join(dbDir, 'alpacawork.sqlite');
+
+  const migrations = packagedMigrationFiles('control');
+  const prior = migrations.filter(m => m.name < '20261216000000_runs_automation_immutable');
+  assert.ok(prior.length < migrations.length, 'expected 20261216000000_runs_automation_immutable migration to exist');
+
+  const now = '2026-12-16T00:00:00.000Z';
+  const deadlineAt = '2026-12-16T00:05:00.000Z';
+  const launch = { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} };
+  const coordRun = {
+    id: 'R1', task: null, placementId: null, requestId: null, agent: 'codex', role: 'automation' as const,
+    resumes: null, continues: false, session: null, caller: null, cwd: automationRunCwd(root, 'R1'), launch,
+    state: 'queued' as const, reason: null, into: null, stop_requested: false, exit: null, usage: null,
+    created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
+    automation: {
+      automationId: 'A1', runNumber: 1, previewId: null, operationId: 'op-1',
+      kind: 'coordinator' as const, projectId: 'P2', deadlineAt, awaitReview: false, triggerTaskId: 'T3',
+    },
+  };
+
+  const seed = new DatabaseSync(dbPath);
+  try {
+    seed.exec('PRAGMA foreign_keys = ON');
+    seed.exec(standardMigrationHistorySQL('control'));
+    for (const [index, m] of prior.entries()) {
+      for (const statement of m.sql) seed.exec(statement);
+      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
+        .run(index + 1, m.hash, m.folderMillis, m.name);
+    }
+    seed.prepare('INSERT INTO runs(id, record, prompt) VALUES (1, ?, ?)').run(JSON.stringify(coordRun), 'coord');
+    seed.prepare('UPDATE run_sequence SET next_number = 2 WHERE singleton = 1').run();
+  } finally { seed.close(); }
+
+  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1_000 });
+
+  const store = new RunStore(root, { busyTimeoutMs: 1_000 });
+  try {
+    assert.throws(
+      () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.awaitReview', json('true')) WHERE id = 1").run(),
+      /run ownership is immutable/,
+    );
+    assert.throws(
+      () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.triggerTaskId', NULL) WHERE id = 1").run(),
+      /run ownership is immutable/,
+    );
+    const current = store.runtimeGet('R1');
+    assert.ok(current);
+    store.write(tx => tx.update({ ...current, state: 'failed', reason: 'timeout', ended_at: now }));
+    const transitioned = store.runtimeGet('R1');
+    assert.equal(transitioned?.state, 'failed');
+    assert.equal(transitioned?.reason, 'timeout');
+  } finally { store.close(); }
 });
 
 test('automation Run launches with fake AI, returns its reply in its own cwd, ignores read-model, and stops both queued and running', async t => {

@@ -7,7 +7,8 @@ import { createPersonSettings, savedReplyLanguage } from '../receiver/person-sta
 import { executeAutomationAiRun } from './automation-ai-run.js';
 import { bundleNowRead, bundleNowWrite } from './bundle-runtime.js';
 import { parseAnswerJson } from './answer-json.js';
-import { availableBundleAiCandidates, bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
+import { availableBundleAiCandidates } from './bundle-ai-selection.js';
+import { bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
   type BundleAutomation } from './bundle-store.js';
 
 const REVIEW_TIMEOUT_MS = 87_000;

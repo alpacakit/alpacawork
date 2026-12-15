@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -14,95 +13,27 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import {
-  automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewResultSchema, automationProgramSaveResultSchema, automationTrialPreviewResultSchema, type AutomationConfig,
+  automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+  automationTrialPreviewResultSchema,
 } from '@alpacawork/contract/automation-program';
 import { ControlStore } from '@alpacawork/db';
 import { parse, stringify } from 'yaml';
-import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
-import { commandFetch } from './helpers/command-fetch.ts';
-import { taskFlow } from './task-flow.fixture.ts';
+import {
+  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
+} from './helpers/automation-fixture.ts';
 
-const scheduled = { event: 'schedule', where: { cron: '0 3 1 1 *' } } as const;
 const reader = { agent: 'claude', model: 'haiku', effort: 'low' } as const;
 
-async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, description: string): Promise<T> {
-  const expires = performance.now() + 10_000;
-  do {
-    const result = await read();
-    if (result !== undefined) return result;
-    await sleep(40);
-  } while (performance.now() < expires);
-  assert.fail(`Timed out waiting for ${description}`);
-}
-
 async function operationFixture(t: TestContext) {
-  const previousPath = process.env.PATH;
-  const previousConfig = process.env.XDG_CONFIG_HOME;
-  const fixture = await taskFlow(t);
-  const stub = installAutomationAiStub(fixture.root, { reply: 'Synthetic answer', logPrompts: true });
-  process.env.PATH = stub.path;
-  process.env.XDG_CONFIG_HOME = join(fixture.root, 'user-config');
-  t.after(() => {
-    if (previousPath === undefined) delete process.env.PATH;
-    else process.env.PATH = previousPath;
-    if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = previousConfig;
+  const f = await automationServerFixture(t, {
+    stub: { reply: 'Synthetic answer', logPrompts: true, includeCodex: false },
+    writeConfig: root => {
+      const config = join(root, 'config.yaml');
+      const settings = parse(readFileSync(config, 'utf8'));
+      writeFileSync(config, stringify({ ...settings, agents: { ...settings.agents, claude: {} } }));
+    },
   });
-  const config = join(fixture.root, 'config.yaml');
-  const settings = parse(readFileSync(config, 'utf8'));
-  writeFileSync(config, stringify({ ...settings, agents: { ...settings.agents, claude: {} } }));
-  const server = await startServer(fixture.root, 0, {
-    hostSource: { supported: false, platform: 'test' },
-  });
-  const url = (command: string, fields: Record<string, string> = {}) => {
-    const target = new URL(`/api/commands/automation/${command}`, server.url);
-    target.search = new URLSearchParams(fields).toString();
-    return target;
-  };
-  const post = (command: string, fields: Record<string, unknown>, headers: Record<string, string> = {}) =>
-    commandFetch(url(command), { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(fields) });
-  const json = async (response: Promise<Response>) => {
-    const result = await response;
-    const body = await result.text();
-    assert.equal(result.status, 200, body);
-    return JSON.parse(body);
-  };
-  const getAutomation = (automation: string) => json(fetch(url('get', { automation }))).then(automationProgramViewResultSchema.parse);
-  const recentRuns = (automation: string) => json(fetch(url('run/list', { automation }))).then(automationProgramRunsViewSchema.parse);
-  const readRun = (automation: string, number: number) => json(fetch(url('run/get', { automation, number: String(number) })))
-    .then(automationProgramRunViewSchema.parse);
-  const enable = async (name: string, configuration: AutomationConfig, functions: string, under: string | null = fixture.project) => {
-    const result = automationProgramSaveResultSchema.parse(await json(post('new', { ...(under === null ? {} : { under }), name, files: [{ path: 'main.ts',
-      source: `export const config = ${JSON.stringify(configuration)};\n${functions}`,
-    }] })));
-    const { id, hash } = result.automation;
-    const enabled = automationProgramViewResultSchema.parse(await json(post('enable', { automation: id, expectedHash: hash, acknowledgeReview: true })));
-    assert.equal(enabled.automation.enabled, true);
-    return id;
-  };
-  const runNow = async (automation: string, ref: string) => {
-    const at = new Date().toISOString();
-    const receipt = await json(post('run/now', { automation, syntheticEvent: { kind: 'schedule', ref, at, manual: true, scheduledAt: at } }));
-    return automationProgramRunReceiptSchema.parse(receipt).run.number;
-  };
-  const finished = (automation: string, number: number) => waitFor(async () => {
-    const result = await readRun(automation, number);
-    return result.run.finishedAt ? result : undefined;
-  }, `automation ${automation} run ${number} to finish`);
-  const close = async () => {
-    try { await server.close(); }
-    finally {
-      // The production cache's immutable directories need to be writable for fixture cleanup.
-      const cache = join(fixture.root, '.automations');
-      if (existsSync(cache)) {
-        for (const entry of readdirSync(cache, { recursive: true, withFileTypes: true })) {
-          if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
-        }
-      }
-    }
-  };
-  return { ...fixture, get aiCalls() { return stub.readPrompts(); }, close, post, json, getAutomation, recentRuns, readRun, enable, runNow, finished };
+  return { ...f, get aiCalls() { return f.stub.readPrompts(); }, post: f.postAutoRaw, json: f.parseJson };
 }
 
 test('uncaught SDK limits skip the trigger or stop the run without making the automation fail', async t => {
