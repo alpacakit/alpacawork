@@ -26,6 +26,17 @@ export type VerdictWithEvidence = {
   evidence: readonly EvidenceVersionRef[];
 };
 
+/** Single rule deciding whether an evidence part bound to `source_version` applies to the inspected deliverable/version. */
+function matchesSubjectVersion(
+  sourceVersion: string | null | undefined,
+  subjectDeliverable?: string,
+  subjectVersion?: number,
+): boolean {
+  if (!sourceVersion || !subjectDeliverable) return true;
+  if (subjectVersion != null) return sourceVersion === `${subjectDeliverable}@${subjectVersion}`;
+  return sourceVersion.startsWith(`${subjectDeliverable}@`);
+}
+
 /**
  * Single authoritative extractor for visual area annotations (area_x/y/w/h)
  * belonging to a subject deliverable, shared by DeliverableStage and CheckStage.
@@ -37,8 +48,6 @@ export function collectAreaAnnotations(
   subjectVersion?: number,
 ): MediaAnnotation[] {
   const out: MediaAnnotation[] = [];
-  const exactVersionKey = subjectVersion != null ? `${subjectDeliverable}@${subjectVersion}` : null;
-  const deliverablePrefix = `${subjectDeliverable}@`;
 
   for (const verdict of verdicts) {
     for (const ev of verdict.evidence) {
@@ -51,12 +60,7 @@ export function collectAreaAnnotations(
         ) {
           continue;
         }
-        const matchesSubject =
-          !part.source_version ||
-          (exactVersionKey !== null
-            ? part.source_version === exactVersionKey
-            : part.source_version.startsWith(deliverablePrefix));
-        if (!matchesSubject) continue;
+        if (!matchesSubjectVersion(part.source_version, subjectDeliverable, subjectVersion)) continue;
 
         const baseId = `${ev.deliverable}@${ev.version}:${part.label}`;
         out.push({
@@ -81,11 +85,14 @@ export function collectAreaAnnotations(
 export function findTextEvidence(
   verdicts: readonly VerdictWithEvidence[],
   tone: "ng" | "ok",
+  subjectDeliverable?: string,
+  subjectVersion?: number,
 ): TextHighlight | null {
   for (const verdict of verdicts) {
     for (const ev of verdict.evidence) {
       for (const part of ev.parts) {
         if (part.kind !== "file" || !part.path) continue;
+        if (!matchesSubjectVersion(part.source_version, subjectDeliverable, subjectVersion)) continue;
         const fmt = fileFormat(part.path);
         if (fmt?.kind === "image" || fmt?.kind === "video" || fmt?.kind === "audio") continue;
         return {
@@ -107,6 +114,6 @@ export function versionEvidence(checks: z.infer<typeof deliverableChecks> | unde
   return {
     ngVerdicts,
     imageAnnotations: collectAreaAnnotations(ngVerdicts, id, "ng", version),
-    textHighlight: findTextEvidence(ngVerdicts, "ng"),
+    textHighlight: findTextEvidence(ngVerdicts, "ng", id, version),
   };
 }

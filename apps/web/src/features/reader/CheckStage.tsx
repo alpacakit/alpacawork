@@ -20,7 +20,7 @@ import { openDeliverableFromCheck } from "../inbox/state";
 import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableRead } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
-import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
+import { DeliverablePartView, deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
 import { COLUMN } from "./reading-column";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
@@ -35,6 +35,29 @@ function isTextPath(path: string | null | undefined) {
   if (!path) return false;
   const fmt = fileFormat(path);
   return fmt !== null && fmt.kind !== "image" && fmt.kind !== "video" && fmt.kind !== "audio";
+}
+
+function subjectKey(subject: { deliverable: string; version: number }) {
+  return `${subject.deliverable}@${subject.version}`;
+}
+
+type EvidenceItem = {
+  deliverable: string;
+  version: number;
+  name: string;
+  parts: readonly { label: string; role: "whole" | "change"; kind: "file" | "url" | "pr" | "commit"; path: string | null; ref: string | null }[];
+};
+
+function primaryEvidencePart(ev: EvidenceItem) {
+  const whole = ev.parts.filter(part => part.role === "whole");
+  const pool = whole.length > 0 ? whole : ev.parts;
+  return pool.find(part => part.kind === "file" && isImagePath(part.path)) ?? pool[0] ?? null;
+}
+
+function partBadge(part: { kind: string; path: string | null } | null | undefined) {
+  if (!part) return deliverableTypeBadge(null);
+  if (part.kind !== "file") return part.kind.toUpperCase();
+  return deliverableTypeBadge(part.path);
 }
 
 /**
@@ -64,11 +87,13 @@ export function CheckStage({
 
   const verdicts = historyRead.data?.verdicts ?? [];
   const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
+  const [selectedSubjectKey, setSelectedSubjectKey] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [expandedSide, setExpandedSide] = useState<"ng" | "ok" | null>(null);
 
   useEffect(() => {
     setSelectedSeq(target.seq);
+    setSelectedSubjectKey(null);
     setHistoryOpen(!!target.seq);
     setExpandedSide(null);
   }, [target.task, target.item, target.seq]);
@@ -128,12 +153,10 @@ export function CheckStage({
   const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
   const showHistoryStrip = verdicts.length > 1 && historyOpen;
 
-  const activeTextEvidence = activeEntry ? findTextEvidence([activeEntry.verdict], activeEntry.verdict.kind) : null;
   const multipleDeliverablesInHistory = useMemo(() => {
     const ids = new Set<string>();
     for (const v of verdicts) {
-      const s = v.subjects[0];
-      if (s) ids.add(s.deliverable);
+      for (const s of v.subjects) ids.add(s.deliverable);
     }
     return ids.size > 1;
   }, [verdicts]);
@@ -154,9 +177,20 @@ export function CheckStage({
     );
   }
 
-  const primarySubject = activeEntry?.verdict.subjects[0] ?? null;
-  const ngSubject = pairedComparison?.ng.subjects[0] ?? null;
-  const okSubject = pairedComparison?.ok.subjects[0] ?? null;
+  const subjects = activeEntry?.verdict.subjects ?? [];
+  const evidences = activeEntry?.verdict.evidence ?? [];
+  const hasMultipleSubjects = subjects.length > 1;
+  const activeSubject = subjects.find(s => subjectKey(s) === selectedSubjectKey) ?? subjects[0] ?? null;
+  const activeTextEvidence =
+    activeEntry && activeSubject
+      ? findTextEvidence([activeEntry.verdict], activeEntry.verdict.kind, activeSubject.deliverable, activeSubject.version)
+      : null;
+
+  const okSubject = activeSubject;
+  const ngSubject =
+    okSubject && pairedComparison
+      ? (pairedComparison.ng.subjects.find(s => s.deliverable === okSubject.deliverable) ?? null)
+      : (pairedComparison?.ng.subjects[0] ?? null);
   const showSideBySideComparison =
     !isPastVerdict &&
     activeEntry?.verdict.kind === "ok" &&
@@ -170,9 +204,9 @@ export function CheckStage({
     isImagePath(okSubject.preview.path);
 
   const ngAnnotations = showSideBySideComparison && pairedComparison && ngSubject
-    ? collectAreaAnnotations([pairedComparison.ng], ngSubject.deliverable, "ng")
-    : activeEntry && primarySubject && activeEntry.verdict.kind === "ng"
-      ? collectAreaAnnotations([activeEntry.verdict], primarySubject.deliverable, "ng")
+    ? collectAreaAnnotations([pairedComparison.ng], ngSubject.deliverable, "ng", ngSubject.version)
+    : activeEntry && activeSubject && activeEntry.verdict.kind === "ng"
+      ? collectAreaAnnotations([activeEntry.verdict], activeSubject.deliverable, "ng", activeSubject.version)
       : [];
 
   const okMirrorAnnotations: MediaAnnotation[] = showSideBySideComparison && ngAnnotations.length > 0
@@ -249,6 +283,7 @@ export function CheckStage({
                       aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedSeq(verdict.seq);
+                        setSelectedSubjectKey(null);
                         setExpandedSide(null);
                         if (narrow) setHistoryOpen(false);
                       }}
@@ -284,6 +319,9 @@ export function CheckStage({
                               {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
                               {t("deliverable.version", { n: subj.version })}
                             </span>
+                            {verdict.subjects.length > 1 && (
+                              <span className="shrink-0 text-soft">+{verdict.subjects.length - 1}</span>
+                            )}
                             <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
                           </span>
                         )}
@@ -312,7 +350,11 @@ export function CheckStage({
               <Button
                 variant="ref"
                 className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                onClick={() => setSelectedSeq(latestEntry.verdict.seq)}
+                onClick={() => {
+                  setSelectedSeq(latestEntry.verdict.seq);
+                  setSelectedSubjectKey(null);
+                  setExpandedSide(null);
+                }}
               >
                 {t("deliverable.latestVerdict", {
                   n: latestEntry.round,
@@ -348,15 +390,15 @@ export function CheckStage({
                     {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
                   </Tag>
                 )}
-                {primarySubject && (
+                {!hasMultipleSubjects && activeSubject && (
                   <Button
                     variant="quiet"
                     data-open-inspected-deliverable=""
-                    onClick={() => openDeliverableFromCheck(target.task, primarySubject.deliverable, target.item ?? "", { version: primarySubject.version })}
+                    onClick={() => openDeliverableFromCheck(target.task, activeSubject.deliverable, target.item ?? "", { version: activeSubject.version })}
                     className="ml-auto min-h-(--inbox-ctrl-h) max-w-full gap-1 px-2 text-xs font-medium text-muted hover:text-ink @max-[30rem]/check-detail:ml-0 @max-[30rem]/check-detail:w-full @max-[30rem]/check-detail:justify-between @max-[30rem]/check-detail:border @max-[30rem]/check-detail:border-line @max-[30rem]/check-detail:px-2.5 narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-line narrow:px-2.5"
                   >
                     <span className="min-w-0 truncate">
-                      {primarySubject.name} · {t("deliverable.version", { n: primarySubject.version })}
+                      {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
                     </span>
                     <Icon name="right" className="size-3.5 shrink-0 text-muted" />
                   </Button>
@@ -375,6 +417,56 @@ export function CheckStage({
                   )}
                 >
                   <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                </div>
+              )}
+
+              {/* Multi-version subject switcher (only shown when a verdict inspected 2+ deliverable versions) */}
+              {hasMultipleSubjects && activeSubject && (
+                <div data-verdict-subjects="" className="flex min-w-0 flex-col gap-(--inbox-sp-1)">
+                  <div className="flex items-center justify-between gap-(--inbox-sp-2)">
+                    <span className="text-xs font-medium text-muted">
+                      {t("deliverable.inspectedVersion")}
+                    </span>
+                    <Button
+                      variant="quiet"
+                      data-open-inspected-deliverable=""
+                      aria-label={`${t("deliverable.open")}: ${activeSubject.name} · ${t("deliverable.version", { n: activeSubject.version })}`}
+                      onClick={() => openDeliverableFromCheck(target.task, activeSubject.deliverable, target.item ?? "", { version: activeSubject.version })}
+                      className="min-h-(--inbox-ctrl-h) shrink-0 gap-1 px-2 text-xs font-medium text-muted hover:text-ink narrow:min-h-11"
+                    >
+                      <span>{t("deliverable.open")}</span>
+                      <Icon name="right" className="size-3.5 shrink-0 text-muted" />
+                    </Button>
+                  </div>
+                  <div
+                    data-stage-parts=""
+                    role="group"
+                    aria-label={t("deliverable.inspectedVersion")}
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {subjects.map(subj => {
+                      const key = subjectKey(subj);
+                      const isSelected = key === subjectKey(activeSubject);
+                      return (
+                        <Button
+                          key={key}
+                          variant="quiet"
+                          data-stage-toggle=""
+                          data-verdict-subject={key}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setSelectedSubjectKey(key);
+                            setExpandedSide(null);
+                          }}
+                          className="min-h-(--inbox-ctrl-h) max-w-full gap-1 px-2.5 text-xs"
+                        >
+                          <span className="min-w-0 truncate">
+                            {subj.name} · {t("deliverable.version", { n: subj.version })}
+                          </span>
+                        </Button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -430,32 +522,89 @@ export function CheckStage({
                     </div>
                   </div>
                 </div>
-              ) : primarySubject?.preview?.kind === "file" && isImagePath(primarySubject.preview.path) ? (
+              ) : activeSubject?.preview?.kind === "file" && isImagePath(activeSubject.preview.path) ? (
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <AnnotatedImage
-                    src={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
-                    alt={`${primarySubject.name} · ${t("deliverable.version", { n: primarySubject.version })}`}
+                    src={deliverablePartPath(activeSubject.deliverable, activeSubject.version, activeSubject.preview.label)}
+                    alt={`${activeSubject.name} · ${t("deliverable.version", { n: activeSubject.version })}`}
                     annotations={ngAnnotations}
                   />
                 </div>
-              ) : primarySubject?.preview?.kind === "file" && isTextPath(primarySubject.preview.path) ? (
-                isProsePath(primarySubject.preview.path) ? (
+              ) : activeSubject?.preview?.kind === "file" && isTextPath(activeSubject.preview.path) ? (
+                isProsePath(activeSubject.preview.path) ? (
                   <AnnotatedDocument
-                    url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
+                    url={deliverablePartPath(activeSubject.deliverable, activeSubject.version, activeSubject.preview.label)}
                     excerptUrl={activeTextEvidence?.excerptUrl}
                     label={activeTextEvidence?.label}
                     tone={activeEntry.verdict.kind}
                   />
                 ) : (
                   <AnnotatedText
-                    url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
-                    fileName={primarySubject.preview.path ?? primarySubject.preview.label}
+                    url={deliverablePartPath(activeSubject.deliverable, activeSubject.version, activeSubject.preview.label)}
+                    fileName={activeSubject.preview.path ?? activeSubject.preview.label}
                     excerptUrl={activeTextEvidence?.excerptUrl}
                     label={activeTextEvidence?.label}
                     tone={activeEntry.verdict.kind}
                   />
                 )
+              ) : activeSubject?.preview ? (
+                <DeliverablePartView
+                  id={activeSubject.deliverable}
+                  version={activeSubject.version}
+                  part={{ ...activeSubject.preview, role: "whole" }}
+                  full={false}
+                  title={activeSubject.name}
+                />
               ) : null}
+
+              {/* Check evidence deliverables (separate from inspected versions; click opens in center tab without modals) */}
+              {evidences.length > 0 && (
+                <section
+                  aria-label={t("deliverable.evidence")}
+                  data-verdict-evidence=""
+                  className="flex min-w-0 flex-col gap-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-3)"
+                >
+                  <div className="flex items-center gap-(--inbox-sp-2) text-xs font-medium text-muted">
+                    <span>{t("deliverable.evidence")}</span>
+                    {evidences.length > 1 && <span className="tabular-nums">{evidences.length}</span>}
+                  </div>
+                  <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-2) p-0">
+                    {evidences.map(ev => {
+                      const preview = primaryEvidencePart(ev);
+                      const previewIsImg = preview?.kind === "file" && isImagePath(preview.path);
+                      return (
+                        <li key={subjectKey(ev)}>
+                          <button
+                            type="button"
+                            data-open-evidence-deliverable={subjectKey(ev)}
+                            onClick={() => openDeliverableFromCheck(target.task, ev.deliverable, target.item ?? "", { version: ev.version })}
+                            className="group flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:border-lit-line hover:bg-hover"
+                          >
+                            <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
+                              {preview && previewIsImg ? (
+                                <img
+                                  alt=""
+                                  className="size-full object-cover"
+                                  src={deliverablePartPath(ev.deliverable, ev.version, preview.label)}
+                                />
+                              ) : (
+                                <span className="font-mono">{partBadge(preview)}</span>
+                              )}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-ink">{ev.name}</span>
+                              <span className="block truncate text-xs tabular-nums text-muted">
+                                {t("deliverable.version", { n: ev.version })}
+                              </span>
+                            </span>
+                            <Icon name="right" className="size-3.5 shrink-0 text-muted group-hover:text-ink" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
             </>
           ) : (
             <Message tone="empty" size="line" title={t("turns.checklist.status.unchecked")} />

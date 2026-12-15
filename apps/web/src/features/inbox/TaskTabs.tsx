@@ -145,6 +145,17 @@ export function OpenItemTabs({
     return map;
   }, [deliverableEntities]);
 
+  const verdictDeliverableNames = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!checklist?.verdictVersions) return map;
+    for (const refs of Object.values(checklist.verdictVersions)) {
+      for (const ref of refs) {
+        if (ref.name && !map.has(ref.deliverable)) map.set(ref.deliverable, ref.name);
+      }
+    }
+    return map;
+  }, [checklist?.verdictVersions]);
+
   const cachedAutomations = useCachedAutomationList().data?.automations;
   const activeAutomation = useAutomation(activeTab?.kind === "automation" ? activeTab.automationId : null).data;
   const automationNames = useMemo(() => {
@@ -175,7 +186,7 @@ export function OpenItemTabs({
           break;
         case "deliverable": {
           const entity = entityById.get(shown.deliverableId);
-          name = entity?.name ?? shown.deliverableId;
+          name = entity?.name ?? verdictDeliverableNames.get(shown.deliverableId) ?? shown.deliverableId;
           icon = entity?.thumbnail ? "image" : "file";
           break;
         }

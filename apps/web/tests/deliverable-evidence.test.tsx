@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { lineMatchesEvidence } from "../src/features/reader/deliverable-data";
-import { collectAreaAnnotations } from "../src/features/reader/deliverable-evidence";
+import { collectAreaAnnotations, findTextEvidence } from "../src/features/reader/deliverable-evidence";
 
 test("collectAreaAnnotations filters by subjectVersion when given instead of matching any version of the deliverable", () => {
   const verdicts = [
@@ -40,4 +40,25 @@ test("lineMatchesEvidence matches exact or containing lines without false-matchi
   expect(lineMatchesEvidence("-", needles)).toBe(false);
   expect(lineMatchesEvidence("guide.", needles)).toBe(false);
   expect(lineMatchesEvidence("", needles)).toBe(false);
+});
+
+test("findTextEvidence scopes source_version-bound excerpts to the matching subject version", () => {
+  const verdicts = [
+    {
+      item: "C1",
+      evidence: [
+        {
+          deliverable: "D10",
+          version: 1,
+          parts: [
+            { label: "excerpt", kind: "file", path: "excerpt.txt", source_version: "D1@2" },
+          ],
+        },
+      ],
+    },
+  ];
+
+  expect(findTextEvidence(verdicts, "ng", "D1", 2)?.excerptUrl).toBe("/api/deliverables/D10/versions/1/parts/excerpt");
+  expect(findTextEvidence(verdicts, "ng", "D1", 3)).toBeNull();
+  expect(findTextEvidence(verdicts, "ng", "D3", 1)).toBeNull();
 });
