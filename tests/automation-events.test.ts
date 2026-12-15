@@ -162,3 +162,30 @@ test('Run lifecycle and instructions enter the same ordered stream and can be tr
     assert.deepEqual(readTaskEventReference(db, 'P999', candidates[1]!.ref), []);
   });
 });
+
+test('recentTaskEvents without words validates asked entries and omits their text', async t => {
+  const flow = await taskFlow(t);
+  const seat = await flow.work(await flow.task('Question task', {
+    values: { decide: [{ decide_kind: 'choose', decide_question: 'Question option text' }] },
+  }));
+  const asked = await flow.ask(seat);
+  const answered = await flow.answer(seat.id, asked);
+  assert.equal(answered.outcome.kind, 'answered');
+
+  const now = new Date();
+  const { bundleTrialCandidates } = await import('@alpacawork/backend/test-dist/automations/bundle-events.js');
+  flow.store(({ connection: db }) => {
+    const events = [...recentTaskEvents(db, flow.project, '1970-01-01T00:00:00Z', '2099-01-01T00:00:00Z',
+      { event: 'message_received', matchWords: false })];
+    const question = events.find(event => event.key === asked);
+    assert.ok(question && question.event === 'message_received' && question.type === 'question');
+    assert.equal(question.description, '');
+    assert.equal(question.fields['event.description'], '');
+    assert.equal(events.some(event => event.description !== ''), false);
+
+    const trial = bundleTrialCandidates(db, flow.root, { on: { event: 'task.message', where: { by: 'human', type: 'answer' } } },
+      flow.project, null as unknown as Parameters<typeof bundleTrialCandidates>[4], now);
+    assert.equal(trial.candidates.length, 1);
+    assert.equal(trial.example && 'description' in trial.example ? trial.example.description : '', 'This way');
+  });
+});
