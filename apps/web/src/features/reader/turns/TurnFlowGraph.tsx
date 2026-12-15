@@ -2,7 +2,7 @@ import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
-import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
+import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, waitDots, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
 import { useStagedCount } from "../staged-count";
 import { ConversationHit, type ConversationGroup } from "./TurnConversation";
@@ -188,8 +188,10 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
           ? <><g className="flow-dim">{stroke}</g><g clipPath={`url(#${clip})`}>{stroke}</g></>
           : stroke;
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
-          {paths(waits.get(seat.key)!.map(([a, b], index) => <line key={index} data-flow-wait x1={x} x2={x} y1={a} y2={b}
-            stroke="var(--flow-idle)" strokeDasharray={`0 ${size.dotStep}`} strokeWidth={2} strokeLinecap="round" />))}
+          {/* Dots as plain shapes, not a dashed stroke: phone GPUs draw dash patterns with too little precision on a tall
+              timeline, leaving stray slivers where dots should be. */}
+          {waits.get(seat.key)!.length > 0 && paths(<path data-flow-wait fill="var(--flow-idle)"
+            d={waitDots(waits.get(seat.key)!, size.dotStep).map(y => `M${x - 1} ${y}a1 1 0 0 0 2 0a1 1 0 0 0-2 0`).join("")} />)}
           {lane.bars.map((bar, index) => {
             const pinches = [...bar.pinches].sort((a, b) => later * (a.y - b.y));
             const points = [bar.from, ...pinches.flatMap(mark => [mark.y - later * PINCH_HALF, mark.y + later * PINCH_HALF]), bar.to];

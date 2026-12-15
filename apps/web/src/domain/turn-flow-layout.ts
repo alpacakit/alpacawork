@@ -70,6 +70,19 @@ export function placePinches(events: readonly ConversationMark[], from: number, 
   });
 }
 
+/**
+ * The dots of a lane's waits, on one grid shared by every lane so neighbouring dots line up, and whole dots only.
+ * A wait too short for a grid point keeps one dot at its middle.
+ */
+export function waitDots(waits: readonly Range[], step: number): number[] {
+  return waits.flatMap(([a, b]) => {
+    const low = Math.min(a, b), high = Math.max(a, b);
+    const dots: number[] = [];
+    for (let y = Math.ceil(low / step) * step; y <= high; y += step) dots.push(y);
+    return dots.length ? dots : [(low + high) / 2];
+  });
+}
+
 export const capAt = (start: number, later: 1 | -1, gap: number) => start - later * gap;
 
 /** Time stands still alongside a row and its panel. Only the gaps between rows interpolate. */

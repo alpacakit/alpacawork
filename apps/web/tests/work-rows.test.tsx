@@ -1,7 +1,7 @@
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { flowParticipants } from "../src/domain/flow-participants";
-import { capAt, flowSizes, layoutTurnFlow, placePinches, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
+import { capAt, flowSizes, layoutTurnFlow, placePinches, waitDots, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
 import { workItems } from "../src/domain/history-turns";
 import { historyRows, type HistoryRow } from "../src/domain/history-rows";
 import type { ReportEvent } from "../src/domain/report-events";
@@ -100,6 +100,11 @@ test("compactions keep their order, clear an expanded panel and group when space
     expect(marks.map(mark => mark.y)).toEqual([y(36), y(48)]);
     expect(marks.map(mark => mark.events.map(event => event.id))).toEqual([["1"], ["2", "3", "4"]]);
   }
+});
+
+test("wait dots sit whole on one grid in either direction, and a short wait keeps one dot", () => {
+  expect(waitDots([[7, 26], [40, 31]], 6)).toEqual([12, 18, 24, 36]);
+  expect(waitDots([[13, 17]], 6)).toEqual([15]);
 });
 
 test("a compaction leaves extra space for the live dot in either order", () => {
