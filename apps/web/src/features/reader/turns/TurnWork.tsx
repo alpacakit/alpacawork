@@ -223,8 +223,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       <span className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 ${told ? "narrow:basis-full" : ""} ${tallies ? "basis-full" : ""}`}><span className="font-semibold text-ink">{t("turns.work")}</span>
         {told && <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>}
         {summed && total && <span className="whitespace-nowrap text-soft narrow:hidden">{total}</span>}</span>
-      {tallies && <span aria-hidden={shown || undefined} inert={shown || undefined}
-        className={`min-w-0 flex-1 overflow-hidden ${shown ? "pointer-events-none opacity-0" : ""}`}>
+      {tallies && <span inert={shown || undefined}
+        className={`min-w-0 flex-1 transition-opacity duration-(--motion-base) ${shown ? "opacity-0" : ""}`}>
         <span data-turn-tally className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums"><Tallies counts={tallies} said /></span></span>}
       {/* On a phone, folded, the total has the last line to itself, never over the time. */}
       {summed && <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>}

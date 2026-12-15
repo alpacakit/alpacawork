@@ -339,6 +339,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toContain("turns.untilResult");
   // Folded, its head says how the reports were taken, all of them together.
   expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
+  expect(container.querySelector("[data-turn-tally]")?.closest("[inert]")).toBeNull();
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenCalledWith("t", "@all");
   rerender(ui("@all"));
@@ -353,12 +354,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   const tally = container.querySelector<HTMLElement>("[data-turn-tally]")!;
   expect(tally).not.toBeNull();
   expect(tally.closest("[data-disclosure-body]")).toBeNull();
-  const tallyBox = tally.parentElement!;
-  expect(tallyBox.className).toContain("flex-1");
-  expect(tallyBox.className).toContain("opacity-0");
-  expect(tallyBox.className).toContain("pointer-events-none");
-  expect(tallyBox.getAttribute("aria-hidden")).toBe("true");
-  expect(tallyBox.hasAttribute("inert")).toBe(true);
+  expect(tally.closest("[inert]")).not.toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m1")!.querySelector("[data-turn-seat-tally]")?.textContent).toBe("turns.tally.backturns.tally.adopted");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toMatch(/turns\.(untilResult|untilLast|total)/);
   // Its seats' tokens together end the list: the head no longer says them.
