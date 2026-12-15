@@ -167,8 +167,8 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   return <div data-live-flow className="text-xs">
     <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-t border-rule *:h-9.75 narrow:*:h-10.75" />
       : any && <div className="border-t border-rule"><MoreRow data-turn-everyone open={all} onToggle={pickAll}>{foot}</MoreRow></div>}</div>
-    {/* Ruled off inside what it opens, so closed, nothing of it shows: no line is left at the card's foot. */}
-    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0"><div className="border-t border-rule">{flow()}</div></DisclosureBody>
+    {/* TurnFlow draws its own top rule inside what opens, so closed, no line is left at the card's foot. */}
+    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow()}</DisclosureBody>
   </div>;
 }
 

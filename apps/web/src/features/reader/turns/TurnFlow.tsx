@@ -132,13 +132,13 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     }));
   }, [onFilterChange]);
 
-  const headBorder = surface === "live-flow" ? "border-b" : "border-y";
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
     {seatMarks || orders || canFilter
-      ? <div data-lane-head className={`lane-head flow-head text-xs -mx-4 ${headBorder} border-line px-4 narrow:-mx-3 narrow:px-3`}>
+      ? <div data-lane-head className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
         {seatMarks && <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention} />}
+        {/* Offset the button's horizontal padding so the trailing icon aligns with the row chevrons. */}
         {(orders || canFilter) && <span data-lane-controls className="col-start-2 -mr-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-1">
           {orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAll(false); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
             className="flow-head-button flex-none text-soft">
@@ -146,7 +146,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
           </button>}
           {canFilter && <FlowFilter filter={filter} jobsFilter={jobsFilter} choices={choices} all={columns} marks={marks} choose={choose} />}
         </span>}
-      </div> : surface !== "live-flow" && <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
+      </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
       <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans, requiredCount }} rows={ordered} columns={visibleColumns}
         all={mountAll} later={oldFirst ? 1 : -1} resetKey={`${oldFirst ? 1 : -1}:${filter}`} nowLabel={active > 0 ? t("turns.flow.now") : null} seatMarks={seatMarks}
@@ -203,8 +203,8 @@ function LaneMarks({ columns, narrow, focus, setAttention }: {
   setAttention: (target: Attention | null) => void;
 }) {
   const { t, clock } = useTurnWords();
-  const withAgentMarks = !narrow && columns.length <= 8 && columns.some(column => !!column.seat.agent);
-  return <span className="flow-seats" data-with-agent-marks={withAgentMarks || undefined} aria-hidden={narrow || undefined}>
+  const withAgentMarks = !narrow && columns.length <= 8;
+  return <span className="flow-seats" aria-hidden={narrow || undefined}>
     {columns.map((column, index) => {
       const { seat, label, since, last } = column, model = seatModel(seat);
       const at = { left: `calc(var(--lane-inset) + var(--lane-pitch) * ${index})` };
@@ -213,7 +213,7 @@ function LaneMarks({ columns, narrow, focus, setAttention }: {
         title={description}
         onPointerEnter={narrow ? undefined : event => { if (event.pointerType !== "touch") setAttention({ seat: seat.key }); }}
         onPointerLeave={narrow ? undefined : () => setAttention(null)}>
-        {withAgentMarks && <span className="flex h-3 items-center">{seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} className="size-3" />}</span>}
+        {withAgentMarks && seat.agent && <span className="flow-seat-agent"><AgentMark name={seat.agent} model={seat.modelId ?? undefined} className="size-2.5" /></span>}
         <span className={focus && !focus.seats.has(seat.key) && seat.role !== "owner" ? "flow-dim" : undefined}>{seatGlyph(column)}{since && <i className="flow-head-bar" />}</span>
       </span>;
     })}

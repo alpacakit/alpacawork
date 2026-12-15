@@ -177,7 +177,7 @@
   @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px) + var(--day-over) - 1px); }
 }
 /* History shares one set of lane centers between the heading and the timeline. */
-.turn-lines, .flow-conversation-tip, [data-flow-filter-menu] { --flow-working: var(--working); }
+.turn-lines, .flow-conversation-tip { --flow-working: var(--working); }
 .turn-lines {
   --turn-words: calc(var(--turn-track) + 6px);
   --flow-adopted: var(--done);
@@ -245,17 +245,24 @@
   inset-block: 0;
   translate: -50% 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
   width: var(--lane-pitch);
   color: var(--soft);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.flow-seats[data-with-agent-marks] .flow-seat { padding-bottom: 4px; }
+/* Keep seat marks centered with the right controls; tuck the optional agent badge into the headroom above. */
+.flow-seat-agent {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .flow-seat > span:last-child { display: flex; align-items: center; justify-content: center; }
 .flow-seat [data-icon] { width: 0.75rem; height: 0.75rem; }
 .flow-seat[data-live] { color: var(--flow-working); }
@@ -324,8 +331,8 @@
   font-weight: 600;
 }
 .flow-result-held { color: var(--soft); background: none; font-weight: 400; padding: 0; }
-.flow-working-label { color: color-mix(in oklab, var(--flow-working) 75%, var(--ink)); }
-.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--flow-working); }
+.flow-working-label { color: color-mix(in oklab, var(--flow-working, var(--working)) 75%, var(--ink)); }
+.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--flow-working, var(--working)); }
 .flow-gap, .flow-now {
   display: flex;
   align-items: center;
