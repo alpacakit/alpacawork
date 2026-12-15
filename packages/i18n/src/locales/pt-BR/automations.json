@@ -335,7 +335,7 @@
       "failed": "Não foi possível carregar os dados de referência",
       "handed": "Esta solicitação inclui dados de referência (não são tratados como instruções)",
       "hide": "Ocultar dados de referência",
-      "none": "Nenhum dado de referência",
+      "none": "Os dados de referência passaram do prazo de retenção e foram removidos",
       "note": "Dados de referência anexados a esta solicitação. Não são tratados como instruções.",
       "show": "Ver dados de referência"
     },

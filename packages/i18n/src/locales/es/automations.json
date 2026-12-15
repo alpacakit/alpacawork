@@ -335,7 +335,7 @@
       "failed": "No se pudieron cargar los datos de referencia",
       "handed": "Esta solicitud incluye datos de referencia (no se tratan como instrucciones)",
       "hide": "Ocultar datos de referencia",
-      "none": "No hay datos de referencia",
+      "none": "Los datos de referencia superaron el plazo de conservación y se eliminaron",
       "note": "Datos de referencia adjuntos a esta solicitud. No se tratan como instrucciones.",
       "show": "Ver datos de referencia"
     },

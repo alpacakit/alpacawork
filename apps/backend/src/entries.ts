@@ -286,6 +286,14 @@ function answerTask(db: DatabaseSync, question: string, supplied?: string): stri
 function taskRowExists(db: DatabaseSync, id: string): boolean {
   return db.prepare('SELECT 1 FROM tasks WHERE external_id=?').get(id) !== undefined;
 }
+function sdkTaskCreateAct(input: { projectId: string; awaitReview?: boolean }, db: DatabaseSync): WriteActs {
+  return taskRowExists(db, input.projectId)
+    ? [
+      { action: { name: 'sdk.write' }, task: null },
+      { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
+    ]
+    : { action: { name: 'sdk.write' }, task: null };
+}
 /** Whether placement `placementId` of `task` is a member (a worker) rather than its responsible. */
 function isWorker(root: string, db: DatabaseSync, task: string, placementId: string): boolean {
   const store = new RunStore(root, { busyTimeoutMs: 0 }, true, db);
@@ -514,12 +522,7 @@ export const checklistCommands = {
 export const taskCommands = {
   ...bundleCommands,
   'sdk/task/create': {
-    act: (input, { db }) => taskRowExists(db, input.projectId)
-      ? [
-        { action: { name: 'sdk.write' }, task: null },
-        { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
-      ]
-      : { action: { name: 'sdk.write' }, task: null },
+    act: (input, { db }) => sdkTaskCreateAct(input, db),
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -569,12 +572,7 @@ export const taskCommands = {
     limit: LARGE_REQUEST_LIMIT,
   },
   'sdk/task/create-and-request': {
-    act: (input, { db }) => taskRowExists(db, input.projectId)
-      ? [
-        { action: { name: 'sdk.write' }, task: null },
-        { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
-      ]
-      : { action: { name: 'sdk.write' }, task: null },
+    act: (input, { db }) => sdkTaskCreateAct(input, db),
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {

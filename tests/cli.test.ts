@@ -229,28 +229,18 @@ test('every command\'s -h says what it does, its options and its rules; removed 
   assert.equal(commandCatalog.commands.some(spec => spec.id === 'workspace/folders' as string), false);
 });
 
-test('every command group listed in CLI help contains at least one executable command', async () => {
-  const listedSubcommands = (stdout: string): { isGroup: boolean; names: string[] } => {
-    const match = /\nCommands:\n([\s\S]*?)(?:\n\n|$)/.exec(stdout);
-    const isGroup = /\bUsage:[^\n]*\[command\]/.test(stdout) || match !== null;
-    if (!match) return { isGroup, names: [] };
-    const names = match[1]!.split('\n')
-      .map(line => /^\s{2}([a-z0-9][a-z0-9-]*)(?:\s|$)/i.exec(line)?.[1])
-      .filter((name): name is string => name !== undefined && name !== 'help');
-    return { isGroup, names };
+test('CLI command tree matches cliCommands and contains no empty groups', () => {
+  const commandPaths: string[] = [];
+  const visit = (node: (typeof commandCatalog.cliRoot.children)[number], path: string[]) => {
+    assert.ok(node.endpoints.length > 0 || node.children.length > 0, `empty CLI node: ${path.join(' ') || node.name}`);
+    if (node.endpoints.length > 0) commandPaths.push(path.join(' '));
+    for (const child of node.children) visit(child, [...path, child.name]);
   };
-  const checkGroup = async (path: string[]): Promise<boolean> => {
-    const help = await run([...path, '-h']);
-    const label = ['alpacawork', ...path].join(' ');
-    assert.equal(help.code, 0, `${label}: ${help.stderr}`);
-    const { isGroup, names } = listedSubcommands(help.stdout);
-    if (!isGroup) return true;
-    assert.ok(names.length > 0, `CLI help group "${label}" has no commands:\n${help.stdout}`);
-    const children = await Promise.all(names.map(name => checkGroup([...path, name])));
-    assert.ok(children.some(Boolean), `CLI help group "${label}" contains no executable commands`);
-    return true;
-  };
-  await checkGroup([]);
+  visit(commandCatalog.cliRoot, []);
+  assert.deepEqual(
+    commandPaths.sort(),
+    commandCatalog.cliCommands.map(spec => spec.words.join(' ')).sort(),
+  );
 });
 
 test('HTTP CLI writes through the selected server and leaves a local workspace hint untouched', async () => {

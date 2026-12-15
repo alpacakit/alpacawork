@@ -323,7 +323,7 @@
       "failed": "Couldn’t load the reference data",
       "handed": "This request includes reference data (not treated as instructions)",
       "hide": "Hide reference data",
-      "none": "No reference data",
+      "none": "Reference data has expired and was removed",
       "note": "Reference data attached to this request. Not treated as instructions.",
       "show": "View reference data"
     },
