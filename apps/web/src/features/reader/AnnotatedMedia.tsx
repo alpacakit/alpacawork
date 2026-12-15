@@ -15,12 +15,21 @@ export type MediaAnnotation = {
   w: number;
   h: number;
   label?: string;
-  tone: "ng" | "ok";
+  tone: "ng" | "ok" | "change";
+};
+
+export type MediaCrop = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 };
 
 /**
  * Single authoritative viewer for deliverable and check images:
- * - Renders percentage-positioned NG/OK callout frames from stored area_x/y/w/h coordinates.
+ * - Renders percentage-positioned NG/OK/change callout frames from stored area_x/y/w/h coordinates.
+ * - Optionally crops to a stored region at rest (for focused comparison of a base version) and
+ *   expands to the full image centered on that region when pressed.
  * - Enlarges inline inside the page layout (no modal/scrim/portal) while preserving every
  *   annotation frame and label, and never displays internal part filenames.
  */
@@ -28,6 +37,7 @@ export function AnnotatedImage({
   src,
   alt,
   annotations = [],
+  crop = null,
   expanded: controlledExpanded,
   onExpandedChange,
   maxHeightClass = "max-h-[28rem]",
@@ -36,6 +46,7 @@ export function AnnotatedImage({
   src: string;
   alt: string;
   annotations?: readonly MediaAnnotation[];
+  crop?: MediaCrop | null;
   expanded?: boolean;
   onExpandedChange?: (next: boolean) => void;
   maxHeightClass?: string;
@@ -43,12 +54,15 @@ export function AnnotatedImage({
 }) {
   const { t } = useTranslation("reader");
   const imgRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [cropDrawn, setCropDrawn] = useState(false);
   const [failed, setFailed] = useState(false);
   const [localExpanded, setLocalExpanded] = useState(false);
 
   const isExpanded = controlledExpanded ?? localExpanded;
+  const showCropped = !!crop && !isExpanded;
   const setExpanded = (next: boolean) => {
     if (onExpandedChange) onExpandedChange(next);
     else setLocalExpanded(next);
@@ -71,9 +85,54 @@ export function AnnotatedImage({
       ? { w: img.naturalWidth, h: img.naturalHeight } : null);
   }, [src]);
 
+  // Draw the matching region of the base image onto a canvas so focused comparison stays readable on narrow screens.
+  const cropX = crop?.x;
+  const cropY = crop?.y;
+  const cropW = crop?.w;
+  const cropH = crop?.h;
+  const naturalW = natural?.w;
+  const naturalH = natural?.h;
+  useLayoutEffect(() => {
+    if (
+      !showCropped ||
+      cropX == null ||
+      cropY == null ||
+      cropW == null ||
+      cropH == null ||
+      !naturalW ||
+      !naturalH ||
+      !imgRef.current ||
+      !canvasRef.current
+    ) {
+      setCropDrawn(false);
+      return;
+    }
+    const img = imgRef.current;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      setCropDrawn(false);
+      return;
+    }
+    const sx = Math.max(0, Math.min(naturalW - 1, Math.round(cropX)));
+    const sy = Math.max(0, Math.min(naturalH - 1, Math.round(cropY)));
+    const sw = Math.max(1, Math.min(naturalW - sx, Math.round(cropW)));
+    const sh = Math.max(1, Math.min(naturalH - sy, Math.round(cropH)));
+    canvas.width = sw;
+    canvas.height = sh;
+    ctx.clearRect(0, 0, sw, sh);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    setCropDrawn(true);
+  }, [showCropped, cropX, cropY, cropW, cropH, naturalW, naturalH]);
+
   const boxes = useMemo(() => {
     if (!natural || natural.w <= 0 || natural.h <= 0) return [];
-    return annotations
+    const sourceAnnotations = annotations.length > 0
+      ? annotations
+      : crop && isExpanded
+        ? [{ id: "crop-focus", x: crop.x, y: crop.y, w: crop.w, h: crop.h, tone: "change" as const }]
+        : [];
+    return sourceAnnotations
       .filter(a => a.w > 0 && a.h > 0)
       .map(a => {
         const left = Math.max(0, Math.min(100, (a.x / natural.w) * 100));
@@ -87,7 +146,13 @@ export function AnnotatedImage({
         const alignRight = center > 56;
         return { ...a, left, top, width, height, labelBelow, alignRight };
       });
-  }, [annotations, natural]);
+  }, [annotations, crop, isExpanded, natural]);
+
+  const pictureShape = showCropped && crop
+    ? (crop.w > crop.h ? "wide" : "tall")
+    : natural
+      ? (natural.w > natural.h ? "wide" : "tall")
+      : undefined;
 
   // Enlarged, a picture shows at its own size: a small phone screenshot is not stretched into a blur, and a large one
   // shows every detail, scrolled within the frame.
@@ -122,14 +187,15 @@ export function AnnotatedImage({
     <div
       data-inline-image-frame=""
       data-expanded={isExpanded || undefined}
-      data-picture={natural ? (natural.w > natural.h ? "wide" : "tall") : undefined}
+      data-picture={pictureShape}
+      data-cropped-region={showCropped && crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : undefined}
       // A picture at rest is set apart by its fill alone; the line shows only while it is enlarged, marking the picture
       // being read. The line keeps its width when clear, so nothing moves as it shows.
       className={cn(
-        "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
+        "relative w-full rounded-(--inbox-r-sm) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
           ? "flex flex-col border-lit-line bg-bg"
-          : "flex justify-center overflow-hidden border-transparent bg-(--inbox-fill) p-(--inbox-sp-2)",
+          : "flex justify-center overflow-hidden border-transparent bg-(--inbox-fill) p-(--inbox-sp-2) narrow:p-(--inbox-sp-1)",
         // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
         !natural && "min-h-72",
       )}
@@ -176,6 +242,18 @@ export function AnnotatedImage({
             )}
             onClick={() => setExpanded(!isExpanded)}
           >
+            {showCropped && (
+              <canvas
+                ref={canvasRef}
+                role="img"
+                aria-label={alt}
+                className={cn(
+                  "rounded-(--inbox-r-sm) object-contain max-w-full",
+                  maxHeightClass,
+                  cropDrawn ? "block" : "hidden",
+                )}
+              />
+            )}
             <img
               ref={imgRef}
               src={src}
@@ -188,13 +266,14 @@ export function AnnotatedImage({
               }}
               onError={() => setFailed(true)}
               className={cn(
-                "block rounded-(--inbox-r-sm) object-contain",
+                "rounded-(--inbox-r-sm) object-contain",
+                showCropped && cropDrawn ? "hidden" : "block",
                 isExpanded ? "h-auto w-full max-w-none" : cn("max-w-full", maxHeightClass),
               )}
             />
           </button>
 
-          {boxes.map(box => (
+          {!showCropped && boxes.map(box => (
             <div
               key={box.id}
               data-annotation={box.tone}
@@ -205,20 +284,26 @@ export function AnnotatedImage({
                 height: `${box.height}%`,
               }}
               className={cn(
-                "pointer-events-none absolute rounded-(--inbox-r-mark) border-2 outline outline-1 outline-paper",
+                "pointer-events-none absolute rounded-(--inbox-r-mark) border-2 outline outline-1 outline-(--inbox-sheet,var(--paper))",
                 box.tone === "ng"
                   ? "border-(--sent-back) bg-verdict-ng-wash"
-                  : "border-done bg-verdict-ok-wash",
+                  : box.tone === "ok"
+                    ? "border-done bg-verdict-ok-wash"
+                    : "border-(--inbox-accent) bg-transparent",
               )}
             >
               {box.label && (
                 <span
                   data-annotation-label={box.tone}
                   className={cn(
-                    "absolute z-1 w-max max-w-44 truncate rounded-(--inbox-r-sm) font-semibold text-(--inbox-on-status,var(--lit)) shadow-float",
-                    compact && !isExpanded ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs",
-                    box.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
-                    box.labelBelow ? "top-full mt-1.5" : "bottom-full mb-1.5",
+                    "absolute z-1 w-max max-w-44 truncate rounded-(--inbox-r-mark) font-medium outline outline-1 outline-(--inbox-sheet,var(--paper))",
+                    box.tone === "change" || (compact && !isExpanded) ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
+                    box.tone === "ng"
+                      ? "bg-(--sent-back) text-(--inbox-on-status,var(--lit))"
+                      : box.tone === "ok"
+                        ? "bg-done text-(--inbox-on-status,var(--lit))"
+                        : "bg-(--inbox-accent) text-(--inbox-on-accent)",
+                    box.labelBelow ? "top-full mt-1" : "bottom-full mb-1",
                     box.alignRight ? "right-0" : "left-0",
                   )}
                 >
@@ -295,11 +380,13 @@ export function AnnotatedDocument({
   excerptUrl,
   label,
   tone,
+  embedded = false,
 }: {
   url: string;
   excerptUrl?: string | null;
   label?: string;
   tone?: "ng" | "ok";
+  embedded?: boolean;
 }) {
   const { contentQuery, lines, highlightSet } = useHighlightedLines(url, excerptUrl);
 
@@ -309,7 +396,12 @@ export function AnnotatedDocument({
   return (
     <div
       data-annotated-document=""
-      className="flex flex-col gap-(--inbox-sp-1) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4) font-sans text-ink"
+      className={cn(
+        "flex flex-col gap-(--inbox-sp-1) font-sans text-ink",
+        embedded
+          ? "max-h-[min(70vh,32rem)] overflow-auto"
+          : "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)",
+      )}
     >
       {lines.map((raw, idx) => {
         const parsed = parseProseLine(raw);

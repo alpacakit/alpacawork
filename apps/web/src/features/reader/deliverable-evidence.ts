@@ -9,6 +9,7 @@ export type EvidencePartRef = {
   kind: string;
   path?: string | null;
   source_version?: string | null;
+  source_label?: string | null;
   area_x?: number | null;
   area_y?: number | null;
   area_w?: number | null;
@@ -35,6 +36,7 @@ export function collectAreaAnnotations(
   subjectDeliverable: string,
   tone: "ng" | "ok",
   subjectVersion?: number,
+  targetPartLabel?: string,
 ): MediaAnnotation[] {
   const out: MediaAnnotation[] = [];
   const exactVersionKey = subjectVersion != null ? `${subjectDeliverable}@${subjectVersion}` : null;
@@ -57,6 +59,8 @@ export function collectAreaAnnotations(
             ? part.source_version === exactVersionKey
             : part.source_version.startsWith(deliverablePrefix));
         if (!matchesSubject) continue;
+        // Coordinates were measured on one specific whole part; never project them onto a different part.
+        if (targetPartLabel && part.source_label && part.source_label !== targetPartLabel) continue;
 
         const baseId = `${ev.deliverable}@${ev.version}:${part.label}`;
         out.push({
@@ -125,9 +129,11 @@ export function versionEvidence(
     verdicts.filter(v => v.version === version && v.kind === "ng" && v.final &&
       (scope === "final" || v.inEffect)).map(v => ({ task, item, text, ...v })),
   ) : [];
+  const annotationsForLabel = (partLabel: string): MediaAnnotation[] =>
+    collectAreaAnnotations(ngVerdicts, id, "ng", version, partLabel);
   return {
     ngVerdicts,
-    imageAnnotations: collectAreaAnnotations(ngVerdicts, id, "ng", version),
+    annotationsForLabel,
     textHighlight: findTextEvidence(ngVerdicts, "ng"),
   };
 }

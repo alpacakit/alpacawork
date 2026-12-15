@@ -76,7 +76,7 @@ export function checklistAddress(task: string, item?: string, seq?: number): str
 export function deliverableAddress(id: string, options?: DeliverableView): string {
   const base = options?.version ? `deliverable:${id}@${options.version}` : `deliverable:${id}`;
   const params = new URLSearchParams();
-  if (options?.mode && options.mode !== "whole") params.set("mode", options.mode);
+  if (options?.mode) params.set("mode", options.mode);
   if (options?.history) params.set("history", "1");
   if (options?.part) params.set("part", options.part);
   const query = params.toString();
