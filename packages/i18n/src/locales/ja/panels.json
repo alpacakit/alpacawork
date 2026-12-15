@@ -274,6 +274,7 @@
     "system": "どのプロジェクトにも要る項目なので外せません"
   },
   "host": {
+    "automationPreview": "自動化のプレビュー",
     "calm": "余裕あり",
     "cpu": "CPU",
     "disk": "ディスクの空き",

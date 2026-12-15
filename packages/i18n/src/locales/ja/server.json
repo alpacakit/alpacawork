@@ -33,6 +33,7 @@
     "preview": "投入先: {{workspace}}\n{{current}} → {{target}}\n照合値: {{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "自動化のプレビュー",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "コーディネーター",
     "cpu": "CPU {{percent}}% が{{minutes}}分続いています",

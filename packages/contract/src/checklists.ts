@@ -2,7 +2,7 @@ import { deliverableId, evidenceInput, versionRef } from './deliverables.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
-import { agentNameSchema, runRoleSchema } from './run-contract.js';
+import { agentNameSchema, runRoleSchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -183,7 +183,7 @@ export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummar
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
     events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
-})), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
+})), senders: z.record(z.string(), z.strictObject({ role: taskRunRoleSchema, agent: agentNameSchema,
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })),
   verdictVersions: z.record(z.string(), z.array(checklistVerdictVersionRefSchema)).optional() });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
@@ -218,7 +218,7 @@ export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
 
 export const checklistRunContextSchema = z.strictObject({
   id: z.string().min(1),
-  role: runRoleSchema.exclude(['coordinator']),
+  role: taskRunRoleSchema,
   agent: agentNameSchema,
   modelId: z.string().min(1).nullable(),
   effort: z.string().min(1).nullable(),

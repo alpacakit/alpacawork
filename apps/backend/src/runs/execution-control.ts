@@ -16,12 +16,13 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
-import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, automationRunMinutes, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { aiStackSchema, type AiRow, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { inputUnsettled, launchSchema, PROTOCOL_LIMITS, commandSchema, protocolFingerprint, type LaunchSnapshot, type RunCommand } from '@alpacawork/contract/run-protocol';
-import { RUN_ENDED_STATES, runNumber, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isTaskRun, RUN_ENDED_STATES, runNumber,
+  type CoordinatorRunRecord, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { issueRunCredential } from '../control/credentials.js';
 import { invocationForRun, type AgentInvocation } from './launch-agent.js';
@@ -44,8 +45,8 @@ export function attemptOf(store: Pick<RunStore, 'connection'>, id: string): Laun
   return row ? launchSchema.parse({ ...JSON.parse(String(row.launch_json)), prompt: String(row.prompt) }) : null;
 }
 /** A Task's Run is told its role, the reply language and the project policy as they stand when its attempt is reserved. */
-function taskRunInstructions(store: RunStore, run: RuntimeRunRecord, limit?: number): string {
-  const db = store.connection, task = run.task!;
+function taskRunInstructions(store: RunStore, run: RunRecord, limit?: number): string {
+  const db = store.connection, task = run.task;
   const tasks = new TaskRepository(store.root, db);
   const tree = new TaskTree(tasks.getMany(tasks.ancestry(task).map(each => each.id)));
   return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root), limit);
@@ -54,7 +55,7 @@ function taskRunInstructions(store: RunStore, run: RuntimeRunRecord, limit?: num
  * The launch with its system instructions, in the first form that fits the launch's limits: with the full policy, with
  * the command that reads it, or none (the request alone, as a launch without system instructions).
  */
-function withInstructions(store: RunStore, run: RuntimeRunRecord, launch: Omit<LaunchSnapshot, 'instructions'>): LaunchSnapshot {
+function withInstructions(store: RunStore, run: RunRecord, launch: Omit<LaunchSnapshot, 'instructions'>): LaunchSnapshot {
   const forms = [...[undefined, 0].map(limit => ({ ...launch, instructions: taskRunInstructions(store, run, limit) })), launch];
   return forms.find(form => Buffer.byteLength(JSON.stringify(form)) <= PROTOCOL_LIMITS.launch) ?? launch;
 }
@@ -62,6 +63,9 @@ function withInstructions(store: RunStore, run: RuntimeRunRecord, launch: Omit<L
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
  * own directory, for `run_minutes`. A coordinator's Run gets no credential and no callers (its agent is the user's direct
  * caller), works in its empty folder, and runs for at most a coordinator turn and uses the scheduler's bound invocation.
+ * An automation Run gets its own Run credential (never speaking as the screen coordinator), works in its per-Run empty
+ * directory, has no Task instructions or compaction, and runs until its overall ceiling (`automation.deadlineAt`
+ * via `automationRunMinutes`), never relying on `limits.run_minutes`.
  */
 export function reserveAttempt(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord, entry: string,
   limits: Pick<Limits, 'run_minutes' | 'coordinator_run_minutes' | 'coordinator_command_seconds'>, invocation: AgentInvocation = invocationForRun(run)): LaunchSnapshot {
@@ -77,13 +81,15 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   }
   let server: string | null = null;
   try { server = readConnection(connectionPath(store.root)).url.origin; } catch { /* Offline maintenance does not launch. */ }
-  const coordinator = run.role === 'coordinator';
-  const runMinutes = coordinator ? limits.coordinator_run_minutes : limits.run_minutes;
+  const taskRun = isTaskRun(run), coordinator = isCoordinatorRun(run);
+  const runMinutes = coordinator ? limits.coordinator_run_minutes
+    : isAutomationRun(run) ? automationRunMinutes(run, Date.now())
+    : limits.run_minutes;
   const attemptId = randomUUID();
-  const compaction = coordinator ? null : claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString());
-  // The coordinator resets at the end of a turn. An early provider compaction could hide the fill that triggers it.
+  const compaction = taskRun ? claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString()) : null;
+  // Only Task Runs auto-compact: coordinator turns reset at end of turn, and automation Runs are single-turn.
   let autoCompaction: LaunchSnapshot['autoCompaction'];
-  if (!coordinator) {
+  if (taskRun) {
     const settings = readAgentsSettings(store.root);
     const { windowTokens } = contextLimitsFor(store.root, run, { settings });
     const boundary = conversationBoundary(conversationBoundaryPolicy(settings), windowTokens);
@@ -94,7 +100,7 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
     cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) };
-  const launch = launchSchema.parse(coordinator ? bare : withInstructions(store, run, bare));
+  const launch = launchSchema.parse(taskRun ? withInstructions(store, run, bare) : bare);
   const { prompt: _prompt, ...storedLaunch } = launch;
   db.prepare('INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,?,?)')
     .run(runNumber(run.id), launch.attemptId, JSON.stringify(storedLaunch));
@@ -181,10 +187,11 @@ export function queuedStart(store: Pick<RunStore, 'connection'>, tx: RunTransact
   if (start.kind === 'reject') return { kind: 'reject' as const, code: start.code, invalidateRequest: start.invalidateRequest === true };
   return start.kind === 'wait' ? { kind: 'wait' as const } : { kind: 'go' as const, request };
 }
+type RequestBackedRun = RunRecord | CoordinatorRunRecord;
 /** A joined input shares the working Run's remaining candidates and final result. */
-function compatibleFallbacks(db: DatabaseSync, working: RuntimeRunRecord, pending: RuntimeRunRecord): boolean {
+function compatibleFallbacks(db: DatabaseSync, working: RequestBackedRun, pending: RequestBackedRun): boolean {
   const read = db.prepare('SELECT ai_stack FROM requests WHERE id=?');
-  const remaining = (run: RuntimeRunRecord) => {
+  const remaining = (run: RequestBackedRun) => {
     const value = read.get(run.requestId)?.ai_stack;
     return typeof value === 'string' ? aiStackSchema.parse(JSON.parse(value)).slice((run.attempt ?? 0) + 1) : [];
   };
@@ -196,11 +203,11 @@ function compatibleFallbacks(db: DatabaseSync, working: RuntimeRunRecord, pendin
  * instead, as a new Run would. A Task's work may move to a later AI of its stack; a coordinator message to any AI of the
  * coordinator's.
  */
-function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: RuntimeRunRecord, next: RuntimeRunRecord,
+function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: RequestBackedRun, next: RequestBackedRun,
   config: AgentsSettings | null): boolean {
   if (!config || !heldAi(holds, { agent: working.agent, values: working.launch.values })) return false;
   let rows: readonly AiRow[] = [], after = -1;
-  if (next.role === 'coordinator') rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
+  if (isCoordinatorRun(next)) rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
   else {
     const value = db.prepare('SELECT ai_stack FROM requests WHERE id=?').get(next.requestId)?.ai_stack;
     if (typeof value === 'string') { rows = aiStackSchema.parse(JSON.parse(value)); after = next.attempt ?? 0; }
@@ -212,7 +219,7 @@ function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: Runtim
 /**
  * FeedPlanner alone decides whether queued work can join a live invocation. A Task's queued work joins its
  * placement's working Run by itself; a message to the screen's coordinator joins only when the person sends it now
- * (`joinRequested`), and a later one may go before an earlier one that waits.
+ * (`joinRequested`), and a later one may go before an earlier one that waits. Automation Runs never take joined input.
  */
 export function planInputs(store: RunStore): void {
   const stops = new StopDeliveryOwner(store);
@@ -232,14 +239,15 @@ export function planInputs(store: RunStore): void {
         if (!inputUnsettled(input.state)) continue;
         stops.cancelInput(launch, String(input.input_id), instruction.id);
       }
+      if (isAutomationRun(run)) continue;
       const closed = !!store.connection.prepare('SELECT diagnostic FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)?.diagnostic ||
         inputs.some(i => inputUnsettled(i.state));
       if (!takesInput(run, closed)) continue;
-      const lane: readonly RuntimeRunRecord[] = run.role === 'coordinator'
+      const lane: readonly RequestBackedRun[] = isCoordinatorRun(run)
         ? activeCoordinatorRuns(store.connection, run.conversationId) : tx.conversationRuns(run.placementId);
       for (const next of lane) {
-        if (next.state !== 'queued' || next.role === 'coordinator' && !next.joinRequested) continue;
-        if (next.role !== 'coordinator' && queuedStart(store, tx, next).kind !== 'go') break;
+        if (next.state !== 'queued' || isCoordinatorRun(next) && !next.joinRequested) continue;
+        if (isTaskRun(next) && queuedStart(store, tx, next).kind !== 'go') break;
         const reserved = store.connection.prepare('SELECT state FROM run_inputs WHERE instruction_run_no=?').get(runNumber(next.id));
         if (reserved) { if (reserved.state === 'taken') continue; break; }
         // One the working invocation cannot take: a Task's work waits in order; a coordinator message answers on its
@@ -247,12 +255,12 @@ export function planInputs(store: RunStore): void {
         let session: RuntimeRunRecord['session'];
         settings ??= readAgentsSettings(store.root);
         const config = settings.ok ? settings.config : null;
-        if (run.role === 'coordinator' && next.role === 'coordinator') {
+        if (isCoordinatorRun(run) && isCoordinatorRun(next)) {
           if (!settings.ok) continue;
           session = coordinatorInputSession(store.connection, settings.config, run, next);
         } else session = taskInputSession(runs, next, run);
         if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next) ||
-          heldForJoin(store.connection, holds ??= aiHolds(store.connection, Date.now()), run, next, config)) { if (next.role === 'coordinator') continue; break; }
+          heldForJoin(store.connection, holds ??= aiHolds(store.connection, Date.now()), run, next, config)) { if (isCoordinatorRun(next)) continue; break; }
         const promptRow = store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(next.id));
         const prompt = promptRow ? String(promptRow.prompt) : null;
         if (!prompt) break;

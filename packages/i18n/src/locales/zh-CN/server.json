@@ -33,6 +33,7 @@
     "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "自动化预览",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "协调员",
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",

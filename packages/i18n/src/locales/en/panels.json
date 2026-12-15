@@ -279,6 +279,7 @@
     "system": "Every project needs this field, so it cannot be removed"
   },
   "host": {
+    "automationPreview": "Automation preview",
     "calm": "Plenty of headroom",
     "cpu": "CPU",
     "disk": "Disk free",
