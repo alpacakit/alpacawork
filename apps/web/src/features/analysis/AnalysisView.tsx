@@ -52,7 +52,7 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
   // The look's answers are one set (the AI's use draws its finished tasks too): the days said above and the numbers
   // under them are always the same set's, the last whole one until the new choice's has wholly come.
   const launches = useLaunchReads(project, place.span, bucket, place.look === "usage");
-  const stats = useStatsRanking(project, place.span, statsPlace.by, statsPlace.kind, statsPlace.sort, place.look === "stats");
+  const stats = useStatsRanking(project, place.span, bucket, statsPlace.by, statsPlace.kind, statsPlace.sort, place.look === "stats");
   const statsPages = stats.data?.pages ?? [];
   const statsHead: Head | undefined = statsPages[0]?.head;
   const set = useReadSet(place.look, place.look === "tasks" ? [tasks] : place.look === "usage" ? [usage, tasks, ...launches] : []);

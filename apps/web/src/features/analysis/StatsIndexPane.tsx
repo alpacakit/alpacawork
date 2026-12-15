@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo } from "react";
 import { useViewStore } from "@/state/view-store";
 import type { StatsRow } from "./contract";
 import { useStatsRanking, type StatsBy, type StatsDeliverableKind, type StatsSort } from "./data";
+import { useChoices } from "./parts";
 import { DEFAULT_SPAN, statsPlaceOf, withStatsPlace } from "./place";
 import { StatsIndex } from "./StatsIndex";
 import { useStatsState } from "./stats-state";
@@ -18,7 +19,8 @@ export const StatsIndexPane = memo(function StatsIndexPane() {
   const span = place?.span ?? DEFAULT_SPAN;
   const active = place?.look === "stats";
 
-  const ranking = useStatsRanking(project, span, stats.by, stats.kind, stats.sort, active);
+  const bucket = useChoices(state => state.bucket);
+  const ranking = useStatsRanking(project, span, bucket, stats.by, stats.kind, stats.sort, active);
   const pages = ranking.data?.pages ?? [];
   const rows = useMemo(() => {
     const seen = new Set<string>();

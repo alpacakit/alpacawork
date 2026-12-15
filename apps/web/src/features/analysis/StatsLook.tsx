@@ -23,6 +23,7 @@ import {
 import { StatsIndex } from "./StatsIndex";
 import { StatsModels } from "./StatsModels";
 import { StatsRecords } from "./StatsRecords";
+import { useChoices } from "./parts";
 import { StatsTrend } from "./StatsTrend";
 import {
   formatStatsDecimal,
@@ -113,7 +114,8 @@ export const StatsLook = memo(function StatsLook({
     : recordsTab;
 
   const detailActive = live && !!activeKey && (!narrow || mobileView !== "index");
-  const detailRead = useStatsDetail(project, span, by, kind, activeKey, detailActive);
+  const bucket = useChoices(state => state.bucket);
+  const detailRead = useStatsDetail(project, span, bucket, by, kind, activeKey, detailActive);
   const recordsRead = useStatsRecords(project, span, by, kind, activeKey, effectiveRecordsTab, detailActive);
   const versionsForCreators = useStatsRecords(
     project,
@@ -214,8 +216,8 @@ export const StatsLook = memo(function StatsLook({
   const head = firstPage?.head ?? null;
   const allFirstDay = firstPage?.firstDay ?? head?.firstDay ?? null;
   const itemFirstDay = detailView?.firstDay ?? allFirstDay;
-  const allTrend = firstPage?.trend ?? [];
-  const itemTrend = detailView?.trend ?? [];
+  const allTrend = firstPage?.trend ?? null;
+  const itemTrend = detailView?.trend ?? null;
   const timeZone = head?.timeZone ?? "UTC";
   const today = head?.today ?? days.to;
 
@@ -240,7 +242,7 @@ export const StatsLook = memo(function StatsLook({
   const detailSection = !selectedRow ? (
     <div className="stats-main">
       <StatsTrend
-        itemTrend={[]}
+        itemTrend={null}
         allTrend={allTrend}
         itemLabel={null}
         scope="all"
@@ -527,10 +529,10 @@ export const StatsLook = memo(function StatsLook({
                 onLoadMore={onLoadMoreRanking}
               />
             </div>
-            {allTrend.length > 0 && (
+            {allTrend?.points.some(point => point.ok + point.ng > 0) && (
               <div className="border-t border-rule pt-4">
                 <StatsTrend
-                  itemTrend={[]}
+                  itemTrend={null}
                   allTrend={allTrend}
                   itemLabel={null}
                   scope="all"

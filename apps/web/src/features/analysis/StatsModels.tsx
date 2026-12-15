@@ -8,7 +8,6 @@ import {
   formatStatsDecimal,
   formatStatsDuration,
   formatStatsTokens,
-  STATS_LOW_SAMPLE,
 } from "./stats-state";
 
 /**
@@ -147,9 +146,7 @@ export function StatsModels({
                       <div className="flex flex-col gap-0.5 pt-0.5">
                         <dt className="flex flex-wrap items-baseline justify-between gap-x-2 text-soft">
                           <span>{t("stats.firstOk.title")}</span>
-                          {item.firstOk.reached > 0 && item.firstOk.reached < STATS_LOW_SAMPLE && (
-                            <span>{t("stats.models.reachedShort", { count: item.firstOk.reached })}</span>
-                          )}
+                          <span>{t("stats.models.reachedShort", { count: item.firstOk.reached })}</span>
                         </dt>
                         <dd className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted">
                           {item.firstOk.reached > 0 ? (

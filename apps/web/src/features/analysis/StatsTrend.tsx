@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
-import type { Bucket, StatsDay } from "./contract";
+import type { Bucket, StatsView } from "./contract";
 import { format, share, unitOf } from "./format";
 import { useChoices } from "./parts";
 import { BarChart, binsKey, ChartGroup, DayAxis, Parts, Row, RowName, useScale, type Overlay, type RowSay } from "./rows";
-import { buildTrendBins, statsVerdictShare, type StatsTrendScope } from "./stats-state";
+import { statsVerdictShare, type StatsTrendScope } from "./stats-state";
 
 type Days = { from: string; to: string };
 
@@ -26,8 +26,8 @@ export function StatsTrend({
   allFirstDay,
   hasItem,
 }: {
-  itemTrend: readonly StatsDay[];
-  allTrend: readonly StatsDay[];
+  itemTrend: StatsView["trend"];
+  allTrend: StatsView["trend"];
   itemLabel: string | null;
   scope: StatsTrendScope;
   onScopeChange: (scope: StatsTrendScope) => void;
@@ -38,12 +38,18 @@ export function StatsTrend({
   hasItem: boolean;
 }) {
   const { t } = useTranslation("analysis");
-  const bucket = useChoices(state => state.bucket);
+  const choice = useChoices(state => state.bucket);
   const effectiveScope: StatsTrendScope = hasItem ? scope : "all";
   const activeTrend = effectiveScope === "item" ? itemTrend : allTrend;
   const firstDay = effectiveScope === "item" ? itemFirstDay : allFirstDay;
 
-  const bins = useMemo(() => buildTrendBins(activeTrend, days, bucket, today), [activeTrend, days, bucket, today]);
+  // A previous answer can stay visible while the new selection is loading.
+  const bucket = activeTrend?.bucket ?? choice;
+  const bins = useMemo(() => activeTrend?.points.map(point => {
+    const total = point.ok + point.ng;
+    const lowSample = total > 0 && statsVerdictShare(point.ok, point.ng) === null;
+    return { ...point, total, lowSample };
+  }) ?? [], [activeTrend]);
   const totals = useMemo(() => {
     let ok = 0;
     let ng = 0;
@@ -92,13 +98,13 @@ export function StatsTrend({
       color: "var(--wasted-trend)",
       value: (at) => {
         const bin = bins[at];
-        if (!bin || bin.displayNgShare === null) return "—";
-        return share(bin.displayNgShare);
+        if (!bin || bin.lowSample || bin.ngShare === null) return "—";
+        return share(bin.ngShare);
       },
       base: (at) => {
         const bin = bins[at];
         if (!bin || bin.total === 0) return t("stats.trend.noVerdictsBin");
-        if (bin.displayNgShare === null) return t("stats.trend.fewBase", { count: bin.total });
+        if (bin.lowSample || bin.ngShare === null) return t("stats.trend.fewBase", { count: bin.total });
         return t("stats.trend.verdictBase", { count: bin.total });
       },
     },
@@ -136,7 +142,7 @@ export function StatsTrend({
           )}
           <Seg
             label={t("bucket.label")}
-            value={bucket}
+            value={choice}
             onChange={(next) => useChoices.getState().choose({ bucket: next as Bucket })}
             items={[
               ["day", t("bucket.day")],

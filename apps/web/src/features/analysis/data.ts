@@ -141,10 +141,11 @@ export type StatsRecordKind = "verdicts" | "linked" | "versions";
 
 export const STATS_PAGE = 50;
 
-/** Ranking list and overall daily trend for the Statistics look (`analysis stats`, paginated). */
+/** Ranking list and overall trend for the Statistics look (`analysis stats`, paginated). */
 export function useStatsRanking(
   project: string | null,
   span: Span,
+  bucket: Bucket,
   by: StatsBy,
   kind: StatsDeliverableKind,
   sort: StatsSort,
@@ -153,6 +154,7 @@ export function useStatsRanking(
   const root = useWorkspaceInfo(info => info.root);
   const input: Record<string, string | null> = {
     ...scope(project, span),
+    bucket,
     by,
     kind: by === "deliverable" ? kind : null,
     sort: by !== "deliverable" && sort === "changes" ? "count" : sort,
@@ -161,10 +163,11 @@ export function useStatsRanking(
   return useInfiniteQuery({ ...resources.analysisStatsPages(root, input), enabled });
 }
 
-/** Detail breakdown, models, distribution and selected-row daily trend for one key (`analysis stats --key`). */
+/** Detail breakdown, models, distribution and selected-row trend for one key (`analysis stats --key`). */
 export function useStatsDetail(
   project: string | null,
   span: Span,
+  bucket: Bucket,
   by: StatsBy,
   kind: StatsDeliverableKind,
   key: string | null,
@@ -173,6 +176,7 @@ export function useStatsDetail(
   const root = useWorkspaceInfo(info => info.root);
   const input: Record<string, string | null> = {
     ...scope(project, span),
+    bucket,
     by,
     kind: by === "deliverable" ? kind : null,
     key,

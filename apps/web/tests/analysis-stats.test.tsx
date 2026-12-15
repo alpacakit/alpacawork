@@ -14,7 +14,6 @@ import {
 import type { StatsModel, StatsRow } from "../src/features/analysis/contract";
 import { useChoices } from "../src/features/analysis/parts";
 import {
-  buildTrendBins,
   formatStatsDuration,
   parseDeliverableRef,
   partitionRankingRows,
@@ -142,8 +141,8 @@ test("statsVerdictShare and StatsTrend enforce one < 5 verdicts rule without sur
 
   render(
     <StatsTrend
-      itemTrend={[{ day: "2026-12-14", ok: 2, ng: 0, ngShare: 0 }]}
-      allTrend={[{ day: "2026-12-14", ok: 2, ng: 0, ngShare: 0 }]}
+      itemTrend={{ bucket: "day", points: [{ from: "2026-12-14", to: "2026-12-14", complete: true, ok: 2, ng: 0, ngShare: 0 }] }}
+      allTrend={null}
       itemLabel="ガイド"
       scope="item"
       onScopeChange={() => {}}
@@ -158,33 +157,6 @@ test("statsVerdictShare and StatsTrend enforce one < 5 verdicts rule without sur
   expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   expect(screen.getByText("5件未満のため割合は非表示")).toBeTruthy();
   expect(screen.queryByText("0%")).toBeNull();
-});
-
-test("buildTrendBins aggregates day, Monday-week, and calendar-month bins from summed OK/NG counts", () => {
-  const daily = [
-    { day: "2026-12-07", ok: 3, ng: 1, ngShare: 0.25 }, // Monday week 1
-    { day: "2026-12-10", ok: 1, ng: 3, ngShare: 0.75 }, // Thursday week 1 -> combined 4 OK / 4 NG = 50%
-    { day: "2026-12-15", ok: 2, ng: 0, ngShare: 0 }, // Tuesday week 2 -> 2 total (< 5)
-    { day: "2027-01-03", ok: 4, ng: 2, ngShare: 1 / 3 }, // January -> 6 total, 33%
-  ];
-
-  const dayBins = buildTrendBins(daily.slice(0, 2), { from: "2026-12-07", to: "2026-12-10" }, "day", "2026-12-10");
-  expect(dayBins.map(b => b.from)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
-  expect(dayBins[0]).toMatchObject({ ok: 3, ng: 1, total: 4, displayNgShare: null, lowSample: true });
-  expect(dayBins[1]).toMatchObject({ ok: 0, ng: 0, total: 0, ngShare: null, displayNgShare: null, lowSample: false });
-
-  const weekBins = buildTrendBins(daily.slice(0, 3), { from: "2026-12-07", to: "2026-12-20" }, "week", "2026-12-20");
-  expect(weekBins).toHaveLength(2);
-  expect(weekBins[0]).toMatchObject({ from: "2026-12-07", to: "2026-12-13", ok: 4, ng: 4, total: 8, lowSample: false });
-  expect(weekBins[0]!.displayNgShare).toBeCloseTo(0.5);
-  expect(weekBins[1]).toMatchObject({ from: "2026-12-14", to: "2026-12-20", ok: 2, ng: 0, total: 2, displayNgShare: null, lowSample: true });
-
-  const monthBins = buildTrendBins(daily, { from: "2026-12-07", to: "2027-01-10" }, "month", "2027-01-10");
-  expect(monthBins).toHaveLength(2);
-  expect(monthBins[0]).toMatchObject({ from: "2026-12-07", to: "2026-12-31", ok: 6, ng: 4, total: 10, lowSample: false });
-  expect(monthBins[0]!.displayNgShare).toBeCloseTo(0.4);
-  expect(monthBins[1]).toMatchObject({ from: "2027-01-01", to: "2027-01-10", ok: 4, ng: 2, total: 6, lowSample: false });
-  expect(monthBins[1]!.displayNgShare).toBeCloseTo(1 / 3);
 });
 
 test("formatStatsDuration and parseDeliverableRef handle boundaries", () => {
@@ -240,50 +212,39 @@ test("StatsIndex highlights nothing when selectedKey is null and splits small ro
   expect(onSelect).toHaveBeenCalledWith("K2");
 });
 
-test("StatsTrend switches scope and day/week/month granularity", () => {
+test("StatsTrend keeps the answer's granularity until the selected bucket arrives and switches scope", () => {
   const onScopeChange = vi.fn();
+  const props = {
+    itemLabel: "見た目の崩れがない",
+    onScopeChange,
+    days: { from: "2026-12-10", to: "2026-12-15" },
+    today: "2026-12-15",
+    itemFirstDay: "2026-12-13",
+    allFirstDay: "2026-12-10",
+    hasItem: true,
+  };
   const { rerender } = render(
-    <StatsTrend
-      itemTrend={[{ day: "2026-12-14", ok: 4, ng: 2, ngShare: 2 / 6 }]}
-      allTrend={[
-        { day: "2026-12-10", ok: 5, ng: 1, ngShare: 1 / 6 },
-        { day: "2026-12-14", ok: 10, ng: 2, ngShare: 2 / 12 },
-      ]}
-      itemLabel="見た目の崩れがない"
-      scope="item"
-      onScopeChange={onScopeChange}
-      days={{ from: "2026-12-10", to: "2026-12-15" }}
-      today="2026-12-15"
-      itemFirstDay="2026-12-13"
-      allFirstDay="2026-12-10"
-      hasItem={true}
+    <StatsTrend {...props} scope="item" allTrend={null}
+      itemTrend={{ bucket: "day", points: [
+        { from: "2026-12-14", to: "2026-12-14", complete: true, ok: 4, ng: 2, ngShare: 2 / 6 },
+      ] }}
     />,
   );
-  expect(screen.getByText("割合の推移")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "週ごと" }));
   expect(useChoices.getState().bucket).toBe("week");
-  expect(screen.getByText("見た目の崩れがないの週ごとの OK・NG 件数と NG 率")).toBeTruthy();
+  expect(screen.getByText(/日ごとの OK/)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "全体" }));
   expect(onScopeChange).toHaveBeenCalledWith("all");
-
   rerender(
-    <StatsTrend
-      itemTrend={[{ day: "2026-12-14", ok: 4, ng: 2, ngShare: 2 / 6 }]}
-      allTrend={[
-        { day: "2026-12-10", ok: 5, ng: 1, ngShare: 1 / 6 },
-        { day: "2026-12-14", ok: 10, ng: 2, ngShare: 2 / 12 },
-      ]}
-      itemLabel="見た目の崩れがない"
-      scope="all"
-      onScopeChange={onScopeChange}
-      days={{ from: "2026-12-10", to: "2026-12-15" }}
-      today="2026-12-15"
-      itemFirstDay="2026-12-13"
-      allFirstDay="2026-12-10"
-      hasItem={true}
+    <StatsTrend {...props} scope="all" itemTrend={null}
+      allTrend={{ bucket: "week", points: [
+        { from: "2026-12-10", to: "2026-12-13", complete: false, ok: 5, ng: 1, ngShare: 1 / 6 },
+        { from: "2026-12-14", to: "2026-12-15", complete: false, ok: 10, ng: 2, ngShare: 2 / 12 },
+      ] }}
     />,
   );
+  expect(screen.getByText(/週ごとの OK/)).toBeTruthy();
   expect(screen.getByText("18回")).toBeTruthy();
 });
 
@@ -298,8 +259,8 @@ test("StatsModels labels known totals with missing counts and displays first-OK 
     missingRunMs: 1,
     missingTokens: 1,
     firstOk: {
-      eligible: 4,
-      reached: 3,
+      eligible: 5,
+      reached: 5,
       switched: 0,
       attempts: 1.5,
       retries: 0.5,
@@ -328,6 +289,7 @@ test("StatsModels labels known totals with missing counts and displays first-OK 
   expect(screen.getByText("11k")).toBeTruthy();
   expect(screen.getByText("＋ 未記録 1件")).toBeTruthy();
   expect(screen.getByText("最初の OK まで")).toBeTruthy();
+  expect(screen.getByText("到達 5件")).toBeTruthy();
   expect(screen.getByText("平均 1.5回")).toBeTruthy();
   expect(screen.getByText("42秒")).toBeTruthy();
   expect(screen.getByText("3k")).toBeTruthy();

@@ -1,5 +1,5 @@
 import { analysisChangesViewSchema, analysisStatsViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUsageViewSchema,
-  type AnalysisBucket, type AnalysisHead, type AnalysisListRow, type AnalysisStatsDay, type AnalysisStatsDetail, type AnalysisStatsFirstOk, type AnalysisStatsModel, type AnalysisStatsRecord, type AnalysisStatsRow, type AnalysisStatsView, type AnalysisTaskCounts, type AnalysisTasksView,
+  type AnalysisBucket, type AnalysisHead, type AnalysisListRow, type AnalysisStatsDetail, type AnalysisStatsFirstOk, type AnalysisStatsModel, type AnalysisStatsRecord, type AnalysisStatsRow, type AnalysisStatsView, type AnalysisTaskCounts, type AnalysisTasksView,
   type AnalysisUnitList, type AnalysisChangesView, type AnalysisLane, type AnalysisUsageCounts, type AnalysisUsageView, type AnalysisUsageBreakdownView } from "@alpacawork/contract/analysis";
 import type { SeriesBy } from "./series";
 export { LIST_SETS, PERIODS, TASK_GROUPS, USAGE_GROUPS, type Group, type ListSet, type ListValue, type Period } from "./place";
@@ -20,7 +20,6 @@ export type StatsRow = AnalysisStatsRow;
 export type StatsDetail = AnalysisStatsDetail;
 export type StatsModel = AnalysisStatsModel;
 export type StatsFirstOk = AnalysisStatsFirstOk;
-export type StatsDay = AnalysisStatsDay;
 export type StatsRecord = AnalysisStatsRecord;
 export type TasksView = AnalysisTasksView;
 export type ChangesView = AnalysisChangesView;
