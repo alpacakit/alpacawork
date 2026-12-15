@@ -359,7 +359,7 @@
     "title": "New project"
   },
   "push": {
-    "unsupportedDesktop": "This desktop app cannot receive push notifications.",
+    "unsupportedDesktop": "Not available in the desktop app.",
     "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
     "devices": "Registered devices",
     "hint": "Notifies you of the changes chosen under “{{events}}”, even when the screen is closed.",
@@ -376,7 +376,7 @@
   },
   "settings": {
     "desktopConnection": {
-      "change": "Change server URL",
+      "change": "Change",
       "label": "Connection",
       "openFailed": "Couldn’t open connection settings. Try again.",
       "serverUpdate": "Server update",
@@ -785,7 +785,7 @@
     "unavailable": "The update cannot start right now. Try again in a while."
   },
   "workspaceStop": {
-    "reconnectDiscard": "Switch the connection? Drafts and attachments on this page may be left behind.",
+    "reconnectDiscard": "Changing the connection may lose your drafts and attachments. Change anyway?",
     "failed": "Couldn't show the screen.",
     "failedHint": "Wait a moment, then try again.",
     "reloadDiscard": "Reloading may lose your unsaved work. Reload anyway?",

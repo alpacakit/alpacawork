@@ -37,7 +37,7 @@ mac:
     NSBluetoothAlwaysUsageDescription: null
     NSBluetoothPeripheralUsageDescription: null
     NSCameraUsageDescription: null
-    NSMicrophoneUsageDescription: alpacawork uses the microphone when you dictate text.
+    NSMicrophoneUsageDescription: alpacawork uses the microphone for voice input.
   extraFiles:
     - from: build/macos-locales
       to: Resources

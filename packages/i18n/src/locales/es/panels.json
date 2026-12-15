@@ -367,7 +367,7 @@
     "title": "Nuevo proyecto"
   },
   "push": {
-    "unsupportedDesktop": "Esta aplicación de escritorio no puede recibir notificaciones push.",
+    "unsupportedDesktop": "No disponible en la app de escritorio.",
     "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del navegador y vuelve a intentarlo.",
     "devices": "Dispositivos registrados",
     "hint": "Te avisa de los cambios elegidos en «{{events}}», incluso con la pantalla cerrada.",
@@ -384,7 +384,7 @@
   },
   "settings": {
     "desktopConnection": {
-      "change": "Cambiar URL del servidor",
+      "change": "Cambiar",
       "label": "Conexión",
       "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo.",
       "serverUpdate": "Actualización del servidor",
@@ -798,7 +798,7 @@
     "unavailable": "La actualización no se puede iniciar ahora mismo. Vuelve a intentarlo dentro de un rato."
   },
   "workspaceStop": {
-    "reconnectDiscard": "¿Cambiar la conexión? Es posible que los borradores y archivos adjuntos de esta página no se conserven.",
+    "reconnectDiscard": "Si cambias la conexión, podrías perder los borradores y adjuntos. ¿Quieres cambiarla de todos modos?",
     "failed": "No se pudo mostrar la pantalla.",
     "failedHint": "Espera un momento y vuelve a intentarlo.",
     "reloadDiscard": "Si recargas, podrías perder los cambios sin guardar. ¿Quieres recargar de todos modos?",

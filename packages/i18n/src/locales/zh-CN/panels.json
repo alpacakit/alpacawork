@@ -351,7 +351,7 @@
     "title": "新建项目"
   },
   "push": {
-    "unsupportedDesktop": "此桌面应用无法接收推送通知。",
+    "unsupportedDesktop": "桌面应用中无法使用。",
     "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",
@@ -368,7 +368,7 @@
   },
   "settings": {
     "desktopConnection": {
-      "change": "更改服务器 URL",
+      "change": "更改",
       "label": "连接",
       "openFailed": "无法打开连接设置。请重试。",
       "serverUpdate": "服务器更新",
@@ -772,7 +772,7 @@
     "unavailable": "现在无法开始更新。请稍后重试。"
   },
   "workspaceStop": {
-    "reconnectDiscard": "要切换连接吗？此页面的草稿和附件可能无法保留。",
+    "reconnectDiscard": "更改连接可能会丢失草稿和附件。仍要更改吗？",
     "failed": "无法显示界面。",
     "failedHint": "请稍等片刻后重试。",
     "reloadDiscard": "重新加载可能会丢失未保存的内容。仍要重新加载吗？",
