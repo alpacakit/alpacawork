@@ -167,6 +167,7 @@ test('a recorded send-back follows its linked instructions through repeated corr
     const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
     const work = taskTurnsSchema.parse(await history.work(point, 'T2', ['start'], tallies)).turns.start!;
     assert.equal(page.turns.start?.version, work.version);
+    assert.equal(page.turns.start?.tokens, work.tokens);
     assert.equal(page.turns.start?.seats, work.seats.filter(seat => ['owner', 'member'].includes(seat.role)).length);
     return work.jobs;
   };
