@@ -506,9 +506,10 @@ async function fillAutomationAiPool(
   return { blockerRuns };
 }
 
-test('Trigger calling agent.run pauses its deadline while waiting for a full automation AI pool', { timeout: 30_000 }, async t => {
-  const triggerMs = 6_200; // > 5 s BUNDLE_PHASE_MARGIN_MS so post-wait call has ~1.2 s to run.
+test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool, then resets PhaseClock for the run phase', { timeout: 30_000 }, async t => {
+  const triggerMs = 6_200; // > 5 s BUNDLE_PHASE_MARGIN_MS so post-wait trigger call has ~1.2 s to run.
   const holdFullMs = 6_500; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
+  const runCallDelayMs = 1_800; // Exceeds triggerMs - 5 s (1.2 s), so it only succeeds if PhaseClock reset for run().
   const f = await agentRunFixture(t, {
     automationTiming: { triggerMs },
   });
@@ -516,7 +517,7 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
   // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
   const waiterId = await f.enable('Trigger waiter', {
     on: scheduled,
-    limits: { perDay: 10, aiCallsPerDay: 10 },
+    limits: { perDay: 10, aiCallsPerDay: 10, timeoutMinutes: 1 },
   }, `
     /** Call agent.run inside trigger while the workspace AI pool is saturated. */
     export async function trigger(_event, context) {
@@ -525,9 +526,12 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
       });
       return { run: true, reason: 'Trigger got: ' + reply };
     }
-    /** Complete normally once trigger passes. */
-    export async function run() {
-      return { summary: 'Completed after queued trigger AI call' };
+    /** Run agent.run under the reset run-phase PhaseClock budget. */
+    export async function run(_event, context) {
+      const { reply } = await context.agent.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({ delayMs: ${runCallDelayMs}, reply: 'ran-under-run-clock' }),
+      });
+      return { summary: 'Completed: ' + reply };
     }
   `);
   const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
@@ -549,7 +553,7 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
   const settled = await f.finished(waiterId, waiterNumber);
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
   assert.equal(settled.run.trigger?.reason, 'Trigger got: approved-after-wait');
-  assert.equal(settled.run.summary, 'Completed after queued trigger AI call');
+  assert.equal(settled.run.summary, 'Completed: ran-under-run-clock');
 
   for (const blocker of blockerRuns) {
     const done = await f.finished(blocker.id, blocker.number);

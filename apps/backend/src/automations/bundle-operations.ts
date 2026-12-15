@@ -214,6 +214,29 @@ function abortError(name: AutomationOperation, signal: AbortSignal): AlpacaworkE
   return new AlpacaworkError('aborted', name, 'The operation was aborted');
 }
 
+/**
+ * Single authority for normalizing operation failures across both DB evidence recording and caller-visible errors.
+ * Preserves post-commit failures, `unknown_result`, and already-typed `aborted`/`timeout` errors (including their detail).
+ */
+export function resolveOperationFault(
+  name: AutomationOperation,
+  error: unknown,
+  callSignal: AbortSignal,
+  options?: { committed?: boolean },
+): AlpacaworkError {
+  const rawFault = operationError(name, error);
+  if (options?.committed) return rawFault;
+  if (
+    callSignal.aborted
+    && rawFault.code !== 'unknown_result'
+    && rawFault.code !== 'aborted'
+    && rawFault.code !== 'timeout'
+  ) {
+    return abortError(name, callSignal);
+  }
+  return rawFault;
+}
+
 function permit(
   ctx: BundleOperationContext,
   db: DatabaseSync,
@@ -842,7 +865,7 @@ async function runAgent(
       }
     }
   } catch (error) {
-    refusal = operationError(name, error);
+    refusal = resolveOperationFault(name, error, signal);
   } finally {
     waitLease.exit();
     if (gateAcquired) perRunGate.release();
@@ -953,7 +976,7 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
     }
     throw new Error('A finished destination request has no result');
   } catch (error) {
-    const fault = operationError(name, error);
+    const fault = resolveOperationFault(name, error, signal);
     withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value: null, evidence: lastEvidence }, fault.recordCode));
     throw fault;
   }
@@ -1016,7 +1039,7 @@ async function waitTask(
       }
     }
   } catch (error) {
-    const fault = operationError('tasks.wait', error);
+    const fault = resolveOperationFault('tasks.wait', error, signal);
     withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, null, fault.recordCode));
     throw fault;
   }
@@ -1031,6 +1054,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
     const contract = automationOperations[name];
     const startedAt = Date.now();
     const failedBeforeReserve = { value: true };
+    let writeCommitted = false;
     let evidence: Evidence | null = null;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     let callSignal = signal;
@@ -1101,7 +1125,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
               return { actor: operationActor(ctx), task: project.id };
             } }));
         } catch (error) {
-          fault = operationError(name, error);
+          fault = resolveOperationFault(name, error, callSignal);
         }
         const saved = withControlWrite(root, (_tx, db) => {
           if (hasPreview(ctx)) {
@@ -1113,6 +1137,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
           return published;
         });
         if (!saved) throw fault ?? new AlpacaworkError('temporary', name, 'The folder write did not publish');
+        writeCommitted = true;
         if (!hasPreview(ctx)) {
           folder.acceptTrialWrite(project.id);
           await deps.changed?.(project.id);
@@ -1136,11 +1161,12 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         });
         if (stopOpId && stopRecord) {
           failedBeforeReserve.value = false;
+          writeCommitted = true;
           const store = new RunStore(root, { busyTimeoutMs: 10_000 });
           try {
             new StopDeliveryOwner(store).completeOperation(stopOpId);
           } catch (error) {
-            const fault = operationError(name, error);
+            const fault = resolveOperationFault(name, error, callSignal, { committed: true });
             withControlWrite(root, (_tx, db) => finishOperation(db, ctx, stopRecord!, null, fault.recordCode));
             throw fault;
           } finally {
@@ -1150,13 +1176,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       }
       return contract.output.parse(result);
     } catch (error) {
-      const rawFault = operationError(name, error);
-      const fault = callSignal.aborted
-        && rawFault.code !== 'unknown_result'
-        && rawFault.code !== 'aborted'
-        && rawFault.code !== 'timeout'
-        ? abortError(name, callSignal)
-        : rawFault;
+      const fault = resolveOperationFault(name, error, callSignal, { committed: writeCommitted });
       if (failedBeforeReserve.value && !signal.aborted) withControlWrite(root, (_tx, db) => {
         if (!ctx.permit(db, phase)) return;
         const started = { ...(evidence ?? { target: null, input: null, replaced: false }), name, id: randomUUID(),

@@ -1114,7 +1114,7 @@ test('archived project with active task and open user question reports canReques
   assert.deepEqual(conflict.detail, { reason: 'task_open_user_question' });
 });
 
-test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, while destinations.send preserves unknown_result', async t => {
+test('resolveOperationFault records matching DB codes on destination timeout/abort, preserves unknown_result, and does not turn post-commit folder failures into aborted', async t => {
   const { flow, createProject, projectUuid, createAutomation, openRun } = await setupWorkspace(t);
   const projectA = await createProject('Slow Destination');
   const pUuid = projectUuid(projectA.id);
@@ -1142,14 +1142,14 @@ test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, 
     }),
   });
 
-  const { operate } = openRun(auto, config, { deps: { prepareHttp: hangingPrepareHttp } });
+  const { run, operate } = openRun(auto, config, { deps: { prepareHttp: hangingPrepareHttp } });
 
-  // timeoutMs expiration on unresponsive destination -> 'timeout' (not 'temporary')
+  // timeoutMs expiration on unresponsive destination -> 'timeout' (both thrown and recorded in DB)
   const t0 = Date.now();
   await expectError(() => operate('destinations.get', { to: 'slow' }, signal, { timeoutMs: 100 }), 'timeout');
   assert.ok(Date.now() - t0 < 1_500, 'Expected destinations.get to time out promptly at 100ms');
 
-  // abortSignal cancellation on unresponsive destination -> 'aborted' (not 'temporary')
+  // abortSignal cancellation on unresponsive destination -> 'aborted' (both thrown and recorded in DB)
   const ac = new AbortController();
   const abortTimer = setTimeout(() => ac.abort(), 80);
   try {
@@ -1158,10 +1158,36 @@ test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, 
     clearTimeout(abortTimer);
   }
 
-  // destinations.send interrupted after dispatch ('unknown') preserves 'unknown_result'
+  // destinations.send interrupted after dispatch ('unknown') preserves 'unknown_result' (both thrown and recorded in DB)
   sendOutcomeOnAbort = 'unknown';
   await expectError(
     () => operate('destinations.send', { to: 'slow', body: { ok: true } }, signal, { timeoutMs: 100 }),
     'unknown_result',
   );
+
+  const recordedCodes = flow.store(store => (store.connection.prepare(
+    'SELECT name, code FROM automation_operations WHERE automation_id=? AND run_number=? ORDER BY ordinal',
+  ).all(auto.uuid, run.number) as Array<{ name: string; code: string | null }>).map(row => ({ name: row.name, code: row.code })));
+  assert.deepEqual(recordedCodes, [
+    { name: 'destinations.get', code: 'timeout' },
+    { name: 'destinations.get', code: 'aborted' },
+    { name: 'destinations.send', code: 'unknown_result' },
+  ]);
+
+  // Post-commit folder write: if deps.changed fails while callSignal is also aborted, keep the real fault (not 'aborted')
+  const folderAbort = new AbortController();
+  const { operate: folderOperate } = openRun(auto, config, {
+    deps: {
+      changed: () => {
+        folderAbort.abort();
+        throw new Error('notify listener crashed after commit');
+      },
+    },
+  });
+  await expectError(
+    () => folderOperate('folder.put', { path: 'committed.txt', content: 'persisted', expectedDigest: null }, folderAbort.signal),
+    'temporary',
+  );
+  const readBack = await operate('folder.get', { path: 'committed.txt' }, signal) as { content: string | null };
+  assert.equal(readBack.content, 'persisted');
 });
