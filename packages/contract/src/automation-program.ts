@@ -8,11 +8,12 @@ import { runUsageNameSchema } from './usage-name.js';
 import { RUN_STATE_REASONS } from './run-contract.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
-export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: 65_536, totalBytes: 262_144, entry: 'main.ts' } as const;
+const AUTOMATION_MAX_BYTES = 65_536;
+export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: AUTOMATION_MAX_BYTES, totalBytes: 262_144, entry: 'main.ts' } as const;
 export const AUTOMATION_BUNDLE_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs', '.json'] as const;
 export const AUTOMATION_DECLARATION_PATHS = ['alpacawork.d.ts', 'alpacawork-zod.d.ts'] as const;
 
-export const AUTOMATION_FOLDER_LIMITS = { fileBytes: 65_536, files: 50, totalBytes: 1_048_576, edits: 20 } as const;
+export const AUTOMATION_FOLDER_LIMITS = { fileBytes: AUTOMATION_MAX_BYTES, files: 50, totalBytes: 1_048_576, edits: 20 } as const;
 export const automationFolderPath = (id: string) => 'automations/' + automationIdSchema.parse(id);
 export const isAutomationFolderPath = (path: string) => path.split('/')[0]?.toLowerCase() === 'automations';
 export const automationFolderFilePathSchema = z.string().min(1).max(1024).regex(
@@ -133,7 +134,7 @@ const eventBase = z.strictObject({
 const words = {
   task: task.describe('Task metadata for the event.'),
   title: z.string().describe('Log entry title, falling back to the task title when absent.'),
-  description: bytes(65_536).describe('Event description text, truncated to 65,536 UTF-8 bytes.'),
+  description: bytes(AUTOMATION_MAX_BYTES).describe('Event description text, truncated to 65,536 UTF-8 bytes.'),
   descriptionTruncated: z.boolean().describe('Whether description was truncated at 65,536 UTF-8 bytes.'),
 };
 const taskFilter = {
@@ -257,7 +258,7 @@ const taskMessageCommon = eventBase.extend({
   kind: z.literal('task.message').describe('Trigger event kind identifier.'),
   ...words,
   task: task.describe('Task metadata for the message event.'),
-  description: bytes(65_536)
+  description: bytes(AUTOMATION_MAX_BYTES)
     .describe('Message body (answer, request, question with options, or report), truncated to 65,536 UTF-8 bytes.'),
 });
 
@@ -291,7 +292,7 @@ export const automationEvents = {
       kind: z.literal('task.state_changed').describe('Trigger event kind identifier.'),
       ...words,
       task: task.describe('Task metadata for the state-change event.'),
-      description: bytes(65_536).describe('Log entry description text, truncated to 65,536 UTF-8 bytes.'),
+      description: bytes(AUTOMATION_MAX_BYTES).describe('Log entry description text, truncated to 65,536 UTF-8 bytes.'),
       from: state.describe('Base state before the transition.'),
       to: state.describe('Base state after the transition.'),
     }).describe('Occurs when a task changes its base workflow state (hold changes do not fire this event).'),
@@ -347,7 +348,7 @@ export const automationEvents = {
       ...words,
       task: task.describe('Task metadata for the run state-change event.'),
       title: z.string().describe('Instruction title (or first line of the request body up to 120 characters) when running, or the first line of the final reply (up to 120 characters, empty if absent) when ended.'),
-      description: bytes(65_536)
+      description: bytes(AUTOMATION_MAX_BYTES)
         .describe('Request body when running, or the final reply text when ended (empty if unavailable), truncated to 65,536 UTF-8 bytes.'),
       to: runState.describe('New run state that triggered this event.'),
       run: run.describe('Details of the run attempt.'),
@@ -547,7 +548,7 @@ const taskCreateFields = {
 };
 const taskRequestFields = {
   instruction: nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).'),
-  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
+  data: jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
   ai: aiChoice.optional().describe('Name or ordered fallback list of AIs declared in config.uses.ai when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
   urgent: z.boolean().optional()
     .describe('Whether to mark the request urgent in live runs (defaults to false; ignored in trials).'),
@@ -604,7 +605,7 @@ const sdkTaskCreateInput = z.strictObject({
 const sdkTaskRequestInput = z.strictObject({
   taskId: sdkTaskId,
   instruction: nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).'),
-  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
+  data: jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
   ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
 }).describe('Input for tasks.request.');
 const sdkTaskCreateAndRequestInput = z.strictObject({
@@ -612,7 +613,7 @@ const sdkTaskCreateAndRequestInput = z.strictObject({
   title: taskTitle.describe('Title for the new task.'),
   awaitReview: z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).'),
   instruction: nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).'),
-  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
+  data: jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
   ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack).'),
 }).describe('Input for tasks.createAndRequest.');
 const sdkTaskStopInput = z.strictObject({
@@ -891,7 +892,7 @@ export const automationOperations = {
     input: z.strictObject({
       ...destination,
       method: z.enum(['POST', 'PUT', 'PATCH']).optional().describe('HTTP method to use (POST, PUT, or PATCH; defaults to POST).'),
-      body: jsonBytes(65_536).optional().describe('Optional JSON payload to send (up to 64 KiB; defaults to an empty body).'),
+      body: jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON payload to send (up to 64 KiB; defaults to an empty body).'),
     }).describe('Input for destinations.send.'),
     output: destinationSendResponse, phase: 'run', write: true, grant: 'destinations',
     record: ({ to, method, body }: RecordedInput) => recordNamedInput(to, { to, method: method ?? 'POST', body: body ?? null }),

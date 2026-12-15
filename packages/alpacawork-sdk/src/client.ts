@@ -1,13 +1,15 @@
 import type {
-  AutomationGetInput, AutomationGetResult, AutomationListInput, AutomationListResult,
+  Ai, AutomationGetInput, AutomationGetResult, AutomationListInput, AutomationListResult,
   AutomationRunGetInput, AutomationRunGetResult, AutomationRunListInput, AutomationRunListResult, AutomationRunStopInput,
   AutomationRunStopResult, AutomationSignalInput, AutomationSignalResult, CoordinatorContext,
   RunGetInput, RunGetResult, TaskAnswerInput, TaskAnswerResult, TaskCommentInput, TaskCommentResult,
-  TaskCreateAndRequestInput, TaskCreateAndRequestResult, TaskCreateInput, TaskCreateResult,
-  TaskGetInput, TaskGetResult, TaskListInput, TaskListResult, TaskRequestInput, TaskRequestResult,
-  TaskStopInput, TaskStopResult,
+  TaskCreateAndRequestInput as GeneratedTaskCreateAndRequestInput, TaskCreateAndRequestResult, TaskCreateInput,
+  TaskCreateResult, TaskGetInput, TaskGetResult, TaskListInput, TaskListResult,
+  TaskRequestInput as GeneratedTaskRequestInput, TaskRequestResult, TaskStopInput, TaskStopResult,
 } from './contract.generated.ts';
-import { automationProjections, automationResponseShapes, automationRoutes } from './contract.generated.ts';
+import {
+  automationInputRenames, automationProjections, automationResponseShapes, automationRoutes,
+} from './contract.generated.ts';
 import { AlpacaworkError } from './errors.ts';
 import { project } from './project.ts';
 import {
@@ -40,11 +42,27 @@ export interface RequestOptions {
 /** Options for one write call. */
 export interface WriteOptions extends RequestOptions {
   /**
-   * Caller-supplied deduplication key (`X-Alpacawork-Op-Id`, up to 256 characters, no line breaks).
+   * Caller-supplied deduplication key (`X-Alpacawork-Op-Id`, 1 to 256 visible ASCII characters).
    * Resending the same write with the same `opId` and input returns the original result instead of writing twice.
    */
   opId?: string;
 }
+
+/**
+ * AI choice for placing a task owner: `{ agent, model?, effort? }` (or fallback list) outside automations,
+ * or a declared `config.uses.ai` name (or fallback list) when called with `ALPACAWORK_PROGRAM_TOKEN`.
+ */
+export type TaskAiChoice = Ai | Ai[] | string | string[];
+
+/** Input for {@link Tasks.request}. */
+export type TaskRequestInput = Omit<GeneratedTaskRequestInput, 'ai'> & {
+  ai?: TaskAiChoice;
+};
+
+/** Input for {@link Tasks.createAndRequest}. */
+export type TaskCreateAndRequestInput = Omit<GeneratedTaskCreateAndRequestInput, 'ai'> & {
+  ai?: TaskAiChoice;
+};
 
 /** Options for {@link Tasks.wait}. `timeoutMs` is required. */
 export interface WaitOptions {
@@ -136,6 +154,47 @@ function optionalInputObject(input: unknown, operation: string): Record<string, 
   return requireInputObject(input, operation);
 }
 
+function mapWireInput(
+  renames: Readonly<Record<string, string>>,
+  raw: Record<string, unknown>,
+  operation: string,
+): Record<string, unknown> {
+  const renamedServerKeys = new Set(Object.values(renames));
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined) continue;
+    if (!Object.hasOwn(renames, key) && renamedServerKeys.has(key)) {
+      throw new AlpacaworkError('invalid', operation, `Unknown input field "${key}".`);
+    }
+    out[Object.hasOwn(renames, key) ? renames[key]! : key] = value;
+  }
+  return out;
+}
+
+function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', operation: string, opId: string): void {
+  if (ai === undefined) return;
+  const isStringChoice = typeof ai === 'string' || (Array.isArray(ai) && ai.length > 0 && ai.every(item => typeof item === 'string'));
+  if (mode === 'program') {
+    if (!isStringChoice) {
+      throw new AlpacaworkError(
+        'invalid',
+        operation,
+        'In automation runs, ai must be a declared AI name (string or string[]) from config.uses.ai, not an { agent } object.',
+        opId,
+      );
+    }
+    return;
+  }
+  if (typeof ai === 'string' || (Array.isArray(ai) && ai.some(item => typeof item === 'string'))) {
+    throw new AlpacaworkError(
+      'invalid',
+      operation,
+      'Outside automation runs, ai must be an { agent, model?, effort? } object or array of objects, not an automation AI name.',
+      opId,
+    );
+  }
+}
+
 class TasksClient implements Tasks {
   readonly #base: TransportOptions;
   constructor(base: TransportOptions) { this.#base = base; }
@@ -160,6 +219,7 @@ class TasksClient implements Tasks {
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
     const auth = resolveCallerAuth(operation, opId);
+    validateTaskAiForAuth(body.ai, auth.mode, operation, opId);
     if (auth.mode === 'program') {
       return operateProgram<TaskRequestResult>(this.#base, operation, body, call,
         automationResponseShapes.taskRequest, auth, { write: true, opId });
@@ -174,6 +234,7 @@ class TasksClient implements Tasks {
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
     const auth = resolveCallerAuth(operation, opId);
+    validateTaskAiForAuth(body.ai, auth.mode, operation, opId);
     if (auth.mode === 'program') {
       return operateProgram<TaskCreateAndRequestResult>(this.#base, operation, body, call,
         automationResponseShapes.taskCreateAndRequest, auth, { write: true, opId });
@@ -258,19 +319,30 @@ class TasksClient implements Tasks {
       throw new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
         { cause: call.abortSignal.reason });
     }
-    if (auth.mode === 'program') {
-      const remaining = Math.max(1, call.deadline - Date.now());
-      return operateProgram<TaskWaitResult>(this.#base, operation, payload, call,
-        automationResponseShapes.taskGet, auth, { write: false, timeoutMs: remaining, capAttempt: false });
-    }
     let poll = 0;
+    let lastTransient: AlpacaworkError | undefined;
     for (;;) {
-      const result = await readJson<TaskWaitResult>(this.#base, automationRoutes.taskGet.path, payload, call,
-        automationResponseShapes.taskGet, operation, auth);
-      if (result.task.waitingFor !== 'ai') return result;
+      try {
+        if (auth.mode === 'program') {
+          const remaining = Math.max(1, call.deadline - Date.now());
+          return await operateProgram<TaskWaitResult>(this.#base, operation, payload, call,
+            automationResponseShapes.taskGet, auth, { write: false, timeoutMs: remaining, capAttempt: false });
+        }
+        const result = await readJson<TaskWaitResult>(this.#base, automationRoutes.taskGet.path, payload, call,
+          automationResponseShapes.taskGet, operation, auth);
+        if (result.task.waitingFor !== 'ai') return result;
+        lastTransient = undefined;
+      } catch (error) {
+        if (!(error instanceof AlpacaworkError) ||
+            (error.code !== 'temporary' && !(error.code === 'timeout' && Date.now() < call.deadline))) {
+          throw error;
+        }
+        lastTransient = error;
+      }
       const remaining = call.deadline - Date.now();
       if (remaining <= 0) {
-        throw new AlpacaworkError('timeout', operation, 'Timed out waiting for the task.');
+        throw new AlpacaworkError('timeout', operation, 'Timed out waiting for the task.', null, null,
+          lastTransient ? { cause: lastTransient } : undefined);
       }
       const step = transportTiming.waitPollMs[Math.min(poll, transportTiming.waitPollMs.length - 1)] ?? 1000;
       poll++;
@@ -280,7 +352,8 @@ class TasksClient implements Tasks {
           { cause: call.abortSignal?.reason });
       }
       if (Date.now() >= call.deadline) {
-        throw new AlpacaworkError('timeout', operation, 'Timed out waiting for the task.');
+        throw new AlpacaworkError('timeout', operation, 'Timed out waiting for the task.', null, null,
+          lastTransient ? { cause: lastTransient } : undefined);
       }
     }
   }
@@ -330,13 +403,7 @@ class AutomationRunsClient implements AutomationRuns {
     const raw = optionalInputObject(input, operation);
     const call = budgetForOperation(this.#base, operation, options);
     const auth = resolveCallerAuth(operation);
-    const query: Record<string, unknown> = {
-      ...(raw.automationId !== undefined ? { automation: raw.automationId } : {}),
-      ...(raw.taskId !== undefined ? { task: raw.taskId } : {}),
-      ...(raw.projectId !== undefined ? { under: raw.projectId } : {}),
-      ...(raw.limit !== undefined ? { limit: raw.limit } : {}),
-      ...(raw.cursor !== undefined ? { cursor: raw.cursor } : {}),
-    };
+    const query = mapWireInput(automationInputRenames.runList, raw, operation);
     return readJson<AutomationRunListResult>(this.#base, automationRoutes.runList.path, query, call,
       automationResponseShapes.runList, operation, auth);
   }
@@ -346,10 +413,7 @@ class AutomationRunsClient implements AutomationRuns {
     const raw = requireInputObject(input, operation);
     const call = budgetForOperation(this.#base, operation, options);
     const auth = resolveCallerAuth(operation);
-    const query: Record<string, unknown> = {
-      automation: raw.automationId,
-      number: raw.runNumber,
-    };
+    const query = mapWireInput(automationInputRenames.runGet, raw, operation);
     return readJson<AutomationRunGetResult>(this.#base, automationRoutes.runGet.path, query, call,
       automationResponseShapes.runGet, operation, auth);
   }
@@ -360,11 +424,7 @@ class AutomationRunsClient implements AutomationRuns {
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
     const auth = resolveCallerAuth(operation, opId);
-    const body: Record<string, unknown> = {
-      automation: raw.automationId,
-      number: raw.runNumber,
-      expectedRunVersion: raw.expectedRunVersion,
-    };
+    const body = mapWireInput(automationInputRenames.runStop, raw, operation);
     return writeCommand<AutomationRunStopResult>(this.#base, automationRoutes.runStop.path, body, call, opId,
       automationResponseShapes.runStop, operation, auth);
   }
@@ -383,9 +443,7 @@ class AutomationsClient implements Automations {
     const raw = optionalInputObject(input, operation);
     const call = budgetForOperation(this.#base, operation, options);
     const auth = resolveCallerAuth(operation);
-    const query: Record<string, unknown> = {
-      ...(raw.projectId !== undefined ? { under: raw.projectId } : {}),
-    };
+    const query = mapWireInput(automationInputRenames.list, raw, operation);
     const body = await readJson<unknown>(this.#base, automationRoutes.list.path, query, call,
       automationResponseShapes.list, operation, auth);
     return project<AutomationListResult>(automationProjections.list, body, operation);
@@ -396,7 +454,8 @@ class AutomationsClient implements Automations {
     const raw = requireInputObject(input, operation);
     const call = budgetForOperation(this.#base, operation, options);
     const auth = resolveCallerAuth(operation);
-    const body = await readJson<unknown>(this.#base, automationRoutes.get.path, { automation: raw.automationId }, call,
+    const query = mapWireInput(automationInputRenames.get, raw, operation);
+    const body = await readJson<unknown>(this.#base, automationRoutes.get.path, query, call,
       automationResponseShapes.get, operation, auth);
     return project<AutomationGetResult>(automationProjections.get, body, operation);
   }
@@ -407,11 +466,7 @@ class AutomationsClient implements Automations {
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
     const auth = resolveCallerAuth(operation, opId);
-    const body: Record<string, unknown> = {
-      automation: raw.automationId,
-      ...(raw.data !== undefined ? { data: raw.data } : {}),
-      ...(raw.key !== undefined ? { key: raw.key } : {}),
-    };
+    const body = mapWireInput(automationInputRenames.signal, raw, operation);
     return writeCommand<AutomationSignalResult>(this.#base, automationRoutes.signal.path, body, call, opId,
       automationResponseShapes.signal, operation, auth);
   }

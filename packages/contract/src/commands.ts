@@ -207,6 +207,7 @@ export type FileBinding = {
 };
 type CommandDetails<Output extends z.ZodType = z.ZodType> = {
   cli?: false;
+  mcp?: false;
   help?: string;
   cliHelp?: string;
   attachesDiffs?: 'description';
@@ -498,34 +499,34 @@ const definitions = {
       number('timeoutMs', 'Optional operation timeout in milliseconds')], { cli: false, output: automationJson }),
   'sdk/task/create': command('write', 'Create a task via the external SDK', sdkCommandInputs.taskCreate,
     [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review')],
-    { cli: false, output: sdkCommandOutputs.taskCreate }),
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskCreate }),
   'sdk/task/request': command('write', 'Request work on a task via the external SDK', sdkCommandInputs.taskRequest,
     [text('taskId', 'Task ID'), text('instruction', 'Work instruction'), json('data', 'Optional JSON reference material'),
       json('ai', 'Optional AI selection when placing an owner')],
-    { cli: false, output: sdkCommandOutputs.taskRequest }),
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskRequest }),
   'sdk/task/create-and-request': command('write', 'Atomically create a task and request work via the external SDK', sdkCommandInputs.taskCreateAndRequest,
     [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review'),
       text('instruction', 'Work instruction'), json('data', 'Optional JSON reference material'),
       json('ai', 'Optional AI selection when placing the owner')],
-    { cli: false, output: sdkCommandOutputs.taskCreateAndRequest }),
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskCreateAndRequest }),
   'sdk/task/stop': command('write', 'Stop a task via the external SDK', sdkCommandInputs.taskStop,
-    [text('taskId', 'Task ID')], { cli: false, output: sdkCommandOutputs.taskStop }),
+    [text('taskId', 'Task ID')], { cli: false, mcp: false, output: sdkCommandOutputs.taskStop }),
   'sdk/task/comment': command('write', 'Record a comment on a task via the external SDK', sdkCommandInputs.taskComment,
     [text('taskId', 'Task ID'), text('title', 'Comment title'), text('description', 'Comment description')],
-    { cli: false, output: sdkCommandOutputs.taskComment }),
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskComment }),
   'sdk/task/answer': command('write', 'Answer an open user-addressed question via the external SDK', sdkCommandInputs.taskAnswer,
     [text('questionId', 'Question ID'), text('answer', 'Answer text')],
-    { cli: false, output: sdkCommandOutputs.taskAnswer }),
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskAnswer }),
   'sdk/task/get': command('read', 'Read one task in SDK shape', sdkCommandInputs.taskGet,
-    [text('taskId', 'Task ID')], { cli: false, output: sdkCommandOutputs.taskGet }),
+    [text('taskId', 'Task ID')], { cli: false, mcp: false, output: sdkCommandOutputs.taskGet }),
   'sdk/task/list': command('read', 'List active tasks in SDK shape', sdkCommandInputs.taskList,
     [text('projectId', 'Optional project ID'), text('automationId', 'Optional creating automation ID'),
       text('title', 'Optional exact task title'), list('state', 'Optional task base state filter'),
       text('since', 'Optional lower bound ISO timestamp'), number('limit', 'Maximum rows per page (1-100)'),
       text('cursor', 'Pagination cursor')],
-    { cli: false, output: sdkCommandOutputs.taskList }),
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskList }),
   'sdk/run/get': command('read', 'Read one AI run in SDK shape', sdkCommandInputs.runGet,
-    [text('runId', 'Run ID')], { cli: false, output: sdkCommandOutputs.runGet }),
+    [text('runId', 'Run ID')], { cli: false, mcp: false, output: sdkCommandOutputs.runGet }),
   'automation/types': command('read', 'Write SDK types and complete examples to a directory', emptyInput,
     [text('dir', 'Local destination directory', { local: true })], { output: z.strictObject({ declarations: automationDeclarationsSchema,
       examples: z.array(z.strictObject({ name: z.string(), files: automationBundleSchema })) }) }),
@@ -599,7 +600,7 @@ const definitions = {
     [automationId, text('key', 'Retry key for this occurrence (up to 128 characters)'),
       json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
     { output: automationSignalResultSchema }),
-  'automation/input': command('read', 'Read reference data for an automation request on this task', automationInputInput,
+  'automation/input': command('read', 'Read reference data attached to a request on this task', automationInputInput,
     [taskId, text('request', 'Request ID whose reference data to read (defaults to the latest saved request on the task)')],
     { output: automationInputResultSchema }),
   'automation/run/stop': command('write', 'Stop an automation while its condition is pending or running', automationRunStopInput,
@@ -1052,7 +1053,8 @@ type BoundCommand<Context> = Command & {
 };
 export function commandTree<Context>(implement: (command: Command, verify: (value: unknown) => JsonValue) => CommandHandler<Context>):
   { tree: EntryTreeDefinition<CommandEndpoint<Context>>; cliRoot: ReturnType<typeof nodeFor<Context>>;
-    commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[] } {
+    commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[];
+    mcpCommands: readonly BoundCommand<Context>[] } {
   const root = group<Context>('alpacawork', 'Task tree and agent runs');
   const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
     const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
@@ -1087,7 +1089,9 @@ export function commandTree<Context>(implement: (command: Command, verify: (valu
   const http = defineEntryNode({ name: 'alpacawork', description: logical.description, children: [
     nodeFor({ ...root, name: commandPrefix }),
   ] });
-  return { tree: defineEntryTree(http), cliRoot: logical, commands, cliCommands: commands.filter(command => command.cli !== false) };
+  return { tree: defineEntryTree(http), cliRoot: logical, commands,
+    cliCommands: commands.filter(command => command.cli !== false),
+    mcpCommands: commands.filter(command => command.mcp !== false) };
 }
 
 /** Metadata for callers that classify or construct command requests. */

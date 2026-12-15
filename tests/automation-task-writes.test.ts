@@ -170,6 +170,7 @@ test('automationTaskWriteConflict enforces instruction vs stop conflict tables a
     [{ lifecycle: 'active', baseState: 'waiting', hold: false, userRequested: true, openUserQuestion: false }, 'task_awaiting_review'],
     [{ lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: true }, 'task_open_user_question'],
     [{ lifecycle: 'active', baseState: 'error', hold: false, userRequested: true, openUserQuestion: false }, 'task_user_requested_error'],
+    [{ lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false, conversationRequiresReview: true }, 'conversation_requires_review'],
   ];
   for (const [facts, expected] of instructionDisallowed) {
     assert.equal(automationTaskWriteConflict(facts, 'instruction'), expected, JSON.stringify(facts));
@@ -208,6 +209,7 @@ test('automationTaskWriteConflict enforces instruction vs stop conflict tables a
     { lifecycle: 'active', baseState: 'done', hold: true, userRequested: false, openUserQuestion: false },
     { lifecycle: 'active', baseState: 'stopped', hold: false, userRequested: false, openUserQuestion: false },
     { lifecycle: 'active', baseState: 'error', hold: false, userRequested: false, openUserQuestion: false },
+    { lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false, conversationRequiresReview: true },
   ];
   for (const facts of stopAllowed) {
     assert.equal(automationTaskWriteConflict(facts, 'stop'), null, JSON.stringify(facts));

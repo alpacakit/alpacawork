@@ -24,7 +24,10 @@ import { questionApplicable } from '../control/question-rules.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
 import { readWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
-import { automationTaskWriteConflict, evaluateAutomationTaskWrite, publicOrigin, type AutomationTaskRow } from './automation-task.js';
+import {
+  automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest, publicOrigin,
+  type AutomationTaskRow,
+} from './automation-task.js';
 import { AlpacaworkError, type BundleJson } from './bundle-ipc.js';
 import type { BundleOperationContext } from './bundle-operations.js';
 import { authorizePreviewRead, type BundleProjectRef } from './bundle-run-scope.js';
@@ -469,12 +472,15 @@ export function buildSdkTaskDetail(
   const { row, readPoint, waitingFor } = state;
   const task = readPoint.tasksById.get(taskId)!;
   const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
+  const responsible = readPoint.responsibleByTask.get(taskId);
+  const head = responsible ? readPoint.source.head(responsible.id) : null;
   const canRequest = evaluateAutomationTaskWrite(
     row as AutomationTaskRow,
     task.meta.log,
     ctx.automation,
     'instruction',
     Boolean(overlay?.stopped),
+    head,
   ).ok;
   return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
 }
@@ -506,7 +512,13 @@ export function readExternalSdkTask(
   const readPoint = readWaitingForPoint(root, db, [taskId]);
   if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
   const waitingFor = waitingForOf(readPoint.source, taskId);
-  const canRequest = caller.kind === 'human' && String(row.lifecycle) === 'active';
+  const responsible = readPoint.responsibleByTask.get(taskId);
+  const head = responsible ? readPoint.source.head(responsible.id) : null;
+  const canRequest = externalTaskCanRequest({
+    callerKind: caller.kind,
+    lifecycle: String(row.lifecycle),
+    head,
+  });
   return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
 }
 

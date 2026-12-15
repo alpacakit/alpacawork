@@ -1,7 +1,7 @@
 export { AlpacaworkClient } from './client.ts';
 export type {
-  AlpacaworkClientOptions, Automations, AutomationRuns, Coordinator, RequestOptions, Runs, Tasks,
-  TaskWaitInput, TaskWaitResult, WaitOptions, WriteOptions,
+  AlpacaworkClientOptions, Automations, AutomationRuns, Coordinator, RequestOptions, Runs, TaskAiChoice,
+  TaskCreateAndRequestInput, TaskRequestInput, Tasks, TaskWaitInput, TaskWaitResult, WaitOptions, WriteOptions,
 } from './client.ts';
 export { sendHook } from './hook.ts';
 export type { SendHookInput, SendHookOptions, SendHookResult } from './hook.ts';
@@ -17,8 +17,8 @@ export type {
   EventTask, HumanMessageRole, HumanMessageType, Json, Run, RunAutomation, RunDetail, RunFailureReason, RunGetInput,
   RunGetResult, RunReplyStatus, RunState, RunStateChangedEvent, ScheduleEvent, SignalEvent, SignalItem, SignalSender,
   Task, TaskAnswerInput, TaskAnswerResult, TaskBaseState, TaskCommentInput, TaskCommentResult,
-  TaskCreateAndRequestInput, TaskCreateAndRequestResult, TaskCreateInput, TaskCreateResult, TaskDetail,
+  TaskCreateAndRequestResult, TaskCreateInput, TaskCreateResult, TaskDetail,
   TaskGetInput, TaskGetResult, TaskListInput, TaskListResult, TaskMessageEvent, TaskOwner, TaskQuestion, TaskRecord,
-  TaskReport, TaskRequestInput, TaskRequestResult, TaskRun, TaskRunState, TaskSkills, TaskState, TaskStateChangedEvent,
+  TaskReport, TaskRequestResult, TaskRun, TaskRunState, TaskSkills, TaskState, TaskStateChangedEvent,
   TaskStopInput, TaskStopResult, WaitingFor,
 } from './contract.generated.ts';

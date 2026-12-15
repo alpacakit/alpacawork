@@ -3989,6 +3989,15 @@ export const automationProjections = {
   get: "AutomationGetResult"
 } as const;
 
+export const automationInputRenames = {
+  list: {"projectId":"under"},
+  get: {"automationId":"automation"},
+  signal: {"automationId":"automation"},
+  runList: {"automationId":"automation","taskId":"task","projectId":"under"},
+  runGet: {"automationId":"automation","runNumber":"number"},
+  runStop: {"automationId":"automation","runNumber":"number"}
+} as const;
+
 export const automationHookPath = /^\/hooks\/([A-Za-z0-9_-]{43})$/;
 export const automationHookKeyHeader = "Idempotency-Key";
 export const automationHookKeyMax = 512;

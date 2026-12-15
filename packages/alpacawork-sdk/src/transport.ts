@@ -132,12 +132,12 @@ export function resolveCallerAuth(operation: string, opId: string | null = null)
     return { mode: 'program', authorization: `Alpacawork-Program ${program}`, restoreId };
   }
   if ((run === undefined) !== (runToken === undefined)) {
-    throw new AlpacaworkError('invalid', operation,
+    throw new AlpacaworkError('forbidden', operation,
       'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together.', opId);
   }
   if (run !== undefined && runToken !== undefined) {
     if (!RUN_ID.test(run) || !HEX_64.test(runToken)) {
-      throw new AlpacaworkError('invalid', operation, 'Invalid Run credential.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid Run credential.', opId);
     }
     return { mode: 'run', authorization: `Alpacawork-Run ${run}:${runToken}`, restoreId: null };
   }
@@ -170,13 +170,14 @@ function validateAbortSignal(value: unknown, operation: string): AbortSignal | u
   return value as AbortSignal;
 }
 
+const OP_ID_PATTERN = /^[!-~]+$/;
+
 export function resolveOpId(options: WriteCallOptions | undefined, operation: string): string {
   if (options === undefined || options.opId === undefined) return globalThis.crypto.randomUUID();
   const value = options.opId;
-  if (typeof value !== 'string' || value.length < 1 || value.length > 256 ||
-      /[\r\n]/.test(value) || value.trim().length === 0) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 256 || !OP_ID_PATTERN.test(value)) {
     throw new AlpacaworkError('invalid', operation,
-      'opId must be a non-empty string up to 256 characters without line breaks.');
+      'opId must be 1 to 256 visible ASCII characters.');
   }
   return value;
 }

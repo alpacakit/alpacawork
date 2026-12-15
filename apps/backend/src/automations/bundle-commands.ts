@@ -4,6 +4,7 @@ import { validateHeaderName, validateHeaderValue } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
+import { splitAutomationInputNote } from '@alpacawork/contract/automation';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { automationEventSchema, automationEvents, automationTrialExpiredDetailSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -508,7 +509,6 @@ export const bundleCommands = {
             json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
             JOIN requests r ON r.id=i.request_id
             WHERE i.task_id=? ORDER BY i.saved_at DESC, i.rowid DESC LIMIT 1`).get(input.task);
-      if (!origin && !row) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
       if (row) {
         const data = JSON.parse(String(row.data));
         if (typeof row.automation_id === 'string') {
@@ -518,8 +518,35 @@ export const bundleCommands = {
         }
         return { automation: null, run: null, data };
       }
-      const a = readBundleAutomation(db, origin!.automationId, readScope);
-      return { automation: a.id, run: origin!.runNumber, data: null };
+      // After the 1-month purge removes automation_task_inputs, a request that carried reference data still
+      // carries its own automationInputNote pointing at (taskId, requestId); return data: null instead of not_found.
+      const purgedRequest: Record<string, unknown>[] = input.request !== undefined
+        ? (() => {
+          const single = db.prepare(`SELECT id, body, json_extract(author, '$.automationId') AS automation_id,
+              json_extract(author, '$.runNumber') AS run_number FROM requests WHERE task_id=? AND id=?`)
+            .get(input.task, input.request) as Record<string, unknown> | undefined;
+          return single ? [single] : [];
+        })()
+        : db.prepare(`SELECT id, body, json_extract(author, '$.automationId') AS automation_id,
+            json_extract(author, '$.runNumber') AS run_number FROM requests
+            WHERE task_id=? AND body LIKE '%alpacawork automation input --task %'
+            ORDER BY submitted_at DESC, rowid DESC`).all(input.task) as Record<string, unknown>[];
+      const matched = purgedRequest.find(candidate => {
+        const parsed = splitAutomationInputNote(String(candidate.body));
+        return parsed.task === input.task && parsed.request === String(candidate.id);
+      });
+      if (matched) {
+        if (typeof matched.automation_id === 'string') {
+          const a = readBundleAutomation(db, matched.automation_id, readScope);
+          const runNumber = matched.run_number !== null && matched.run_number !== undefined
+            ? Number(matched.run_number) : origin?.runNumber ?? null;
+          return { automation: a.id, run: runNumber, data: null };
+        }
+        return { automation: null, run: null, data: null };
+      }
+      if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
+      const a = readBundleAutomation(db, origin.automationId, readScope);
+      return { automation: a.id, run: origin.runNumber, data: null };
     }),
   },
 } satisfies { [N in AutomationCommands]: ServerCommand<CommandInput<N>> };

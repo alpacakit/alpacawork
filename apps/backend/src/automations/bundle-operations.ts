@@ -20,7 +20,7 @@ import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
 import {
   assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest, evaluateAutomationTaskWrite,
-  publicOrigin, requestAutomationTask, resolveAutomationTaskAi, stopAutomationTask, type AutomationTaskRow,
+  publicOrigin, requestSdkTask, resolveAutomationTaskAi, stopSdkTask, type AutomationTaskRow,
 } from './automation-task.js';
 import { authorizePreviewRead, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 import { parseAnswerJson } from './answer-json.js';
@@ -269,6 +269,7 @@ function operationActor(ctx: BundleOperationContext) {
 
 function assertAutomationTaskWrite(
   root: string,
+  tx: ControlTx,
   db: DatabaseSync,
   ctx: BundleOperationContext,
   row: ReturnType<typeof visibleTaskRow>,
@@ -276,12 +277,15 @@ function assertAutomationTaskWrite(
   overlay: PreviewTaskOverlay | null,
 ): void {
   const purpose = operation === 'tasks.stop' ? 'stop' : 'instruction';
+  const responsible = purpose === 'instruction' ? tx.runs.responsiblePlacement(String(row.external_id)) : null;
+  const head = responsible ? tx.runs.conversationHead(responsible.id) : null;
   const check = evaluateAutomationTaskWrite(
     row as AutomationTaskRow,
     () => readTask(db, String(row.external_id), 'none', root).meta.log,
     ctx.automation,
     purpose,
     Boolean(overlay?.stopped),
+    head,
   );
   if (check.ok) return;
   if (check.code === 'forbidden') {
@@ -362,7 +366,7 @@ function requestTask(
     return { value: { taskId: input.taskId, runId: nextPreviewRunId(db, ctx), preview: true } };
   }
   const row = visibleTaskRow(db, ctx, 'tasks.request', input.taskId);
-  assertAutomationTaskWrite(root, db, ctx, row, 'tasks.request', overlay);
+  assertAutomationTaskWrite(root, tx, db, ctx, row, 'tasks.request', overlay);
   checkTaskLimit(db, ctx, 'tasks.request', input.taskId);
   const hasOwner = Boolean(tx.runs.responsiblePlacement(input.taskId)) || Boolean(overlay?.requested);
   const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.request', input.ai, hasOwner);
@@ -372,7 +376,7 @@ function requestTask(
   }
   const actor = operationActor(ctx);
   const { trial } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
-  const requested = requestAutomationTask(tx, actor, {
+  const requested = requestSdkTask(tx, actor, {
     operation: 'tasks.request',
     taskId: input.taskId,
     instruction: input.instruction,
@@ -402,9 +406,9 @@ function stopTask(
     return { value: { taskId: input.taskId, preview: true } };
   }
   const row = visibleTaskRow(db, ctx, 'tasks.stop', input.taskId);
-  assertAutomationTaskWrite(root, db, ctx, row, 'tasks.stop', overlay);
+  assertAutomationTaskWrite(root, tx, db, ctx, row, 'tasks.stop', overlay);
   if (hasPreview(ctx)) return { value: { taskId: input.taskId, preview: true } };
-  const stopped = stopAutomationTask(tx, operationActor(ctx), { taskId: input.taskId, opId: record.id });
+  const stopped = stopSdkTask(tx, operationActor(ctx), { taskId: input.taskId, opId: record.id });
   return { value: { taskId: stopped.id, preview: false }, stopOpId: record.id };
 }
 

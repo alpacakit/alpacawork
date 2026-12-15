@@ -3,7 +3,7 @@ import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
-import { requestAutomationTask, resolveExternalTaskAi, stopAutomationTask } from './automations/automation-task.js';
+import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
@@ -154,7 +154,8 @@ export function entryActFor(handler: object): Action | null | undefined {
  */
 export const SCREEN: Action = { name: 'screen' };
 /** What a write is to authorize: its act, the Task it acts on (Target.task) and optional words to record. */
-type WriteAct = { action: Action; task: string | null; quote?: string };
+export type WriteAct = { action: Action; task: string | null; quote?: string };
+export type WriteActs = WriteAct | readonly [WriteAct, ...WriteAct[]];
 /** Where a write's act is read: the write's connection, its caller, and the working directory a person's CLI sent. */
 type WriteReading = { root: string; db: DatabaseSync; caller: Caller; cwd: string | null };
 
@@ -368,7 +369,7 @@ export const foldersNode = defineEntryNode({ name: 'folders',
 export type JsonCommandName = Exclude<CommandName, `task/file/${string}` | 'task/attachment/put'>;
 export type ServerCommand<Input, C extends Context = Context> = {
   run: (root: string, input: Input, context: C) => unknown;
-  act?: (input: Input, reading: WriteReading) => WriteAct;
+  act?: (input: Input, reading: WriteReading) => WriteActs;
   limit?: number;
   journaled?: true;
   uploads?: (input: Input) => number;
@@ -504,7 +505,10 @@ export const checklistCommands = {
 export const taskCommands = {
   ...bundleCommands,
   'sdk/task/create': {
-    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    act: input => [
+      { action: { name: 'sdk.write' }, task: null },
+      { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
+    ],
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -522,7 +526,10 @@ export const taskCommands = {
     },
   },
   'sdk/task/request': {
-    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    act: input => [
+      { action: { name: 'sdk.write' }, task: null },
+      { action: { name: 'task.request', worker: false }, task: input.taskId },
+    ],
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -534,7 +541,7 @@ export const taskCommands = {
           assertActive(task);
           const hasOwner = tx.runs.responsiblePlacement(task.id) !== null;
           const ai = resolveExternalTaskAi(root, 'tasks.request', input.ai, hasOwner);
-          const result = requestAutomationTask(tx, actor, {
+          const result = requestSdkTask(tx, actor, {
             operation: 'tasks.request',
             taskId: task.id,
             instruction: input.instruction,
@@ -551,7 +558,10 @@ export const taskCommands = {
     limit: LARGE_REQUEST_LIMIT,
   },
   'sdk/task/create-and-request': {
-    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    act: input => [
+      { action: { name: 'sdk.write' }, task: null },
+      { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
+    ],
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -562,7 +572,7 @@ export const taskCommands = {
             title: input.title,
             awaitReview: input.awaitReview ?? false,
           });
-          const result = requestAutomationTask(tx, actor, {
+          const result = requestSdkTask(tx, actor, {
             operation: 'tasks.createAndRequest',
             taskId: created.id,
             instruction: input.instruction,
@@ -579,12 +589,15 @@ export const taskCommands = {
     limit: LARGE_REQUEST_LIMIT,
   },
   'sdk/task/stop': {
-    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    act: input => [
+      { action: { name: 'sdk.write' }, task: null },
+      { action: { name: 'task.report', state: 'stopped' }, task: input.taskId },
+    ],
     run: (root, input, context) => {
       const actor = requireActor(context), id = operationId(context);
       try {
         return withControlWrite(root, tx => {
-          const stopped = stopAutomationTask(tx, actor, { taskId: input.taskId, opId: id });
+          const stopped = stopSdkTask(tx, actor, { taskId: input.taskId, opId: id });
           return { taskId: stopped.id, preview: false };
         });
       } catch (error) {
@@ -617,16 +630,19 @@ export const taskCommands = {
     },
   },
   'sdk/task/answer': {
-    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    act: (input, { root, db, caller }) => {
+      if (caller.kind !== 'human') return { action: { name: 'sdk.write' }, task: null };
+      const task = answerTask(db, input.questionId);
+      const question = replyQuestion(task, new TaskRepository(root, db).get(task).meta.log, input.questionId);
+      return [
+        { action: { name: 'sdk.write' }, task: null },
+        taskAct('task.answer', { task }, { askedTo: question.asked.askedTo, closed: question.closing !== null }),
+      ];
+    },
     run: (root, input, context) => {
       const actor = requireActor(context), id = operationId(context);
       return withControlWrite(root, (tx, db) => {
         const taskId = answerTask(db, input.questionId);
-        const task = tasksIn(tx).get(taskId);
-        const question = replyQuestion(task.id, task.meta.log, input.questionId);
-        if (question.asked.askedTo !== null) {
-          throw new Problem(PROBLEM_CODE.forbidden, 'Only questions addressed to the user can be answered with tasks.answer');
-        }
         answer(tx, {
           actor,
           taskId,

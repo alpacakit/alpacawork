@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AiRow, AiStackPrefix } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationConfig, SdkAi } from '@alpacawork/contract/automation-program';
+import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
@@ -10,8 +11,9 @@ import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { defaultAiStack } from '../ai-stack.js';
 import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import type { Caller } from '../control/authorize.js';
 import { PlacementCommands } from '../control/placement-commands.js';
-import { RequestService } from '../control/requests.js';
+import { conversationRequiresReview, RequestService } from '../control/requests.js';
 import { ControlTaskCommands } from '../control/task-commands.js';
 import { reportState } from '../control/task-reports.js';
 import { tasksIn, type ControlTx } from '../control/task-transition.js';
@@ -26,7 +28,8 @@ export type AutomationTaskConflictReason =
   | 'task_stopped'
   | 'task_awaiting_review'
   | 'task_open_user_question'
-  | 'task_user_requested_error';
+  | 'task_user_requested_error'
+  | 'conversation_requires_review';
 
 export type AutomationTaskEligibilityFacts = {
   lifecycle: string;
@@ -34,6 +37,7 @@ export type AutomationTaskEligibilityFacts = {
   hold: boolean;
   userRequested: boolean;
   openUserQuestion: boolean;
+  conversationRequiresReview?: boolean;
 };
 
 export type AutomationTaskRow = {
@@ -78,7 +82,17 @@ export function automationTaskWriteConflict(
   if (facts.baseState === 'stopped') return 'task_stopped';
   if (facts.baseState === 'waiting') return 'task_awaiting_review';
   if (facts.openUserQuestion) return 'task_open_user_question';
+  if (facts.conversationRequiresReview) return 'conversation_requires_review';
   return null;
+}
+
+/** Single authoritative check for whether an external SDK caller can currently send tasks.request to a task. */
+export function externalTaskCanRequest(facts: {
+  callerKind: Caller['kind'];
+  lifecycle: string;
+  head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined;
+}): boolean {
+  return facts.callerKind === 'human' && facts.lifecycle === 'active' && !conversationRequiresReview(facts.head);
 }
 
 /** Single authoritative check combining direct-creation ownership and write eligibility facts. */
@@ -88,6 +102,7 @@ export function evaluateAutomationTaskWrite(
   automation: Pick<BundleAutomation, 'id'> | null,
   purpose: AutomationTaskWritePurpose,
   stoppedOverride = false,
+  head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined = null,
 ): AutomationTaskWriteEligibility {
   if (!automation || publicOrigin(row.origin)?.automationId !== automation.id || row.parent_id !== row.project_task_id) {
     return { ok: false, code: 'forbidden' };
@@ -99,6 +114,7 @@ export function evaluateAutomationTaskWrite(
     hold: Boolean(row.hold),
     userRequested: Boolean(row.user_requested),
     openUserQuestion: hasOpenUserQuestion(log),
+    conversationRequiresReview: conversationRequiresReview(head),
   }, purpose);
   return conflict === null ? { ok: true } : { ok: false, code: 'conflict', reason: conflict };
 }
@@ -256,7 +272,7 @@ export function assertAutomationInstructionSize(
   return body;
 }
 
-export function requestAutomationTask(
+export function requestSdkTask(
   tx: ControlTx,
   actor: TaskActor,
   options: {
@@ -336,7 +352,7 @@ export function createAutomationTaskAndRequest(
     runNumber: options.number,
   };
   const task = createAutomationTask(tx, automation, options);
-  return requestAutomationTask(tx, actor, {
+  return requestSdkTask(tx, actor, {
     operation: 'tasks.createAndRequest',
     taskId: task.id,
     instruction: options.instruction,
@@ -346,7 +362,7 @@ export function createAutomationTaskAndRequest(
   });
 }
 
-export function stopAutomationTask(
+export function stopSdkTask(
   tx: ControlTx,
   actor: TaskActor,
   options: { taskId: string; opId: string },

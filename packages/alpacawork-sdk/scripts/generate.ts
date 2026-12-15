@@ -74,6 +74,7 @@ const emissionIo = new Map<string, 'input' | 'output'>();
 const emissions: Emission[] = [];
 const resultNames = new Map<AutomationOperation, string>();
 const projectedOperations = new Set<AutomationOperation>();
+const inputRenames = new Map<AutomationOperation, Record<string, string>>();
 
 const registry = new Map(automationDeclarationNamedTypes.map(entry => [entry.name, entry]));
 function registered(name: string): z.ZodType {
@@ -512,6 +513,16 @@ function emit(name: string, source: Source, rule: FieldRule = true,
   const target = toZod(withDoc(selected, options.description));
   names.set(target, name);
   // A raw source may use this public name at another place only when the selected structure is the whole source.
+  if (source.kind === 'command' && source.side === 'input' && source.path.length === 0 &&
+      typeof rule === 'object' && 'input' in rule) {
+    const renames: Record<string, string> = {};
+    for (const [publicKey, fieldRule] of Object.entries(rule.input)) {
+      if (typeof fieldRule === 'object' && 'from' in fieldRule && fieldRule.from !== publicKey) {
+        renames[publicKey] = fieldRule.from;
+      }
+    }
+    if (Object.keys(renames).length > 0) inputRenames.set(source.operation, renames);
+  }
   if (structuresEqual(selected, sourceStructure) && !emittedSources.has(base)) emittedSources.set(base, name);
   namedStructures.set(name, selected);
   namedRules.set(name, rule);
@@ -765,6 +776,9 @@ function render(): string {
   const projections = 'export const automationProjections = {\n' +
     (Object.keys(automationCommands) as AutomationOperation[]).filter(operation => projectedOperations.has(operation))
       .map(operation => '  ' + operation + ': ' + JSON.stringify(resultNames.get(operation))).join(',\n') + '\n} as const;';
+  const renames = 'export const automationInputRenames = {\n' +
+    (Object.keys(automationCommands) as AutomationOperation[]).filter(operation => inputRenames.has(operation))
+      .map(operation => '  ' + operation + ': ' + JSON.stringify(inputRenames.get(operation))).join(',\n') + '\n} as const;';
   const hook = [
     'export const automationHookPath = ' + AUTOMATION_HOOK_PATH.toString() + ';',
     'export const automationHookKeyHeader = ' + JSON.stringify(AUTOMATION_HOOK_KEY_HEADER) + ';',
@@ -777,7 +791,7 @@ function render(): string {
     'export const initialRestoreId = ' + JSON.stringify(INITIAL_RESTORE_ID) + ';',
   ].join('\n');
   return header + types + '\n\n' + manual + '\n\n' + 'export const automationShapes = {\n' + shapes + '\n} as const;' +
-    '\n\n' + responseShapes + '\n\n' + routes + '\n\n' + projections + '\n\n' + hook + '\n\n' + recovery + '\n';
+    '\n\n' + responseShapes + '\n\n' + routes + '\n\n' + projections + '\n\n' + renames + '\n\n' + hook + '\n\n' + recovery + '\n';
 }
 
 const output = fileURLToPath(new URL('../src/contract.generated.ts', import.meta.url));

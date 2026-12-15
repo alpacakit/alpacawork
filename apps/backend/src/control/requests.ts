@@ -14,7 +14,7 @@ import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@al
 import { aiStackPrefixSchema, currentReview, reviewTarget, startsEstimateRound } from '@alpacawork/contract';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
-import type { RunRecord } from '@alpacawork/contract/run';
+import type { ReadRunRecord, RunRecord } from '@alpacawork/contract/run';
 import { RunStore, admittedDelivery, automaticLimitReached, checkRunLimits, isUnfinished,
   type NewRequest, type RunTransaction, type StoredRequest } from '@alpacawork/runs';
 import { ControlStore } from '@alpacawork/db';
@@ -40,6 +40,11 @@ import { givesLaunchValues, placementReason, type PlacementOptions } from './act
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
+
+/** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
+export function conversationRequiresReview(head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined): boolean {
+  return head?.state === 'needs_review' || head?.reason === 'conversation_busy';
+}
 
 /**
  * Who sends a Request, and what its admission does besides. A person, the coordinator or a placement's Run sends as
@@ -266,8 +271,8 @@ export class RequestService {
             if (automaticLimitReached(runSnapshot.requests, placement.id, ancestry, limits.automatic_per_placement))
               refuse(PROBLEM_CODE.automaticLimit, 'Automatic requests reached the placement limit', { kind: 'automatic_requests_reached_placement_limit' });
           }
-          if (head?.state === 'needs_review' || head?.reason === 'conversation_busy')
-            refuse(head.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
+          if (conversationRequiresReview(head))
+            refuse(head!.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
           if (mode === 'new' && runs.some(isUnfinished))
             refuse(PROBLEM_CODE.handoffPending, 'Cannot start a new conversation while a Run is unfinished', { kind: 'cannot_start_new_conversation_while_run_unfinished' });
           if (mode === 'continue' && cwdUnavailable)
