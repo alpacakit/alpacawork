@@ -8,11 +8,9 @@ import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
-import { coveredCounts } from "./CoveredCounts";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
-import { useCountPlace } from "./list-counts";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
@@ -67,7 +65,7 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
     () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
     [setPanel, chatEdge, maximized, toggle],
   );
-  return <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />;
+  return <CoordinatorCard column={coordinatorColumn} />;
 });
 
 const ListViewButtons = memo(function ListViewButtons() {
@@ -75,16 +73,14 @@ const ListViewButtons = memo(function ListViewButtons() {
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
   const attention = useAutomationsAttention().length;
-  // The waiting count has one place at a time (list-counts.ts): here only while it is read neither at its heading in
-  // the list nor among the controls of the conversation open over it.
-  const unread = useCountPlace("waiting") === "elsewhere";
   const items: {
     id: InboxNavTarget;
     icon: IconName;
+    inlineCount?: number;
     badge?: number;
     pressed: boolean;
   }[] = [
-    { id: "inbox", icon: "empty", badge: unread ? waiting : 0, pressed: face === "use" },
+    { id: "inbox", icon: "empty", inlineCount: waiting, pressed: face === "use" },
     { id: "analysis", icon: "activity", pressed: face === "analysis" },
     { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
   ];
@@ -93,12 +89,18 @@ const ListViewButtons = memo(function ListViewButtons() {
     <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
       {items.map((item) => {
         const name = t(`inbox.view.${item.id}`);
-        const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;
+        const label = item.id === "inbox"
+          ? `${name} · ${t("documentTitle.waiting", { ns: "chrome", count: waiting })}`
+          : item.id === "automations" && attention
+            ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}`
+            : name;
+        const hasInline = item.inlineCount !== undefined;
         return (
           <button
             key={item.id}
             type="button"
             data-inbox-icon-button
+            data-inbox-view-waiting={hasInline ? (item.inlineCount! > 0 ? "some" : "zero") : undefined}
             aria-label={label}
             data-face={item.id}
             aria-pressed={item.pressed}
@@ -107,6 +109,11 @@ const ListViewButtons = memo(function ListViewButtons() {
             {...inboxTip(label)}
           >
             <Icon name={item.icon} className="size-(--inbox-sp-4)" />
+            {hasInline && (
+              <span data-inbox-inline-count className="tabular-nums">
+                {item.inlineCount}
+              </span>
+            )}
             {!!item.badge && (
               <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
                 {item.badge}

@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { automationRunAddress, checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
+import { useConversation } from "@/features/coordinator/coordinator";
+import { foldsOpen } from "@/features/tree/section-fold";
+import { scrollMotion } from "@/lib/motion";
 import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
 const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
@@ -280,6 +283,22 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   const view = useViewStore.getState();
+  const narrow = isNarrowViewport();
   if (view.automations || view.analysis) view.showAutomations(null);
-  useInboxStore.getState().setListMode(target);
+  else if (narrow && (view.reader.open || view.automation)) view.closeReader();
+  useInboxStore.getState().setListMode("inbox");
+  const folds = foldsOpen.get();
+  if (folds.review === false) {
+    const next = { ...folds };
+    delete next.review;
+    foldsOpen.set(next);
+  }
+  const conversation = useConversation.getState();
+  if (conversation.expanded) {
+    if (narrow && document.activeElement instanceof HTMLElement && document.activeElement.closest("[data-coordinator-card]")) {
+      document.activeElement.blur();
+    }
+    conversation.setExpanded(false);
+  }
+  document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
 }

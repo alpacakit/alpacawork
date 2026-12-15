@@ -249,6 +249,25 @@ html[data-page-inbox-chat-held] [data-inbox] {
   margin: 0;
   gap: var(--inbox-gap-seg);
 }
+/* Desktop inbox view button with permanent inline waiting count: auto-width pill so 3-digit counts never clip. */
+[data-inbox] [data-inbox-views] [data-inbox-icon-button][data-inbox-view-waiting] {
+  width: auto;
+  min-width: var(--inbox-ctrl-h);
+  flex: none;
+  gap: var(--inbox-sp-1);
+  padding-inline: var(--inbox-sp-2) calc(var(--inbox-sp-2) + var(--inbox-sp-0));
+  white-space: nowrap;
+}
+[data-inbox] [data-inbox-views] [data-inbox-inline-count] {
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  font-weight: var(--inbox-fw-strong);
+  color: var(--color-turn-badge-words);
+}
+[data-inbox] [data-inbox-views] [data-inbox-view-waiting="zero"] [data-inbox-inline-count] {
+  font-weight: var(--inbox-fw-medium);
+  color: var(--inbox-ink-3);
+}
 [data-inbox-view-count] {
   position: absolute;
   inset-block-start: calc(var(--inbox-sp-0) * -1);
@@ -504,6 +523,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
+  [data-inbox] [data-inbox-views] [data-inbox-icon-button][data-inbox-view-waiting] {
+    gap: var(--inbox-sp-0);
+    padding-inline: var(--inbox-sp-1) calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  }
+  [data-inbox] [data-inbox-views] [data-inbox-inline-count] {
+    font-size: var(--inbox-fs-meta);
+    line-height: var(--inbox-lh-meta);
+  }
 }
 
 /* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
@@ -524,6 +551,61 @@ html[data-page-inbox-chat-held] [data-inbox] {
   min-width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
+}
+/* Phone inbox waiting pill: 44px touch target wrapping a 32px capsule that stays clear of the bar edges and handles 3-digit counts. */
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger] {
+  min-width: var(--inbox-ctrl-h);
+  height: var(--inbox-ctrl-h);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: var(--inbox-r-sm);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-pill] {
+  height: var(--inbox-sp-8);
+  padding-inline: var(--inbox-sp-2) calc(var(--inbox-sp-2) + var(--inbox-sp-0));
+  gap: var(--inbox-sp-1);
+  border-radius: var(--inbox-r-full);
+  border: var(--inbox-hair) solid transparent;
+  transition:
+    background-color var(--inbox-dur) var(--inbox-ease-out),
+    border-color var(--inbox-dur) var(--inbox-ease-out),
+    color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="some"] [data-inbox-waiting-pill] {
+  background: var(--color-turn-badge);
+  border-color: color-mix(in oklab, var(--turn) 28%, transparent);
+  color: var(--color-turn-badge-words);
+}
+@media (hover: hover) {
+  [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="some"]:hover [data-inbox-waiting-pill] {
+    background: var(--color-turn-badge-hover);
+  }
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="some"]:active [data-inbox-waiting-pill] {
+  background: color-mix(in oklab, var(--turn) 24%, transparent);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"] [data-inbox-waiting-pill] {
+  background: transparent;
+  border-color: var(--inbox-line);
+  color: var(--inbox-ink-3);
+}
+@media (hover: hover) {
+  [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"]:hover [data-inbox-waiting-pill] {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"]:active [data-inbox-waiting-pill] {
+  background: var(--inbox-press);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-count] {
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  font-weight: var(--inbox-fw-strong);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"] [data-inbox-waiting-count] {
+  font-weight: var(--inbox-fw-medium);
 }
 [data-inbox="sheet"] [data-inbox-task-list] {
   --inbox-row-h: 44px;

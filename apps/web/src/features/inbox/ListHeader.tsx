@@ -13,12 +13,13 @@ import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
-export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
+export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks", showSearch = true }: {
   ready: boolean;
   lead?: ReactNode;
   trailing?: ReactNode;
   onProjectOpen?: () => void;
   scope?: SearchScope;
+  showSearch?: boolean;
 }) {
   const face = useViewStore(faceOf);
   const searchOpen = useViewStore((state) => state.searchOpen);
@@ -32,7 +33,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
       {offline && <OfflineMark />}
       {ready && <LimitsMenu />}
-      <SearchButton />
+      {showSearch && <SearchButton />}
       {ready && trailing}
     </header>
   );
