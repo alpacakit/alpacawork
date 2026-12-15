@@ -18,6 +18,7 @@ export type FlowSize = typeof flowSizes[keyof typeof flowSizes];
 export type PlacedMark = { y: number; events: ConversationMark[]; row?: string };
 type ColumnGeometry = {
   bars: { from: number; to: number; cap: boolean; pinches: PlacedMark[] }[];
+  /** The first and last dot of each wait (`waitDots`). */
   waits: Range[];
   caps: PlacedMark[];
   live: boolean;
@@ -67,6 +68,17 @@ export function placePinches(events: readonly ConversationMark[], from: number, 
       y: first + later * i * PINCH_STEP,
       events: group.slice(i, i === count - 1 ? undefined : i + 1).map(item => item.event),
     }));
+  });
+}
+
+/**
+ * Where a wait's dots go: the first and last of them on one grid of `step` shared by every lane, so neighbouring dots
+ * line up and none is cut in half. A wait with no grid point inside draws no dots.
+ */
+export function waitDots(waits: readonly Range[], step: number): Range[] {
+  return waits.flatMap(([a, b]): Range[] => {
+    const first = Math.ceil(Math.min(a, b) / step) * step, last = Math.floor(Math.max(a, b) / step) * step;
+    return first <= last ? [[first, last]] : [];
   });
 }
 
@@ -199,6 +211,6 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
     const pending = last?.row.kind === "report" && (!last.row.result || last.row.result.kind === "held"
       || last.row.result.kind === "sentBack" && !last.row.result.next && !last.row.result.verdict.next?.later);
     wait(previous, pending && now ? now.y : last?.position.y);
-    return [seat, { bars, caps, waits, live }];
+    return [seat, { bars, caps, waits: waitDots(waits, size.dotStep), live }];
   }));
 }
