@@ -27,7 +27,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
-import { Bar, HeldWords, WaitFrom } from "@/components/ui/skeleton";
+import { Bar, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE, stateWord } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -76,7 +76,7 @@ import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
 import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
-import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useHeldTurnWork, useTakenAsIs, type TurnWorkProps } from "./turns/TurnWork";
+import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
@@ -921,7 +921,7 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
       const { row } = place;
       const verdicts: RowVerdicts | null = place.verdicts && turn.head ? { turn: turn.key, head: turn.head, result: turn.above[0]?.key } : null;
       const figures: TurnSpan | null = turn.head && !turn.head.live && row.key === endRow?.key
-        ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0 } : null;
+        ? { from: turn.head.from, tokens: turn.head.tokens } : null;
       return <HistoryItem key={row.key} row={row} hands={place.hands} reply={false} passed={place.passed} answers={place.answers}
         handed={NO_ROWS} verdicts={verdicts} endAbove={place.endAbove} figures={figures}
         task={rowTask} gallery={gallery} onFollow={onFollow}
@@ -988,27 +988,22 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
   && a.task === b.task && a.onFollow === b.onFollow);
 
 /**
- * How long a turn took from its request to the record it ended with, and the tokens its work took (the work's own
- * total, read with the work), said under that record's words once the turn's work is over (until then the card of
- * the work going on says it is at work, and the tokens are still growing). The time says it is from the request; what each figure
- * is in whole (request to question, in all) is said to a screen reader. What is not known is not said.
+ * How long a turn took from its request to the record it ended with, and the tokens its Runs used in all (its head says
+ * them, so they stand with the History and do not wait for the turn's work to be read), said under that record's
+ * words once the turn's work is over (until then the card of the work going on says it is at work, and the tokens are
+ * still growing). The time says it is from the request; what each figure is in whole (request to question, in all) is
+ * said to a screen reader. What is not known is not said.
  */
-type TurnSpan = { turn: string; from: string; worked: boolean };
-/** Tokens of a size a turn's work often takes, whose words keep the room of those not read yet. */
-const HELD_TOKENS = 4_600_000;
-const sameSpan = (a: TurnSpan | null, b: TurnSpan | null) => a === b || !!a && !!b && a.turn === b.turn && a.from === b.from && a.worked === b.worked;
-const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: string; span: TurnSpan; end: { kind: string; at: string } }) {
+type TurnSpan = { from: string; tokens: number | null };
+const sameSpan = (a: TurnSpan | null, b: TurnSpan | null) => a === b || !!a && !!b && a.from === b.from && a.tokens === b.tokens;
+const TurnFigures = memo(function TurnFigures({ span: { from, tokens }, end }: { span: TurnSpan; end: { kind: string; at: string } }) {
   const { t, length } = useTurnWords();
-  const work = useHeldTurnWork(taskId, span.turn, span.worked), tokens = work?.tokens ?? null;
-  const took = length(Date.parse(end.at) - Date.parse(span.from));
+  const took = length(Date.parse(end.at) - Date.parse(from));
   return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums">
     <span data-turn-took className="whitespace-nowrap"><span className="sr-only select-none">{t(end.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{t("turns.head.since", { time: took })}</span></span>
-    {/* Until the work is read its tokens keep their room (unseen: the work is read only once it is near), so the line
-        breaks where it will and nothing under it moves when they come. */}
-    {work === undefined && <HeldWords words={t("turns.stats.tokens", { tokens: tokenText(HELD_TOKENS) })} />}
     {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only select-none">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
   </span>;
-}, (a, b) => a.taskId === b.taskId && sameSpan(a.span, b.span) && a.end.kind === b.end.kind && a.end.at === b.end.at);
+}, (a, b) => sameSpan(a.span, b.span) && a.end.kind === b.end.kind && a.end.at === b.end.at);
 /**
  * That a turn's work is still going on and for how long since it was asked, on its row's head: said where no card of the
  * work going on stands for it (the card says it itself), as when the turn waits between its Runs.
@@ -1056,7 +1051,7 @@ const sameVerdicts = (a: RowVerdicts | null, b: RowVerdicts | null) =>
  * on of your words, on a row of its own where no reply tells it; `handed`: on a reply, what was passed on of the words it
  * answers, each opened from its slip as in the conversation. `verdicts`: the turn whose verdicts stand under it.
  * `endAbove`: what ended it (your confirmation, or your answer to it) stands right above it, so it does not say it
- * again. `figures`: the turn it ended (its key, when it was asked and whether it has work), whose time and tokens it
+ * again. `figures`: the turn it ended (when it was asked and the tokens its Runs used), whose time and tokens it
  * says under its words (TurnFigures).
  */
 type RowPlace = { hands: boolean; reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: RowVerdicts | null; endAbove: boolean; figures: TurnSpan | null };
@@ -1201,7 +1196,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
         while open, so the head keeps its height and a narrow column does not jump as the body's own count takes over. */}
     {(ended || figures) && <DisclosureBody open={!footFolded} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-2 col-start-1 mr-0 pr-0">
       <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-        {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}
+        {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures span={figures} end={report} />}
         {(checks || checksHeld) && <span className={open && !report.question ? "invisible" : undefined}
           aria-hidden={open && !report.question || undefined} inert={open && !report.question}>
           {checks ? <TurnCheckCount checks={checks} /> : <HeldCheckCount />}</span>}</span></DisclosureBody>}

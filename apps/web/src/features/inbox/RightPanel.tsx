@@ -7,10 +7,9 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useLiveRun, usePeopleStatusFor, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import type { Task, TaskDetail } from "@/data/types";
-import { agentModelName } from "@/domain/agent-label";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { childProgress, type TaskIndex } from "@/domain/tasks";
@@ -19,9 +18,7 @@ import { tokenText } from "@/domain/tokens";
 import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
 import { openAutomation } from "@/features/automations/open";
 import { outcomeWord } from "@/features/automations/home-data";
-import { useActivityText, useDuration } from "@/features/people/labels";
 import { FamilyTree } from "@/features/reader/FamilyTree";
-import { liveRuns } from "@/domain/working";
 import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
@@ -55,12 +52,10 @@ import { inboxTip } from "./ui/tooltip";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 type AutomationRun = NonNullable<ReturnType<typeof useTaskAutomationRuns>["data"]>[number];
-type AgentRun = ReturnType<typeof usePeopleStatusFor>["runs"] extends ReadonlyMap<string, infer R> ? R : never;
 type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: Task["rowFacts"] | null };
 
 /** One record a card can list. Its key is what the new-arrival marks remember it by. */
 type Item =
-  | { kind: "agent"; key: string; run: AgentRun }
   | { kind: "check"; key: string; item: CheckItem; path: string | null }
   | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
@@ -75,7 +70,7 @@ type Lists = ReturnType<typeof useSideTaskData>["lists"];
 /** Compact figure and semantic tone shown on the collapsed right strip. */
 type WidgetBrief = {
   value: string;
-  tone?: "working" | "ng" | "done";
+  tone?: "ng" | "done";
   ng?: number;
 };
 
@@ -104,7 +99,6 @@ export type WidgetFacts = {
   checklist: TaskChecklistView | undefined;
   deliverables: readonly SideDeliverable[];
   deliverableEntities?: readonly DeliverableSummary[];
-  agentRuns: readonly AgentRun[];
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
   hasStats: boolean;
@@ -127,20 +121,12 @@ function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Part
 
 /**
  * The one place that decides which cards show and what each lists, in the fixed order the user judges a task:
- * is it still running, did the checks pass, what came out, where it sits among its parent and children, what its start
+ * did the checks pass, what came out, where it sits among its parent and children, what its start
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats } = facts;
   const list: Widget[] = [];
-
-  if (agentRuns.length) {
-    list.push(
-      widget("running", "play", agentRuns.map((run) => ({ kind: "agent", key: run.id, run })), {
-        brief: { value: capCount(agentRuns.length), tone: "working" },
-      }),
-    );
-  }
 
   if (checklist && countChecks(checklist.summary) > 0) {
     const { ok, ng } = checklist.summary;
@@ -237,7 +223,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   ];
   if (dependencies.length) list.push(widget("dependencies", "swap", dependencies, { count: dependencies.length }));
 
-  if (hasStats || agentRuns.length) list.push(widget("stats", "activity", []));
+  if (hasStats) list.push(widget("stats", "activity", []));
 
   const context = detail?.values.context;
   if (typeof context === "string" && context.trim()) list.push(widget("context", "file", []));
@@ -286,17 +272,13 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
     () => new Map(cachedAutomations?.map((item) => [item.id, item.name]) ?? []),
     [cachedAutomations],
   );
-  // Subscribe only to Run lifetimes for this task; each AgentRow reads its own live activity ticks.
-  const people = usePeopleStatusFor(id, false);
-  const taskRuns = people.runsByTask.get(id);
-  const agentRuns = useMemo(() => (taskRuns?.length ? liveRuns(taskRuns) : []), [taskRuns]);
   const { self } = useTaskMarks(id);
   const hasStats = self !== undefined;
   const checklist = checkQuery.data?.checklist;
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, agentRuns, automationRuns, automationNames, hasStats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats],
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
@@ -544,8 +526,6 @@ export function cardLabel(key: InboxSectionKey, t: Words) {
       return t("family.entry", { ns: "reader" });
     case "dependencies":
       return t("entries.dependencies", { ns: "reader" });
-    case "running":
-      return t("inbox.widgets.card.running");
     case "checklist":
       return t("inbox.widgets.card.checklist");
     case "artifacts":
@@ -1062,8 +1042,6 @@ function ListWidgetCard({ card, label, arrived }: { card: Widget; label: string;
   const row = (_widget: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
-      case "agent":
-        return <AgentRow key={item.key} run={item.run} />;
       case "made":
         return <MadeRow key={item.key} name={item.name} onOpen={() => openAutomation(item.automationId)} />;
       case "run":
@@ -1431,9 +1409,10 @@ function CheckRow({
         className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
       >
         {item.status === "ok" || item.status === "ng" ? (
-          <VerdictSquare kind={item.status} className="mt-0.5" />
+          /* VerdictSquare is 1rem (16px); center it against the first line of body text. */
+          <VerdictSquare kind={item.status} className="mt-[calc((var(--inbox-lh-body)-1rem)/2)]" />
         ) : (
-          <Icon name={CHECK_MARK[item.status]} className={cn("mt-(--inbox-sp-1) size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
+          <Icon name={CHECK_MARK[item.status]} className={cn("mt-[calc((var(--inbox-lh-body)-var(--inbox-list-icon))/2)] size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
           <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">
@@ -1504,30 +1483,6 @@ function MoreLine({ label, open, fresh, onClick }: { label: string; open: boolea
       <span className="min-w-0 flex-1 truncate tabular-nums">{label}</span>
       <DisclosureChevron open={open} />
     </button>
-  );
-}
-
-/** A Run still at work: whether to wait is decided here. Its full story is in History, so it does not open. */
-function AgentRow({ run }: { run: AgentRun }) {
-  const { t } = useTranslation("ui");
-  const live = useLiveRun(run.id) ?? run;
-  const duration = useDuration();
-  const activityText = useActivityText();
-  const elapsed = duration(live.startedAt ?? live.createdAt);
-  const doing = activityText(live.activity) || live.activity?.note?.text || t("inbox.runningNoActivity");
-  return (
-    <li data-widget-static-row className="flex items-start gap-(--inbox-sp-2)">
-      <span data-widget-running-mark aria-hidden="true" className="flex-none motion-safe:animate-pulse" />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-(--inbox-sp-1)">
-          <span data-widget-row-title className="min-w-0 truncate font-(--inbox-fw-medium) text-ink">
-            {agentModelName(live.modelId, live.effort, live.agent).full}
-          </span>
-          {elapsed && <span data-widget-meta className="ms-auto flex-none tabular-nums">{elapsed}</span>}
-        </span>
-        <span data-widget-meta className="block truncate">{doing}</span>
-      </span>
-    </li>
   );
 }
 

@@ -58,7 +58,7 @@ try {
   }
   async function pageIn(context) {
     const page = await context.newPage();
-    await page.route('**/__read-test', route => route.fulfill({ contentType: 'text/html', body: '<html><body>Native FORMAT19 boundary</body></html>' }));
+    await page.route('**/__read-test', route => route.fulfill({ contentType: 'text/html', body: '<html><body>Native FORMAT21 boundary</body></html>' }));
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname;
       const data = path === '/api/person/notices' ? notice : path === '/api/commands/settings/get' ? { values: { theme: 'dark' }, revision: 's1' }
@@ -140,7 +140,7 @@ try {
     await a.evaluate(async () => { const s = window.s; await s.queryClient.fetchQuery(s.resources.projectShelf('/fixture')); window.dispatchEvent(new Event('pagehide')); });
     await expect.poll(async () => (await disk(a)).slots.some(slot => slot.key[0] === 'project-shelf')).toBe(true);
     const original = await disk(a), held = original.slots.find(slot => slot.key[0] === 'project-shelf');
-    assert.deepEqual(held.query.state.data, catalog); assert.equal(original.control.format, 20);
+    assert.deepEqual(held.query.state.data, catalog); assert.equal(original.control.format, 21);
     assert.deepEqual(await a.evaluate(() => window.s.representedReadIds(['project-shelf', '/fixture'], window.s.queryClient.getQueryData(['project-shelf', '/fixture']))), []);
     await a.close(); const b = await pageIn(ctx); await boot(b);
     const state = await b.evaluate(() => { const s = window.s, q = s.readQuery(s.queryClient, ['project-shelf', '/fixture']); return { data: q.state.data, acquisition: s.readAcquisition(q).source, assessment: s.assessRead(s.queryClient, q) }; });
@@ -157,7 +157,7 @@ try {
   });
   await check('actual GET and index-publication restore without GET or write authority and preserve acquisition time', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a);
-    const first = await disk(a); assert.equal(first.control.format, 20); assert.equal(taskSlot(first).query.queryType, undefined);
+    const first = await disk(a); assert.equal(first.control.format, 21); assert.equal(taskSlot(first).query.queryType, undefined);
     assert.equal(first.slots.find(slot => slot.key[0] === 'task-history').query.queryType, undefined);
     const acquiredAt = taskSlot(first).acquiredAt; await a.close(); const b = await pageIn(ctx); const coldRestoreMs = await boot(b);
     const actual = await b.evaluate(() => { const s = window.s, q = s.readQuery(s.queryClient, ['task', '/fixture', 'T11']);

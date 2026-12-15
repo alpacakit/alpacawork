@@ -84,7 +84,7 @@ function makeLiveRun(id: string, toolName: string, startedAt: string): LiveRunDT
   } as unknown as LiveRunDTO;
 }
 
-test("right column skips full redraws on Run activity ticks and center tab switches while updating the running row and active tab", () => {
+test("right column skips full redraws on Run activity ticks and center tab switches while updating the active tab", () => {
   const startedAt = new Date().toISOString();
   const initialTree = tree({
     tasks: [
@@ -131,11 +131,10 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     </QueryClientProvider>,
   );
 
-  expect(screen.getByText(/Step 1/)).toBeTruthy();
   expect(screen.getByText("Nightly sync")).toBeTruthy();
   expect(familyTreeRenders).toBe(1);
 
-  // Activity ticks on the running agent update only the running row, not the rest of the right column.
+  // Activity ticks on a running agent do not redraw the right column.
   const tick1: ProjectedIndexDTO = {
     ...initialIndex,
     rev: initialIndex.rev + 1,
@@ -144,7 +143,6 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   act(() => {
     publishWorkspace(store, toWorkspaceData(tick1));
   });
-  expect(screen.getByText(/Step 2/)).toBeTruthy();
   expect(familyTreeRenders).toBe(1);
 
   const tick2: ProjectedIndexDTO = {
@@ -155,7 +153,6 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   act(() => {
     publishWorkspace(store, toWorkspaceData(tick2));
   });
-  expect(screen.getByText(/Step 3/)).toBeTruthy();
   expect(familyTreeRenders).toBe(1);
 
   // Switching center tabs updates the Context button active mark without redrawing unrelated widgets.
@@ -174,8 +171,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(contextButton()?.hasAttribute("data-active")).toBe(false);
   expect(familyTreeRenders).toBe(1);
 
-  // A Run lifecycle change (adding a second live Run) commits without a layout-effect nested update from held state.
-  const nestedBeforeLifecycle = nestedUpdates;
+  // A second Run starting redraws nothing in the right column either, and commits without a layout-effect nested update.
   const lifecycleChange: ProjectedIndexDTO = {
     ...tick2,
     rev: tick2.rev + 1,
@@ -184,9 +180,8 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   act(() => {
     publishWorkspace(store, toWorkspaceData(lifecycleChange));
   });
-  expect(screen.getByText(/Second agent step/)).toBeTruthy();
-  expect(nestedUpdates - nestedBeforeLifecycle).toBe(0);
-  expect(familyTreeRenders).toBe(2);
+  expect(nestedUpdates).toBe(0);
+  expect(familyTreeRenders).toBe(1);
 });
 
 test("phone details keeps Widgets memoized across Details and History tab switches", () => {

@@ -28,6 +28,7 @@ import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Ch
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
+import { COLUMN } from "@/features/reader/reading-column";
 
 function orderedCheckItems(list: TaskChecklistView) {
   return checkFolders(list, (item) => ({ item, status: item.status }))
@@ -298,9 +299,11 @@ export function OpenTaskTabBody({
     }
     return (
       <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
-        <TurnWordsScope>
-          <TaskStats taskId={task.id} />
-        </TurnWordsScope>
+        <div data-reading-column="" className={COLUMN.body}>
+          <TurnWordsScope>
+            <TaskStats taskId={task.id} />
+          </TurnWordsScope>
+        </div>
       </div>
     );
   }
@@ -323,7 +326,9 @@ function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
       <div data-inbox-center className="contents">
         <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3"
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
-          <FilesTab task={task} path={path} />
+          <div data-reading-column="" className={COLUMN.body}>
+            <FilesTab task={task} path={path} />
+          </div>
         </div>
       </div>
       <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />
@@ -340,7 +345,7 @@ function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
   return (
     <div ref={content} data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto"
       onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
-      <div className="text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]">
+      <div data-reading-column="" className={cn(COLUMN.body, "text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]")}>
         <ContextPage task={task} onFollow={openTaskLink} />
       </div>
     </div>

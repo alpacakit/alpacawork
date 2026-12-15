@@ -317,7 +317,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
   const decisions = ownDecisions(index, turn);
   decisions.forEach(addVerdict);
   return { ms: elapsed(boundary.from, last), toResult: boundary.result !== null && elapsed(boundary.result.at, last) === 0,
-    runs, decisions, reasons: [...reasons].sort() };
+    runs, tokens: tokenTotal(sumRuns(runs)), decisions, reasons: [...reasons].sort() };
 }
 
 /** The work's lane follows the successful attempt, but the request's label still names the accepting Run. */
@@ -431,7 +431,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   facts.decisions.forEach(decide);
   const takenLine = turnTakenLine(facts.decisions.map(decision => decision.taken));
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
-  const head = { from: boundary.from, to: turn.to, seats: seats.size, version, live, reasons: facts.reasons, ...(takenLine && { takenLine }) };
+  const head = { from: boundary.from, to: turn.to, seats: seats.size, tokens: facts.tokens, version, live, reasons: facts.reasons, ...(takenLine && { takenLine }) };
   return { head, dependencies, readiness };
 }
 
@@ -631,7 +631,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   }
   const seatRows = [...seats.values()].map(value => value.row).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.key.localeCompare(b.key));
   const payload = { ms: facts.ms, toResult: facts.toResult,
-    tokens: tokenTotal(sumRuns(facts.runs)), seats: seatRows, jobs: jobs.sort((a, b) =>
+    tokens: facts.tokens, seats: seatRows, jobs: jobs.sort((a, b) =>
       (a.report?.at ?? a.ending?.at ?? a.request?.at ?? a.at ?? '').localeCompare(b.report?.at ?? b.ending?.at ?? b.request?.at ?? b.at ?? '')),
     notes: notes.sort((a, b) => a.at.localeCompare(b.at)), working: working.sort((a, b) => a.from.localeCompare(b.from)), verdicts: facts.decisions.map(decision => verdictOf(decision, after(index, decision, key))) };
   return { work: { ...payload, version }, jobs: jobRuns, seats, facts };

@@ -521,7 +521,6 @@
     },
     "widgets": {
       "card": {
-        "running": "运行中",
         "checklist": "检查",
         "artifacts": "成果物",
         "automations": "自动化",
@@ -545,7 +544,6 @@
     "nothingChosen": "未选择任务",
     "none": "无",
     "emptyTitle": "选择任务以查看历史记录",
-    "runningNoActivity": "正在处理任务",
     "others_other": "其他 {{count}}",
     "runningFolded_other": "展开 {{count}} 个进行中任务"
   }

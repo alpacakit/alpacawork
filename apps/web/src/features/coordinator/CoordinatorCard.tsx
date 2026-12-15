@@ -150,7 +150,7 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
   // One line in every state, at any width.
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap pt-1 pr-(--foot-inset) pb-(--foot-inset) pl-2 narrow:pt-0 narrow:pb-2 [&:not(:has(button))]:hidden">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden">
     <ReplyReturn /><ParkedReturn />
     {active && <ToLatest area={area} />}
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
@@ -163,14 +163,13 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
  * A conversation surface is its area (its head over its thread) over its foot. The head holds the pane's own controls
  * at its right end; the foot holds the end row's tools at the right, and on a phone the sheet's own (SheetControls) at
  * the left. Lower than both, the thread gives way first and the foot stays whole, with what closes the surface. The
- * foot's round tools stand as far inside the pane as puts each circle on its corner's centre (the pane's rounding less
- * half a conversationTool, --foot-inset; tokens.css --radius-pane) from its side; on a phone they stand 8px over its
- * foot, so the sheet's foot is 44px and the thread keeps the room. What passes under the head or the foot fades
- * (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer while they fit
- * (ThreadEnd).
+ * foot's inset equals the pane's corner radius minus the tool's corner radius (--foot-inset = --radius-pane - --foot-tool-r,
+ * defaulting to half a round 36px tool = 18px) so controls sit concentric with the outer corner. What passes under the
+ * head or the foot fades (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer
+ * while they fit (ThreadEnd).
  */
 const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-pane)-var(--spacing)*4.5)]";
+const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-pane)-var(--foot-tool-r,var(--spacing)*4.5))]";
 const END_ROW = "min-w-0 flex-1";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
@@ -262,7 +261,7 @@ function PaneHeadControls({ popOut, maximize, note }: { popOut?: () => void; max
 function SheetControls({ note }: { note?: (fold: () => void) => ReactNode }) {
   const { t } = useTranslation("ui");
   const fold = useFold(true);
-  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-2 pl-(--foot-inset)">
+  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-(--foot-inset) pl-(--foot-inset)">
     {/* Two marks wide, so a thumb finds it, and of the round tools' own edge and ground beside them; its two lines, the
         place-to-hold sign, a step softer than their marks, as it is no press. Held (the sheet in the hand, from anywhere),
         it takes the pressed step, so the hand sees it has it. The foot stays under the finger, so it sizes the sheet twice

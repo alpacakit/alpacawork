@@ -157,7 +157,7 @@ test('an unread review list issues no detail reads until a task is opened', asyn
 test('opening a task on History prefetches newest worked turns in one batch while History is the selected pane', async () => {
   const headAt = (minute: number, seats: number, version = `v${minute}`): TurnHead => ({
     from: `2026-12-09T10:${String(minute).padStart(2, '0')}:00.000Z`,
-    to: null, seats, version, live: false, reasons: [],
+    to: null, seats, tokens: null, version, live: false, reasons: [],
   });
   const t1Turns: Record<string, TurnHead> = {
     'turn-empty': headAt(50, 0),

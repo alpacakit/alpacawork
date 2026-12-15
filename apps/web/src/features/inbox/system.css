@@ -573,7 +573,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 
 /* Role: row (left list rows, right-column rows, "n more", the links of the left column). */
 [data-inbox] li[data-row],
-[data-inbox] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] :is([data-inbox-scan-row], [data-widget-more], [data-inbox-back-inbox]) {
   border-radius: var(--inbox-r-row);
 }
 /* Multi-line right-column rows (deliverables with thumbnails, two-line checks) take box corners rather than pill ends. */
@@ -581,7 +581,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
   border-radius: var(--inbox-r-md);
   border: var(--inbox-hair) solid transparent;
 }
-[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-back-inbox]) {
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);

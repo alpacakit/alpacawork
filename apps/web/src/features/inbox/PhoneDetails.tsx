@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -142,13 +142,6 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
   const renderSummaryItem = (entry: (typeof summaryItems)[number]) => {
     const { card, brief } = entry;
     switch (card.key) {
-      case "running":
-        return (
-          <span data-figure="running" data-tone="working">
-            <span data-phone-running-mark aria-hidden="true" className="motion-safe:animate-pulse" />
-            <span>{t("inbox.widgets.card.running")} {brief.value}</span>
-          </span>
-        );
       case "checklist":
         return (
           <span data-figure="checklist" data-tone={brief.tone}>
@@ -210,10 +203,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
           >
             <span data-phone-figures aria-hidden="true">
               {summaryItems.map((entry, idx) => (
-                <Fragment key={entry.card.key}>
+                <span key={entry.card.key} data-phone-figure-entry>
                   {idx > 0 && <span data-phone-figure-sep>·</span>}
                   {renderSummaryItem(entry)}
-                </Fragment>
+                </span>
               ))}
             </span>
           </button>
