@@ -15,6 +15,7 @@ import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab } from "@/features/snippets/SnippetsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
+import { bringIntoRow } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
@@ -77,10 +78,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   // Only the row scrolls, so the dialog keeps the place Notifications was focused at.
   useEffect(() => {
     const row = list.current, active = row?.querySelector('[data-state="active"]');
-    if (!row || !active) return;
-    const bounds = row.getBoundingClientRect(), chosen = active.getBoundingClientRect();
-    if (chosen.left < bounds.left) row.scrollLeft -= bounds.left - chosen.left;
-    else if (chosen.right > bounds.right) row.scrollLeft += chosen.right - bounds.right;
+    if (row && active) bringIntoRow(row, active);
   }, [tab]);
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>

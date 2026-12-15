@@ -6,6 +6,7 @@
     "person": "手動で追加した版",
     "change": "変更点",
     "compare": "比較",
+    "compareFailed": "版 {{n}} との比較を読み込めませんでした",
     "compareWith": "版 {{n}} と比較",
     "production": "作成情報",
     "open": "開く",

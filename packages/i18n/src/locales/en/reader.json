@@ -6,6 +6,7 @@
     "person": "Added manually",
     "change": "Changes",
     "compare": "Compare",
+    "compareFailed": "Couldn't load the comparison with version {{n}}",
     "compareWith": "Compare with v{{n}}",
     "production": "Creation info",
     "open": "Open",

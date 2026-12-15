@@ -162,7 +162,8 @@ export function useDeliverableFrameState({
   const pairs = wholePairs.length > 0 ? wholePairs : compared;
   const canCompare = !!base && !!current;
   const isComparing = comparing && canCompare;
-  const options = (isComparing ? pairs : displayParts).map(p => p.label);
+  // Until the comparison is read (or when it cannot be), the version's own parts stay chosen and shown.
+  const options = (isComparing && comparison.data ? pairs : displayParts).map(p => p.label);
   const selected = label && options.includes(label) ? label : options[0];
   const part = displayParts.find(p => p.label === selected) ?? null;
   const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;

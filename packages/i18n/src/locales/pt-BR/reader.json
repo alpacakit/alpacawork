@@ -6,6 +6,7 @@
     "person": "Adicionada manualmente",
     "change": "Alterações",
     "compare": "Comparar",
+    "compareFailed": "Não foi possível carregar a comparação com a versão {{n}}",
     "compareWith": "Comparar com v{{n}}",
     "production": "Dados de criação",
     "open": "Abrir",

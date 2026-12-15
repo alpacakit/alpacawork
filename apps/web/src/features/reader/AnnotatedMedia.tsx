@@ -46,8 +46,6 @@ export function AnnotatedImage({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [failed, setFailed] = useState(false);
-  // A new attempt mounts a new <img>, so a picture that failed is asked for again.
-  const [attempt, setAttempt] = useState(0);
   const [localExpanded, setLocalExpanded] = useState(false);
 
   const isExpanded = controlledExpanded ?? localExpanded;
@@ -114,7 +112,7 @@ export function AnnotatedImage({
     return (
       <ReadFailure
         what={t("image.unavailable", { name: alt })}
-        retry={() => { setFailed(false); setAttempt(n => n + 1); }}
+        retry={() => setFailed(false)}
         className="rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)"
       />
     );
@@ -124,6 +122,7 @@ export function AnnotatedImage({
     <div
       data-inline-image-frame=""
       data-expanded={isExpanded || undefined}
+      data-picture={natural ? (natural.w > natural.h ? "wide" : "tall") : undefined}
       className={cn(
         "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
@@ -176,7 +175,6 @@ export function AnnotatedImage({
             onClick={() => setExpanded(!isExpanded)}
           >
             <img
-              key={attempt}
               ref={imgRef}
               src={src}
               alt={alt}

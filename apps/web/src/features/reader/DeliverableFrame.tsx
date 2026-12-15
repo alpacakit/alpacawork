@@ -169,7 +169,9 @@ export function DeliverableFrame(props: Props) {
         </Button>
       ))}
       {/* A comparison that cannot be read says so and leaves the version already shown in place. */}
-      {isComparing && comparison.error && <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />}
+      {isComparing && base && comparison.error && (
+        <ReadFailure error={comparison.error} what={t("deliverable.compareFailed", { n: base })} retry={() => comparison.refetch()} />
+      )}
       {isComparing && current && base && pair ? (
         <DeliverablePartCompare
           id={id}

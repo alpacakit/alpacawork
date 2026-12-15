@@ -7,7 +7,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableViewerTarget } from "@/domain/viewer-target";
-import { useScrollMore } from "@/lib/scroll-more";
+import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openInboxCheck } from "../inbox/state";
@@ -306,16 +306,11 @@ function PartStrip({ options, selected, onPick }: { options: readonly string[]; 
   const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const more = useScrollMore(strip);
   useEffect(() => {
-    const chosen = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!strip || !chosen) return;
-    const start = chosen.offsetLeft;
-    const end = start + chosen.offsetWidth;
-    if (start < strip.scrollLeft || end > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = start - (strip.clientWidth - chosen.offsetWidth) / 2;
-    }
+    const chosen = strip?.querySelector('[aria-pressed="true"]');
+    if (strip && chosen) bringIntoRow(strip, chosen);
   }, [strip, selected]);
   return (
-    <div ref={setStrip} data-stage-parts="" data-more={more} className="relative mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
+    <div ref={setStrip} data-stage-parts="" data-more={more} className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
       <div className="flex w-max gap-1.5">
         {options.map(option => (
           <Button

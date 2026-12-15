@@ -604,8 +604,11 @@ export function DeliverablePartCompare({
           />
         )
       ) : (
-        // Pictures stay side by side however narrow the column, so both versions are seen at once; text stacks when narrow.
-        <div className={cn("grid grid-cols-2 gap-(--inbox-sp-3)", kind !== "image" && "@max-[30rem]/comparison:grid-cols-1")}>
+        // In a narrow column text stacks, and so do wide pictures, which side by side would be too small to read; tall
+        // pictures (phone screens) stay side by side, so both versions are seen at once.
+        <div className={cn("grid grid-cols-2 gap-(--inbox-sp-3)", kind === "image"
+          ? "@max-[30rem]/comparison:has-[[data-picture=wide]]:grid-cols-1"
+          : "@max-[30rem]/comparison:grid-cols-1")}>
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
@@ -615,7 +618,9 @@ export function DeliverablePartCompare({
               <div
                 key={side}
                 className={cn(
-                  "flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
+                  "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+                  // A picture has its own frame; a second box around it only takes width from it.
+                  kind !== "image" && "rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
                   isSideExpanded && "col-span-full",
                 )}
               >

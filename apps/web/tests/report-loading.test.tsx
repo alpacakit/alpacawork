@@ -160,6 +160,26 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
 });
 
+test("a comparison that cannot be read keeps the cited version in view", async () => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
+  const link = (n: number) => ({ label: "guide", role: "whole", kind: "url", path: null, ref: `https://example.org/${n}` });
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 4, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 4, based_on: 3, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [link(4)], preceding: 3, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  const request = (key: string) => calls.find(c => new URL(c.url, "https://example.org").searchParams.has(key));
+  await waitFor(() => expect(request("from") && request("checks")).toBeDefined());
+  await act(async () => {
+    request("from")!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500);
+    request("checks")!.answer({ id: "D1", items: [] });
+  });
+  await view.findByText("Couldn't load the comparison with version 2");
+  expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
+});
+
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   try {
