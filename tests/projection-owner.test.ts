@@ -87,11 +87,13 @@ test('reads bypass batching, preserve old frames and recover every resource afte
   const resync = frames.find(frame => frame.applied >= resyncFloor)!;
   assert.ok(resync, 'the full rebuild covers the lost range');
   assert.notEqual(during, resync, 'publication waits for the complete assembly');
-  assert.equal(resync.records.summary('T5')!.title, 'Synthetic after R');
+  assert.equal(resync.applied, resyncFloor);
+  assert.equal(resync.records.summary('T5')!.title, 'Synthetic at R');
   assert.equal(frames.filter(frame => frame.applied >= resyncFloor).length, 1);
   assert.equal(resync.patch, null, 'recovery requires a complete index');
   assert.ok(resync.requiredPv.view.T14! > (held.requiredPv.view.T14 ?? 0), 'recovery raises unchanged resources too');
   const final = await owner.read(log.latest);
+  assert.ok(final.applied > resync.applied, 'the write during assembly reaches its own publication');
   assert.equal(readBundle(final, 'T5')!.task.meta.title, 'Synthetic after R');
   assert.equal(JSON.parse(owner.index()).sourcePv, final.pv);
   changeDuringPersonal = true;
@@ -496,6 +498,33 @@ test('Run readability changes preserve reconciliation for Tasks whose own facts 
   assert.equal(recovered.applied, h.log.latest);
   assert.deepEqual(JSON.parse(owner.index()).errors, []);
   assert.ok(work!.tasks.has('T2'), 'the recovered Run owner remains eligible for reconciliation');
+});
+
+test('writes during assembly do not prevent a finished Task from reaching its publication', async t => {
+  const h = workspace(t, 'projection-concurrent-finished');
+  const id = 'T14';
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(id);
+  const frames: PublishedFrame[] = [];
+  let writing = false, writes = 0;
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'concurrent-finished', locations: () => ({}),
+    published: frame => { frames.push(frame); },
+    derive(records, task) {
+      if (writing && task === id) h.title(id, `Later write ${++writes}`);
+      return deriveTask(records, task);
+    },
+  }));
+  await owner.start();
+  assert.ok(owner.current!.records.frozenVersion(id));
+  const floor = h.title(id, 'Captured write');
+  writing = true;
+  await owner.catchUp();
+  writing = false;
+  assert.ok(writes > 0);
+  const captured = frames.find(frame => frame.applied === floor);
+  assert.equal(captured?.records.summary(id)?.title, 'Captured write');
+  assert.throws(() => projectedView(captured!, id), FrozenRecordsMoved);
+  const latest = await owner.read(h.log.latest);
+  assert.equal(projectedView(latest, id).task.title, `Later write ${writes}`);
 });
 
 test('quiesce stops reservations, applies the final committed range once outside admission, then stays stopped', async t => {

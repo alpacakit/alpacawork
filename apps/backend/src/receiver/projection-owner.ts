@@ -283,7 +283,12 @@ export class ProjectionOwner {
     do { boundary = this.options.log.latest; personal = await this.options.personal(); }
     while (!this.closed && boundary !== this.options.log.latest);
     if (this.closed) return;
-    // No yield between capturing R and establishing SQLite's first read in load/advance.
+    // No yield between capturing the journal range and establishing the SQLite snapshot.
+    const publish = await this.assemblyReader.readAsync(() => this.assemble(force, before, personal, started, retain));
+    publish?.();
+  }
+  private async assemble(force: boolean, before: HeldFrame | undefined, personal: PersonalProjection,
+    started: number, retain?: ReadonlySet<string>): Promise<(() => void) | undefined> {
     const range = this.options.log.read('projection'), full = force || !before || range.kind === 'overflow';
     const through = range.through, marksDay = this.marksCalendar(Date.now());
     const marksDayChanged = before?.marksDay !== marksDay;
@@ -296,14 +301,11 @@ export class ProjectionOwner {
     const changeKeys = [...keys, ...reloadKeys.values()];
     const reloadTasks = new Set([...repairing].filter(([, kinds]) => kinds.has('records')).map(([id]) => id));
     for (const id of retain ?? []) if (before?.records.isFrozen(id)) reloadTasks.add(id);
-    const change = full ? undefined : await this.assemblyReader.readAsync(() => {
-      const db = this.assemblyReader.connection;
-      // Establish the selected read point before the first checkpoint can yield. Published frames use the other reader.
-      db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
-      return finishRecordsAsync(reloadTasks.size || reloadKeys.size
-        ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys)
-        : before!.records.advanceSteps(db, changeKeys, pv));
-    });
+    const db = this.assemblyReader.connection;
+    db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+    const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
+      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys)
+      : before!.records.advanceSteps(db, changeKeys, pv));
     const reused = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size
       ? new Set<string>() : undefined;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
@@ -390,16 +392,17 @@ export class ProjectionOwner {
     let slice = performance.now();
     let records: DatabaseWorkspaceRecords;
     if (full) {
-      const work = emptyWorkspaceRecords(this.options.root, this.options.observations).loadSteps(this.reader.connection, pv, {
-        log: this.options.log, through, assemble(records, id) {
+      const work = emptyWorkspaceRecords(this.options.root, this.options.observations).loadSteps(db, pv,
+        (records, id) => {
           if (before && !runRecordsAvailable(records)) return;
           const value = deriveAt(records, id);
           if (!failed.has(id)) derived.set(id, keepSuccess(records, id, value));
-        },
-      });
+        });
       records = await finishRecordsAsync(work);
-    } else records = change!.next;
-    records.seal(this.options.log, through, this.reader.connection);
+    } else {
+      records = change!.next;
+      records.useAssemblySnapshot(db);
+    }
     if (full || keys.some(key => key.kind === 'config')) this.locations = this.options.locations();
     const derive = (id: string) => deriveAt(records, id);
     // Related bundles outside the changed owners retain their existing successful facts. Merely looking up a parent
@@ -533,24 +536,28 @@ export class ProjectionOwner {
     const candidates = patchCandidates(effects, changed);
     const readFrame = this.forRead(next);
     next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
-    // Patch and initial index use the same already assembled answers. The patcher changes only at publication.
-    const source = this.source(next, candidates, required.patch, changed.counts || full);
-    if (full) this.patcher = new IndexPatcher();
-    const patch = this.patcher.patch(source);
-    next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
-    this.frame = next;
-    this.history.published(readFrame);
-    this.globalFailure = undefined;
-    this.taskFailures = taskFailures;
-    for (const [id, kinds] of repairing) if (this.repairs.get(id) === kinds) this.repairs.delete(id);
-    this.options.log.acknowledge('projection', through);
-    const work: RoutingWorkSet = { after: before?.applied ?? 0 as ChangeSeq, through,
-      tasks: new Set([...effects.tasks].filter(([id, facets]) => facets.has('seat') && !taskFailures.has(id)).map(([id]) => id)), mode: 'changed' };
-    for (const [key, value] of reloadKeys) if (this.repairKeys.get(key) === value) this.repairKeys.delete(key);
-    const fileRuns = coordinatorFileRunChanges(before?.records, records, change?.keys ?? keys, full);
-    try { this.options.published(this.forRead(next), before && this.forRead(before), work, full, fileRuns); } catch (error) { this.options.fault?.(error); }
-    this.options.timing?.({ step: 'catchUp', through, pv, full, keys: keys.length, tasks: effects.tasks.size,
-      catchUpMs: performance.now() - started, requiredResources: Object.values(required.patch).reduce((n, part) => n + Object.keys(part.upsert).length, 0) });
+    // Publish only after the assembly transaction has ended.
+    return () => {
+      records.seal(this.options.log, through, this.reader.connection);
+      // Patch and initial index use the same already assembled answers. The patcher changes only at publication.
+      const source = this.source(next, candidates, required.patch, changed.counts || full);
+      if (full) this.patcher = new IndexPatcher();
+      const patch = this.patcher.patch(source);
+      next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
+      this.frame = next;
+      this.history.published(readFrame);
+      this.globalFailure = undefined;
+      this.taskFailures = taskFailures;
+      for (const [id, kinds] of repairing) if (this.repairs.get(id) === kinds) this.repairs.delete(id);
+      this.options.log.acknowledge('projection', through);
+      const work: RoutingWorkSet = { after: before?.applied ?? 0 as ChangeSeq, through,
+        tasks: new Set([...effects.tasks].filter(([id, facets]) => facets.has('seat') && !taskFailures.has(id)).map(([id]) => id)), mode: 'changed' };
+      for (const [key, value] of reloadKeys) if (this.repairKeys.get(key) === value) this.repairKeys.delete(key);
+      const fileRuns = coordinatorFileRunChanges(before?.records, records, change?.keys ?? keys, full);
+      try { this.options.published(this.forRead(next), before && this.forRead(before), work, full, fileRuns); } catch (error) { this.options.fault?.(error); }
+      this.options.timing?.({ step: 'catchUp', through, pv, full, keys: keys.length, tasks: effects.tasks.size,
+        catchUpMs: performance.now() - started, requiredResources: Object.values(required.patch).reduce((n, part) => n + Object.keys(part.upsert).length, 0) });
+    };
   }
   /** An audit candidate is never published: repairs reread the latest database at the next catch-up. */
   async audit(limit = 16): Promise<void> {

@@ -282,7 +282,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
   private tasks = new RecordsMap<HeldTaskRecords>();
   private frozen = new RecordsMap<FrozenTaskRecords>();
-  private fence?: { log?: ChangeLog; applied: ChangeSeq; db: DatabaseSync };
+  private readSource?: { db: DatabaseSync; fence?: { log: ChangeLog; applied: ChangeSeq } };
   private runs = new RecordsMap<RunFact>();
   private coordinatorFileIndex = new RecordsMap<WatchedRun>();
   private runErrors = new RecordsMap<ControlTreeDTO['errors'][number]>();
@@ -304,7 +304,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.tallies = this.tallies;
     next.tasks = this.tasks; next.runs = this.runs; next.runErrors = this.runErrors; next.identities = this.identities;
-    next.frozen = this.frozen; next.fence = this.fence;
+    next.frozen = this.frozen; next.readSource = this.readSource;
     next.coordinatorFileIndex = this.coordinatorFileIndex;
     next.ownerIdentities = this.ownerIdentities; next.conversations = this.conversations;
     next.conversationIdentities = this.conversationIdentities; next.identityConversations = this.identityConversations;
@@ -470,71 +470,56 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   load(db: DatabaseSync, pv: ProjectionVersion): DatabaseWorkspaceRecords {
     return readPoint(db, () => finishRecords(this.loadSteps(db, pv)));
   }
-  *loadSteps(db: DatabaseSync, pv: ProjectionVersion, journal?: { log: ChangeLog; through: ChangeSeq;
-    assemble(records: DatabaseWorkspaceRecords, id: TaskId): void }): RecordWork<DatabaseWorkspaceRecords> {
+  *loadSteps(db: DatabaseSync, pv: ProjectionVersion,
+    assemble?: (records: DatabaseWorkspaceRecords, id: TaskId) => void): RecordWork<DatabaseWorkspaceRecords> {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
-    next.fence = { log: journal?.log, applied: journal?.through ?? 0 as ChangeSeq, db };
-    const atPoint = <T>(read: () => T): T => readPoint(db, () => {
-      if (journal && journal.log.latest !== journal.through) throw new FrozenRecordsMoved(journal.log.latest);
-      return read();
-    });
+    next.useAssemblySnapshot(db);
     next.config = next.configuration();
     for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
     try {
-      const rows = atPoint(() => ({
+      const rows = {
         runs: db.prepare('SELECT id,task_id FROM runs ORDER BY task_id,id').all(),
         tasks: db.prepare('SELECT external_id,kind FROM tasks ORDER BY number').all(),
         definitions: db.prepare('SELECT id,definition FROM field_defs ORDER BY id').all(),
-      }));
+      };
       for (const row of rows.tasks) next.unassembled.add(String(row.external_id));
       let runAt = 0;
       while (runAt < rows.runs.length) {
         const task = rows.runs[runAt]!.task_id;
-        atPoint(() => {
-          do {
-            const id = asRunId(String(rows.runs[runAt++]!.id));
-            next.setRun(id, next.readRunFact(db, store, id));
-          } while (task != null && rows.runs[runAt]?.task_id === task);
-        });
+        do {
+          const id = asRunId(String(rows.runs[runAt++]!.id));
+          next.setRun(id, next.readRunFact(db, store, id));
+        } while (task != null && rows.runs[runAt]?.task_id === task);
         yield;
       }
-      atPoint(() => {
-        for (const row of rows.tasks) if (row.kind === 'project') {
-          const id = String(row.external_id);
-          next.projects = next.projects.set(id, readProjectionTaskHead(db, id)!);
-          next.readSchema(db, id);
-        }
-        for (const row of rows.definitions)
-          next.definitions = next.definitions.set(String(row.id), fieldDefSchema.parse(JSON.parse(String(row.definition))));
-        next.fields = fieldCatalog([...next.definitions.values()]);
-        next.refreshProjectFacts();
-      });
+      for (const row of rows.tasks) if (row.kind === 'project') {
+        const id = String(row.external_id);
+        next.projects = next.projects.set(id, readProjectionTaskHead(db, id)!);
+        next.readSchema(db, id);
+      }
+      for (const row of rows.definitions)
+        next.definitions = next.definitions.set(String(row.id), fieldDefSchema.parse(JSON.parse(String(row.definition))));
+      next.fields = fieldCatalog([...next.definitions.values()]);
+      next.refreshProjectFacts();
       for (const id of next.unassembled) {
-        atPoint(() => {
-          const bundle = next.taskRecords(id)?.bundle;
-          next.unassembled.delete(id);
-          next.awaitingAssembly.delete(id);
-          next.setBundle(id, bundle);
-          journal?.assemble(next, id);
-          for (const key of taskIdentityKeys(db, id, next.isFrozen(id))) {
-            const canonical = `${key.kind}:${key.id}`;
-            next.putIdentity(canonical, { primary: { task: id, coordinator: null },
-              ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) });
-          }
-        });
+        const bundle = next.taskRecords(id)?.bundle;
+        next.unassembled.delete(id);
+        next.awaitingAssembly.delete(id);
+        next.setBundle(id, bundle);
+        assemble?.(next, id);
+        for (const key of taskIdentityKeys(db, id, next.isFrozen(id))) {
+          const canonical = `${key.kind}:${key.id}`;
+          next.putIdentity(canonical, { primary: { task: id, coordinator: null },
+            ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) });
+        }
         yield;
       }
-      for (const key of atPoint(() => coordinatorIdentityKeys(db))) {
-        atPoint(() => next.readIdentity(db, key));
+      for (const key of coordinatorIdentityKeys(db)) {
+        next.readIdentity(db, key);
         yield;
       }
-      const inputs = next.readInputSteps(db);
-      try {
-        while (!atPoint(() => inputs.next()).done) yield;
-      } finally {
-        inputs.return(undefined);
-      }
+      yield* next.readInputSteps(db);
       return next;
     } finally { store.close(); }
   }
@@ -586,7 +571,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   recordVersion(id: TaskId): object | undefined { return recordVersionOf(this.frozenBefore(id) ?? this.taskRecords(id)?.bundle); }
   frozenVersion(id: TaskId): object | undefined { return this.frozenBefore(id); }
   frozenCount(): number { return this.frozen.size; }
-  seal(log: ChangeLog, applied: ChangeSeq, db: DatabaseSync): void { this.fence = { log, applied, db }; }
+  useAssemblySnapshot(db: DatabaseSync): void {
+    if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
+    this.readSource = { db };
+  }
+  seal(log: ChangeLog, applied: ChangeSeq, db: DatabaseSync): void { this.readSource = { db, fence: { log, applied } }; }
   freezeTask(id: TaskId): boolean {
     const bundle = this.tasks.get(id)?.bundle;
     if (!bundle || freezeObstacle(bundle, target => this.summary(target))) return false;
@@ -594,8 +583,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return true;
   }
   private checkFrozenRead(db: DatabaseSync, task?: TaskId): void {
-    const fence = this.fence;
-    if (!fence?.log || fence.log.latest === fence.applied) return;
+    const fence = this.readSource?.fence;
+    if (!fence || fence.log.latest === fence.applied) return;
     if (this.unassembled.size) throw new FrozenRecordsMoved(fence.log.latest);
     const range = fence.log.readSince(fence.applied);
     if (range.kind === 'overflow') throw new FrozenRecordsMoved(range.through);
@@ -609,12 +598,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   private readAtFrame<T>(read: (db: DatabaseSync) => T, task?: TaskId): T {
     const checked = (db: DatabaseSync) => readPoint(db, () => {
-      // Frozen reads may see a newer SQLite snapshot than assembly. The fence throws
+      // Published frames may see a newer SQLite snapshot than assembly. The fence throws
       // FrozenRecordsMoved if a change can affect the records being read.
       this.checkFrozenRead(db, task);
       return read(db);
     });
-    return this.fence ? checked(this.fence.db) : readControlDatabase(this.root, checked);
+    return this.readSource ? checked(this.readSource.db) : readControlDatabase(this.root, checked);
   }
   private readFrozenBundle(id: TaskId, held: FrozenTaskRecords, selection: ReadonlySet<TaskRecordPart> = frozenSelection): TaskBundle {
     const wanted = selection.has('answerTexts') || selection.has('requestedByUser') || selection.has('dialogues')
