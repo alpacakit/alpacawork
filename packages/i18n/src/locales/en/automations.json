@@ -637,5 +637,19 @@
     "duration": "Total time",
     "tokens": "Total tokens",
     "underSecond": "<1s"
+  },
+  "runTab": {
+    "inTask": "Run on {{task}}",
+    "totalTime": "Total {{time}}",
+    "runMissing": "This run was not found",
+    "otherRuns_one": "Run of this automation on {{task}} ({{count}})",
+    "otherRuns_other": "Runs of this automation on {{task}} ({{count}})",
+    "tune": "Adjust {{id}}",
+    "openDetails": "Open {{id}} details ↗",
+    "summary": "Overview",
+    "noRun": "This automation hasn't run on {{task}} yet.",
+    "stepEvent": "1. Event",
+    "stepTrigger": "2. Trigger",
+    "stepRun": "3. Run"
   }
 }

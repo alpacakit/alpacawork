@@ -69,7 +69,9 @@ function toOperation(operation: { name: string; target: unknown; input: unknown;
   usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null; outcome?: string }): Operation {
   const result = operation.durationMs != null && record(operation.result) === operation.result ? { ...record(operation.result), durationMs: operation.durationMs } : operation.result;
   return { name: operation.name, target: targetWords(operation.target), input: operation.input, replaced: operation.replaced,
-    result: result ?? null, code: operation.code, failed: operation.outcome === "failed" || operation.code !== null, usage: operation.usage ? { model: operation.usage.model ?? "", costUsd: operation.usage.costUsd } : null };
+    result: result ?? null, code: operation.code, failed: operation.outcome === "failed" || operation.code !== null,
+    usage: operation.usage ? { model: operation.usage.model ?? "", costUsd: operation.usage.costUsd } : null,
+    durationMs: operation.durationMs ?? null };
 }
 
 /**
@@ -88,7 +90,8 @@ function targetWords(target: unknown): string | null {
 /** An event's line and what arrived with it, by its kind: a task's title or a signal's newest data. */
 export function toEvent(event: ProgramAutomationEvent): RunEvent {
   const { kind, ref, manual, at } = event;
-  return { kind, ref, manual, at, ...automationEventDisplay(event) };
+  return { kind, ref, manual, at, ...automationEventDisplay(event),
+    ...("description" in event && typeof event.description === "string" ? { description: event.description } : {}) };
 }
 
 /** A run, with the tasks it made (from its operations) and the skipped runs folded into it. */
