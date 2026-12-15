@@ -123,8 +123,8 @@ export function AnnotatedImage({
       data-inline-image-frame=""
       data-expanded={isExpanded || undefined}
       data-picture={natural ? (natural.w > natural.h ? "wide" : "tall") : undefined}
-      // At rest the fill alone sets the picture apart (a line too would draw a second box inside the frame's); enlarged,
-      // the line marks the picture being read.
+      // A picture at rest is set apart by its fill alone; the line shows only while it is enlarged, marking the picture
+      // being read. The line keeps its width when clear, so nothing moves as it shows.
       className={cn(
         "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
