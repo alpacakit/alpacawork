@@ -157,6 +157,7 @@ export const analysisStatsInput = z.strictObject({
   if (input.records && !input.key) issue('key', 'Use a row key to list its records');
   if (input.key && !input.records && (input.limit || input.cursor)) issue('records', 'Choose which records to page');
 });
+// Totals sum known contributions per metric. A null total means none were recorded.
 const statsUsage = {
   runMs: measurement.nullable(), tokens: measurement.nullable(), missingRunMs: count, missingTokens: count,
 };

@@ -19,7 +19,8 @@ const check = { by: 'check', key: 'P' + 1 + '/K1', ...week } as const;
 test('first OK keeps earlier NGs, skips stale pins and later reopenings and averages complete paths per metric', async () => {
   const { detail, trend } = await read(check);
   const { row, models, distribution } = detail!;
-  assert.deepEqual([row.ok, row.ng, row.items, row.tasks, row.tokens, row.missingTokens], [7, 5, 8, 8, null, 1]);
+  assert.deepEqual([row.ok, row.ng, row.items, row.tasks, row.tokens, row.missingTokens], [7, 5, 8, 8, 11100, 1]);
+  assert.deepEqual(models.map(m => [m.tokens, m.missingTokens]), [[6000, 1], [5100, 0]]);
   assert.deepEqual(row.firstOk, { eligible: 8, reached: 7, attempts: 10 / 7, retries: 3 / 7, switched: 2,
     runMs: 970000 / 7, tokens: 8500 / 6, missingTokens: 1, missingRunMs: 0 });
   assert.deepEqual(distribution, [{ attempts: 1, items: 4 }, { attempts: 2, items: 3 }, { attempts: 0, items: 1 }]);
