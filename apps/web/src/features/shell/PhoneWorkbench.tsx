@@ -14,6 +14,7 @@ import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
+import { formatBadgeCount } from "@/features/inbox/badge-count";
 import { useInboxPage } from "@/features/inbox/inbox-page";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { pickInboxTarget } from "@/features/inbox/state";
@@ -24,7 +25,7 @@ import { ListPane } from "@/features/inbox/ListPane";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { barVars, useBar, useBarAutoHide } from "@/state/bar";
 import { urlValue } from "@/state/screen-settings";
-import { awaitedTask, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
+import { awaitedTask, faceOf, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 
 export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
@@ -82,22 +83,29 @@ const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolea
 });
 
 const PhoneInboxWaitingButton = memo(function PhoneInboxWaitingButton() {
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation(["ui", "chrome"]);
+  const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
-  const label = t("documentTitle.waiting", { count: waiting });
+  const badgeText = formatBadgeCount(waiting);
+  const label = `${t("inbox.view.inbox")} · ${t("documentTitle.waiting", { ns: "chrome", count: waiting })}`;
   return (
     <button
       type="button"
-      data-inbox-waiting-trigger
-      data-inbox-waiting={waiting > 0 ? "some" : "zero"}
+      data-inbox-icon-button
+      data-face="inbox"
+      aria-pressed={face === "use"}
       aria-label={label}
       title={label}
       onClick={() => pickInboxTarget("inbox")}
       className="flex flex-none cursor-pointer items-center justify-center"
     >
-      <span data-inbox-waiting-pill className="flex items-center justify-center whitespace-nowrap">
+      <span data-inbox-waiting-face className="relative flex items-center justify-center">
         <Icon name="empty" className="size-(--inbox-sp-4)" />
-        <span data-inbox-waiting-count className="tabular-nums">{waiting}</span>
+        {badgeText && (
+          <span data-inbox-view-count aria-hidden="true" className="flex items-center justify-center tabular-nums">
+            {badgeText}
+          </span>
+        )}
       </span>
     </button>
   );

@@ -247,31 +247,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border: 0;
   padding: 0;
   margin: 0;
-  gap: var(--inbox-gap-seg);
-}
-/* Desktop inbox view button with permanent inline waiting count: auto-width pill so 3-digit counts never clip. */
-[data-inbox] [data-inbox-views] [data-inbox-icon-button][data-inbox-view-waiting] {
-  width: auto;
-  min-width: var(--inbox-ctrl-h);
-  flex: none;
-  gap: var(--inbox-sp-1);
-  padding-inline: var(--inbox-sp-2) calc(var(--inbox-sp-2) + var(--inbox-sp-0));
-  white-space: nowrap;
-}
-[data-inbox] [data-inbox-views] [data-inbox-inline-count] {
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  font-weight: var(--inbox-fw-strong);
-  color: var(--color-turn-badge-words);
-}
-[data-inbox] [data-inbox-views] [data-inbox-view-waiting="zero"] [data-inbox-inline-count] {
-  font-weight: var(--inbox-fw-medium);
-  color: var(--inbox-ink-3);
+  gap: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
 }
 [data-inbox-view-count] {
   position: absolute;
-  inset-block-start: calc(var(--inbox-sp-0) * -1);
-  inset-inline-end: calc(var(--inbox-sp-0) * -1);
+  inset-block-start: calc(var(--inbox-sp-1) * -1);
+  inset-inline-end: calc(var(--inbox-sp-1) * -1);
+  z-index: 1;
   height: var(--inbox-sp-4);
   min-width: var(--inbox-sp-4);
   padding-inline: var(--inbox-sp-1);
@@ -282,6 +264,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   background: var(--turn);
   color: var(--inbox-on-status);
   outline: var(--inbox-ring) solid var(--inbox-here);
+  pointer-events: none;
 }
 
 /* Search line: the field's look is in system.css; the input only drops its own chrome. */
@@ -523,13 +506,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
-  [data-inbox] [data-inbox-views] [data-inbox-icon-button][data-inbox-view-waiting] {
-    gap: var(--inbox-sp-0);
-    padding-inline: var(--inbox-sp-1) calc(var(--inbox-sp-1) + var(--inbox-sp-0));
-  }
-  [data-inbox] [data-inbox-views] [data-inbox-inline-count] {
-    font-size: var(--inbox-fs-meta);
-    line-height: var(--inbox-lh-meta);
+  [data-inbox-views] {
+    gap: var(--inbox-sp-1);
   }
 }
 
@@ -552,60 +530,30 @@ html[data-page-inbox-chat-held] [data-inbox] {
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
 }
-/* Phone inbox waiting pill: 44px touch target wrapping a 32px capsule that stays clear of the bar edges and handles 3-digit counts. */
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger] {
-  min-width: var(--inbox-ctrl-h);
-  height: var(--inbox-ctrl-h);
-  padding: 0;
-  border: 0;
+/* Phone inbox button: 44px touch target wrapping a 32px circular face that matches desktop's inbox view button and anchors the upper-right badge cleanly inside the bar. */
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"],
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
   background: transparent;
-  border-radius: var(--inbox-r-sm);
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-pill] {
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-face] {
+  width: var(--inbox-sp-8);
   height: var(--inbox-sp-8);
-  padding-inline: var(--inbox-sp-2) calc(var(--inbox-sp-2) + var(--inbox-sp-0));
-  gap: var(--inbox-sp-1);
-  border-radius: var(--inbox-r-full);
-  border: var(--inbox-hair) solid transparent;
-  transition:
-    background-color var(--inbox-dur) var(--inbox-ease-out),
-    border-color var(--inbox-dur) var(--inbox-ease-out),
-    color var(--inbox-dur) var(--inbox-ease-out);
+  border-radius: var(--inbox-r-row);
+  color: var(--inbox-ink-2);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="some"] [data-inbox-waiting-pill] {
-  background: var(--color-turn-badge);
-  border-color: color-mix(in oklab, var(--turn) 28%, transparent);
-  color: var(--color-turn-badge-words);
+[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"][aria-pressed="true"] [data-inbox-waiting-face] {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
 }
 @media (hover: hover) {
-  [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="some"]:hover [data-inbox-waiting-pill] {
-    background: var(--color-turn-badge-hover);
-  }
-}
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="some"]:active [data-inbox-waiting-pill] {
-  background: color-mix(in oklab, var(--turn) 24%, transparent);
-}
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"] [data-inbox-waiting-pill] {
-  background: transparent;
-  border-color: var(--inbox-line);
-  color: var(--inbox-ink-3);
-}
-@media (hover: hover) {
-  [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"]:hover [data-inbox-waiting-pill] {
+  [data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):hover [data-inbox-waiting-face] {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"]:active [data-inbox-waiting-pill] {
+[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
   background: var(--inbox-press);
-}
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-count] {
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  font-weight: var(--inbox-fw-strong);
-}
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-trigger][data-inbox-waiting="zero"] [data-inbox-waiting-count] {
-  font-weight: var(--inbox-fw-medium);
 }
 [data-inbox="sheet"] [data-inbox-task-list] {
   --inbox-row-h: 44px;
@@ -775,55 +723,4 @@ html[data-inbox-page] {
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
-}
-
-/* The list's counts among the open conversation's controls (CoveredCounts): the headings' own marks, names and
-   figures, the figures in the list's ink. A wait that arrived while its heading was out of sight tints the control in
-   the colour of "your turn" and rings it once (opacity and transform only); it stays tinted until that heading is read. */
-[data-inbox] [data-list-counts] {
-  transition:
-    background-color var(--inbox-dur) var(--inbox-ease-out),
-    border-color var(--inbox-dur) var(--inbox-ease-out),
-    color var(--inbox-dur) var(--inbox-ease-out);
-}
-[data-inbox] [data-list-counts] [data-list-count-value] {
-  font-weight: var(--inbox-fw-medium);
-  color: var(--inbox-ink);
-}
-/* What the line leaves out where it does not fit its room (CoveredCounts SAYS): the names, then the working count. */
-[data-inbox] [data-list-counts]:not([data-says="names"]) [data-list-count-name],
-[data-inbox] [data-list-counts][data-says="waiting"] [data-list-count="working"] {
-  display: none;
-}
-[data-inbox] [data-list-counts][data-arrived] {
-  background: color-mix(in oklab, var(--turn) 14%, var(--inbox-raised));
-  border-color: color-mix(in oklab, var(--turn) 44%, transparent);
-}
-[data-inbox] [data-list-counts][data-arrived] [data-list-count="waiting"] [data-list-count-value] {
-  font-weight: var(--inbox-fw-strong);
-  color: var(--turn);
-}
-@keyframes inbox-list-counts-arrival {
-  from {
-    opacity: 0.7;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.16, 1.44);
-  }
-}
-[data-inbox] [data-list-counts-arrival] {
-  position: absolute;
-  inset: calc(var(--inbox-hair) * -1);
-  border: var(--inbox-ring) solid var(--turn);
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  animation: inbox-list-counts-arrival var(--inbox-dur-arrival) var(--inbox-ease-out) 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-inbox] [data-list-counts-arrival] {
-    animation: none;
-  }
 }

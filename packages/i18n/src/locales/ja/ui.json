@@ -487,7 +487,6 @@
       "automations": "自動化"
     },
     "backToInbox": "確認待ちへ戻る",
-    "showList": "タスク一覧を表示（{{counts}}）",
     "otherHeading": "それ以外のタスク",
     "searchOpen": "検索",
     "searchClose": "検索を閉じる",

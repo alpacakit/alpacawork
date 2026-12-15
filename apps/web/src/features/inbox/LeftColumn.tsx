@@ -8,6 +8,7 @@ import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
+import { formatBadgeCount } from "./badge-count";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { ListHeader } from "./ListHeader";
 import { ListPane } from "./ListPane";
@@ -76,11 +77,10 @@ const ListViewButtons = memo(function ListViewButtons() {
   const items: {
     id: InboxNavTarget;
     icon: IconName;
-    inlineCount?: number;
     badge?: number;
     pressed: boolean;
   }[] = [
-    { id: "inbox", icon: "empty", inlineCount: waiting, pressed: face === "use" },
+    { id: "inbox", icon: "empty", badge: waiting, pressed: face === "use" },
     { id: "analysis", icon: "activity", pressed: face === "analysis" },
     { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
   ];
@@ -94,13 +94,12 @@ const ListViewButtons = memo(function ListViewButtons() {
           : item.id === "automations" && attention
             ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}`
             : name;
-        const hasInline = item.inlineCount !== undefined;
+        const badgeText = item.badge !== undefined ? formatBadgeCount(item.badge) : null;
         return (
           <button
             key={item.id}
             type="button"
             data-inbox-icon-button
-            data-inbox-view-waiting={hasInline ? (item.inlineCount! > 0 ? "some" : "zero") : undefined}
             aria-label={label}
             data-face={item.id}
             aria-pressed={item.pressed}
@@ -109,14 +108,14 @@ const ListViewButtons = memo(function ListViewButtons() {
             {...inboxTip(label)}
           >
             <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-            {hasInline && (
-              <span data-inbox-inline-count className="tabular-nums">
-                {item.inlineCount}
-              </span>
-            )}
-            {!!item.badge && (
-              <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
-                {item.badge}
+            {badgeText && (
+              <span
+                data-automations-attention={item.id === "automations" || undefined}
+                data-inbox-view-count
+                aria-hidden="true"
+                className="flex items-center justify-center tabular-nums"
+              >
+                {badgeText}
               </span>
             )}
           </button>
