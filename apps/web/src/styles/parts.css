@@ -79,22 +79,13 @@
    about 0.16em between Japanese glyphs and 0.06em between Latin ones, so a fifth of the text's size. It is padding,
    not margin: a caret beside an uneditable box is drawn inside that box's edge, so a margin left the caret on the
    face's border. */
-@property --label-text-size {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 @utility label-line {
-  /* The place takes the text's size (nothing in it sets a size of its own), so its own 1em is the text's. Set here, not
-     on the text through `:has(> .label-line)`: a `:has()` any element can match makes every element's parent check it
-     again whenever a child comes or goes, and every insert and removal on every screen paid for it. */
-  --label-text-size: 1em;
+  /* Nothing in the place sets a size of its own, so its em is the text's: the gap and the strut follow the text. */
   display: inline-flex;
   align-items: center;
-  padding-inline: calc(var(--label-text-size) * 0.2);
+  padding-inline: 0.2em;
   &::before {
     content: "\200b";
-    font-size: var(--label-text-size);
     line-height: normal;
   }
 }

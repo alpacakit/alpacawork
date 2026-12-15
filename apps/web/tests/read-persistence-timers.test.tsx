@@ -108,17 +108,18 @@ test('busy normal dirty cannot start before its first absolute 250ms due time', 
   await tick(149); expect(h.storage.counts().started).toBe(before + 1);
   await tick(1); expect(h.storage.counts().started).toBe(before + 2);
   expect(h.storage.starts().at(-1)!.at - h.storage.starts().at(-2)!.at).toBe(250);
-  await tick(20000); console.log('GAP', h.storage.starts().at(-1)!.at - h.storage.starts().at(-2)!.at, h.index.tasks.length, JSON.stringify(h.storage.read().slots.find((slot: any) => slot.key[0] === 'index')).length);
-  expect(h.storage.counts().started).toBe(before + 2);
+  await tick(1000); expect(h.storage.counts().started).toBe(before + 2);
 });
 
-test('a large save makes the next normal save wait in proportion to what it wrote', async () => {
+test('a large save makes the next normal save wait in proportion to what it wrote, also after a change made while writing', async () => {
   const h = await controlled(), before = h.storage.counts().started;
+  const release = h.storage.holdNextCommit(); cleanup.push(release);
   // About 160 kB of titles: the next save waits about 1.6 s after this one starts, not 250 ms.
   receiveFullIndex(h.client, { ...h.index, rev: h.index.rev + 1, tasks: h.index.tasks.map(task => ({ ...task, title: 'x'.repeat(80_000) })) });
   await tick(250); expect(h.storage.counts().started).toBe(before + 1);
-  publish(h, 2); await tick(1000); expect(h.storage.counts().started).toBe(before + 1);
-  await tick(1000); expect(h.storage.counts().started).toBe(before + 2);
+  publish(h, 2); await tick(100); release(); await tick();
+  await tick(1100); expect(h.storage.counts().started).toBe(before + 1);
+  await tick(500); expect(h.storage.counts().started).toBe(before + 2);
 });
 
 test('a normal deadline reached while busy survives without another 250ms wait or a duplicate timer', async () => {

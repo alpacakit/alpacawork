@@ -193,7 +193,7 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
         const limit = !!focus && lit && seat.role !== "owner";
         // The same group stays whether or not a focus limits the lane, and only its class changes; the lit copy inside
         // the focused rows is the one part that comes and goes. A pointer moving over the rows changes the focus at
-        // every row, and swapping the whole lane's strokes in and out each time was most of the work of that motion.
+        // every row, and the lane's strokes are not rebuilt each time.
         const paths = (stroke: ReactNode) => <>
           <g className={limit ? "flow-dim" : undefined}>{stroke}</g>
           {limit && <g clipPath={`url(#${clip})`}>{stroke}</g>}

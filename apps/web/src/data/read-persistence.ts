@@ -26,10 +26,11 @@ const SAVE_IDLE_LIMIT_MS = 1000;
 /** A change is saved this long after it, so the changes of one moment share a save. */
 const SAVE_DELAY_MS = 250;
 /** The pace of saves while changes keep coming: after a save, the next waits as long as this rate takes for what it
- * wrote. A run at work changes the index about every second, and the index is written whole (often hundreds of kB),
- * so a busy workspace saves every few seconds instead of every second; small saves keep the plain delay. Leaving the
- * tab still saves at once. */
+ * wrote, up to SAVE_PACE_LIMIT_MS. A run at work changes the index about every second, and the index is written whole
+ * (often hundreds of kB), so a busy workspace saves every few seconds instead of every second; small saves keep the
+ * plain delay. Leaving the tab still saves at once. */
 const SAVE_BYTES_PER_SECOND = 100_000;
+const SAVE_PACE_LIMIT_MS = 5000;
 const READ_OPEN_LIMIT_MS = 1000;
 const READ_MAX_PENDING_REFUSALS = 1024;
 export const READ_MAX_PENDING_REFUSAL_BYTES = 8 * 1024 * 1024;
@@ -56,7 +57,9 @@ function encodeSlot(slot: Slot): z.infer<typeof rawSlotSchema> {
   return { ...slot, payload: readPayload(data, shareDepth(slot)).text, query: { ...slot.query, state: metadata } };
 }
 type Checkpoint = { control: Control; slots: Slot[] };
-/** This session's last commit, as stored rows and their logical sizes. Data is weak: a collected row parses its payload again. */
+/** This session's last commit, as stored rows and their logical sizes. Data is weak: a collected row parses its payload
+ * again. The index's is kept: every save reads it back, a paced save comes after the index it wrote was replaced and
+ * collected, and parsing it was most of such a save. It shares its unchanged rows with the index in use. */
 type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown; bytes: number }> };
 // Rows this session writes get the schema check a decode would give them, once, when written.
 const decodable = (record: unknown) => rawSlotSchema.safeParse(record).success;
@@ -67,7 +70,7 @@ function remember(control: Control, slots: Slot[], undecodable: ReadonlySet<stri
     const data = slot.query.state.data;
     return [slot.hash, {
       slot: slotRecord(slot, null),
-      data: data !== null && typeof data === 'object' ? new WeakRef(data) : data,
+      data: data !== null && typeof data === 'object' && slot.key[0] !== 'index' ? new WeakRef(data) : data,
       bytes: slotBytes(slot),
     }];
   })) };
@@ -478,7 +481,7 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
               ...(erase ? { scope: null, indexReceivedAt: null, savedAt: null, cut: false } : {}) };
             if (erase) slots.clear(); else for (const slot of held.slots) if (!kept.includes(slot)) slots.delete(slot.hash);
             controls.put(control, 'current');
-            return { control, selected: undefined, current: [] as Candidate[], localEpoch, intent, captured, undecodable: new Set<string>(), written: 0 };
+            return { control, selected: undefined, current: [] as Candidate[], localEpoch, intent, captured, undecodable: new Set<string>() };
           }
           const current = candidates(client, leavingSave), next = composeCheckpoint(client, state, held, current);
           if (!next) return;
@@ -491,14 +494,15 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
             const record = encodeSlot(slot); slots.put(record); written += record.payload.length;
             if (!decodable(record)) undecodable.add(slot.hash);
           }
+          // Set here, not when the commit ends, so a change that comes while this is written waits too.
+          paced = started + Math.min(SAVE_PACE_LIMIT_MS, written / SAVE_BYTES_PER_SECOND * 1000);
           for (const slot of held.slots) if (!next.slots.some(next => next.hash === slot.hash)) slots.delete(slot.hash);
           controls.put(next.control, 'current');
-          return { control: next.control, selected: next, current, localEpoch, intent, captured, undecodable, written };
+          return { control: next.control, selected: next, current, localEpoch, intent, captured, undecodable };
         }, erase || revoke ? 'strict' : undefined);
         if (!result) continue;
         // Every successful self commit advances the CAS basis, even when a newer local intent arrived meanwhile.
         state.expectedEpoch = result.control.epoch;
-        paced = started + result.written / SAVE_BYTES_PER_SECOND * 1000;
         state.written = result.selected ? remember(result.control, result.selected.slots, result.undecodable) : undefined;
         retries = 0;
         for (const { query, serial } of result.captured) {
