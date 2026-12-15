@@ -10,9 +10,9 @@
   --ink: light-dark(oklch(18% 0.015 265), oklch(95% 0.005 260));
   --muted: light-dark(oklch(36% 0.018 265), oklch(80% 0.006 260));
   --lit-line: light-dark(oklch(84% 0.014 262), oklch(45% 0.008 260));
-  --hover: light-dark(oklch(92% 0.014 265), oklch(30% 0.008 260));
-  --working: light-dark(oklch(48% 0.125 245), oklch(72% 0.11 245));
-  --error: light-dark(oklch(50.5% 0.19 27), oklch(70% 0.15 27));
+  --hover: light-dark(oklch(92% 0.014 265), oklch(30.5% 0.007 260));
+  --working: light-dark(oklch(48% 0.125 245), oklch(76% 0.09 225));
+  --error: light-dark(oklch(50.5% 0.19 27), oklch(71% 0.16 25));
   --track: color-mix(in oklab, var(--working) 16%, var(--lit));
   --primary-hover: color-mix(in oklab, var(--ink) 87%, var(--lit));
   --focus: var(--working);
