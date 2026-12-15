@@ -375,7 +375,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {voice.state === 'recording' && <i className="mr-1 size-2 flex-none rounded-full bg-error" />}
           <span role="status" className="cap-box whitespace-nowrap text-sm">{t(voice.state === 'connecting' ? 'reader:voiceInput.connecting' : voice.state === 'recording' ? 'input.recording' : 'input.transcribing')}</span>
           {voice.state === 'recording' && <span data-voice-elapsed className="ml-1 cap-box text-xs text-muted tabular-nums">{Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, '0')}</span>}
-          <span className="min-w-0 flex-1">{voice.state === 'recording' && <span data-voice-waveform className="mx-1 flex h-5 items-center gap-0.5 overflow-hidden" aria-hidden="true">{[4, 9, 16, 8, 12, 20, 10, 6].map((height, at) => <i key={at} style={{ height }} className="w-0.5 flex-none bg-muted motion-safe:animate-pulse" />)}</span>}</span>
+          <span className="min-w-0 flex-1">{voice.state === 'recording' && <span data-voice-waveform className="mx-1 flex h-5 items-center gap-0.5 overflow-hidden" aria-hidden="true">{[4, 9, 16, 8, 12, 20, 10, 6].map((height, at) => <i key={at} style={{ height }} className="w-0.5 flex-none bg-muted motion-safe:animate-recording" />)}</span>}</span>
           <Button type="button" className={action} aria-label={t('reader:voiceInput.stop')} onClick={voice.stop} disabled={voice.state === 'finalizing'}><Icon name="check" className="size-4" /></Button>
         </div> : <div className={row} data-composer-tools={!narrow || undefined}>
           {files.frame.attach}

@@ -1,6 +1,7 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { BEAT_MS, startWorkBeat } from "@/lib/work-beat";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { startWorkBeat } from "@/lib/work-beat";
 
+const BEAT = 3400;
 /** A sign of work as the sheet starts it: paused at its start. */
 const motion = (animationName: string) => {
   const animation = { animationName, playState: "paused", currentTime: 0 as number | null,
@@ -8,34 +9,68 @@ const motion = (animationName: string) => {
   return animation;
 };
 
+beforeEach(() => {
+  vi.useFakeTimers();
+  document.documentElement.style.setProperty("--motion-beat", `${BEAT}ms`);
+});
 afterEach(() => { vi.useRealTimers(); });
 
-test("the signs of work move together on a beat, stand as long between beats, and wait for the page to be in use", () => {
-  vi.useFakeTimers();
-  const mark = motion("mark-weave-dot"), pulse = motion("motion-pulse"), other = motion("motion-spin");
-  let focus = true;
+/** A page whose motions and focus the test sets. */
+function page(...motions: ReturnType<typeof motion>[]) {
+  const state = { motions, focus: true };
   const view = new EventTarget();
-  const doc = { getAnimations: () => [mark, pulse, other], hasFocus: () => focus, defaultView: view } as unknown as Document;
-  const stop = startWorkBeat(doc);
+  const doc = Object.assign(new EventTarget(), {
+    getAnimations: () => state.motions, hasFocus: () => state.focus, defaultView: view }) as unknown as Document;
+  startWorkBeat(doc);
+  return { state, view, doc };
+}
+
+test("the signs of work move together for a beat and stand as long, and leave other motion alone", () => {
+  const mark = motion("mark-weave-dot"), pulse = motion("motion-pulse"), spin = motion("motion-spin");
+  page(mark, pulse, spin);
   const states = () => [mark.playState, pulse.playState];
 
   expect(states()).toEqual(["running", "running"]);
-  expect(other.playState).toBe("paused");
-  mark.currentTime = pulse.currentTime = BEAT_MS;
-  vi.advanceTimersByTime(BEAT_MS);
-  // Between beats: back in the pose every beat starts from.
+  expect(spin.playState).toBe("paused");
+  mark.currentTime = pulse.currentTime = BEAT;
+  vi.advanceTimersByTime(BEAT);
+  // Between beats: back in the pose every beat starts from, for as long as a beat.
   expect(states()).toEqual(["paused", "paused"]);
   expect([mark.currentTime, pulse.currentTime]).toEqual([0, 0]);
-
-  // Another app in use: the next beat does not come, however long it is.
-  focus = false;
-  vi.advanceTimersByTime(BEAT_MS * 5);
+  vi.advanceTimersByTime(BEAT - 1);
   expect(states()).toEqual(["paused", "paused"]);
-  // Back to the page: the beat comes at once.
-  focus = true;
-  view.dispatchEvent(new Event("focus"));
+  vi.advanceTimersByTime(1);
   expect(states()).toEqual(["running", "running"]);
+});
 
-  stop();
-  expect(states()).toEqual(["paused", "paused"]);
+test("a sign that appears during a beat joins it where the others are", () => {
+  const mark = motion("mark-weave-turn");
+  const { state, doc } = page(mark);
+  vi.advanceTimersByTime(1000);
+  const late = motion("mark-weave-turn");
+  state.motions = [mark, late];
+  doc.dispatchEvent(Object.assign(new Event("animationstart"), { animationName: "mark-weave-turn" }));
+  expect(late.playState).toBe("running");
+  expect(late.currentTime).toBe(1000);
+});
+
+test("no beat comes while another app is in use; the page in use again starts one", () => {
+  const mark = motion("mark-weave-dot");
+  const { state, view } = page(mark);
+  vi.advanceTimersByTime(BEAT);
+  state.focus = false;
+  vi.advanceTimersByTime(BEAT * 5);
+  expect(mark.playState).toBe("paused");
+  // The window's focus: at once.
+  state.focus = true;
+  view.dispatchEvent(new Event("focus"));
+  expect(mark.playState).toBe("running");
+
+  // The focus given back inside a frame, which the window does not hear: within a beat.
+  vi.advanceTimersByTime(BEAT);
+  state.focus = false;
+  vi.advanceTimersByTime(BEAT * 3);
+  state.focus = true;
+  vi.advanceTimersByTime(BEAT);
+  expect(mark.playState).toBe("running");
 });
