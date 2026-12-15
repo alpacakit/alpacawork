@@ -125,6 +125,9 @@ export { parseMarkdown } from "@/domain/markdown";
  * screenshot from the panel, in dark the ground does. An image written inside a sentence (`inlineFigure`) stands
  * on its own lines too: the words before it end above it and the words after it start under it, rather than the
  * picture sitting in one line with the sentence split to its sides.
+ * A deliverable's frame is a box among the words: written inside a paragraph it starts half a line under the words
+ * before it (`frameInText`; alone, it takes the block's own space), and the words after it start a full line under
+ * it (`frameAfter`), so a bold line written over the next frame reads as heading that frame, not as the end of this one.
  * The time note (`note`) is the same in small.
  */
 const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
@@ -143,6 +146,8 @@ const FLOW = {
     caption: "mt-type-close text-xs text-muted",
     figure: "w-fit max-w-full rounded-sm border border-line bg-bg p-2",
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
+    frameInText: "mt-type-block",
+    frameAfter: "mb-type-section",
     imageButton: "block w-fit max-w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
@@ -163,6 +168,8 @@ const FLOW = {
     caption: "mt-type-close text-xs text-muted",
     figure: "",
     inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
+    frameInText: "mt-type-block",
+    frameAfter: "mb-type-section",
     imageButton: "block w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-40 max-w-full rounded-sm border border-line object-contain object-left",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
@@ -177,6 +184,8 @@ const FLOW = {
  * and a word that fits keeps its normal folds.
  */
 const FOLD = "[overflow-wrap:anywhere]";
+/** A frame that ends the body keeps no space after it (FLOW's frameAfter is for the words that follow). */
+const LAST_FRAME = "[&>[data-deliverable-frame]:last-child]:mb-0 [&>:last-child>[data-deliverable-frame]:last-child]:mb-0";
 
 /**
  * A quote is words set apart, not a state or a warning: its line is the reader's own edge grey (lit-line), so it takes
@@ -268,7 +277,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
     return block.type === "code" && block.closed && next ? FILE_PARTS[next.kind].standsFor?.(block.text) ?? null : null;
   });
   return (
-    <MarkdownGallery.Provider value={galleryValue}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0")}>
+    <MarkdownGallery.Provider value={galleryValue}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0", LAST_FRAME)}>
       {nest(shown.flatMap((block, i) => block.type === "html"
         // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
         ? htmlPieces(block.text).map((piece, j) => ({ closes: piece.closes, opens: piece.opens, draw: (inners: Inners = []) =>
@@ -528,7 +537,10 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     const ref = deliverableReference(href);
     if (ref) {
       const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
-      return image ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline" /> : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
+      const flow = FLOW[variant ?? "page"];
+      return image
+        ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline" className={cn(mediaBlockSpace ?? flow.frameInText, flow.frameAfter)} />
+        : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
     }
     const medium = content.media.find(item => item.at === node.at)?.medium;
     const mediaId = medium && markdownMediumId(mediaKey, medium);

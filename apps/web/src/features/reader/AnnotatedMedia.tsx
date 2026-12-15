@@ -123,11 +123,13 @@ export function AnnotatedImage({
       data-inline-image-frame=""
       data-expanded={isExpanded || undefined}
       data-picture={natural ? (natural.w > natural.h ? "wide" : "tall") : undefined}
+      // At rest the fill alone sets the picture apart (a line too would draw a second box inside the frame's); enlarged,
+      // the line marks the picture being read.
       className={cn(
         "relative w-full rounded-(--inbox-r-md) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
         isExpanded
           ? "flex flex-col border-lit-line bg-bg"
-          : "flex justify-center overflow-hidden border-line bg-(--inbox-fill) p-(--inbox-sp-2)",
+          : "flex justify-center overflow-hidden border-transparent bg-(--inbox-fill) p-(--inbox-sp-2)",
         // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
         !natural && "min-h-72",
       )}

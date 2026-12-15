@@ -22,6 +22,8 @@ type Props = {
   /** The writer's words for this embed (a Markdown image's alt text): what tells it apart from the frames beside it. */
   caption?: string;
   size: "inline" | "card" | "full";
+  /** The space around the frame, the text it stands in decides (MarkdownBody's flow). */
+  className?: string;
 };
 
 /** Reference to a deliverable version embedded inside report text or cards; opens inline without modals. */
@@ -40,8 +42,11 @@ export function DeliverableLink({
   );
 }
 
+// The frame's own words sit a step under the text around it (the writer's caption in sm, the deliverable's name and
+// its actions in xs and muted), so a bold line written above a frame and the frame's caption never read as two
+// headings in a row.
 const SHELL = "flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) pt-(--inbox-sp-2) pb-(--inbox-sp-3)";
-const CAPTION = "m-0 pt-(--inbox-sp-1) font-semibold wrap-anywhere text-ink";
+const CAPTION = "m-0 pt-(--inbox-sp-1) text-sm font-medium wrap-anywhere text-ink";
 
 /**
  * Compact inline/card deliverable preview for Markdown embeds; expanding routes directly
@@ -67,7 +72,7 @@ export function DeliverableFrame(props: Props) {
   const caption = props.caption?.trim();
   if (!data) {
     return (
-      <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={SHELL}>
+      <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={cn(SHELL, props.className)}>
         {caption && <p data-frame-caption="" className={CAPTION}>{caption}</p>}
         {read.isPending
           ? <RegionSkeleton shape="picture" />
@@ -89,7 +94,7 @@ export function DeliverableFrame(props: Props) {
     <section
       data-deliverable-frame=""
       aria-label={lead ?? name}
-      className={SHELL}
+      className={cn(SHELL, props.className)}
     >
       {lead && <p data-frame-caption="" className={CAPTION}>{lead}</p>}
       <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2)">
@@ -99,11 +104,11 @@ export function DeliverableFrame(props: Props) {
           data-frame-title=""
           aria-label={[t("deliverable.open"), name, versionLabel].join(" ")}
           title={current ? formatLogTime(current.created_at, i18n.language) : name}
-          className={cn("min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 hover:underline", lead ? "text-sm text-muted" : "font-semibold text-ink")}
+          className={cn("min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 hover:underline", lead ? "text-xs text-muted" : "text-sm font-medium text-ink")}
           onClick={() => openInboxDeliverable(taskId || undefined, id, opened)}
         >
           <span className="truncate">{name}</span>
-          <span className="shrink-0 tabular-nums">{versionLabel}</span>
+          <span className="shrink-0 tabular-nums text-muted">{versionLabel}</span>
           <Icon name="right" className="size-3.5 shrink-0 text-soft" />
         </Button>
         {current && data.latest && current.number !== data.latest && (
@@ -116,8 +121,9 @@ export function DeliverableFrame(props: Props) {
             {t("deliverable.latest", { n: data.latest })}
           </Button>
         )}
+        {/* The toggles' padding hangs outside, so their words line up with the frame's other words. */}
         {current && (data.latest ?? 0) > 1 && (
-        <div className="flex min-w-fit flex-1 flex-wrap items-center justify-between gap-(--inbox-sp-1)">
+        <div className="-mx-(--inbox-sp-2) flex min-w-fit flex-1 flex-wrap items-center justify-between gap-(--inbox-sp-1)">
           {canCompare && (
             <Button
               type="button"
@@ -148,7 +154,7 @@ export function DeliverableFrame(props: Props) {
         </div>
         )}
       </div>
-      {!lead && current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
+      {!lead && current?.change && <p className="m-0 text-sm text-muted">{current.change}</p>}
       {reasons.map(v => (
         <Button
           key={`${v.task}:${v.item}:${v.seq}:${v.version}`}
