@@ -2,7 +2,7 @@ import { isRunEnded, valuesText, type RunId } from '@alpacawork/contract';
 import { taskEnd } from '../analysis/rules.js';
 import type { ProjectedSummaryReader, TaskBundle, TaskDerived, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
 
-export function summarizeTask(bundle: TaskBundle): TaskSummary {
+export function summarizeTask(bundle: Pick<TaskBundle, 'task' | 'fileVersion'>): TaskSummary {
   const { path, meta, settings } = bundle.task;
   const { id, parentId, kind, lifecycle, state, baseState, hold, title, userRequested, analysisSubject } = meta;
   return { id, parentId, kind, lifecycle, state, baseState, hold, title, userRequested, analysisSubject, path,

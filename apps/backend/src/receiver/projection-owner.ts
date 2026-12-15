@@ -152,9 +152,11 @@ export class ProjectionOwner {
   private readonly history: ProjectedHistory;
   private auditAbort?: AbortController;
   private auditing?: Promise<unknown>;
+  private readonly assemblyReader: ControlStore;
   constructor(private readonly options: ProjectionOptions) {
     this.history = options.history ?? new ProjectedHistory();
     this.reader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
+    this.assemblyReader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
     this.release = options.log.register('projection', 0 as ChangeSeq);
   }
   get current(): PublishedFrame | undefined { return this.frame; }
@@ -294,10 +296,16 @@ export class ProjectionOwner {
     const changeKeys = [...keys, ...reloadKeys.values()];
     const reloadTasks = new Set([...repairing].filter(([, kinds]) => kinds.has('records')).map(([id]) => id));
     for (const id of retain ?? []) if (before?.records.isFrozen(id)) reloadTasks.add(id);
-    const change = full ? undefined : reloadTasks.size || reloadKeys.size
-      ? before!.records.reloadBundles(this.reader.connection, [...reloadTasks], pv, changeKeys)
-      : before!.records.advance(this.reader.connection, changeKeys, pv);
-    const settingsOnly = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size;
+    const change = full ? undefined : await this.assemblyReader.readAsync(() => {
+      const db = this.assemblyReader.connection;
+      // Establish the selected read point before the first checkpoint can yield. Published frames use the other reader.
+      db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+      return finishRecordsAsync(reloadTasks.size || reloadKeys.size
+        ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys)
+        : before!.records.advanceSteps(db, changeKeys, pv));
+    });
+    const reused = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size
+      ? new Set<string>() : undefined;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
     const freshNotices = new Map<string, Map<string, HeldNotice>>();
@@ -336,9 +344,10 @@ export class ProjectionOwner {
       // Settings affect the seat through wake rules. W01 closes the seat before profile and limit checks
       // for the terminal or inactive Tasks that freeze. Changes to Run availability still need assembly.
       const frozen = records.frozenBefore(id);
-      if (settingsOnly && frozen && frozen === before?.records.frozenBefore(id)
+      if (reused && frozen && frozen === before?.records.frozenBefore(id)
         && runRecordsAvailable(records) === runRecordsAvailable(before.records)) {
         const value = before.values.get(id);
+        reused.add(id);
         derived.set(id, value);
         return value;
       }
@@ -452,7 +461,7 @@ export class ProjectionOwner {
         }
         continue;
       }
-      if (value && value === old && records.isFrozen(id)) continue;
+      if (reused?.has(id)) continue;
       if (value && old && !runRecordsAvailable(records)) {
         const row = { ...value.row, ball: old.ball, notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } };
         value = { ...value, ball: old.ball, row, rowPresentation: rowPresentation(row, value.placements, value.runs),
@@ -622,6 +631,7 @@ export class ProjectionOwner {
   stop(): void { this.closed = true; this.pause(); }
   async close(): Promise<void> {
     this.stop();
-    try { await this.draining; await this.running; await this.auditing; } finally { this.release(); this.reader.close(); }
+    try { await this.draining; await this.running; await this.auditing; }
+    finally { this.release(); this.assemblyReader.close(); this.reader.close(); }
   }
 }

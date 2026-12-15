@@ -610,6 +610,8 @@ test('History reverse references cover exactly the Tasks named across all own an
 
 test('frozen History reopens previously read windows without loading unchanged records', async t => {
   const h = fixture(t), history = new ProjectedHistory(), journal = new ChangeLog();
+  const task = 'T3', child = 'T7', parent = 'P1', cause = 'T6';
+  log(h.db, task, 'history-parent', { kind: 'dependencies_changed', dependencies: { after: [parent], previous: [] } });
   log(h.db, 'T6', 'history-source', { kind: 'asked', askedTo: 'T7',
     decide: [{ choice: 'Synthetic choice' }], actor: { kind: 'placement', placementId: 'fixture-placement-6' } });
   log(h.db, 'T7', 'history-follow-up', { kind: 'asked', askedTo: 'T3', runId: 'R6',
@@ -625,9 +627,9 @@ test('frozen History reopens previously read windows without loading unchanged r
       person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   t.after(() => owner.close());
   await owner.start();
-  const task = 'T3', cause = 'T6', first = owner.current!;
+  const first = owner.current!;
   assert.ok(first.records.frozenVersion(task));
-  assert.ok(first.records.frozenVersion('T7'));
+  assert.ok(first.records.frozenVersion(child));
   const read = (frame: PublishedFrame) => withFrozenReads(() => history.read(frame, task));
   const opened = read(first);
   assert.ok(opened.events.some(event => event.causes?.some(item => item.taskId === cause)));
@@ -639,15 +641,19 @@ test('frozen History reopens previously read windows without loading unchanged r
     return owner.read(journal.append([{ kind: 'task', id }]));
   };
   const unrelated = await publish('T11', 'Unrelated title');
-  const parts = t.mock.method(Object.getPrototypeOf(unrelated.records), 'recordParts');
+  const reads = t.mock.method(Object.getPrototypeOf(unrelated.records), 'readFrozenBundle');
   const withCurrentPv = { ...opened, sourcePv: unrelated.pv };
   assert.deepEqual(read(unrelated), withCurrentPv);
   const previousWindow = withFrozenReads(() => history.read(unrelated, task, older));
   assert.deepEqual(previousWindow, { ...firstOlder, sourcePv: unrelated.pv });
-  assert.deepEqual(parts.mock.calls.map(call => call.arguments), []);
+  assert.equal(reads.mock.callCount(), 0);
 
   const updated = await publish(cause, 'Renamed cause task');
   assert.equal(read(updated).tasks?.[cause]?.title, 'Renamed cause task');
+  for (const [id, title] of [[child, 'Renamed child task'], [parent, 'Renamed parent project']] as const) {
+    assert.notEqual(opened.tasks?.[id]?.title, undefined);
+    assert.equal(read(await publish(id, title)).tasks?.[id]?.title, title);
+  }
   const lifecycle = async (state: 'doing' | 'done') => {
     h.db.prepare('UPDATE tasks SET base_state=?,revision=revision+1 WHERE external_id=?').run(state, task);
     return owner.read(journal.append([{ kind: 'task', id: task }]));
@@ -662,12 +668,11 @@ test('frozen History reopens previously read windows without loading unchanged r
   const expected = windows.map(window => withFrozenReads(() => fresh.read(frozen, task, window)));
   const simultaneous = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(frozen, task, window))));
   assert.deepEqual(simultaneous, expected);
-  parts.mock.resetCalls();
   const next = await publish('T11', 'Another unrelated title');
-  parts.mock.resetCalls();
+  reads.mock.resetCalls();
   const reopened = await Promise.all(windows.map(window => withFrozenReads(() => history.readAsync(next, task, window))));
   assert.deepEqual(reopened, expected.map(value => ({ ...value, sourcePv: next.pv })));
-  assert.deepEqual(parts.mock.calls.map(call => call.arguments), []);
+  assert.equal(reads.mock.callCount(), 0);
 });
 
 test('a context window written in the settings reaches every working Run\'s ring on the settings change alone', t => {

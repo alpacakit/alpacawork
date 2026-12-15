@@ -45,7 +45,7 @@ import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, currentJoinedMessages, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
+import { bundleReadsForKey, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
 import { resetPosition, responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
@@ -595,8 +595,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (this.unassembled.size) throw new FrozenRecordsMoved(fence.log.latest);
     const range = fence.log.readSince(fence.applied);
     if (range.kind === 'overflow') throw new FrozenRecordsMoved(range.through);
+    const joined = joinedMessagesAt(db);
     for (const key of recordKeys(db, range.batches.flatMap(batch => batch.keys))) {
-      const targets = this.bundleReadTargets(db, key);
+      const targets = this.bundleReadTargets(db, key, joined);
       const protectedTask = (id: TaskId) => task === undefined ? this.isFrozen(id) : id === task;
       if (targets.fence === 'all' || targets.owners.some(protectedTask) ||
         targets.reads.some(([id]) => protectedTask(id))) throw new FrozenRecordsMoved(range.through);
@@ -736,8 +737,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         WHERE t.external_id=? AND ${visibleTaskDeliverable}`).get(id)!;
       put('deliverableCount', Number(row.count));
     }
-    if (read.has('fileVersion')) put('fileVersion', this.observations.fileVersion ? this.observations.fileVersion(id) : '');
+    if (read.has('fileVersion')) put('fileVersion', this.observedFileVersion(id));
     return value;
+  }
+  private observedFileVersion(id: TaskId): string | null {
+    return this.observations.fileVersion ? this.observations.fileVersion(id) : '';
   }
   private inputEdges = new RecordsMap<readonly Edge[]>();
   private *readInputSteps(db: DatabaseSync, ids?: readonly string[]): RecordWork<void> {
@@ -863,14 +867,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }) };
   }
   /** Resolve readers at a SQLite read point, retaining links from this frame when a row was removed. */
-  private bundleReadTargets(db: DatabaseSync, key: ChangeKey): {
+  private bundleReadTargets(db: DatabaseSync, key: ChangeKey, joined: ReturnType<typeof joinedMessagesAt>): {
     owners: readonly TaskId[]; reads: readonly BundleRead[]; runs: readonly RunId[]; fence: 'all' | 'targets';
     identity?: ResolvedIdentity;
   } {
     if (key.kind === 'config') {
       // The configured context window feeds the ring of every working Run.
       const runs = [...this.runs.values()].filter(fact => fact.record.state === 'running').map(fact => fact.record.id);
-      const reads = runs.flatMap(id => [...this.bundleReadTargets(db, { kind: 'activity', id }).reads]);
+      const reads = runs.flatMap(id => [...this.bundleReadTargets(db, { kind: 'activity', id }, joined).reads]);
       return { owners: empty, reads, runs, fence: 'all' as const };
     }
     if (key.kind === 'field_def' || key.kind === 'project_field') {
@@ -888,14 +892,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const caller = key.kind === 'run' && run ? this.runs.get(run)?.record.caller?.run : undefined;
     if (run && messages.size) {
       for (const message of this.joinedMessages(run)) messages.add(message);
-      for (const message of currentJoinedMessages(db, run)) messages.add(message);
+      for (const message of joined(run)) messages.add(message);
     }
     const reads = bundleReadsForKey(db, key, owners, {
       previousSender: caller && this.runOwner(caller), messages: [...messages],
       messageTasks: id => this.messageTasks(id),
       joinedToRequest: id => {
         const carrier = this.coordinatorRunByRequest(id);
-        return [...(carrier ? this.joinedMessages(carrier) : []), ...currentJoinedMessages(db, { request: id })];
+        return [...(carrier ? this.joinedMessages(carrier) : []), ...joined({ request: id })];
       },
     });
     return { owners, reads: [...reads], runs: run ? [run] : [], identity,
@@ -908,6 +912,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   *advanceSteps(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
     if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
     const keys = recordKeys(db, written);
+    const joined = joinedMessagesAt(db);
     const next = this.fork(pv), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
     const changedRuns = new Set<RunId>(), recordRunKeys = new Set<RunId>(), inputIds = new Set<string>();
@@ -926,7 +931,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
     for (const key of keys) {
       yield;
-      const { owners: ids, reads: targets, runs, identity } = this.bundleReadTargets(db, key);
+      const { owners: ids, reads: targets, runs, identity } = this.bundleReadTargets(db, key, joined);
       if (identity) next.readIdentity(db, key, identity);
       if (key.kind === 'tally') next.tallies = next.tallies.set(key.id, true);
       if (key.kind === 'field_def') {
@@ -1021,6 +1026,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return { bundle, summary: summarizeTask(bundle) };
   }
   residentTaskRecords(id: TaskId): HeldTaskRecords | undefined { return this.tasks.get(id); }
+  readTaskSummary(db: DatabaseSync, id: TaskId): TaskSummary | undefined {
+    const task = readProjectionTaskHead(db, id);
+    return task && summarizeTask({ task, fileVersion: this.observedFileVersion(id) });
+  }
   summary(id: TaskId): TaskSummary | undefined {
     const retained = this.tasks.get(id)?.summary ?? this.frozen.get(id)?.summary;
     if (retained) return retained;

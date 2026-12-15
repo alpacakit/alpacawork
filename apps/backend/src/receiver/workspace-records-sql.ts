@@ -163,18 +163,33 @@ for (const { key, route, parts } of [...Object.values(recordColumnRules).flatMap
 }
 const partsFor = (key: ChangeKey['kind'], route: ReadRoute): readonly BundlePart[] => [...partsByRoute.get(key)?.get(route) ?? []];
 
-/** Current joined requests for a coordinator trial or its request's latest trial. */
-export function currentJoinedMessages(db: DatabaseSync, carrier: string | { request: string }): string[] {
-  const trial = typeof carrier === 'string';
-  return db.prepare(`WITH host AS (
-    SELECT id,request_id,conversation_id FROM runs WHERE task_id IS NULL AND
-      ${trial ? 'id=?' : 'request_id=? ORDER BY attempt DESC LIMIT 1'}
-  )
-  SELECT DISTINCT child.request_id FROM host
-  JOIN runs preceding ON preceding.request_id=host.request_id AND preceding.id<=host.id
-  JOIN runs child ON child.conversation_id=host.conversation_id
-    AND child.state='joined' AND child.into_id='R'||preceding.id`)
-    .all(trial ? runNumber(carrier) : carrier.request).map(row => String(row.request_id));
+/** Resolve joined Requests once per conversation at this read point, including those joined into an earlier trial. */
+export function joinedMessagesAt(db: DatabaseSync) {
+  type Joined = { trial: number; message: string };
+  const conversations = new Map<string, Map<string, Joined[]>>();
+  return (carrier: string | { request: string }): string[] => {
+    const trial = typeof carrier === 'string';
+    const host = db.prepare(`SELECT id,request_id,conversation_id FROM runs WHERE task_id IS NULL AND
+      ${trial ? 'id=?' : 'request_id=? ORDER BY attempt DESC LIMIT 1'}`).get(trial ? runNumber(carrier) : carrier.request);
+    if (!host) return [];
+    const conversation = String(host.conversation_id);
+    let byHost = conversations.get(conversation);
+    if (!byHost) {
+      byHost = new Map();
+      const joined = db.prepare(`SELECT preceding.request_id AS host, preceding.id AS trial, child.request_id AS message
+        FROM runs child JOIN runs preceding ON preceding.id=CAST(substr(child.into_id,2) AS INTEGER)
+        WHERE child.conversation_id=? AND child.state='joined' AND child.into_id='R'||preceding.id`).all(conversation);
+      for (const row of joined) {
+        const key = String(row.host);
+        const messages = byHost.get(key) ?? [];
+        messages.push({ trial: Number(row.trial), message: String(row.message) });
+        byHost.set(key, messages);
+      }
+      conversations.set(conversation, byHost);
+    }
+    const children = byHost.get(String(host.request_id)) ?? [];
+    return [...new Set(children.filter(join => join.trial <= Number(host.id)).map(join => join.message))];
+  };
 }
 
 /** A changed row can supply facts to its owner's bundle and to other bundles that refer to it. */

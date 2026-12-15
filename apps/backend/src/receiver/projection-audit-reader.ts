@@ -1,9 +1,10 @@
 /** Discover a finite audit read set, then refresh it in batches at the caller's SQLite read point. */
 import type { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import type { ChangeKey } from '@alpacawork/db';
 import { currentRequestRun } from '@alpacawork/runs';
 import type { RunId } from '@alpacawork/contract';
-import type { RecordsReader, TaskBundle } from './projection-contract.js';
+import type { RecordsReader, TaskBundle, TaskSummary } from './projection-contract.js';
 import { DatabaseWorkspaceRecords, ownerLookup } from './workspace-records.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import { readPoint } from './workspace-records-sql.js';
@@ -26,6 +27,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
   const closed = new Set<string>(), targets = new Map<string, TaskBundle['runs'] | undefined>();
   const owners = new Map<string, string | undefined>();
   const requests = new Map<string, { id: RunId; into: RunId | undefined } | undefined>();
+  const summaries = new Map<string, TaskSummary | undefined>();
   const awaitingBundle = Symbol('audit bundle has not been refreshed');
   const childRows = db.prepare('SELECT external_id FROM tasks WHERE parent_id=(SELECT id FROM tasks WHERE external_id=?)');
   const inputRows = db.prepare('SELECT input_id FROM run_inputs WHERE instruction_run_no=?');
@@ -54,11 +56,13 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
   };
   const bundle = (id: string) => taskRecords(id)?.bundle;
   const summary = (id: string) => {
-    if (current.isFrozen(id) && !loaded.has(id)) {
-      pendingTasks.add(id);
-      return current.summary(id);
+    if (loaded.has(id)) return current.summary(id);
+    if (!summaries.has(id)) {
+      const observed = current.readTaskSummary(db, id), held = original.summary(id);
+      if (!isDeepStrictEqual(observed, held)) pendingTasks.add(id);
+      summaries.set(id, observed);
     }
-    return taskRecords(id)?.summary;
+    return summaries.get(id);
   };
   const run = (id: RunId) => {
     need({ kind: 'run', id });
