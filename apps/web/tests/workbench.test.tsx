@@ -146,7 +146,7 @@ test("the phone opens details over the list, lets the reader reach files and res
     expect(title("T1")).toBeTruthy();
     expect(reader().dataset.readerMode).toBe("sheet");
     // The sheet's tab row leads to the task's details, whose rows open its files beside History.
-    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(within(reader()).getByRole("button", { name: "Overview" }));
     await unfold("artifacts");
     fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
@@ -159,7 +159,7 @@ test("the phone opens details over the list, lets the reader reach files and res
     expect(useViewStore.getState().reader.open).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
     // Closing an opened item via its tab × restores focus to the active tab.
-    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(within(reader()).getByRole("button", { name: "Overview" }));
     fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
     const closeTab = within(reader()).getByRole("button", { name: "Close notes.md" });
@@ -203,7 +203,7 @@ test("phone Escape yields to an open coordinator over a file and returns Context
       files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
       home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
     // Open a file tab on phone, then open the coordinator sheet over it.
-    fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    fireEvent.click(within(reader()).getByRole("button", { name: "Overview" }));
     await unfold("artifacts");
     fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");

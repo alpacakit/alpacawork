@@ -81,6 +81,23 @@ export const adopted = (verdict: Pick<TurnVerdict, "code"> | null | undefined) =
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
+/** Where one person's work stands now: a report's end, or `back` for a report sent back and not put right since. */
+export type Standing = Ends["end"] | "back";
+/**
+ * Where one person's work stands now, in one word: a Run of theirs that failed after their last report, else where that
+ * report stands — taken, set aside, failed, sent back (`back`), or sent back and where its fix got to; null while nobody
+ * has judged it. How it got there (each time it was sent back, and why) is said only where it is asked for.
+ */
+export function standing(report: TurnJob, outcome: Pick<SeatOutcome, "failed" | "afterFailure"> | null): Standing | null {
+  if (report.report?.failure || outcome?.failed && !outcome.afterFailure) return "failed";
+  const verdict = verdictOf(report);
+  if (adopted(verdict)) return "adopted";
+  if (setAside(verdict)) return "dropped";
+  if (!sentBack(verdict)) return null;
+  // A fix someone else reported, not judged yet, leaves this report where the verdict put it.
+  const fix = verdict!.next?.last.end;
+  return !fix || fix === "reported" ? "back" : fix;
+}
 export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
 
 type Ends = { end: NonNullable<TurnVerdict["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };
@@ -172,7 +189,11 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
   // A known writing Run identifies its participant even when several use the same model.
   const ranBy = new Map(work.jobs.flatMap(job => job.runs.map(run => [run as string, job.seat])));
   return [
-    ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
+    // Work is listed at its result, its end, its last request, or with none of them, its Run's start. Work that says no time has no place among the rows.
+    ...work.jobs.flatMap((job): WorkItem[] => {
+      const at = job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at;
+      return at ? [{ key: job.id, at, seat: job.seat, kind: "job", job }] : [];
+    }),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
     // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,

@@ -134,7 +134,8 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   await act(async () => calls[0]!.answer({
     latest: 5, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
     version: { number: 4, based_on: 3, change: null, source: "person", created_at: at },
-    parts: [link(4)], preceding: 3, following: 5, verdicts: [{ seq: 2, kind: "ng" }], addresses: [], run: null,
+    parts: [link(4)], preceding: 3, following: 5,
+    verdicts: [{ seq: 2, kind: "ng", role: "subject", final: true, inEffect: false }], addresses: [], run: null,
   }));
   const request = (key: string) => calls.find(c => new URL(c.url, "https://example.org").searchParams.has(key));
   await waitFor(() => expect(request("from") && request("checks")).toBeDefined());
@@ -147,6 +148,7 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
         task: "T1", item: "C1", text: "Map", verdicts: [2, 3, 4].map(version => ({
           kind: "ng", seq: version, version, note: `Missing gate ${version}`, at,
           preview: null, run_id: null, evidence: [], addressedBy: [],
+          final: true, inEffect: version === 4,
         })),
       }],
     });

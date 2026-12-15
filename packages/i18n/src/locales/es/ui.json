@@ -543,7 +543,7 @@
     "chatHeightEdge": "Cambiar la altura de la conversación",
     "columnEdge": {
       "left": "Cambiar el ancho de la lista",
-      "right": "Cambiar el ancho de los detalles"
+      "right": "Cambiar el ancho del resumen"
     },
     "widgets": {
       "card": {
@@ -565,7 +565,7 @@
         "done": "Previa"
       }
     },
-    "side": "Detalles de la tarea",
+    "side": "Resumen",
     "history": "Historial",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",

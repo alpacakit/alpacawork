@@ -50,8 +50,9 @@ export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => ver
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 
-const END_TONE = { adopted: "var(--done)", sentBack: "var(--sent-back)", dropped: "var(--stopped)", failed: "var(--error)" } as const;
-const END_ICON = { adopted: "check", sentBack: "reply", dropped: "close", failed: "error" } as const satisfies Record<string, IconName>;
+// `back`: a result sent back and not put right since; `sentBack`: its fix sent back again.
+const END_TONE = { adopted: "var(--done)", back: "var(--sent-back)", sentBack: "var(--sent-back)", dropped: "var(--stopped)", failed: "var(--error)" } as const;
+const END_ICON = { adopted: "check", back: "reply", sentBack: "reply", dropped: "close", failed: "error" } as const satisfies Record<string, IconName>;
 type End = "working" | "reported" | "interrupted" | keyof typeof END_TONE;
 
 export function useTurnWords() {
@@ -87,10 +88,11 @@ export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; 
   if (end === "reported") return null;
   // A fix that stopped or went wrong before its result: said calmly where only its kind of end is known.
   if (end === "interrupted") return <span className="text-soft">{t("turns.end.interrupted")}</span>;
-  const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack") : t(`turns.end.${end}`);
+  const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack")
+    : end === "back" ? t("turns.took.fix") : t(`turns.end.${end}`);
   if (end === "working") return <span className="text-soft">{word}</span>;
   // Quiet: a later turn's end beside this turn's own verdict, which it must not outweigh; its mark keeps the colour.
-  const tone = end === "sentBack" ? SENT_BACK_INK : END_TONE[end];
+  const tone = end === "sentBack" || end === "back" ? SENT_BACK_INK : END_TONE[end];
   return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap ${quiet ? "text-row-words" : "font-semibold"}`} style={quiet ? undefined : { color: tone }}>
     <span className="inline-flex" style={{ color: tone }}><Icon name={END_ICON[end]} className="size-3.5" /></span>{word}</span>;
 }
@@ -130,19 +132,19 @@ export function useEndingWords() {
 const RESULT_ICONS = { adopted: "check", sentBack: "reply", dropped: "close" } as const;
 export const resultIcon = (kind: Exclude<ResultKind, "held">) => RESULT_ICONS[kind];
 
-export function ResultTag({ kind, judge, count }: { kind: ResultKind; judge?: string; count?: number }) {
+export function ResultTag({ kind, judge }: { kind: ResultKind; judge?: string }) {
   const { t } = useTurnWords();
   const word = kind === "sentBack" ? t("turns.took.fix") : kind === "held" ? t("turns.flow.held")
     : kind === "adopted" ? t("turns.took.adopted") : t("turns.took.dropped");
   return <span data-flow-result={kind} className={`flow-result text-xs flow-result-${kind}`}
     aria-label={judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined}>
-    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}{count !== undefined && <span>{count}</span>}
+    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}
   </span>;
 }
 
 export function WorkingTag({ since }: { since: string }) {
   const { t, length } = useTurnWords();
   const minutes = useClockValue(now => Math.max(0, Math.floor((now - Date.parse(since)) / 60000)));
-  return <span data-flow-working-tag className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
+  return <span className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
     {t("turns.head.working")} <span>{length(minutes * 60000)}</span></span>;
 }

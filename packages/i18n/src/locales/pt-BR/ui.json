@@ -543,7 +543,7 @@
     "chatHeightEdge": "Alterar a altura da conversa",
     "columnEdge": {
       "left": "Alterar a largura da lista",
-      "right": "Alterar a largura dos detalhes"
+      "right": "Alterar a largura do resumo"
     },
     "widgets": {
       "card": {
@@ -565,7 +565,7 @@
         "done": "Anterior"
       }
     },
-    "side": "Detalhes da tarefa",
+    "side": "Resumo",
     "history": "Histórico",
     "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",

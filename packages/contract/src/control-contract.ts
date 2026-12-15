@@ -1,4 +1,4 @@
-import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
+import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
 import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextUsageSchema, contextViewSchema } from './agent-context.js';
@@ -777,6 +777,7 @@ export const taskReportResultSchema = taskWriteResultSchema.extend({
 /** `task request` sends a Request (an instruction or a send-back) or records an answer to the Task's question. */
 export const taskRequestResultSchema = taskWriteResultSchema.extend({
   ignoredDecision: z.literal(true).optional(),
+  warnings: z.array(checklistWarningSchema).optional(),
   outcome: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('request_accepted'), opId: z.string().min(1), request: requestReceiptSchema, answers: logIdSchema.optional() }).strict(),
     z.object({ kind: z.literal('answered'), opId: z.string().min(1) }).strict(),

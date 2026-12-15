@@ -159,7 +159,7 @@ test("a short request keeps its preview and opens to the assignment details", ()
   }
 });
 
-test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", () => {
+test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", async () => {
   const ui = (value: Work) => page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
   // The owner's own two steps: every choice keeps both, two rows are read in either order, and one lane needs no mark.
   const own = (id: string, minute: number) => ({ ...job(id, minute), seat: "o" });
@@ -168,18 +168,20 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(alone.container.querySelectorAll("[data-turn-job]")).toHaveLength(2);
   alone.unmount();
   // A reason and a job that only used tokens: "requests and results" would leave no request or result, so it is not offered.
-  const used = { ...own("u", 2), request: null, requests: [] };
+  const used = { ...own("u", 2), at: at(2), request: null, requests: [] };
   const reason = { kind: "placed" as const, id: "p", at: at(1), seat: "o", code: "exception" as const, note: "why", modelId: null, effort: null };
   const quiet = render(ui({ ...work([used]), seats: [seat("o", "owner")], notes: [reason] }));
   expect(quiet.container.querySelector("[data-lane-head]")).toBeNull();
   quiet.unmount();
-  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice, the order turns, and both lanes are marked.
+  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice in the single filter menu, the order turns, and both lanes are marked as non-interactive legend marks.
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
-  const options = [...two.container.querySelectorAll("option")].map(option => option.getAttribute("value"));
-  expect(options).toEqual(["", "m", "n"]);
   expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
-  expect(two.container.querySelector("[data-lane-names]")).toBeNull();
+  expect(two.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
+  fireEvent.click(two.container.querySelector("[data-flow-filter]")!);
+  const popup = await two.findByRole("dialog");
+  const options = [...popup.querySelectorAll("[data-flow-filter-option]")].map(option => option.getAttribute("data-flow-filter-option"));
+  expect(options).toEqual(["", "m", "n"]);
 });
 
 test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
@@ -212,7 +214,7 @@ test("newest first, a lane working now runs unbroken from its mark over the work
 });
 
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
-  const used = { ...job("u", 2), request: null, requests: [], skills: ["alpacawork"] };
+  const used = { ...job("u", 2), at: at(2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const note = container.querySelector("li[data-turn-note]:has([data-turn-used])")!;
@@ -273,19 +275,25 @@ test("the timeline heading and the seat summary use the mark of the agent that r
   expect(mark("m")?.querySelector("[data-agent-mark]")).toBeNull();
 });
 
-test("a mobile participant can filter the timeline without obscuring the request’s recipient", async () => {
+test("a mobile participant can filter the timeline from the single filter menu without obscuring the request’s recipient", async () => {
   read.narrow = true;
   const value = { ...work([{ ...job("1", 1), placement: "first" }, { ...job("2", 2), placement: "second" }]),
     seats: [seat("o", "owner"), { ...seat("m", "member"), agents: 2 }] };
   const { container, getByRole, findByRole } = render(page(client(), <Flow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const trigger = getByRole("button", { name: "turns.flow.participants" });
+  // Only the filter button opens the menu; the lane legend is not a second filter trigger.
+  expect(container.querySelectorAll("[data-lane-head] button")).toHaveLength(1);
+  const trigger = getByRole("button", { name: "turns.filter.label" });
   fireEvent.click(trigger);
   const popup = await findByRole("dialog");
-  expect(popup.querySelectorAll("button[aria-pressed]")).toHaveLength(3);
-  fireEvent.click(popup.querySelectorAll("button[aria-pressed]")[2]!);
+  const options = popup.querySelectorAll("button[data-flow-filter-option]");
+  expect(options).toHaveLength(3);
+  fireEvent.click(options[2]!);
   expect(container.querySelector('[data-turn-job="1"]')).toBeNull();
   expect(container.querySelector('[data-turn-job="2"] [data-turn-to]')).not.toBeNull();
+  // Clearing the active filter brings all rows back.
+  fireEvent.click(getByRole("button", { name: "turns.filter.clear" }));
+  expect(container.querySelector('[data-turn-job="1"]')).not.toBeNull();
 });
 
 test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {
@@ -407,9 +415,9 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
 
 /** A working person as the card shows one, reduced to what the turn gives it: what they were asked, what came of it, and its press. */
 function Person({ run, live }: { run: { id: string; placementId: string }; live: LiveTurn }) {
-  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part);
-  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={live.people.has(key)} onClick={event => live.toggle(key, event.currentTarget)}>
-    {aim && <span data-turn-aim>{aim}</span>}{part && <LiveOutcome part={part} />}</button></div>;
+  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part), open = live.people.has(key);
+  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}>
+    {aim && <span data-turn-aim>{aim.words}</span>}{part && <LiveOutcome part={part} open={open} />}</button></div>;
 }
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
@@ -442,7 +450,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   expect(container.querySelector("[data-turn-flow], [data-turn-job]")).toBeNull();
 });
 
-test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
+test("in the card, a person keeps what was sent back of them on another model, said only opened, and stays open when done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
@@ -456,16 +464,18 @@ test("in the card, a person keeps what was sent back of them on another model, a
   }
   read.work.mockImplementation(async () => value(false));
   const queries = client(), { container, rerender } = render(page(queries, <Card done={false} />));
-  await waitFor(() => expect(container.querySelector("[data-turn-outcome]")).not.toBeNull());
-  expect(container.querySelectorAll("[data-turn-seat]")).toHaveLength(1);
+  await waitFor(() => expect(container.querySelectorAll("[data-turn-seat]")).toHaveLength(1));
+  // Folded, the card says what they are at, not how their earlier reports were taken.
+  expect(container.querySelector("[data-turn-outcome]")).toBeNull();
   fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
+  await waitFor(() => expect(container.querySelector("[data-turn-outcome]")).not.toBeNull());
   read.work.mockImplementation(async () => value(true));
   rerender(page(queries, <Card done />));
   await waitFor(() => expect(container.textContent).toContain("done 2"));
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
-  // Open, its words stay above what came of it, as folded.
+  // Open, what came of it stands above the report, which can run screens long.
   const said = container.querySelector("li [data-working-said]")!, outcome = container.querySelector("li [data-turn-outcome]")!;
-  expect(said.compareDocumentPosition(outcome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(outcome.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container.querySelector("[data-turn-flow]")).toBeNull();
 });
 
