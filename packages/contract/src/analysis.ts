@@ -3,6 +3,7 @@ import { runBasisSchema, runTestSchema } from './run-summary.js';
 import { compactionMetrics } from './agent-context.js';
 import { z } from 'zod';
 import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { checkIdSchema, checklistIdSchema } from './checklists.js';
 import { deliverableId, versionRef } from './deliverables.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
@@ -102,7 +103,7 @@ export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 
 export const analysisTurnRoleSchema = z.enum(['owner', 'member', 'coordinator']);
 export const analysisTurnValueSchema = z.enum(['tokens', 'output', 'runMs', 'wall', 'launches']);
 export const analysisTurnTakenSchema = z.enum([...DECISION_CODES, 'none', 'unknown']);
-const turnPaging = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
+const analysisPaging = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
 const turnScope = { ...scope, task: taskIdSchema.optional(), scope: z.enum(['self', 'subtree']).optional() };
 const turnListFields = {
   ...dates.shape, ...usageFilters.shape,
@@ -112,7 +113,7 @@ const turnListFields = {
   by: analysisTurnBySchema.optional(), key: z.string().min(1).max(512).optional(), value: analysisTurnValueSchema.optional(),
 };
 export const analysisTurnsInput = z.strictObject({
-  ...turnScope, ...turnPaging, ...turnListFields,
+  ...turnScope, ...analysisPaging, ...turnListFields,
   turn: turnKeySchema.optional(), job: z.string().min(1).max(512).optional(),
 }).superRefine((input, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
@@ -137,6 +138,73 @@ export const analysisHeadSchema = z.strictObject({
   timeZone: z.string(), today: analysisDaySchema, firstDay: analysisDaySchema.nullable(), project: projectIdSchema.nullable(),
   period: days, previous: days.nullable(),
 });
+
+// The ranking, a selected row and the source records use the same scope and civil dates.
+export const analysisStatsInput = z.strictObject({
+  ...scope, ...dates.shape, ...analysisPaging,
+  by: z.enum(['check', 'category', 'deliverable']),
+  kind: z.enum(['task', 'evidence', 'all']).optional(),
+  sort: z.enum(['count', 'tasks', 'runMs', 'tokens', 'retries', 'changes']).optional(),
+  key: z.string().min(1).max(1024).optional(),
+  records: z.enum(['verdicts', 'linked', 'versions']).optional(),
+}).superRefine(validateDates).superRefine((input, ctx) => {
+  const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (input.by !== 'deliverable') {
+    if (input.kind) issue('kind', 'Choose a kind only for deliverables');
+    if (input.sort === 'changes') issue('sort', 'Only deliverables have changed parts');
+    if (input.records === 'versions') issue('records', 'Only deliverables have versions');
+  }
+  if (input.records && !input.key) issue('key', 'Use a row key to list its records');
+  if (input.key && !input.records && (input.limit || input.cursor)) issue('records', 'Choose which records to page');
+});
+const statsUsage = {
+  runMs: measurement.nullable(), tokens: measurement.nullable(), missingRunMs: count, missingTokens: count,
+};
+// Counts of eligible items and first successes, then means over successes (per metric, excluding missing paths).
+const statsFirstOk = z.strictObject({
+  eligible: count, reached: count, switched: count, attempts: measurement.nullable(), retries: measurement.nullable(), ...statsUsage,
+});
+const statsActor = {
+  agent: z.string().nullable(), model: z.string().nullable(), effort: z.string().nullable(),
+};
+const statsModel = z.strictObject({ ...statsActor, count, ...statsUsage, firstOk: statsFirstOk.nullable() });
+const statsDay = z.strictObject({ day: analysisDaySchema, ok: count, ng: count, ngShare: share });
+const statsChanges = { changes: count.nullable(), pathOnly: count };
+const statsRow = z.strictObject({
+  key: z.string(), name: z.string().nullable(), path: z.string().nullable(),
+  catalog: taskIdSchema.nullable(), check: checkIdSchema.nullable(),
+  deliverable: deliverableId.nullable(), task: taskIdSchema.nullable(), evidence: z.boolean(),
+  tasks: count, items: count, ok: count, ng: count, linked: count, versions: count, ...statsChanges,
+  ...statsUsage, firstOk: statsFirstOk, small: z.boolean(),
+});
+const statsDetail = z.strictObject({
+  row: statsRow, models: z.array(statsModel), distribution: z.array(z.strictObject({ attempts: count, items: count })),
+});
+const statsSource = {
+  task: taskIdSchema, at: z.iso.datetime({ offset: true }), run: runIdSchema.nullable(), ...statsActor,
+  divisor: count.nullable(), runMs: measurement.nullable(), tokens: measurement.nullable(),
+};
+const statsRecord = z.discriminatedUnion('kind', [
+  z.strictObject({ ...statsSource, kind: z.enum(['ok', 'ng']), seq: count, item: checklistIdSchema, valid: z.boolean(),
+    subjects: z.array(versionRef) }),
+  z.strictObject({ ...statsSource, kind: z.literal('version'), version: count, basedOn: count.nullable(),
+    change: z.string().nullable(), ...statsChanges }),
+]);
+export const analysisStatsViewSchema = z.strictObject({
+  head: analysisHeadSchema, by: analysisStatsInput.shape.by, kind: analysisStatsInput.shape.kind.unwrap().nullable(),
+  // First observed day of this series. Missing days have no verdicts and no share.
+  firstDay: analysisDaySchema.nullable(), trend: z.array(statsDay),
+  rows: z.array(statsRow), detail: statsDetail.nullable(), records: z.array(statsRecord),
+  total: count, cursor: z.string().nullable(),
+});
+export type AnalysisStatsInput = z.infer<typeof analysisStatsInput>;
+export type AnalysisStatsView = z.infer<typeof analysisStatsViewSchema>;
+export type AnalysisStatsRow = z.infer<typeof statsRow>;
+export type AnalysisStatsDetail = z.infer<typeof statsDetail>;
+export type AnalysisStatsModel = z.infer<typeof statsModel>;
+export type AnalysisStatsFirstOk = z.infer<typeof statsFirstOk>;
+export type AnalysisStatsDay = z.infer<typeof statsDay>;
+export type AnalysisStatsRecord = z.infer<typeof statsRecord>;
 
 const turnTokensSchema = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count });
 export const analysisTurnUsageSchema = z.strictObject({
@@ -193,7 +261,7 @@ export const analysisTurnDetailSchema = z.strictObject({
 export const analysisTurnsViewSchema = z.union([analysisTurnsListSchema, analysisTurnDetailSchema, analysisTurnTextSchema]);
 export type AnalysisTurnsInput = z.infer<typeof analysisTurnsInput>;
 export type AnalysisTurnListInput = Omit<AnalysisTurnsInput, 'turn' | 'job'>;
-export type AnalysisTurnInput = Pick<AnalysisTurnsInput, keyof typeof turnScope | keyof typeof turnPaging | 'job'> & { turn: string };
+export type AnalysisTurnInput = Pick<AnalysisTurnsInput, keyof typeof turnScope | keyof typeof analysisPaging | 'job'> & { turn: string };
 export type AnalysisTurnRole = z.infer<typeof analysisTurnRoleSchema>;
 export type AnalysisTurnsView = z.infer<typeof analysisTurnsViewSchema>;
 export type AnalysisTurnsList = z.infer<typeof analysisTurnsListSchema>;
