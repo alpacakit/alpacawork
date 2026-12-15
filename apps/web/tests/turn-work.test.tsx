@@ -465,9 +465,9 @@ test("in the card, a person keeps what was sent back of them on another model, s
   rerender(page(queries, <Card done />));
   await waitFor(() => expect(container.textContent).toContain("done 2"));
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
-  // Open, its words stay above what came of it, as folded.
+  // Open, what came of it stands above the report, which can run screens long.
   const said = container.querySelector("li [data-working-said]")!, outcome = container.querySelector("li [data-turn-outcome]")!;
-  expect(said.compareDocumentPosition(outcome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(outcome.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container.querySelector("[data-turn-flow]")).toBeNull();
 });
 

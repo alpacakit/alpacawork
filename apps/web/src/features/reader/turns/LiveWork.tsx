@@ -7,7 +7,7 @@ import { CapCentred } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { AgentLabel } from "@/features/people/AgentLabel";
-import { reportEnd, seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
+import { seatOutcome, standing, workItems, type SeatOutcome, type Standing } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
 import { useHandOver } from "../hand-over";
@@ -24,7 +24,7 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
-type DonePart = Part & { at: string; words: string; reportKey: string; reportJob: TurnJob };
+type DonePart = Part & { at: string; words: string; reportKey: string; reportJob: TurnJob; end: Standing | null };
 
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
@@ -89,7 +89,7 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
       const reported = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1);
       if (reported?.report) done.push({
         ...part, seat: seats.get(reported.seat)!, at: reported.report.receivedAt!, words: reported.report.words,
-        reportKey: `report:${reported.id}`, reportJob: reported,
+        reportKey: `report:${reported.id}`, reportJob: reported, end: standing(reported, part.outcome),
       });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
@@ -204,19 +204,19 @@ export function LiveRest({ live }: { live: LiveTurn }) {
 }
 
 /**
- * One who is done, said as a History row is: when they reported, who, where that report stands now (reportEnd), then its
- * first sentence. How it got there (sent back, why, a Run that failed on the way) is said only opened. A Task's row
+ * One who is done, said as a History row is: when they reported, who, where their work stands now (standing), then their
+ * report's first sentence. How it got there (sent back, why, a Run that failed on the way) is said only opened, first. A Task's row
  * leads to it; a person's row opens only when their words are cut short or have a fuller body, using the same report
  * body component as History's TurnFlow so width, wrapping, frame, and inner scroll match across handoff.
  */
-function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }, reading, open, toggle, onFollow }: { part: DonePart; reading: WorkReading; open: boolean;
+function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome, end }, reading, open, toggle, onFollow }: { part: DonePart; reading: WorkReading; open: boolean;
   toggle: (reportKey: string, personKey: string, currentlyOpen: boolean, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
   const button = useRef<HTMLButtonElement>(null);
   const task = seat.role === "child" ? seat.task ?? undefined : undefined;
   const model = !task && seatModelLabel(seat);
   const more = !task && !reportJob.report?.failure && !!reportJob.report?.more;
-  const end = reportEnd(reportJob), story = !task && speaks(outcome);
+  const story = !task && speaks(outcome);
   // Measured where it is folded (watchCut, as a History row's words): the row is a button or a still box by the answer,
   // so its words are drawn anew when it turns, and the watch moves to them with it.
   const [cut, setCut] = useState(false);
@@ -253,12 +253,14 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
         <span className="flex-none whitespace-nowrap font-medium text-muted">{role(seat)}</span>
         {model && <AgentLabel label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}
       </span>
-      {/* Its mark sets no baseline of its own: it stands in the middle of the line it shares with the words. */}
-      {end && <span className="flex flex-none self-center"><EndWord end={end} /></span>}
     </span>
     <CardEnd task={task} open={opens ? open : undefined} /></span>;
-  const foldedBody = <>
-    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 line-clamp-1`}>{words}</span></>;
+  // Where their work stands leads the line of their words, which is cut to one line anyway: it takes room from the words,
+  // never a line of its own, at any width. Its mark sets no baseline: it stands in the middle of the line. Quiet: it is
+  // said on every row, so only its mark keeps the colour.
+  const foldedBody = <span className="mt-1 flex min-w-0 gap-1.5 narrow:mt-1.5">
+    {end && <span className="flex flex-none self-center"><EndWord end={end} quiet /></span>}
+    <span ref={said} data-working-said dir="auto" className={`min-w-0 flex-1 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink line-clamp-1`}>{words}</span></span>;
   // The same line, kept whole while it folds: its own room (the line's foot under the press's) goes with it, so the
   // press is the same height closed and open.
   const handOverBody = <span ref={preview} className="block overflow-clip"><span className="flex flex-col pb-1">{foldedBody}</span></span>;
@@ -274,10 +276,11 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
       onClick={event => handleToggle(event.currentTarget)} className={`${frame} pb-2 ${CARD_PRESS_FRAME}`}>{head}{(!open || leaving) && handOverBody}</button>
     <DisclosureBody release open={open} swap={arrival} className="mr-0 overflow-clip pr-0">
       <div className="px-4 pb-1 text-xs narrow:px-3">
+        {/* How it got there first: a whole report can run screens long on a phone. */}
+        {story && <span className="block pb-2"><OutcomeLines outcome={outcome!} seat={seat} /></span>}
         <div data-working-said>
           <TurnReportBody job={reportJob} text={words} home={home} reading={reading} readingAnchor={readingAnchor} close={close} say={setArrival} />
         </div>
-        {story && <span className="mt-1 block pb-2"><OutcomeLines outcome={outcome!} seat={seat} /></span>}
       </div>
     </DisclosureBody>
   </>;
