@@ -1,5 +1,5 @@
 /**
- * Single lifetime Owner for automation Runs (`agent.run` and `coordinator.run`).
+ * Single lifetime Owner for automation Runs (`agent.run`, `coordinator.run`, and pre-enable `review`).
  * Invariant: every automation Run terminates when its call stops, expires, fails, or loses its server process,
  * releasing its concurrency slot without ever remaining in `needs_review`.
  */

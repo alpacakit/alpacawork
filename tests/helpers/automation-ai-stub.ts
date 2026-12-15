@@ -88,6 +88,58 @@ const runApiProbes = async probes => {
   }
   return { hasRunEnv: Boolean(run && token && server), mode, session, results };
 };
+const runApiSteps = async steps => {
+  const server = process.env.ALPACAWORK_SERVER;
+  const run = process.env.ALPACAWORK_RUN;
+  const token = process.env.ALPACAWORK_RUN_TOKEN;
+  const results = {};
+  const resolveRef = (expr) => {
+    const parts = expr.split('.');
+    let cur = results;
+    for (const part of parts) {
+      if (cur == null || typeof cur !== 'object') return undefined;
+      cur = cur[part];
+    }
+    return cur;
+  };
+  const interpolate = (val) => {
+    if (typeof val === 'string') {
+      const exact = val.match(/^\\{\\{([^}]+)\\}\\}$/);
+      if (exact) {
+        const hit = resolveRef(exact[1]);
+        return hit !== undefined ? hit : val;
+      }
+      return val.replace(/\\{\\{([^}]+)\\}\\}/g, (_, expr) => {
+        const hit = resolveRef(expr);
+        return hit === undefined ? '' : String(hit);
+      });
+    }
+    if (Array.isArray(val)) return val.map(interpolate);
+    if (val && typeof val === 'object') {
+      return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, interpolate(v)]));
+    }
+    return val;
+  };
+  for (const step of steps) {
+    const method = step.method ?? 'POST';
+    const path = interpolate(step.path);
+    const body = step.body !== undefined ? interpolate(step.body) : undefined;
+    const headers = step.stripAuth
+      ? { 'x-alpacawork-provider': mode, 'x-alpacawork-conversation': session }
+      : (run && token ? { authorization: 'Alpacawork-Run ' + run + ':' + token } : {});
+    if (method !== 'GET') {
+      headers['content-type'] = 'application/json';
+      headers['x-alpacawork-op-id'] = step.opId ?? ('step-' + Math.random().toString(36).slice(2));
+    }
+    const res = await fetch(new URL(path, server), {
+      method,
+      headers,
+      ...(method !== 'GET' ? { body: JSON.stringify(body ?? {}) } : {}),
+    });
+    results[step.name] = { status: res.status, body: await res.json().catch(() => null) };
+  }
+  return { hasRunEnv: Boolean(run && token && server), mode, session, runId: run ?? null, steps: results };
+};
 let reply = isReview ? ${JSON.stringify(review)} : ${JSON.stringify(defaultReply)};
 if (isReview && ${JSON.stringify(Boolean(options.reviewProbeFile && options.reviewProbePaths?.length))}) {
   const probed = await runApiProbes(${JSON.stringify(options.reviewProbePaths ?? [])});
@@ -99,7 +151,15 @@ if (!isReview) {
   }
   const directive = prompt.match(/STUB_PLAN:(\\{[^\\n]+\\})/);
   if (directive) {
-    const plan = JSON.parse(directive[1]);
+    const rawPlan = JSON.parse(directive[1]);
+    const plan = rawPlan.byMode ? { ...rawPlan, ...(rawPlan.byMode[mode] ?? {}) } : rawPlan;
+    if (plan.logMetaFile) {
+      appendFileSync(plan.logMetaFile, JSON.stringify({
+        mode, args, prompt,
+        hasRunEnv: Boolean(process.env.ALPACAWORK_RUN && process.env.ALPACAWORK_RUN_TOKEN && process.env.ALPACAWORK_SERVER),
+        runId: process.env.ALPACAWORK_RUN ?? null,
+      }) + '\\n');
+    }
     if (plan.activeDir) {
       mkdirSync(plan.activeDir, { recursive: true });
       const activeFile = plan.activeDir + '/' + process.pid;
@@ -118,11 +178,29 @@ if (!isReview) {
       if (plan.delayMs) await delay(plan.delayMs);
       if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
     }
+    let stepOutcome = null;
+    if (plan.steps) {
+      stepOutcome = await runApiSteps(plan.steps);
+    }
+    if (plan.availabilityLimit) {
+      if (mode === 'codex') {
+        emit({ type: 'turn.failed', error: { message: 'Usage limit reached', cause: 'usage_limit' } });
+      } else {
+        emit({
+          type: 'result', session_id: session, is_error: true, result: 'Usage limit reached',
+          api_error: 'usage_limit_reached',
+          api_error_params: { rate_limit_info: { rateLimitType: 'five_hour', resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
+        });
+      }
+      process.exit(1);
+    }
     if (typeof plan.exitCode === 'number') {
       process.exit(plan.exitCode);
     }
     if (plan.probeWrite) {
       reply = JSON.stringify(await runApiProbes(plan.probeWrite));
+    } else if (plan.returnSteps && stepOutcome) {
+      reply = JSON.stringify(stepOutcome);
     } else if (typeof plan.reply === 'string') {
       reply = plan.reply;
     }

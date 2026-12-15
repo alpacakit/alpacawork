@@ -27,7 +27,7 @@ import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
-import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
+import { agentNameSchema, AUTOMATION_REVIEW_RUN_KIND, automationSdkRunKindSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
@@ -369,13 +369,13 @@ const runListResultSchema = z.object({
     parentRun: runIdSchema.nullable(),
     automation: z.union([
       z.object({
-        automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), previewId: z.null(), kind: z.enum(['agent', 'coordinator']),
+        automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), previewId: z.null(), kind: automationSdkRunKindSchema,
       }).strict(),
       z.object({
-        automationId: automationIdSchema.nullable(), runNumber: z.null(), previewId: z.string().min(1), kind: z.enum(['agent', 'coordinator']),
+        automationId: automationIdSchema.nullable(), runNumber: z.null(), previewId: z.string().min(1), kind: automationSdkRunKindSchema,
       }).strict(),
       z.object({
-        automationId: automationIdSchema, runNumber: z.null(), previewId: z.null(), kind: z.literal('review'),
+        automationId: automationIdSchema, runNumber: z.null(), previewId: z.null(), kind: z.literal(AUTOMATION_REVIEW_RUN_KIND),
       }).strict(),
     ]).nullable(),
   }).strict()),

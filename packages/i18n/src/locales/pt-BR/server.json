@@ -35,7 +35,7 @@
   "hostAlert": {
     "automationPreview": "Prévia da automação",
     "automationPreviewOf": "{{id}} (prévia)",
-    "automationReviewOf": "{{id}} (revisão)",
+    "automationReviewOf": "{{id}} (revisão de IA)",
     "body": "{{parts}}. {{heaviest}}",
     "coordinator": "Coordenador",
     "cpu": "CPU em {{percent}}% por {{minutes}} min",

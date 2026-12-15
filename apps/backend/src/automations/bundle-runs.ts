@@ -11,6 +11,11 @@ import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWr
 import { operationErrorCode } from './bundle-ipc.js';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
+import {
+  automationRunHasActiveTaskSql,
+  automationRunListTasks,
+  automationRunRequestedTaskIds,
+} from './automation-task-records.js';
 
 const WEEK_MS = 7 * 86_400_000;
 const THIRTY_DAYS_MS = 30 * 86_400_000;
@@ -80,11 +85,13 @@ export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, conf
   if (now.getTime() - Date.parse(String(previous.run_started_at)) < (limits.cooldownMinutes ?? 0) * 60_000)
     return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
   if (limits.waitForPrevious === false) return null;
-  const unfinished = db.prepare(`SELECT t.base_state AS state FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-    WHERE o.automation_id=? AND o.run_number=? AND o.outcome='done'
-    AND o.name IN ('tasks.createAndRequest','tasks.request') AND o.request_id IS NOT NULL
-    AND t.lifecycle='active' AND (t.hold=1 OR t.base_state IN ('todo','doing','error'))
-    ORDER BY (t.base_state='error') DESC LIMIT 1`).get(automation.uuid, Number(previous.number));
+  const requested = [...automationRunRequestedTaskIds(db, automation.id, Number(previous.number))];
+  if (!requested.length) return null;
+  const placeholders = requested.map(() => '?').join(',');
+  const unfinished = db.prepare(`SELECT base_state AS state FROM tasks
+    WHERE external_id IN (${placeholders})
+      AND lifecycle='active' AND (hold=1 OR base_state IN ('todo','doing','error'))
+    ORDER BY (base_state='error') DESC LIMIT 1`).get(...requested);
   return unfinished ? unfinished.state === 'error' ? { kind: 'previous_task_failed', reason: 'A task from the previous run is still failed' }
     : { kind: 'previous_task_active', reason: 'A task from the previous run is still in progress' } : null;
 }
@@ -410,26 +417,22 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
     )
     SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
-      coalesce(CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN json_extract(d.data,'$.input.title') END, t.title) AS title,
-      CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status,
-      ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias," : ''}
-      ${forView === 'history' ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
+      CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN json_extract(d.data,'$.input.title') END AS fallback_title,
+      CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status
+      ${forView === 'overview' ? ",CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias" : ''}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    LEFT JOIN tasks t ON o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
-    WHERE (o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
+    WHERE (o.name IN ('tasks.create','tasks.createAndRequest') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
       (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
         ${forView === 'overview' ? "OR (o.name IN ('agent.run','coordinator.run','tasks.create','tasks.createAndRequest','tasks.request') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
+  const fallbackTitles = new Map<string, string>();
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
-    if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest' || row.name === 'tasks.request') && row.task_id !== null) {
-      const id = String(row.task_id);
-      if (!item.tasks.some(existing => existing.id === id)) {
-        item.tasks.push({ id, title: text(row.title) ?? '', state: row.base_state === null ? null
-          : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
-      }
+    if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest') && row.task_id !== null) {
+      const title = text(row.fallback_title);
+      if (title) fallbackTitles.set(`${key}\0${String(row.task_id)}`, title);
     } else if (row.name === 'destinations.send' || row.name === 'destinations.get') {
       item.destinationFailed = true;
       item.httpStatus = typeof row.status === 'number' ? row.status : null;
@@ -438,6 +441,17 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       const parsed = json<string | string[] | null>(row.ai_alias, null);
       item.aiAlias = Array.isArray(parsed) ? parsed.join(', ') : typeof parsed === 'string' ? parsed : null;
     }
+    details.set(key, item);
+  }
+  for (const row of automationRunListTasks(db, page, forView === 'history')) {
+    const key = runKey(row.automation_id, row.run_number);
+    const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
+    item.tasks.push({
+      id: row.task_id,
+      title: text(row.title) ?? fallbackTitles.get(`${key}\0${row.task_id}`) ?? '',
+      state: row.base_state === null ? null
+        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }),
+    });
     details.set(key, item);
   }
   return details;
@@ -747,9 +761,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     WHERE c.op_id=r.op_id AND c.committed_at<?
   )`).run(week);
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
-    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS(
-      SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-      WHERE o.automation_id=r.automation_id AND o.run_number=r.number AND t.lifecycle='active' AND t.base_state NOT IN ('done','stopped'))))
+    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT ${automationRunHasActiveTaskSql('r.automation_id', 'r.number')}))
     RETURNING automation_id,number`).all(month, quarter), 'run');
   mark(db.prepare(`DELETE FROM automation_runs WHERE (automation_id,number) IN (SELECT automation_id,number FROM (
     SELECT automation_id,number,row_number() OVER (PARTITION BY automation_id ORDER BY finished_at DESC,number DESC) AS ordinal

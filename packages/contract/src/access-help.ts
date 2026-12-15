@@ -72,8 +72,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [
     example('task.new', '--no-from-user (Task here means --parent)', { fromUser: false }),
-    example('task.new', '--no-from-user --parent <project>', { fromUser: false }, {}, { kind: 'project', id: 'P1', parentId: null, project: 'P1' }),
-    example('task.new', '--from-user --parent <project>', { fromUser: true }, {}, { kind: 'project', id: 'P1', parentId: null, project: 'P1' }),
+    example('task.new', '--no-from-user --parent <project>', { fromUser: false }, {}, { kind: 'project', id: 'T1', parentId: null, project: 'T1' }),
+    example('task.new', '--from-user --parent <project>', { fromUser: true }, {}, { kind: 'project', id: 'T1', parentId: null, project: 'T1' }),
     example('task.new', '--kind project', { kind: 'project' }),
   ],
   'task.update': [
@@ -98,6 +98,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   ],
   'task.request': [
     example('task.request', 'Instruction to responsible', {}),
+    example('task.request', 'Instruction to responsible (a task directly created by this automation)', {}, {}, { parentId: 'T1', originAutomationId: 'A1' }),
     example('task.request', '--agent <member> (including --review)', { agent: 'P4' }, { worker: true }),
     example('task.request', 'Instruction to failed user-requested Task', {}, {}, failure),
   ],
@@ -108,17 +109,31 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     example('task.answer', '(closed; failed user-requested Task; addressed to user)', { question: 'Q1' }, { askedTo: null, closed: true }, failure),
     example('task.answer', '(closed; failed user-requested Task; addressed to Task)', { question: 'Q1' }, { askedTo: 'T5', closed: true }, failure),
   ],
-  'dependency.set': [example('task.request', 'Ordinary instruction to responsible')],
-  'dependency.clear': [example('task.request', 'Ordinary instruction to responsible')],
-  'task.comment': [example('task.comment', 'Comment'), example('task.comment', '--urgent', { urgent: 'Reason' })],
+  'dependency.set': [
+    { label: 'Set dependencies', action: { name: 'dependency.write' } },
+    { label: 'Set dependencies (failed user-requested Task)', action: { name: 'dependency.write' }, task: failure },
+  ],
+  'dependency.clear': [
+    { label: 'Clear dependencies', action: { name: 'dependency.write' } },
+    { label: 'Clear dependencies (failed user-requested Task)', action: { name: 'dependency.write' }, task: failure },
+  ],
+  'task.comment': [
+    example('task.comment', 'Comment'),
+    example('task.comment', 'Comment (trigger task or task created by this automation)', {}, {}, { parentId: 'T1', originAutomationId: 'A1' }),
+    example('task.comment', '--urgent', { urgent: 'Reason' }),
+  ],
   'task.move': [
     example('task.move', 'Within parent responsible\'s subtree', { parent: 'T6' }, { to: ['T6', 'T2', 'T1'] }),
     example('task.move', 'Outside that subtree', { parent: 'T7' }, { to: ['T7', 'T1'] }),
   ],
   ...Object.fromEntries((['archive', 'delete', 'restore'] as const).map(name =>
     [`task.${name}`, [example(`task.${name}`, 'Manage Task')]])),
-  'agent.assign': [example('agent.assign', '--role responsible', { role: 'responsible' }),
-    example('agent.assign', '--role member', { role: 'member' })],
+  'agent.assign': [
+    example('agent.assign', '--role responsible', { role: 'responsible' }),
+    example('agent.assign', '--role responsible (a task directly created by this automation)', { role: 'responsible' }, {}, { parentId: 'T1', originAutomationId: 'A1' }),
+    example('agent.assign', '--role responsible --replace', { role: 'responsible', replace: 'P2' }),
+    example('agent.assign', '--role member', { role: 'member' }),
+  ],
   'agent.handover': [example('agent.handover', 'Transfer responsibility')],
   'agent.release': [example('agent.release', 'Responsible placement', {}, { worker: false }),
     example('agent.release', 'Member placement', {}, { worker: true })],
@@ -158,20 +173,35 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
 };
 const run = (taskId: string, worker = false): Caller => ({ kind: 'run', taskId,
   runId: `R${taskId.slice(1)}`, placementId: `P${taskId.slice(1)}`, role: worker ? 'worker' : 'owner', responsible: !worker });
+const automationAgent = (projectId: string): Caller => ({
+  kind: 'automation_agent_run', runId: 'R8', projectId,
+});
+const automationCoordinator = (projectId: string): Caller => ({
+  kind: 'automation_coordinator_run', runId: 'R9', automationUuid: 'auto-1', automationId: 'A1',
+  revision: 1, runNumber: 1, operationId: 'op-1', projectId, awaitReview: false, triggerTaskId: 'T9',
+});
 const callers = {
   human: { kind: 'human' }, coordinator: { kind: 'coordinator', source: 'claude', conversation: 'S1' },
   screenCoordinator: { kind: 'coordinator', source: 'screen', provider: 'claude', conversation: 'S1', runId: 'R1' },
   own: run('T3'), parent: run('T2'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
+  automationAgent: automationAgent('T1'),
+  automationAgentForeign: automationAgent('T10'),
+  automationCoordinator: automationCoordinator('T1'),
+  automationCoordinatorForeign: automationCoordinator('T10'),
 } satisfies Record<string, Caller>;
 type Person = keyof typeof callers;
 const taskFor = (item: Example): TaskFacts => ({ id: 'T3', parentId: 'T2', project: 'T1', kind: 'task',
   state: 'doing', baseState: 'doing', hold: false, userRequested: false, ...item.task });
 function permits(item: Example, person: Person, ownHeld: boolean): boolean {
   const caller = callers[person], task = taskFor(item);
+  const runProject = caller.kind === 'run'
+    ? (person === 'foreign' ? 'T10' : 'T1')
+    : caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run' ? caller.projectId : null;
+  const runProjectsAbove = (caller.kind === 'run' && person !== 'foreign') || person === 'automationAgent' || person === 'automationCoordinator' ? ['P0'] : [];
   const result = decide(caller, item.action, { task: item.action.name === 'task.list' ? null : task,
     quote: null, isInstalledAddon: name => name === 'example-addon',
-    runProject: caller.kind === 'run' ? (person === 'foreign' ? 'T10' : 'T1') : null,
-    runProjectsAbove: caller.kind === 'run' && person !== 'foreign' ? ['P0'] : [],
+    runProject,
+    runProjectsAbove,
     runState: caller.kind !== 'run' ? null : ownHeld || (caller.taskId === task.id && task.hold) ? 'held' : 'doing' });
   return !(result instanceof Problem);
 }
@@ -197,10 +227,42 @@ function peopleText(people: readonly Person[], item: Example): string {
   } else if (remaining.has('own') && remaining.has('member')) {
     text.push(SEAT_TEXT.placement); remaining.delete('own'); remaining.delete('member');
   }
+  if (remaining.has('automationAgent') && remaining.has('automationCoordinator')) {
+    if (remaining.has('automationAgentForeign') && remaining.has('automationCoordinatorForeign')) {
+      text.push(SEAT_TEXT.automation_ai);
+      remaining.delete('automationAgentForeign');
+      remaining.delete('automationCoordinatorForeign');
+    } else if (item.above) {
+      text.push(`${SEAT_TEXT.automation_ai} ${CONDITION_TEXT.project_above}`);
+    } else {
+      text.push(`${SEAT_TEXT.automation_ai} ${CONDITION_TEXT.same_project}`);
+    }
+    remaining.delete('automationAgent');
+    remaining.delete('automationCoordinator');
+  } else if (remaining.has('automationCoordinator')) {
+    const acts = actsOf(item.action, taskFor(item), callers.automationCoordinator);
+    if (remaining.has('automationCoordinatorForeign')) {
+      text.push(SEAT_TEXT.automation_coordinator);
+      remaining.delete('automationCoordinatorForeign');
+    } else if (item.above) {
+      text.push(`${SEAT_TEXT.automation_coordinator} ${CONDITION_TEXT.project_above}`);
+    } else if (acts.includes('task.comment')) {
+      text.push(`${SEAT_TEXT.automation_coordinator} ${CONDITION_TEXT.automation_commentable}`);
+    } else if (acts.includes('agent.assign') || acts.includes('task.request')) {
+      text.push(`${SEAT_TEXT.automation_coordinator} ${CONDITION_TEXT.automation_direct}`);
+    } else {
+      text.push(`${SEAT_TEXT.automation_coordinator} ${CONDITION_TEXT.same_project}`);
+    }
+    remaining.delete('automationCoordinator');
+  }
   const labels: Record<Person, string> = { human: SEAT_TEXT.human, coordinator: 'the coordinator in an outside conversation',
     screenCoordinator: SEAT_TEXT.screen_coordinator, own: SEAT_TEXT.own,
     parent: SEAT_TEXT.parent, member: 'a member Run of this Task', other: 'another Run in this project',
-    foreign: 'a Run in another project', asked: SEAT_TEXT.own.replace('the Task', 'the addressed Task') };
+    foreign: 'a Run in another project', asked: SEAT_TEXT.own.replace('the Task', 'the addressed Task'),
+    automationAgent: 'an automation agent Run',
+    automationAgentForeign: 'an automation agent Run in another project',
+    automationCoordinator: SEAT_TEXT.automation_coordinator,
+    automationCoordinatorForeign: 'an automation coordinator Run in another project' };
   for (const person of remaining) text.push(labels[person]);
   return text.join('; or ') || 'none';
 }

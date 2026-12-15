@@ -5,6 +5,7 @@ import { commandUpload, deliverableFileResponse } from './deliverable-transport.
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
+import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
 import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';
@@ -1070,17 +1071,24 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const { current, actor } = authorized ?? authorizeWrite();
                 // An in-flight retry must still replay a receipt committed while its preparation was running.
                 if (preparationFault) throw preparationFault.error;
-                const body = await route.handler(values as never,
-                  { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
-                    afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
-                return { status: 200, body };
+                try {
+                  const body = await route.handler(values as never,
+                    { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
+                      afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
+                  return { status: 200, body };
+                } catch (error) {
+                  if (error instanceof CommittedRefusal) {
+                    return { status: failure(error).status, body: errorBody(error) };
+                  }
+                  throw error;
+                }
               }, implementation?.automationIngress || caller.kind === 'program' ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
-              return c.json(links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
+              return c.json(receipt.status >= 400 ? receipt.body : links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
           const result = await route.handler(values as never, requestContext as never);
