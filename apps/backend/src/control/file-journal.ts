@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 /** Durable publication of files outside the control database. The database owns intent and receipts. */
 import { randomUUID, createHash } from 'node:crypto';
 import { closeSync, constants, readFileSync, writeSync, openSync, statSync, mkdirSync, unlinkSync, copyFileSync } from 'node:fs';
@@ -10,12 +10,20 @@ import { assertServeAdmission } from '../release/journal.js';
 import { reportMediaReferences, reportEmbed } from '@alpacawork/contract/report-media';
 import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
 import { MAX_FILE_BYTES, problemSchema, valuesText } from '@alpacawork/contract';
+import { AUTOMATION_FOLDER_LIMITS, automationFolderFilePathSchema, automationFolderPath,
+  isAutomationFolderPath } from '@alpacawork/contract/automation-program';
+import { parseTaskId } from '@alpacawork/raw/task-id';
+import { automationIdSchema } from '@alpacawork/raw/automation';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { CONFIG_FILE, MAX_DOCUMENT, type FieldValue, type TaskActor } from '@alpacawork/raw';
 import { FileWriter, readOpenedFile, type OpenedFile } from '../raw/storage.js';
 import type { AuthorizedWriter } from './authorize.js';
 import { taskFolder } from './task-store.js';
 
+function decodeFolderText(bytes: Uint8Array): string {
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { throw new Problem(PROBLEM_CODE.invalidInput, 'Automation files must be UTF-8 text'); }
+}
 export const fileDigest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 type Kind = 'put' | 'delete' | 'move';
 type State = 'prepared' | 'published' | 'needs_review';
@@ -26,6 +34,14 @@ type Row = { id: string; op_id: string; kind: Kind; task_uuid: string | null;
 type Receipt<T> = { status: number; body: T; operation?: string; audit?: { actor: TaskActor; at: string } };
 type FileOutcome<T> = { state: 'published'; status: number; body: T; replayed: boolean } |
   { state: 'pending' | 'needs_review' };
+/** The durable publication state, independent of an invocation or its caller's receipt. */
+export function readFilePublication(db: DatabaseSync, opId: string) {
+  const row = db.prepare('SELECT state,result_json FROM file_operations WHERE op_id=?').get(opId);
+  if (!row) return null;
+  const saved = filePublication(row as Pick<Row, 'state' | 'result_json'>);
+  return saved.state === 'published' ? { state: 'committed', status: saved.status, body: saved.body } as const : saved;
+}
+
 /** The single conversion for an identified operation's own durable publication outcome. */
 export function requirePublished<T>(outcome: FileOutcome<T>): asserts outcome is Extract<FileOutcome<T>, { state: 'published' }> {
   if (outcome.state === 'published') {
@@ -85,6 +101,10 @@ function savedOutcome(row: Pick<Row, 'fingerprint' | 'kind' | 'state' | 'result_
   if (row.fingerprint !== wanted || row.kind !== kind)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
       { reason: { kind: 'operation_id_belongs_different_input' } });
+  return filePublication(row);
+}
+
+function filePublication(row: Pick<Row, 'state' | 'result_json'>): FileOutcome<unknown> {
   if (row.state !== 'published') return { state: row.state === 'prepared' ? 'pending' : 'needs_review' };
   const receipt = JSON.parse(row.result_json) as Receipt<unknown>;
   return { state: 'published', status: receipt.status, body: receipt.body, replayed: true };
@@ -92,6 +112,27 @@ function savedOutcome(row: Pick<Row, 'fingerprint' | 'kind' | 'state' | 'result_
 const managedPutFingerprint = (path: string, key: unknown, bytes: Buffer) => fingerprint(['file.put', path, key, fileDigest(bytes)]);
 const managedDeleteFingerprint = (path: string, key: unknown) => fingerprint(['file.delete', path, key]);
 const managedMoveFingerprint = (source: string, destination: string) => fingerprint(['file.move', source, destination]);
+
+function projectAutomationPath(path: string) {
+  const [directory, project, ...parts] = pathParts(path);
+  const name = parts.join('/');
+  return directory === 'tasks' && project && parseTaskId(project)?.kind === 'project' && isAutomationFolderPath(name)
+    ? { project, name } : null;
+}
+
+function requireAutomationFilePath(path: string): void {
+  if (!automationFolderFilePathSchema.safeParse(path).success)
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use a relative text file path within the automation folder');
+}
+
+export function checkAutomationFolderSize(files: ReadonlyMap<string, number>, path: string, bytes: number) {
+  if (bytes > AUTOMATION_FOLDER_LIMITS.fileBytes)
+    throw new Problem(PROBLEM_CODE.tooLarge, 'Automation text files are limited to 64 KiB');
+  const prior = files.get(path);
+  const total = [...files.values()].reduce((sum, size) => sum + size, bytes - (prior ?? 0));
+  if (files.size + Number(prior === undefined) > AUTOMATION_FOLDER_LIMITS.files || total > AUTOMATION_FOLDER_LIMITS.totalBytes)
+    throw new Problem(PROBLEM_CODE.tooLarge, 'Automation folders are limited to 50 files and 1 MiB');
+}
 
 /** All paths are data-directory relative. Every filesystem walk is anchored to an open directory. */
 export class FileJournal {
@@ -125,8 +166,11 @@ export class FileJournal {
   }
   /** A delegated write must stay in the named Task folder, even when locally created file paths contain aliases. */
   assertDirectTaskPath(id: string, name: string): void {
+    this.assertDirectPath(`${taskFolder(id)}/${name}`);
+  }
+  private assertDirectPath(managedPath: string): void {
     let path = this.root;
-    for (const part of pathParts(`${taskFolder(id)}/${name}`)) {
+    for (const part of pathParts(managedPath)) {
       path = join(path, part);
       const entry = lstatSync(path, { throwIfNoEntry: false });
       if (!entry) return;
@@ -134,6 +178,72 @@ export class FileJournal {
         throw new Problem(PROBLEM_CODE.unsafePath, 'A delegated file write cannot follow a symbolic link', undefined,
           { reason: { kind: 'delegated_file_write_symlink' } });
     }
+  }
+  private folderPath(project: string, automation: string): string {
+    if (parseTaskId(project)?.kind !== 'project') throw new Problem(PROBLEM_CODE.invalidInput, 'Use a project ID');
+    return `${taskFolder(project)}/${automationFolderPath(automation)}`;
+  }
+
+  private folderEntries(folder: string) {
+    this.assertDirectPath(folder);
+    const directory = join(this.root, folder);
+    const entries: { path: string; bytes: number; updatedAt: string }[] = [];
+    const walk = (base: string, depth: number) => {
+      if (!depth) return;
+      let names: string[];
+      try { names = readdirSync(base); }
+      catch (error) { if (hasCode(error, 'ENOENT')) return; throw error; }
+      for (const name of names) {
+        const absolute = join(base, name);
+        const stat = lstatSync(absolute, { throwIfNoEntry: false });
+        if (stat?.isDirectory()) walk(absolute, depth - 1);
+        if (stat?.isFile()) entries.push({ path: relative(directory, absolute).split(sep).join('/'),
+          bytes: stat.size, updatedAt: stat.mtime.toISOString() });
+      }
+    };
+    walk(directory, 3);
+    return entries;
+  }
+
+  private assertFolderAvailable(db: DatabaseSync, path: string): void {
+    if (isReserved(reservedPaths(db), path))
+      throw new Problem(PROBLEM_CODE.busy, 'File publication is pending');
+  }
+
+  listAutomationFolder(db: DatabaseSync, project: string, automation: string) {
+    const folder = this.folderPath(project, automation);
+    this.assertFolderAvailable(db, folder);
+    return this.folderEntries(folder).filter(file => automationFolderFilePathSchema.safeParse(file.path).success)
+      .map(file => ({ ...file, digest: this.readAutomationFile(db, project, automation, file.path).digest }))
+      .filter((file): file is typeof file & { digest: string } => file.digest !== null)
+      .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  }
+
+  readAutomationFile(db: DatabaseSync, project: string, automation: string, name: string) {
+    const path = this.folderPath(project, automation) + '/' + automationFolderFilePathSchema.parse(name);
+    this.assertDirectPath(path);
+    this.assertFolderAvailable(db, path);
+    const writer = new FileWriter(this.root);
+    try {
+      const bytes = this.bytes(writer, path, AUTOMATION_FOLDER_LIMITS.fileBytes);
+      return bytes === null ? { path: name, content: null, digest: null }
+        : { path: name, content: decodeFolderText(bytes), digest: fileDigest(bytes) };
+    } finally { writer.close(); }
+  }
+
+  /** Serialize folder publications so paths, text and quotas are checked at reservation. */
+  private checkAutomationFolderWrite(db: DatabaseSync, p: Prepare, project: string, name: string): void {
+    const [namespace, automation, ...parts] = name.split('/');
+    if (namespace !== 'automations' || !automationIdSchema.safeParse(automation).success)
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Use automations/<automation ID>/<relative text file path>');
+    const relativePath = parts.join('/');
+    const folder = this.folderPath(project, automation!);
+    this.assertFolderAvailable(db, folder);
+    const files = new Map(this.folderEntries(folder).map(file => [file.path, file.bytes]));
+    requireAutomationFilePath(relativePath);
+    const staged = join(this.root, p.stage!);
+    checkAutomationFolderSize(files, relativePath, statSync(staged).size);
+    decodeFolderText(readFileSync(staged));
   }
   assertAvailable(path: string) {
     this.withAvailablePath(path, () => undefined);
@@ -192,6 +302,7 @@ export class FileJournal {
     if (input.bytes.length > MAX_FILE_BYTES) throw new Problem(PROBLEM_CODE.tooLarge, 'File exceeds size limit', undefined, { reason: { kind: 'file_exceeds_size_limit' } });
     const existing = this.existing(input.opId, input.fingerprint, 'put');
     if (existing) return existing as FileOutcome<T>;
+    if (projectAutomationPath(input.path)) this.assertDirectPath(input.path);
     if (input.expectedDigest === null) {
       const display = input.task ? input.path.slice(taskFolder(input.task.id).length + 1) : input.path;
       assertCreatablePath(input.path, display);
@@ -351,7 +462,14 @@ export class FileJournal {
     const ledger = db.prepare('SELECT fingerprint FROM cli_operations WHERE op_id=?').get(p.opId);
     if (ledger) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
     const paths = [p.source, p.destination].filter((path): path is string => !!path);
-    if (p.task) for (const path of paths) this.assertUnsentAttachment(db, p.task.id, path);
+    for (const path of paths) {
+      const automation = projectAutomationPath(path);
+      if (automation) {
+        this.assertDirectPath(path);
+        if (p.kind === 'put' && path === p.destination)
+          this.checkAutomationFolderWrite(db, p, automation.project, automation.name);
+      } else if (p.task) this.assertUnsentAttachment(db, p.task.id, path);
+    }
     const reservations = reservedPaths(db);
     if (paths.some(path => isReserved(reservations, path)))
       throw new Problem(PROBLEM_CODE.conflict, 'File path is reserved by another operation', undefined, { reason: { kind: 'file_path_reserved_by_another_operation' } });
@@ -622,15 +740,11 @@ export class FileJournal {
   operationGet(opId: string) {
     const store=this.store();
     try { return store.read(db=>{
-      const row=db.prepare('SELECT state,result_json FROM file_operations WHERE op_id=?').get(opId);
-      if (!row) {
-        const receipt=db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
-        return receipt ? {state:'committed',status:Number(receipt.status),body:JSON.parse(String(receipt.response_json))}
-          : {state:'not_found'} as const;
-      }
-      if (row.state!=='published') return {state:String(row.state)==='prepared'?'pending':'needs_review'};
-      const receipt=JSON.parse(String(row.result_json)) as Receipt<unknown>;
-      return {state:'committed',status:receipt.status,body:receipt.body};
+      const publication = readFilePublication(db, opId);
+      if (publication) return publication;
+      const receipt=db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+      return receipt ? {state:'committed',status:Number(receipt.status),body:JSON.parse(String(receipt.response_json))}
+        : {state:'not_found'} as const;
     }); } finally { store.close(); }
   }
   /** A restore has a different time point. Observe first; never finish old intents or clean their evidence. */

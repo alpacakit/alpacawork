@@ -26,7 +26,7 @@ export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
-  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, number: number): Awaitable<unknown>;
+  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, operation?: { id?: string }): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
 export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
@@ -212,7 +212,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         try {
           if (phase !== message.phase)
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
-          const value = await callbacks.operate(phase, name, message.input, operations.signal, id);
+          const value = await callbacks.operate(phase, name, message.input, operations.signal);
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {
           if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, error) });

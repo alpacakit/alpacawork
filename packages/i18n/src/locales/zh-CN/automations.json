@@ -489,6 +489,7 @@
     "willComment": "在任务中发表评论",
     "willCreate": "创建 {{number}} 个任务",
     "willDisable": "关闭自动化",
+    "willWriteFolder": "写入自动化文件夹（{{path}}）",
     "willSend": "发送给{{names}}",
     "write": "手动输入数据",
     "writeLabel": "试运行数据（JSON）"
