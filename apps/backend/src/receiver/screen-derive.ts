@@ -19,7 +19,7 @@ import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw'
 import { automaticIndex, type AutomaticIndex, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
-import { ballFactsOf, ballOf, type BallSource } from '../control/ball.js';
+import { ballFactsOf, ballOf, type BallFacts, type BallSource } from '../control/ball.js';
 import { startOrderOf } from '../control/dependencies.js';
 import { questionReturnApplicableBy, type QuestionNode } from '../control/question-rules.js';
 import { openRequests, endedOwnWork, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
@@ -104,6 +104,9 @@ const seatHeads = new Set(['runs', 'requests'] as const);
 const seatInputs = new Set(['inputs'] as const);
 const seatReturns = new Set(['returns'] as const);
 
+/** Execution evidence for routing a failure to the requester; also compared by the invalidation ledger. */
+const hasMovingRun = (runs: readonly ReadRunRecord[]) => runs.some(run => isRunMoving(run.state));
+
 /**
  * The seat and ball source of the records: what ballFactsOf and seatFactsOf read, looked up when they ask. The seat's
  * own Task, its senders and targets, its ancestors and the Tasks its questions came from are read; no other.
@@ -168,15 +171,19 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
     questions: questions as Map<string, QuestionNode>,
     moving: id => records.taskFact(id, 'unfinished') ?? false,
-    working: id => (records.recordParts(id, seatRuns)?.runs ?? []).some(run => run.state === 'queued' || run.state === 'running'),
+    working: id => hasMovingRun(records.recordParts(id, seatRuns)?.runs ?? []),
     requestsTo: id => records.recordParts(id, seatRequests)?.requests ?? [],
   };
 }
 
+function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
+  return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
+}
+
 /** A Task's ball at the records' point (null when nobody's move is awaited). */
 export function ballOfTask(records: RecordsReader, task: TaskId): Ball | null {
-  if (!runRecordsAvailable(records)) return null;
-  return ballOf(ballFactsOf(recordsSource(records), task));
+  const facts = taskBallFacts(records, task);
+  return facts && ballOf(facts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -198,6 +205,17 @@ function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: 
   });
   const order = startOrderOf(started, after);
   return order.after.length ? order : null;
+}
+
+/**
+ * Work that the home list can show and propagate to ancestors. A deliverable return counts as soon as it is saved,
+ * before routing creates its Run. The same wake block also informs the ball.
+ */
+function hasRunnableWork(bundle: TaskBundle, waitingForDependency: boolean, block: BallFacts['block']): boolean {
+  if (bundle.runs.some(run => run.state === 'running')) return true;
+  if (waitingForDependency || bundle.task.meta.hold || block?.human) return false;
+  return bundle.runs.some(run => run.state === 'queued') ||
+    (block === null && responsibleOf(bundle) !== null);
 }
 
 export function taskRunPresentation(records: RecordsReader,
@@ -227,18 +245,21 @@ export const deriveTask: DeriveTask = (records, id) => {
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const view = controlTaskView(bundle.task);
   const { placements, runs } = taskRunPresentation(records, bundle, view);
-  const ball = ballOfTask(records, id);
+  const ballFacts = taskBallFacts(records, id);
+  const ball = ballFacts && ballOf(ballFacts);
   const base = taskRowFields(view);
   const usage = sumUsage(runs, null);
+  const order = startOrder(records, bundle);
   const row = pick({ ...base, projectId: records.projectOf(id), ball, usage,
     notice: { ...base.notice, turnKey: userTurn(ball)?.key ?? null }, question: openQuestions(view.log)[0]?.title ?? '',
-    startOrder: startOrder(records, bundle) });
+    startOrder: order });
+  const presentation = rowPresentation(row, placements, runs);
   const contribution: AggregateContribution = {
     id, parentId: view.parentId, projectId: row.projectId, kind: view.kind, lifecycle: view.lifecycle,
     state: view.state, baseState: view.baseState, hold: view.hold, ball,
-    running: placements.some(placement => placement.active && placement.runtime.runningCount > 0),
-    working: placements.some(placement => placement.active && (placement.runtime.runningCount > 0 || placement.runtime.queuedCount > 0)),
-    homeWorking: bundle.runs.some(run => run.state === 'running'),
+    running: presentation.running,
+    working: presentation.running || presentation.queued,
+    homeWorking: ballFacts !== null && hasRunnableWork(bundle, order?.waiting ?? false, ballFacts.block),
     usage,
     openRuns: runs.flatMap(run => {
       const usage = runUsage(run);
@@ -257,7 +278,7 @@ export const deriveTask: DeriveTask = (records, id) => {
   const unresolved = runFailureResolution(runs).filter(failure => !failure.resolvedBy).map(failure => failure.run)
     .reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
   const pushKeys = [...holdingKeys([view], ball ? { [id]: ball } : {}, parent => records.summary(parent)).keys()];
-  return { id, row, ball, placements, runs, rowPresentation: rowPresentation(row, placements, runs),
+  return { id, row, ball, placements, runs, rowPresentation: presentation,
     movingRun: runs.some(run => !run.endedAt && isRunMoving(run.state)),
     live: { placements: new Set(shown.map(placement => placement.id)),
       runs: new Set(runs.filter(run => current.has(run.id) || run === latest || run === unresolved).map(run => run.id)) },
@@ -326,7 +347,6 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     bundle ? openQuestions(bundle.task.meta.log).filter(q => q.askedTo === null).map(q => q.id).join() : '';
   const openAll = (bundle: TaskBundle | undefined) => bundle ? openQuestions(bundle.task.meta.log).map(q => q.id).join() : '';
   const unfinished = (bundle: TaskBundle | undefined) => !!bundle?.runs.some(run => !isRunEnded(run.state));
-  const working = (bundle: TaskBundle | undefined) => !!bundle?.runs.some(run => run.state === 'queued' || run.state === 'running');
   const responsible = (bundle: TaskBundle | undefined) => responsibleOf(bundle)?.id ?? null;
   const added = after?.task.meta.log.slice(frozen?.logLength ?? before?.task.meta.log.length ?? 0) ?? [];
   const unknown = appeared || !!frozen;
@@ -351,7 +371,7 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     unfinished: appeared || unfinished(before) !== unfinished(after),
     openUserQuestions: appeared || openUserQuestions(before) !== openUserQuestions(after),
     openQuestions: appeared || openAll(before) !== openAll(after),
-    working: appeared || working(before) !== working(after),
+    working: appeared || hasMovingRun(before?.runs ?? []) !== hasMovingRun(after?.runs ?? []),
     responsible: appeared || (frozen ? frozen.responsible : responsible(before)) !== responsible(after),
     reset: appeared || (frozen ? frozen.reset : resetPosition(before)) !== resetPosition(after),
     parentVisible: added.some(entry => {
@@ -451,7 +471,7 @@ export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozen
       gather.add(y, ALL_ROW);
       if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
 
-      // R14: the Tasks that start after Y (their rows, views, closed page rows and search rows carry the start order).
+      // R14: Y reaches its dependents' start order, which their views and home placement both read.
       if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row', 'view']);
       // R5, R6, R19, B9: a move, a kind change or a lifecycle change re-places and re-judges the whole subtree.
       if (c.parent || c.kind || c.lifecycle) gather.addAll(gather.subtree(y), [...ALL_ROW, 'history']);
