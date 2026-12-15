@@ -350,6 +350,31 @@ test('a failed thaw leaves the listed row and references at their last successfu
   assert.ok(restored.requiredPv.history.T5! > frame.requiredPv.history.T5!);
 });
 
+test('a frozen task whose re-derivation failed can still be opened', async t => {
+  const h = workspace(t, 'projection-frozen-derivation-failure');
+  h.db.prepare("UPDATE tasks SET base_state='doing',hold=0 WHERE external_id='T5'").run();
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0,parent_id=(SELECT id FROM tasks WHERE external_id='T5') WHERE external_id='T14'").run();
+  let fail = false;
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'frozen-derivation-failure', locations: () => ({}), published() {},
+    derive: (records, id) => {
+      if (fail && id === 'T14') throw new Error('Synthetic frozen derivation failure');
+      return deriveTask(records, id);
+    } }));
+  await owner.start();
+  const title = projectedView(owner.current!, 'T14').task.title;
+  fail = true;
+  const frame = await owner.read(h.title('T5', 'Updated parent title'));
+  assert.deepEqual(frame.meta.staleIds, ['T14']);
+  assert.doesNotThrow(() => requireListedTask(frame, 'T14'));
+  assert.equal(projectedView(frame, 'T14').task.title, title);
+
+  fail = false;
+  const now = Date.now(); t.mock.method(Date, 'now', () => now + 250);
+  await owner.catchUp();
+  assert.deepEqual(owner.current!.meta.staleIds, []);
+  assert.equal(projectedView(owner.current!, 'T14').ancestors.find(task => task.id === 'T5')!.title, 'Updated parent title');
+});
+
 test('a task whose first assembly failed cannot be opened even if it has finished', async t => {
   const h = workspace(t, 'projection-readability-reconciliation');
   h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T5'").run();

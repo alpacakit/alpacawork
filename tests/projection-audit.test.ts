@@ -537,7 +537,7 @@ test('proof rebuild refreshes stale input tags without auditCandidate fallback a
   assert.equal(secondAudit.aggregateFallbacks, 0);
 });
 
-test('missed change keys are detected by record_changes in audit and recovered with console.error on catch-up', async t => {
+test('undeclared server writes recover via record_changes on catch-up while outside writes trigger full rebuild via audit data_version', async t => {
   const h = await ownerFixture(t, { suppressConsole: false });
   const logged: unknown[][] = [];
   t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args); });
