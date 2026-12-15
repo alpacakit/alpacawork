@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon } from "@/components/ui/icon";
+import type { IconName } from "@/components/ui/icon";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
@@ -8,11 +8,10 @@ import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
-import { CountBadge, InboxWaitingButton } from "./InboxViewButton";
+import { InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
 import { ListHeader, ListSearchButton } from "./ListHeader";
 import { ListPane } from "./ListPane";
-import { pickInboxTarget } from "./state";
-import { inboxTip } from "./ui/tooltip";
+import type { InboxNavTarget } from "./state";
 
 /**
  * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
@@ -37,7 +36,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
       <ColumnEdge column="left" />
 
       <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
-        <ListHeader ready={ready} trailing={ready ? DESKTOP_TRAILING_READY : DESKTOP_SEARCH_BUTTON} />
+        <ListHeader ready={ready} trailing={ready ? DESKTOP_TRAILING_READY : DESKTOP_TRAILING_LOADING} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
@@ -72,43 +71,44 @@ const ListViewButtons = memo(function ListViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
   const attention = useAutomationsAttention().length;
-  const analysisLabel = t("inbox.view.analysis");
   const automationsName = t("inbox.view.automations");
-  const automationsLabel = attention
-    ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}`
-    : automationsName;
+  const items: {
+    id: Exclude<InboxNavTarget, "inbox">;
+    icon: IconName;
+    label: string;
+    pressed: boolean;
+    badge?: number;
+  }[] = [
+    { id: "analysis", icon: "activity", label: t("inbox.view.analysis"), pressed: face === "analysis" },
+    {
+      id: "automations",
+      icon: "play",
+      label: attention ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : automationsName,
+      pressed: face === "automations",
+      badge: attention,
+    },
+  ];
 
   return (
     <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
       <InboxWaitingButton />
-      <button
-        type="button"
-        data-inbox-icon-button
-        aria-label={analysisLabel}
-        data-face="analysis"
-        aria-pressed={face === "analysis"}
-        onClick={() => pickInboxTarget("analysis")}
-        className="relative flex cursor-pointer items-center justify-center"
-        {...inboxTip(analysisLabel)}
-      >
-        <Icon name="activity" className="size-(--inbox-sp-4)" />
-      </button>
-      <button
-        type="button"
-        data-inbox-icon-button
-        aria-label={automationsLabel}
-        data-face="automations"
-        aria-pressed={face === "automations"}
-        onClick={() => pickInboxTarget("automations")}
-        className="relative flex cursor-pointer items-center justify-center"
-        {...inboxTip(automationsLabel)}
-      >
-        <Icon name="play" className="size-(--inbox-sp-4)" />
-        <CountBadge count={attention} automationsAttention />
-      </button>
+      {items.map((item) => (
+        <InboxViewButton
+          key={item.id}
+          target={item.id}
+          icon={item.icon}
+          label={item.label}
+          pressed={item.pressed}
+          badge={item.badge}
+          automationsAttention={item.id === "automations"}
+        />
+      ))}
     </div>
   );
 });
 
 const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;
-const DESKTOP_TRAILING_READY = <>{DESKTOP_SEARCH_BUTTON}<ListViewButtons /></>;
+const LIST_VIEW_BUTTONS = <ListViewButtons />;
+// Keep the same fragment shape before and after `ready` so ListSearchButton stays mounted and keeps focus.
+const DESKTOP_TRAILING_LOADING = <>{DESKTOP_SEARCH_BUTTON}{null}</>;
+const DESKTOP_TRAILING_READY = <>{DESKTOP_SEARCH_BUTTON}{LIST_VIEW_BUTTONS}</>;
