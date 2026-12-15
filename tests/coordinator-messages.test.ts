@@ -306,8 +306,14 @@ test('an outside conversation relaying one thing said with several quoted writes
     entry('L11', 11, { kind: 'request_accepted', ...said('C1', 'Only a request') }),
     entry('L12', 12, { kind: 'body_updated', ...said('C1', 'Shorter') }),
     entry('L14', 14, { kind: 'body_updated', ...said('C1', 'Shorter') }),
+    entry('L15', 15, { kind: 'reported', title: 'Its own note', ...said('C1') }),
+    entry('L16', 16, { kind: 'body_updated', ...said('C1', 'Shorter') }),
+    entry('L17', 17, { kind: 'body_updated', ...said('C1', 'Again') }),
+    entry('L18', 18, { kind: 'body_updated', ...said('C1', 'Again') }),
   ] });
-  // A screen message on the Task between two writes is something heard, as a record that says something is.
-  assert.deepEqual(outsideDialogues(relayed, [{ at: time(13) }]).map(({ messageId, words }) => [messageId, words]),
-    [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title'], ['L12', 'Shorter'], ['L14', 'Shorter']]);
+  // A screen message or its answer between two writes is something heard, as a record that says something is; one at
+  // the same instant as a write cannot be ordered, so the words show again.
+  assert.deepEqual(outsideDialogues(relayed, [Date.parse(time(13)), Date.parse(time(17))]).map(({ messageId, words }) => [messageId, words]),
+    [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title'], ['L12', 'Shorter'], ['L14', 'Shorter'],
+      ['L16', 'Shorter'], ['L17', 'Again'], ['L18', 'Again']]);
 });

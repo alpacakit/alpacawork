@@ -138,7 +138,7 @@ export type Dialogue = { taskId: string; messageId: string; at: string; words: s
 export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 'id' | 'meta'>[]): Dialogue[] {
   const ids = JSON.stringify(tasks.map(task => task.id));
   const screen = db.prepare(`SELECT k.external_id AS task_id,q.id AS message_id,q.submitted_at AS at,q.body AS words,
-      a.result AS answer,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
+      a.result AS answer,json_extract(a.record,'$.ended_at') AS answered_at,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
     FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id AND q.delivery_state <> 'aborted'
     LEFT JOIN runs a ON a.id=(${messageCarrier('q.id')})
       AND a.state='succeeded' AND a.result_state='present'
@@ -148,32 +148,35 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
   const onScreen: Dialogue[] = screen.map(row => ({ taskId: String(row.task_id), messageId: String(row.message_id),
     at: String(row.at), words: String(row.words), answer: typeof row.answer === 'string' ? row.answer : null,
     ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} }));
-  return [...onScreen, ...tasks.flatMap(task => outsideDialogues(task, onScreen.filter(dialogue => dialogue.taskId === task.id)))]
+  // What the Task heard on the screen: each message and its answer, when they came.
+  const heard = (task: string) => screen.flatMap(row => String(row.task_id) !== task ? [] :
+    [Date.parse(String(row.at)), ...typeof row.answer === 'string' && typeof row.answered_at === 'string' ? [Date.parse(row.answered_at)] : []]);
+  return [...onScreen, ...tasks.flatMap(task => outsideDialogues(task, heard(task.id)))]
     .sort((a, b) => a.at.localeCompare(b.at) || a.messageId.localeCompare(b.messageId));
 }
 /**
  * The user's words an outside conversation quoted on a Task, one Dialogue per thing said. An outside conversation has
  * no screen message to name what it relays, so it relays one thing said with several quoted writes (create, place,
  * request) that each carry the same words. Those writes are one thing said, shown at the first of them, until the
- * conversation quotes other words or the Task hears from anyone else between them: someone else speaks for the user
- * (a person, the screen's coordinator in a record or a message on this Task, another conversation), or writes a record
- * that says something (a report, a question, a note). A Run's records that say nothing, such as its start, do not end
- * it. Where the records cannot tell, the words show again rather than hide something said: only the same words with
- * nothing heard between them are taken as one. A Request's author is part of that Request, not a Dialogue of its own:
- * a Request alone shows no Dialogue, yet keeps the words it shares with the writes around it one thing said.
+ * conversation quotes other words or the Task hears something between them: someone else speaks for the user (a
+ * person, another conversation, the screen's coordinator in a record, or a screen message or its answer at a time in
+ * `heard`), or a record says something (a report, a question, a note, the conversation's own unquoted comment). A
+ * Run's records that say nothing, such as its start, do not end it. Where the records cannot tell, the same instant
+ * included, the words show again rather than hide something said: only the same words with nothing heard between them
+ * are taken as one. A Request's author is part of that Request, not a Dialogue of its own: a Request alone shows no
+ * Dialogue, yet keeps the words it shares with the writes around it one thing said.
  */
-export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, onScreen: readonly Pick<Dialogue, 'at'>[] = []): Dialogue[] {
-  const said: Dialogue[] = [], screenTimes = onScreen.map(dialogue => Date.parse(dialogue.at));
+export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: readonly number[] = []): Dialogue[] {
+  const said: Dialogue[] = [];
   /** The thing said that the latest records relay: the conversation relaying it, its words, whether it is shown, and when it was last relayed. */
   let relayed = null as { conversation: string; words: string | null; shown: boolean; at: number } | null;
   for (const entry of task.meta.log) {
     const actor = entry.actor, at = Date.parse(entry.at);
-    if (relayed && screenTimes.some(time => time > relayed!.at && time <= at)) relayed = null;
-    if (actor.kind !== 'main' || actor.message != null) {
-      if (speaksForUser(actor) || entry.title || entry.description) relayed = null;
-      continue;
-    }
-    const conversation = `${actor.provider}:${actor.conversationId}`, words = actor.quote ?? null;
+    const relays = actor.kind === 'main' && actor.message == null ? actor : null;
+    if (relays?.quote === undefined && (entry.title || entry.description || !relays && speaksForUser(actor)) ||
+      relayed && heard.some(time => time >= relayed!.at && time <= at)) relayed = null;
+    if (!relays) continue;
+    const conversation = `${relays.provider}:${relays.conversationId}`, words = relays.quote ?? null;
     if (relayed?.conversation !== conversation || words !== null && relayed.words !== words)
       relayed = { conversation, words, shown: false, at };
     relayed.at = at;
