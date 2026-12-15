@@ -257,9 +257,9 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome, 
     <CardEnd task={task} open={opens ? open : undefined} /></span>;
   // Where their work stands leads the line of their words, which is cut to one line anyway: it takes room from the words,
   // never a line of its own, at any width. Its mark sets no baseline: it stands in the middle of the line. Quiet: it is
-  // said on every row, so only its mark keeps the colour.
+  // said on every row, so only its mark keeps the colour; a dot parts it from the words, as some ends have no mark.
   const foldedBody = <span className="mt-1 flex min-w-0 gap-1.5 narrow:mt-1.5">
-    {end && <span className="flex flex-none self-center"><EndWord end={end} quiet /></span>}
+    {end && <span className="flex flex-none items-center gap-1.5 self-center"><EndWord end={end} quiet /><span aria-hidden className="text-soft">·</span></span>}
     <span ref={said} data-working-said dir="auto" className={`min-w-0 flex-1 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink line-clamp-1`}>{words}</span></span>;
   // The same line, kept whole while it folds: its own room (the line's foot under the press's) goes with it, so the
   // press is the same height closed and open.
