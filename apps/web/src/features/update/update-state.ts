@@ -21,7 +21,6 @@ import { hasOriginBoundInput, useDraftStore } from "@/features/forms/draft-store
 import { APP_VERSION } from "@/lib/app-version";
 import { useReloadHolds } from "./reload-holds";
 import type { DesktopLeave } from "@alpacawork/contract/desktop-workspace";
-import { desktopShell } from "@/lib/desktop-shell";
 
 const api = createApi();
 
@@ -333,7 +332,7 @@ function hasWorkAtRisk(): boolean {
 
 /** Every reload button lets the person protect work that became unsaved after the button appeared. */
 export function reloadByRequest(reload: () => void = () => location.reload()): void {
-  if (!desktopShell() && hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
+  if (hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
   reload();
 }
 

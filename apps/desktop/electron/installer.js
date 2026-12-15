@@ -31,15 +31,11 @@ export async function runInstaller(script, language, logPath, recordPath, signal
     }
     signal.addEventListener('abort', cancel, { once: true });
     let terminal;
-    let logWrites = Promise.resolve();
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     lines.on('line', line => {
       if (terminal) return;
       if (stages.has(line)) progress(line.slice(5));
       else if (outcomes.has(line)) terminal = outcomes.get(line);
-      else logWrites = logWrites.then(() => log.appendFile(line + '\n')).catch(error => {
-        console.error('Write the server installer log:', error);
-      });
     });
     try {
       const code = await new Promise((resolve, reject) => {
@@ -50,7 +46,6 @@ export async function runInstaller(script, language, logPath, recordPath, signal
     } finally {
       signal.removeEventListener('abort', cancel);
       lines.close();
-      await logWrites;
     }
   } finally {
     await log.close();

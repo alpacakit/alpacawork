@@ -103,7 +103,11 @@ test.each(["reconnection", "editing"])("%s between checks does not reset the bui
   expect(useToasts.getState().toasts.find(({ id }) => id === "browser-reload-required")).toBeDefined();
 });
 
-test("a manual reload checks current work at the moment it is requested", () => {
+test.each(["browser", "desktop"])("a manual reload in the %s checks current work at the moment it is requested", host => {
+  if (host === "desktop") vi.stubGlobal("alpacaworkDesktop", {
+    openConnectionSettings: vi.fn(),
+    registerLeaveCheck: vi.fn(),
+  });
   const reload = vi.fn();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   useReloadHolds.getState().hold("attachment", true);

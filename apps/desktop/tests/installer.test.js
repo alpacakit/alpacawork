@@ -42,7 +42,7 @@ test('the app records installer diagnostics and delivers progress separately', a
   const log = join(root, 'install.log');
   const record = join(root, 'installation.json');
   const steps = [];
-  await writeFile(script, 'printf "step setup\\n"; printf "%s\\n" "$2" >&2');
+  await writeFile(script, 'printf "unexpected stdout\\nstep setup\\n"; printf "%s\\n" "$2" >&2');
   const result = await runInstaller(script, 'en', log, record, new AbortController().signal, step => steps.push(step));
   assert.equal(result, 'done');
   assert.deepEqual(steps, ['setup']);

@@ -50,7 +50,7 @@ function pageUrl(path, options = {}) {
     lang: locale,
     firstRun: options.firstRun === true ? '1' : '',
   });
-  // A new onboarding renderer can keep the system color scheme on Linux.
+  // Connection settings follow the workspace theme even when Linux gives the new renderer the system theme.
   if (path === settingsPage) query.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
   return onboardingOrigin + path + '?' + query;
 }
@@ -158,6 +158,7 @@ function openExternal(address) {
   if (url) shell.openExternal(url.href).catch(fault);
 }
 
+// Omit remember to keep the saved preference, pass null to clear it, or pass a URL to save it.
 async function showServer(url, { remember, signal: source }) {
   const signal = AbortSignal.any([source, windows.signalFor(main)]);
   if (signal.aborted) return false;
@@ -173,14 +174,9 @@ async function showServer(url, { remember, signal: source }) {
     return { action: 'deny' };
   });
   contents.on('will-navigate', (event, target) => {
-    if (webAddress(target)?.origin !== url.origin) {
-      event.preventDefault();
-      openExternal(target);
-    } else if (window === main && target === contents.getURL()) {
-      // A renderer-initiated reload goes through the same path as the menu.
-      event.preventDefault();
-      reloadWorkspace(window).catch(fault);
-    }
+    if (webAddress(target)?.origin === url.origin) return;
+    event.preventDefault();
+    openExternal(target);
   });
   contents.on('will-redirect', (event, target, _inPlace, isMainFrame) => {
     if (isMainFrame && webAddress(target)?.origin !== url.origin) event.preventDefault();

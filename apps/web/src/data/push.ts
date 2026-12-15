@@ -26,7 +26,8 @@ export const pushSupported = () =>
 
 /** Registered once at start-up; nothing else depends on it, so a failure is only logged. */
 export function registerServiceWorker() {
-  if (!("serviceWorker" in navigator)) return;
+  // In the desktop app a failed page load hands recovery to its waiting screen.
+  if (desktopShell() || !("serviceWorker" in navigator)) return;
   navigator.serviceWorker.register("/sw.js").catch((error: unknown) => recordFailure(error, "service worker registration"));
 }
 
