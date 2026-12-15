@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpacawork/core';
+import { databaseMigrationHistory, packagedMigrations, validateControlMigrations } from '@alpacawork/db';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -1440,9 +1441,37 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
       0,
     );
     assert.equal(Number(nextDb.prepare('PRAGMA user_version').get()!.user_version), 17);
+    assert.deepEqual(databaseMigrationHistory(nextDb, 'control'), packagedMigrations('control'));
+    validateControlMigrations(nextDb);
+    assert.equal(Number(nextDb.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 0);
     assert.equal(String(nextDb.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id), wsIdentity);
   } finally {
     nextDb.close();
+  }
+
+  // Verify rejects a database whose __drizzle_migrations is missing any subsequent packaged migration.
+  if (packagedMigrations('control').length > 1) {
+    const partialPath = join(root, 'partial-history.sqlite');
+    const copyBytes = readFileSync(nextDbPath);
+    writeFileSync(partialPath, copyBytes);
+    const partialDb = new DatabaseSync(partialPath);
+    try {
+      partialDb.prepare('DELETE FROM "__drizzle_migrations" WHERE id > 1').run();
+    } finally {
+      partialDb.close();
+    }
+    const partialCheck = v020DataTransform.verify({
+      sourceWorkspace: workspace,
+      nextWorkspace: nextWorkspacePath(workspace),
+      sourceDbPath: join(workspace, '.alpacawork', 'alpacawork.sqlite'),
+      targetDbPath: partialPath,
+      blobsDir: join(nextWorkspacePath(workspace), '.alpacawork', 'blobs'),
+      stagingPriorValuesDir: join(nextWorkspacePath(workspace), '.alpacawork', 'migration', 'prior-values'),
+      summary,
+    });
+    assert.equal(partialCheck.ok, false);
+    assert.ok(partialCheck.failures.some(f => /migration/i.test(f)),
+      `expected migration history failure, got: ${JSON.stringify(partialCheck.failures)}`);
   }
 
   // Record blob mtime before switch to confirm preserveBlobs reuses the blob without rewriting.

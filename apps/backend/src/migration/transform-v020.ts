@@ -20,6 +20,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { fieldCatalog, fieldDefSchema, type FieldDef } from '@alpacawork/contract';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { migrateDatabaseConnection, validateControlMigrations } from '@alpacawork/db';
 import { copyFileStreamingWithSha256, hasTable, sha256FileStream } from './state.js';
 import {
   emptyTransformSummary,
@@ -1500,11 +1501,13 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       target.exec(stmt);
     }
 
-    // Phase D: write standard Drizzle migration history for the single v0.2.0 baseline.
+    // Phase D: record the baseline migration history, then apply all remaining packaged control
+    // migrations through the standard Drizzle migrator under normal foreign-key enforcement.
     recordV020MigrationHistory(target, schema, migratedAt);
-
-    // Phase E: enforce foreign keys, verify integrity, and flush WAL cleanly before atomic swap.
     target.exec('PRAGMA foreign_keys = ON;');
+    migrateDatabaseConnection(target, 'control');
+
+    // Phase E: verify foreign keys and integrity, then flush WAL cleanly before atomic swap.
     const fkViolations = target.prepare('PRAGMA foreign_key_check').all();
     if (fkViolations.length > 0) {
       throw new Problem(
@@ -1553,20 +1556,16 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
       }
     }
 
-    // 2. Baseline history, user_version, and absence of retired 0.1.x migration evidence tables.
-    const schema = loadV020BaselineSchema();
+    // 2. Full packaged migration history, user_version, and absence of retired 0.1.x migration evidence tables.
     for (const retired of SKIPPED_RETIRED_TABLES) {
       if (existingTables.has(retired)) {
         failures.push(`Retired 0.1.x table must not exist in v0.2.0 database: ${retired}`);
       }
     }
-    const userVersion = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
-    if (userVersion !== schema.expectedUserVersion) {
-      failures.push(`Expected PRAGMA user_version=${schema.expectedUserVersion}, got ${userVersion}`);
-    }
-    const migrations = db.prepare('SELECT name FROM "__drizzle_migrations" ORDER BY id').all().map(r => String(r.name));
-    if (migrations.length !== 1 || migrations[0] !== schema.name) {
-      failures.push(`Unexpected __drizzle_migrations history: ${JSON.stringify(migrations)}`);
+    try {
+      validateControlMigrations(db);
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
     }
 
     // 3. Zero 'dropped' rows remain in checklist_events.

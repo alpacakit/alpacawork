@@ -69,8 +69,8 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
   if (cachedSchema) return cachedSchema;
 
   const files = packagedMigrationFiles('control');
-  if (files.length !== 1) {
-    throw new Error(`Expected a single packaged control baseline migration, found ${files.length}`);
+  if (!files.length) {
+    throw new Error('Expected at least one packaged control migration');
   }
   const baseline = files[0]!;
   const split = splitBaselineStatements(baseline.sql);
@@ -78,7 +78,7 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
     name: baseline.name,
     hash: baseline.hash,
     folderMillis: baseline.folderMillis,
-    expectedUserVersion: parseExpectedUserVersion(baseline.sql),
+    expectedUserVersion: parseExpectedUserVersion(files.flatMap(file => file.sql)),
     ...split,
   };
   return cachedSchema;
@@ -86,7 +86,7 @@ export function loadV020BaselineSchema(): TargetBaselineSchema {
 
 /**
  * Creates the standard Drizzle `__drizzle_migrations` table matching `@alpacawork/db`
- * and records the single packaged control baseline migration row.
+ * and records the initial packaged control baseline migration row before standard migrations run.
  */
 export function recordV020MigrationHistory(db: DatabaseSync, schema: TargetBaselineSchema, appliedAt: string): void {
   const ddl = standardMigrationHistorySQL('control');

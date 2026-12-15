@@ -103,3 +103,7 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
       { reason: { kind: 'database_migration_failed_existing_database_preserved' }, cause: error });
   }
 }
+/** Apply remaining packaged migrations directly to an open SQLite connection through the standard migrator. */
+export function migrateDatabaseConnection(raw: DatabaseSync, kind: DatabaseKind): void {
+  migrateDatabase(drizzle({ client: raw }), kind);
+}
