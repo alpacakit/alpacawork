@@ -2,7 +2,11 @@ import { spawn } from 'node:child_process';
 import { open } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
-const stages = new Set(['step download', 'step install', 'step setup']);
+const stages = new Map([
+  ['step download', 'download'],
+  ['step install', 'install'],
+  ['step setup', 'setup'],
+]);
 const outcomes = new Map([
   ['fail network', 'network'],
   ['fail disk', 'disk'],
@@ -34,7 +38,8 @@ export async function runInstaller(script, language, logPath, recordPath, signal
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     lines.on('line', line => {
       if (terminal) return;
-      if (stages.has(line)) progress(line.slice(5));
+      const step = stages.get(line);
+      if (step) progress(step);
       else if (outcomes.has(line)) terminal = outcomes.get(line);
     });
     try {

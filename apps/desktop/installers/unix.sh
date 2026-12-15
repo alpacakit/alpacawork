@@ -77,7 +77,7 @@ leave_existing_installation() {
 leave_existing_installation # Check before downloading a runtime for a terminal installation.
 printf '\nInstaller started: %s\nNode %s (%s) in %s\n' "$(date)" "$version" "$platform" "$node"
 mkdir -p "$data"
-# A cancelled download can leave staging behind. Publish only a verified extraction.
+# A forced stop can leave staging behind. Publish only a verified extraction.
 staging=$data/.download
 if [ -d "$staging" ]; then
     rm -r -- "$staging"
@@ -86,6 +86,7 @@ if [ ! -x "$node/bin/node" ]; then
     step download
     check_space "$data"
     mkdir "$staging"
+    # Clean up staging on an ordinary failure or a shell exit.
     trap 'rm -r -- "$staging"' EXIT
     trap 'exit 1' HUP INT TERM
     if curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 \
@@ -124,7 +125,7 @@ fi
 
 # Check again before setup or start, since npm may have run while terminal setup finished.
 leave_existing_installation
-if [ ! -s "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
+if [ ! -e "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
     step setup
     # Setup uses the login shell's PATH to find the user's AI command-line tools.
     login_path=$("${SHELL:-/bin/sh}" -lc 'printf "%s\n" "$PATH" >&4' 4>&1 >&2 3>&-) || login_path=
@@ -132,6 +133,7 @@ if [ ! -s "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != 
     printf '%s\n' "$config" > "$node/.setup-complete.pending"
     mv "$node/.setup-complete.pending" "$node/.setup-complete"
 else
+    # Starting the configured service is the final preparation step, just like setup.
     step setup
     PATH="$node/bin:$PATH" "$node/bin/alpacawork" start 3>&-
 fi
