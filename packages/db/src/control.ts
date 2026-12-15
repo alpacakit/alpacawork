@@ -279,10 +279,10 @@ type TransactionStore = TransactionBoundary & { notSynchronous: () => Problem };
 /** Sync and async stores share exactly this writer selection, begin/commit/rollback, and connection-borrowing procedure. */
 function controlTransaction(store: TransactionBoundary, begin: TransactionBegin) {
   const { root, exec } = store, write = begin === 'BEGIN IMMEDIATE';
-  const writer = write && !store.borrowed ? serverWriter(root) : undefined;
+  const own = !store.borrowed || !store.db.isTransaction;
+  const writer = own && write ? serverWriter(root) : undefined;
   const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
   const db = writer ?? store.db;
-  const own = !store.borrowed || !db.isTransaction;
   const parent = currentChangeScope(db);
   if (write && !own && !parent) {
     releaseWriter?.();

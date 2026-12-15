@@ -162,8 +162,8 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     const tasks = [...pendingTasks], keys = [...pendingKeys.values()];
     pendingTasks.clear(); pendingKeys.clear();
     const change = tasks.length
-      ? yield* current.reloadBundleSteps(db, tasks, original.pv, keys, { includeRecordChanges: false })
-      : yield* current.advanceSteps(db, keys, original.pv, [], { includeRecordChanges: false });
+      ? yield* current.reloadBundleSteps(db, tasks, original.pv, keys, { delta: { delta: true, resolveRecords: false } })
+      : yield* current.advanceSteps(db, keys, original.pv, [], { delta: { delta: true, resolveRecords: false } });
     current = change.next;
     change.keys.forEach(key => applied.add(identity(key)));
     for (const id of tasks) {

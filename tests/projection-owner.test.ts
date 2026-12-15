@@ -1818,21 +1818,14 @@ test('watch reset invalidates pruning across assembly and assembly failure so un
   const origError = console.error;
   console.error = () => {};
   const t1 = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
-  let failPostResetPersonal = false;
+  let failPostResetAssembly = false;
   let injectDuringAssembly = false;
   let prunedDuringAssembly: number | undefined;
   let rowsAfterPruneDuringAssembly: number | undefined;
   const timings: Record<string, unknown>[] = [];
   const owner = new ProjectionOwner({
     root, generation: 'reset-prune', log,
-    personal: async () => {
-      // Runs right after resetWatch() committed and before assemblyReader opens its snapshot.
-      if (failPostResetPersonal) {
-        failPostResetPersonal = false;
-        throw new Error('Synthetic post-reset assembly failure');
-      }
-      return { person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } };
-    },
+    personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
     derive: (records, id) => {
       if (injectDuringAssembly && id === t1.external_id) {
         injectDuringAssembly = false;
@@ -1846,7 +1839,15 @@ test('watch reset invalidates pruning across assembly and assembly failure so un
       }
       return deriveTask(records, id);
     },
-    locations: () => ({}), published: () => {},
+    locations: () => {
+      // Runs inside assemble() after resetWatch() committed and before publish().
+      if (failPostResetAssembly) {
+        failPostResetAssembly = false;
+        throw new Error('Synthetic post-reset assembly failure');
+      }
+      return {};
+    },
+    published: () => {},
     timing: facts => { timings.push(facts); },
   });
   try {
@@ -1858,17 +1859,19 @@ test('watch reset invalidates pruning across assembly and assembly failure so un
     await owner.read(log.latest);
     assert.equal(owner.resolvedRecordChangeSeq, 1);
 
-    // 1. Trigger a full rebuild via external write and fail assembly right after resetWatch().
+    // 1. Trigger a full rebuild via external write and fail assembly after resetWatch() committed.
     rawControlWrite(root, db => {
       db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside before fail', t1.id);
     }, { foreignKeys: true, trustedSchema: false });
-    failPostResetPersonal = true;
+    failPostResetAssembly = true;
     await assert.rejects(() => owner.catchUp(), /Synthetic post-reset assembly failure/);
     // Assembly failed after resetWatch(): an S write produces seq = 1, and pruneRecordChanges() must NOT delete it.
     store.write(db => {
       db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared after failed rebuild', t1.id);
     });
     assert.equal(owner.resolvedRecordChangeSeq, 1, 'old published frame still holds seq=1');
+    assert.equal(Number(store.connection.prepare('SELECT max(seq) AS s FROM record_changes').get()!.s), 1,
+      'resetWatch() must have recreated record_changes before assembly failed');
     assert.equal(owner.pruneRecordChanges(), 0, 'pruning must remain blocked after a failed rebuild');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
       'record_changes row must survive pruning while rebuild is unpublished');
@@ -1917,7 +1920,9 @@ test('an external write committed right after resetWatch() is detected on the ne
   const timings: Record<string, unknown>[] = [];
   const owner = new ProjectionOwner({
     root, generation: 'reset-mark', log,
-    personal: async () => {
+    personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+    write: async work => {
+      const result = await work();
       // Runs right after resetWatch() releases S's write lock and before assemblyReader opens its read snapshot.
       if (injectAfterReset) {
         injectAfterReset = false;
@@ -1926,7 +1931,7 @@ test('an external write committed right after resetWatch() is detected on the ne
           db.exec("UPDATE sqlite_sequence SET seq = 9223372036854775807 WHERE name = 'record_changes'");
         }, { foreignKeys: true, trustedSchema: false });
       }
-      return { person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } };
+      return result;
     },
     locations: () => ({}), published: () => {},
     timing: facts => { timings.push(facts); },

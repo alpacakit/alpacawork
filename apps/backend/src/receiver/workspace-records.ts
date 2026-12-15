@@ -421,8 +421,9 @@ export type DeltaFallbackReason =
   | 'fixed-column-changed';
 
 export type DeltaDecision =
-  | { readonly delta: true }
+  | { readonly delta: true; readonly resolveRecords: boolean }
   | { readonly delta: false; readonly reason: DeltaFallbackReason };
+export type DeltaMode = Extract<DeltaDecision, { readonly delta: true }>;
 
 const EMPTY_MARK_SOURCE = Symbol('empty-write-mark');
 
@@ -1175,12 +1176,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /** Re-read complete selected bundles in one read transaction; callers publish only the returned next instance. */
   reloadBundles(db: DatabaseSync, tasks: readonly TaskId[], pv: ProjectionVersion, extraKeys: readonly ChangeKey[] = [],
-    options: { includeRecordChanges?: boolean; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
+    options: { delta?: DeltaMode; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
     return readPoint(db, () => finishRecords(this.reloadBundleSteps(db, tasks, pv, extraKeys, options)));
   }
   /** The caller owns the read transaction until this iterator completes or is returned. */
   *reloadBundleSteps(db: DatabaseSync, tasks: readonly TaskId[], pv: ProjectionVersion, extraKeys: readonly ChangeKey[] = [],
-    options: { includeRecordChanges?: boolean; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
+    options: { delta?: DeltaMode; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
     if (!db.isTransaction) throw new Error('Bundle assembly requires a SQLite read transaction');
     const keys = new Map<string, ChangeKey>();
     const add = (key: ChangeKey) => keys.set(JSON.stringify(key), key);
@@ -1285,18 +1286,21 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /**
    * Single Owner of the delta-vs-full decision at a SQLite read point.
-   * Delta resolution is valid only when (a) no writer outside S committed (`mark` matches),
-   * (b) the schema at the previous read point matched the shipped migrations, and
-   * (c) no unseen `record_changes` row carries `op = 'X'` (fixed column changed).
+   * When writable (server writer S is active), delta resolution is valid only when (a) no writer
+   * outside S committed (`mark` matches), (b) the schema at the previous read point matched the
+   * shipped migrations, and (c) no unseen `record_changes` row carries `op = 'X'`.
+   * When read-only, (a) alone decides whether loaded business records can be reused without
+   * resolving `record_changes`.
    */
-  readsAsDelta(db: DatabaseSync, mark: WriteMark): DeltaDecision {
+  readsAsDelta(db: DatabaseSync, mark: WriteMark, writable: boolean): DeltaDecision {
     if (this.hasOutsideWrite(mark)) return { delta: false, reason: 'outside-write' };
+    if (!writable) return { delta: true, resolveRecords: false };
     if (!this.readPointFacts.shipped) return { delta: false, reason: 'schema-not-shipped' };
     const fixed = db.prepare(
       "SELECT 1 FROM record_changes WHERE seq > ? AND op = 'X' LIMIT 1",
     ).get(this.resolvedChangeSeq);
     if (fixed) return { delta: false, reason: 'fixed-column-changed' };
-    return { delta: true };
+    return { delta: true, resolveRecords: true };
   }
   /** Read `record_changes` rows committed after this snapshot's high-water mark, inside the caller's read transaction. */
   readUnseenRecordChanges(db: DatabaseSync): readonly RecordChangeRow[] {
@@ -1311,12 +1315,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       : this.relations.returnOwner?.first(id));
   }
   advance(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = [],
-    options: { includeRecordChanges?: boolean; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
+    options: { delta?: DeltaMode; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordsChange & { readonly next: DatabaseWorkspaceRecords } {
     return readPoint(db, () => finishRecords(this.advanceSteps(db, written, pv, reload, options)));
   }
   /** A candidate stays private while the caller schedules its read transaction's checkpoints. */
   *advanceSteps(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = [],
-    options: { includeRecordChanges?: boolean; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
+    options: { delta?: DeltaMode; clearC9Marks?: ReadonlySet<TaskId> } = {}): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
     if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
     const keys: ChangeKey[] = [];
     const joined = joinedMessagesAt(db);
@@ -1332,7 +1336,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const deduped = new Map<string, ChangeKey>();
     const addKey = (key: ChangeKey) => { const id = JSON.stringify(key); if (!deduped.has(id)) deduped.set(id, key); };
     for (const key of normalizedWritten) addKey(key);
-    if (options.includeRecordChanges !== false) {
+    if (options.delta?.resolveRecords !== false) {
       const unseen = this.readUnseenRecordChanges(db);
       next.resolvedChangeSeq = recordSequence(db);
       if (unseen.length) {

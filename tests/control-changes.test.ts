@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { changeFixture } from './helpers/change-fixture.ts';
 import assert from 'node:assert/strict';
 import {
-  ChangeLog, ControlStore, controlWriteMark, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, type ChangeSeq,
+  ChangeLog, ControlStore, controlWriteMark, currentControlConnection, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, type ChangeSeq,
 } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { DatabaseSync } from 'node:sqlite';
@@ -251,6 +251,10 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
   }), isDatabaseBusy);
   assert.throws(() => runs.write(() => {}), isDatabaseBusy);
   assert.throws(() => placements.createAgent(), isDatabaseBusy);
+  // A borrowed store whose connection is outside any transaction still acquires S and reports busy while S is held.
+  const borrowedOutsideTx = new RunStore(root, { busyTimeoutMs: 1_000 }, false, other.connection);
+  after(() => borrowedOutsideTx.close());
+  assert.throws(() => borrowedOutsideTx.write(() => {}), isDatabaseBusy);
 
   // retryBusy retries after the initial `busy` error and succeeds as soon as S is released.
   let attempts = 0;
@@ -265,6 +269,12 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
   assert.equal(await retried, 'recovered');
   assert.ok(attempts >= 2, `expected retryBusy to retry after busy conflict, got ${attempts} attempt(s)`);
   await pending;
+  // Once S is free, a borrowed store starting its own write transaction also routes through S without advancing S's mark.
+  borrowedOutsideTx.write(() => {
+    const active = currentControlConnection(root);
+    assert.equal(active, writer);
+    active!.prepare("UPDATE tasks SET title='Borrowed outside tx' WHERE external_id='P1'").run();
+  });
   assert.deepEqual(controlWriteMark(root, writer), markStart);
 });
 

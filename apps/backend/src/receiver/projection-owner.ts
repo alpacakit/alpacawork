@@ -190,7 +190,7 @@ export class ProjectionOwner {
   get resolvedRecordChangeSeq(): number { return this.frame?.records.resolvedSeq() ?? 0; }
   /** Delete `record_changes` rows already resolved by the published frame of the current watch generation. */
   pruneRecordChanges(): number {
-    if (this.closed || this.auditing || this.options.readOnly?.() || !serverWriter(this.options.root)) return 0;
+    if (this.closed || this.auditing || !this.writable()) return 0;
     const generation = this.watchGeneration;
     if (generation === 0 || this.publishedWatchGeneration !== generation) return 0;
     const through = this.resolvedRecordChangeSeq;
@@ -205,6 +205,9 @@ export class ProjectionOwner {
     } finally {
       control.close();
     }
+  }
+  private writable(): boolean {
+    return this.options.readOnly?.() !== true && serverWriter(this.options.root) !== undefined;
   }
   get generation(): string { return this.options.generation; }
   notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }
@@ -365,7 +368,6 @@ export class ProjectionOwner {
   }
   private async build(force: boolean, retain?: ReadonlySet<string>): Promise<void> {
     const started = performance.now(), before = this.frame;
-    const readOnly = this.options.readOnly?.() === true;
     const readPersonal = async () => {
       let personal: PersonalProjection, boundary: ChangeSeq;
       do { boundary = this.options.log.latest; personal = await this.options.personal(); }
@@ -374,6 +376,7 @@ export class ProjectionOwner {
     };
     const evaluatePlan = () => {
       const now = Date.now();
+      const writable = this.writable();
       const mark = controlWriteMark(this.options.root, this.assemblyReader.connection);
       const range = this.options.log.read('projection');
       const outsideWrite = Boolean(before && before.records.hasOutsideWrite(mark));
@@ -382,55 +385,36 @@ export class ProjectionOwner {
       if (!force && before && range.kind !== 'overflow' && !outsideWrite && !watchUnpublished && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) {
         return { kind: 'noop' as const };
       }
-      const readOnlyUnchanged = readOnly && !serverWriter(this.options.root)
-        && !force && Boolean(before) && range.kind !== 'overflow' && !outsideWrite && !watchUnpublished;
-      const deltaCheck: DeltaDecision | undefined = !force && before && range.kind !== 'overflow' && !readOnlyUnchanged && !watchUnpublished
-        ? before.records.readsAsDelta(this.assemblyReader.connection, mark)
+      const deltaCheck: DeltaDecision | undefined = !force && before && range.kind !== 'overflow' && !watchUnpublished
+        ? before.records.readsAsDelta(this.assemblyReader.connection, mark, writable)
         : undefined;
       const full = force || !before || range.kind === 'overflow' || watchUnpublished || Boolean(deltaCheck && !deltaCheck.delta);
-      return { kind: 'run' as const, mark, range, retrying, readOnlyUnchanged, deltaCheck, full };
+      return { kind: 'run' as const, writable, mark, range, retrying, deltaCheck, full };
     };
 
-    let plan = evaluatePlan();
+    if (evaluatePlan().kind === 'noop') return;
+    let personal = await readPersonal();
+    if (this.closed) return;
+    // Re-check delta preconditions synchronously after awaiting personal() so no await sits before SQLite BEGIN.
+    const plan = evaluatePlan();
     if (plan.kind === 'noop') return;
-
-    let personal: PersonalProjection;
     let mark = plan.mark;
     let range = plan.range;
     let assemblyGeneration = this.publishedWatchGeneration;
-    if (plan.full) {
-      if (!readOnly && serverWriter(this.options.root)) {
-        const reset = await this.resetWatch();
-        if (this.closed) return;
-        mark = reset.mark;
-        assemblyGeneration = reset.generation;
-      }
-      personal = await readPersonal();
+    if (plan.full && plan.writable) {
+      const reset = await this.resetWatch();
       if (this.closed) return;
+      mark = reset.mark;
+      assemblyGeneration = reset.generation;
+      if (this.options.log.latest !== range.through) {
+        personal = await readPersonal();
+        if (this.closed) return;
+      }
       range = this.options.log.read('projection');
-    } else {
-      personal = await readPersonal();
-      if (this.closed) return;
-      // Re-check delta preconditions synchronously after awaiting personal() so no await sits before SQLite BEGIN.
-      plan = evaluatePlan();
-      if (plan.kind === 'noop') return;
-      mark = plan.mark;
-      range = plan.range;
-      if (plan.full && !readOnly && serverWriter(this.options.root)) {
-        const reset = await this.resetWatch();
-        if (this.closed) return;
-        mark = reset.mark;
-        assemblyGeneration = reset.generation;
-        if (this.options.log.latest !== range.through) {
-          personal = await readPersonal();
-          if (this.closed) return;
-        }
-        range = this.options.log.read('projection');
-      }
     }
     // No yield between capturing the journal range and establishing the SQLite snapshot.
     const outcome = await this.assemblyReader.readAsync(() =>
-      this.assemble(plan.full, before, personal, started, retain, range, mark, plan.deltaCheck, plan.retrying, plan.readOnlyUnchanged, assemblyGeneration));
+      this.assemble(plan.full, before, personal, started, retain, range, mark, plan.deltaCheck, plan.retrying, assemblyGeneration));
     if (outcome.kind === 'publish') outcome.publish();
   }
   private async assemble(
@@ -443,7 +427,6 @@ export class ProjectionOwner {
     markSnapshot: WriteMark,
     deltaCheck: DeltaDecision | undefined,
     retrying: ReadonlySet<string>,
-    readOnlyUnchanged: boolean,
     assemblyGeneration: number,
   ): Promise<{ readonly kind: 'noop' } | { readonly kind: 'publish'; readonly publish: () => void }> {
     const now = Date.now();
@@ -464,7 +447,7 @@ export class ProjectionOwner {
     const changeKeys = [...keys, ...reloadKeys.values()];
     const reloadTasks = new Set([...repairing].filter(([, kinds]) => kinds.has('records')).map(([id]) => id));
     for (const id of retain ?? []) if (before?.records.isFrozen(id)) reloadTasks.add(id);
-    const recordOptions = { includeRecordChanges: !readOnlyUnchanged, clearC9Marks: before?.clearedC9Marks };
+    const recordOptions = { delta: deltaCheck?.delta ? deltaCheck : undefined, clearC9Marks: before?.clearedC9Marks };
     const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
       ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, recordOptions)
       : before!.records.advanceSteps(db, changeKeys, pv, [], recordOptions));
