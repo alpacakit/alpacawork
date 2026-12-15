@@ -517,7 +517,7 @@
     "chatHeightEdge": "会話の高さを変える",
     "columnEdge": {
       "left": "一覧の幅を変える",
-      "right": "詳細の幅を変える"
+      "right": "概要の幅を変える"
     },
     "widgets": {
       "card": {
@@ -539,7 +539,7 @@
         "done": "前提"
       }
     },
-    "side": "タスクの詳細",
+    "side": "概要",
     "history": "履歴",
     "nothingChosen": "タスクが選ばれていません",
     "none": "ありません",
