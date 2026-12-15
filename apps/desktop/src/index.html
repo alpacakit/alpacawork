@@ -9,7 +9,7 @@
   </head>
   <body>
     <main>
-      <img class="mark" src="icon.png" alt="" />
+      <img class="mark" src="icon.png" width="40" height="40" alt="" />
       <section id="choose" class="screen" aria-labelledby="welcome" hidden>
         <h1 id="welcome" data-text="welcome" tabindex="-1"></h1>
         <p class="sub" data-text="chooseHint"></p>
@@ -43,9 +43,11 @@
         <p id="log-error" class="msg" role="alert"></p>
         <div class="actions">
           <button id="log" class="quiet left" type="button" data-text="log"></button>
-          <button type="button" data-back data-text="back"></button>
-          <button id="retry" class="primary" type="button" data-text="retry"></button>
-          <button id="fallback" class="primary" type="button" data-text="remote"></button>
+          <div class="action-group">
+            <button type="button" data-back data-text="back"></button>
+            <button id="retry" class="primary" type="button" data-text="retry"></button>
+            <button id="fallback" class="primary" type="button" data-text="remote"></button>
+          </div>
         </div>
       </section>
 
@@ -57,8 +59,10 @@
           placeholder="https://my-pc.example.ts.net" aria-describedby="address-message" />
         <p id="address-message" class="msg" role="alert"></p>
         <div class="actions">
-          <button type="button" data-back data-text="back"></button>
-          <button id="connect" class="primary" type="submit"><span class="spin" aria-hidden="true" hidden></span><span data-text="connect"></span></button>
+          <div class="action-group">
+            <button type="button" data-back data-text="back"></button>
+            <button id="connect" class="primary connect-button spin-row" type="submit"><span class="spin" aria-hidden="true" hidden></span><span data-text="connect"></span></button>
+          </div>
         </div>
       </form>
     </main>
