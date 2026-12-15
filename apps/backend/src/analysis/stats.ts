@@ -26,7 +26,7 @@ function share(shares: Shares, input: Activity): Share {
   return value;
 }
 
-function usage(terms: readonly Cost[], mean = false) {
+function usage(terms: readonly Cost[], mode: 'total' | 'path' | 'mean' = 'total') {
   function metric(key: keyof Cost) {
     let sum = 0, missing = 0;
     for (const term of terms) {
@@ -35,7 +35,9 @@ function usage(terms: readonly Cost[], mean = false) {
       else sum += value;
     }
     const known = terms.length - missing;
-    return { missing, value: !known || (!mean && missing) ? null : mean ? sum / known : sum };
+    // A partial total is useful on its own, but would understate a path in a first-OK average.
+    if (!known || (mode === 'path' && missing)) return { missing, value: null };
+    return { missing, value: mode === 'mean' ? sum / known : sum };
   }
   const ms = metric('runMs'), tokens = metric('tokens');
   return { runMs: ms.value, tokens: tokens.value, missingRunMs: ms.missing, missingTokens: tokens.missing };
@@ -67,7 +69,7 @@ function firstPaths(trails: Verdict[][], shares: Shares) {
     const costs = trail.map(v => share(shares, v));
     const { agent, model, effort } = costs[0]!, first = { agent, model, effort };
     paths.push({ first, attempts: last.kind === 'ok' ? trail.length : 0,
-      switched: costs.some(c => actorKey(c) !== actorKey(first)), ...usage(costs) });
+      switched: costs.some(c => actorKey(c) !== actorKey(first)), ...usage(costs, 'path') });
   }
   return paths;
 }
@@ -76,7 +78,7 @@ function firstOk(paths: Path[]): AnalysisStatsFirstOk {
   const passed = paths.filter(p => p.attempts > 0), reached = passed.length;
   const count = passed.reduce((sum, p) => sum + p.attempts, 0);
   return { eligible: paths.length, reached, switched: passed.filter(p => p.switched).length,
-    attempts: reached ? count / reached : null, retries: reached ? (count - reached) / reached : null, ...usage(passed, true) };
+    attempts: reached ? count / reached : null, retries: reached ? (count - reached) / reached : null, ...usage(passed, 'mean') };
 }
 
 function models(costs: Share[], paths: Path[], deliverable: boolean) {
