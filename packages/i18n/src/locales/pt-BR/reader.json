@@ -655,8 +655,7 @@
       "all": "Tudo",
       "clear": "Mostrar tudo",
       "jobs": "Só solicitações e resultados",
-      "label": "O que mostrar",
-      "only": "Mostrar só {{who}}"
+      "label": "O que mostrar"
     },
     "flow": {
       "again": "Novo pedido",
@@ -744,6 +743,7 @@
     },
     "live": {
       "asked": "Pedido",
+      "askedAgain": "Correção pedida",
       "exchanges": "Trocas deste trabalho até agora",
       "flow": "Todo o trabalho desde a solicitação das {{at}}",
       "reported": "Relatou às {{at}}"

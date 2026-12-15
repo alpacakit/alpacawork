@@ -517,7 +517,7 @@
     "chatHeightEdge": "调整对话高度",
     "columnEdge": {
       "left": "调整列表宽度",
-      "right": "调整详情宽度"
+      "right": "调整概览宽度"
     },
     "widgets": {
       "card": {
@@ -539,7 +539,7 @@
         "done": "前置"
       }
     },
-    "side": "任务详情",
+    "side": "概览",
     "history": "历史",
     "nothingChosen": "未选择任务",
     "none": "无",

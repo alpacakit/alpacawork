@@ -232,6 +232,18 @@ async function execute(spec: RemoteCommand, input: Record<string, unknown>, { or
   return diffs ? { ...(result as Record<string, unknown>), diffs } : result;
 }
 
+function warningMessages(result: unknown): string[] {
+  if (!result || typeof result !== 'object' || !('warnings' in result)) return [];
+  const warnings = (result as { warnings?: unknown }).warnings;
+  if (!Array.isArray(warnings)) return [];
+  return warnings.flatMap(warning => {
+    if (typeof warning === 'string') return [warning];
+    if (warning && typeof warning === 'object' && 'message' in warning && typeof warning.message === 'string')
+      return [warning.message];
+    return [];
+  });
+}
+
 export async function main(args = process.argv.slice(2), local: { server?: string } = {}): Promise<number> {
   platform.run.enterGroup(() => { process.exitCode = 143; });
   const own = appRoot(import.meta.url);
@@ -406,6 +418,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
         const pulled = parseInput(automationPullResultSchema, result);
         result = { digest: pulled.digest, ...await writeAutomationBundle(options.dir, pulled.files, pulled.declarations) };
       }
+      for (const message of warningMessages(result)) process.stderr.write(`warning: ${message}\n`);
       if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
       process.exitCode = spec.id === 'task/checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
     });

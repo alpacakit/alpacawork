@@ -63,11 +63,9 @@ for (const width of [1440]) active(`same-task activity and owner resumption upda
   const lock = openSync(join(h.store.folder(next!.id), RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
   expect(tryLock(lock)).toBe(true);
   try {
-    await page.locator('[data-inbox-open-other]').click();
-    // Waiting rows show their section instead of repeating the queued status.
-    await expect(row).toHaveAttribute('data-row-section', 'awaited');
-    await expect.poll(async () => (await live()).tasks.find((r: { id: string }) => r.id === h.task.id).rowFacts.status.kind).toBe('queued');
-    await page.locator('[data-inbox-back-inbox]').click();
+    // The row stays in Working and shows that its next Run is queued.
+    await expect(row).toHaveAttribute('data-row-section', 'doing');
+    await expect(status).toHaveAttribute('data-row-status', 'queued');
     await h.start(next!.id);
     await expect(status).toHaveAttribute('data-row-status', 'running');
     await expect.poll(async () => (await live()).tasks.find((r: { id: string }) => r.id === h.task.id).rowFacts.status.kind).toBe('running');

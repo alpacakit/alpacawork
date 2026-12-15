@@ -92,7 +92,7 @@ export class TaskRequestService {
           }
         },
       }, (_tx, db) => {
-        const { ignoredDecision, ...request } = new RequestService(this.root).requestIn({
+        const { ignoredDecision, warnings, ...request } = new RequestService(this.root).requestIn({
           taskId: input.task, body: input.body, requestId: input.opId,
           expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
           targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
@@ -103,12 +103,13 @@ export class TaskRequestService {
           reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
             placedAs: input.placedAs, placedNote: input.placedNote },
         }, db);
-        return { ignoredDecision, request, task: controlTaskHead(new TaskRepository(this.root, db).get(input.task)) };
+        return { ignoredDecision, warnings, request, task: controlTaskHead(new TaskRepository(this.root, db).get(input.task)) };
       });
       return { task: outcome.task, ...(outcome.ignoredDecision && { ignoredDecision: true }),
+        ...(outcome.warnings?.length ? { warnings: outcome.warnings } : {}),
         outcome: { kind: 'request_accepted', opId: input.opId, request: outcome.request } };
     }
-    const { ignoredDecision, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
+    const { ignoredDecision, warnings, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
       targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
@@ -118,6 +119,7 @@ export class TaskRequestService {
         placedAs: input.placedAs, placedNote: input.placedNote } });
     const task = await new ControlTaskStore(this.root).get(input.task);
     return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),
+      ...(warnings?.length ? { warnings } : {}),
       outcome: { kind: 'request_accepted', opId: input.opId, request } };
   }
 }

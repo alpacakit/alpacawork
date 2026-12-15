@@ -271,7 +271,7 @@ export interface AggregateContribution {
   readonly running: boolean;
   /** An active placement with a running or queued Run (workingBelow). */
   readonly working: boolean;
-  /** A running Run (the home list's working). */
+  /** Work running or ready to proceed (home placement and its propagation to ancestors). */
   readonly homeWorking: boolean;
   /** Its ended Runs' usage, known and unknown Runs counted. */
   readonly usage: UsageTotal;

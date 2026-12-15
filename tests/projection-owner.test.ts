@@ -12,6 +12,7 @@ import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-
 import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { historyCursor } from '@alpacawork/contract';
+import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { FrozenRecordsMoved, withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -19,6 +20,8 @@ import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
+import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
 import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -103,6 +106,9 @@ test('reads bypass batching, preserve old frames and recover every resource afte
     'metadata prepared before an intervening commit cannot claim its later arrival floor');
 });
 
+const personal = async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
+  presence: { state: 'away' as const, until: null }, host: null, coordinatorWork: null });
+
 function workspace(t: TestContext, seed: string) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-failure-')));
   const original = createOriginal({ tasks: 16, logs: 32, runs: 2, seed }, join(area, 'originals'));
@@ -119,8 +125,6 @@ function workspace(t: TestContext, seed: string) {
     db.prepare('UPDATE tasks SET title=?,revision=revision+1 WHERE external_id=?').run(value, id);
     return log.append([{ kind: 'task', id }]);
   };
-  const personal = async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
-    presence: { state: 'away' as const, until: null }, host: null, coordinatorWork: null });
   return { root, db, log, title, personal, own: (owner: ProjectionOwner) => { owners.push(owner); return owner; } };
 }
 
@@ -377,7 +381,103 @@ test('a Task the index cannot send never precedes a shown home row, at startup o
   shownFollowShown('project left the list while the Task kept its last read');
 });
 
-test('a queued child below a parent in review gets its own home row when its Run starts', async t => {
+test('home shows work from the moment a question is answered or a review is sent back', async t => {
+  const flow = await taskFlow(t);
+  const asking = await flow.work(await flow.task('Choose the plan', { userRequested: true }));
+  const question = await flow.ask(asking);
+  flow.end(asking);
+  const reviewing = await flow.work(await flow.task('Review the result', { userRequested: true }));
+  await flow.report(reviewing, 'done');
+  flow.end(reviewing);
+
+  const journal = keepControlChanges(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'home-continuations', log: journal.log, personal,
+    locations: () => ({}), published: () => {} });
+  const home = (id: string) => (JSON.parse(owner.index()) as ProjectedIndexDTO).home.find(row => row.taskId === id);
+  const read = () => owner.read(journal.log.latest);
+  try {
+    await owner.start();
+    await t.test('answer before routing, while queued and while running', async () => {
+      assert.equal(home(asking.id)?.section, 'review');
+      const previous = readBundle(owner.current!, asking.id)!;
+      await flow.answer(asking.id, question);
+      const answered = await read();
+      const bundle = readBundle(answered, asking.id)!;
+      assert.deepEqual(bundle.runs, previous.runs, 'the answer has not written any Runs');
+      assert.deepEqual(bundle.requests, previous.requests, 'the wake Request has not been written');
+      assert.ok(bundle.returns.some(row => row.outcome === 'answer'));
+      assert.equal(answered.patch?.home.upsert.find(({ row }) => row.taskId === asking.id)?.row.section, 'doing',
+        'the answer alone moves the home row in the incremental patch');
+      assert.equal(home(asking.id)?.section, 'doing');
+
+      const routed = await new ReturnRouter(flow.root).pass(undefined, { project: flow.project });
+      const [wake] = routed.acceptedRequestIds;
+      assert.ok(wake);
+      const runId = flow.store(store => store.getRequest(wake)?.runId);
+      assert.ok(runId);
+      const resumed = { ...asking, runId };
+      await read();
+      assert.equal(flow.run(resumed).state, 'queued');
+      assert.equal(home(asking.id)?.section, 'doing');
+      flow.start(resumed);
+      await read();
+      assert.equal(home(asking.id)?.section, 'doing');
+    });
+
+    await t.test('send-back while queued', async () => {
+      assert.equal(home(reviewing.id)?.section, 'review');
+      const human = { kind: 'human' } as const;
+      const revision = flow.store(store => store.getPlacement(reviewing.placementId)!.revision);
+      const { outcome } = await new TaskRequestService(flow.root).request({ task: reviewing.id,
+        body: 'Revise the result', decision: 'fix', cause: 'shortfall', result: reviewing.runId, opId: randomUUID(),
+        expectedTaskHash: (await flow.get(reviewing.id)).hash, expectedPlacementRevision: revision }, human, human);
+      assert.equal(outcome.kind, 'request_accepted');
+      assert.equal(flow.run({ ...reviewing, runId: outcome.request.runId }).state, 'queued');
+      await read();
+      assert.equal(home(reviewing.id)?.section, 'doing');
+    });
+  } finally {
+    await owner.close();
+    journal.close();
+  }
+});
+
+test("a child's answer counts as work for its idle parent once the automatic limit allows it", async t => {
+  const flow = await taskFlow(t);
+  const parent = await flow.work(await flow.task('Parent with no remaining work'));
+  const child = await flow.work(await flow.task('Child with a question', { parentId: parent.id }), parent);
+  const question = await flow.ask(child, 'user');
+  flow.end(child);
+  await flow.report(parent, 'doing');
+  flow.end(parent);
+
+  const config = join(flow.root, 'config.yaml');
+  const settings = readFileSync(config, 'utf8');
+  writeFileSync(config, 'limits:\n  automatic_per_placement: 0\n' + settings);
+  const journal = keepControlChanges(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'home-blocked-continuation', log: journal.log, personal,
+    locations: () => ({}), published: () => {} });
+  try {
+    const home = (id: string) => (JSON.parse(owner.index()) as ProjectedIndexDTO).home.find(row => row.taskId === id)?.section;
+    await owner.start();
+    assert.equal(home(parent.id), 'awaited');
+    assert.equal(home(child.id), 'review');
+    await flow.answer(child.id, question);
+    await owner.read(journal.log.latest);
+    assert.equal(home(child.id), 'error');
+    assert.equal(home(parent.id), 'awaited', 'the blocked answer does not count as work for the parent');
+
+    writeFileSync(config, settings);
+    const unblocked = await owner.read(journal.log.append([{ kind: 'config', id: 'agents' }]));
+    assert.equal(unblocked.patch?.home.upsert.find(({ row }) => row.taskId === parent.id)?.row.section, 'doing');
+    assert.equal(home(child.id), undefined, "the parent now lists the work from the child's answer");
+  } finally {
+    await owner.close();
+    journal.close();
+  }
+});
+
+test('a queued child below a parent in review gets its own home row when its dependencies finish', async t => {
   const h = workspace(t, 'projection-queued-child');
   const at = '2026-11-16T00:00:00.000Z';
   h.db.prepare("UPDATE tasks SET base_state='waiting' WHERE external_id='T2'").run();
@@ -397,9 +497,14 @@ test('a queued child below a parent in review gets its own home row when its Run
   const section = (id: string) => (JSON.parse(owner.index()).home as { taskId: string; section: string }[]).find(row => row.taskId === id)?.section;
   await owner.start();
   assert.equal(section('T2'), 'review');
-  assert.equal(section('T3'), undefined, 'a queued child has no separate home row');
+  assert.equal(section('T3'), undefined, 'a dependency-blocked child has no separate home row');
+  assert.equal(owner.current!.aggregate.position('T3'), 'todo');
 
   h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id='T4'").run();
+  await owner.read(h.log.append([{ kind: 'task', id: 'T4' }]));
+  assert.equal(section('T2'), 'review');
+  assert.equal(section('T3'), 'doing', 'the queued child becomes visible when its dependency is satisfied');
+
   h.db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id='T3'").run();
   updateRun.run('running', at);
   await owner.read(h.log.append([{ kind: 'task', id: 'T4' }, { kind: 'task', id: 'T3' }, { kind: 'run', id: 'R2' }]));

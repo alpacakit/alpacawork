@@ -10,6 +10,7 @@ import { Seg } from "@/components/ui/tabs";
 import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
+import { finalVerdictKind } from "./deliverable-evidence";
 import { VerdictSquare } from "./VerdictSquare";
 
 export type { HistoryFilter };
@@ -33,14 +34,7 @@ function groupDayByHour(dayKey: string, rows: HistoryRow[]): HourGroup[] {
     else byHour.set(h, [row]);
   }
   return [...byHour.entries()].map(([hour, list]) => {
-    let ok = 0;
-    let ng = 0;
-    for (const r of list) {
-      for (const v of r.verdicts) {
-        if (v.kind === "ok") ok++;
-        else if (v.kind === "ng") ng++;
-      }
-    }
+    const { ok, ng } = countVerdicts(list);
     return { key: `${dayKey}:${hour}`, hour, rows: list, ok, ng };
   });
 }
@@ -50,8 +44,9 @@ function countVerdicts(rows: readonly HistoryRow[]) {
   let ng = 0;
   for (const r of rows) {
     for (const v of r.verdicts) {
-      if (v.kind === "ok") ok++;
-      else if (v.kind === "ng") ng++;
+      const kind = finalVerdictKind(v);
+      if (kind === "ok") ok++;
+      else if (kind === "ng") ng++;
     }
   }
   return { ok, ng };
