@@ -55,7 +55,7 @@ function showFailure(reason) {
 const steps = { download: 42, install: 67, setup: 90 };
 
 async function install() {
-  firstRun = false;
+  const previous = current;
   progress.removeAttribute('value');
   byId('step').textContent = '';
   cancel.disabled = false;
@@ -64,6 +64,11 @@ async function install() {
     progress.value = steps[step];
     byId('step').textContent = text[step];
   }).catch(() => 'other');
+  if (result === 'busy') {
+    show(previous);
+    return;
+  }
+  firstRun = false;
   if (result === 'done') {
     await closeSettings();
   } else if (result === 'cancelled') {

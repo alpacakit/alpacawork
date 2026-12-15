@@ -4,7 +4,6 @@ directories:
   output: dist-packages
 files:
   - dist/**
-  - electron/*.cjs
   - src/**
   - build/icon.png
   - build/icon.ico

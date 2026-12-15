@@ -8,6 +8,7 @@ export async function mayLeave(readRisk, confirm, signal, timeout = 1000) {
   });
   let atRisk;
   try {
+    // The race ends the wait even if readRisk ignores the deadline it uses for cleanup.
     atRisk = await Promise.race([readRisk(deadline), unavailable]);
   } catch {
     atRisk = false;

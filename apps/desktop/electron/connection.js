@@ -6,22 +6,6 @@ import { get as getHttps } from 'node:https';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { installationPath } from '@alpacawork/core/installation-path';
 
-export function createConnectionChanges() {
-  let active = false;
-
-  async function apply(fallback, change) {
-    if (active) return fallback;
-    active = true;
-    try {
-      return await change();
-    } finally {
-      active = false;
-    }
-  }
-
-  return { apply };
-}
-
 export function webAddress(input) {
   if (typeof input !== 'string' || !/^https?:\/\/[^/\\]/i.test(input.trim())) return null;
   const url = URL.parse(input.trim());

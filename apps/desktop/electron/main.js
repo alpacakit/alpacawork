@@ -5,11 +5,12 @@ import { pathToFileURL } from 'node:url';
 import { matchUiLocale } from '@alpacawork/core/ui-language';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
-import { createConnectionChanges, discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
+import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
 import { runInstaller, supportsLocalInstall } from './installer.js';
 import { labels } from './labels.js';
 import { mayLeave } from './leave.js';
+import { onboardingChannels } from './onboarding-channels.js';
 import { shouldWaitForServer } from './navigation.js';
 import { restrictPermissions } from './permissions.js';
 import { createWindowLifecycle } from './window-lifecycle.js';
@@ -20,14 +21,13 @@ const settingsPage = '/index.html';
 const waitingPage = '/waiting.html';
 const mac = process.platform === 'darwin';
 const workspacePartition = 'persist:workspace';
-const connectionChanges = createConnectionChanges();
 const windows = createWindowLifecycle();
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
 protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { standard: true, secure: true } }]);
 
-let main;
+let current;
 let settings;
-let server;
+let changingConnection = false;
 let preference = null;
 let locale;
 let surfaceColor;
@@ -45,14 +45,18 @@ function assetsPath(...parts) {
   return join(app.getAppPath(), ...parts);
 }
 
-function pageUrl(path, options = {}) {
-  const query = new URLSearchParams({
-    lang: locale,
-    firstRun: options.firstRun === true ? '1' : '',
-  });
-  // Connection settings follow the workspace theme even when Linux gives the new renderer the system theme.
-  if (path === settingsPage) query.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
-  return onboardingOrigin + path + '?' + query;
+function pageUrl(path, options) {
+  return onboardingOrigin + path + '?' + new URLSearchParams({ lang: locale, ...options });
+}
+
+async function changeConnection(change) {
+  if (changingConnection) return 'busy';
+  changingConnection = true;
+  try {
+    return await change();
+  } finally {
+    changingConnection = false;
+  }
 }
 
 function initializeOnboarding() {
@@ -85,28 +89,27 @@ function createWindow(preload, options, closeWorkspace) {
   return window;
 }
 
-async function loadWindow(window, url, source, ready = () => true) {
+async function loadWindow(window, url, source) {
   const signal = AbortSignal.any([source, windows.signalFor(window)]);
-  const destroy = () => { if (!window.isDestroyed()) window.destroy(); };
-  let loaded = false;
-  signal.addEventListener('abort', destroy, { once: true });
+  const discard = () => { if (!window.isDestroyed()) window.destroy(); };
+  const release = () => signal.removeEventListener('abort', discard);
+  signal.addEventListener('abort', discard, { once: true });
   try {
     signal.throwIfAborted();
     await window.loadURL(url);
-    if (signal.aborted || !await ready(signal)) return false;
-    loaded = !signal.aborted;
-    return loaded;
+    signal.throwIfAborted();
+    return { window, signal, release, discard };
   } catch (error) {
-    if (signal.aborted) return false;
-    throw error;
-  } finally {
-    signal.removeEventListener('abort', destroy);
-    if (!loaded) destroy();
+    const cancelled = signal.aborted;
+    release();
+    discard();
+    if (!cancelled) throw error;
+    return null;
   }
 }
 
 function onboardingWindow(parent) {
-  const window = createWindow(assetsPath('electron', 'onboarding.cjs'), {
+  const window = createWindow(assetsPath('dist', 'onboarding.cjs'), {
     width: 540, height: 480, parent, autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#07090c' : '#ebeff7',
   });
@@ -115,42 +118,50 @@ function onboardingWindow(parent) {
   return window;
 }
 
-async function showSettings(options = {}) {
-  const source = windows.signalFor(main);
+async function showSettings({ firstRun = false } = {}) {
+  const parent = current?.window;
+  const source = windows.signalFor(parent);
   if (source.aborted) return;
   if (settings) {
     settings.focus();
     return;
   }
-  const window = onboardingWindow(main);
+  const window = onboardingWindow(parent);
   settings = window;
   window.on('closed', () => { settings = undefined; });
-  if (await loadWindow(window, pageUrl(settingsPage, options), source)) {
-    window.show();
-  }
-}
-
-function ownMain(window) {
-  main = window;
-  settings?.setParentWindow(window);
-  window.on('closed', () => {
-    if (main === window) main = undefined;
-  });
-}
-
-async function showWaiting(signal = windows.signalFor(main)) {
-  if (signal.aborted) return false;
-  const previous = main;
-  const window = onboardingWindow();
-  if (!await loadWindow(window, pageUrl(waitingPage), signal)) return false;
-  ownMain(window);
-  server = undefined;
-  surfaceColor = undefined;
-  nativeTheme.themeSource = 'system';
+  // Connection settings follow the workspace theme even if Linux gives the new renderer the system theme.
+  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  const loaded = await loadWindow(window, pageUrl(settingsPage, { theme, firstRun: firstRun ? '1' : '' }), source);
+  if (!loaded || loaded.signal.aborted) return;
+  loaded.release();
   window.show();
+}
+
+function present(loaded, server) {
+  if (!loaded || loaded.signal.aborted) return false;
+  const { window } = loaded;
+  const previous = current?.window;
+  loaded.release();
+  current = { window, server };
+  settings?.setParentWindow(window);
+  window.once('closed', () => {
+    if (current?.window === window) current = undefined;
+  });
+  if (!server) {
+    surfaceColor = undefined;
+    nativeTheme.themeSource = 'system';
+  }
+  if (server && settings) window.showInactive();
+  else window.show();
   previous?.destroy();
-  window.webContents.send('onboarding:retry');
+  // The waiting page can request its first check only after it owns the main window.
+  window.webContents.send(server ? channels.readAppearance : onboardingChannels.checkRequested);
   return true;
+}
+
+async function showWaiting(signal = windows.signalFor(current?.window)) {
+  if (signal.aborted) return false;
+  return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage), signal), null);
 }
 
 function openExternal(address) {
@@ -158,12 +169,9 @@ function openExternal(address) {
   if (url) shell.openExternal(url.href).catch(fault);
 }
 
-// Omit remember to keep the saved preference, pass null to clear it, or pass a URL to save it.
-async function showServer(url, { remember, signal: source }) {
-  const signal = AbortSignal.any([source, windows.signalFor(main)]);
-  if (signal.aborted) return false;
-  const previous = main;
-  const area = server && previous ? previous.getContentBounds() : { width: 1280, height: 800 };
+async function openWorkspace(url, signal) {
+  if (signal.aborted) return null;
+  const area = current?.server ? current.window.getContentBounds() : { width: 1280, height: 800 };
   const window = createWindow(assetsPath('dist', 'server-page.cjs'), {
     ...area, backgroundColor: surfaceColor ?? '#767676', autoHideMenuBar: true,
     webPreferences: { partition: workspacePartition },
@@ -185,25 +193,31 @@ async function showServer(url, { remember, signal: source }) {
   if (mac) {
     contents.on('did-finish-load', () => contents.setVisualZoomLevelLimits(1, 3).catch(fault));
   }
-  const loaded = await loadWindow(window, url.href, signal, async lifetime => {
-    if (remember === undefined) return true;
-    return leaveWorkspace(previous, 'switch', () => rememberConnection(remember), lifetime);
-  });
-  if (!loaded) return false;
-  ownMain(window);
-  server = url;
   function onLoadFailure(_event, code, _description, _url, isMainFrame) {
-    if (main === window && shouldWaitForServer(code, isMainFrame)) {
+    if (current?.window === window && shouldWaitForServer(code, isMainFrame)) {
       contents.removeListener('did-fail-load', onLoadFailure);
       showWaiting(windows.signalFor(window)).catch(fault);
     }
   }
   contents.on('did-fail-load', onLoadFailure);
-  if (settings) window.showInactive();
-  else window.show();
-  previous?.destroy();
-  contents.send(channels.readAppearance);
-  return true;
+  return loadWindow(window, url.href, signal);
+}
+
+async function switchWorkspace(url, preference, source) {
+  const previous = current?.window;
+  const signal = AbortSignal.any([source, windows.signalFor(previous)]);
+  const loaded = await openWorkspace(url, signal);
+  if (!loaded) return false;
+  try {
+    if (!await leaveWorkspace(previous, 'switch', () => rememberConnection(preference), loaded.signal))
+      return false;
+    return present(loaded, url);
+  } finally {
+    if (current?.window !== loaded.window) {
+      loaded.release();
+      loaded.discard();
+    }
+  }
 }
 
 function trustedOnboarding(window, event, page) {
@@ -214,16 +228,16 @@ function trustedOnboarding(window, event, page) {
 }
 
 function onboardingCommand(channel, page, action) {
-  ipcMain.handle('onboarding:' + channel, (event, ...args) => {
-    const window = page === waitingPage ? main : settings;
+  ipcMain.handle(channel, (event, ...args) => {
+    const window = page === waitingPage ? current?.window : settings;
     if (!trustedOnboarding(window, event, page)) throw new Error('Unexpected onboarding sender');
     return action(window, ...args);
   });
 }
 
 function connectedOrigin(contents) {
-  const origin = server?.origin;
-  return origin && contents && !contents.isDestroyed() && contents === main?.webContents &&
+  const origin = current?.server?.origin;
+  return origin && contents && !contents.isDestroyed() && contents === current.window.webContents &&
     webAddress(contents.getURL())?.origin === origin ? origin : undefined;
 }
 
@@ -273,7 +287,7 @@ async function readLeaveRisk(window, action, signal) {
 
 async function leaveWorkspace(window, action, leave, signal = windows.signalFor(window)) {
   if (signal.aborted || leaving.has(window)) return false;
-  const connected = window && window === main && server;
+  const connected = window && window === current?.window && current.server;
   if (connected) leaving.add(window);
   try {
     if (connected && !await mayLeave(deadline => readLeaveRisk(window, action, deadline), async () => {
@@ -296,48 +310,49 @@ function reloadWorkspace(window) {
 }
 
 async function retry() {
-  const window = main;
-  if (!window || window.isDestroyed()) return;
+  if (!current) return;
+  const { window, server } = current;
   if (server) await reloadWorkspace(window);
-  else window.webContents.send('onboarding:retry');
+  else window.webContents.send(onboardingChannels.checkRequested);
 }
 
 async function checkConnection(window) {
   const signal = windows.signalFor(window);
   const target = preference;
   const result = target ? await verifyAddress(target.href, signal) : await discoverLocal();
-  if (signal.aborted || window !== main || preference !== target) return 'waiting';
+  if (signal.aborted || window !== current?.window || preference !== target) return 'waiting';
   if (!result.url) return result.state ?? 'waiting';
-  return connectionChanges.apply('waiting', async () => {
-    if (!await showServer(result.url, { signal }).catch(() => false)) return 'waiting';
-    if (!target) settings?.webContents.send('onboarding:local-connected');
+  return changeConnection(async () => {
+    const loaded = await openWorkspace(result.url, signal).catch(() => null);
+    if (!present(loaded, result.url)) return 'waiting';
+    if (!target) settings?.webContents.send(onboardingChannels.localConnected);
     return 'connected';
   });
 }
 
 function wireCommands() {
-  onboardingCommand('open-settings', waitingPage, (_window, firstRun) => showSettings({ firstRun }));
-  onboardingCommand('check-connection', waitingPage, checkConnection);
-  onboardingCommand('read-server', settingsPage, () => preference?.href);
-  onboardingCommand('close-settings', settingsPage, window => {
+  onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, firstRun) => showSettings({ firstRun }));
+  onboardingCommand(onboardingChannels.checkConnection, waitingPage, checkConnection);
+  onboardingCommand(onboardingChannels.readServer, settingsPage, () => preference?.href);
+  onboardingCommand(onboardingChannels.closeSettings, settingsPage, window => {
     window.close();
-    if (server && !settings) main?.focus();
+    if (current?.server && !settings) current.window.focus();
   });
-  onboardingCommand('connect', settingsPage, (window, address) => connectionChanges.apply({ issue: 'unreachable' }, async () => {
+  onboardingCommand(onboardingChannels.connect, settingsPage, (window, address) => changeConnection(async () => {
     const signal = windows.signalFor(window);
     const result = await verifyAddress(address, signal);
     if (result.issue) return result;
     try {
-      return { connected: await showServer(result.url, { remember: result.url, signal }) };
+      return { connected: await switchWorkspace(result.url, result.url, signal) };
     } catch (error) {
       fault(error);
       return { issue: 'unreachable' };
     }
   }));
-  onboardingCommand('install', settingsPage, (window, language) => connectionChanges.apply('other', () =>
+  onboardingCommand(onboardingChannels.install, settingsPage, (window, language) => changeConnection(() =>
     supportsLocalInstall ? windows.install(window, signal => installLocal(window, language, signal)) : 'unsupported'));
-  onboardingCommand('cancel-install', settingsPage, windows.cancelInstall);
-  onboardingCommand('open-log', settingsPage, async () => {
+  onboardingCommand(onboardingChannels.cancelInstall, settingsPage, windows.cancelInstall);
+  onboardingCommand(onboardingChannels.openLog, settingsPage, async () => {
     const error = await shell.openPath(logPath());
     if (error) throw new Error(error);
   });
@@ -355,7 +370,7 @@ function wireCommands() {
     const theme = value.theme === 'light' || value.theme === 'dark' ? value.theme : 'system';
     const color = typeof value.color === 'string' && /^#[a-f0-9]{6}$/i.test(value.color) ? value.color : undefined;
     surfaceColor = color;
-    if (color) main.setBackgroundColor(color);
+    if (color) current.window.setBackgroundColor(color);
     nativeTheme.themeSource = theme;
   });
 }
@@ -368,20 +383,20 @@ async function installLocal(window, language, signal) {
       const script = app.isPackaged ? join(process.resourcesPath, 'unix.sh') : assetsPath('installers', 'unix.sh');
       const outcome = await runInstaller(script, matchUiLocale([language]) ?? locale, logPath(),
         installationPath(process.env), signal, step => {
-          if (!signal.aborted) window.webContents.send('onboarding:install-progress', step);
+          if (!signal.aborted) window.webContents.send(onboardingChannels.installProgress, step);
         });
       if (outcome !== 'done') return outcome;
       local = await discoverLocal();
     }
     if (signal.aborted) return 'cancelled';
     if (local.state === 'serving') {
-      return await showServer(local.url, { remember: null, signal })
+      return await switchWorkspace(local.url, null, signal)
         ? 'done' : 'cancelled';
     }
-    if (!await leaveWorkspace(main, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
+    if (!await leaveWorkspace(current?.window, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
     if (signal.aborted) return 'cancelled';
-    if (server) return await showWaiting(signal) ? 'done' : 'cancelled';
-    main.webContents.send('onboarding:retry');
+    if (current?.server) return await showWaiting(signal) ? 'done' : 'cancelled';
+    current.window.webContents.send(onboardingChannels.checkRequested);
     return 'done';
   } catch (error) {
     if (signal.aborted) return 'cancelled';
@@ -395,7 +410,7 @@ function setMenu() {
   const openSettings = { label: text.settings, accelerator: 'CmdOrCtrl+Shift+,', click: () => showSettings().catch(fault) };
   const reload = {
     label: text.reload, accelerator: 'CmdOrCtrl+R',
-    click: () => { if (main?.isFocused()) retry().catch(fault); },
+    click: () => { if (current?.window.isFocused()) retry().catch(fault); },
   };
   const appMenu = mac ? {
     role: 'appMenu', submenu: [
@@ -436,7 +451,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.alpacakit.alpacawor
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => (settings ?? main)?.focus());
+  app.on('second-instance', () => (settings ?? current?.window)?.focus());
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', windows.quit);
   app.whenReady().then(start).catch(error => {

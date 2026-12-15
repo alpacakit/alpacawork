@@ -173,17 +173,16 @@ const zh = {
   settingsFailed: '无法打开连接设置。请重试。',
 };
 
-const messages = { en, ja, es, pt, zh };
-const locales = { en: 'en', ja: 'ja', es: 'es', pt: 'pt-BR', zh: 'zh-CN' };
+const messages = { en, ja, es, 'pt-BR': pt, 'zh-CN': zh };
 
 /** Apply the language and any explicit color scheme chosen by the desktop app. */
 export function pageSettings(params) {
-  const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
-  const language = Object.prototype.hasOwnProperty.call(messages, requested) ? requested : 'en';
-  document.documentElement.lang = locales[language];
+  const requested = params.get('lang');
+  const locale = Object.hasOwn(messages, requested) ? requested : 'en';
+  document.documentElement.lang = locale;
   const theme = params.get('theme');
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
-  const text = messages[language];
+  const text = messages[locale];
   for (const node of document.querySelectorAll('[data-text]')) node.textContent = text[node.dataset.text];
-  return { text, locale: locales[language] };
+  return { text, locale };
 }

@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => ({
     ssr: true,
     target: 'node24',
     rolldownOptions: {
-      input: mode === 'preload' ? 'electron/server-page.js' : 'electron/main.js',
+      input: mode === 'preload' ? ['electron/server-page.js', 'electron/onboarding.js'] : 'electron/main.js',
       // Sandboxed preloads require a single CommonJS file.
       output: mode === 'preload' ? { format: 'cjs', entryFileNames: '[name].cjs' } : { entryFileNames: '[name].js' },
     },
