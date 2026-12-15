@@ -7,6 +7,7 @@ import { createConnectionChanges, discoverLocal, installationPath, readPreferenc
 import { runInstaller, supportsLocalInstall } from './installer.js';
 import { labels } from './labels.js';
 import { restrictPermissions } from './permissions.js';
+import { createWindowLifecycle } from './window-lifecycle.js';
 
 const onboardingOrigin = 'alpacawork://onboarding';
 const assets = new Set(['index.html', 'waiting.html', 'main.js', 'waiting.js', 'messages.js', 'shell.js', 'style.css', 'icon.png']);
@@ -15,6 +16,7 @@ const waitingPage = '/waiting.html';
 const mac = process.platform === 'darwin';
 const workspacePartition = 'persist:workspace';
 const connectionChanges = createConnectionChanges();
+const windows = createWindowLifecycle(() => clearInterval(recoveryTimer));
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
 protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { standard: true, secure: true } }]);
 
@@ -22,7 +24,6 @@ let main;
 let settings;
 let server;
 let preference = null;
-let installing;
 let declinedRecovery;
 let recoveryTimer;
 let locale;
@@ -70,8 +71,29 @@ function createWindow(preload, options) {
     ...options,
     webPreferences: { ...securePreferences, ...options.webPreferences, preload: assetsPath('electron', preload) },
   });
+  windows.watch(window);
   if (!mac) window.setMenuBarVisibility(false);
   return window;
+}
+
+async function loadWindow(window, url, source, ready = () => true) {
+  const signal = AbortSignal.any([source, windows.signalFor(window)]);
+  const destroy = () => { if (!window.isDestroyed()) window.destroy(); };
+  let loaded = false;
+  signal.addEventListener('abort', destroy, { once: true });
+  try {
+    signal.throwIfAborted();
+    await window.loadURL(url);
+    if (signal.aborted || !await ready(signal)) return false;
+    loaded = !signal.aborted;
+    return loaded;
+  } catch (error) {
+    if (signal.aborted) return false;
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', destroy);
+    if (!loaded) destroy();
+  }
 }
 
 function onboardingWindow(parent) {
@@ -85,57 +107,40 @@ function onboardingWindow(parent) {
 }
 
 async function showSettings(options = {}) {
+  const source = windows.signalFor(main);
+  if (source.aborted) return;
   if (settings) {
     settings.focus();
     return;
   }
   const window = onboardingWindow(main);
   settings = window;
-  window.on('close', event => {
-    if (connectionChanges.active) {
-      event.preventDefault();
-      installing?.abort();
-    }
-  });
   window.on('closed', () => { settings = undefined; });
-  try {
-    await window.loadURL(pageUrl(settingsPage, { dark: appearance?.dark, ...options }));
+  if (await loadWindow(window, pageUrl(settingsPage, { dark: appearance?.dark, ...options }), source)) {
     window.show();
-  } catch (error) {
-    if (!window.isDestroyed()) window.destroy();
-    throw error;
   }
 }
 
 function ownMain(window) {
   main = window;
   settings?.setParentWindow(window);
-  window.on('close', event => {
-    if (main === window && connectionChanges.active) {
-      event.preventDefault();
-      installing?.abort();
-    }
-  });
   window.on('closed', () => {
     if (main === window) main = undefined;
   });
 }
 
-async function showWaiting() {
+async function showWaiting(signal = windows.signalFor(main)) {
+  if (signal.aborted) return false;
   const previous = main;
   const window = onboardingWindow();
-  try {
-    await window.loadURL(pageUrl(waitingPage));
-  } catch (error) {
-    if (!window.isDestroyed()) window.destroy();
-    throw error;
-  }
+  if (!await loadWindow(window, pageUrl(waitingPage), signal)) return false;
   ownMain(window);
   server = undefined;
   appearance = undefined;
   nativeTheme.themeSource = 'system';
   window.show();
   previous?.destroy();
+  return true;
 }
 
 function openExternal(address) {
@@ -143,7 +148,9 @@ function openExternal(address) {
   if (url) shell.openExternal(url.href).catch(fault);
 }
 
-async function showServer(url, { workspace, remember = false, confirm = false, signal } = {}) {
+async function showServer(url, { workspace, remember = false, confirm = false, signal: source }) {
+  const signal = AbortSignal.any([source, windows.signalFor(main)]);
+  if (signal.aborted) return false;
   const previous = main;
   const area = server && previous ? previous.getContentBounds() : { width: 1280, height: 800 };
   const window = createWindow('server-page.cjs', {
@@ -167,25 +174,13 @@ async function showServer(url, { workspace, remember = false, confirm = false, s
   if (mac) {
     contents.on('did-finish-load', () => contents.setVisualZoomLevelLimits(1, 3).catch(fault));
   }
-  const cancel = () => { if (!window.isDestroyed()) window.destroy(); };
-  signal?.addEventListener('abort', cancel, { once: true });
-  try {
-    signal?.throwIfAborted();
-    await window.loadURL(url.href);
-    if (confirm && !await confirmConnectionChange()) {
-      window.destroy();
-      return false;
-    }
-    signal?.throwIfAborted();
-    signal?.removeEventListener('abort', cancel);
+  const loaded = await loadWindow(window, url.href, signal, async lifetime => {
+    if (confirm && !await confirmConnectionChange()) return false;
+    lifetime.throwIfAborted();
     if (remember) await rememberConnection(workspace ? null : url);
-  } catch (error) {
-    if (!window.isDestroyed()) window.destroy();
-    if (signal?.aborted) return false;
-    throw error;
-  } finally {
-    signal?.removeEventListener('abort', cancel);
-  }
+    return true;
+  });
+  if (!loaded) return false;
   ownMain(window);
   server = { url, workspace };
   declinedRecovery = undefined;
@@ -269,7 +264,8 @@ async function recoverLocal(explicit = false) {
   const current = server;
   const window = main;
   if (!current?.workspace || !window) return false;
-  const isCurrent = () => server === current && main === window && !window.isDestroyed();
+  const signal = windows.signalFor(window);
+  const isCurrent = () => server === current && main === window && !signal.aborted;
   return connectionChanges.probe(false, isCurrent, discoverLocal, async discovered => {
     if (discovered.workspace !== current.workspace) return false;
     if (discovered.url.origin === current.url.origin) {
@@ -282,7 +278,7 @@ async function recoverLocal(explicit = false) {
       address.pathname = target.pathname;
       address.search = target.search;
       address.hash = target.hash;
-      if (!await showServer(address, { workspace: discovered.workspace, confirm: true })) {
+      if (!await showServer(address, { workspace: discovered.workspace, confirm: true, signal }) && !signal.aborted) {
         declinedRecovery = discovered.url.origin;
       }
     }
@@ -291,7 +287,8 @@ async function recoverLocal(explicit = false) {
 }
 
 function waitingFor(window, target) {
-  return () => main === window && !window.isDestroyed() && !server && preference === target;
+  const signal = windows.signalFor(window);
+  return () => main === window && !signal.aborted && !server && preference === target;
 }
 
 function wireCommands() {
@@ -301,16 +298,14 @@ function wireCommands() {
     if (!target) return 'automatic';
     return connectionChanges.probe('waiting', waitingFor(window, target), () => verifyAddress(target.href), async result => {
       if (!result.url) return 'waiting';
-      await showServer(result.url);
-      return 'connected';
+      return await showServer(result.url, { signal: windows.signalFor(window) }) ? 'connected' : 'waiting';
     });
   });
   onboardingCommand('local-status', waitingPage, window => connectionChanges.probe(
     { state: 'stopped' }, waitingFor(window, null), discoverLocal, async ({ state, url, workspace }) => {
-      if (state === 'serving') {
-        await showServer(url, { workspace });
-        settings?.webContents.send('onboarding:local-connected');
-      }
+      if (state !== 'serving') return { state };
+      if (!await showServer(url, { workspace, signal: windows.signalFor(window) })) return { state: 'stopped' };
+      settings?.webContents.send('onboarding:local-connected');
       return { state };
     },
   ));
@@ -319,48 +314,20 @@ function wireCommands() {
     window.close();
     if (server && !settings) main?.focus();
   });
-  onboardingCommand('connect', settingsPage, (_window, address) => connectionChanges.apply({ issue: 'unreachable' }, async () => {
-    const result = await verifyAddress(address);
+  onboardingCommand('connect', settingsPage, (window, address) => connectionChanges.apply({ issue: 'unreachable' }, async () => {
+    const signal = windows.signalFor(window);
+    const result = await verifyAddress(address, signal);
     if (result.issue) return result;
     try {
-      return { connected: await showServer(result.url, { remember: true, confirm: true }) };
+      return { connected: await showServer(result.url, { remember: true, confirm: true, signal }) };
     } catch (error) {
       fault(error);
       return { issue: 'unreachable' };
     }
   }));
-  onboardingCommand('install', settingsPage, (window, language) => connectionChanges.apply('other', async () => {
-    if (!supportsLocalInstall) return 'unsupported';
-    const controller = new AbortController();
-    installing = controller;
-    try {
-      let local = await discoverLocal();
-      if (controller.signal.aborted) return 'cancelled';
-      if (local.state !== 'serving') {
-        const script = app.isPackaged ? join(process.resourcesPath, 'unix.sh') : assetsPath('installers', 'unix.sh');
-        const outcome = await runInstaller(script, matchUiLocale([language]) ?? locale, logPath(),
-          installationPath(process.env), controller.signal, step => window.webContents.send('onboarding:install-progress', step));
-        if (outcome !== 'done') return outcome;
-        local = await discoverLocal();
-      }
-      if (controller.signal.aborted) return 'cancelled';
-      if (local.state === 'serving') {
-        return await showServer(local.url, { workspace: local.workspace, remember: true, confirm: true, signal: controller.signal })
-          ? 'done' : 'cancelled';
-      }
-      if (!await confirmConnectionChange() || controller.signal.aborted) return 'cancelled';
-      await rememberConnection(null);
-      if (server) await showWaiting();
-      else main.webContents.send('onboarding:retry');
-      return 'done';
-    } catch (error) {
-      fault(error);
-      return 'other';
-    } finally {
-      installing = undefined;
-    }
-  }));
-  onboardingCommand('cancel-install', settingsPage, () => { installing?.abort(); });
+  onboardingCommand('install', settingsPage, (window, language) => connectionChanges.apply('other', () =>
+    supportsLocalInstall ? windows.install(window, signal => installLocal(window, language, signal)) : 'unsupported'));
+  onboardingCommand('cancel-install', settingsPage, windows.cancelInstall);
   onboardingCommand('open-log', settingsPage, async () => {
     const error = await shell.openPath(logPath());
     if (error) throw new Error(error);
@@ -382,6 +349,37 @@ function wireCommands() {
     if (color) main.setBackgroundColor(color);
     nativeTheme.themeSource = theme;
   });
+}
+
+async function installLocal(window, language, signal) {
+  try {
+    let local = await discoverLocal();
+    if (signal.aborted) return 'cancelled';
+    if (local.state !== 'serving') {
+      const script = app.isPackaged ? join(process.resourcesPath, 'unix.sh') : assetsPath('installers', 'unix.sh');
+      const outcome = await runInstaller(script, matchUiLocale([language]) ?? locale, logPath(),
+        installationPath(process.env), signal, step => {
+          if (!signal.aborted) window.webContents.send('onboarding:install-progress', step);
+        });
+      if (outcome !== 'done') return outcome;
+      local = await discoverLocal();
+    }
+    if (signal.aborted) return 'cancelled';
+    if (local.state === 'serving') {
+      return await showServer(local.url, { workspace: local.workspace, remember: true, confirm: true, signal })
+        ? 'done' : 'cancelled';
+    }
+    if (!await confirmConnectionChange() || signal.aborted) return 'cancelled';
+    await rememberConnection(null);
+    if (signal.aborted) return 'cancelled';
+    if (server) return await showWaiting(signal) ? 'done' : 'cancelled';
+    main.webContents.send('onboarding:retry');
+    return 'done';
+  } catch (error) {
+    if (signal.aborted) return 'cancelled';
+    fault(error);
+    return 'other';
+  }
 }
 
 function setMenu() {
@@ -417,8 +415,7 @@ async function start() {
   } catch (error) {
     fault(error);
   }
-  await showWaiting();
-  recoveryTimer = setInterval(() => recoverLocal().catch(fault), 5000);
+  if (await showWaiting()) recoveryTimer = setInterval(() => recoverLocal().catch(fault), 5000);
 }
 
 const userData = join(app.getPath('appData'), 'alpacawork-desktop');
@@ -432,10 +429,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => (settings ?? main)?.focus());
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => {
-    clearInterval(recoveryTimer);
-    installing?.abort();
-  });
+  app.on('before-quit', windows.quit);
   app.whenReady().then(start).catch(error => {
     fault(error);
     app.exit(1);

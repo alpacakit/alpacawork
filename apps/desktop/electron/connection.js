@@ -38,12 +38,14 @@ export function webAddress(input) {
   return url;
 }
 
-async function identity(url, timeout) {
+async function identity(url, timeout, signal) {
   try {
     const request = url.protocol === 'https:' ? getHttps : getHttp;
+    const deadline = AbortSignal.timeout(timeout);
+    const requestSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
     const response = await new Promise((resolve, reject) => {
       // A direct, one-shot agent keeps local discovery independent of system proxies.
-      request(new URL('/api/identity', url), { agent: false, signal: AbortSignal.timeout(timeout) }, resolve)
+      request(new URL('/api/identity', url), { agent: false, signal: requestSignal }, resolve)
         .once('error', reject);
     });
     if (response.statusCode !== 200) {
@@ -73,7 +75,7 @@ async function identity(url, timeout) {
   }
 }
 
-export async function verifyAddress(input) {
+export async function verifyAddress(input, signal) {
   if (typeof input !== 'string' || !input.trim() || input.length > 4096) return { issue: 'invalid' };
   const address = input.trim();
   const candidates = /^[^/?#]+:\/\//.test(address)
@@ -81,9 +83,10 @@ export async function verifyAddress(input) {
     : ['https://', 'http://'].map(scheme => scheme + address);
   let issue = 'unreachable';
   for (const candidate of candidates) {
+    if (signal?.aborted) return { issue: 'unreachable' };
     const url = webAddress(candidate);
     if (!url) return { issue: 'invalid' };
-    const result = await identity(url, 5000);
+    const result = await identity(url, 5000, signal);
     if (!result.issue) return { url };
     if (result.issue === 'notAlpacawork') issue = result.issue;
   }
