@@ -747,6 +747,12 @@ class AiWaitTracker {
   }
 }
 
+function preStartTimeoutMessage(label: string, startedAt: number, options: OperationCallOptions | undefined, now = Date.now()): string {
+  return options?.timeoutMs !== undefined && startedAt + options.timeoutMs <= now
+    ? `The ${label} timed out`
+    : `The ${label} timed out because the automation phase ran out of time`;
+}
+
 async function runAgent(
   root: string,
   ctx: BundleOperationContext,
@@ -784,10 +790,7 @@ async function runAgent(
 
   const phaseMarginMs = deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS;
   const remainingBudget = (now = Date.now()) => operationRemainingMs(name, startedAt, options, deps.clock, now, phaseMarginMs);
-  const preStartTimeoutMessage = (now = Date.now()) =>
-    options?.timeoutMs !== undefined && startedAt + options.timeoutMs <= now
-      ? 'The AI run timed out'
-      : 'The AI run timed out before the phase deadline';
+  const timeoutMessage = (now = Date.now()) => preStartTimeoutMessage('AI run', startedAt, options, now);
 
   const waitLease = waitTracker.enterWait(deps.clock);
   let gateAcquired = false;
@@ -803,13 +806,13 @@ async function runAgent(
       if (acquired === 'aborted') {
         refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted');
       } else if (acquired === 'timeout') {
-        refusal = new AlpacaworkError('timeout', name, preStartTimeoutMessage(), 'timeout', null);
+        refusal = new AlpacaworkError('timeout', name, timeoutMessage(), 'timeout', null);
       } else {
         gateAcquired = true;
         const nowMs = Date.now();
         const budgetAtCreate = remainingBudget(nowMs);
         if (budgetAtCreate !== null && budgetAtCreate <= 0) {
-          refusal = new AlpacaworkError('timeout', name, preStartTimeoutMessage(nowMs), 'timeout', null);
+          refusal = new AlpacaworkError('timeout', name, timeoutMessage(nowMs), 'timeout', null);
         } else {
           const remainingExplicitMs = options?.timeoutMs !== undefined
             ? Math.max(0, startedAt + options.timeoutMs - nowMs)
@@ -971,6 +974,7 @@ async function runCoordinator(
 
   const phaseMarginMs = deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS;
   const remainingBudget = (now = Date.now()) => operationRemainingMs(name, startedAt, options, deps.clock, now, phaseMarginMs);
+  const timeoutMessage = (now = Date.now()) => preStartTimeoutMessage('coordinator AI run', startedAt, options, now);
   const gateWaitLease = waitTracker.enterWait(deps.clock);
   let gateAcquired = false;
   let resolved: { reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: false } | null = null;
@@ -995,7 +999,7 @@ async function runCoordinator(
       if (acquired === 'aborted') {
         refusal = new AlpacaworkError('aborted', name, 'The coordinator AI run was aborted');
       } else if (acquired === 'timeout') {
-        refusal = new AlpacaworkError('timeout', name, 'Timed out waiting for an automation AI slot', 'timeout', null);
+        refusal = new AlpacaworkError('timeout', name, timeoutMessage(), 'timeout', null);
       } else {
         gateAcquired = true;
         gateWaitLease.exit();
@@ -1012,7 +1016,7 @@ async function runCoordinator(
           if (budgetAtCreate !== null && budgetAtCreate <= 0) {
             const state = readCallState();
             refusal = new AlpacaworkError('timeout', name,
-              startedAnyRun ? 'The coordinator AI run timed out' : 'Timed out waiting for an automation AI slot',
+              timeoutMessage(nowMs),
               'timeout', startedAnyRun && lastRunId !== null ? { runId: lastRunId, taskIds: state.taskIds } : null);
             break;
           }

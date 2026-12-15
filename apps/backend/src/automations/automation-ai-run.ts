@@ -86,8 +86,9 @@ export async function executeAutomationAiRun(
 
     let endedBeforeRunStage = false;
     // Stage A: wait for a workspace automation AI slot while queued.
-    // The Run layer owns both the 60 s queue-wait ceiling and explicit `timeoutMs` (`automationRunDeadline`),
-    // so this loop only observes Run termination, start, or caller abort.
+    // The Run layer owns both the 60 s queue-wait ceiling and explicit `timeoutMs` (`automationRunDeadline`).
+    // This loop observes Run termination, start, or caller abort, and settles an expired queued Run via
+    // `settleStoppedOrExpiredQueuedAutomation` if the scheduler has not already collected it.
     for (;;) {
       const current = store.runtimeGet(created.id);
       if (!current || isRunEnded(current.state)) {

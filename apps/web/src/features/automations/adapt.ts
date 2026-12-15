@@ -50,7 +50,7 @@ function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stag
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
   return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
     ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, costHint: row.costHint,
-      ...(row.default ? { default: true } : {}), ...toAiUsage(row.uses) })) };
+      ...toAiUsage(row.uses) })) };
 }
 
 export function toVersion(version: AutomationVersion): Version {

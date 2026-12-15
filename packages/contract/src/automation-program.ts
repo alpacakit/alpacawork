@@ -5,7 +5,7 @@ import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
-import { RUN_STATE_REASONS } from './run-contract.js';
+import { automationSdkRunKindSchema, RUN_STATE_REASONS } from './run-contract.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: 65_536, totalBytes: 262_144, entry: 'main.ts' } as const;
@@ -76,7 +76,7 @@ const runReplyStatus = namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
 const runAutomation = namedSchema('RunAutomation', z.strictObject({
   automationId: automationIdSchema.nullable().describe('ID of the automation that started this run, or null for an unsaved preview.'),
   runNumber: positive.nullable().describe('Automation run number that started this run, or null during a preview.'),
-  kind: z.enum(['agent', 'coordinator']).describe('Kind of automation AI run (agent.run or coordinator.run).'),
+  kind: automationSdkRunKindSchema.describe('Kind of automation AI run (agent.run or coordinator.run).'),
 }).describe('Automation metadata for runs started by agent.run or coordinator.run.'), 'output');
 const sdkRun = namedSchema('Run', z.strictObject({
   id: z.string().describe('Run ID as requested (for example, R35192, or preview-run-1 during preview).'),
@@ -953,7 +953,6 @@ export const automationProgramFactsSchema = z.strictObject({
     name: name.nullable(),
     uses: z.array(automationAiUseSchema).min(1).nullable(),
     costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable(),
-    default: z.literal(true).optional(),
   })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),

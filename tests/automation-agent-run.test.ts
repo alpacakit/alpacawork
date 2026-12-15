@@ -877,7 +877,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   const f = await agentRunFixture(t);
   const errorFile = join(f.root, 'failed-run-reason.json');
 
-  // 1. Default AI (name: null, default: true) coexists without colliding with a user-declared AI alias named "default",
+  // 1. Default AI (name: null) coexists without colliding with a user-declared AI alias named "default",
   // and failed Run includes detail.reason.
   const created = automationProgramSaveResultSchema.parse(await f.post('new', {
     under: f.project,
@@ -905,11 +905,12 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
     }],
   }));
   const namedDefaultRow = created.automation.latest.facts.ai.find(row => row.name === 'default');
-  assert.ok(namedDefaultRow && namedDefaultRow.default === undefined, `expected user alias "default" row, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
+  assert.ok(namedDefaultRow, `expected user alias "default" row, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
   assert.equal(namedDefaultRow.agent, 'codex');
   assert.deepEqual(namedDefaultRow.uses, ['run.agent.run']);
-  const defaultAiRow = created.automation.latest.facts.ai.find(row => row.name === null && row.default === true);
+  const defaultAiRow = created.automation.latest.facts.ai.find(row => row.name === null);
   assert.ok(defaultAiRow, `expected workspace default AI row (name: null) in facts.ai, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
+  assert.equal('default' in defaultAiRow, false);
   assert.equal(defaultAiRow.agent, 'claude');
   assert.equal(defaultAiRow.model, 'haiku');
   assert.equal(defaultAiRow.effort, 'low');

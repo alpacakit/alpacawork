@@ -30,7 +30,7 @@ export const factsSchema = z.object({
   /** Each AI it may use, by its name in the program: a direct AI run (`agent.run`) or a task's agent. The cost is the last 7 days' average per call. */
   ai: z.array(z.object({ name: z.string().nullable(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
     use: z.enum(["ask", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
-    default: z.boolean().optional(), costHint: z.object({ perCallUsd: z.number() }).nullable() })),
+    costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */
   outside: z.array(z.object({ name: z.string(), host: z.string().nullable(), ready: z.boolean() })),
   /** The program reaches the network itself (not through a destination). */

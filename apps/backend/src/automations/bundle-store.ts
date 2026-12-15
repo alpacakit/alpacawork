@@ -491,7 +491,6 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       effort: resolved?.effort ?? null,
       uses: defaultUses,
       costHint: null,
-      default: true,
     });
   }
   return {

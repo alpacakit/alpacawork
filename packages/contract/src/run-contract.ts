@@ -187,9 +187,13 @@ export type TaskRunRole = z.infer<typeof taskRunRoleSchema>;
 export const runRoleSchema = z.enum(['owner', 'worker', 'coordinator', 'automation']);
 export type RunRole = z.infer<typeof runRoleSchema>;
 export const RUN_ROLE = runRoleSchema.enum;
-export const automationRunKindSchema = z.enum(['agent', 'coordinator', 'review']);
+export const AUTOMATION_SDK_RUN_KINDS = ['agent', 'coordinator'] as const;
+export const AUTOMATION_REVIEW_RUN_KIND = 'review' as const;
+export const AUTOMATION_RUN_KINDS = [...AUTOMATION_SDK_RUN_KINDS, AUTOMATION_REVIEW_RUN_KIND] as const;
+export const automationSdkRunKindSchema = z.enum(AUTOMATION_SDK_RUN_KINDS);
+export type AutomationSdkRunKind = z.infer<typeof automationSdkRunKindSchema>;
+export const automationRunKindSchema = z.enum(AUTOMATION_RUN_KINDS);
 export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
-const automationSdkRunKindSchema = z.enum(['agent', 'coordinator']);
 /**
  * Identity and hard time bounds for an automation AI call (`agent.run`, `coordinator.run`, or pre-enable `review`).
  * Three mutually exclusive ownership shapes:
@@ -230,7 +234,7 @@ export const automationRunMetaSchema = z.union([
     runNumber: z.null(),
     previewId: z.null(),
     operationId: z.null(),
-    kind: z.literal('review'),
+    kind: z.literal(AUTOMATION_REVIEW_RUN_KIND),
     projectId: z.null(),
     deadlineAt: z.iso.datetime({ offset: true }),
   }).strict(),

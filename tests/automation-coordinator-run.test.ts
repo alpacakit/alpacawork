@@ -463,7 +463,7 @@ test('coordinator.run refuses every forbidden CLI operation, --quote, and stripp
   const viewed = automationProgramViewResultSchema.parse(await f.get('automation/get', { automation: automationId }));
   const defaultAi = viewed.automation.latest.facts.ai.find(row => row.name === null);
   assert.ok(defaultAi, `Expected default AI entry in facts.ai: ${JSON.stringify(viewed.automation.latest.facts.ai)}`);
-  assert.equal(defaultAi.default, true);
+  assert.equal('default' in defaultAi, false);
   assert.deepEqual(defaultAi.uses, ['coordinator.run']);
 
   const steps = JSON.parse(readFileSync(resultFile, 'utf8'));
