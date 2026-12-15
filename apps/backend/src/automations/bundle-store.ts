@@ -81,19 +81,17 @@ export type ResolvedBundleAi = {
   launch: ReturnType<typeof frozenBundleAi>;
 };
 
-/** Single owner resolving launchable AI candidates from settings (workspace default stack or caller-preferred stack). */
+/** Single owner resolving configured AI candidates from settings (workspace default stack or caller-preferred stack). */
 export function availableBundleAiCandidates(
   config: AgentsSettings,
   stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
-  options: { requireCommand?: boolean } = {},
 ): ResolvedBundleAi[] {
-  const requireCommand = options.requireCommand ?? true;
   const pathEnv = process.env.PATH ?? '';
   const resolved: ResolvedBundleAi[] = [];
   for (const row of stack) {
     try {
       const snap = launchSnapshot(config, row.agent, 'start', pathEnv, row.values);
-      if (!snap.ok || (requireCommand && snap.launch.unavailableCommand)) continue;
+      if (!snap.ok) continue;
       resolved.push({
         agent: row.agent,
         model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
@@ -109,7 +107,7 @@ export function availableBundleAiCandidates(
 export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
   const settings = readAgentsSettings(root);
   if (!settings.ok) return null;
-  return availableBundleAiCandidates(settings.config)[0] ?? null;
+  return availableBundleAiCandidates(settings.config).find(candidate => !candidate.launch.unavailableCommand) ?? null;
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {

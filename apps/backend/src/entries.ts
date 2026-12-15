@@ -273,11 +273,18 @@ function stoppableRunTask(root: string, db: DatabaseSync, runId: string): string
     return run.task;
   } finally { store.close(); }
 }
-function answerTask(db: DatabaseSync, question: string, supplied?: string): string {
+function findAnswerTask(db: DatabaseSync, question: string, supplied?: string): string | null {
   const row = db.prepare("SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=? AND l.kind='asked'").get(question);
-  if (!row || supplied !== undefined && row.external_id !== supplied)
-    throw new Problem(PROBLEM_CODE.notFound, 'Question does not exist');
+  if (!row || supplied !== undefined && row.external_id !== supplied) return null;
   return String(row.external_id);
+}
+function answerTask(db: DatabaseSync, question: string, supplied?: string): string {
+  const task = findAnswerTask(db, question, supplied);
+  if (task === null) throw new Problem(PROBLEM_CODE.notFound, 'Question does not exist');
+  return task;
+}
+function taskRowExists(db: DatabaseSync, id: string): boolean {
+  return db.prepare('SELECT 1 FROM tasks WHERE external_id=?').get(id) !== undefined;
 }
 /** Whether placement `placementId` of `task` is a member (a worker) rather than its responsible. */
 function isWorker(root: string, db: DatabaseSync, task: string, placementId: string): boolean {
@@ -507,10 +514,12 @@ export const checklistCommands = {
 export const taskCommands = {
   ...bundleCommands,
   'sdk/task/create': {
-    act: input => [
-      { action: { name: 'sdk.write' }, task: null },
-      { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
-    ],
+    act: (input, { db }) => taskRowExists(db, input.projectId)
+      ? [
+        { action: { name: 'sdk.write' }, task: null },
+        { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
+      ]
+      : { action: { name: 'sdk.write' }, task: null },
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -560,20 +569,22 @@ export const taskCommands = {
     limit: LARGE_REQUEST_LIMIT,
   },
   'sdk/task/create-and-request': {
-    act: input => [
-      { action: { name: 'sdk.write' }, task: null },
-      { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
-    ],
+    act: (input, { db }) => taskRowExists(db, input.projectId)
+      ? [
+        { action: { name: 'sdk.write' }, task: null },
+        { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
+      ]
+      : { action: { name: 'sdk.write' }, task: null },
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
         return withControlWrite(root, tx => {
-          const ai = resolveExternalTaskAi(root, 'tasks.createAndRequest', input.ai, false);
           const created = ControlTaskCommands.createTaskInTx(tx, actor, {
             project: input.projectId,
             title: input.title,
             awaitReview: input.awaitReview ?? false,
           });
+          const ai = resolveExternalTaskAi(root, 'tasks.createAndRequest', input.ai, false);
           const result = requestSdkTask(tx, actor, {
             operation: 'tasks.createAndRequest',
             taskId: created.id,
@@ -632,9 +643,9 @@ export const taskCommands = {
     },
   },
   'sdk/task/answer': {
-    act: (input, { root, db, caller }) => {
-      if (caller.kind !== 'human') return { action: { name: 'sdk.write' }, task: null };
-      const task = answerTask(db, input.questionId);
+    act: (input, { root, db }) => {
+      const task = findAnswerTask(db, input.questionId);
+      if (task === null) return { action: { name: 'sdk.write' }, task: null };
       const question = replyQuestion(task, new TaskRepository(root, db).get(task).meta.log, input.questionId);
       return [
         { action: { name: 'sdk.write' }, task: null },

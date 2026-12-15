@@ -13,8 +13,8 @@ import { AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
-import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { startServerWithoutPolling } from './helpers/start-server-without-polling.ts';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { AlpacaworkClient, AlpacaworkError, sendHook }
@@ -70,19 +70,9 @@ async function realServer(t: TestContext, options: { configureAgents?: boolean; 
     }
     for (const clean of cleanups.reverse()) clean();
   });
-  let server: Awaited<ReturnType<typeof startServer>>;
-  if (options.disablePolling) {
-    const interval = globalThis.setInterval;
-    globalThis.setInterval = ((callback: Parameters<typeof setInterval>[0], ms?: number, ...args: unknown[]) =>
-      interval(callback, ms === POLL_INTERVAL_MS ? 3_600_000 : ms, ...args)) as typeof setInterval;
-    try {
-      server = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
-    } finally {
-      globalThis.setInterval = interval;
-    }
-  } else {
-    server = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
-  }
+  const server = options.disablePolling
+    ? await startServerWithoutPolling(f.root, 0, { hostSource: { supported: false, platform: 'test' } })
+    : await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
   const edit = async (command: string, input: Record<string, unknown>) => {
     const response = await commandFetch(new URL('/api/commands/automation/' + command, server.url), {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
@@ -317,6 +307,11 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
       assert.equal(waitedStopped.task.waitingFor, null);
 
       // 7. tasks.create (without requesting) + tasks.request + tasks.list state array filter & pagination.
+      await assert.rejects(
+        client.tasks.create({ projectId: 'P999999', title: 'Missing project' }),
+        (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found'
+          && error.operation === 'tasks.create' && /Project does not exist/.test(error.message),
+      );
       const second = await client.tasks.create({ projectId: f.project, title: 'Second task', awaitReview: true });
       assert.equal(second.preview, false);
       const secondDetail = await client.tasks.get({ taskId: second.taskId });

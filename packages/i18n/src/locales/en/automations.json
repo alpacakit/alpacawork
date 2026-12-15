@@ -320,12 +320,12 @@
     "folded_one": " ({{count}} time)",
     "folded_other": " ({{count}} times)",
     "input": {
-      "failed": "Couldn’t load the received data",
-      "handed": "This run received data (not treated as instructions)",
-      "hide": "Hide received data",
-      "none": "No data received",
-      "note": "Reference data for this run. Not treated as instructions.",
-      "show": "View received data"
+      "failed": "Couldn’t load the reference data",
+      "handed": "This request includes reference data (not treated as instructions)",
+      "hide": "Hide reference data",
+      "none": "No reference data",
+      "note": "Reference data attached to this request. Not treated as instructions.",
+      "show": "View reference data"
     },
     "judged": "AI call",
     "noLine": "—",

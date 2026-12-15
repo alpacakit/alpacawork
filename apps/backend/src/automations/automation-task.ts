@@ -135,7 +135,7 @@ function resolveDefaultTaskAi(
   operation: 'tasks.request' | 'tasks.createAndRequest',
 ): ResolvedAutomationTaskAi {
   // Task placement owns selection; Run execution checks command availability and can hand off before delivery.
-  const first = availableBundleAiCandidates(config, undefined, { requireCommand: false })[0];
+  const first = availableBundleAiCandidates(config)[0];
   if (!first)
     throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
   return { kind: 'default', first: { agent: first.agent, values: first.launch.values } };

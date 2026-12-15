@@ -1059,20 +1059,9 @@ export function commandTree<Context>(implement: (command: Command, verify: (valu
     commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[];
     mcpCommands: readonly BoundCommand<Context>[] } {
   const root = group<Context>('alpacawork', 'Task tree and agent runs');
-  const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
-    const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
-    const entry = defineEntry({
-      name: command.words.at(-1)!,
-      parameters: parametersOf(command),
-      project: ({ values }) => parse(values),
-      output: createOutputContract(command.output as z.ZodType<JsonValue>),
-    });
-    const handler = implement(command, value => verifyEntryOutput(entry, value as JsonValue));
-    const endpoint = defineEntryEndpoint(entry, {
-      handler,
-      channels: command.file ? [] : [bindHttpEntry({ method: command.method })],
-    });
-    let parent = root;
+  const cliTree = group<Context>('alpacawork', 'Task tree and agent runs');
+  const attach = (target: Group<Context>, command: Command, endpoint: CommandEndpoint<Context>) => {
+    let parent = target;
     const path: string[] = [];
     for (const word of command.words) {
       path.push(word);
@@ -1086,13 +1075,29 @@ export function commandTree<Context>(implement: (command: Command, verify: (valu
       parent = child;
     }
     parent.endpoints.push(endpoint);
+  };
+  const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
+    const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
+    const entry = defineEntry({
+      name: command.words.at(-1)!,
+      parameters: parametersOf(command),
+      project: ({ values }) => parse(values),
+      output: createOutputContract(command.output as z.ZodType<JsonValue>),
+    });
+    const handler = implement(command, value => verifyEntryOutput(entry, value as JsonValue));
+    const endpoint = defineEntryEndpoint(entry, {
+      handler,
+      channels: command.file ? [] : [bindHttpEntry({ method: command.method })],
+    });
+    attach(root, command, endpoint);
+    if (command.cli !== false) attach(cliTree, command, endpoint);
     return { ...command, handler, parse };
   });
   const logical = nodeFor(root);
   const http = defineEntryNode({ name: 'alpacawork', description: logical.description, children: [
     nodeFor({ ...root, name: commandPrefix }),
   ] });
-  return { tree: defineEntryTree(http), cliRoot: logical, commands,
+  return { tree: defineEntryTree(http), cliRoot: nodeFor(cliTree), commands,
     cliCommands: commands.filter(command => command.cli !== false),
     mcpCommands: commands.filter(command => command.mcp !== false) };
 }

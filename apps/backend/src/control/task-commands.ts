@@ -149,7 +149,14 @@ export class ControlTaskCommands {
   /** Opens no transaction: external SDK callers commit creation directly or atomically with placement and request. */
   static createTaskInTx(tx: ControlTx, actor: TaskActor, input: { project: string; title: string; awaitReview: boolean }) {
     const writer = new TaskRepository(tx.store.root, tx.store.connection);
-    const parent = writer.get(input.project);
+    let parent: ReturnType<TaskRepository['get']>;
+    try { parent = writer.get(input.project); }
+    catch (error) {
+      if (error instanceof Problem && error.code === PROBLEM_CODE.notFound) {
+        throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project: input.project });
+      }
+      throw error;
+    }
     if (parent.meta.kind !== 'project')
       throw new Problem(PROBLEM_CODE.invalidInput, 'Tasks must be created directly below a project');
     const commands = new ControlTaskCommands(tx.store.root, actor);
