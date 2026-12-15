@@ -69,7 +69,7 @@ main {
   width: 100%;
   max-width: 540px;
   margin-inline: auto;
-  padding: var(--space-page) clamp(16px, 8vw, var(--space-page)) var(--space-page-bottom);
+  padding: var(--space-page) var(--space-page) var(--space-page-bottom);
 }
 
 .screen {
@@ -126,7 +126,7 @@ button {
   align-items: center;
   gap: var(--space-card-content);
   width: 100%;
-  padding: var(--space-card-block) clamp(12px, 10vw - 36px, var(--space-card-inline));
+  padding: var(--space-card-block) var(--space-card-inline);
   border-radius: var(--radius-lg);
   text-align: start;
 }
