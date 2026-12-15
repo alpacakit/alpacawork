@@ -51,8 +51,8 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
 export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
- * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
- * work itself makes (useTurnWork), so they ask nothing of their own. undefined: it has work not read yet (so what it
+ * A turn's work as far as it is held, never read for it: what its verdicts say comes from the read the work itself makes
+ * (useTurnWork), so they ask nothing of their own. undefined: it has work not read yet (so what it
  * says is still to come); null: it has none, or its read ended without it.
  */
 export function useHeldTurnWork(task: string, turn: string, worked: boolean) {
