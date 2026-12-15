@@ -379,6 +379,10 @@ function DocumentTextDiff({
   );
 }
 
+/** A picture fills the width it is given up to this height: a tall phone screenshot stays readable in a report's column
+ * and still fits one screen; pressing it enlarges it in place. */
+const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
+
 export function DeliverablePartView({
   id,
   version,
@@ -462,7 +466,7 @@ export function DeliverablePartView({
         annotations={imageAnnotations ?? []}
         expanded={imageExpanded}
         onExpandedChange={onImageExpandedChange}
-        maxHeightClass={full ? "max-h-[28rem]" : "max-h-72"}
+        maxHeightClass={PICTURE_CAP}
       />
     );
   }

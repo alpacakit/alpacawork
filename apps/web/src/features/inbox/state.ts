@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { checklistAddress, deliverableAddress, viewerAddress, viewerTarget, type DeliverableMode } from "@/domain/viewer-target";
+import { checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomations } from "@/features/automations/open";
 import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
@@ -18,7 +18,7 @@ export type InboxPage = "stats" | "context";
 
 export type InboxTab =
   | { id: string; kind: "file"; path: string; lastUsed: number }
-  | { id: string; kind: "deliverable"; deliverableId: string; version?: number; mode?: DeliverableMode; history?: boolean; lastUsed: number }
+  | ({ id: string; kind: "deliverable"; deliverableId: string; lastUsed: number } & DeliverableView)
   | { id: "checklist"; kind: "checklist"; itemId: string; seq?: number; lastUsed: number }
   | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number }
   | { id: "files"; kind: "files"; lastUsed: number };
@@ -30,6 +30,14 @@ const PAGE_TAB_ID = "page";
 const FILES_TAB_ID = "files";
 const fileTabId = (path: string) => `file:${path}`;
 const deliverableTabId = (id: string) => `deliverable:${id}`;
+/** One tab per deliverable: opening it another way (version, part, history) replaces how that tab shows it. */
+const deliverableTab = (deliverableId: string, view: DeliverableView = {}): InboxTab => ({
+  id: deliverableTabId(deliverableId),
+  kind: "deliverable",
+  deliverableId,
+  ...deliverableViewOf(view),
+  lastUsed: 0,
+});
 
 const EMPTY_TABS: InboxTab[] = [];
 
@@ -66,15 +74,7 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
       return null;
     }
     if (target.kind === "deliverable") {
-      return {
-        id: deliverableTabId(target.id),
-        kind: "deliverable",
-        deliverableId: target.id,
-        version: target.version,
-        mode: target.mode,
-        history: target.history,
-        lastUsed: 0,
-      };
+      return deliverableTab(target.id, target);
     }
     if (target.kind === "checklist" && target.task === taskId) {
       return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", seq: target.seq, lastUsed: 0 };
@@ -157,20 +157,12 @@ export function openInboxFile(taskId: string, path: string) {
 export function openInboxDeliverable(
   taskId: string | null | undefined,
   deliverableId: string,
-  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
+  options?: DeliverableView,
 ) {
   const resolvedTask = taskId || useViewStore.getState().selected;
   if (resolvedTask) {
     useInboxStore.getState().setSourceCheck(resolvedTask, null);
-    useInboxStore.getState().recordTab(resolvedTask, {
-      id: deliverableTabId(deliverableId),
-      kind: "deliverable",
-      deliverableId,
-      version: options?.version,
-      mode: options?.mode,
-      history: options?.history,
-      lastUsed: 0,
-    });
+    useInboxStore.getState().recordTab(resolvedTask, deliverableTab(deliverableId, options));
   }
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
   expandMobileSheetIfNarrow();
@@ -180,18 +172,10 @@ export function openDeliverableFromCheck(
   taskId: string,
   deliverableId: string,
   itemId: string,
-  options?: { version?: number; mode?: DeliverableMode; history?: boolean },
+  options?: DeliverableView,
 ) {
   useInboxStore.getState().setSourceCheck(taskId, { itemId, deliverableId });
-  useInboxStore.getState().recordTab(taskId, {
-    id: deliverableTabId(deliverableId),
-    kind: "deliverable",
-    deliverableId,
-    version: options?.version,
-    mode: options?.mode,
-    history: options?.history,
-    lastUsed: 0,
-  });
+  useInboxStore.getState().recordTab(taskId, deliverableTab(deliverableId, options));
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
   expandMobileSheetIfNarrow();
 }
@@ -225,11 +209,7 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
       openInboxFile(taskId, tab.path);
       return;
     case "deliverable":
-      openInboxDeliverable(taskId, tab.deliverableId, {
-        version: tab.version,
-        mode: tab.mode,
-        history: tab.history,
-      });
+      openInboxDeliverable(taskId, tab.deliverableId, deliverableViewOf(tab));
       return;
     case "checklist":
       openInboxCheck(taskId, tab.itemId, tab.seq);

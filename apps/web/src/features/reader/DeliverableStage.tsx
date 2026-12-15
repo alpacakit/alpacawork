@@ -36,7 +36,7 @@ export function DeliverableStage({
 
   const [version, setVersion] = useState<number | undefined>(target.version);
   const [comparing, setComparing] = useState<boolean>(target.mode === "compare" || target.mode === "change");
-  const [label, setLabel] = useState<string | undefined>(undefined);
+  const [label, setLabel] = useState<string | undefined>(target.part);
   const [journal, setJournal] = useState<boolean>(!!target.history);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [metadata, setMetadata] = useState(false);
@@ -49,8 +49,8 @@ export function DeliverableStage({
     setVersion(target.version);
     setComparing(target.mode === "compare" || target.mode === "change");
     setJournal(!!target.history);
-    setLabel(undefined);
-  }, [target.id, target.version, target.mode, target.history]);
+    setLabel(target.part);
+  }, [target.id, target.version, target.mode, target.history, target.part]);
 
   const frame = useDeliverableFrameState({
     id,

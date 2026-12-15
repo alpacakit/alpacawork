@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -44,6 +44,7 @@ export function AnnotatedImage({
   const imgRef = useRef<HTMLImageElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [localExpanded, setLocalExpanded] = useState(false);
 
   const isExpanded = controlledExpanded ?? localExpanded;
@@ -61,11 +62,12 @@ export function AnnotatedImage({
     return true;
   });
 
-  useEffect(() => {
+  // Before paint, so a picture the browser already holds never shows the room kept for one still on its way.
+  useLayoutEffect(() => {
     const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      setNatural({ w: img.naturalWidth, h: img.naturalHeight });
-    }
+    setFailed(false);
+    setNatural(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0
+      ? { w: img.naturalWidth, h: img.naturalHeight } : null);
   }, [src]);
 
   const boxes = useMemo(() => {
@@ -123,6 +125,8 @@ export function AnnotatedImage({
         isExpanded
           ? "border-lit-line bg-bg"
           : "flex justify-center overflow-hidden border-line bg-(--inbox-fill) p-(--inbox-sp-2)",
+        // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
+        !natural && !failed && "min-h-72",
       )}
     >
       {isExpanded && (
@@ -174,6 +178,7 @@ export function AnnotatedImage({
                   setNatural({ w: target.naturalWidth, h: target.naturalHeight });
                 }
               }}
+              onError={() => setFailed(true)}
               className={cn(
                 "block rounded-(--inbox-r-sm) object-contain",
                 isExpanded ? "h-auto w-full max-w-none" : cn("max-w-full", maxHeightClass),

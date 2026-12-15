@@ -9,6 +9,7 @@ import { queryClient } from "../src/data/query-client";
 import { assessRead, indexKey, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
+import { viewerTarget } from "../src/domain/viewer-target";
 import { READING_SHOWN_AFTER_MS } from "../src/features/chrome/ProgressLine";
 import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree, viewsOf } from "./fixtures";
 
@@ -68,6 +69,25 @@ test("returning to a report reuses the pinned deliverable already read", async (
   view.rerender(<TestWorkspace>{frame}</TestWorkspace>);
   await view.findByText("Updated entrance");
   expect(calls).toHaveLength(1);
+});
+
+test("an embed leads with the writer's caption while it is read and after, and its title opens the part it shows", async () => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} part="phone" caption="Phone layout" size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(view.getByText("Phone layout")).toBeTruthy();
+  const part = (label: string) => ({ label, role: "whole", kind: "url", path: null, ref: `https://example.org/${label}` });
+  await act(async () => calls[0]!.answer({
+    latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [part("desktop"), part("phone")], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  await view.findByText("Visitor guide");
+  // The caption tells this frame from the others of the same deliverable; the version's note, the same in each, is left out.
+  expect(view.getByText("Phone layout")).toBeTruthy();
+  expect(view.queryByText("Updated entrance")).toBeNull();
+  fireEvent.click(document.querySelector("[data-frame-title]")!);
+  expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, part: "phone" });
 });
 
 test("comparing a quoted document opens the phone sheet and shows deleted and added lines inline", async () => {

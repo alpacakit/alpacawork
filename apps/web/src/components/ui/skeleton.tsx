@@ -251,6 +251,8 @@ const SHAPES = {
     <div className="flex h-13 items-center border-t border-line"><Bar className="h-3.5 w-3/4" /></div>
   </div>,
   // A written body (a request's text).
+  // A picture not yet read: one block about as tall as a screenshot is shown, so what follows it moves little when it comes.
+  picture: () => <Bar className="h-72 w-full rounded-md" />,
   text: () => <div className="space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-4/6" /></div>,
 };
 

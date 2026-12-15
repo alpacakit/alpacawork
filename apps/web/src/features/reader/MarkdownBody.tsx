@@ -528,7 +528,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     const ref = deliverableReference(href);
     if (ref) {
       const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
-      return image ? <DeliverableFrame key={href} {...props} size="inline" /> : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
+      return image ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline" /> : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
     }
     const medium = content.media.find(item => item.at === node.at)?.medium;
     const mediaId = medium && markdownMediumId(mediaKey, medium);

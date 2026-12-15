@@ -7,6 +7,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableMode } from "@/domain/viewer-target";
+import { cn } from "@/lib/utils";
 import { expandMobileSheetIfNarrow, openInboxCheck, openInboxDeliverable } from "../inbox/state";
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
@@ -18,6 +19,8 @@ type Props = {
   part?: string;
   against?: number;
   show?: DeliverableMode;
+  /** The writer's words for this embed (a Markdown image's alt text): what tells it apart from the frames beside it. */
+  caption?: string;
   size: "inline" | "card" | "full";
 };
 
@@ -25,21 +28,28 @@ type Props = {
 export function DeliverableLink({
   children,
   ...props
-}: Omit<Props, "size"> & { children: ReactNode }) {
+}: Omit<Props, "size" | "caption"> & { children: ReactNode }) {
   return (
     <button
       type="button"
       className="inline-link inline cursor-pointer p-0 text-left"
-      onClick={() => openInboxDeliverable(undefined, props.deliverable, { version: props.version, mode: props.show })}
+      onClick={() => openInboxDeliverable(undefined, props.deliverable, { version: props.version, mode: props.show, part: props.part })}
     >
       {children}
     </button>
   );
 }
 
+const SHELL = "flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) pt-(--inbox-sp-2) pb-(--inbox-sp-3)";
+const CAPTION = "m-0 pt-(--inbox-sp-1) font-semibold wrap-anywhere text-ink";
+
 /**
  * Compact inline/card deliverable preview for Markdown embeds; expanding routes directly
  * to the center deliverable tab without opening a modal dialog.
+ *
+ * Several frames of one deliverable share its name, version and change note, so the frame leads with what differs:
+ * the writer's caption, or the part the embed names. The frame stands, caption included, while its read waits or
+ * fails, so the reader knows which picture is coming and what follows it moves little.
  */
 export function DeliverableFrame(props: Props) {
   const { t, i18n } = useTranslation("reader");
@@ -47,17 +57,29 @@ export function DeliverableFrame(props: Props) {
   const [comparing, setComparing] = useState<boolean>(
     props.show === "compare" || props.show === "change" || !!props.against,
   );
-  const { read, comparison, data, current, base, changeParts, canCompare, isComparing, part, pair, taskId } =
+  const { read, comparison, data, current, base, changeParts, canCompare, isComparing, options, part, pair, taskId } =
     useDeliverableFrameState({ id, version: props.version, against: props.against, comparing, label: props.part });
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     base: isComparing ? base : undefined,
     enabled: isComparing || !!data?.verdicts.some(v => v.kind === "ng"),
   });
 
-  if (read.isPending && !data) return <RegionSkeleton shape="text" />;
-  if (!data) return <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} />;
+  const caption = props.caption?.trim();
+  if (!data) {
+    return (
+      <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={SHELL}>
+        {caption && <p data-frame-caption="" className={CAPTION}>{caption}</p>}
+        {read.isPending
+          ? <RegionSkeleton shape="picture" />
+          : <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} />}
+      </section>
+    );
+  }
 
   const name = data.deliverable.name;
+  const named = caption || (props.part && options.length > 1 ? part?.label : undefined);
+  const lead = named && named !== name ? named : undefined;
+  const opened = { version: current?.number, part: part?.label };
   const versionLabel = current && t("deliverable.version", { n: current.number });
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
 
@@ -66,30 +88,29 @@ export function DeliverableFrame(props: Props) {
   return (
     <section
       data-deliverable-frame=""
-      aria-label={name}
-      className="flex min-w-0 flex-col gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) pt-(--inbox-sp-2) pb-(--inbox-sp-3)"
+      aria-label={lead ?? name}
+      className={SHELL}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-(--inbox-sp-2)">
+      {lead && <p data-frame-caption="" className={CAPTION}>{lead}</p>}
+      <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2)">
         <Button
           type="button"
           variant="quiet"
           data-frame-title=""
           aria-label={[t("deliverable.open"), name, versionLabel].join(" ")}
           title={current ? formatLogTime(current.created_at, i18n.language) : name}
-          className="min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 font-semibold text-ink hover:underline"
-          onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current?.number })}
+          className={cn("min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 hover:underline", lead ? "text-sm text-muted" : "font-semibold text-ink")}
+          onClick={() => openInboxDeliverable(taskId || undefined, id, opened)}
         >
           <span className="truncate">{name}</span>
           <span className="shrink-0 tabular-nums">{versionLabel}</span>
-          <Icon name="expand" className="size-3.5 shrink-0 text-soft" />
+          <Icon name="right" className="size-3.5 shrink-0 text-soft" />
         </Button>
         {current && data.latest && current.number !== data.latest && (
           <span className="text-xs whitespace-nowrap text-muted">{t("deliverable.latest", { n: data.latest })}</span>
         )}
-      </div>
-      {current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
-      {current && (data.latest ?? 0) > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-(--inbox-sp-1)">
+        {current && (data.latest ?? 0) > 1 && (
+        <div className="flex min-w-fit flex-1 flex-wrap items-center justify-between gap-(--inbox-sp-1)">
           {canCompare && (
             <Button
               type="button"
@@ -111,14 +132,16 @@ export function DeliverableFrame(props: Props) {
             variant="quiet"
             data-stage-toggle=""
             className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm hover:bg-transparent hover:underline"
-            onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current.number, history: true })}
+            onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, history: true })}
           >
             <Icon name="history" className="size-3.5" />
             {t("deliverable.history")}
             <Icon name="right" className="size-3.5" />
           </Button>
         </div>
-      )}
+        )}
+      </div>
+      {!lead && current?.change && <p className="m-0 text-sm text-ink">{current.change}</p>}
       {reasons.map(v => (
         <Button
           key={`${v.task}:${v.item}:${v.seq}:${v.version}`}
@@ -140,7 +163,7 @@ export function DeliverableFrame(props: Props) {
       {isComparing && current && base && pair ? (
         <DeliverablePartCompare
           id={id}
-          title={name}
+          title={lead ?? name}
           fromVersion={base}
           toVersion={current.number}
           fromPart={pair.from}
@@ -162,7 +185,7 @@ export function DeliverableFrame(props: Props) {
           version={current.number}
           part={part}
           full={props.size === "full"}
-          title={name}
+          title={lead ?? name}
           imageAnnotations={review.imageAnnotations}
           textHighlight={review.textHighlight}
         />
