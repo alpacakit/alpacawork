@@ -10,7 +10,7 @@ import type { AutomationConfig, ProgramAutomationEvent, SdkRunDetail, SdkTask, S
 import type { Caller } from '@alpacawork/contract/command-access';
 import { BundleFolder } from '@alpacawork/backend/test-dist/automations/bundle-folder.js';
 import {
-  createBundleOperator, operationRemainingMs, type BundleOperationContext,
+  createBundleOperator, operationRemainingMs, type BundleOperationContext, type OperatorDependencies,
 } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import {
   AlpacaworkError, BUNDLE_PHASE_MARGIN_MS, type OperationCallOptions, type PhaseClockHandle,
@@ -22,6 +22,7 @@ import {
   bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
   type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { restoreId } from '@alpacawork/backend/test-dist/release/journal.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
@@ -121,7 +122,13 @@ async function setupWorkspace(t: TestContext) {
   const openRun = (
     automation: BundleAutomation,
     config: AutomationConfig,
-    options: { event?: ProgramAutomationEvent; projectId?: string | null; trial?: boolean; permit?: BundleOperationContext['permit'] } = {},
+    options: {
+      event?: ProgramAutomationEvent;
+      projectId?: string | null;
+      trial?: boolean;
+      permit?: BundleOperationContext['permit'];
+      deps?: OperatorDependencies;
+    } = {},
   ) => {
     const event = options.event ?? scheduleEvent();
     const now = new Date();
@@ -147,14 +154,13 @@ async function setupWorkspace(t: TestContext) {
       folder: new BundleFolder(flow.root, project, scopeProject, freshAutomation, false),
       permit: options.permit ?? (() => true),
     };
-    const rawOperate = createBundleOperator(flow.root, ctx);
+    const rawOperate = createBundleOperator(flow.root, ctx, options.deps);
     const operate = (
       name: Parameters<typeof rawOperate>[1],
       input: unknown,
       opSignal: AbortSignal = signal,
       callOptions?: OperationCallOptions,
-      clock?: PhaseClockHandle,
-    ) => rawOperate('run', name, input, opSignal, 0, callOptions, clock);
+    ) => rawOperate('run', name, input, opSignal, 0, callOptions);
     return { run, ctx, operate, rawOperate };
   };
 
@@ -166,6 +172,7 @@ async function setupWorkspace(t: TestContext) {
       projectId?: string | null;
       scopeProjectId?: string | null;
       previewCaller?: Caller;
+      deps?: OperatorDependencies;
     } = {},
   ) => {
     const previewId = randomUUID();
@@ -183,14 +190,13 @@ async function setupWorkspace(t: TestContext) {
       folder: new BundleFolder(flow.root, project, scopeProject, automation, true),
       permit: () => true,
     };
-    const rawOperate = createBundleOperator(flow.root, ctx);
+    const rawOperate = createBundleOperator(flow.root, ctx, options.deps);
     const operate = (
       name: Parameters<typeof rawOperate>[1],
       input: unknown,
       opSignal: AbortSignal = signal,
       callOptions?: OperationCallOptions,
-      clock?: PhaseClockHandle,
-    ) => rawOperate('run', name, input, opSignal, 0, callOptions, clock);
+    ) => rawOperate('run', name, input, opSignal, 0, callOptions);
     return { previewId, ctx, operate, rawOperate };
   };
 
@@ -675,7 +681,7 @@ test('tasks.wait returns immediately when not waiting on AI, resolves on transit
   const projectA = await createProject('Wait A');
   const config = scheduleConfig();
   const auto = createAutomation(projectA.id, 'Waiter', config);
-  const { operate, rawOperate } = openRun(auto, config);
+  const { operate, ctx } = openRun(auto, config);
 
   // Immediate return when waitingFor !== 'ai' (todo task)
   const { taskId: todoTaskId } = await operate('tasks.create', { title: 'Todo wait' }, signal) as { taskId: string };
@@ -756,6 +762,12 @@ export async function run(_event, context) {
 }
 `);
 
+  let runPhaseDeadlineAt = Date.now() + 60_000;
+  const workerClock: PhaseClockHandle = {
+    hold: () => () => {},
+    remainingMs: () => Math.max(0, runPhaseDeadlineAt - Date.now()),
+  };
+  const workerOperate = createBundleOperator(flow.root, ctx, { clock: workerClock });
   const completion = await runAutomationBundle({
     entry: join(bundleDir, 'main.mjs'),
     cwd: bundleDir,
@@ -768,8 +780,11 @@ export async function run(_event, context) {
   }, {
     recordIdentity: () => {},
     beforeImport: () => true,
-    beforeRun: () => ({ allowed: true }),
-    operate: rawOperate,
+    beforeRun: () => {
+      runPhaseDeadlineAt = Date.now() + 6_500;
+      return { allowed: true };
+    },
+    operate: workerOperate,
   });
 
   assert.equal(completion.outcome?.state, 'done', JSON.stringify(completion.outcome));
@@ -944,7 +959,7 @@ test('operationRemainingMs and parent boundary own deadline, 5s margin after pau
   const config = scheduleConfig();
   const auto = createAutomation(projectA.id, 'Deadline owner', config);
   let allowed = true;
-  const { operate, rawOperate } = openRun(auto, config, { permit: () => allowed });
+  const { ctx, operate, rawOperate } = openRun(auto, config, { permit: () => allowed });
 
   const { taskId: todoTaskId } = await operate('tasks.create', { title: 'Settled task' }, signal) as { taskId: string };
   const { taskId: activeTaskId } = await operate('tasks.createAndRequest', { title: 'Active task', instruction: 'Work' }, signal) as { taskId: string };
@@ -961,38 +976,43 @@ test('operationRemainingMs and parent boundary own deadline, 5s margin after pau
       return remaining;
     },
   };
+  const pausedOperate = createBundleOperator(flow.root, ctx, { clock: pausedClock });
   const pauseStart = Date.now();
-  await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 30_000 }, pausedClock), 'timeout');
+  await expectError(() => pausedOperate('run', 'tasks.wait', { taskId: activeTaskId }, signal, 0, { timeoutMs: 30_000 }), 'timeout');
   const pauseElapsed = Date.now() - pauseStart;
   assert.ok(pauseElapsed >= 250 && pauseElapsed < 1_500, `Expected ~350ms timeout from clock remainingMs, got ${pauseElapsed}ms`);
 
   // Case 3: <5s remaining reads once and returns immediately when not waiting on AI, or times out immediately when waiting on AI
   const shortClock = fixedClock(3_000);
-  const immediate = await operate('tasks.wait', { taskId: todoTaskId }, signal, { timeoutMs: 30_000 }, shortClock) as { task: SdkTaskDetail };
+  const shortOperate = createBundleOperator(flow.root, ctx, { clock: shortClock });
+  const immediate = await shortOperate('run', 'tasks.wait', { taskId: todoTaskId }, signal, 0, { timeoutMs: 30_000 }) as { task: SdkTaskDetail };
   assert.equal(immediate.task.id, todoTaskId);
   assert.equal(immediate.task.waitingFor, null);
 
   const shortStart = Date.now();
-  await expectError(() => operate('tasks.wait', { taskId: activeTaskId }, signal, { timeoutMs: 30_000 }, shortClock), 'timeout');
+  await expectError(() => shortOperate('run', 'tasks.wait', { taskId: activeTaskId }, signal, 0, { timeoutMs: 30_000 }), 'timeout');
   const shortElapsed = Date.now() - shortStart;
   assert.ok(shortElapsed < 150, `Expected immediate timeout when <5s left and waitingFor==='ai', got ${shortElapsed}ms`);
 
   // Case 5: BundleRuntime.operate (used by automation/operate) rejects tasks.wait without timeoutMs as invalid
+  // and enforces the same OperatorDependencies.clock 5-second margin
   const runtime = new BundleRuntime(flow.root, 'http://127.0.0.1:0', work => Promise.resolve(work()));
   const attemptId = randomUUID();
   const runtimeStop = new AbortController();
   (runtime as unknown as {
-    openGrant(id: string, op: typeof rawOperate, stop: AbortSignal): void;
-  }).openGrant(attemptId, rawOperate, runtimeStop.signal);
+    openGrant(id: string, op: typeof shortOperate, stop: AbortSignal): void;
+  }).openGrant(attemptId, shortOperate, runtimeStop.signal);
+  const programCaller = { kind: 'program', attemptId, automationId: auto.id, runNumber: 1, stage: 'action' } as Parameters<BundleRuntime['operate']>[0];
   await expectError(
-    () => runtime.operate(
-      { kind: 'program', attemptId, automationId: auto.id, runNumber: 1, stage: 'action' } as Parameters<BundleRuntime['operate']>[0],
-      randomUUID(),
-      'tasks.wait',
-      { taskId: todoTaskId },
-    ),
+    () => runtime.operate(programCaller, randomUUID(), 'tasks.wait', { taskId: todoTaskId }),
     'invalid',
   );
+  const httpShortStart = Date.now();
+  await expectError(
+    () => runtime.operate(programCaller, randomUUID(), 'tasks.wait', { taskId: activeTaskId }, 30_000),
+    'timeout',
+  );
+  assert.ok(Date.now() - httpShortStart < 150, 'Expected automation/operate to honor OperatorDependencies.clock 5-second margin');
 
   // Case 6: stopping the automation (permit turns false during wait) aborts tasks.wait with 'aborted'
   const stopTimer = setTimeout(() => { allowed = false; }, 120);
@@ -1030,8 +1050,8 @@ export async function run(_event, context) {
     recordIdentity: () => {},
     beforeImport: () => true,
     beforeRun: () => ({ allowed: true }),
-    operate: async (phase, name, input, opSignal, number, options, clock) => {
-      const committed = await rawOperate(phase, name, input, opSignal, number, options, clock);
+    operate: async (phase, name, input, opSignal, number, options) => {
+      const committed = await rawOperate(phase, name, input, opSignal, number, options);
       // Delay reply so the worker's abortSignal fires and sends operate-cancel after commit
       await delay(120);
       return committed;
@@ -1091,4 +1111,56 @@ test('archived project with active task and open user question reports canReques
 
   const conflict = await expectError(() => operate('tasks.request', { taskId, instruction: 'Follow up' }, signal), 'conflict');
   assert.deepEqual(conflict.detail, { reason: 'task_open_user_question' });
+});
+
+test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, while destinations.send preserves unknown_result', async t => {
+  const { flow, createProject, projectUuid, createAutomation, openRun } = await setupWorkspace(t);
+  const projectA = await createProject('Slow Destination');
+  const pUuid = projectUuid(projectA.id);
+  const generation = restoreId(flow.root);
+  flow.store(store => store.write(() => {
+    store.connection.prepare(
+      'INSERT INTO automation_destinations(project_task_id,name,host,version) VALUES (?,?,?,1)',
+    ).run(pUuid, 'slow', 'slow.example.test');
+    store.connection.prepare(
+      'INSERT INTO automation_destination_secrets(project_task_id,name,version,restore_id,url,header,signing_key) VALUES (?,?,1,?,?,NULL,?)',
+    ).run(pUuid, 'slow', generation, 'https://slow.example.test/api', '');
+  }));
+
+  const config = scheduleConfig({ uses: { ...baseUses, destinations: ['slow'] } });
+  const auto = createAutomation(projectA.id, 'Slow dest reader', config);
+
+  let sendOutcomeOnAbort: 'unreachable' | 'unknown' = 'unreachable';
+  const hangingPrepareHttp: NonNullable<OperatorDependencies['prepareHttp']> = async () => ({
+    send: (_body, _headers, options) => new Promise(resolve => {
+      if (options?.signal?.aborted) {
+        resolve({ kind: sendOutcomeOnAbort });
+        return;
+      }
+      options?.signal?.addEventListener('abort', () => resolve({ kind: sendOutcomeOnAbort }), { once: true });
+    }),
+  });
+
+  const { operate } = openRun(auto, config, { deps: { prepareHttp: hangingPrepareHttp } });
+
+  // timeoutMs expiration on unresponsive destination -> 'timeout' (not 'temporary')
+  const t0 = Date.now();
+  await expectError(() => operate('destinations.get', { to: 'slow' }, signal, { timeoutMs: 100 }), 'timeout');
+  assert.ok(Date.now() - t0 < 1_500, 'Expected destinations.get to time out promptly at 100ms');
+
+  // abortSignal cancellation on unresponsive destination -> 'aborted' (not 'temporary')
+  const ac = new AbortController();
+  const abortTimer = setTimeout(() => ac.abort(), 80);
+  try {
+    await expectError(() => operate('destinations.get', { to: 'slow' }, ac.signal), 'aborted');
+  } finally {
+    clearTimeout(abortTimer);
+  }
+
+  // destinations.send interrupted after dispatch ('unknown') preserves 'unknown_result'
+  sendOutcomeOnAbort = 'unknown';
+  await expectError(
+    () => operate('destinations.send', { to: 'slow', body: { ok: true } }, signal, { timeoutMs: 100 }),
+    'unknown_result',
+  );
 });

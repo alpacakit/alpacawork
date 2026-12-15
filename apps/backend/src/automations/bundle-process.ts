@@ -8,13 +8,13 @@ import { terminateRecordedGroup } from '../runs/termination.js';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
   type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
-  type BundlePhase, type OperationCallOptions, type OperationFailure, type PhaseClockHandle, type RunPermission, type TriggerResult,
+  type BundlePhase, type OperationCallOptions, type OperationFailure, type RunPermission, type TriggerResult,
 } from './bundle-ipc.js';
 
 export { AlpacaworkError } from './bundle-ipc.js';
 export type {
   BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase,
-  OperationCallOptions, PhaseClockHandle, RunResult, TriggerResult,
+  OperationCallOptions, RunResult, TriggerResult,
 } from './bundle-ipc.js';
 
 const outputLimit = 16_384;
@@ -34,7 +34,6 @@ export type BundleCallbacks = {
     signal: AbortSignal,
     number?: number,
     options?: OperationCallOptions,
-    clock?: PhaseClockHandle,
   ): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
@@ -163,12 +162,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   const abort = () => { send(child, { type: 'abort' }); done(); };
   const expire = () => { if (completedAt === null) { timedOut = true; abort(); } };
   const cancel = () => { if (completedAt === null) { abortedBySignal = true; abort(); } };
-  let phaseDeadlineAt = Date.now() + BUNDLE_TRIGGER_MS;
   let deadline = setTimeout(expire, BUNDLE_TRIGGER_MS);
-  const phaseClock: PhaseClockHandle = {
-    hold: () => () => {},
-    remainingMs: () => Math.max(0, phaseDeadlineAt - Date.now()),
-  };
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
 
@@ -217,7 +211,6 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         if (permission.allowed) {
           phase = 'run';
           clearTimeout(deadline);
-          phaseDeadlineAt = Date.now() + launch.timeoutMinutes * 60_000;
           deadline = setTimeout(expire, launch.timeoutMinutes * 60_000);
         }
         send(child, { type: 'run-permission', permission });
@@ -235,7 +228,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
             throw new AlpacaworkError('forbidden', name, 'This operation is unavailable in the current phase');
           const options: OperationCallOptions | undefined =
             message.timeoutMs !== undefined ? { timeoutMs: message.timeoutMs } : undefined;
-          const value = await callbacks.operate(phase, name, message.input, callSignal, id, options, phaseClock);
+          const value = await callbacks.operate(phase, name, message.input, callSignal, id, options);
           if (completedAt === null) send(child, { type: 'operate-result', id, value });
         } catch (error) {
           if (completedAt === null) send(child, { type: 'operate-error', id, error: failure(name, error) });

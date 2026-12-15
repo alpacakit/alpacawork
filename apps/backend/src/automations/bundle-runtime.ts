@@ -22,12 +22,21 @@ import {
   failRunningOperations,
 } from './bundle-runs.js';
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
-import { bundleError, type BundleError, type OperationCallOptions } from './bundle-ipc.js';
+import { BUNDLE_TRIGGER_MS, bundleError, type BundleError, type OperationCallOptions, type PhaseClockHandle } from './bundle-ipc.js';
 import { createBundleOperator, type BundleOperationContext } from './bundle-operations.js';
 import { bundleTaskProject } from './bundle-run-scope.js';
 
 const START_MS = 60_000;
 const SERVER_SHUTDOWN = Symbol('server shutdown');
+
+function createProvisionalPhaseClock(timeoutMinutes: number): PhaseClockHandle & { enterRun(): void } {
+  let deadlineAt = Date.now() + BUNDLE_TRIGGER_MS;
+  return {
+    hold: () => () => {},
+    remainingMs: () => Math.max(0, deadlineAt - Date.now()),
+    enterRun: () => { deadlineAt = Date.now() + timeoutMinutes * 60_000; },
+  };
+}
 type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number };
 type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
   event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
@@ -332,11 +341,13 @@ export class BundleRuntime {
         return false;
       }
     };
+    const timeoutMinutes = run.version.config.limits.timeoutMinutes ?? 10;
+    const clock = createProvisionalPhaseClock(timeoutMinutes);
     const operate = createBundleOperator(this.root, {
       folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
-    }, this.operations);
+    }, { ...this.operations, clock: this.operations?.clock ?? clock });
     this.openGrant(run.identity.id, operate, stop);
     const saveCompletion = async (observed: ObservedBundleResult, stopped: boolean) => {
       await this.write(db => {
@@ -368,7 +379,7 @@ export class BundleRuntime {
       cwd = await mkdtemp(join(this.root, '.automation-run-'));
       const entry = await materializeBundle(this.root, run.version);
       result = await runAutomationBundle({ entry, cwd, event: run.event, preview: false,
-        timeoutMinutes: run.version.config.limits.timeoutMinutes ?? 10, token: run.token, server: this.server, restoreId: run.identity.generation }, {
+        timeoutMinutes, token: run.token, server: this.server, restoreId: run.identity.generation }, {
         recordIdentity: identity => this.write(db => {
           const current = bundleRunRow(db, run.key);
           const attempt = parseAttempt(current?.attempt);
@@ -389,6 +400,7 @@ export class BundleRuntime {
             WHERE automation_id=? AND number=?`).run(at, at, trigger ? JSON.stringify({ run: trigger.run, reason: redactSecrets(trigger.reason) }) : null,
             run.key.uuid, run.key.number);
           touchBundleRun(db, current, run.key.number);
+          clock.enterRun();
           return { allowed: true };
         }),
         operate, beforeStopping: outcome => saveCompletion(outcome, false),
@@ -493,12 +505,14 @@ export class BundleRuntime {
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
       const scopeProject = projectScope(project, projectUuid);
       const folder = new BundleFolder(this.root, operationProject, scopeProject, automation, true);
+      const timeoutMinutes = version.config.limits.timeoutMinutes ?? 10;
+      const clock = createProvisionalPhaseClock(timeoutMinutes);
       const operate = createBundleOperator(this.root, {
         project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
-      }, this.operations);
+      }, { ...this.operations, clock: this.operations?.clock ?? clock });
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
-        timeoutMinutes: version.config.limits.timeoutMinutes ?? 10, token, server: this.server, restoreId: generation }, {
+        timeoutMinutes, token, server: this.server, restoreId: generation }, {
         recordIdentity: identity => this.write(db => {
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.identity',json(?)) WHERE id=?").run(JSON.stringify(identity), uuid);
         }),
@@ -506,6 +520,7 @@ export class BundleRuntime {
         beforeRun: () => this.write(db => {
           if (!executeRun || !permit(db, 'trigger')) return { allowed: false };
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','run','$.ran',1) WHERE id=?").run(uuid);
+          clock.enterRun();
           return { allowed: true };
         }),
         operate,

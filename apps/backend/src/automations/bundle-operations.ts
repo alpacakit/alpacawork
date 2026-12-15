@@ -51,9 +51,10 @@ export type BundleOperationContext = {
   folder: BundleFolder;
   permit(db: DatabaseSync, phase: BundlePhase): boolean;
 };
-type OperatorDependencies = {
+export type OperatorDependencies = {
   prepareHttp?: PrepareHttp; runClaude?: AutomationJudgeTransport; claudeExecutable?: () => string | null;
   changed?: (task: string) => void | Promise<void>;
+  clock?: PhaseClockHandle;
 };
 type Input<Name extends AutomationOperation> = AutomationOperationInput<Name>;
 type Destination = { url: URL; host: string; signingKey: string; header: { name: string; value: string } | null; version: number };
@@ -796,12 +797,13 @@ async function waitTask(
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
   const { folder } = ctx;
-  return async (phase, name, raw, signal, _number, options, clock) => {
+  return async (phase, name, raw, signal, _number, options) => {
     const contract = automationOperations[name];
     const startedAt = Date.now();
     const failedBeforeReserve = { value: true };
     let evidence: Evidence | null = null;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let callSignal = signal;
     try {
       withControlWrite(root, (_tx, db) => {
         permit(ctx, db, phase, name, signal);
@@ -816,10 +818,9 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         throw new AlpacaworkError('invalid', name, 'The operation input did not match its schema');
       const parsed = input.data;
       evidence = { ...contract.record(parsed), replaced: contract.write && hasPreview(ctx) };
-      let callSignal = signal;
-      if (name !== 'tasks.wait' && timeoutMs !== undefined) {
+      if (!PHASE_MARGIN_OPERATIONS.has(name) && timeoutMs !== undefined) {
         const timeoutController = new AbortController();
-        const remaining = operationRemainingMs(name, startedAt, callOptions, clock, startedAt) ?? timeoutMs;
+        const remaining = operationRemainingMs(name, startedAt, callOptions, deps.clock, startedAt) ?? timeoutMs;
         if (remaining <= 0) {
           timeoutController.abort(new AlpacaworkError('timeout', name, 'The operation timed out'));
         } else {
@@ -832,7 +833,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       }
       let result: unknown;
       if (name === 'tasks.wait') {
-        result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, clock, failedBeforeReserve);
+        result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, deps.clock, failedBeforeReserve);
       } else if (contract.grant === 'ai') {
         result = await askAi(root, ctx, phase, parsed as Input<'ai.ask'>, evidence, deps, callSignal, failedBeforeReserve);
       } else if (contract.grant === 'destinations') {
@@ -917,7 +918,10 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       }
       return contract.output.parse(result);
     } catch (error) {
-      const fault = operationError(name, error);
+      const rawFault = operationError(name, error);
+      const fault = callSignal.aborted && rawFault.code !== 'unknown_result'
+        ? abortError(name, callSignal)
+        : rawFault;
       if (failedBeforeReserve.value && !signal.aborted) withControlWrite(root, (_tx, db) => {
         if (!ctx.permit(db, phase)) return;
         const started = { ...(evidence ?? { target: null, input: null, replaced: false }), name, id: randomUUID(),
