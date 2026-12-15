@@ -184,10 +184,11 @@ export function operationRemainingMs(
   options: Pick<OperationCallOptions, 'timeoutMs'> | undefined,
   clock: PhaseClockHandle | undefined,
   now = Date.now(),
+  phaseMarginMs = BUNDLE_PHASE_MARGIN_MS,
 ): number | null {
   const explicitRemaining = options?.timeoutMs !== undefined ? Math.max(0, startedAt + options.timeoutMs - now) : null;
   const phaseRemaining = clock !== undefined
-    ? Math.max(0, clock.remainingMs() - (PHASE_MARGIN_OPERATIONS.has(name) ? BUNDLE_PHASE_MARGIN_MS : 0))
+    ? Math.max(0, clock.remainingMs() - (PHASE_MARGIN_OPERATIONS.has(name) ? phaseMarginMs : 0))
     : null;
   if (explicitRemaining !== null && phaseRemaining !== null) return Math.min(explicitRemaining, phaseRemaining);
   return explicitRemaining ?? phaseRemaining;
@@ -775,7 +776,12 @@ async function runAgent(
   });
   failedBeforeReserve.value = false;
 
-  const remainingBudget = (now = Date.now()) => operationRemainingMs(name, startedAt, options, deps.clock, now);
+  const phaseMarginMs = deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS;
+  const remainingBudget = (now = Date.now()) => operationRemainingMs(name, startedAt, options, deps.clock, now, phaseMarginMs);
+  const preStartTimeoutMessage = (now = Date.now()) =>
+    options?.timeoutMs !== undefined && startedAt + options.timeoutMs <= now
+      ? 'The AI run timed out'
+      : 'The AI run timed out before the phase deadline';
 
   const waitLease = waitTracker.enterWait(deps.clock);
   let gateAcquired = false;
@@ -791,13 +797,13 @@ async function runAgent(
       if (acquired === 'aborted') {
         refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted');
       } else if (acquired === 'timeout') {
-        refusal = new AlpacaworkError('timeout', name, 'Timed out waiting for an automation AI slot', 'timeout', null);
+        refusal = new AlpacaworkError('timeout', name, preStartTimeoutMessage(), 'timeout', null);
       } else {
         gateAcquired = true;
         const nowMs = Date.now();
         const budgetAtCreate = remainingBudget(nowMs);
         if (budgetAtCreate !== null && budgetAtCreate <= 0) {
-          refusal = new AlpacaworkError('timeout', name, 'Timed out waiting for an automation AI slot', 'timeout', null);
+          refusal = new AlpacaworkError('timeout', name, preStartTimeoutMessage(nowMs), 'timeout', null);
         } else {
           const remainingExplicitMs = options?.timeoutMs !== undefined
             ? Math.max(0, startedAt + options.timeoutMs - nowMs)
@@ -992,6 +998,7 @@ async function waitTask(
   startedAt: number,
   options: OperationCallOptions | undefined,
   clock: PhaseClockHandle | undefined,
+  phaseMarginMs: number,
   failedBeforeReserve: { value: boolean },
 ): Promise<unknown> {
   // Always read the task state once before checking the deadline so an already-settled task returns even with <5s left.
@@ -1014,7 +1021,7 @@ async function waitTask(
   try {
     while (true) {
       if (signal.aborted) throw abortError('tasks.wait', signal);
-      const remaining = operationRemainingMs('tasks.wait', startedAt, options, clock);
+      const remaining = operationRemainingMs('tasks.wait', startedAt, options, clock, Date.now(), phaseMarginMs);
       if (remaining !== null && remaining <= 0) {
         throw new AlpacaworkError('timeout', 'tasks.wait', 'The operation timed out');
       }
@@ -1088,7 +1095,8 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       }
       let result: unknown;
       if (name === 'tasks.wait') {
-        result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, deps.clock, failedBeforeReserve);
+        result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, deps.clock,
+          deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS, failedBeforeReserve);
       } else if (contract.grant === 'ai') {
         result = await runAgent(root, ctx, phase, parsed as Input<'agent.run'>, evidence, deps, callSignal, startedAt, failedBeforeReserve,
           perRunGate, waitTracker, callOptions);

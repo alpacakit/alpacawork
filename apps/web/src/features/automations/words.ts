@@ -163,7 +163,7 @@ export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.fil
   const run: string[] = [];
   const other: string[] = [];
   for (const row of facts.ai) {
-    const label = row.default ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
+    const label = row.name === null ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
     if (row.stage === "condition" || row.stage === "both") {
       condition.push(t("ai.judge", { ai: aiName(row) }));
     }

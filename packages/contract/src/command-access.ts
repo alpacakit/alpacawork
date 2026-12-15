@@ -261,8 +261,10 @@ export type Act = keyof typeof ACTIONS;
 export const runMayDo = (act: Act): boolean =>
   (ACTIONS[act].grants as readonly Grant[]).some(([seat]) => seat !== 'user' && seat !== 'human' && seat !== 'screen_coordinator');
 
-/** Who the history and a Request record as acting (null for read-only callers), and where a Run reads. */
-export type Decision = { actor: TaskActor | null; readScope: string | null };
+/** Who the history and a Request record as acting (omitted for read-only callers), and where a Run reads. */
+export type Decision =
+  | { readOnly?: false; actor: TaskActor; readScope: string | null }
+  | { readOnly: true; actor?: undefined; readScope: string | null };
 
 /** Shared report meaning for authorization and execution. A Run manages other Tasks, reports on its own. */
 export function reportIntent(task: Pick<TaskFacts, 'id' | 'baseState' | 'hold' | 'openUserQuestion'>, state: TaskState,
@@ -422,7 +424,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
         return new Problem(PROBLEM_CODE.forbidden, `${act} is for ${row.grants.map(describeGrant).join('; or ')}`, { action: act },
           { reason: { kind: 'authorization_required', action: act, grants: row.grants } });
     }
-    return { actor: null, readScope: facts.runProject };
+    return { readOnly: true, readScope: facts.runProject };
   }
   // A Run read without its project would read every project.
   if (caller.kind === 'run' && facts.runProject === null)

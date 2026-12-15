@@ -14,7 +14,7 @@ import type { TaskActor } from '@alpacawork/raw';
 import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { defaultAiStack } from '../ai-stack.js';
 import { restoreId } from '../release/journal.js';
-import { analyzeAutomationBundle, DEFAULT_AI_USE_KEY } from './bundle-source.js';
+import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
@@ -66,25 +66,40 @@ export function frozenBundleAi(root: string, selection: AutomationAi) {
   return frozenBundleAiFromSettings(settings.config, selection);
 }
 
-/** Single owner resolving the workspace default AI launch when `agent.run` omits `ai`. */
-export function resolveDefaultBundleAi(root: string): {
-  agent: string; model: string | null; effort: string | null; launch: ReturnType<typeof frozenBundleAi>;
-} | null {
-  const settings = readAgentsSettings(root);
-  if (!settings.ok) return null;
-  for (const row of defaultAiStack(settings.config)) {
+export type ResolvedBundleAi = {
+  agent: string;
+  model: string | null;
+  effort: string | null;
+  launch: ReturnType<typeof frozenBundleAi>;
+};
+
+/** Single owner resolving launchable AI candidates from settings (workspace default stack or caller-preferred stack). */
+export function availableBundleAiCandidates(
+  config: AgentsSettings,
+  stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
+): ResolvedBundleAi[] {
+  const pathEnv = process.env.PATH ?? '';
+  const resolved: ResolvedBundleAi[] = [];
+  for (const row of stack) {
     try {
-      const snap = launchSnapshot(settings.config, row.agent, 'start', process.env.PATH ?? '', row.values);
+      const snap = launchSnapshot(config, row.agent, 'start', pathEnv, row.values);
       if (!snap.ok || snap.launch.unavailableCommand) continue;
-      return {
+      resolved.push({
         agent: row.agent,
         model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
         effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
         launch: snap.launch,
-      };
+      });
     } catch { continue; }
   }
-  return null;
+  return resolved;
+}
+
+/** Single owner resolving the workspace default AI launch when `agent.run` omits `ai`. */
+export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) return null;
+  return availableBundleAiCandidates(settings.config)[0] ?? null;
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
@@ -220,7 +235,8 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
   return { digest, contractVersion: Number(row.contract_version), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     files: automationBundleSchema.parse(JSON.parse(String(row.files))),
     config: JSON.parse(String(row.config)) as AutomationConfig & { timezone: string },
-    docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)), aiUses: JSON.parse(String(row.ai_uses)),
+    docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)),
+    aiUses: JSON.parse(String(row.ai_uses)) as RecordedAiUses,
     directFetch: Boolean(row.direct_fetch),
     review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
 }
@@ -364,7 +380,7 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
   const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
     json_type(v.docs,'$.trigger')='object' AS has_condition,
-    json_type(v.ai_uses,'$.""')='array' AS has_default_ai
+    json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
       ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
   for (const row of rows) {
@@ -422,16 +438,16 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
-  const defaultUses = Object.hasOwn(saved.aiUses, DEFAULT_AI_USE_KEY) ? saved.aiUses[DEFAULT_AI_USE_KEY]! : null;
+  const defaultUses = saved.aiUses.default;
   const aiFacts: AutomationVersion['facts']['ai'] = choices.map(([name, row]) => {
     const mean = meanByAlias.get(name);
-    const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
+    const uses = Object.hasOwn(saved.aiUses.named, name) ? saved.aiUses.named[name]! : null;
     return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
   });
-  if (defaultUses?.length) {
+  if (defaultUses.length) {
     const resolved = resolveDefaultBundleAi(root);
     aiFacts.push({
-      name: 'default',
+      name: null,
       agent: resolved?.agent ?? 'default',
       model: resolved?.model ?? null,
       effort: resolved?.effort ?? null,

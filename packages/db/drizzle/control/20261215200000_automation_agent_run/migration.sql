@@ -3,24 +3,31 @@ UPDATE "automation_operations" SET "name" = 'agent.run' WHERE "name" = 'ai.ask';
 UPDATE "automation_runs" SET "reason_kind" = 'limit:agent.run' WHERE "reason_kind" = 'limit:ai.ask';
 --> statement-breakpoint
 UPDATE "automation_versions"
-SET "ai_uses" = (
-  SELECT json_group_object(
-    e.key,
-    json((
-      SELECT json_group_array(
-        CASE v.value
-          WHEN 'ai.ask' THEN 'agent.run'
-          WHEN 'trigger.ai.ask' THEN 'trigger.agent.run'
-          WHEN 'run.ai.ask' THEN 'run.agent.run'
-          ELSE v.value
-        END
+SET "ai_uses" = json_object(
+  'named',
+  json(coalesce(
+    (
+      SELECT json_group_object(
+        e.key,
+        json((
+          SELECT json_group_array(
+            CASE v.value
+              WHEN 'ai.ask' THEN 'agent.run'
+              WHEN 'trigger.ai.ask' THEN 'trigger.agent.run'
+              WHEN 'run.ai.ask' THEN 'run.agent.run'
+              ELSE v.value
+            END
+          )
+          FROM json_each(e.value) v
+        ))
       )
-      FROM json_each(e.value) v
-    ))
-  )
-  FROM json_each("automation_versions"."ai_uses") e
-)
-WHERE "ai_uses" LIKE '%ai.ask%';
+      FROM json_each("automation_versions"."ai_uses") e
+    ),
+    '{}'
+  )),
+  'default',
+  json('[]')
+);
 --> statement-breakpoint
 DROP INDEX IF EXISTS "automation_ai_cost";
 --> statement-breakpoint

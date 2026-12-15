@@ -954,7 +954,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 await refreshInputEvidence(caller.runId, { sourceRequest: values.sourceRequest });
                 readControl(db => screenRunning(db, caller));
               }
-              return implementation.prepareWrite!(root, values, { ...context, actor: actor ?? undefined, cwd, uploads: multipart?.uploads, caller: () => caller });
+              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller });
             });
           } catch (error) { preparationFault = { error }; }
         }
@@ -997,7 +997,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
               const action = implementation!.act!(values as Record<string, unknown>, { root, db, caller, cwd });
               return authorize(db, caller, action.action, { task: action.task, quote: null });
             });
-            const output = await route.handler(values as never, { ...requestContext, actor: actor ?? undefined } as never);
+            const output = await route.handler(values as never, { ...requestContext, actor } as never);
             return c.json(links(output), 200, jsonHeaders);
           }
           if (writes) {
@@ -1013,7 +1013,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 return authorize(db, caller, act.action, { task: act.task, quote: null });
               });
               if (preparationFault) throw preparationFault.error;
-              const saved = await route.handler(values as never, { ...requestContext, actor: actor ?? undefined, opId } as never);
+              const saved = await route.handler(values as never, { ...requestContext, actor, opId } as never);
               return c.json(links(saved), 200, jsonHeaders);
             }
             const control = new ControlStore(root);
@@ -1039,7 +1039,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const act = implementation!.act!(values as Record<string, unknown>, { root, db, caller: current, cwd }), action = act.action;
                 const quote = recordedQuote(current, act.quote);
                 const decision = authorize(db, current, action, { task: act.task, quote, message });
-                return { current, actor: decision.actor ?? undefined };
+                return { current, actor: decision.actor };
               };
               // Operation IDs belong to the program attempt that supplied them.
               const receiptId = caller.kind === 'program'

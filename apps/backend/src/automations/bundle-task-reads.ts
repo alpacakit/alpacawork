@@ -11,7 +11,7 @@ import {
   type SdkTask, type SdkTaskDetail,
 } from '@alpacawork/contract/automation-program';
 import { isReviewMark, questionText, runIdSchema, type FieldItem } from '@alpacawork/contract';
-import { carrierOf, type ReadRunRecord } from '@alpacawork/contract/run';
+import { carrierOf, isAutomationRun, isTaskRun, type AutomationRunRecord, type ReadRunRecord } from '@alpacawork/contract/run';
 import { openQuestions, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
 import { RunStore } from '@alpacawork/runs';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
@@ -61,12 +61,12 @@ function mapRunState(state: ReadRunRecord['state']): SdkRun['state'] {
   return state;
 }
 
-function toSdkRun(requestedId: string, actual: ReadRunRecord): SdkRun {
+function toSdkRun(requestedId: string, actual: ReadRunRecord | AutomationRunRecord): SdkRun {
   const { modelId, effort } = launchModelAndEffort(actual.launch);
   return {
     id: requestedId,
     actualRunId: actual.id,
-    taskId: actual.task,
+    taskId: isTaskRun(actual) ? actual.task : null,
     state: mapRunState(actual.state),
     reason: actual.reason ?? null,
     agent: actual.agent,
@@ -601,26 +601,63 @@ export function readSdkRun(
 
   const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
   try {
-    const requested = store.get(parsedId.data);
+    const requested = store.runtimeGet(parsedId.data);
     if (!requested) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
 
-    const taskRow = db.prepare(`SELECT id, external_id, project_task_id FROM tasks
-      WHERE external_id=? AND kind='task' AND lifecycle<>'deleted'`).get(requested.task);
-    if (!taskRow) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-    authorizePreviewRead(db, ctx.target, 'runs.get', requested.task);
-    if (ctx.scopeProject !== null && String(taskRow.project_task_id) !== ctx.scopeProject.uuid) {
-      throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+    if (isTaskRun(requested)) {
+      const taskRow = db.prepare(`SELECT id, external_id, project_task_id FROM tasks
+        WHERE external_id=? AND kind='task' AND lifecycle<>'deleted'`).get(requested.task);
+      if (!taskRow) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+      authorizePreviewRead(db, ctx.target, 'runs.get', requested.task);
+      if (ctx.scopeProject !== null && String(taskRow.project_task_id) !== ctx.scopeProject.uuid) {
+        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+      }
+
+      const actual = carrierOf(requested, id => store.get(id) ?? undefined) ?? requested;
+      const stored = store.getFileText(actual.id, 'result');
+      const replyInfo = stored ? boundedRunText(stored, 'result') : null;
+      return {
+        ...toSdkRun(requested.id, actual),
+        automation: null,
+        reply: replyInfo?.text ?? null,
+        replyStatus: replyInfo?.state ?? 'missing',
+      };
     }
 
-    const actual = carrierOf(requested, id => store.get(id) ?? undefined) ?? requested;
-    const stored = store.getFileText(actual.id, 'result');
-    const replyInfo = stored ? boundedRunText(stored, 'result') : null;
-    return {
-      ...toSdkRun(requested.id, actual),
-      automation: null,
-      reply: replyInfo?.text ?? null,
-      replyStatus: replyInfo?.state ?? 'missing',
-    };
+    if (isAutomationRun(requested)) {
+      // Only `agent` runs are readable here (coordinator runs will be added in their own PR; pre-enable `review` is never exposed).
+      if (requested.automation.kind !== 'agent') {
+        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+      }
+      const { projectId } = requested.automation;
+      if (projectId === null) {
+        if (ctx.scopeProject !== null) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+        authorizePreviewRead(db, ctx.target, 'runs.get', null);
+      } else {
+        const projectRow = db.prepare(`SELECT id FROM tasks
+          WHERE external_id=? AND kind='project' AND lifecycle<>'deleted'`).get(projectId);
+        if (!projectRow) throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+        authorizePreviewRead(db, ctx.target, 'runs.get', projectId);
+        if (ctx.scopeProject !== null && String(projectRow.id) !== ctx.scopeProject.uuid) {
+          throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
+        }
+      }
+
+      const stored = store.getFileText(requested.id, 'result');
+      const replyInfo = stored ? boundedRunText(stored, 'result') : null;
+      return {
+        ...toSdkRun(requested.id, requested),
+        automation: {
+          automationId: requested.automation.automationId,
+          runNumber: requested.automation.runNumber,
+          kind: requested.automation.kind,
+        },
+        reply: replyInfo?.text ?? null,
+        replyStatus: replyInfo?.state ?? 'missing',
+      };
+    }
+
+    throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
   } finally {
     store.close();
   }

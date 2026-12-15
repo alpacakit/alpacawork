@@ -521,7 +521,10 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   const t2 = new Date(now.getTime() + 2_000).toISOString();
   const t3 = new Date(now.getTime() + 3_000).toISOString();
 
-  const { runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId, autoRunId } = flow.store(s => s.write(tx => {
+  const {
+    runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId,
+    autoRunId, autoSavedPreviewRunId, autoUnsavedPreviewRunId, autoOtherProjectRunId, autoReviewRunId,
+  } = flow.store(s => s.write(tx => {
     const baseSpec = {
       task: created.taskId,
       placementId: run1.placementId,
@@ -595,6 +598,68 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
         deadlineAt: new Date(Date.now() + 60_000).toISOString(),
       },
     }, 'automation prompt');
+    tx.update({ ...rAuto, state: 'running', started_at: t1, pids: { manager: 1, agent: 2 } });
+    tx.finish({ ...tx.runtimeGet(rAuto.id)!, state: 'succeeded', ended_at: t2 }, { state: 'present', text: 'Automation reply' });
+
+    const rAutoSavedPreview = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: null,
+        previewId: 'prev-saved-1',
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectA.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'saved preview prompt');
+
+    const rAutoUnsavedPreview = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: null,
+        runNumber: null,
+        previewId: 'prev-unsaved-1',
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectA.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'unsaved preview prompt');
+
+    const rAutoOtherProject = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: 2,
+        previewId: null,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectB.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'other project automation prompt');
+
+    const rAutoReview = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: null,
+        previewId: null,
+        operationId: null,
+        kind: 'review',
+        projectId: null,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'review prompt');
 
     return {
       runJoinId: rJoin.id,
@@ -605,6 +670,10 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
       runTooLargeId: rTooLarge.id,
       coordRunId: rCoord.id,
       autoRunId: rAuto.id,
+      autoSavedPreviewRunId: rAutoSavedPreview.id,
+      autoUnsavedPreviewRunId: rAutoUnsavedPreview.id,
+      autoOtherProjectRunId: rAutoOtherProject.id,
+      autoReviewRunId: rAutoReview.id,
     };
   }));
 
@@ -647,12 +716,37 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   assert.equal(tooLargeView.replyStatus, 'too_large');
   assert.equal(tooLargeView.reply, null);
 
-  // Coordinator run, automation run (role: 'automation'), nonexistent run, and other-project run -> not_found
+  // Same-project agent.run Runs (live, saved preview, unsaved preview) are readable via runs.get with automation metadata.
+  const autoView = (await operate('runs.get', { runId: autoRunId }, signal) as { run: SdkRunDetail }).run;
+  assert.equal(autoView.id, autoRunId);
+  assert.equal(autoView.actualRunId, autoRunId);
+  assert.equal(autoView.taskId, null);
+  assert.equal(autoView.state, 'succeeded');
+  assert.equal(autoView.replyStatus, 'present');
+  assert.equal(autoView.reply, 'Automation reply');
+  assert.deepEqual(autoView.automation, { automationId: auto.id, runNumber: 1, kind: 'agent' });
+
+  const autoSavedPreviewView = (await operate('runs.get', { runId: autoSavedPreviewRunId }, signal) as { run: SdkRunDetail }).run;
+  assert.equal(autoSavedPreviewView.taskId, null);
+  assert.deepEqual(autoSavedPreviewView.automation, { automationId: auto.id, runNumber: null, kind: 'agent' });
+
+  const autoUnsavedPreviewView = (await operate('runs.get', { runId: autoUnsavedPreviewRunId }, signal) as { run: SdkRunDetail }).run;
+  assert.equal(autoUnsavedPreviewView.taskId, null);
+  assert.deepEqual(autoUnsavedPreviewView.automation, { automationId: null, runNumber: null, kind: 'agent' });
+
+  // Coordinator run, other-project agent.run, pre-enable review run, nonexistent run, and other-project task run -> not_found.
   await expectError(() => operate('runs.get', { runId: coordRunId }, signal), 'not_found');
-  await expectError(() => operate('runs.get', { runId: autoRunId }, signal), 'not_found');
+  await expectError(() => operate('runs.get', { runId: autoOtherProjectRunId }, signal), 'not_found');
+  await expectError(() => operate('runs.get', { runId: autoReviewRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: 'R999999' }, signal), 'not_found');
   const bSeat = await flow.request(await flow.task('B task', { parentId: projectB.id }));
   await expectError(() => operate('runs.get', { runId: bSeat.runId }, signal), 'not_found');
+
+  // Preview caller from another project cannot read project A's agent.run Run.
+  const foreignPreview = openPreview(auto, config, {
+    previewCaller: { kind: 'run', runId: bSeat.runId, placementId: bSeat.placementId, taskId: bSeat.id, role: 'owner', responsible: true },
+  });
+  await expectError(() => foreignPreview.operate('runs.get', { runId: autoRunId }, signal), 'forbidden');
 
   // Automation runs never leak into a same-project task's lastRun or waitingFor
   const taskAfterAutoRun = (await operate('tasks.get', { taskId: created.taskId }, signal) as { task: SdkTaskDetail }).task;

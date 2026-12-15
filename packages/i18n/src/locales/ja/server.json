@@ -35,6 +35,7 @@
   "hostAlert": {
     "automationPreview": "自動化のプレビュー",
     "automationPreviewOf": "{{id}}（プレビュー）",
+    "automationReviewOf": "{{id}}（点検）",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "コーディネーター",
     "cpu": "CPU {{percent}}% が{{minutes}}分続いています",

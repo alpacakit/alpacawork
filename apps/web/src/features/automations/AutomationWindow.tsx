@@ -248,7 +248,7 @@ function FailedBand({ automation, attention }: {
   const version = automation.live ?? automation.latest;
   const choices = version.facts.ai;
   const ai = run?.digest === version.digest
-    ? choices.find(choice => choice.name === run.aiAlias) ?? (choices.length === 1 ? choices[0] : null) : null;
+    ? choices.find(choice => choice.name === (run.aiAlias ?? null)) ?? (choices.length === 1 ? choices[0] : null) : null;
   const why = run && (ai && run.reasonKind === "ai_unavailable" ? t("band.aiUnavailable", { ai: aiName(ai) })
     : reasonText(t, run));
   const recovery = run ? failureRecovery(run) : band;

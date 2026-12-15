@@ -148,8 +148,9 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
     export async function run(_event, context) {
       const out = {};
 
-      // 1. Default AI (ai omitted) returns { reply, runId }.
+      // 1. Default AI (ai omitted) returns { reply, runId }, readable via context.runs.get.
       out.plain = await context.agent.run({ prompt: 'Plain check' });
+      out.plainRun = (await context.runs.get({ runId: out.plain.runId })).run;
 
       // 2. Non-Claude agent (codex) with schema matching returns parsed reply + runId.
       out.codex = await context.agent.run({
@@ -165,7 +166,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
         out.inputError = { code: error.code, detail: error.detail };
       }
 
-      // 4. Schema output mismatch fails after AI runs with detail.phase === 'output' and detail.runId.
+      // 4. Schema output mismatch fails after AI runs with detail.phase === 'output' and detail.runId, readable via runs.get.
       try {
         await context.agent.run({
           prompt: 'STUB_PLAN:' + JSON.stringify({ reply: '{"ok":"not-a-boolean"}' }),
@@ -173,6 +174,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
         });
       } catch (error) {
         out.outputError = { code: error.code, detail: error.detail };
+        out.outputErrorRun = (await context.runs.get({ runId: error.detail.runId })).run;
       }
 
       // 5. Three concurrent agent.run calls share the 2-slot per-run gate and all succeed.
@@ -218,6 +220,11 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
   const out = JSON.parse(readFileSync(reportFile, 'utf8'));
   assert.equal(out.plain.reply, 'Default stub reply');
   assert.match(out.plain.runId, /^R\d+$/);
+  assert.equal(out.plainRun.id, out.plain.runId);
+  assert.equal(out.plainRun.taskId, null);
+  assert.deepEqual(out.plainRun.automation, { automationId, runNumber, kind: 'agent' });
+  assert.equal(out.plainRun.reply, 'Default stub reply');
+  assert.equal(out.plainRun.replyStatus, 'present');
   assert.deepEqual(out.codex.reply, { ok: true, count: 2 });
   assert.match(out.codex.runId, /^R\d+$/);
 
@@ -225,6 +232,9 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
   assert.equal(out.outputError.code, 'invalid');
   assert.equal(out.outputError.detail.phase, 'output');
   assert.match(out.outputError.detail.runId, /^R\d+$/);
+  assert.equal(out.outputErrorRun.id, out.outputError.detail.runId);
+  assert.deepEqual(out.outputErrorRun.automation, { automationId, runNumber, kind: 'agent' });
+  assert.equal(out.outputErrorRun.reply, '{"ok":"not-a-boolean"}');
 
   assert.deepEqual(out.concurrent.map((item: { reply: string }) => item.reply), ['slot-1', 'slot-2', 'slot-3']);
   assert.equal(new Set(out.concurrent.map((item: { runId: string }) => item.runId)).size, 3);
@@ -400,10 +410,13 @@ test('agent.run AI can read within its project, is refused outside its project a
     const reviewRuns = reviewStore.connection.prepare(`SELECT id FROM runs WHERE json_extract(record,'$.role')='automation'`).all() as Array<{ id: number }>;
     const matched = reviewRuns
       .map(row => reviewStore.runtimeGet(`R${row.id}`))
-      .find(run => run && isAutomationRun(run) && run.automation.automationId === saved.automation.id && run.automation.projectId === null);
-    assert.ok(matched && isAutomationRun(matched), 'pre-enable review must be recorded as an automation Run with projectId: null');
+      .find(run => run && isAutomationRun(run) && run.automation.automationId === saved.automation.id && run.automation.kind === 'review');
+    assert.ok(matched && isAutomationRun(matched), 'pre-enable review must be recorded as an automation Run with kind: review');
+    assert.equal(matched.automation.kind, 'review');
     assert.equal(matched.automation.runNumber, null);
-    assert.ok(typeof matched.automation.previewId === 'string' && matched.automation.previewId.length > 0);
+    assert.equal(matched.automation.previewId, null);
+    assert.equal(matched.automation.operationId, null);
+    assert.equal(matched.automation.projectId, null);
     assert.equal(matched.state, 'succeeded');
   } finally { reviewStore.close(); }
 });
@@ -431,10 +444,15 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     seed.exec('BEGIN');
     seed.exec('PRAGMA defer_foreign_keys = ON');
     seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(digest);
+    const emptyDigest = 'e'.repeat(64);
+    seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(emptyDigest);
     seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a1',1,NULL,'Legacy',?,1)`).run(digest);
+    seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a2',2,NULL,'Empty',?,1)`).run(emptyDigest);
     seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
       VALUES ('a1',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]',
         '{"judge":["trigger.ai.ask","run.ai.ask"],"legacy":["ai.ask"],"worker":["tasks.create"]}',0,'{}')`).run(digest);
+    seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
+      VALUES ('a2',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]','{}',0,'{}')`).run(emptyDigest);
     seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at,reason_kind)
       VALUES ('a1',1,?,'live','schedule','r1','skipped','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z','limit:ai.ask')`).run(digest);
     seed.prepare(`INSERT INTO automation_operations(id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome,call_id,trial)
@@ -451,10 +469,15 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     assert.equal(run.reason_kind, 'limit:agent.run');
     const ver = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a1') as { ai_uses: string };
     assert.deepEqual(JSON.parse(ver.ai_uses), {
-      judge: ['trigger.agent.run', 'run.agent.run'],
-      legacy: ['agent.run'],
-      worker: ['tasks.create'],
+      named: {
+        judge: ['trigger.agent.run', 'run.agent.run'],
+        legacy: ['agent.run'],
+        worker: ['tasks.create'],
+      },
+      default: [],
     });
+    const emptyVer = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a2') as { ai_uses: string };
+    assert.deepEqual(JSON.parse(emptyVer.ai_uses), { named: {}, default: [] });
     const indexes = migrated.prepare(
       `SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN ('automation_ai_cost','automation_ai_local_day') ORDER BY name`,
     ).all() as { name: string; sql: string }[];
@@ -507,11 +530,12 @@ async function fillAutomationAiPool(
 }
 
 test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool, then resets PhaseClock for the run phase', { timeout: 30_000 }, async t => {
-  const triggerMs = 6_200; // > 5 s BUNDLE_PHASE_MARGIN_MS so post-wait trigger call has ~1.2 s to run.
-  const holdFullMs = 6_500; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
-  const runCallDelayMs = 1_800; // Exceeds triggerMs - 5 s (1.2 s), so it only succeeds if PhaseClock reset for run().
+  const triggerMs = 1_200;
+  const phaseMarginMs = 400; // Post-wait trigger call has ~800 ms to run via the single test timing override.
+  const holdFullMs = 1_500; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
+  const runCallDelayMs = 1_000; // Exceeds triggerMs - phaseMarginMs (800 ms), so it only succeeds if PhaseClock reset for run().
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs },
+    automationTiming: { triggerMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'pool-release-gate');
   // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
@@ -561,9 +585,9 @@ test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool,
   }
 });
 
-test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and caps both omitted and oversized timeoutMs at 5s before phase deadline', { timeout: 30_000 }, async t => {
+test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and caps both omitted and oversized timeoutMs at the phase margin before deadline', { timeout: 30_000 }, async t => {
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs: 6_200 },
+    automationTiming: { triggerMs: 2_300, phaseMarginMs: 1_500 },
   });
   const poolGate = join(f.root, 'saturated-pool-gate');
   const hangGate = join(f.root, 'hang-after-start-gate');
@@ -670,10 +694,11 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
 });
 
 test('agent.run through HTTP automation/operate shares the same PhaseClock and enforces timeoutMs', { timeout: 30_000 }, async t => {
-  const triggerMs = 6_200; // > 5 s BUNDLE_PHASE_MARGIN_MS so post-wait call has ~1.2 s to run.
-  const holdFullMs = 6_500; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
+  const triggerMs = 1_200;
+  const phaseMarginMs = 400;
+  const holdFullMs = 1_500; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs },
+    automationTiming: { triggerMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'http-operate-pool-gate');
   const resultFile = join(f.root, 'http-operate-result.json');
@@ -852,7 +877,8 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   const f = await agentRunFixture(t);
   const errorFile = join(f.root, 'failed-run-reason.json');
 
-  // 1. Default-AI automation (no config.uses.ai) surfaces default AI in facts.ai and hasAi: true, and failed Run includes detail.reason.
+  // 1. Default AI (name: null, default: true) coexists without colliding with a user-declared AI alias named "default",
+  // and failed Run includes detail.reason.
   const created = automationProgramSaveResultSchema.parse(await f.post('new', {
     under: f.project,
     name: 'Default AI and failure reason',
@@ -860,9 +886,14 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
       path: 'main.ts',
       source: `
         import { writeFileSync } from 'node:fs';
-        export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};
+        export const config = ${JSON.stringify({
+          on: scheduled,
+          limits: { perDay: 5 },
+          uses: { ai: { default: { agent: 'codex', model: null, effort: null } } },
+        })};
         /** Run default AI and capture temporary failure reason. */
         export async function run(_event, context) {
+          if (false) await context.agent.run({ ai: 'default', prompt: 'Named alias' });
           try {
             await context.agent.run({ prompt: 'STUB_PLAN:' + JSON.stringify({ exitCode: 1 }) });
           } catch (error) {
@@ -873,8 +904,12 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
       `,
     }],
   }));
-  const defaultAiRow = created.automation.latest.facts.ai.find(row => row.default === true);
-  assert.ok(defaultAiRow, `expected default AI row in facts.ai, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
+  const namedDefaultRow = created.automation.latest.facts.ai.find(row => row.name === 'default');
+  assert.ok(namedDefaultRow && namedDefaultRow.default === undefined, `expected user alias "default" row, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
+  assert.equal(namedDefaultRow.agent, 'codex');
+  assert.deepEqual(namedDefaultRow.uses, ['run.agent.run']);
+  const defaultAiRow = created.automation.latest.facts.ai.find(row => row.name === null && row.default === true);
+  assert.ok(defaultAiRow, `expected workspace default AI row (name: null) in facts.ai, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
   assert.equal(defaultAiRow.agent, 'claude');
   assert.equal(defaultAiRow.model, 'haiku');
   assert.equal(defaultAiRow.effort, 'low');

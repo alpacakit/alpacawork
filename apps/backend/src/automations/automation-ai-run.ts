@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isAutomationRun, isRunEnded, type AutomationRunMeta, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, automationDeadlineExceeded } from '@alpacawork/runs';
 import { assignedSession } from '../agents-settings.js';
+import { settleStoppedOrExpiredQueuedAutomation } from '../runs/automation-lifetime.js';
 import { stopAutomationRun } from '../runs/entry.js';
 import { publishCommands } from '../runs/execution-control.js';
 
@@ -44,10 +45,10 @@ async function waitWithSignal(ms: number, signal: AbortSignal): Promise<void> {
 async function stopAndSettleRun(
   store: RunStore,
   runId: RunRecord['id'],
-  operationId: string,
+  operationId: string | null,
   pollIntervalMs: number,
 ): Promise<void> {
-  try { stopAutomationRun(store, runId, operationId); } catch { /* Already ended. */ }
+  try { stopAutomationRun(store, runId, operationId ?? undefined); } catch { /* Already ended. */ }
   try { publishCommands(store); } catch { /* Best-effort immediate spool delivery. */ }
   const settleUntil = Date.now() + STOP_SETTLE_WAIT_MS;
   while (Date.now() < settleUntil) {
@@ -108,6 +109,21 @@ export async function executeAutomationAiRun(
         endedBeforeRunStage = true;
         break;
       }
+      if (isAutomationRun(current) && automationDeadlineExceeded(current)) {
+        const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
+        const expired = store.write(tx => {
+          const latest = tx.runtimeGet(created.id);
+          return latest && isAutomationRun(latest)
+            ? settleStoppedOrExpiredQueuedAutomation(tx, latest, nowIso, nowMs)
+            : false;
+        });
+        if (expired) {
+          timedOut = true;
+          request.onStarted?.();
+          endedBeforeRunStage = true;
+          break;
+        }
+      }
       await waitWithSignal(pollMs, request.signal);
     }
 
@@ -119,6 +135,11 @@ export async function executeAutomationAiRun(
         if (!current || isRunEnded(current.state)) break;
         if (request.signal.aborted) {
           aborted = true;
+          await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
+          break;
+        }
+        if (isAutomationRun(current) && automationDeadlineExceeded(current)) {
+          timedOut = true;
           await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
           break;
         }

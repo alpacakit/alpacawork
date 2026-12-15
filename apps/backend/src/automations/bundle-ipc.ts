@@ -13,6 +13,7 @@ export const AGENT_RUN_PER_RUN_PARALLEL = 2;
 
 export type AutomationTimingOptions = {
   triggerMs?: number;
+  phaseMarginMs?: number;
 };
 
 export type OperationCallOptions = { id?: string; timeoutMs?: number };

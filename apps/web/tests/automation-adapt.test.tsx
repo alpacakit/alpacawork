@@ -75,11 +75,12 @@ test("aiPills places shared trigger+run AI in both sections and puts undetermine
     ai: [
       { name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "both", costHint: null },
       { name: "unknown", agent: "codex", model: "sol", effort: "medium", use: "ask", costHint: null },
-      { name: "default", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", default: true, costHint: null },
+      { name: "default", agent: "codex", model: "sol", effort: "high", use: "ask", stage: "run", costHint: null },
+      { name: null, agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", default: true, costHint: null },
     ],
   }, true);
   expect(pills.condition).toEqual(["Condition AI: haiku(low)"]);
-  expect(pills.run).toEqual(["shared: haiku(low)", "Default AI: haiku(low)"]);
+  expect(pills.run).toEqual(["shared: haiku(low)", "default: sol(high)", "Default AI: haiku(low)"]);
   expect(pills.other).toEqual(["unknown: sol(medium)"]);
 });
 

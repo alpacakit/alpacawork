@@ -249,20 +249,33 @@ test('control migration preserves existing Runs and relations, restores indexes 
       cwd: automationRunCwd(root, 'R31'),
       automation: { automationId: null, runNumber: null, previewId: 'prev-unsaved', operationId: 'op-prev-unsaved', kind: 'agent' as const, projectId: null, deadlineAt },
     };
+    const validReview = {
+      ...validAutomation,
+      id: 'R32',
+      cwd: automationRunCwd(root, 'R32'),
+      automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review' as const, projectId: null, deadlineAt },
+    };
 
-    // Valid saved automation Run, saved automation preview Run, and unsaved preview Run all succeed.
+    // Valid saved automation Run, saved/unsaved preview Runs, and pre-enable review Run all succeed.
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (3, ?, ?)').run(JSON.stringify(validAutomation), 'auto prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (30, ?, ?)').run(JSON.stringify(validSavedPreview), 'saved preview prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (31, ?, ?)').run(JSON.stringify(validUnsavedPreview), 'unsaved preview prompt');
+    verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (32, ?, ?)').run(JSON.stringify(validReview), 'review prompt');
     assert.equal(automationRunTitle(validAutomation.automation), 'A1 #1');
     assert.equal(automationRunTitle(validSavedPreview.automation), 'A1');
     assert.equal(automationRunTitle(validUnsavedPreview.automation), '');
-    const previewLabels = { preview: 'Automation preview', previewFor: (id: string) => `${id} (preview)` };
+    assert.equal(automationRunTitle(validReview.automation), 'A1 review');
+    const previewLabels = {
+      preview: 'Automation preview',
+      previewFor: (id: string) => `${id} (preview)`,
+      reviewFor: (id: string) => `${id} (review)`,
+    };
     assert.equal(formatAutomationRunTitle(automationRunTitle(validAutomation.automation), previewLabels), 'A1 #1');
     assert.equal(formatAutomationRunTitle(automationRunTitle(validSavedPreview.automation), previewLabels), 'A1 (preview)');
     assert.equal(formatAutomationRunTitle(automationRunTitle(validUnsavedPreview.automation), previewLabels), 'Automation preview');
+    assert.equal(formatAutomationRunTitle(automationRunTitle(validReview.automation), previewLabels), 'A1 (review)');
 
-    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt).
+    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt, and malformed review Runs).
     const { role: _missingRole, ...noRole } = validAutomation;
     const { automation: _missingAutomation, ...noAutomation } = validAutomation;
     const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
@@ -292,6 +305,12 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R27', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: '' } },
       { ...validAutomation, id: 'R28', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: 123 } },
       { ...validAutomation, id: 'R29', automation: { ...validAutomation.automation, automationId: '', runNumber: null, previewId: 'prev-bad-id' } },
+      // Invalid pre-enable review shapes (must have automationId and null runNumber/previewId/operationId/projectId).
+      { ...validReview, id: 'R33', automation: { ...validReview.automation, automationId: null } },
+      { ...validReview, id: 'R34', automation: { ...validReview.automation, runNumber: 1 } },
+      { ...validReview, id: 'R35', automation: { ...validReview.automation, previewId: 'prev-1' } },
+      { ...validReview, id: 'R36', automation: { ...validReview.automation, operationId: 'op-1' } },
+      { ...validReview, id: 'R37', automation: { ...validReview.automation, projectId: 'P2' } },
       {
         id: 'R22', task: 'T3', placementId: 'P-seat-1', requestId: 'req-task-1', agent: 'codex', role: 'owner',
         resumes: null, continues: false, session: null, caller: null, cwd: root, launch,

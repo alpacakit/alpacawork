@@ -35,6 +35,7 @@
   "hostAlert": {
     "automationPreview": "Automation preview",
     "automationPreviewOf": "{{id}} (preview)",
+    "automationReviewOf": "{{id}} (review)",
     "body": "{{parts}}. {{heaviest}}",
     "coordinator": "Coordinator",
     "cpu": "CPU at {{percent}}% for {{minutes}} minutes",

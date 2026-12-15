@@ -89,7 +89,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
     .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
   assert.deepEqual(
     prepareAutomationVersion(root, withDefaults, new Date('2026-12-13T00:00:00Z'), false).aiUses,
-    { judge: ['trigger.agent.run'], worker: ['tasks.createAndRequest'] },
+    { named: { judge: ['trigger.agent.run'], worker: ['tasks.createAndRequest'] }, default: [] },
   );
 });
 
@@ -152,8 +152,11 @@ test('both tasks.createAndRequest and agent.run AIs may omit model and effort an
   ` }];
   const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
   assert.deepEqual(saved.aiUses, {
-    worker: ['tasks.createAndRequest'],
-    backup: ['tasks.createAndRequest', 'tasks.request'],
+    named: {
+      worker: ['tasks.createAndRequest'],
+      backup: ['tasks.createAndRequest', 'tasks.request'],
+    },
+    default: [],
   });
 
   const alsoRuns = [{ path: 'main.ts', source: `
@@ -173,5 +176,5 @@ test('both tasks.createAndRequest and agent.run AIs may omit model and effort an
     };
   ` }];
   const savedBoth = prepareAutomationVersion('/unused', alsoRuns, new Date('2026-12-13T00:00:00Z'), false);
-  assert.deepEqual(savedBoth.aiUses, { worker: ['run.agent.run', 'tasks.createAndRequest'] });
+  assert.deepEqual(savedBoth.aiUses, { named: { worker: ['run.agent.run', 'tasks.createAndRequest'] }, default: [] });
 });

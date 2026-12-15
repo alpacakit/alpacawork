@@ -74,8 +74,8 @@ export const runReplyStatuses = ['present', 'pending', 'missing', 'too_large', '
 const runReplyStatus = namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
   .describe('Reason why a run reply is present or null.'), 'output');
 const runAutomation = namedSchema('RunAutomation', z.strictObject({
-  automationId: automationIdSchema.describe('ID of the automation that started this run.'),
-  runNumber: positive.describe('Automation run number that started this run.'),
+  automationId: automationIdSchema.nullable().describe('ID of the automation that started this run, or null for an unsaved preview.'),
+  runNumber: positive.nullable().describe('Automation run number that started this run, or null during a preview.'),
   kind: z.enum(['agent', 'coordinator']).describe('Kind of automation AI run (agent.run or coordinator.run).'),
 }).describe('Automation metadata for runs started by agent.run or coordinator.run.'), 'output');
 const sdkRun = namedSchema('Run', z.strictObject({
@@ -917,7 +917,7 @@ export const automationProgramFactsSchema = z.strictObject({
   when: z.strictObject({ event: automationEventKindSchema, where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
   limits: automationProgramLimitsSchema,
   ai: z.array(ai.extend({
-    name,
+    name: name.nullable(),
     uses: z.array(automationAiUseSchema).min(1).nullable(),
     costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable(),
     default: z.literal(true).optional(),

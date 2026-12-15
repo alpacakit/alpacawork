@@ -1,16 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { redactSecrets } from '@alpacawork/core';
-import { agentLaunchSchema } from '@alpacawork/contract/agent-launch';
 import { automationReviewResultSchema, type AutomationVersion } from '@alpacawork/contract/automation-program';
 import { computeAutomationDeadline } from '@alpacawork/runs';
-import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
-import { defaultAiStack } from '../ai-stack.js';
+import { readAgentsSettings } from '../agents-settings.js';
 import { createPersonSettings, savedReplyLanguage } from '../receiver/person-state.js';
 import { executeAutomationAiRun } from './automation-ai-run.js';
 import { bundleNowRead, bundleNowWrite } from './bundle-runtime.js';
 import { parseAnswerJson } from './answer-json.js';
-import { bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
+import { availableBundleAiCandidates, bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
   type BundleAutomation } from './bundle-store.js';
 
 const REVIEW_TIMEOUT_MS = 87_000;
@@ -68,36 +65,29 @@ export class BundleReviews {
         const payload = JSON.stringify({ files: version.files, outsideParts });
         const fullPrompt = `${systemPrompt}\n\n${payload}`;
         const configured = Object.hasOwn(settings.config.agents, 'review');
-        const candidates = configured
-          ? [{ agent: 'review', values: {} }]
-          : defaultAiStack(settings.config);
+        const candidates = availableBundleAiCandidates(
+          settings.config,
+          configured ? [{ agent: 'review', values: {} }] : undefined,
+        );
         const timeoutMs = this.options.timeoutMs ?? REVIEW_TIMEOUT_MS;
         for (const candidate of candidates) {
           if (signal.aborted) break;
-          let snap;
-          try {
-            snap = launchSnapshot(settings.config, candidate.agent, 'start', process.env.PATH ?? '', candidate.values);
-          } catch { continue; }
-          if (!snap.ok || snap.launch.unavailableCommand) continue;
-          const launch = agentLaunchSchema.parse(snap.launch);
-          // Pre-enable review runs through the standard automation Run path with projectId: null so the server
-          // refuses all alpacawork reads and writes while keeping it on the workspace AI slot pool and Run history.
-          const operationId = `review-${randomUUID()}`;
-          const reviewSignal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+          // Pre-enable review runs as `kind: 'review'` on the standard automation Run path: the Run layer owns
+          // `deadlineAt` and the workspace AI slot pool, and access is refused by kind in `runCaller`.
           const outcome = await executeAutomationAiRun(this.root, {
             agent: candidate.agent,
-            launch,
+            launch: candidate.launch,
             automation: {
               automationId: automation.id,
               runNumber: null,
-              previewId: operationId,
-              operationId,
-              kind: 'agent',
+              previewId: null,
+              operationId: null,
+              kind: 'review',
               projectId: null,
               deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs }),
             },
             prompt: fullPrompt,
-            signal: reviewSignal,
+            signal,
           });
           if (signal.aborted || outcome.status === 'aborted' || outcome.status === 'timeout') break;
           if (outcome.status !== 'succeeded') continue;
@@ -111,7 +101,7 @@ export class BundleReviews {
                 return { ...words, title: redactSecrets(words.title), text: redactSecrets(words.text),
                   ...(outsideParts.some(part => matchesBundleOutsidePart(part, finding)) ? { outsidePart } : {}) };
               });
-            const model = typeof snap.launch.values.model === 'string' ? snap.launch.values.model : candidate.agent;
+            const model = candidate.model ?? candidate.agent;
             result = { ...pending, state: parsed.data.state === 'fix' || findings.some(finding => finding.level === 'must') ? 'fix' : 'ok',
               findings, summary: redactSecrets(parsed.data.summary), model };
           }

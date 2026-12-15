@@ -187,15 +187,18 @@ export type TaskRunRole = z.infer<typeof taskRunRoleSchema>;
 export const runRoleSchema = z.enum(['owner', 'worker', 'coordinator', 'automation']);
 export type RunRole = z.infer<typeof runRoleSchema>;
 export const RUN_ROLE = runRoleSchema.enum;
-export const automationRunKindSchema = z.enum(['agent', 'coordinator']);
+export const automationRunKindSchema = z.enum(['agent', 'coordinator', 'review']);
 export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
+const automationSdkRunKindSchema = z.enum(['agent', 'coordinator']);
 /**
- * Identity and hard time bounds for an automation AI call (`agent.run` or `coordinator.run`).
- * Mirrors `automation_operations`'s `(automation_id, run_number, preview_id)` ownership rule with two mutually
- * exclusive execution targets:
- * - Saved automation run (`previewId: null`): has both external `automationId` (`A<number>`) and positive `runNumber`.
- * - Preview (`previewId` non-empty, `runNumber: null`): has `previewId`, with `automationId` set to `A<number>` when
- *   previewing a saved automation or `null` when previewing an unsaved draft.
+ * Identity and hard time bounds for an automation AI call (`agent.run`, `coordinator.run`, or pre-enable `review`).
+ * Three mutually exclusive ownership shapes:
+ * - Saved automation run (`previewId: null`, `kind: 'agent' | 'coordinator'`): has both external `automationId` (`A<number>`),
+ *   positive `runNumber`, and non-empty `operationId`.
+ * - Preview (`previewId` non-empty, `runNumber: null`, `kind: 'agent' | 'coordinator'`): has `previewId` and `operationId`,
+ *   with `automationId` set to `A<number>` when previewing a saved automation or `null` when previewing an unsaved draft.
+ * - Pre-enable review (`kind: 'review'`): has `automationId`, with `runNumber`, `previewId`, `operationId`, and `projectId`
+ *   all `null`. Access is refused by kind (not by `projectId: null`).
  * `automationId` stores the public external ID (`A<number>`) directly: `automations.external_id` is generated from
  * the immutable `number` column, matching how `runs.task_id` and `task_log` `origin.automationId` store external IDs.
  * `deadlineAt` is the call's overall absolute UTC ceiling (when `timeoutMs` is explicit, creation + `timeoutMs`
@@ -203,9 +206,9 @@ export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
  * While queued, the Run layer also enforces the workspace-wide queue wait ceiling (`created_at + 60 s`) independently
  * of `limits.run_minutes`; remaining phase time (phase budget minus 5 s) is owned solely by the caller's phase clock.
  */
-const automationRunMetaCommon = {
+const automationSdkRunMetaCommon = {
   operationId: z.string().min(1),
-  kind: automationRunKindSchema,
+  kind: automationSdkRunKindSchema,
   projectId: taskIdSchema.nullable(),
   deadlineAt: z.iso.datetime({ offset: true }),
 };
@@ -214,34 +217,50 @@ export const automationRunMetaSchema = z.union([
     automationId: automationIdSchema,
     runNumber: z.number().int().positive().safe(),
     previewId: z.null(),
-    ...automationRunMetaCommon,
+    ...automationSdkRunMetaCommon,
   }).strict(),
   z.object({
     automationId: automationIdSchema.nullable(),
     runNumber: z.null(),
     previewId: z.string().min(1),
-    ...automationRunMetaCommon,
+    ...automationSdkRunMetaCommon,
+  }).strict(),
+  z.object({
+    automationId: automationIdSchema,
+    runNumber: z.null(),
+    previewId: z.null(),
+    operationId: z.null(),
+    kind: z.literal('review'),
+    projectId: z.null(),
+    deadlineAt: z.iso.datetime({ offset: true }),
   }).strict(),
 ]);
 export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
 /**
  * Locale-neutral display key for an automation Run stored in host/machine snapshots:
- * `<automationId> #<runNumber>` for a saved run, `<automationId>` for a saved automation preview,
- * or `""` for an unsaved preview. Readers render it through `formatAutomationRunTitle` in the viewer's language.
+ * `<automationId> review` for a pre-enable review, `<automationId> #<runNumber>` for a saved run,
+ * `<automationId>` for a saved automation preview, or `""` for an unsaved preview.
+ * Readers render it through `formatAutomationRunTitle` in the viewer's language.
  */
-export function automationRunTitle(meta: Pick<AutomationRunMeta, 'automationId' | 'runNumber' | 'previewId'>): string {
+export function automationRunTitle(meta: Pick<AutomationRunMeta, 'automationId' | 'runNumber' | 'previewId' | 'kind'>): string {
+  if (meta.kind === 'review') return `${meta.automationId} review`;
   if (meta.previewId === null) return `${meta.automationId} #${meta.runNumber}`;
   return meta.automationId ?? '';
 }
 /**
  * Single owner turning an automation Run's locale-neutral title (`automationRunTitle`) into a localized display label:
- * distinguishes saved runs (`A1 #3`), saved automation previews (`A1 (preview)`), and unsaved previews (`Automation preview`).
+ * distinguishes saved runs (`A1 #3`), pre-enable reviews (`A1 (review)`), saved automation previews (`A1 (preview)`),
+ * and unsaved previews (`Automation preview`).
  */
 export function formatAutomationRunTitle(
   title: string,
-  labels: { preview: string; previewFor: (automationId: string) => string },
+  labels: { preview: string; previewFor: (automationId: string) => string; reviewFor: (automationId: string) => string },
 ): string {
   if (!title) return labels.preview;
+  if (title.endsWith(' review')) {
+    const id = title.slice(0, -' review'.length);
+    if (automationIdSchema.safeParse(id).success) return labels.reviewFor(id);
+  }
   if (automationIdSchema.safeParse(title).success) return labels.previewFor(title);
   return title;
 }

@@ -286,6 +286,7 @@
   "host": {
     "automationPreview": "Prévia da automação",
     "automationPreviewOf": "{{id}} (prévia)",
+    "automationReviewOf": "{{id}} (revisão)",
     "calm": "Com bastante folga",
     "cpu": "CPU",
     "disk": "Livre em disco",

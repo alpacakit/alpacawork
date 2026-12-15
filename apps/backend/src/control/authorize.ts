@@ -56,6 +56,6 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
     quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon });
   if (decision instanceof Problem) throw decision;
   if (action.name !== 'file.write') return decision;
-  if (target.task === null || decision.actor === null) throw new Error('A file write names the Task whose files it writes');
+  if (target.task === null || decision.readOnly) throw new Error('A file write names the Task whose files it writes');
   return { actor: decision.actor, task: target.task };
 }
