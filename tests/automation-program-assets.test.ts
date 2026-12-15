@@ -67,9 +67,12 @@ test('the distributed examples and built-in program pass the save checks', t => 
     getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
   }));
 
-  const invalid = instructionLessons('en').files
+  const withDefaults = instructionLessons('en').files
     .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
-  assert.throws(() => prepareAutomationVersion(root, invalid), /Fix the issues/);
+  assert.deepEqual(
+    prepareAutomationVersion(root, withDefaults, new Date('2026-12-13T00:00:00Z'), false).aiUses,
+    { judge: ['trigger.agent.run'], worker: ['tasks.create'] },
+  );
 });
 
 test('values received by automation programs have no optional fields', () => {
@@ -110,7 +113,7 @@ test('values received by automation programs have no optional fields', () => {
   assert.deepEqual(optional, []);
 });
 
-test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', () => {
+test('both tasks.create and agent.run AIs may omit model and effort and record their uses', () => {
   const taskOnly = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
@@ -126,27 +129,22 @@ test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', (
   const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
   assert.deepEqual(saved.aiUses, { worker: ['tasks.create'] });
 
-  const alsoAsks = [{ path: 'main.ts', source: `
+  const alsoRuns = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
       limits: { perDay: 5, tasksPerRun: 1 },
       uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
     };
-    /** Ask and request a task with the same AI. */
+    /** Run an agent and request a task with the same AI. */
     export const run = async (_event: unknown, context: {
-      ai: { ask: (x: unknown) => Promise<string> };
+      agent: { run: (x: unknown) => Promise<{ reply: string; runId: string }> };
       tasks: { create: (x: unknown) => Promise<{ id: string }> };
     }) => {
-      await context.ai.ask({ ai: 'worker', prompt: 'Check' });
+      await context.agent.run({ ai: 'worker', prompt: 'Check' });
       await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
     };
   ` }];
-  assert.throws(
-    () => prepareAutomationVersion('/unused', alsoAsks, new Date('2026-12-13T00:00:00Z'), false),
-    (error: unknown) => {
-      const issues = (error as { issues?: { message: string }[] }).issues ?? [];
-      return issues.some(issue => issue.message === 'Specify the model and effort for an AI unless it is used only to request a task');
-    },
-  );
+  const savedBoth = prepareAutomationVersion('/unused', alsoRuns, new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(savedBoth.aiUses, { worker: ['run.agent.run', 'tasks.create'] });
 });

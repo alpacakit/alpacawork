@@ -154,8 +154,8 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
- * The AI rows split by stage: `trigger.ai.ask` models belong under Condition, `run`-stage AI calls
- * (`tasks.create` or `run.ai.ask`) belong under Run, shared AIs appear in both, and AIs whose stage
+ * The AI rows split by stage: `trigger.agent.run` models belong under Condition, `run`-stage AI calls
+ * (`tasks.create` or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
  * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
  */
 export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
@@ -218,7 +218,7 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 
 /** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
 export function reasonWords(t: T, kind: string): string | null {
-  if (kind === "limit:ai.ask") return t("runs.reason.limitAsk");
+  if (kind === "limit:agent.run" || kind === "limit:coordinator.run") return t("runs.reason.limitAsk");
   if (kind === "limit:tasks.create") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
@@ -277,8 +277,10 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     if (operation.replaced) return row ? t("operation.wouldCreateAsk", { title, ai: aiName(row) }) : t("operation.wouldCreate", { title });
     return row ? t("operation.createAsk", { task: id, ai: aiName(row) }) : t("operation.create", { task: id });
   }
-  if (operation.name === "ai.ask") {
-    const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";
+  if (operation.name === "agent.run" || operation.name === "coordinator.run") {
+    const answer = typeof result.reason === "string" ? result.reason
+      : typeof result.reply === "string" ? result.reply
+      : typeof result.answer === "string" ? result.answer : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")

@@ -27,7 +27,7 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'trigger.ai.ask' | 'run.ai.ask' | 'tasks.create';
+type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'tasks.create';
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
@@ -414,13 +414,13 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
-  function operationName(method: SourceNode | undefined): 'ai.ask' | 'tasks.create' | null {
+  function operationName(method: SourceNode | undefined): 'agent.run' | 'tasks.create' | null {
     if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
     const target = method.object;
     if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
         target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
     const op = `${target.property.name}.${method.property.name}`;
-    return op === 'ai.ask' || op === 'tasks.create' ? op : null;
+    return op === 'agent.run' || op === 'tasks.create' ? op : null;
   }
 
   function visit(value: unknown) {
@@ -431,14 +431,14 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
     if (node.type === 'CallExpression') {
       const operation = operationName(node.callee);
       const input = node.arguments?.[0];
-      if ((operation === 'ai.ask' || phase === 'run' && operation === 'tasks.create') && input?.type === 'ObjectExpression' &&
+      if ((operation === 'agent.run' || phase === 'run' && operation === 'tasks.create') && input?.type === 'ObjectExpression' &&
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
         const keys = [...input.properties].reverse();
         const requested = keys.find(item => propertyName(item) === 'request')?.value as SourceNode | undefined;
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
         if (ai?.type === 'StringLiteral' && typeof ai.value === 'string' &&
-            (operation === 'ai.ask' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
-          uses.push([ai.value, operation === 'ai.ask' ? `${phase}.ai.ask` : operation]);
+            (operation === 'agent.run' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
+          uses.push([ai.value, operation === 'agent.run' ? `${phase}.agent.run` : operation]);
       }
     }
     for (const child of Object.values(node)) visit(child);

@@ -27,7 +27,7 @@ export const factsSchema = z.object({
   when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
-  /** Each AI it may use, by its name in the program: a short question (`ai.ask`) or a task's agent. The cost is the last 7 days' average per call. */
+  /** Each AI it may use, by its name in the program: a direct AI run (`agent.run`) or a task's agent. The cost is the last 7 days' average per call. */
   ai: z.array(z.object({ name: z.string(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
     use: z.enum(["ask", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(), costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */

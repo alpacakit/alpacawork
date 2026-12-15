@@ -15,7 +15,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { ControlStore } from '@alpacawork/db';
 import { parse, stringify } from 'yaml';
-import { installAgentStub } from './helpers/agent-stub.ts';
+import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -36,9 +36,8 @@ async function operationFixture(t: TestContext) {
   const previousPath = process.env.PATH;
   const previousConfig = process.env.XDG_CONFIG_HOME;
   const fixture = await taskFlow(t);
-  const executable = join(fixture.root, 'claude-fixture.sh');
-  writeFileSync(executable, '#!/bin/sh\nif [ "$1" = --version ]; then printf "2.1.330 (Claude Code)\\n"; else exit 1; fi\n', { mode: 0o700 });
-  process.env.PATH = installAgentStub(fixture.root, 'claude', [executable]);
+  const stub = installAutomationAiStub(fixture.root, { reply: 'Synthetic answer', logPrompts: true });
+  process.env.PATH = stub.path;
   process.env.XDG_CONFIG_HOME = join(fixture.root, 'user-config');
   t.after(() => {
     if (previousPath === undefined) delete process.env.PATH;
@@ -49,17 +48,8 @@ async function operationFixture(t: TestContext) {
   const config = join(fixture.root, 'config.yaml');
   const settings = parse(readFileSync(config, 'utf8'));
   writeFileSync(config, stringify({ ...settings, agents: { ...settings.agents, claude: {} } }));
-  const aiCalls: string[] = [];
   const server = await startServer(fixture.root, 0, {
     hostSource: { supported: false, platform: 'test' },
-    automationJudge: async (_executable, input) => {
-      const material = JSON.parse(input);
-      if (material.files) {
-        return { kind: 'answer', model: 'synthetic-reviewer', text: JSON.stringify({ state: 'ok', summary: 'Reviewed', findings: [] }) };
-      }
-      aiCalls.push(material.prompt);
-      return { kind: 'answer', model: 'synthetic-reader', text: 'Synthetic answer' };
-    },
   });
   const url = (command: string, fields: Record<string, string> = {}) => {
     const target = new URL(`/api/commands/automation/${command}`, server.url);
@@ -108,7 +98,7 @@ async function operationFixture(t: TestContext) {
       }
     }
   };
-  return { ...fixture, aiCalls, close, post, json, getAutomation, recentRuns, readRun, enable, runNow, finished };
+  return { ...fixture, get aiCalls() { return stub.readPrompts(); }, close, post, json, getAutomation, recentRuns, readRun, enable, runNow, finished };
 }
 
 test('uncaught SDK limits skip the trigger or stop the run without making the automation fail', async t => {
@@ -117,8 +107,8 @@ test('uncaught SDK limits skip the trigger or stop the run without making the au
     const triggerLimited = await f.enable('Limit before action', { on: scheduled, limits: { perDay: 10, aiCallsPerDay: 1 }, uses: { ai: { reader } } }, `
 /** Read two answers before starting. */
 export async function trigger(_event, context) {
-  await context.ai.ask({ ai: 'reader', prompt: 'First answer' });
-  await context.ai.ask({ ai: 'reader', prompt: 'Second answer' });
+  await context.agent.run({ ai: 'reader', prompt: 'First answer' });
+  await context.agent.run({ ai: 'reader', prompt: 'Second answer' });
   return { run: true, reason: 'Ready' };
 }
 /** Record the result. */
@@ -126,7 +116,7 @@ export function run() { return { summary: 'Ran' }; }
 `);
     const { run: skipped } = await f.finished(triggerLimited, await f.runNow(triggerLimited, 'trigger limit'));
     assert.equal(skipped.state, 'skipped', skipped.reason ?? undefined);
-    assert.equal(skipped.reasonKind, 'limit:ai.ask');
+    assert.equal(skipped.reasonKind, 'limit:agent.run');
     assert.equal(skipped.runStartedAt, null);
     assert.deepEqual(f.aiCalls, ['First answer']);
 
@@ -160,7 +150,7 @@ import { writeFile } from 'node:fs/promises';
 /** Try an undeclared AI and check writes are absent from trigger context. */
 export async function trigger(_event, context) {
   const checks = [];
-  try { await context.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
+  try { await context.agent.run({ ai: 'undeclared', prompt: 'Unused' }); }
   catch (error) { checks.push(error.code); }
   checks.push(String(context.tasks.create), String(context.tasks.comment),
     String(context.destinations.send), String(context.automation));

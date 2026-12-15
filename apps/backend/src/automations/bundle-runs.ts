@@ -270,7 +270,7 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
     const data = json<{ input?: unknown; result?: unknown; replaced?: boolean }>(row.data, {});
     return { name: String(row.name), ordinal: Number(row.ordinal), at: String(row.at), target: json(row.target, null),
       input: data.input ?? null, result: data.result ?? null, replaced: !!data.replaced, code: text(row.code), outcome: row.outcome,
-      usage: row.name === 'ai.ask' ? { model: text(row.model), costUsd: row.cost_usd as number | null,
+      usage: row.name === 'agent.run' || row.name === 'coordinator.run' ? { model: text(row.model), costUsd: row.cost_usd as number | null,
         inputTokens: row.input_tokens as number | null, outputTokens: row.output_tokens as number | null } : null,
       durationMs: row.duration_ms as number | null,
       taskState: row.task_state === null ? null
@@ -333,7 +333,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     ${forView === 'history' ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
     WHERE (o.name='tasks.create' AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
       (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
-        ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.create') AND o.code='ai_unavailable')" : ''}))
+        ${forView === 'overview' ? "OR (o.name IN ('agent.run','coordinator.run','tasks.create') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);

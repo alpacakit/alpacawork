@@ -54,17 +54,17 @@ function contextMembers(phase, extraFields) {
     const indent = '    ';
     const doc = docComment(operation.description, indent);
     let signature;
-    if (name === 'ai.ask') {
+    if (name === 'agent.run') {
       const base = 'Named<Omit<' + input + ', "schema">, C>';
       signature =
-        indent + method + '(input: ' + base + ' & { schema?: undefined }): Promise<string>;\n' +
-        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }): Promise<z.output<S>>;\n' +
-        doc + indent + method + '(input: Named<' + input + ', C>): Promise<unknown>;';
+        indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: CallOptions): Promise<{ reply: string; runId: string }>;\n' +
+        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: CallOptions): Promise<{ reply: z.output<S>; runId: string }>;\n' +
+        doc + indent + method + '(input: Named<' + input + ', C>, options?: CallOptions): Promise<' + output + '>;';
     } else if (hasNoInput(operation.input)) {
-      signature = indent + method + '(): Promise<' + output + '>;';
+      signature = indent + method + '(options?: CallOptions): Promise<' + output + '>;';
     } else {
       const optional = name === 'tasks.list';
-      signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>): Promise<' + output + '>;';
+      signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>, options?: CallOptions): Promise<' + output + '>;';
     }
     const group = groups.get(groupName) ?? [];
     group.push(doc + signature);
@@ -103,7 +103,7 @@ function programDeclaration() {
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
       ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
-        name === 'ai.ask' ? { schema: 'z.ZodType' } : undefined)]),
+        name === 'agent.run' ? { schema: 'z.ZodType' } : undefined)]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),
     docComment(automationDeclarationDocs.AutomationOperation) + 'export type AutomationOperation = ' +
@@ -113,6 +113,12 @@ function programDeclaration() {
     renderInterface('AlpacaworkError extends Error', automationDeclarationDocs.AlpacaworkError.description, {
       'readonly code': ['AutomationErrorCode', automationDeclarationDocs.AlpacaworkError.fields.code],
       'readonly operation': ['AutomationOperation', automationDeclarationDocs.AlpacaworkError.fields.operation],
+      'readonly opId': ['string | null', automationDeclarationDocs.AlpacaworkError.fields.opId],
+      'readonly detail': ['Json | null', automationDeclarationDocs.AlpacaworkError.fields.detail],
+    }),
+    renderInterface('CallOptions', automationDeclarationDocs.CallOptions.description, {
+      'readonly timeoutMs?': ['number', automationDeclarationDocs.CallOptions.fields.timeoutMs],
+      'readonly abortSignal?': ['AbortSignal', automationDeclarationDocs.CallOptions.fields.abortSignal],
     }),
     'type AiName<C extends Config> = Config extends C ? string : C extends { uses: { ai: infer A } } ? Extract<keyof A, string> : never;',
     'type DestinationName<C extends Config> = Config extends C ? string : C extends { uses: { destinations: readonly (infer N)[] } } ? N : never;',

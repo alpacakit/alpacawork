@@ -9,6 +9,7 @@ import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import { taskFlow, type Responsible, type Seat } from './task-flow.fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
+import { installAgentStub } from './helpers/agent-stub.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,8 +54,16 @@ const proxies: Who[] = ['human', 'coordinator', 'policy', 'utterance'];
 async function actors(t: TestContext) {
   let cleanup!: () => void;
   let close: (() => Promise<void>) | undefined;
+  const previousPath = process.env.PATH;
   const f = await taskFlow({ after: fn => { cleanup = fn; } });
-  t.after(async () => { try { await close?.(); } finally { cleanup(); } });
+  process.env.PATH = installAgentStub(f.root, 'claude', ['/usr/bin/false']);
+  t.after(async () => {
+    try { await close?.(); }
+    finally {
+      if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
+      cleanup();
+    }
+  });
   await f.commands.update({ id: f.project, values: { project_policy: `Development\n${POLICY}` },
     expectedTaskHash: (await f.get(f.project)).hash });
   const other = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,

@@ -7,7 +7,6 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { BundleRuntime } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';
-import type { AutomationJudgeTransport } from '../agents/adapters/judge-claude.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
 import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
@@ -121,7 +120,7 @@ import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
-export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; automationJudge?: AutomationJudgeTransport; hostSource?: HostSource; environmentFile?: EnvironmentFile;
+export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
   agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
@@ -365,7 +364,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   startupCleanup.push(() => analysis.close());
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, push, presence, analysis, agentInspection: options.agentInspection,
-    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root, options.automationJudge) };
+    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
   const stopDelivery = new StopDeliveryOwner(runStore());
@@ -1303,7 +1302,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopUpdates = monitorUpdates(root, error => console.error('Update discovery needs attention', error));
     stopTelemetry = monitorTelemetry(telemetry);
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
-      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
+      prepareHttp: options.prepareAutomationHttp,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {

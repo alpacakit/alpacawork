@@ -67,7 +67,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 ### trigger による絞り込み
 
-`config.on.where` で表現できない条件は `trigger` で判定します。`trigger` 内では読み込み操作と `ai.ask` のみ使え、60秒で打ち切られます。
+`config.on.where` で表現できない条件は `trigger` で判定します。`trigger` 内では読み込み操作と `agent.run` のみ使え、60秒で打ち切られます。
 
 [プログラムの構造](#プログラムの構造) の例に追加し、時間切れ（`timeout`）の場合のみ `run` へ進む例です。`event.run` の項目は [AI の実行](triggers.md#ai-の実行runstate_changed) にあります。
 
@@ -121,7 +121,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `waitForPrevious` | `true` | 前の回が依頼したタスクが未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
 | `until` | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
 | `timeoutMinutes` | `10` | `run` の実行時間の上限（1〜60分） |
-| `aiCallsPerDay` | `20` | 1日に `ai.ask` を呼べる回数 |
+| `aiCallsPerDay` | `20` | 1日に `agent.run` を呼べる回数 |
 | `tasksPerRun` | `0` | 1回に作成できるタスク数（0〜5） |
 
 `waitForPrevious` が `true` の場合、前の回が依頼したタスクが未着手・作業中・エラーなどの間は、次の回は実行されません。この待機中および `cooldownMinutes` の間隔中に発生したイベントはスキップされます。ただし外部呼び出しは、待機中に受け付けた分を、実行可能になった時点で1回にまとめます。1日の上限に達している場合は、外部呼び出しもスキップされます。
@@ -133,7 +133,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `ai` | 名前と、その名前で使う AI の設定 |
 | `destinations` | 使う送信先の名前の一覧 |
 
-`ai.ask` と `tasks.create` では、`uses.ai` に定義した名前で AI を指定します。
+`agent.run` と `tasks.create` では、`uses.ai` に定義した名前で AI を指定します（`agent.run` では省略すると既定の AI を使います）。
 
 ```ts
 uses: {
@@ -163,12 +163,12 @@ uses: {
 | | プレビュー | テスト（「実行する」の後） |
 | --- | --- | --- |
 | `context` による実際のタスク作成・コメント記録・送信 | 行わない | 行う |
-| `ai.ask`・`destinations.get` | 実行する | 実行する |
+| `agent.run`・`destinations.get` | 実行する | 実行する |
 | `context.preview` | `true` | `false` |
 | 1日の上限（`perDay`） | 数えない | 数えない |
 
 - プレビューでは、`context` の作成・コメント・送信は副作用を起こさず、戻り値の `preview` が `true` になります。
-- `ai.ask` はプレビューでも費用が発生し、プレビュー用の1日上限があります。
+- `agent.run` はプレビューでも費用が発生し、プレビュー用の1日上限があります。
 - プログラムが `fetch` などで直接行う通信や書き込みは、その処理まで進めばプレビューでも実際に実行されます。画面では、こうしたコードを検出するとプレビューを行わず、CLI でのプレビューを案内します。
 
 ### CLI での作成と有効化

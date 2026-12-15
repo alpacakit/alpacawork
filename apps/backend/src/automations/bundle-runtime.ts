@@ -83,8 +83,8 @@ const previewWrites = JSON.stringify(Object.entries(automationOperations).filter
 
 function trialOperations(db: DatabaseSync, previewId: string) {
   return db.prepare(`SELECT o.name,o.code,o.outcome,o.duration_ms,
-      CASE WHEN o.name='ai.ask' THEN o.model END AS model,
-      CASE WHEN o.name='ai.ask' THEN o.cost_usd END AS cost,
+      CASE WHEN o.name IN ('agent.run','coordinator.run') THEN o.model END AS model,
+      CASE WHEN o.name IN ('agent.run','coordinator.run') THEN o.cost_usd END AS cost,
       o.target ->> '$.task' AS task, o.target ->> '$.name' AS destination, o.target ->> '$.host' AS host,
       d.data ->> '$.input.title' AS title, d.data ->> '$.input.instruction' AS instruction,
       d.data ->> '$.input.ai' AS ai, d.data ->> '$.input.request' AS request,
@@ -92,7 +92,7 @@ function trialOperations(db: DatabaseSync, previewId: string) {
       CASE WHEN o.name='tasks.create' THEN d.data ->> '$.result.id' END AS preview_task
     FROM automation_operations o LEFT JOIN automation_operation_data d
       ON d.operation_id=CASE WHEN o.name IN (SELECT value FROM json_each($writes)) THEN o.id END
-    WHERE o.preview_id=$preview AND (o.name='ai.ask' OR json_extract(d.data,'$.replaced')=1)
+    WHERE o.preview_id=$preview AND (o.name IN ('agent.run','coordinator.run') OR json_extract(d.data,'$.replaced')=1)
     ORDER BY o.ordinal,o.id`).all({ $preview: previewId, $writes: previewWrites });
 }
 
@@ -495,7 +495,7 @@ export class BundleRuntime {
         const save = db.prepare('UPDATE automation_previews SET result=?,attempt=NULL WHERE id=?');
         if (trial) {
           const rows = trialOperations(db, uuid);
-          const replaced = rows.filter(row => row.name !== 'ai.ask');
+          const replaced = rows.filter(row => row.name !== 'agent.run' && row.name !== 'coordinator.run');
           const summaryOperations = replaced.map(row => ({
             name: String(row.name), replaced: true, outcome: row.outcome, input: { title: row.title }, result: { id: row.preview_task },
           }));
@@ -507,7 +507,7 @@ export class BundleRuntime {
               input: { title: row.title, instruction: row.instruction, ai: row.ai },
               httpStatus: row.http_status, request: row.request === null ? null : row.request === 1,
             })),
-            judgments: rows.filter(row => row.name === 'ai.ask').map(row => ({
+            judgments: rows.filter(row => row.name === 'agent.run' || row.name === 'coordinator.run').map(row => ({
               result: null,
               usage: { model: row.model, costUsd: row.cost }, durationMs: row.duration_ms,
             })),

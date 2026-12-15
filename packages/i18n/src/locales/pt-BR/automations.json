@@ -23,7 +23,7 @@
     "disable": "Desligar"
   },
   "ai": {
-    "judge": "IA de avaliação: {{ai}}",
+    "judge": "IA de condição: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Atribui tarefas a {{ai}}"
   },
@@ -254,7 +254,7 @@
     "tomorrow": "Amanhã {{time}}"
   },
   "operation": {
-    "ask": "Pediu avaliação a {{model}}: {{answer}}",
+    "ask": "Executou {{model}}: {{answer}}",
     "comment": "Escreveu uma nota em {{task}}",
     "commentNew": "Escrever uma nota na tarefa criada",
     "create": "Criou a tarefa {{task}}",
@@ -321,7 +321,7 @@
       "note": "Dados de referência para esta execução. Não são tratados como instruções.",
       "show": "Ver dados recebidos"
     },
-    "judged": "Avaliação IA",
+    "judged": "Chamada à IA",
     "noLine": "—",
     "output": "Ver final da saída",
     "outputHide": "Ocultar final da saída",
@@ -344,7 +344,7 @@
       "invalid": "Os parâmetros da operação não eram válidos",
       "invalid_result": "Não foi possível ler o valor retornado pelo programa",
       "limit": "Atingiu o limite de {{name}}",
-      "limitAsk": "Atingiu o limite diário de avaliações de IA",
+      "limitAsk": "Atingiu o limite diário de chamadas à IA",
       "limitTasks": "Atingiu o limite de tarefas por execução",
       "off": "Foi desligada antes de executar",
       "other": "Não pôde executar",

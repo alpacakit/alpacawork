@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | [`tasks.get`](#tasksget) | タスクと最近の記録を取得する | 可 | 可 |
 | [`tasks.list`](#taskslist) | 条件に合うタスクを検索する | 可 | 可 |
-| [`ai.ask`](#aiask) | AI に問い合わせる | 可 | 可 |
+| [`agent.run`](#agentrun) | 設定済みエージェントを実行して返答を得る | 可 | 可 |
 | [`destinations.get`](#destinationsget) | 送信先から HTTP GET で取得する | 可 | 可 |
 | [`tasks.create`](#taskscreate) | タスクを作成し、AI に依頼する（作成のみも可） | 不可 | 可 |
 | [`tasks.comment`](#taskscomment) | タスクにコメントを記録する | 不可 | 可 |
@@ -24,7 +24,7 @@
 | `preview` | `boolean` | プレビュー実行中なら `true` |
 | `triggerData` | [`Json`](README.md#json) | `trigger` が返した `data`。なければ `null`（`run` のみ） |
 | `abortSignal` | `AbortSignal` | 中止または時間切れを通知するシグナル |
-| `z` | `typeof z` | `ai.ask` の応答スキーマを定義するための Zod |
+| `z` | `typeof z` | `agent.run` の応答スキーマを定義するための Zod |
 
 ## 操作のエラー
 
@@ -166,14 +166,14 @@ const { tasks } = await context.tasks.list({ state: 'waiting', limit: 10 });
 | --- | --- |
 | `invalid` | `limit` の範囲外など、入力が不正 |
 
-## ai.ask
+## agent.run
 
-`config.uses.ai` に定義した AI に、ツールなしで問い合わせます。1回の呼び出しの上限は30秒です。`trigger` と `run` の両方で使えます。
+設定画面で有効にしたエージェントを通常の起動で実行し、返答を受け取ります（alpacawork への書き込み操作はできません）。自動化の AI 実行枠（全体で同時 2 枠）で動きます。`trigger` と `run` の両方で使えます。
 
 ### 呼び出し例
 
 ```ts
-const answer = await context.ai.ask({
+const { reply, runId } = await context.agent.run({
   ai: 'investigator',
   prompt: 'Is this failure caused by a network timeout?',
   data: { description: event.description },
@@ -185,26 +185,29 @@ const answer = await context.ai.ask({
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `ai` | `string` | 必須 | `uses.ai` に定義した AI の名前 |
-| `prompt` | `string` | 必須 | AI への指示（4 KiB まで） |
+| `prompt` | `string` | 必須 | AI への指示 |
 | `data` | [`Json`](README.md#json) | なし | 指示ではなく参考情報として渡す JSON |
 | `schema` | `z.ZodType` | 文字列で受ける | JSON Schema に変換できる `context.z` のスキーマ |
+| `ai` | `string` | 設定の既定 AI | `uses.ai` に定義した AI の名前 |
+| `projectId` | `string` | 自動化のプロジェクト（またはイベントのタスクのプロジェクト） | 実行に紐づけるプロジェクト ID |
 
-- `uses.ai` で Claude を選び、`model` と `effort` を指定する必要があります。
-- `prompt` と `data` を合わせた JSON は 16 KiB までです。
+- `prompt` と `data` を合わせた JSON は 128 KiB までです。
+- 第2引数で `{ timeoutMs, abortSignal }` を指定できます。時間切れや中止時は AI の実行も停止します。
 
 ### 戻り値
 
-AI の応答そのものを返します。`schema` を省略した場合は文字列、指定した場合は `schema` で検証済みの値を返します。
+`{ reply, runId }` を返します。`schema` を省略した場合の `reply` は文字列、指定した場合は `schema` で検証済みの値です。`runId` は起動された実行の ID です。
 
 ### エラー
 
 | `code` | 発生条件 |
 | --- | --- |
-| `forbidden` | `uses.ai` に定義のない名前を指定した |
-| `invalid` | 16 KiB 超過、設定・スキーマ不正、応答がスキーマに一致しない |
+| `forbidden` | `uses.ai` に定義のない名前、または対象外のプロジェクトを指定した |
+| `invalid` | 128 KiB 超過・設定やスキーマ不正（`detail.phase === 'input'`）、または応答がスキーマに一致しない（`detail.phase === 'output'`、`detail.runId` 付き） |
 | `limit` | `aiCallsPerDay` など1日の上限に達した |
-| `temporary` | AI が利用できない、または30秒で時間切れ |
+| `timeout` | `timeoutMs` や実行時間の上限で時間切れになった |
+| `aborted` | `abortSignal` または自動化の停止で中断された |
+| `temporary` | AI が利用できない（`detail.reason === 'no_ai'`）、または実行に失敗した |
 
 ## destinations.get
 

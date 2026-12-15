@@ -241,10 +241,10 @@ export const bundleCommands = {
       }
       const read = bundleRunScope(readScope);
       const day = new Intl.DateTimeFormat('en-CA').format(now);
-      const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name='ai.ask' AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
+      const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name IN ('agent.run','coordinator.run') AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
         count(*) FILTER(WHERE o.name IN ('destinations.get','destinations.send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
-        WHERE o.workspace_day=? AND o.name IN ('ai.ask','destinations.get','destinations.send')
+        WHERE o.workspace_day=? AND o.name IN ('agent.run','coordinator.run','destinations.get','destinations.send')
         ${readScope !== null ? 'AND ' + read.operation('o')
           : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
         .get(read.params, day, ...(readScope === null && project !== null ? [project] : [])) : undefined;

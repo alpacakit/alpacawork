@@ -1,10 +1,9 @@
 import type { AutomationListEntry } from '@alpacawork/contract/automation-program';
 import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents, automationJudgeAiSchema,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
   type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
@@ -12,7 +11,6 @@ import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
-import { judgeClaudeExecutable } from '../agents/adapters/judge-claude.js';
 import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
 import { restoreId } from '../release/journal.js';
 import { analyzeAutomationBundle } from './bundle-source.js';
@@ -55,22 +53,22 @@ export function frozenBundleAi(root: string, selection: AutomationAi) {
   if (settings.ok === false) throw settings.error;
   const { agent, model, effort } = selection;
   const snap = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
-  if (!snap.ok || !isDeepStrictEqual({ model, effort }, {
-    model: snap.launch.values.model ?? null, effort: snap.launch.values.effort ?? null,
-  })) throw new Error('Choose an available agent, model and effort');
+  if (!snap.ok || (model !== null && (snap.launch.values.model ?? null) !== model) ||
+    (effort !== null && (snap.launch.values.effort ?? null) !== effort))
+    throw new Error('Choose an available agent, model and effort');
   return snap.launch;
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {
   const choices = config.uses?.ai;
   try {
-    if (choices?.worker && choices.judge && judgeClaudeExecutable() &&
-      frozenBundleAi(root, choices.judge).adapter === 'claude') {
-      frozenBundleAi(root, choices.worker);
-      return;
+    if (choices?.worker && choices.judge) {
+      const judge = frozenBundleAi(root, choices.judge);
+      const worker = frozenBundleAi(root, choices.worker);
+      if (!judge.unavailableCommand && !worker.unavailableCommand) return;
     }
   } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
-  throw new Problem(PROBLEM_CODE.unavailable, 'A configured task AI and Claude are required to judge instructions',
+  throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
     undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
 }
 
@@ -98,12 +96,8 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
           throw new Error('The schedule has no upcoming occurrence');
       } catch (error) { issue(['on', 'where', 'cron'], (error as Error).message); }
     }
-    for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
-      const uses = declaredUses.get(name);
-      const asks = uses?.has('trigger.ai.ask') || uses?.has('run.ai.ask');
-      if ((!uses?.has('tasks.create') || asks) && !automationJudgeAiSchema.safeParse(selection).success) {
-        issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
-      } else if (checkAvailability) {
+    if (checkAvailability) {
+      for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
         try { frozenBundleAi(root, selection); }
         catch (error) { issue(['uses', 'ai', name], (error as Error).message); }
       }
@@ -393,9 +387,9 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   const costs = choices.length ? db.prepare(`SELECT json_extract(o.target,'$.name') AS alias,sum(o.cost_usd)/count(DISTINCT o.call_id) AS mean
     FROM automation_operations o JOIN json_each(?) i ON json_extract(o.target,'$.name')=i.key
       AND json_extract(o.target,'$.agent')=json_extract(i.value,'$.agent')
-      AND json_extract(o.target,'$.model')=coalesce(json_extract(i.value,'$.model'),'')
-      AND json_extract(o.target,'$.effort')=coalesce(json_extract(i.value,'$.effort'),'')
-    WHERE o.name='ai.ask' AND o.at>=? AND o.cost_usd IS NOT NULL
+      AND coalesce(json_extract(o.target,'$.model'),'')=coalesce(json_extract(i.value,'$.model'),'')
+      AND coalesce(json_extract(o.target,'$.effort'),'')=coalesce(json_extract(i.value,'$.effort'),'')
+    WHERE o.name IN ('agent.run','coordinator.run') AND o.at>=? AND o.cost_usd IS NOT NULL
       ${project === null ? '' : 'AND o.project_task_id=?'} AND ${read.operation('o')} GROUP BY alias`)
     .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));

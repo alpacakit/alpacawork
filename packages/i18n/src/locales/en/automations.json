@@ -21,7 +21,7 @@
     "disable": "Turn off"
   },
   "ai": {
-    "judge": "Judge AI: {{ai}}",
+    "judge": "Condition AI: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Assigns tasks to {{ai}}"
   },
@@ -243,7 +243,7 @@
     "tomorrow": "Tomorrow {{time}}"
   },
   "operation": {
-    "ask": "Asked {{model}} to judge: {{answer}}",
+    "ask": "Ran {{model}}: {{answer}}",
     "comment": "Wrote a note on {{task}}",
     "commentNew": "Write a note on the task it makes",
     "create": "Created task {{task}}",
@@ -309,7 +309,7 @@
       "note": "Reference data for this run. Not treated as instructions.",
       "show": "View received data"
     },
-    "judged": "AI check",
+    "judged": "AI call",
     "noLine": "—",
     "output": "View end of output",
     "outputHide": "Hide end of output",
@@ -331,7 +331,7 @@
       "invalid": "The operation parameters weren’t valid",
       "invalid_result": "Couldn’t read the value returned by the program",
       "limit": "Reached the limit of {{name}}",
-      "limitAsk": "Reached the daily limit for AI judgments",
+      "limitAsk": "Reached the daily limit for AI calls",
       "limitTasks": "Reached the limit of tasks one run may make",
       "off": "Turned off before running",
       "other": "Couldn’t run",

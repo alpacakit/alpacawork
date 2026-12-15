@@ -66,7 +66,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
   const second = run(43, { automationId: "A1", at: "2026-12-13T01:10:00.000Z", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "boom" });
   queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion], [second, first]);
   const operations: Operation[] = [
-    { name: "ai.ask", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
+    { name: "agent.run", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
       usage: { model: "haiku(low)", costUsd: 0.0038 }, at: "2026-12-13T00:52:01.000Z" },
     { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { id: "T2" }, code: null, failed: false,
       usage: null, at: "2026-12-13T00:52:05.000Z" },
@@ -150,7 +150,7 @@ test("on wide screens in the automations or analysis face, openInboxAutomationRu
   expect(useViewStore.getState().view).toBeNull();
 });
 
-test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoids duplicating failed operation errors", () => {
+test("presentRunDetail separates trigger vs run agent.run by runStartedAt and avoids duplicating failed operation errors", () => {
   const base = run(5, {
     automationId: "A1", at: "2026-12-13T00:52:00.000Z", state: "failed", summary: null,
     reasonKind: "invalid", reasonText: null, error: { code: "invalid", message: null, file: null, line: null },
@@ -159,8 +159,8 @@ test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoid
     ...base,
     runStartedAt: "2026-12-13T00:52:03.000Z",
     operations: [
-      { name: "ai.ask", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
-      { name: "ai.ask", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
+      { name: "agent.run", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
+      { name: "agent.run", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
       { name: "tasks.list", target: null, input: null, replaced: false, result: [], code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.500Z" },
       { name: "tasks.create", target: null, input: null, replaced: false, result: null, code: "invalid", failed: true, usage: null, at: "2026-12-13T00:52:05.000Z" },
     ],
