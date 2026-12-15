@@ -16,6 +16,8 @@
     "onlyVersion": "Show only v{{n}}",
     "list": "Deliverables",
     "version": "Version {{n}}",
+    "moreVersions_one": "+{{count}} version",
+    "moreVersions_other": "+{{count}} versions",
     "range": "Version {{from}} → Version {{to}}",
     "model": "Model",
     "effort": "Effort",

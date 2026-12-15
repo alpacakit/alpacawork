@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { checkItemHistory, deliverablePartPath, fileFormat, type TaskChecklistView } from "@alpacawork/contract";
+import { checkItemHistory, type checkItemSubject, deliverablePartPath, fileFormat, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { Icon } from "@/components/ui/icon";
@@ -41,23 +41,24 @@ function subjectKey(subject: { deliverable: string; version: number }) {
   return `${subject.deliverable}@${subject.version}`;
 }
 
-type EvidenceItem = {
-  deliverable: string;
-  version: number;
-  name: string;
-  parts: readonly { label: string; role: "whole" | "change"; kind: "file" | "url" | "pr" | "commit"; path: string | null; ref: string | null }[];
-};
-
-function primaryEvidencePart(ev: EvidenceItem) {
-  const whole = ev.parts.filter(part => part.role === "whole");
-  const pool = whole.length > 0 ? whole : ev.parts;
-  return pool.find(part => part.kind === "file" && isImagePath(part.path)) ?? pool[0] ?? null;
-}
-
-function partBadge(part: { kind: string; path: string | null } | null | undefined) {
-  if (!part) return deliverableTypeBadge(null);
-  if (part.kind !== "file") return part.kind.toUpperCase();
-  return deliverableTypeBadge(part.path);
+function VersionPreview({ version, badgeClassName }: {
+  version: ReturnType<typeof checkItemSubject.parse> | undefined;
+  badgeClassName?: string;
+}) {
+  const preview = version?.preview;
+  return (
+    <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
+      {version && preview?.kind === "file" && isImagePath(preview.path) ? (
+        <img
+          alt=""
+          className="size-full object-cover"
+          src={deliverablePartPath(version.deliverable, version.version, preview.label)}
+        />
+      ) : (
+        <span className={badgeClassName}>{deliverableTypeBadge(preview?.path)}</span>
+      )}
+    </span>
+  );
 }
 
 /**
@@ -273,7 +274,6 @@ export function CheckStage({
               {reversedVerdicts.map(({ verdict, round }) => {
                 const isSelected = activeEntry?.verdict.seq === verdict.seq;
                 const subj = verdict.subjects[0];
-                const subjIsImg = subj?.preview?.kind === "file" && isImagePath(subj.preview.path);
                 return (
                   <li key={verdict.seq}>
                     <button
@@ -289,17 +289,7 @@ export function CheckStage({
                       }}
                       className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
                     >
-                      <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
-                        {subj && subjIsImg ? (
-                          <img
-                            alt=""
-                            className="size-full object-cover"
-                            src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
-                          />
-                        ) : (
-                          <span>{deliverableTypeBadge(subj?.preview?.path)}</span>
-                        )}
-                      </span>
+                      <VersionPreview version={subj} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-xs">
                           <VerdictSquare kind={verdict.kind} />
@@ -320,7 +310,9 @@ export function CheckStage({
                               {t("deliverable.version", { n: subj.version })}
                             </span>
                             {verdict.subjects.length > 1 && (
-                              <span className="shrink-0 text-soft">+{verdict.subjects.length - 1}</span>
+                              <span className="shrink-0 text-soft">
+                                {t("deliverable.moreVersions", { count: verdict.subjects.length - 1 })}
+                              </span>
                             )}
                             <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
                           </span>
@@ -569,39 +561,25 @@ export function CheckStage({
                     {evidences.length > 1 && <span className="tabular-nums">{evidences.length}</span>}
                   </div>
                   <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-2) p-0">
-                    {evidences.map(ev => {
-                      const preview = primaryEvidencePart(ev);
-                      const previewIsImg = preview?.kind === "file" && isImagePath(preview.path);
-                      return (
-                        <li key={subjectKey(ev)}>
-                          <button
-                            type="button"
-                            data-open-evidence-deliverable={subjectKey(ev)}
-                            onClick={() => openDeliverableFromCheck(target.task, ev.deliverable, target.item ?? "", { version: ev.version })}
-                            className="group flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:border-lit-line hover:bg-hover"
-                          >
-                            <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
-                              {preview && previewIsImg ? (
-                                <img
-                                  alt=""
-                                  className="size-full object-cover"
-                                  src={deliverablePartPath(ev.deliverable, ev.version, preview.label)}
-                                />
-                              ) : (
-                                <span className="font-mono">{partBadge(preview)}</span>
-                              )}
+                    {evidences.map(ev => (
+                      <li key={subjectKey(ev)}>
+                        <button
+                          type="button"
+                          data-open-evidence-deliverable={subjectKey(ev)}
+                          onClick={() => openDeliverableFromCheck(target.task, ev.deliverable, target.item ?? "", { version: ev.version })}
+                          className="group flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:border-lit-line hover:bg-hover"
+                        >
+                          <VersionPreview version={ev} badgeClassName="font-mono" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-ink">{ev.name}</span>
+                            <span className="block truncate text-xs tabular-nums text-muted">
+                              {t("deliverable.version", { n: ev.version })}
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-ink">{ev.name}</span>
-                              <span className="block truncate text-xs tabular-nums text-muted">
-                                {t("deliverable.version", { n: ev.version })}
-                              </span>
-                            </span>
-                            <Icon name="right" className="size-3.5 shrink-0 text-muted group-hover:text-ink" />
-                          </button>
-                        </li>
-                      );
-                    })}
+                          </span>
+                          <Icon name="right" className="size-3.5 shrink-0 text-muted group-hover:text-ink" />
+                        </button>
+                      </li>
+                    ))}
                   </ul>
                 </section>
               )}

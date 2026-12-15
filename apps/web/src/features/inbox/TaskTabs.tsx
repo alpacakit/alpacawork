@@ -27,6 +27,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckStage } from "@/features/reader/CheckStage";
+import { useDeliverableFrameRead } from "@/features/reader/deliverable-data";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
@@ -145,17 +146,6 @@ export function OpenItemTabs({
     return map;
   }, [deliverableEntities]);
 
-  const verdictDeliverableNames = useMemo(() => {
-    const map = new Map<string, string>();
-    if (!checklist?.verdictVersions) return map;
-    for (const refs of Object.values(checklist.verdictVersions)) {
-      for (const ref of refs) {
-        if (ref.name && !map.has(ref.deliverable)) map.set(ref.deliverable, ref.name);
-      }
-    }
-    return map;
-  }, [checklist?.verdictVersions]);
-
   const cachedAutomations = useCachedAutomationList().data?.automations;
   const activeAutomation = useAutomation(activeTab?.kind === "automation" ? activeTab.automationId : null).data;
   const automationNames = useMemo(() => {
@@ -175,6 +165,11 @@ export function OpenItemTabs({
     {shownTabs.map((tab) => {
       const isActive = activeTab?.id === tab.id;
       const shown = isActive && activeTab ? activeTab : tab;
+      const controls = {
+        active: isActive,
+        onPick: () => activateInboxTab(task.id, shown),
+        onClose: () => closeInboxTab(task.id, shown.id, activeTab?.id ?? null),
+      };
       let name: string;
       let icon: IconName;
       let tone = "text-muted";
@@ -186,8 +181,9 @@ export function OpenItemTabs({
           break;
         case "deliverable": {
           const entity = entityById.get(shown.deliverableId);
-          name = entity?.name ?? verdictDeliverableNames.get(shown.deliverableId) ?? shown.deliverableId;
-          icon = entity?.thumbnail ? "image" : "file";
+          if (!entity) return <UnlistedDeliverableTab key={shown.id} tab={shown} {...controls} />;
+          name = entity.name;
+          icon = entity.thumbnail ? "image" : "file";
           break;
         }
         case "automation":
@@ -221,13 +217,22 @@ export function OpenItemTabs({
           mark={mark}
           name={name}
           tip={shown.kind === "file" ? shown.path : name}
-          active={isActive}
-          onPick={() => activateInboxTab(task.id, shown)}
-          onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
+          {...controls}
         />
       );
     })}
   </>;
+}
+
+/** Evidence can be absent from the task list. Observe the opened version without fetching it again. */
+function UnlistedDeliverableTab({ tab, ...controls }: {
+  tab: Extract<InboxTab, { kind: "deliverable" }>;
+  active: boolean;
+  onPick: () => void;
+  onClose: () => void;
+}) {
+  const frame = useDeliverableFrameRead(tab.deliverableId, tab.version, false);
+  return <ItemTab kind={tab.kind} icon="file" name={frame.data?.deliverable.name ?? tab.deliverableId} {...controls} />;
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */

@@ -70,6 +70,7 @@ const HISTORY: CheckHistory = {
           deliverable: "D2",
           version: 1,
           name: "Field inspection",
+          preview: { label: "Text", kind: "file", path: "review.txt", ref: null },
           parts: [
             {
               label: "Text",
@@ -180,9 +181,23 @@ describe("CheckStage verdict deliverables", () => {
 
     const evidenceBtn = container.querySelector<HTMLButtonElement>('[data-open-evidence-deliverable="D2@1"]')!;
     expect(evidenceBtn.textContent).toContain("Field inspection");
+    expect(evidenceBtn.textContent).toContain("TXT");
     fireEvent.click(evidenceBtn);
 
     expect(useViewStore.getState().view).toBe("deliverable:D2@1");
     expect(useInboxStore.getState().sourceCheckByTask["T2"]).toEqual({ itemId: "C1", deliverableId: "D2" });
+  });
+
+  test("does not turn a change-only crop into an evidence thumbnail when the preview is absent", async () => {
+    stubApi();
+    const history = structuredClone(HISTORY);
+    const evidence = history.verdicts[0]!.evidence[0]!;
+    evidence.preview = null;
+    evidence.parts[0] = { ...evidence.parts[0]!, role: "change", path: "crop.png" };
+    mocks.request.mockResolvedValue(history);
+    const { container } = renderStage(3);
+
+    await waitFor(() => expect(container.querySelector("[data-open-evidence-deliverable]")).toBeTruthy());
+    expect(container.querySelector("[data-verdict-evidence] img")).toBeNull();
   });
 });

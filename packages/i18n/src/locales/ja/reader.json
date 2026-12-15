@@ -16,6 +16,7 @@
     "onlyVersion": "版 {{n}} のみ",
     "list": "成果物",
     "version": "版 {{n}}",
+    "moreVersions_other": "ほか {{count}} 版",
     "range": "版 {{from}} → 版 {{to}}",
     "model": "モデル",
     "effort": "effort",

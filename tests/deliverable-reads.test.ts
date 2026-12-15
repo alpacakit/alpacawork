@@ -1,3 +1,4 @@
+import { readCheckItemHistory, readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
 import { prepareVersion, type VersionInput } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import type { DeliverableMutation } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import assert from 'node:assert/strict';
@@ -127,4 +128,26 @@ test('a historical snapshot identifies the latest and base by deliverable-local 
   const frame = readDeliverable(store, human, id, 2);
   assert.equal(frame.latest, 3);
   assert.equal(frame.version?.based_on, 1);
+});
+
+test('check and deliverable histories preview whole evidence images but keep change-only crops as annotations', async t => {
+  const { store, task, internal, write } = fixture(t);
+  const add = async (name: string, parts: VersionInput['parts']) =>
+    (await write({ kind: 'add', target: { task, name }, parts })).body.id;
+  const subject = await add('Draft', [file('body', 'first')]);
+  const image = { ...file('screen', 'image'), path: 'screen.png' };
+  const evidence = await add('Review', [file('notes', 'notes'), image]);
+  const crop = await add('Detail', [{ ...image, role: 'change' }]);
+  store.write(db => {
+    const event = db.prepare("INSERT INTO checklist_events(task_id,item,kind,at,detail) VALUES(?,1,'ng',?,'{}')")
+      .run(internal, new Date().toISOString()).lastInsertRowid;
+    const link = db.prepare('INSERT INTO verdict_versions(event_seq,version_id,role) SELECT ?,id,? FROM deliverable_versions WHERE deliverable_id=?');
+    link.run(event, 'subject', subject);
+    link.run(event, 'evidence', evidence);
+    link.run(event, 'evidence', crop);
+  });
+  const items = readCheckItemHistory(store, human, task, 'C1').verdicts.at(-1)!.evidence;
+  assert.deepEqual(items.map(entry => entry.preview), [{ label: 'screen', kind: 'file', path: 'screen.png', ref: null }, null]);
+  assert.equal(items[1]!.parts[0]!.role, 'change');
+  assert.deepEqual(readDeliverableChecks(store, human, subject).items[0]!.verdicts[0]!.evidence, items);
 });

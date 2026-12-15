@@ -1,38 +1,14 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { fileKind } from '@alpacawork/contract';
+import { fileKind, type deliverableCheckEvidence, type deliverableCheckPartPreview } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 import { owner } from './deliverable-reads.js';
 import { partsOf } from './deliverable-versions.js';
 
-export type DeliverablePartPreview = {
-  label: string;
-  kind: 'file' | 'url' | 'pr' | 'commit';
-  path: string | null;
-  ref: string | null;
-};
-
-export type DeliverableEvidencePart = {
-  label: string;
-  role: 'whole' | 'change';
-  kind: 'file' | 'url' | 'pr' | 'commit';
-  path: string | null;
-  ref: string | null;
-  source_version: string | null;
-  source_label: string | null;
-  area_x: number | null;
-  area_y: number | null;
-  area_w: number | null;
-  area_h: number | null;
-};
-
-export type DeliverableEvidenceVersion = {
-  deliverable: string;
-  version: number;
-  name: string;
-  parts: DeliverableEvidencePart[];
-};
+export type DeliverablePartPreview = ReturnType<typeof deliverableCheckPartPreview.parse>;
+export type DeliverableEvidenceVersion = ReturnType<typeof deliverableCheckEvidence.parse>;
+export type DeliverableEvidencePart = DeliverableEvidenceVersion['parts'][number];
 
 export type DeliverableCheckVerdict = {
   seq: number;
@@ -89,8 +65,8 @@ export function deliverableCheckCount(db: DatabaseSync, deliverableId: number): 
   return Number(row?.n ?? 0);
 }
 
-function primaryPreview(db: DatabaseSync, versionId: number): DeliverablePartPreview | null {
-  const parts = partsOf(db, versionId).filter(part => part.role === 'whole');
+function primaryPreview(versionParts: ReturnType<typeof partsOf>): DeliverablePartPreview | null {
+  const parts = versionParts.filter(part => part.role === 'whole');
   const chosen = parts.find(part => part.kind === 'file' && typeof part.path === 'string' && fileKind(part.path) === 'image') ?? parts[0];
   if (!chosen) return null;
   return {
@@ -99,6 +75,44 @@ function primaryPreview(db: DatabaseSync, versionId: number): DeliverablePartPre
     path: chosen.path === null ? null : String(chosen.path),
     ref: chosen.ref === null ? null : String(chosen.ref),
   };
+}
+
+/** Both histories use the same evidence, including the part selected from the already loaded version. */
+function readEvidenceBySeq(db: DatabaseSync, seqs: readonly number[]) {
+  const evidenceBySeq = new Map<number, DeliverableEvidenceVersion[]>();
+  const placeholders = seqs.map(() => '?').join(',');
+  const evidenceRows = db.prepare(`SELECT vv.event_seq, dv.id AS version_id, dv.deliverable_id, dv.number, d.name
+    FROM verdict_versions vv
+    JOIN deliverable_versions dv ON dv.id=vv.version_id
+    JOIN deliverables d ON d.id=dv.deliverable_id
+    WHERE vv.event_seq IN (${placeholders}) AND vv.role='evidence'
+    ORDER BY vv.event_seq, dv.deliverable_id, dv.number`).all(...seqs);
+  for (const row of evidenceRows) {
+    const seq = Number(row.event_seq);
+    const list = evidenceBySeq.get(seq) ?? [];
+    const parts = partsOf(db, Number(row.version_id));
+    list.push({
+      deliverable: 'D' + row.deliverable_id,
+      version: Number(row.number),
+      name: String(row.name),
+      preview: primaryPreview(parts),
+      parts: parts.map(part => ({
+        label: String(part.label),
+        role: String(part.role) as 'whole' | 'change',
+        kind: String(part.kind) as DeliverableEvidencePart['kind'],
+        path: part.path === null ? null : String(part.path),
+        ref: part.ref === null ? null : String(part.ref),
+        source_version: part.source_number == null ? null : 'D' + part.source_deliverable + '@' + part.source_number,
+        source_label: part.source_label === null ? null : String(part.source_label),
+        area_x: part.area_x === null ? null : Number(part.area_x),
+        area_y: part.area_y === null ? null : Number(part.area_y),
+        area_w: part.area_w === null ? null : Number(part.area_w),
+        area_h: part.area_h === null ? null : Number(part.area_h),
+      })),
+    });
+    evidenceBySeq.set(seq, list);
+  }
+  return evidenceBySeq;
 }
 
 /** Checklist verdicts that inspected versions of one deliverable, grouped by checklist item with evidence and addresses. */
@@ -119,36 +133,7 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
     const seqs = [...new Set(rows.map(row => Number(row.seq)))];
     const placeholders = seqs.map(() => '?').join(',');
 
-    const evidenceBySeq = new Map<number, DeliverableEvidenceVersion[]>();
-    const evidenceRows = db.prepare(`SELECT vv.event_seq, dv.id AS version_id, dv.deliverable_id, dv.number, d.name
-      FROM verdict_versions vv
-      JOIN deliverable_versions dv ON dv.id=vv.version_id
-      JOIN deliverables d ON d.id=dv.deliverable_id
-      WHERE vv.event_seq IN (${placeholders}) AND vv.role='evidence'
-      ORDER BY vv.event_seq, dv.deliverable_id, dv.number`).all(...seqs);
-    for (const row of evidenceRows) {
-      const seq = Number(row.event_seq);
-      const list = evidenceBySeq.get(seq) ?? [];
-      list.push({
-        deliverable: 'D' + row.deliverable_id,
-        version: Number(row.number),
-        name: String(row.name),
-        parts: partsOf(db, Number(row.version_id)).map(part => ({
-          label: String(part.label),
-          role: String(part.role) as 'whole' | 'change',
-          kind: String(part.kind) as DeliverableEvidencePart['kind'],
-          path: part.path === null ? null : String(part.path),
-          ref: part.ref === null ? null : String(part.ref),
-          source_version: part.source_number == null ? null : 'D' + part.source_deliverable + '@' + part.source_number,
-          source_label: part.source_label === null ? null : String(part.source_label),
-          area_x: part.area_x === null ? null : Number(part.area_x),
-          area_y: part.area_y === null ? null : Number(part.area_y),
-          area_w: part.area_w === null ? null : Number(part.area_w),
-          area_h: part.area_h === null ? null : Number(part.area_h),
-        })),
-      });
-      evidenceBySeq.set(seq, list);
-    }
+    const evidenceBySeq = readEvidenceBySeq(db, seqs);
 
     const addressedBySeq = new Map<number, number[]>();
     const addrRows = db.prepare(`SELECT va.event_seq, dv.number
@@ -189,7 +174,7 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
         } catch { /* ignore */ }
       }
       const versionId = Number(row.version_id);
-      if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(db, versionId));
+      if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(partsOf(db, versionId)));
       const seq = Number(row.seq);
       group.verdicts.push({
         seq,
@@ -291,7 +276,7 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
     for (const row of subjectRows) {
       const seq = Number(row.event_seq);
       const versionId = Number(row.version_id);
-      if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(db, versionId));
+      if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(partsOf(db, versionId)));
       const list = subjectsBySeq.get(seq) ?? [];
       list.push({
         deliverable: 'D' + row.deliverable_id,
@@ -302,36 +287,7 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
       subjectsBySeq.set(seq, list);
     }
 
-    const evidenceBySeq = new Map<number, DeliverableEvidenceVersion[]>();
-    const evidenceRows = db.prepare(`SELECT vv.event_seq, dv.id AS version_id, dv.deliverable_id, dv.number, d.name
-      FROM verdict_versions vv
-      JOIN deliverable_versions dv ON dv.id=vv.version_id
-      JOIN deliverables d ON d.id=dv.deliverable_id
-      WHERE vv.event_seq IN (${placeholders}) AND vv.role='evidence'
-      ORDER BY vv.event_seq, dv.deliverable_id, dv.number`).all(...seqs);
-    for (const row of evidenceRows) {
-      const seq = Number(row.event_seq);
-      const list = evidenceBySeq.get(seq) ?? [];
-      list.push({
-        deliverable: 'D' + row.deliverable_id,
-        version: Number(row.number),
-        name: String(row.name),
-        parts: partsOf(db, Number(row.version_id)).map(part => ({
-          label: String(part.label),
-          role: String(part.role) as 'whole' | 'change',
-          kind: String(part.kind) as DeliverableEvidencePart['kind'],
-          path: part.path === null ? null : String(part.path),
-          ref: part.ref === null ? null : String(part.ref),
-          source_version: part.source_number == null ? null : 'D' + part.source_deliverable + '@' + part.source_number,
-          source_label: part.source_label === null ? null : String(part.source_label),
-          area_x: part.area_x === null ? null : Number(part.area_x),
-          area_y: part.area_y === null ? null : Number(part.area_y),
-          area_w: part.area_w === null ? null : Number(part.area_w),
-          area_h: part.area_h === null ? null : Number(part.area_h),
-        })),
-      });
-      evidenceBySeq.set(seq, list);
-    }
+    const evidenceBySeq = readEvidenceBySeq(db, seqs);
 
     const addressedBySeq = new Map<number, { deliverable: string; version: number }[]>();
     const addrRows = db.prepare(`SELECT va.event_seq, dv.deliverable_id, dv.number
