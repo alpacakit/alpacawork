@@ -46,7 +46,8 @@ import { changeFixture } from './helpers/change-fixture.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
 import { fields } from './runs-fixtures.ts';
-import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
+import { fixtureAgentSetting } from './helpers/agent-stub.ts';
+import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { writeSites, siteId, trackedSite, writeSiteStatus, observeWriteSites, type WriteSite } from './helpers/control-write-inventory.ts';
 
 type ListedSite = WriteSite & { status: ReturnType<typeof writeSiteStatus> };
@@ -62,9 +63,8 @@ test('all control write statements retain an explicit classification and count',
 
 test('seeded real operations cover writers and every committed row change has its own journal key', async t => {
   const { root, after } = changeFixture(t), previousPath = process.env.PATH;
-  const versionFixture = join(root, 'judge-version.sh');
-  writeFileSync(versionFixture, '#!/bin/sh\nprintf "2.1.330 (Claude Code)\\n"\n', { mode: 0o700 });
-  process.env.PATH = installAgentStub(root, 'claude', [versionFixture]);
+  const stub = installAutomationAiStub(root, { review: { state: 'fix', summary: 'Synthetic acknowledgment', findings: [] } });
+  process.env.PATH = stub.path;
   after(() => {
     for (const directory of ['agent-bin', 'tool-bin']) rmSync(join(root, directory), { recursive: true, force: true });
   });
@@ -110,8 +110,7 @@ export async function run(event, context) {
 ` }];
   const ordered = async <T>(work: () => T | Promise<T>) => work();
   const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered);
-  const reviews = new BundleReviews(root, async () => ({ kind: 'answer', model: 'synthetic',
-    text: JSON.stringify({ state: 'fix', summary: 'Synthetic acknowledgment', findings: [] }) }));
+  const reviews = new BundleReviews(root, { timeoutMs: 150 });
   const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, bundleReviews: reviews, opId: randomUUID() });
   const date = () => new Date();
   const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,
@@ -226,6 +225,7 @@ export async function run(event, context) {
       write(db => pruneBundleHistory(db, new Date(Date.now() + 100 * 86_400_000))));
   } finally {
     engine.close();
+    await reviews.close();
     await runtime.close();
   }
   const field = { id: 'audit_item', title: 'Audit item', type: 'text', many: false,

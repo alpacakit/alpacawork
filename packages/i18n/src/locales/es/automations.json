@@ -23,7 +23,8 @@
     "disable": "Desactivar"
   },
   "ai": {
-    "judge": "IA de evaluación: {{ai}}",
+    "default": "IA predeterminada: {{ai}}",
+    "judge": "IA de condición: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Asigna tareas a {{ai}}"
   },
@@ -256,7 +257,7 @@
     "tomorrow": "Mañana {{time}}"
   },
   "operation": {
-    "ask": "Pidió evaluación a {{model}}: {{answer}}",
+    "ask": "Ejecutó {{model}}: {{answer}}",
     "comment": "Escribió una nota en {{task}}",
     "commentNew": "Escribir una nota en la tarea que cree",
     "create": "Creó la tarea {{task}}",
@@ -338,7 +339,7 @@
       "note": "Datos de referencia para esta ejecución. No se tratan como instrucciones.",
       "show": "Ver datos recibidos"
     },
-    "judged": "Evaluación IA",
+    "judged": "Llamada a la IA",
     "noLine": "—",
     "output": "Ver el final de la salida",
     "outputHide": "Ocultar el final de la salida",
@@ -363,7 +364,7 @@
       "invalid": "Los parámetros de la operación no eran válidos",
       "invalid_result": "No se pudo leer el valor devuelto por el programa",
       "limit": "Se alcanzó el límite de {{name}}",
-      "limitAsk": "Se alcanzó el límite diario de evaluaciones de IA",
+      "limitAsk": "Se alcanzó el límite diario de llamadas a la IA",
       "limitTasks": "Se alcanzó el límite de tareas por ejecución",
       "not_found": "No se encontró el elemento",
       "off": "Se desactivó antes de ejecutarse",

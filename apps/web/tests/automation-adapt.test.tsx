@@ -45,12 +45,12 @@ test("what a person writes for a signal goes to the server as one signal holding
 test("an AI row is said as a short judgement or as whom a task goes to only when the server read it used one way alone", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false, coordinator: false,
-    ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask"], costHint: null },
-      { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.ai.ask"], costHint: null },
+    ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.agent.run"], costHint: null },
+      { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.agent.run"], costHint: null },
       { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.createAndRequest"], costHint: null },
-      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.request"], costHint: null },
-      { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask", "run.ai.ask"], costHint: null },
-      { name: "legacy", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
+      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.agent.run", "tasks.request"], costHint: null },
+      { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.agent.run", "run.agent.run"], costHint: null },
+      { name: "legacy", agent: "claude", model: "haiku", effort: "low", uses: ["agent.run"], costHint: null },
       { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] } as AutomationVersion["facts"];
   const shown = toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "main", provider: "claude", conversationId: "c1" },
     files: [], facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], missingDestinations: [],
@@ -75,10 +75,12 @@ test("aiPills places shared trigger+run AI in both sections and puts undetermine
     ai: [
       { name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "both", costHint: null },
       { name: "unknown", agent: "codex", model: "sol", effort: "medium", use: "ask", costHint: null },
+      { name: "default", agent: "codex", model: "sol", effort: "high", use: "ask", stage: "run", costHint: null },
+      { name: null, agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", default: true, costHint: null },
     ],
   }, true);
-  expect(pills.condition).toEqual(["Judge AI: haiku(low)"]);
-  expect(pills.run).toEqual(["shared: haiku(low)"]);
+  expect(pills.condition).toEqual(["Condition AI: haiku(low)"]);
+  expect(pills.run).toEqual(["shared: haiku(low)", "default: sol(high)", "Default AI: haiku(low)"]);
   expect(pills.other).toEqual(["unknown: sol(medium)"]);
 });
 

@@ -9,8 +9,7 @@ import { touch } from '@alpacawork/db';
 import { hasOpenUserQuestion, type TaskActor, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
-import { defaultAiStack } from '../ai-stack.js';
-import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import { readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import type { Caller } from '../control/authorize.js';
 import { PlacementCommands } from '../control/placement-commands.js';
 import { conversationRequiresReview, RequestService } from '../control/requests.js';
@@ -18,7 +17,7 @@ import { ControlTaskCommands } from '../control/task-commands.js';
 import { reportState } from '../control/task-reports.js';
 import { tasksIn, type ControlTx } from '../control/task-transition.js';
 import { AlpacaworkError } from './bundle-ipc.js';
-import { frozenBundleAiFromSettings, type BundleAutomation } from './bundle-store.js';
+import { availableBundleAiCandidates, frozenBundleAiFromSettings, type BundleAutomation } from './bundle-store.js';
 
 export type AutomationTaskWritePurpose = 'instruction' | 'stop';
 
@@ -120,8 +119,7 @@ export function evaluateAutomationTaskWrite(
 }
 
 const UNAVAILABLE_AI_REASONS = new Set(['agent_unavailable', 'invalid_selection', 'selection_required', 'agent_not_configured']);
-const INVALID_AI_REASONS = new Set(['invalid_selection', 'selection_required']);
-const EXTERNAL_UNAVAILABLE_AI_REASONS = new Set(['agent_unavailable', 'agent_not_configured']);
+const INVALID_EXTERNAL_AI_REASONS = new Set(['agent_not_configured', 'invalid_selection', 'selection_required']);
 
 function isUnavailableAiFailure(error: unknown): boolean {
   return error instanceof Problem && error.reason !== undefined && UNAVAILABLE_AI_REASONS.has(error.reason.kind);
@@ -136,21 +134,11 @@ function resolveDefaultTaskAi(
   config: AgentsSettings,
   operation: 'tasks.request' | 'tasks.createAndRequest',
 ): ResolvedAutomationTaskAi {
-  const candidates = defaultAiStack(config);
-  let first: AiRow | undefined;
-  for (const candidate of candidates) {
-    try {
-      if (launchSnapshot(config, candidate.agent, 'start', process.env.PATH ?? '', candidate.values).ok) {
-        first = candidate;
-        break;
-      }
-    } catch (error) {
-      if (!isUnavailableAiFailure(error)) throw error;
-    }
-  }
+  // Task placement owns selection; Run execution checks command availability and can hand off before delivery.
+  const first = availableBundleAiCandidates(config, undefined, { requireCommand: false })[0];
   if (!first)
     throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
-  return { kind: 'default', first };
+  return { kind: 'default', first: { agent: first.agent, values: first.launch.values } };
 }
 
 /** Resolve AI selection for tasks.request / tasks.createAndRequest against ownership and declared aliases. */
@@ -206,28 +194,19 @@ export function resolveExternalTaskAi(
   const selections = Array.isArray(inputAi) ? inputAi : [inputAi];
   const rows: AiRow[] = [];
   for (const selection of selections) {
-    if (!Object.hasOwn(settings.config.agents, selection.agent)) {
-      throw new AlpacaworkError('invalid', operation, `Unknown agent "${selection.agent}"`);
-    }
-    const requested = {
-      ...(selection.model !== undefined ? { model: selection.model } : {}),
-      ...(selection.effort !== undefined ? { effort: selection.effort } : {}),
-    };
     try {
-      const snap = launchSnapshot(settings.config, selection.agent, 'start', process.env.PATH ?? '', requested);
-      if (!snap.ok) continue;
-      if ((selection.model !== undefined && snap.launch.values.model !== selection.model) ||
-          (selection.effort !== undefined && snap.launch.values.effort !== selection.effort)) {
-        throw new AlpacaworkError('invalid', operation, 'Choose a valid model and effort for this agent');
-      }
-      rows.push({ agent: selection.agent, values: snap.launch.values });
+      const launch = frozenBundleAiFromSettings(settings.config, {
+        agent: selection.agent,
+        model: selection.model ?? null,
+        effort: selection.effort ?? null,
+      });
+      rows.push({ agent: selection.agent, values: launch.values });
     } catch (error) {
-      if (error instanceof AlpacaworkError) throw error;
       if (error instanceof Problem && error.reason !== undefined) {
-        if (INVALID_AI_REASONS.has(error.reason.kind)) {
+        if (INVALID_EXTERNAL_AI_REASONS.has(error.reason.kind)) {
           throw new AlpacaworkError('invalid', operation, error.message);
         }
-        if (EXTERNAL_UNAVAILABLE_AI_REASONS.has(error.reason.kind)) continue;
+        if (error.reason.kind === 'agent_unavailable') continue;
       }
       throw error;
     }

@@ -59,12 +59,12 @@ function contextMembers(phase, extraFields) {
     const indent = '    ';
     const doc = docComment(operation.description, indent);
     let signature;
-    if (name === 'ai.ask') {
+    if (name === 'agent.run') {
       const base = 'Named<Omit<' + input + ', "schema">, C>';
       signature =
-        indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: OperationOptions): Promise<string>;\n' +
-        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: OperationOptions): Promise<z.output<S>>;\n' +
-        doc + indent + method + '(input: Named<' + input + ', C>, options?: OperationOptions): Promise<unknown>;';
+        indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: OperationOptions): Promise<{ reply: string; runId: string }>;\n' +
+        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: OperationOptions): Promise<{ reply: z.output<S>; runId: string }>;\n' +
+        doc + indent + method + '(input: Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
     } else if (hasNoInput(operation.input)) {
       signature = indent + method + '(options?: OperationOptions): Promise<' + output + '>;';
     } else if (name === 'tasks.wait') {
@@ -110,7 +110,7 @@ function programDeclaration() {
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
       ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
-        name === 'ai.ask' ? { schema: 'z.ZodType' } : undefined)]),
+        name === 'agent.run' ? { schema: 'z.ZodType' } : undefined)]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),
     docComment(automationDeclarationDocs.AutomationOperation) + 'export type AutomationOperation = ' +

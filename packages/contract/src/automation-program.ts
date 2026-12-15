@@ -75,8 +75,8 @@ export const runReplyStatuses = ['present', 'pending', 'missing', 'too_large', '
 const runReplyStatus = namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
   .describe('Reason why a run reply is present or null.'), 'output');
 const runAutomation = namedSchema('RunAutomation', z.strictObject({
-  automationId: automationIdSchema.describe('ID of the automation that started this run.'),
-  runNumber: positive.describe('Automation run number that started this run.'),
+  automationId: automationIdSchema.nullable().describe('ID of the automation that started this run, or null for an unsaved preview.'),
+  runNumber: positive.nullable().describe('Automation run number that started this run, or null during a preview.'),
   kind: z.enum(['agent', 'coordinator']).describe('Kind of automation AI run (agent.run or coordinator.run).'),
 }).describe('Automation metadata for runs started by agent.run or coordinator.run.'), 'output');
 const sdkRun = namedSchema('Run', z.strictObject({
@@ -428,11 +428,11 @@ export function automationWrittenEvent(kind: AutomationEventKind, at: string, va
 }
 
 const ai = namedSchema('AiConfig', z.strictObject({
-  agent: name.describe('Configured agent name (must be a Claude agent for ai.ask).'),
-  model: name.nullable().describe('Model name, or null to use the agent default (non-null required for ai.ask).'),
-  effort: name.nullable().describe('Effort level, or null to use the agent default (non-null required for ai.ask).'),
+  agent: name.describe('Configured agent name.'),
+  model: name.nullable().describe('Model name, or null to use the agent default.'),
+  effort: name.nullable().describe('Effort level, or null to use the agent default.'),
 }).describe('AI agent configuration declared in config.uses.ai.'), 'input');
-export const automationJudgeAiSchema = ai.extend({ model: name, effort: name });
+export const AUTOMATION_MAX_PHASE_MINUTES = 60;
 export type AutomationAi = z.infer<typeof ai>;
 const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   perDay: z.number().int().min(1).max(200).describe('Maximum live runs per day in the automation timezone (1 to 200).'),
@@ -442,15 +442,15 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
     .describe('Whether to wait while a task requested by the previous live run is held or in todo, doing, or error (defaults to true; unheld waiting tasks do not block).'),
   until: z.iso.date().optional()
     .describe('Inclusive stop date in YYYY-MM-DD evaluated in the automation timezone (defaults to no end date).'),
-  timeoutMinutes: z.number().int().min(1).max(60).optional()
+  timeoutMinutes: z.number().int().min(1).max(AUTOMATION_MAX_PHASE_MINUTES).optional()
     .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; trigger() always has 60 seconds).'),
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
-    .describe('Maximum live ai.ask calls per day for this automation (1 to 200; defaults to 20).'),
+    .describe('Maximum live agent.run calls per day for this automation (1 to 200; defaults to 20).'),
   tasksPerRun: z.number().int().min(0).max(5).optional()
     .describe('Maximum distinct tasks created or requested per run (0 to 5; defaults to 0; must be 0 when includeAutomated is true).'),
 }).describe('Execution limits and safety guards for an automation.'), 'input');
 const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
-  ai: z.record(name, ai).optional().describe('Named AI configurations available to ai.ask, tasks.request, and tasks.createAndRequest (defaults to none).'),
+  ai: z.record(name, ai).optional().describe('Named AI configurations available to agent.run, tasks.request, and tasks.createAndRequest (defaults to none).'),
   destinations: z.array(declaredName).refine(names => new Set(names).size === names.length, 'Use each destination once')
     .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none; can be saved in drafts before configuring destinations, required before enabling).'),
   coordinator: z.boolean().optional()
@@ -783,20 +783,28 @@ export const automationOperations = {
     record: recordRunInput,
     description: 'Read one AI run and its final reply, following joined and superseded runs while keeping the requested id and reporting actualRunId. Throws "not_found" if the run does not exist or is outside scope, or "forbidden" during preview if outside the caller\'s read scope.',
   },
-  'ai.ask': {
+  'agent.run': {
     input: z.strictObject({
-      ai: name.describe('Name of a Claude AI declared in config.uses.ai with non-null model and effort.'),
-      prompt: bytes(4096).describe('Instruction for the AI (up to 4,096 UTF-8 bytes; JSON of prompt and data combined up to 16 KiB).'),
-      data: jsonBytes(16_384).optional()
-        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 16 KiB; defaults to none).'),
+      prompt: bytes(131_072).describe('Instruction for the AI (JSON of prompt and data combined up to 128 KiB).'),
+      data: jsonBytes(131_072).optional()
+        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
       schema: automationJson.optional()
         .describe('Optional context.z Zod schema representable as JSON Schema for a validated JSON reply (defaults to a plain text string).'),
-    }).describe('Input for ai.ask.'),
-    output: automationJson.describe('Validated JSON value or string returned by ai.ask.'), phase: 'both', write: false, grant: 'ai',
-    record: ({ ai }: RecordedInput) => recordNamedInput(ai, { ai }),
-    description: 'Ask the declared AI without tools. Supply a Zod schema for a validated JSON reply. ' +
-      'Throws "invalid" if the schema cannot be converted to JSON Schema, prompt and data exceed 16 KiB, or the reply fails validation; ' +
-      '"limit" at the daily cap; and "temporary" if the AI is unavailable or times out (30s).',
+      ai: name.optional()
+        .describe('Optional name of an AI declared in config.uses.ai (defaults to the workspace task AI stack).'),
+      projectId: taskIdSchema.regex(/^P/, 'Use a project ID').optional()
+        .describe('Optional project ID (defaults to the automation or event task project; required for global schedule or signal automations).'),
+    }).describe('Input for agent.run.'),
+    output: z.strictObject({
+      reply: automationJson.describe('Plain text reply, or validated JSON value when schema is supplied.'),
+      runId: runIdSchema.describe('ID of the automation Run executed for this call (for example, R42).'),
+    }).describe('Reply and Run ID returned by agent.run.'),
+    phase: 'both', write: false, grant: 'ai',
+    record: ({ ai }: RecordedInput) => recordNamedInput(ai ?? null, { ai: ai ?? null }),
+    description: 'Run an AI without creating a task and wait for its final reply. The AI answers only and cannot perform alpacawork write operations. ' +
+      'Supply a Zod schema for a validated JSON reply. ' +
+      'Throws "invalid" with detail.phase ("input" before launch or "output" with detail.runId when the reply fails schema validation), ' +
+      '"forbidden" for an undeclared AI or another project, "limit" at the daily cap, "temporary" if no AI is available or the run fails, "timeout", or "aborted".',
   },
   'destinations.get': {
     input: z.strictObject(destination).describe('Input for destinations.get.'),
@@ -940,7 +948,7 @@ export const automationDeclarationDocs = {
       code: 'Machine-readable category of the failure.',
       operation: 'Operation that failed.',
       opId: 'Write operation deduplication key (always null inside automations).',
-      detail: 'Structured failure detail from the server, or null if none.',
+      detail: 'Structured failure detail from the server (for example, { phase: "input" } or { phase: "output", runId }), or null if none.',
     },
   },
   OperationOptions: {
@@ -964,7 +972,7 @@ export const automationDeclarationDocs = {
       trigger: {
         tasks: 'Read-only task operations.',
         runs: 'Read-only AI run operations.',
-        ai: 'AI judgment operations.',
+        agent: 'Answer-only AI run operations.',
         folder: 'Read and write this automation’s project folder.',
         destinations: 'Read-only HTTP destination operations.',
         coordinator: 'Read-only coordinator context operations.',
@@ -973,7 +981,7 @@ export const automationDeclarationDocs = {
       run: {
         tasks: 'Task read and write operations.',
         runs: 'Read-only AI run operations.',
-        ai: 'AI judgment operations.',
+        agent: 'Answer-only AI run operations.',
         folder: 'Read and write this automation’s project folder.',
         destinations: 'HTTP destination read and write operations.',
         coordinator: 'Coordinator operations.',
@@ -1006,7 +1014,7 @@ export const automationProgramDocSchema = z.strictObject({
 });
 export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, trigger: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
-export const automationAiUseSchema = z.enum(['ai.ask', 'trigger.ai.ask', 'run.ai.ask', 'tasks.request', 'tasks.createAndRequest']);
+export const automationAiUseSchema = z.enum(['agent.run', 'trigger.agent.run', 'run.agent.run', 'tasks.request', 'tasks.createAndRequest']);
 export const automationReviewResultSchema = z.strictObject({
   state: z.enum(['ok', 'fix', 'unavailable', 'running']),
   findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),
@@ -1021,7 +1029,12 @@ export const automationProgramLimitsSchema = z.strictObject({
 export const automationProgramFactsSchema = z.strictObject({
   when: z.strictObject({ event: automationEventKindSchema, where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
   limits: automationProgramLimitsSchema,
-  ai: z.array(ai.extend({ name, uses: z.array(automationAiUseSchema).min(1).nullable(), costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable() })),
+  ai: z.array(ai.extend({
+    name: name.nullable(),
+    uses: z.array(automationAiUseSchema).min(1).nullable(),
+    costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable(),
+    default: z.literal(true).optional(),
+  })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),
   coordinator: z.boolean(),
@@ -1211,7 +1224,7 @@ export const automationProgramInputs = {
   operate: z.strictObject({
     operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
     input: automationJson,
-    timeoutMs: positive.optional(),
+    timeoutMs: z.number().finite().positive().optional(),
   }),
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
   save: expected.extend({ files: automationBundleSchema, sourceRequest }),

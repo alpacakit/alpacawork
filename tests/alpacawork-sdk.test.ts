@@ -13,6 +13,7 @@ import { AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
@@ -49,7 +50,7 @@ function draftAt(rootPath: string, project: string, name: string, source: string
   } finally { store.close(); }
 }
 
-async function realServer(t: TestContext, options: { configureAgents?: boolean } = {}) {
+async function realServer(t: TestContext, options: { configureAgents?: boolean; disablePolling?: boolean } = {}) {
   const cleanups: (() => void)[] = [];
   const f = await taskFlow({ after: clean => { cleanups.push(clean); } });
   if (options.configureAgents) {
@@ -69,7 +70,19 @@ async function realServer(t: TestContext, options: { configureAgents?: boolean }
     }
     for (const clean of cleanups.reverse()) clean();
   });
-  const server = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
+  let server: Awaited<ReturnType<typeof startServer>>;
+  if (options.disablePolling) {
+    const interval = globalThis.setInterval;
+    globalThis.setInterval = ((callback: Parameters<typeof setInterval>[0], ms?: number, ...args: unknown[]) =>
+      interval(callback, ms === POLL_INTERVAL_MS ? 3_600_000 : ms, ...args)) as typeof setInterval;
+    try {
+      server = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
+    } finally {
+      globalThis.setInterval = interval;
+    }
+  } else {
+    server = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
+  }
   const edit = async (command: string, input: Record<string, unknown>) => {
     const response = await commandFetch(new URL('/api/commands/automation/' + command, server.url), {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
@@ -196,7 +209,7 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
 
 test('tasks.*, runs.get, opId deduplication, external data input, and Run credentials work against a real server',
   { timeout: 60_000 }, async t => {
-    const { f, server } = await realServer(t, { configureAgents: true });
+    const { f, server } = await realServer(t, { configureAgents: true, disablePolling: true });
     const client = new AlpacaworkClient({ server: server.url });
     try {
       // 1. Atomic rollback when createAndRequest fails AI resolution: no task left behind.
@@ -405,6 +418,107 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         (error: unknown) => error instanceof AlpacaworkError && error.code === 'forbidden' && error.operation === 'tasks.answer',
       );
 
+      // 9b. External runs.get reads automation agent Runs (respecting readScope) and hides pre-enable review Runs.
+      let ownAgentRunId = '';
+      let globalAgentRunId = '';
+      let otherAgentRunId = '';
+      let reviewRunId = '';
+      {
+        const runs = new RunStore(f.root, { busyTimeoutMs: 5_000 });
+        try {
+          const baseRun = runs.runtimeGet(firstCar.runId as never);
+          assert.ok(baseRun, 'Base task run should exist');
+          const deadlineAt = new Date(Date.now() + 60_000).toISOString();
+          const startedAt = new Date().toISOString();
+          const endedAt = new Date().toISOString();
+          runs.write(tx => {
+            const ownAgent = tx.createAutomationRun({
+              agent: baseRun.agent,
+              session: null,
+              launch: baseRun.launch,
+              automation: {
+                automationId: 'A1',
+                runNumber: 1,
+                previewId: null,
+                operationId: randomUUID(),
+                kind: 'agent',
+                projectId: f.project,
+                deadlineAt,
+              },
+            }, 'own agent prompt');
+            tx.update({ ...ownAgent, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } });
+            tx.finish({ ...tx.runtimeGet(ownAgent.id)!, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'Own agent reply' });
+            ownAgentRunId = ownAgent.id;
+
+            const globalAgent = tx.createAutomationRun({
+              agent: baseRun.agent,
+              session: null,
+              launch: baseRun.launch,
+              automation: {
+                automationId: 'A2',
+                runNumber: 1,
+                previewId: null,
+                operationId: randomUUID(),
+                kind: 'agent',
+                projectId: null,
+                deadlineAt,
+              },
+            }, 'global agent prompt');
+            tx.update({ ...globalAgent, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } });
+            tx.finish({ ...tx.runtimeGet(globalAgent.id)!, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'Global agent reply' });
+            globalAgentRunId = globalAgent.id;
+
+            const otherAgent = tx.createAutomationRun({
+              agent: baseRun.agent,
+              session: null,
+              launch: baseRun.launch,
+              automation: {
+                automationId: 'A3',
+                runNumber: 1,
+                previewId: null,
+                operationId: randomUUID(),
+                kind: 'agent',
+                projectId: otherProject.id,
+                deadlineAt,
+              },
+            }, 'other project agent prompt');
+            tx.update({ ...otherAgent, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } });
+            tx.finish({ ...tx.runtimeGet(otherAgent.id)!, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'Other agent reply' });
+            otherAgentRunId = otherAgent.id;
+
+            const review = tx.createAutomationRun({
+              agent: baseRun.agent,
+              session: null,
+              launch: baseRun.launch,
+              automation: {
+                automationId: 'A1',
+                runNumber: null,
+                previewId: null,
+                operationId: null,
+                kind: 'review',
+                projectId: null,
+                deadlineAt,
+              },
+            }, 'review prompt');
+            tx.update({ ...review, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } });
+            tx.finish({ ...tx.runtimeGet(review.id)!, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'Review reply' });
+            reviewRunId = review.id;
+          });
+        } finally { runs.close(); }
+      }
+      const ownAgentDetail = await client.runs.get({ runId: ownAgentRunId });
+      assert.equal(ownAgentDetail.run.id, ownAgentRunId);
+      assert.equal(ownAgentDetail.run.reply, 'Own agent reply');
+      assert.deepEqual(ownAgentDetail.run.automation, { automationId: 'A1', runNumber: 1, kind: 'agent' });
+      const globalAgentDetail = await client.runs.get({ runId: globalAgentRunId });
+      assert.equal(globalAgentDetail.run.id, globalAgentRunId);
+      assert.equal(globalAgentDetail.run.reply, 'Global agent reply');
+      assert.deepEqual(globalAgentDetail.run.automation, { automationId: 'A2', runNumber: 1, kind: 'agent' });
+      await assert.rejects(
+        client.runs.get({ runId: reviewRunId }),
+        (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found' && error.operation === 'runs.get',
+      );
+
       // 10. Task Run credential (ALPACAWORK_RUN + ALPACAWORK_RUN_TOKEN):
       //     can read own project & comment, cross-project read -> not_found, writes & coordinator -> forbidden.
       await withEnv({ ALPACAWORK_RUN: runIdForAuth, ALPACAWORK_RUN_TOKEN: runToken }, async () => {
@@ -416,7 +530,21 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         assert.equal(ownComment.taskId, firstCar.taskId);
         const ownRun = await client.runs.get({ runId: firstCar.runId });
         assert.equal(ownRun.run.id, firstCar.runId);
+        const ownAutoRun = await client.runs.get({ runId: ownAgentRunId });
+        assert.equal(ownAutoRun.run.id, ownAgentRunId);
 
+        await assert.rejects(
+          client.runs.get({ runId: otherAgentRunId }),
+          (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found',
+        );
+        await assert.rejects(
+          client.runs.get({ runId: globalAgentRunId }),
+          (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found',
+        );
+        await assert.rejects(
+          client.runs.get({ runId: reviewRunId }),
+          (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found',
+        );
         await assert.rejects(
           client.tasks.get({ taskId: otherTask.taskId }),
           (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found',

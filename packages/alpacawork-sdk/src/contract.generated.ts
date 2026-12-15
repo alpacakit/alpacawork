@@ -38,10 +38,10 @@ export type RunReplyStatus = "present" | "pending" | "missing" | "too_large" | "
 
 /** Automation metadata for runs started by agent.run or coordinator.run. */
 export type RunAutomation = {
-  /** ID of the automation that started this run. */
-  automationId: string;
-  /** Automation run number that started this run. */
-  runNumber: number;
+  /** ID of the automation that started this run, or null for an unsaved preview. */
+  automationId: string | null;
+  /** Automation run number that started this run, or null during a preview. */
+  runNumber: number | null;
   /** Kind of automation AI run (agent.run or coordinator.run). */
   kind: "agent" | "coordinator";
 };
@@ -1152,10 +1152,26 @@ export const automationShapes = {
     ],
     "properties": {
       "automationId": {
-        "type": "string"
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "runNumber": {
-        "type": "number"
+        "type": "union",
+        "options": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "kind": {
         "type": "enum",

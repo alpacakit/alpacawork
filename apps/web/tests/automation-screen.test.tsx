@@ -602,7 +602,7 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   expect(limits).toContain("UTC");
 });
 
-test("overview places run-only ai.ask under run and shows tasksPerRun=0 and local timezone", () => {
+test("overview places run-only agent.run under run and shows tasksPerRun=0 and local timezone", () => {
   const data = screenData();
   const base = version();
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

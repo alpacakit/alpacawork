@@ -8,7 +8,7 @@ import {
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
-  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
+  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, PhaseClock, bundleError, bundleReply,
   type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
 
@@ -46,19 +46,20 @@ type CallOptions = {
 
 function parseCallOptions(operation: AutomationOperation, options: unknown): CallOptions {
   if (options === undefined) return {};
+  const detail = operation === 'agent.run' ? { phase: 'input' } : null;
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
-    throw new AlpacaworkError('invalid', operation, 'Pass an options object as the second argument');
+    throw new AlpacaworkError('invalid', operation, 'Pass an options object as the second argument', 'invalid', detail);
   }
   const record = options as Record<string, unknown>;
   for (const key of Object.keys(record)) {
     if (key !== 'timeoutMs' && key !== 'abortSignal') {
-      throw new AlpacaworkError('invalid', operation, `Unknown option "${key}"`);
+      throw new AlpacaworkError('invalid', operation, `Unknown option "${key}"`, 'invalid', detail);
     }
   }
   let timeoutMs: number | undefined;
   if (record.timeoutMs !== undefined) {
-    if (typeof record.timeoutMs !== 'number') {
-      throw new AlpacaworkError('invalid', operation, 'timeoutMs must be a positive finite number');
+    if (typeof record.timeoutMs !== 'number' || !Number.isFinite(record.timeoutMs) || record.timeoutMs <= 0) {
+      throw new AlpacaworkError('invalid', operation, 'timeoutMs must be a positive finite number', 'invalid', detail);
     }
     timeoutMs = record.timeoutMs;
   }
@@ -66,7 +67,7 @@ function parseCallOptions(operation: AutomationOperation, options: unknown): Cal
   if (record.abortSignal !== undefined) {
     const candidate = record.abortSignal as Partial<AbortSignal>;
     if (typeof candidate !== 'object' || candidate === null || typeof candidate.aborted !== 'boolean' || typeof candidate.addEventListener !== 'function') {
-      throw new AlpacaworkError('invalid', operation, 'abortSignal must be an AbortSignal');
+      throw new AlpacaworkError('invalid', operation, 'abortSignal must be an AbortSignal', 'invalid', detail);
     }
     abortSignal = record.abortSignal as AbortSignal;
   }
@@ -91,15 +92,21 @@ function buildContext(
     const call = async (first?: unknown, second?: unknown) => {
       const input = noInput ? {} : (first ?? {});
       const options = parseCallOptions(operation, noInput ? first : second);
-      if (operation === 'ai.ask' && input && typeof input === 'object' && 'schema' in input && input.schema !== undefined) {
+      if (operation === 'agent.run' && input && typeof input === 'object' && 'schema' in input && input.schema !== undefined) {
         const { schema, ...rest } = input;
-        if (!(schema instanceof z.ZodType)) throw new AlpacaworkError('invalid', operation, 'Use a schema created with context.z');
+        if (!(schema instanceof z.ZodType))
+          throw new AlpacaworkError('invalid', operation, 'Use a schema created with context.z', 'invalid', { phase: 'input' });
         let encoded;
         try { encoded = z.toJSONSchema(schema); }
-        catch { throw new AlpacaworkError('invalid', operation, 'Use a schema that can be represented as JSON'); }
-        const result = schema.safeParse(await operate(phase, operation, { ...rest, schema: encoded }, options));
-        if (!result.success) throw new AlpacaworkError('invalid', operation, 'The AI answer did not match the supplied schema');
-        return result.data;
+        catch {
+          throw new AlpacaworkError('invalid', operation, 'Use a schema that can be represented as JSON', 'invalid', { phase: 'input' });
+        }
+        const output = await operate(phase, operation, { ...rest, schema: encoded }, options) as { reply: unknown; runId: string };
+        const parsed = schema.safeParse(output.reply);
+        if (!parsed.success)
+          throw new AlpacaworkError('invalid', operation, 'The AI answer did not match the supplied schema', 'invalid',
+            { phase: 'output', runId: output.runId });
+        return { reply: parsed.data, runId: output.runId };
       }
       return operate(phase, operation, input, options);
     };
@@ -160,7 +167,10 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       if (!entry) return;
       pending.delete(message.id);
       if (message.type === 'operate-result') entry.reply.resolve(message.value);
-      else entry.reply.reject(new AlpacaworkError(message.error.code, message.error.operation, message.error.message, message.error.recordCode, message.error.detail));
+      else entry.reply.reject(new AlpacaworkError(
+        message.error.code, message.error.operation, message.error.message, message.error.recordCode,
+        message.error.detail ?? null, message.error.opId ?? null,
+      ));
     }
   });
   controller.signal.addEventListener('abort', () => {
@@ -218,14 +228,15 @@ function supervise(): void {
   let timeoutMinutes = 10;
   let finished = false;
   let stopping = false;
-  let deadline: NodeJS.Timeout | undefined;
   const send = (message: BundleMessage) => {
     if (process.connected) process.send!(message, undefined, {}, (error: Error | null) => { if (error) stop(true); });
   };
+  const expire = () => { send({ type: 'timeout', phase }); stop(true); };
+  const clock = new PhaseClock(expire);
   function stop(requestGroup: boolean): void {
     if (stopping) return;
     stopping = true;
-    clearTimeout(deadline);
+    clock.stop();
     worker?.postMessage({ type: 'abort' } satisfies BundleControl);
     if (finished) void worker?.terminate();
     const kill = setTimeout(() => platform.run.forceStop(group), BUNDLE_STOP_GRACE_MS);
@@ -244,7 +255,6 @@ function supervise(): void {
     const polling = setInterval(poll, 100);
     poll();
   }
-  const expire = () => { send({ type: 'timeout', phase }); stop(true); };
   process.on('SIGTERM', () => stop(false));
   process.on('SIGINT', () => stop(true));
   process.on('disconnect', () => stop(true));
@@ -252,28 +262,29 @@ function supervise(): void {
   process.on('message', (message: BundleControl) => {
     if (stopping) return;
     if (message.type === 'abort') { worker?.postMessage(message); return; }
+    if (message.type === 'clock') { clock.sync(message.state, message.remainingMs); return; }
     if (message.type === 'launch') {
       if (worker) return;
       timeoutMinutes = message.launch.timeoutMinutes;
-      deadline = setTimeout(expire, BUNDLE_TRIGGER_MS);
+      clock.reset(message.launch.triggerMs ?? BUNDLE_TRIGGER_MS);
       const programStarted = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const input: BundleWorkerInput = { launch: message.launch, programStarted };
       worker = new Worker(fileURLToPath(import.meta.url), { workerData: input });
       worker.on('message', (reply: BundleMessage) => {
-        if (reply.type === 'outcome') { finished = true; clearTimeout(deadline); }
+        if (reply.type === 'outcome') { finished = true; clock.stop(); }
         if (!stopping) send(reply);
       });
       worker.once('error', error => {
         if (finished || stopping) return;
         finished = true;
-        clearTimeout(deadline);
+        clock.stop();
         send({ type: 'outcome', outcome: { state: 'failed', trigger: null, result: null,
           error: Atomics.load(programStarted, 0) === 1 ? describe(error, message.launch.entry) : bundleError('program_start_failed') } });
       });
       worker.once('exit', () => {
         if (finished) return;
         finished = true;
-        clearTimeout(deadline);
+        clock.stop();
         if (!stopping)
           send({ type: 'outcome', outcome: { state: 'failed', trigger: null, result: null,
             error: bundleError('program_no_result') } });
@@ -282,8 +293,7 @@ function supervise(): void {
     }
     if (message.type === 'run-permission' && message.permission.allowed) {
       phase = 'run';
-      clearTimeout(deadline);
-      deadline = setTimeout(expire, timeoutMinutes * 60_000);
+      clock.reset(timeoutMinutes * 60_000);
     }
     worker?.postMessage(message);
   });

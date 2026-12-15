@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -19,7 +19,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { ControlStore } from '@alpacawork/db';
 import { parse, stringify } from 'yaml';
-import { installAgentStub } from './helpers/agent-stub.ts';
+import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -36,13 +36,12 @@ async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, de
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-async function operationFixture(t: TestContext, onAiCall?: () => void) {
+async function operationFixture(t: TestContext) {
   const previousPath = process.env.PATH;
   const previousConfig = process.env.XDG_CONFIG_HOME;
   const fixture = await taskFlow(t);
-  const executable = join(fixture.root, 'claude-fixture.sh');
-  writeFileSync(executable, '#!/bin/sh\nif [ "$1" = --version ]; then printf "2.1.330 (Claude Code)\\n"; else exit 1; fi\n', { mode: 0o700 });
-  process.env.PATH = installAgentStub(fixture.root, 'claude', [executable]);
+  const stub = installAutomationAiStub(fixture.root, { reply: 'Synthetic answer', logPrompts: true });
+  process.env.PATH = stub.path;
   process.env.XDG_CONFIG_HOME = join(fixture.root, 'user-config');
   t.after(() => {
     if (previousPath === undefined) delete process.env.PATH;
@@ -53,18 +52,8 @@ async function operationFixture(t: TestContext, onAiCall?: () => void) {
   const config = join(fixture.root, 'config.yaml');
   const settings = parse(readFileSync(config, 'utf8'));
   writeFileSync(config, stringify({ ...settings, agents: { ...settings.agents, claude: {} } }));
-  const aiCalls: string[] = [];
   const server = await startServer(fixture.root, 0, {
     hostSource: { supported: false, platform: 'test' },
-    automationJudge: async (_executable, input) => {
-      const material = JSON.parse(input);
-      if (material.files) {
-        return { kind: 'answer', model: 'synthetic-reviewer', text: JSON.stringify({ state: 'ok', summary: 'Reviewed', findings: [] }) };
-      }
-      aiCalls.push(material.prompt);
-      onAiCall?.();
-      return { kind: 'answer', model: 'synthetic-reader', text: 'Synthetic answer' };
-    },
   });
   const url = (command: string, fields: Record<string, string> = {}) => {
     const target = new URL(`/api/commands/automation/${command}`, server.url);
@@ -113,7 +102,7 @@ async function operationFixture(t: TestContext, onAiCall?: () => void) {
       }
     }
   };
-  return { ...fixture, aiCalls, close, post, json, getAutomation, recentRuns, readRun, enable, runNow, finished };
+  return { ...fixture, get aiCalls() { return stub.readPrompts(); }, close, post, json, getAutomation, recentRuns, readRun, enable, runNow, finished };
 }
 
 test('uncaught SDK limits skip the trigger or stop the run without making the automation fail', async t => {
@@ -122,8 +111,8 @@ test('uncaught SDK limits skip the trigger or stop the run without making the au
     const triggerLimited = await f.enable('Limit before action', { on: scheduled, limits: { perDay: 10, aiCallsPerDay: 1 }, uses: { ai: { reader } } }, `
 /** Read two answers before starting. */
 export async function trigger(_event, context) {
-  await context.ai.ask({ ai: 'reader', prompt: 'First answer' });
-  await context.ai.ask({ ai: 'reader', prompt: 'Second answer' });
+  await context.agent.run({ ai: 'reader', prompt: 'First answer' });
+  await context.agent.run({ ai: 'reader', prompt: 'Second answer' });
   return { run: true, reason: 'Ready' };
 }
 /** Record the result. */
@@ -131,7 +120,7 @@ export function run() { return { summary: 'Ran' }; }
 `);
     const { run: skipped } = await f.finished(triggerLimited, await f.runNow(triggerLimited, 'trigger limit'));
     assert.equal(skipped.state, 'skipped', skipped.reason ?? undefined);
-    assert.equal(skipped.reasonKind, 'limit:ai.ask');
+    assert.equal(skipped.reasonKind, 'limit:agent.run');
     assert.equal(skipped.runStartedAt, null);
     assert.deepEqual(f.aiCalls, ['First answer']);
 
@@ -165,7 +154,7 @@ import { writeFile } from 'node:fs/promises';
 /** Try an undeclared AI and check writes are absent from trigger context. */
 export async function trigger(_event, context) {
   const checks = [];
-  try { await context.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
+  try { await context.agent.run({ ai: 'undeclared', prompt: 'Unused' }); }
   catch (error) { checks.push(error.code); }
   checks.push(String(context.tasks.create), String(context.tasks.request), String(context.tasks.createAndRequest),
     String(context.tasks.stop), String(context.tasks.comment),
@@ -535,9 +524,9 @@ export async function trigger(_event, context) {
   const { today } = await context.automation.get();
   return { run: true, reason: JSON.stringify(today) };
 }
-/** Ask AI and create one task without selecting an AI. */
+/** Run AI and create one task without selecting an AI. */
 export async function run(_event, context) {
-  await context.ai.ask({ ai: 'reader', prompt: 'Counted call' });
+  await context.agent.run({ ai: 'reader', prompt: 'Counted call' });
   const created = await context.tasks.create({ title: 'Synthetic' });
   return { summary: created.taskId };
 }
@@ -769,15 +758,20 @@ export function run() {}
 }
 
 test('a trial expires if previewed memory changes after the condition starts', async t => {
-  let change: (() => void) | undefined;
-  const f = await operationFixture(t, () => change?.());
+  const f = await operationFixture(t);
   try {
+    const activeDir = join(f.root, 'trial-ai-active');
+    const gateFile = join(f.root, 'trial-ai-gate');
+    writeFileSync(gateFile, 'preview-go');
     const automation = await f.enable('Review a note before saving', {
       on: scheduled, uses: { ai: { reader } }, limits: { perDay: 10, tasksPerRun: 1 },
     }, `
 /** Read a note after checking the input. */
 export async function trigger(_event, context) {
-  await context.ai.ask({ ai: 'reader', prompt: 'Read the example' });
+  await context.agent.run({
+    ai: 'reader',
+    prompt: 'STUB_PLAN:' + JSON.stringify({ activeDir: ${JSON.stringify(activeDir)}, gate: ${JSON.stringify(gateFile)}, reply: 'checked' }),
+  });
   try {
     const { digest } = await context.folder.get({ path: 'notes.md' });
     await context.folder.put({ path: 'notes.md', content: 'From the trial', expectedDigest: digest });
@@ -798,11 +792,12 @@ export async function run(_event, context) {
     assert.ok(seed.state === 'published');
     const view = (await f.getAutomation(automation)).automation;
     const preview = (await f.json(f.post('preview', { automation, version: view.latest.digest, trial: true }))).preview;
-    change = () => {
-      change = undefined;
-      writeFileSync(join(f.root, 'tasks', f.project, file), 'Changed after the trial started');
-    };
+    unlinkSync(gateFile);
     const saved = await f.json(f.post('try', { automation, previewHash: preview.hash }));
+    await waitFor(() => (existsSync(activeDir) && readdirSync(activeDir).length > 0 ? true : undefined),
+      'trial trigger agent.run to start');
+    writeFileSync(join(f.root, 'tasks', f.project, file), 'Changed after the trial started');
+    writeFileSync(gateFile, 'trial-go');
     const { run } = await f.finished(automation, saved.run.number);
     assert.equal(run.state, 'skipped');
     assert.match(run.reason ?? '', /run the preview again/);

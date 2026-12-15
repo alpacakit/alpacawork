@@ -521,7 +521,10 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   const t2 = new Date(now.getTime() + 2_000).toISOString();
   const t3 = new Date(now.getTime() + 3_000).toISOString();
 
-  const { runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId, autoRunId } = flow.store(s => s.write(tx => {
+  const {
+    runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId,
+    autoRunId, autoSavedPreviewRunId, autoUnsavedPreviewRunId, autoOtherProjectRunId, autoReviewRunId,
+  } = flow.store(s => s.write(tx => {
     const baseSpec = {
       task: created.taskId,
       placementId: run1.placementId,
@@ -595,6 +598,68 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
         deadlineAt: new Date(Date.now() + 60_000).toISOString(),
       },
     }, 'automation prompt');
+    tx.update({ ...rAuto, state: 'running', started_at: t1, pids: { manager: 1, agent: 2 } });
+    tx.finish({ ...tx.runtimeGet(rAuto.id)!, state: 'succeeded', ended_at: t2 }, { state: 'present', text: 'Automation reply' });
+
+    const rAutoSavedPreview = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: null,
+        previewId: 'prev-saved-1',
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectA.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'saved preview prompt');
+
+    const rAutoUnsavedPreview = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: null,
+        runNumber: null,
+        previewId: 'prev-unsaved-1',
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectA.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'unsaved preview prompt');
+
+    const rAutoOtherProject = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: 2,
+        previewId: null,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectB.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'other project automation prompt');
+
+    const rAutoReview = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: null,
+        previewId: null,
+        operationId: null,
+        kind: 'review',
+        projectId: null,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'review prompt');
 
     return {
       runJoinId: rJoin.id,
@@ -605,6 +670,10 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
       runTooLargeId: rTooLarge.id,
       coordRunId: rCoord.id,
       autoRunId: rAuto.id,
+      autoSavedPreviewRunId: rAutoSavedPreview.id,
+      autoUnsavedPreviewRunId: rAutoUnsavedPreview.id,
+      autoOtherProjectRunId: rAutoOtherProject.id,
+      autoReviewRunId: rAutoReview.id,
     };
   }));
 
@@ -647,12 +716,37 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   assert.equal(tooLargeView.replyStatus, 'too_large');
   assert.equal(tooLargeView.reply, null);
 
-  // Coordinator run, automation run (role: 'automation'), nonexistent run, and other-project run -> not_found
+  // Same-project agent.run Runs (live, saved preview, unsaved preview) are readable via runs.get with automation metadata.
+  const autoView = (await operate('runs.get', { runId: autoRunId }, signal) as { run: SdkRunDetail }).run;
+  assert.equal(autoView.id, autoRunId);
+  assert.equal(autoView.actualRunId, autoRunId);
+  assert.equal(autoView.taskId, null);
+  assert.equal(autoView.state, 'succeeded');
+  assert.equal(autoView.replyStatus, 'present');
+  assert.equal(autoView.reply, 'Automation reply');
+  assert.deepEqual(autoView.automation, { automationId: auto.id, runNumber: 1, kind: 'agent' });
+
+  const autoSavedPreviewView = (await operate('runs.get', { runId: autoSavedPreviewRunId }, signal) as { run: SdkRunDetail }).run;
+  assert.equal(autoSavedPreviewView.taskId, null);
+  assert.deepEqual(autoSavedPreviewView.automation, { automationId: auto.id, runNumber: null, kind: 'agent' });
+
+  const autoUnsavedPreviewView = (await operate('runs.get', { runId: autoUnsavedPreviewRunId }, signal) as { run: SdkRunDetail }).run;
+  assert.equal(autoUnsavedPreviewView.taskId, null);
+  assert.deepEqual(autoUnsavedPreviewView.automation, { automationId: null, runNumber: null, kind: 'agent' });
+
+  // Coordinator run, other-project agent.run, pre-enable review run, nonexistent run, and other-project task run -> not_found.
   await expectError(() => operate('runs.get', { runId: coordRunId }, signal), 'not_found');
-  await expectError(() => operate('runs.get', { runId: autoRunId }, signal), 'not_found');
+  await expectError(() => operate('runs.get', { runId: autoOtherProjectRunId }, signal), 'not_found');
+  await expectError(() => operate('runs.get', { runId: autoReviewRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: 'R999999' }, signal), 'not_found');
   const bSeat = await flow.request(await flow.task('B task', { parentId: projectB.id }));
   await expectError(() => operate('runs.get', { runId: bSeat.runId }, signal), 'not_found');
+
+  // Preview caller from another project cannot read project A's agent.run Run.
+  const foreignPreview = openPreview(auto, config, {
+    previewCaller: { kind: 'run', runId: bSeat.runId, placementId: bSeat.placementId, taskId: bSeat.id, role: 'owner', responsible: true },
+  });
+  await expectError(() => foreignPreview.operate('runs.get', { runId: autoRunId }, signal), 'forbidden');
 
   // Automation runs never leak into a same-project task's lastRun or waitingFor
   const taskAfterAutoRun = (await operate('tasks.get', { taskId: created.taskId }, signal) as { task: SdkTaskDetail }).task;
@@ -879,7 +973,7 @@ test('Spec 3.3: previewing a global automation as a task Run scopes automation.g
         'SELECT coalesce(max(ordinal),0)+1 AS next FROM automation_operations WHERE automation_id=? AND run_number=?',
       ).get(globalAuto.uuid, runNumber)!.next);
       store.connection.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,preview_id,ordinal,name,
-        at,local_day,workspace_day,target,outcome,call_id,trial) VALUES (?,?,?,?,NULL,?,'ai.ask',?,?,?,NULL,'done',?,0)`)
+        at,local_day,workspace_day,target,outcome,call_id,trial) VALUES (?,?,?,?,NULL,?,'agent.run',?,?,?,NULL,'done',?,0)`)
         .run(opId, projectId ? projectUuid(projectId) : null, globalAuto.uuid, runNumber, ordinal, now.toISOString(), day, day, randomUUID());
     }));
   };
@@ -950,6 +1044,7 @@ test('operationRemainingMs and parent boundary own deadline, 5s margin after pau
   assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 3_000 }, fixedClock(12_000), 1_000), 3_000);
   assert.equal(operationRemainingMs('tasks.wait', 1_000, { timeoutMs: 30_000 }, fixedClock(3_000), 1_000), 0);
   assert.equal(operationRemainingMs('agent.run', 1_000, undefined, fixedClock(20_000), 1_000), 15_000);
+  assert.equal(operationRemainingMs('agent.run', 1_000, { timeoutMs: 30_000 }, fixedClock(12_000), 1_000), 7_000);
   assert.equal(operationRemainingMs('coordinator.run', 1_000, undefined, fixedClock(20_000), 1_000), 15_000);
   assert.equal(operationRemainingMs('tasks.get', 1_000, undefined, fixedClock(20_000), 1_000), 20_000);
   assert.equal(operationRemainingMs('tasks.get', 1_000, { timeoutMs: 4_000 }, fixedClock(20_000), 1_000), 4_000);
@@ -1113,7 +1208,7 @@ test('archived project with active task and open user question reports canReques
   assert.deepEqual(conflict.detail, { reason: 'task_open_user_question' });
 });
 
-test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, while destinations.send preserves unknown_result', async t => {
+test('resolveOperationFault records matching DB codes on destination timeout/abort, preserves unknown_result, and does not turn post-commit folder failures into aborted', async t => {
   const { flow, createProject, projectUuid, createAutomation, openRun } = await setupWorkspace(t);
   const projectA = await createProject('Slow Destination');
   const pUuid = projectUuid(projectA.id);
@@ -1141,14 +1236,14 @@ test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, 
     }),
   });
 
-  const { operate } = openRun(auto, config, { deps: { prepareHttp: hangingPrepareHttp } });
+  const { run, operate } = openRun(auto, config, { deps: { prepareHttp: hangingPrepareHttp } });
 
-  // timeoutMs expiration on unresponsive destination -> 'timeout' (not 'temporary')
+  // timeoutMs expiration on unresponsive destination -> 'timeout' (both thrown and recorded in DB)
   const t0 = Date.now();
   await expectError(() => operate('destinations.get', { to: 'slow' }, signal, { timeoutMs: 100 }), 'timeout');
   assert.ok(Date.now() - t0 < 1_500, 'Expected destinations.get to time out promptly at 100ms');
 
-  // abortSignal cancellation on unresponsive destination -> 'aborted' (not 'temporary')
+  // abortSignal cancellation on unresponsive destination -> 'aborted' (both thrown and recorded in DB)
   const ac = new AbortController();
   const abortTimer = setTimeout(() => ac.abort(), 80);
   try {
@@ -1157,10 +1252,36 @@ test('destinations.get returns timeout on timeoutMs and aborted on abortSignal, 
     clearTimeout(abortTimer);
   }
 
-  // destinations.send interrupted after dispatch ('unknown') preserves 'unknown_result'
+  // destinations.send interrupted after dispatch ('unknown') preserves 'unknown_result' (both thrown and recorded in DB)
   sendOutcomeOnAbort = 'unknown';
   await expectError(
     () => operate('destinations.send', { to: 'slow', body: { ok: true } }, signal, { timeoutMs: 100 }),
     'unknown_result',
   );
+
+  const recordedCodes = flow.store(store => (store.connection.prepare(
+    'SELECT name, code FROM automation_operations WHERE automation_id=? AND run_number=? ORDER BY ordinal',
+  ).all(auto.uuid, run.number) as Array<{ name: string; code: string | null }>).map(row => ({ name: row.name, code: row.code })));
+  assert.deepEqual(recordedCodes, [
+    { name: 'destinations.get', code: 'timeout' },
+    { name: 'destinations.get', code: 'aborted' },
+    { name: 'destinations.send', code: 'unknown_result' },
+  ]);
+
+  // Post-commit folder write: if deps.changed fails while callSignal is also aborted, keep the real fault (not 'aborted')
+  const folderAbort = new AbortController();
+  const { operate: folderOperate } = openRun(auto, config, {
+    deps: {
+      changed: () => {
+        folderAbort.abort();
+        throw new Error('notify listener crashed after commit');
+      },
+    },
+  });
+  await expectError(
+    () => folderOperate('folder.put', { path: 'committed.txt', content: 'persisted', expectedDigest: null }, folderAbort.signal),
+    'temporary',
+  );
+  const readBack = await operate('folder.get', { path: 'committed.txt' }, signal) as { content: string | null };
+  assert.equal(readBack.content, 'persisted');
 });

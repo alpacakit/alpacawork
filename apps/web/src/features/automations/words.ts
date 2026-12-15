@@ -154,8 +154,8 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
- * The AI rows split by stage: `trigger.ai.ask` models belong under Condition, `run`-stage AI calls
- * (`tasks.create` or `run.ai.ask`) belong under Run, shared AIs appear in both, and AIs whose stage
+ * The AI rows split by stage: `trigger.agent.run` models belong under Condition, `run`-stage AI calls
+ * (`tasks.create` or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
  * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
  */
 export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
@@ -163,15 +163,16 @@ export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.fil
   const run: string[] = [];
   const other: string[] = [];
   for (const row of facts.ai) {
+    const label = row.name === null ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
     if (row.stage === "condition" || row.stage === "both") {
       condition.push(t("ai.judge", { ai: aiName(row) }));
     }
     if (row.stage === "run" || row.stage === "both") {
       if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-      else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+      else run.push(label);
     }
     if (!row.stage) {
-      other.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+      other.push(label);
     }
   }
   return { condition, run, other };
@@ -218,7 +219,7 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 
 /** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
 export function reasonWords(t: T, kind: string): string | null {
-  if (kind === "limit:ai.ask") return t("runs.reason.limitAsk");
+  if (kind === "limit:agent.run" || kind === "limit:coordinator.run") return t("runs.reason.limitAsk");
   if (kind === "limit:tasks.create" || kind === "limit:tasks.createAndRequest" || kind === "limit:tasks.request") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
@@ -309,8 +310,10 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     const id = typeof result.taskId === "string" ? result.taskId : operation.target;
     return t("operation.stop", { task: id });
   }
-  if (operation.name === "ai.ask") {
-    const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";
+  if (operation.name === "agent.run" || operation.name === "coordinator.run") {
+    const answer = typeof result.reason === "string" ? result.reason
+      : typeof result.reply === "string" ? result.reply
+      : typeof result.answer === "string" ? result.answer : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")

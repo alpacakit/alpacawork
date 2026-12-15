@@ -32,7 +32,7 @@ export const trigger: TriggerHandler<typeof config> = async (event, context) => 
   const data = new TextEncoder().encode(JSON.stringify(sample)).length <= 14000
     ? sample : instructionPrefix([...instruction].slice(0, 2000).join(''));
   const { z } = context;
-  const result = await context.ai.ask({ ai: 'judge', prompt: words.prompt, data: {
+  const { reply: result } = await context.agent.run({ ai: 'judge', prompt: words.prompt, data: {
     text: data.text, ...(data.truncated || data.text !== instruction ? { truncated: true } : {}),
   }, schema: z.object({ found: z.enum(['none', 'check', 'snippet', 'both']), lasting: z.boolean(),
     quote: z.string().max(600), why: z.string().max(300) }) });

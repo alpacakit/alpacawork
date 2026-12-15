@@ -302,7 +302,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   assert.deepEqual(full.automations.map(automation => automation.id), [first.id]);
 });
 
-test('automation stats aggregate live runs, ai.ask tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
+test('automation stats aggregate live runs, agent.run tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
   const flow = await taskFlow(t);
   const { root, project, store, plan, task, request } = flow;
   const journal = keepControlChanges(root);
@@ -320,7 +320,7 @@ test('automation stats aggregate live runs, ai.ask tokens, and descendant task r
       at: '2025-12-31T00:00:00.000Z', acknowledged: null });
     const live = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
 
-    // 1. Live done run (5s own duration) + live ai.ask (100 in + 50 out = 150 tokens) + trial/preview ai.ask (ignored)
+    // 1. Live done run (5s own duration) + live agent.run (100 in + 50 out = 150 tokens) + trial/preview agent.run (ignored)
     const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');
     db.prepare('UPDATE automation_runs SET started_at=?,run_started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T01:00:00.000Z', '2026-01-08T01:00:01.000Z', live.uuid, run1.number);

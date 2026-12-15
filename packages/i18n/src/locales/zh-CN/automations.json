@@ -19,7 +19,8 @@
     "disable": "关闭"
   },
   "ai": {
-    "judge": "判定 AI：{{ai}}",
+    "default": "默认 AI：{{ai}}",
+    "judge": "条件 AI：{{ai}}",
     "named": "{{name}}：{{ai}}",
     "task": "任务委托：{{ai}}"
   },
@@ -234,7 +235,7 @@
     "tomorrow": "明天 {{time}}"
   },
   "operation": {
-    "ask": "已请 {{model}} 判定：{{answer}}",
+    "ask": "已运行 {{model}}：{{answer}}",
     "comment": "在 {{task}} 写了记录",
     "commentNew": "在要创建的任务中写记录",
     "create": "创建了任务 {{task}}",
@@ -314,7 +315,7 @@
       "note": "运行时的参考数据，不作为指示处理。",
       "show": "查看收到的数据"
     },
-    "judged": "AI 判定",
+    "judged": "AI 调用",
     "noLine": "—",
     "output": "查看输出末尾",
     "outputHide": "隐藏输出末尾",
@@ -337,7 +338,7 @@
       "invalid": "操作参数无效",
       "invalid_result": "无法读取程序返回的值",
       "limit": "已达 {{name}} 的上限",
-      "limitAsk": "已达 AI 判定的每日上限",
+      "limitAsk": "已达 AI 调用的每日上限",
       "limitTasks": "已达单次可创建任务数的上限",
       "not_found": "未找到目标",
       "off": "运行前已关闭",
