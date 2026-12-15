@@ -33,6 +33,10 @@ export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<strin
   });
 }
 
+export function useDeliverableFrameRead(id: string, version?: number, enabled = true) {
+  return useDeliverableRead(deliverableFrame, version ? { id, version: String(version) } : { id }, enabled);
+}
+
 /** Both sides of a comparison share a single check history. */
 export function useDeliverableReviews(
   id: string,
@@ -133,10 +137,7 @@ export function useDeliverableFrameState({
   label?: string;
   retainPrevious?: boolean;
 }) {
-  const read = useDeliverableRead(
-    deliverableFrame,
-    version ? { id, version: String(version) } : { id },
-  );
+  const read = useDeliverableFrameRead(id, version);
   const [held, setHeld] = useState<typeof read.data>(undefined);
   useEffect(() => {
     if (retainPrevious && read.data) setHeld(read.data);

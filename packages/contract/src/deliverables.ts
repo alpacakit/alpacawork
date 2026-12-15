@@ -75,8 +75,13 @@ export const deliverableComparison = z.object({ id: deliverableId, from: positiv
 export const deliverableCheckPartPreview = z.object({
   label, kind: z.enum(['file', 'url', 'pr', 'commit']), path: z.string().nullable(), ref: z.string().nullable(),
 });
-export const deliverableCheckEvidence = z.object({
-  deliverable: deliverableId, version: positive, name: z.string(),
+export const checkItemSubject = z.object({
+  deliverable: deliverableId,
+  name: z.string(),
+  version: positive,
+  preview: deliverableCheckPartPreview.nullable(),
+});
+export const deliverableCheckEvidence = checkItemSubject.extend({
   parts: z.array(z.object({
     label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
     path: z.string().nullable(), ref: z.string().nullable(),
@@ -96,12 +101,6 @@ export const deliverableChecks = z.object({
     task: taskIdSchema, item: z.string(), text: z.string(),
     verdicts: z.array(deliverableCheckVerdict),
   })),
-});
-export const checkItemSubject = z.object({
-  deliverable: deliverableId,
-  name: z.string(),
-  version: positive,
-  preview: deliverableCheckPartPreview.nullable(),
 });
 export const checkItemVerdict = z.object({
   seq: positive,
