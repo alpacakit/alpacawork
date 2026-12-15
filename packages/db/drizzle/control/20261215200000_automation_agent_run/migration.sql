@@ -37,3 +37,14 @@ DROP INDEX IF EXISTS "automation_ai_local_day";
 CREATE INDEX "automation_ai_cost" ON "automation_operations"("project_task_id","at") WHERE "name" IN ('agent.run','coordinator.run') AND "cost_usd" IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX "automation_ai_local_day" ON "automation_operations"("automation_id","local_day") WHERE "preview_id" IS NULL AND "name" IN ('agent.run','coordinator.run') AND "call_id" IS NOT NULL AND "trial"=0;
+--> statement-breakpoint
+UPDATE "automation_run_data"
+SET "event" = json_set("event", '$.descriptionTruncated', json('false'))
+WHERE "event" IS NOT NULL
+  AND json_extract("event", '$.kind') IN ('task.message', 'task.state_changed', 'run.state_changed')
+  AND json_type("event", '$.descriptionTruncated') IS NULL;
+--> statement-breakpoint
+UPDATE "automation_previews"
+SET "event" = json_set("event", '$.descriptionTruncated', json('false'))
+WHERE json_extract("event", '$.kind') IN ('task.message', 'task.state_changed', 'run.state_changed')
+  AND json_type("event", '$.descriptionTruncated') IS NULL;

@@ -6,7 +6,7 @@ const en = {
   tooShort: 'The instruction is too short to hold a rule.',
   truncated: 'The instruction was truncated, so it was skipped.',
   prompt: 'Pick the rules in data.instruction that should hold for later work. '
-    + 'For each, give the index of the same rule in data.known, or null if it is new. '
+    + 'Each entry in data.known has an index (0-based) and a rule; for each picked rule, return that index if it matches one in data.known, or null if it is new. '
     + 'Answer only. Do not edit files and do not create tasks.',
   none: 'No rule in this instruction.',
   counted: 'Counted {count} rule(s).',
@@ -23,7 +23,7 @@ const ja: typeof en = {
   tooShort: '指示が短いため、見送ります。',
   truncated: '指示が途中で切れているため、見送ります。',
   prompt: 'data.instruction から、今後の作業でも守るべき決まりを拾ってください。'
-    + 'それぞれについて、data.known に同じ決まりがあればその添字（0始まり）、新しければ null を返してください。'
+    + 'data.known の各要素には index（0始まり）と rule が入っています。拾った決まりごとに、同じ決まりが data.known にあればその index、新しければ null を返してください。'
     + '答えるだけにしてください。ファイルの編集やタスクの作成はしないでください。',
   none: 'この指示には決まりがありませんでした。',
   counted: '決まりを {count} 件数えました。',

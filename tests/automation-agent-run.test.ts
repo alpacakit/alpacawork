@@ -981,3 +981,86 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   assert.equal(clock.snapshot().state, 'running');
   clock.stop();
 });
+
+test('migration 20261215200000_automation_agent_run backfills missing descriptionTruncated on legacy task events so automation run get succeeds', async t => {
+  const flow = await taskFlow(t);
+  const root = join(flow.root, 'legacy-event-migrate');
+  const dbDir = join(root, '.alpacawork');
+  const dbPath = join(dbDir, 'alpacawork.sqlite');
+  const digest = 'f'.repeat(64);
+  const { mkdirSync } = await import('node:fs');
+  mkdirSync(dbDir, { recursive: true });
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { automatic_per_placement: 0 }, agents: {} }));
+  const seed = new DatabaseSync(dbPath);
+  try {
+    seed.exec('PRAGMA foreign_keys = ON');
+    seed.exec(standardMigrationHistorySQL('control'));
+    const migrations = packagedMigrationFiles('control');
+    const prior = migrations.filter(m => m.name !== '20261215200000_automation_agent_run');
+    for (const [index, m] of prior.entries()) {
+      for (const statement of m.sql) seed.exec(statement);
+      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
+        .run(index + 1, m.hash, m.folderMillis, m.name);
+    }
+    seed.exec('BEGIN');
+    seed.exec('PRAGMA defer_foreign_keys = ON');
+    seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,2,'[]')`).run(digest);
+    seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a1',1,NULL,'Legacy A1',?,1)`).run(digest);
+    seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
+      VALUES ('a1',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]','{}',0,'{}')`).run(digest);
+    const taskObj = { id: 'T1', title: 'Sample', state: 'doing', userRequested: true, origin: null };
+    const legacyMissing = {
+      kind: 'task.message', ref: 'm-1', at: '2026-12-12T00:00:00Z', manual: false,
+      task: taskObj, title: 'Instruction', description: 'Legacy instruction without descriptionTruncated',
+      by: 'human', type: 'instruction', role: 'user',
+    };
+    const alreadyTruncated = { ...legacyMissing, ref: 'm-2', descriptionTruncated: true };
+    const scheduleEvent = {
+      kind: 'schedule', ref: '2026-12-12T03:00:00Z', at: '2026-12-12T03:00:00Z', manual: false,
+      scheduledAt: '2026-12-12T03:00:00Z',
+    };
+    for (const [num, kind, ref, event] of [
+      [1, 'task.message', 'm-1', legacyMissing],
+      [2, 'task.message', 'm-2', alreadyTruncated],
+      [3, 'schedule', '2026-12-12T03:00:00Z', scheduleEvent],
+    ] as const) {
+      seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
+        VALUES ('a1',?,?,'live',?,?,'done','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z')`).run(num, digest, kind, ref);
+      seed.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at)
+        VALUES ('a1',?,?,'2026-12-12T00:00:00Z')`).run(num, JSON.stringify(event));
+    }
+    seed.prepare(`INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,at)
+      VALUES ('p1',NULL,'a1',?,?,'2026-12-12T00:00:00Z')`).run(digest, JSON.stringify(legacyMissing));
+    seed.exec('COMMIT');
+  } finally { seed.close(); }
+
+  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1000 });
+
+  const dbCheck = new DatabaseSync(dbPath);
+  try {
+    const previewRow = dbCheck.prepare('SELECT event FROM automation_previews WHERE id=?').get('p1') as { event: string };
+    assert.equal(JSON.parse(previewRow.event).descriptionTruncated, false);
+  } finally { dbCheck.close(); }
+
+  const server = await startServer(root, 0, { hostSource: { supported: false, platform: 'test' } });
+  try {
+    const readRun = async (number: number) => {
+      const url = new URL('/api/commands/automation/run/get', server.url);
+      url.search = new URLSearchParams({ automation: 'A1', number: String(number) }).toString();
+      const res = await fetch(url);
+      assert.equal(res.status, 200, await res.clone().text());
+      return automationProgramRunViewSchema.parse(await res.json());
+    };
+    const r1 = await readRun(1);
+    assert.ok(r1.event && r1.event.kind === 'task.message');
+    assert.equal(r1.event.descriptionTruncated, false);
+
+    const r2 = await readRun(2);
+    assert.ok(r2.event && r2.event.kind === 'task.message');
+    assert.equal(r2.event.descriptionTruncated, true);
+
+    const r3 = await readRun(3);
+    assert.ok(r3.event && r3.event.kind === 'schedule');
+    assert.equal('descriptionTruncated' in r3.event, false);
+  } finally { await server.close(); }
+});
