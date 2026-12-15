@@ -21,7 +21,7 @@ test("directory deltas retain unchanged rows and remove deleted rows without agg
 
 test("a version the coordinator saved says so, with the person's words it was asked in", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false } as AutomationVersion["facts"];
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false, coordinator: false } as AutomationVersion["facts"];
   const version = (savedBy: unknown) => toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy, files: [],
     facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null });
@@ -44,7 +44,7 @@ test("what a person writes for a signal goes to the server as one signal holding
 
 test("an AI row is said as a short judgement or as whom a task goes to only when the server read it used one way alone", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false,
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false, coordinator: false,
     ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask"], costHint: null },
       { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.ai.ask"], costHint: null },
       { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.createAndRequest"], costHint: null },
@@ -170,8 +170,8 @@ test("task write operations render human-readable text for live, preview, and fa
     "Create task “Audit” and ask AI",
     "Created task T4 and asked AI",
     "Assign the task it makes to sol(high)",
-    "Send a follow-up request to T7",
-    "Sent a follow-up request to T7 (sol(high))",
+    "Send a request to T7",
+    "Sent a request to T7 (sol(high))",
     "Couldn’t send a request to T7: The task couldn’t accept this action in its current state",
     "Stop the task it makes",
     "Stop task T7",

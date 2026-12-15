@@ -143,6 +143,28 @@ export type AutomationSignalResult = {
   duplicate: boolean;
 };
 
+/** Coordinator memo and subsequent user messages. */
+export type CoordinatorContext = {
+  /** Current coordinator memo, or null if none is set or no conversation is open. */
+  memo: 
+    | {
+        /** Current coordinator memo text. */
+        text: string;
+        /** ISO 8601 UTC timestamp when the memo was last updated. */
+        updatedAt: string;
+      }
+    | null;
+  /** User messages sent after the memo, ordered oldest first (up to 8 messages and 8 KiB total). */
+  messages: ({
+    /** ISO 8601 UTC timestamp when the user sent this message. */
+    at: string;
+    /** User message text. */
+    text: string;
+  })[];
+  /** True if older user messages were omitted to stay within the 8-message or 8 KiB limit. */
+  truncated: boolean;
+};
+
 export type AutomationRunState = "waiting" | "running" | "done" | "skipped" | "failed" | "stopped";
 
 /** Occurs when a scheduled cron time is reached. */
@@ -1139,6 +1161,60 @@ export const automationShapes = {
         }
       },
       "duplicate": {
+        "type": "boolean"
+      }
+    }
+  },
+  "CoordinatorContext": {
+    "type": "object",
+    "required": [
+      "memo",
+      "messages",
+      "truncated"
+    ],
+    "properties": {
+      "memo": {
+        "type": "union",
+        "options": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "updatedAt"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "at",
+            "text"
+          ],
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "truncated": {
         "type": "boolean"
       }
     }
@@ -2724,7 +2800,8 @@ export const automationResponseShapes = {
   signal: "AutomationSignalResult",
   runList: "AutomationRunListResult",
   runGet: "AutomationRunGetResult",
-  runStop: "AutomationRunStopResult"
+  runStop: "AutomationRunStopResult",
+  coordinatorGetContext: "CoordinatorContext"
 } as const;
 
 export const automationRoutes = {
@@ -2733,7 +2810,8 @@ export const automationRoutes = {
   signal: { method: "POST", path: "/api/commands/automation/signal" },
   runList: { method: "GET", path: "/api/commands/automation/run/list" },
   runGet: { method: "GET", path: "/api/commands/automation/run/get" },
-  runStop: { method: "POST", path: "/api/commands/automation/run/stop" }
+  runStop: { method: "POST", path: "/api/commands/automation/run/stop" },
+  coordinatorGetContext: { method: "GET", path: "/api/commands/coordinator/context/get" }
 } as const;
 
 export const automationProjections = {

@@ -22,6 +22,23 @@ ALTER TABLE automation_task_inputs_next RENAME TO automation_task_inputs;
 --> statement-breakpoint
 CREATE INDEX automation_task_inputs_task ON automation_task_inputs(task_id, saved_at);
 --> statement-breakpoint
+DROP TRIGGER requests_immutable;
+--> statement-breakpoint
+UPDATE requests
+SET body = body || ' --request ' || id
+WHERE id IN (SELECT request_id FROM automation_task_inputs)
+  AND body LIKE '%alpacawork automation input --task ' || task_id;
+--> statement-breakpoint
+CREATE TRIGGER requests_immutable BEFORE UPDATE ON requests WHEN
+  NEW.id IS NOT OLD.id OR NEW.task_id IS NOT OLD.task_id OR NEW.placement_id IS NOT OLD.placement_id
+  OR NEW.placement_revision IS NOT OLD.placement_revision OR NEW.task_hash IS NOT OLD.task_hash
+  OR NEW.conversation_id IS NOT OLD.conversation_id OR NEW.wait_cycle_id IS NOT OLD.wait_cycle_id
+  OR NEW.reply_to IS NOT OLD.reply_to OR NEW.head_run_id IS NOT OLD.head_run_id OR NEW.mode IS NOT OLD.mode OR NEW.body IS NOT OLD.body
+  OR NEW.answers_question IS NOT OLD.answers_question
+  OR NEW.about_run_id IS NOT OLD.about_run_id OR NEW.purpose IS NOT OLD.purpose OR NEW.author IS NOT OLD.author OR NEW.submitted_at IS NOT OLD.submitted_at
+  OR NEW.reason IS NOT OLD.reason
+BEGIN SELECT RAISE(ABORT,'request ownership is immutable'); END;
+--> statement-breakpoint
 UPDATE automation_operations
 SET name = 'tasks.createAndRequest'
 WHERE name = 'tasks.create' AND request_id IS NOT NULL;

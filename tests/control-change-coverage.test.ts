@@ -130,7 +130,7 @@ export async function run(event, context) {
   };
   try {
     const prepared = prepareAutomationVersion(root, files);
-    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, true));
+    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, 'run', human));
     const { automation: draft } = await step('save and review an automation bundle', () =>
       bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files }, context()));
     const id = draft.id;
@@ -149,7 +149,7 @@ export async function run(event, context) {
         const automation = readBundleAutomation(db, id);
         return { automation, version: bundleVersion(db, automation.uuid, automation.latest) };
       });
-      return runtime.preview('P1', automation, version, syntheticEvent(), human, true);
+      return runtime.preview('P1', automation, version, syntheticEvent(), human, 'run', human);
     });
     const signal = (data: { n: number } | { hold: true }) =>
       write(db => acceptSignal(db, readBundleAutomation(db, id), data, human, randomUUID(), date(), null));

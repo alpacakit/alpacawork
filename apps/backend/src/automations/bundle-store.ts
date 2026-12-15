@@ -423,6 +423,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       }),
       outside,
       directNetwork: findings.some(finding => finding.outsideEffect === 'network') || effects.some(effect => effect.kind === 'network'),
+      coordinator: Boolean(config.uses?.coordinator),
     },
     missingDestinations, review: saved.review, preview: latestPreview ? automationSavedPreviewSchema.parse(JSON.parse(String(latestPreview.summary))) : null,
   };

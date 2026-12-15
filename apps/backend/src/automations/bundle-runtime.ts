@@ -9,6 +9,7 @@ import { automationOperations, automationProgramPreviewSchema, automationTrialPr
 import { hasCode, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { restoreId } from '../release/journal.js';
+import type { Caller } from '../control/authorize.js';
 import type { TaskActor } from '@alpacawork/raw';
 import { BundleFolder, type FolderSnapshot } from './bundle-folder.js';
 import {
@@ -433,11 +434,11 @@ export class BundleRuntime {
   }
 
   preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, mode: 'trial'): Promise<AutomationTrialPreview>;
+    by: TaskActor, mode: 'trial', caller: Caller): Promise<AutomationTrialPreview>;
   preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, mode: 'trigger' | 'run'): Promise<AutomationProgramPreview>;
+    by: TaskActor, mode: 'trigger' | 'run', caller: Caller): Promise<AutomationProgramPreview>;
   async preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, mode: 'trial' | 'trigger' | 'run') {
+    by: TaskActor, mode: 'trial' | 'trigger' | 'run', caller: Caller) {
     const trial = mode === 'trial', executeRun = mode !== 'trigger';
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
@@ -482,7 +483,7 @@ export class BundleRuntime {
       const scopeProject = projectScope(project, projectUuid);
       const folder = new BundleFolder(this.root, operationProject, scopeProject, automation, true);
       const operate = createBundleOperator(this.root, {
-        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid }, permit, folder,
+        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
