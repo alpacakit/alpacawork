@@ -14,7 +14,7 @@ import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, result
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { call, callerWorkspace, claudeConversation, post, run, conversationHeaders } from './coordinator-caller.fixture.ts';
-import { entry, task } from './helpers/fake-records.ts';
+import { entry, task, time } from './helpers/fake-records.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 });
@@ -304,7 +304,10 @@ test('an outside conversation relaying one thing said with several quoted writes
     entry('L9', 9, { kind: 'body_updated', ...said('C1', 'And the title') }),
     entry('L10', 10, { kind: 'body_updated', ...said('C1', 'And the title', 'codex') }),
     entry('L11', 11, { kind: 'request_accepted', ...said('C1', 'Only a request') }),
+    entry('L12', 12, { kind: 'body_updated', ...said('C1', 'Shorter') }),
+    entry('L14', 14, { kind: 'body_updated', ...said('C1', 'Shorter') }),
   ] });
-  assert.deepEqual(outsideDialogues(relayed).map(({ messageId, words }) => [messageId, words]),
-    [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title']]);
+  // A screen message on the Task between two writes is something heard, as a record that says something is.
+  assert.deepEqual(outsideDialogues(relayed, [{ at: time(13) }]).map(({ messageId, words }) => [messageId, words]),
+    [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title'], ['L12', 'Shorter'], ['L14', 'Shorter']]);
 });

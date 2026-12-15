@@ -145,35 +145,38 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id
     LEFT JOIN requests kept ON kept.id=a.request_id
     WHERE k.external_id IN (SELECT value FROM json_each(?))`).all(ids);
-  return [...screen.map(row => ({ taskId: String(row.task_id), messageId: String(row.message_id),
+  const onScreen: Dialogue[] = screen.map(row => ({ taskId: String(row.task_id), messageId: String(row.message_id),
     at: String(row.at), words: String(row.words), answer: typeof row.answer === 'string' ? row.answer : null,
-    ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} })),
-    ...tasks.flatMap(outsideDialogues)]
+    ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} }));
+  return [...onScreen, ...tasks.flatMap(task => outsideDialogues(task, onScreen.filter(dialogue => dialogue.taskId === task.id)))]
     .sort((a, b) => a.at.localeCompare(b.at) || a.messageId.localeCompare(b.messageId));
 }
 /**
  * The user's words an outside conversation quoted on a Task, one Dialogue per thing said. An outside conversation has
  * no screen message to name what it relays, so it relays one thing said with several quoted writes (create, place,
  * request) that each carry the same words. Those writes are one thing said, shown at the first of them, until the
- * conversation quotes other words or the Task hears back between them: someone else speaks for the user (a person, the
- * screen's coordinator, another conversation), or writes a record that says something (a report, a question, a note).
- * A Run's records that say nothing, such as its start, are no reply. A Request's author is part of that Request, not a
- * Dialogue of its own: a Request alone shows no Dialogue, yet keeps the words it shares with the writes around it one
- * thing said.
+ * conversation quotes other words or the Task hears from anyone else between them: someone else speaks for the user
+ * (a person, the screen's coordinator in a record or a message on this Task, another conversation), or writes a record
+ * that says something (a report, a question, a note). A Run's records that say nothing, such as its start, do not end
+ * it. Where the records cannot tell, the words show again rather than hide something said: only the same words with
+ * nothing heard between them are taken as one. A Request's author is part of that Request, not a Dialogue of its own:
+ * a Request alone shows no Dialogue, yet keeps the words it shares with the writes around it one thing said.
  */
-export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>): Dialogue[] {
-  const said: Dialogue[] = [];
-  /** The thing said that the latest records relay: the conversation relaying it, its words, and whether it is shown. */
-  let relayed = null as { conversation: string; words: string | null; shown: boolean } | null;
+export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, onScreen: readonly Pick<Dialogue, 'at'>[] = []): Dialogue[] {
+  const said: Dialogue[] = [], screenTimes = onScreen.map(dialogue => Date.parse(dialogue.at));
+  /** The thing said that the latest records relay: the conversation relaying it, its words, whether it is shown, and when it was last relayed. */
+  let relayed = null as { conversation: string; words: string | null; shown: boolean; at: number } | null;
   for (const entry of task.meta.log) {
-    const actor = entry.actor;
+    const actor = entry.actor, at = Date.parse(entry.at);
+    if (relayed && screenTimes.some(time => time > relayed!.at && time <= at)) relayed = null;
     if (actor.kind !== 'main' || actor.message != null) {
       if (speaksForUser(actor) || entry.title || entry.description) relayed = null;
       continue;
     }
     const conversation = `${actor.provider}:${actor.conversationId}`, words = actor.quote ?? null;
     if (relayed?.conversation !== conversation || words !== null && relayed.words !== words)
-      relayed = { conversation, words, shown: false };
+      relayed = { conversation, words, shown: false, at };
+    relayed.at = at;
     if (words === null || relayed.shown || isRequestLog(entry.kind)) continue;
     relayed.shown = true;
     said.push({ taskId: task.id, messageId: entry.id, at: entry.at, words, answer: null });
